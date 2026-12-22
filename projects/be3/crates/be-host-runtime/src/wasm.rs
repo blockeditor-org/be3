@@ -31,24 +31,9 @@ pub(super) fn spawn(
     start(app, &module, host)
 }
 
-/// The wire to `app`, which serves it the sandbox API for its workers: it may spawn only its own
-/// app's workers (`be_wasm_sandbox_host::Server::for_app`), found by `staged_worker`.
+/// The wire to `app`.
 pub(super) fn wire(app: &AppManifest) -> Wire {
-    Wire::granting(app.extensions.clone())
-        .offering(super::published::offered)
-        .with_sandbox(super::backend::AppSandbox(
-            be_wasm_sandbox_host::Server::for_app(
-                Arc::new(be_host_base::host::wake),
-                app.identity.id.clone(),
-                Box::new(staged_worker),
-            ),
-        ))
-}
-
-/// One of the workers of the staged app with the id `app_id`, as the sandbox an app is served
-/// finds it, since an app starts only its workers, never itself.
-pub(super) fn staged_worker(app_id: &str, module: &str) -> Result<Staged, String> {
-    discovery::worker_file(app_id, module).map(staged)
+    Wire::granting(app.extensions.clone()).offering(super::published::offered)
 }
 
 /// A staged module, which tells be-wasm-host what the staged apps that run import before its first

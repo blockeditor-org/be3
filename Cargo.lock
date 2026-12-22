@@ -1849,18 +1849,13 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
- "be-sdk-worker",
- "be-sdk-worker-echo",
  "be-type-checklist",
  "be-type-database",
  "be-type-example-counter",
  "be-type-text",
- "be-wasm-dylink",
  "be-wasm-guest-host",
  "be-wasm-host",
  "be-wasm-panic",
- "be-wasm-sandbox-api",
- "be-wasm-sandbox-host",
  "be-wasm-schema",
  "beui-documents",
  "beui-font-skrifa",
@@ -2532,9 +2527,6 @@ dependencies = [
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-manifest",
- "be-wasm-host",
- "be-wasm-sandbox-api",
- "be-wasm-sandbox-host",
  "uuid",
 ]
 
@@ -2755,7 +2747,6 @@ dependencies = [
  "be-type-text",
  "be-wasm-capabilities-api",
  "be-wasm-capabilities-host",
- "be-wasm-sandbox-api",
  "be-wasm-schema",
  "beui",
  "beui-core",
@@ -4081,6 +4072,7 @@ version = "0.1.0"
 name = "be-worker-map"
 version = "0.1.0"
 dependencies = [
+ "be-sdk-worker",
  "serde",
  "serde_bytes",
 ]
@@ -4099,6 +4091,7 @@ name = "be-worker-pdf"
 version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
+ "be-sdk-worker",
  "serde",
  "serde_bytes",
 ]

@@ -15,8 +15,9 @@
 //! - `hang APP`: spawns APP's type module, waits for it to start, sends it the echo guest's `hang`
 //!   and reports `hanging`, keeping the instance mid-step until `let-go`, which drops it (and a
 //!   request `hold-fetch` keeps) and reports `let go`;
-//! - `app APP MODULE` and `compile`: spawn a staged app's module, and compile the bytes `hello`,
-//!   reporting `spawned` and `compiled`, or why not;
+//! - `app APP MODULE`: spawns a staged app's module, reporting `spawned`, or why not;
+//! - `compile BYTES` (`compile_command`): compiles the module BYTES, sends an instance of it `hello`
+//!   and reports `echoed hello` once it answers with that, or why not;
 //! - `drain URL`: opens a WebSocket to URL and takes every message it hears until it ends,
 //!   reporting `heard COUNT then ended` or `heard COUNT then failed WHY`;
 //! - `sends COUNT BYTES URL`: opens a WebSocket to URL and, without waiting for it to open, sends
@@ -53,7 +54,7 @@ use be_wasm_ops::{
 };
 use be_wasm_sandbox_api::{
     guest::sandbox::{Instance, compile},
-    sandbox::{Config, Grant, Source, StagedModule, TypeModule},
+    sandbox::{Config, FromBytes, Grant, Source, StagedModule, TypeModule},
 };
 
 /// The id its manifest gives it.
@@ -78,6 +79,13 @@ pub const SLEEP_UNDER: be_wasm_ops::MethodId =
 pub fn command(command: &str) -> Vec<u8> {
     [RUN, command.as_bytes()].concat()
 }
+
+/// The command frame that has it compile `module` and run it.
+pub fn compile_command(module: &[u8]) -> Vec<u8> {
+    [RUN, COMPILE, module].concat()
+}
+
+const COMPILE: &[u8] = b"compile ";
 
 type Reports = Rc<RefCell<Vec<Vec<u8>>>>;
 
@@ -149,13 +157,15 @@ impl Guest for Capable {
             .into_iter()
             .partition(|frame| frame.starts_with(RUN));
         for command in commands {
-            let command = String::from_utf8_lossy(&command[RUN.len()..]).into_owned();
+            let command = command[RUN.len()..].to_vec();
             let reports = Rc::clone(&self.reports);
             self.executor.enter(|| {
                 be_wasm_ops::guest::spawn(async move {
-                    let report = run(&command)
-                        .await
-                        .unwrap_or_else(|why| format!("failed {why}"));
+                    let report = match command.strip_prefix(COMPILE) {
+                        Some(module) => compiled(module.to_vec()).await,
+                        None => run(&String::from_utf8_lossy(&command)).await,
+                    };
+                    let report = report.unwrap_or_else(|why| format!("failed {why}"));
                     reports.borrow_mut().push(report.into_bytes());
                 });
             });
@@ -171,6 +181,43 @@ fn header() -> Vec<Header> {
         name: HEADER.0.to_owned(),
         value: HEADER.1.to_owned(),
     }]
+}
+
+/// Compiles `module`, an echo guest, and has an instance of it echo `hello`.
+async fn compiled(module: Vec<u8>) -> Result<String, String> {
+    let module = compile(module)
+        .await
+        .map_err(|error| format!("{error:?}"))??;
+    let instance = Instance::new(
+        Source::Module(FromBytes {
+            module,
+            seed: [0; 32],
+        }),
+        Config {
+            name: "compiled".to_owned(),
+            memory_limit: 16 << 20,
+            grants: Vec::new(),
+            between_passes: false,
+        },
+    );
+    echoed(&instance).await
+}
+
+/// Sends `instance`, an echo guest, `hello`, and answers once it echoed it.
+async fn echoed(instance: &Instance) -> Result<String, String> {
+    instance
+        .send(vec![b"hello".to_vec()])
+        .await
+        .map_err(|error| format!("{error:?}"))?;
+    loop {
+        let frames = instance
+            .next()
+            .await
+            .map_err(|error| format!("{error:?}"))??;
+        if frames.iter().any(|frame| frame.as_slice() == b"hello") {
+            return Ok("echoed hello".to_owned());
+        }
+    }
 }
 
 async fn run(command: &str) -> Result<String, String> {
@@ -317,12 +364,6 @@ async fn run(command: &str) -> Result<String, String> {
                 .await
                 .map_err(|error| format!("{error:?}"))??;
             Ok("spawned".to_owned())
-        }
-        ["compile"] => {
-            compile(b"hello".to_vec())
-                .await
-                .map_err(|error| format!("{error:?}"))??;
-            Ok("compiled".to_owned())
         }
         ["fetch", url] => {
             let response = net::fetch(Request {

@@ -1,23 +1,18 @@
-use be_sdk_beui::worker::Hosted;
 use be_worker_pdf::{Answer, Document, Job, Measure, Target, Unrendered};
 use be_worker_pdf_render::Renderer;
 
 use super::*;
 
-fn ask(renderer: &mut Hosted<Renderer>, document: Document, data: Option<Vec<u8>>) -> Answer {
-    let mut answers = renderer
-        .ask(&Job {
-            document,
-            page: 0,
-            target: Target::FullPage {
-                max_width: 100.0,
-                max_height: 100.0,
-            },
-            data,
-        })
-        .expect("the renderer takes the job");
-    assert_eq!(answers.len(), 1, "the renderer answers each job once");
-    answers.remove(0)
+fn ask(renderer: &mut Renderer, document: Document, data: Option<Vec<u8>>) -> Answer {
+    renderer.run(Job {
+        document,
+        page: 0,
+        target: Target::FullPage {
+            max_width: 100.0,
+            max_height: 100.0,
+        },
+        data,
+    })
 }
 
 fn loaded(answer: &Answer) -> bool {
@@ -31,7 +26,7 @@ fn loaded(answer: &Answer) -> bool {
 /// bytes and loads nothing, and one of a document it never opened is answered `Unopened`.
 #[test]
 fn the_renderer_renders_twice_from_one_open() {
-    let mut renderer = Hosted::<Renderer>::start(&mut Vec::new()).expect("the renderer starts");
+    let mut renderer = Renderer::default();
     let document = Document {
         client: 1,
         revision: 7,

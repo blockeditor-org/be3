@@ -1,13 +1,13 @@
 //! What the map app and its workers say to each other (projects/be3/guides/adding_an_app.md, Workers). Its one
 //! worker, the tile rasterizer (projects/be3/crates/be-worker-map-tiles), decodes a Mapbox vector tile and
-//! rasterizes it, off the map's own thread: the app sends it a `Job` for each tile it wants and
-//! gets back a `Rasterized` for each, in order. The app depends on this crate alone, so it links
-//! no rasterizer.
+//! rasterizes it, off the map's own thread: the app calls it with a `Job` for each tile it wants.
+//! The app depends on this crate alone, so it links no rasterizer.
 
+use be_sdk_worker::Worker;
 use serde::{Deserialize, Serialize};
 
-/// The rasterizer's module, as the map's manifest names it under `workers`.
-pub const MODULE: &str = "tiles.wasm";
+/// The rasterizer: a tile, or why it could not be drawn.
+pub const TILES: Worker<Job, Result<TileRaster, String>> = Worker::new("tiles.wasm");
 
 /// The width and height of a rasterized tile, in pixels.
 pub const TILE_PIXELS: usize = 512;
@@ -66,11 +66,4 @@ pub struct TileRaster {
     #[serde(with = "serde_bytes")]
     pub pixels: Vec<u8>,
     pub labels: Vec<TileLabel>,
-}
-
-/// The answer to one `Job`: the tile, or why it could not be drawn.
-#[derive(Serialize, Deserialize)]
-pub struct Rasterized {
-    pub id: TileId,
-    pub result: Result<TileRaster, String>,
 }

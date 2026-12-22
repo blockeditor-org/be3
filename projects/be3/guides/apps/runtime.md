@@ -94,17 +94,17 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (`projects/be3/crates/be-wasm-sandbox-api`), whose `instance` constructor takes a
   `source`, `module(module-id)` or `app({app, module})`. Its `Server` is given
   a `Loader` for staged modules, which the host plugs in (`staged_app`), since
-  finding staged apps lies above be-wasm. be-host-runtime serves every app one
-  (`Wire::with_sandbox`, polled with the app's frames in `Backend::receive`,
-  dropped when the app stops or fails): `Server::for_app` asks the loader
-  (`staged_worker`, which answers only workers, never the entry point) only for
-  the app's own id, which an empty `app` names, compiles pure guests' modules
-  from bytes, which talk to the app in whatever protocol the two agree on, caps
-  each instance's memory at `WORKER_MEMORY_LIMIT` and runs at most `WORKERS` at
-  once, workers, modules and compiles under way together, so an app spawns only
-  its own workers and modules it compiled (projects/be3/guides/adding_an_app.md, Workers).
-  What it compiled is not bounded: it stays until the app stops, as all plugins
-  are trusted for now. A worker gets no gpu: a
+  finding staged apps lies above be-wasm. An instance granted the sandbox
+  (`grant.sandbox`) is served a `Server::granted` of its own at its own end, where its
+  capabilities are (below). It may compile pure guests' modules from bytes and spawn them,
+  which talk to it in whatever protocol the two agree on, and spawn the staged modules its grant
+  names (`Spawnable`): `type-modules` for the block stack, and `workers`, its own app's, which be-sdk-root
+  grants every app it embeds (projects/be3/guides/adding_an_app.md, Workers). It grants what it
+  spawns nothing (`GRANTS_NOTHING`), caps each instance's memory at `WORKER_MEMORY_LIMIT` and
+  runs at most `WORKERS` at once, workers, modules and compiles under way together, type modules
+  not counted. What it compiled is not bounded: it stays until the instance stops, as all plugins
+  are trusted for now. A headless runtime's app (be-host-runtime) is granted no sandbox: the apps
+  with host components have no workers. A worker gets no gpu: a
   worker computes and sends its result back as bytes, which the app uploads
   itself, so no device is handed to it, and on the web, where each worker
   would need a device of its own, it needs none. `projects/be3/crates/be-wasm-root-host`
@@ -115,8 +115,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `instance` resource, and `Root::surface` answers the texture for it, which
   never leaves the GPU. The root's `Server` may also grant a staged app's
   instance capabilities (`grant`s in its `config`),
-  which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root (natively be-host lets its root grant the network, timers, sound on the device's output, the staged apps' type modules and directories under `granted` in its data directory, `src/root/start.rs`); an app's server refuses
-  every grant (`APPS_GRANT_NOTHING`) and a module from bytes is granted nothing
+  which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root (natively be-host lets its root grant the network, timers, sound on the device's output, the sandbox for the staged apps' type modules and workers, and directories under `granted` in its data directory, `src/root/start.rs`); a module from bytes is granted nothing
   (`MODULES_ARE_GRANTED_NOTHING`). `files(name)` preopens a directory kept under the
   host's (made if need be) as `/data` (`Host::with_files`); `net`, `timers` and `audio` are
   `be3:capabilities` (`projects/be3/crates/be-wasm-capabilities-api`), answered on the instance's own
@@ -144,10 +143,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `net::FETCH_TIMEOUT`. What waits on a socket is bounded: a send past `MAX_WAITING_SENDS` of
   what it has not handed on is refused, and a socket that hears past `MAX_WAITING_HEARD` its
   instance did not take ends, failed. Beside its own, `Capable` serves the
-  interfaces an instance was granted (`capabilities::Interface`): `grant.sandbox` is a
-  `Server::for_type_modules` per instance, which spawns only type modules and grants nothing
-  (`TYPE_MODULES_ONLY`). As each step ends it writes what they are doing for the spawner's
-  thread: `Instance::unsettled` holds while one has work left (a type module mid-step), and
+  interfaces an instance was granted (`capabilities::Interface`), the sandbox among them
+  (`granted_interface`). As each step ends it writes what they are doing for the spawner's
+  thread: `Instance::unsettled` holds while one has work left (a type module or a worker mid-step), and
   `Instance::granted_holds` counts what they hold. A spawner that counts an instance's work
   as its own waits on `instance.settled`, answered once the instance has nothing left to do.
   `timers` sleep on the server's `Clock` (be-wasm-host's `clock.rs`), the host's frame clock,
@@ -175,8 +173,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `platform_grant::grant`): the app runs without it, its calls of it refused as not offered. A guest granted
   the sandbox is served it where its capabilities are, on the web in its worker, which spawns its
   children as nested workers (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
-  be-host's page lets its root grant the network, timers, the staged apps' type modules and a
-  directory each under `/be-host/granted` (be-host-runtime's `staged_type_modules`). The block stack's instance
+  be-host's page lets its root grant the network, timers, the sandbox for the staged apps' type
+  modules and workers, and a directory each under `/be-host/granted` (`src/root/page.rs`). The block stack's instance
   (`projects/be3/crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
   `/data`, timers and the sandbox, it serves `be3:stack` (`projects/be3/crates/be-wasm-stack-api`:
   `start` with the staged apps, their type modules' session tags and whether the dev
@@ -194,19 +192,18 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   projects/be3/crates/be-host-stack-instance hands it be-host-core's `instance::InstanceCore`. `be3:root`
   shares `be3:stack`'s `types`. The input remapper runs on
   `be_wasm_host::sandbox` (projects/be3/guides/desktop/login_session.md, Input remaps). In
-  the browser the same `Server` answers an app from be-wasm-sandbox-host's `web`
-  half: each instance is a web worker of its own (`WebGuest`), started from the
-  URL be-host-runtime's `worker_file` maps the name to (the native loader maps
-  it with the same function), and linked by be-host's `web/worker.js`, which
+  the browser the same `Server` runs on be-wasm-sandbox-host's `web`
+  half: each instance is a web worker of its own (`WebGuest`). An app's worker is
+  started from the URL it is staged at and linked by be-host's `web/worker.js`, which
   links it as `app.js` links an app but opens no gpu device. A module from
-  bytes is compiled on the page with `WebAssembly.compile` (once per page for
+  bytes is compiled where its spawner's sandbox is served, on the page for the root's
+  and in its worker for any other's, with `WebAssembly.compile` (once per thread for
   the same bytes, by the SHA-256 `crypto.subtle` takes, while anything holds
   the `Module`), with its memory imported as natively
   (`be_wasm_dylink::importing_memory`, which both share), and refused if it
-  imports anything else but its transport. The rewrite runs on the page,
-  synchronously, in one pass over the bytes; if modules from bytes grow large,
-  move it to a worker. Each instance of it is a worker the
-  page posts the compiled `WebAssembly.Module` to (`WebGuest::start_module`),
+  imports anything else but its transport. The rewrite runs there too,
+  synchronously, in one pass over the bytes. Each instance of it is a worker its
+  spawner's thread posts the compiled `WebAssembly.Module` to (`WebGuest::start_module`),
   with the pages of a memory capped at the instance's `memory_limit`, which the
   worker makes and instantiates it with. The browser cannot cap a staged app's
   worker's memory.

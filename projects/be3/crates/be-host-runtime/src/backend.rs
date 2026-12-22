@@ -100,16 +100,10 @@ impl Backend {
                 self.error.get_or_insert(failure);
             }
         }
-        self.wire.poll_sandbox();
         if let Some(failure) = worker.queue(self.wire.take_outbound()) {
             self.fail(failure);
         }
         messages
-    }
-
-    #[cfg(test)]
-    pub(super) fn wire_mut(&mut self) -> &mut Wire {
-        &mut self.wire
     }
 
     pub(super) fn waiting(&self) -> Vec<be_sdk_api::ops::OpId> {
@@ -206,7 +200,6 @@ impl Backend {
 
     pub(super) fn shutdown(&mut self) {
         self.worker = None;
-        self.wire.stop_sandbox();
     }
 
     fn poll(&mut self) {
@@ -224,49 +217,17 @@ impl Backend {
         }
     }
 
-    /// Stops the app with `failure`, and every worker it started with it.
+    /// Stops the app with `failure`.
     fn fail(&mut self, failure: String) {
         self.error.get_or_insert(failure);
         self.shutdown();
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(super) struct Availability(pub(super) Result<(), String>);
 
 impl Availability {
     pub(super) fn missing() -> Self {
         Self(Err(NOT_INSTALLED.to_owned()))
-    }
-}
-
-/// The sandbox an app is served on its wire for its workers (`Server::for_app`).
-pub(super) struct AppSandbox(pub(super) be_wasm_sandbox_host::Server);
-
-impl be_sdk_app_host::sandbox::Sandbox for AppSandbox {
-    fn call(
-        &mut self,
-        call: be_wasm_sandbox_api::embed::sandbox::Call,
-        connection: &mut be_sdk_api::ops::Connection,
-    ) {
-        self.0.call(call, connection);
-    }
-
-    fn canceled(
-        &mut self,
-        op: be_sdk_api::ops::OpId,
-        connection: &mut be_sdk_api::ops::Connection,
-    ) -> bool {
-        self.0.canceled(op, connection)
-    }
-
-    fn poll(&mut self, connection: &mut be_sdk_api::ops::Connection) {
-        self.0.poll(connection);
-    }
-
-    fn stop(self: Box<Self>, why: &str, connection: &mut be_sdk_api::ops::Connection) {
-        self.0.stop(why, connection);
     }
 }

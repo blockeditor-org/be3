@@ -1,12 +1,11 @@
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque, hash_map::Entry};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use be_sdk_beui::network::{Request, Response};
-use be_sdk_beui::worker::{Shared, Ticket};
 use be_sdk_beui::{EditorHost, Task, Waker};
 pub(crate) use be_worker_map::TileId;
-use be_worker_map::{Job, Rasterized, TileRaster};
+use be_worker_map::{Job, TILES, TileRaster};
 use serde::Deserialize;
 
 pub(crate) const MAX_TILE_ZOOM: u8 = 17;
@@ -19,7 +18,7 @@ pub(crate) const TILE_JSON: &str = "https://tiles.openfreemap.org/planet";
 const TILE_HOST: &str = "https://tiles.openfreemap.org/";
 const MAX_IN_FLIGHT: usize = 8;
 const MAX_BODIES: usize = 48;
-/// The most jobs the rasterizer holds at once: one it works on and one queued behind it, so it
+/// The most tiles sent to the rasterizer at once: one it works on and one queued behind it, so it
 /// never waits on the app between tiles, while the app keeps the rest and can still cancel them.
 const MAX_RASTERIZING: usize = 2;
 
@@ -88,6 +87,8 @@ pub(crate) struct TileResult {
     pub result: Result<TileRaster, String>,
 }
 
+type Rasterized = Rc<RefCell<Vec<(TileId, Result<TileRaster, String>)>>>;
+
 type Fetched = Rc<RefCell<Vec<(TileId, Result<Vec<u8>, String>)>>>;
 
 pub(crate) struct TileWorker {
@@ -105,15 +106,13 @@ pub(crate) struct TileWorker {
     kept: VecDeque<TileId>,
     /// Tiles to rasterize, oldest first, not yet sent to the rasterizer.
     pending: VecDeque<(TileId, TileId, Rc<Vec<u8>>)>,
-    /// Tiles to rasterize that were not cancelled, pending or sent, and the ticket of the job
-    /// each went as once it went: what the rasterizer answers for any other job, one for a tile
-    /// cancelled meanwhile, is dropped.
-    sent: HashMap<TileId, Option<Ticket>>,
-    /// The tile each job sent and not yet answered is for, cancelled or not.
-    tickets: HashMap<Ticket, TileId>,
-    /// This map's way to the rasterizer (be-worker-map-tiles), which every map of the app shares,
-    /// once it sent it a tile.
-    rasterizer: Option<Shared<Job, Rasterized>>,
+    /// Tiles to rasterize that were not cancelled, pending or sent: what the rasterizer answers
+    /// for any other is dropped.
+    wanted: HashSet<TileId>,
+    /// How many tiles the rasterizer was sent and has not answered, cancelled or not.
+    rasterizing: usize,
+    /// What the rasterizer (be-worker-map-tiles) answered since the last `poll`.
+    rasterized: Rasterized,
 }
 
 impl TileWorker {
@@ -130,9 +129,9 @@ impl TileWorker {
             bodies: HashMap::new(),
             kept: VecDeque::new(),
             pending: VecDeque::new(),
-            sent: HashMap::new(),
-            tickets: HashMap::new(),
-            rasterizer: None,
+            wanted: HashSet::new(),
+            rasterizing: 0,
+            rasterized: Rc::default(),
         }
     }
 
@@ -159,7 +158,7 @@ impl TileWorker {
     }
 
     pub(crate) fn cancel(&mut self, id: TileId) -> bool {
-        if self.sent.remove(&id).is_some() {
+        if self.wanted.remove(&id) {
             self.pending.retain(|(pending, _, _)| *pending != id);
             return true;
         }
@@ -193,8 +192,7 @@ impl TileWorker {
     }
 
     fn send(&mut self, id: TileId, source: TileId, body: Rc<Vec<u8>>) {
-        if let Entry::Vacant(entry) = self.sent.entry(id) {
-            entry.insert(None);
+        if self.wanted.insert(id) {
             self.pending.push_back((id, source, body));
         }
     }
@@ -253,24 +251,24 @@ impl TileWorker {
             });
             self.downloads.insert(id, task);
         }
-        while self.rasterizer.as_ref().map_or(0, Shared::in_flight) < MAX_RASTERIZING {
+        while self.rasterizing < MAX_RASTERIZING {
             let Some((id, source, body)) = self.pending.pop_front() else {
                 break;
             };
-            let job = Job {
+            let tile = TILES.call(&Job {
                 id,
                 source,
                 body: body.as_ref().clone(),
-            };
+            });
+            let rasterized = Rc::clone(&self.rasterized);
             let waker = self.waker.clone();
-            let ticket = self
-                .rasterizer
-                .get_or_insert_with(|| Shared::new(be_worker_map::MODULE, move || waker.wake()))
-                .send(&job);
-            self.tickets.insert(ticket, id);
-            if let Some(sent) = self.sent.get_mut(&id) {
-                *sent = Some(ticket);
-            }
+            host.then(async { Some(tile.await) }, move |tile| {
+                rasterized
+                    .borrow_mut()
+                    .push((id, tile.and_then(|tile| tile)));
+                waker.wake();
+            });
+            self.rasterizing += 1;
         }
     }
 
@@ -320,19 +318,14 @@ impl TileWorker {
                 }
             }
         }
-        // A job the rasterizer stopped on fails alone; the next tile starts it anew.
-        while let Some((ticket, answer)) = self.rasterizer.as_mut().and_then(Shared::try_receive) {
-            let Some(id) = self.tickets.remove(&ticket) else {
-                continue;
-            };
-            if self.sent.get(&id) != Some(&Some(ticket)) {
-                continue;
+        // A tile the rasterizer stopped on fails with what it was sent; the next starts it anew.
+        for (id, result) in self.rasterized.take() {
+            self.rasterizing -= 1;
+            if self.wanted.remove(&id) {
+                // One cancelled and asked for again meanwhile is answered by the first job.
+                self.pending.retain(|(pending, _, _)| *pending != id);
+                results.push(TileResult { id, result });
             }
-            self.sent.remove(&id);
-            results.push(TileResult {
-                id,
-                result: answer.and_then(|rasterized| rasterized.result),
-            });
         }
         self.dispatch(host);
         results

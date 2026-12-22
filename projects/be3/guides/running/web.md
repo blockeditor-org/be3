@@ -84,8 +84,8 @@ whose layer leaves the list is handed to a new layer that shows the same surface
 anew), else kept hidden while its surface is retained, else removed (be-host-runtime's
 `Canvases`). Canvases carry `data-kind="root"`, `"screen"` or, for an anchored view, `"overlay"`.
 
-An app's workers (projects/be3/guides/adding_an_app.md, Workers) are Web Workers too, one each, started by the
-page for the app (be-wasm-sandbox-host's `web`) from `workers/<app id>/` and linked by
+An app's workers (projects/be3/guides/adding_an_app.md, Workers) are Web Workers too, one each, started
+from the app's own worker (be-wasm-sandbox-host's `web`) from `workers/<app id>/` and linked by
 `web/worker.js` with no GPU device; their consoles go to `browser.log` with the page's.
 
 ## A root on the page

@@ -1,14 +1,11 @@
 use super::*;
 
 #[test]
-fn an_app_may_not_grant_its_workers_capabilities() {
+fn an_instance_granted_the_sandbox_may_not_grant_what_it_spawns_anything() {
     let mut pump = Pump::echo_app();
     let started = pump.run(async {
         let worker = guest::sandbox::Instance::new(
-            Source::App(StagedModule {
-                app: String::new(),
-                module: be_sdk_worker_echo::MODULE.to_owned(),
-            }),
+            echo_worker(),
             Config {
                 grants: vec![api::Grant::Timers],
                 ..app_config()
@@ -16,5 +13,5 @@ fn an_app_may_not_grant_its_workers_capabilities() {
         );
         worker.started().await.unwrap()
     });
-    assert_eq!(started, Err(APPS_GRANT_NOTHING.to_owned()));
+    assert_eq!(started, Err(GRANTS_NOTHING.to_owned()));
 }

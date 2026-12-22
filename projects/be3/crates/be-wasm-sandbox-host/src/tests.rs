@@ -32,26 +32,23 @@ mod a_module_from_bytes_is_granted_nothing;
 mod a_next_asked_of_frames_already_sent_is_answered_in_the_call;
 mod a_request_its_instance_drops_is_cancelled_on_the_host;
 mod a_running_instance_is_granted_the_network_and_has_it_taken_back;
+mod a_sandbox_taken_back_answers_the_compiles_under_way;
 mod a_settled_waited_on_an_instance_the_guest_drops_is_canceled;
-mod a_shared_worker_s_answer_goes_to_the_job_it_answers;
-mod a_shared_worker_s_stop_fails_only_what_it_had_not_answered;
 mod a_socket_that_does_not_open_ends_what_waits_on_it;
-mod a_stop_answers_the_compiles_under_way;
 mod a_type_module_mid_step_keeps_the_instance_that_spawned_it_unsettled_until_it_goes;
-mod an_app_may_not_grant_its_workers_capabilities;
-mod an_app_runs_a_bounded_number_of_workers;
+mod a_worker_that_stops_fails_what_waits_for_it_and_the_next_call_starts_it_anew;
 mod an_app_s_workers_modules_and_compiles_share_its_bound;
 mod an_app_spawns_a_module_it_compiled_but_not_another_apps;
-mod an_app_spawns_its_own_worker_and_exchanges_messages_with_it;
 mod an_app_speaks_an_interface_of_its_own_with_a_module_it_compiled;
 mod an_extension_the_host_refuses_an_app_keeps_its_instance_from_starting;
-mod an_instance_granted_the_sandbox_spawns_type_modules_and_nothing_else;
+mod an_instance_granted_the_sandbox_compiles_and_spawns_only_the_staged_modules_its_grant_names;
+mod an_instance_granted_the_sandbox_may_not_grant_what_it_spawns_anything;
 mod an_instance_is_refused_what_it_was_not_granted;
 mod an_instance_of_an_app_no_staged_app_has_the_id_of_says_so;
 mod an_instance_says_it_started_before_it_sends_anything_or_why_it_could_not;
 mod an_instance_that_stopped_says_why;
 mod an_instance_the_guest_drops_stops;
-mod clients_of_a_shared_worker_hear_only_their_own_answers;
+mod calls_of_a_worker_share_one_instance_and_are_each_answered;
 mod frames_no_guest_asks_for_are_not_work_in_flight;
 mod frames_sent_to_an_instance_still_starting_are_work_in_flight;
 mod the_calls_an_instance_makes_of_its_host_are_numbered_apart;
@@ -101,7 +98,7 @@ fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
     }
     let entry = match module {
         ECHO_ENTRY => ECHO_ENTRY,
-        be_sdk_worker_echo::MODULE => ECHO_WORKER_PATH,
+        _ if module == be_sdk_worker_echo::ECHO.module() => ECHO_WORKER_PATH,
         _ => return Err(format!("{app_id} stages no module named {module:?}")),
     };
     Ok(Staged::new(
@@ -280,6 +277,29 @@ impl Net for Loopback {
     }
 }
 
+/// The echo app's worker, as that app names it.
+fn echo_worker() -> Source {
+    Source::App(StagedModule {
+        app: String::new(),
+        module: be_sdk_worker_echo::ECHO.module().to_owned(),
+    })
+}
+
+fn echo_workers() -> StagedModules {
+    let worker = be_sdk_worker_echo::ECHO.module();
+    let staged = staged(be_wasm_guest_echo::APP_ID, worker).expect("the worker is staged");
+    Arc::new([(worker.to_owned(), staged)].into())
+}
+
+/// The pure echo guest, which stands in for the echo app's type module.
+fn echo_types() -> StagedModules {
+    let types = Staged::new(
+        "echo-types.wasm".to_owned(),
+        Arc::new(|_| Ok(Stored::Bytes(ECHO.to_vec()))),
+    );
+    Arc::new([(be_wasm_guest_echo::APP_ID.to_owned(), types)].into())
+}
+
 /// A directory of its own for a test's files grants, emptied first.
 fn files_root(test: &str) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!(
@@ -295,18 +315,19 @@ fn files_root(test: &str) -> std::path::PathBuf {
 async fn reports(instance: &guest::sandbox::Instance, commands: &[&str]) -> Vec<String> {
     let mut reports = Vec::new();
     for command in commands {
-        instance
-            .send(vec![be_wasm_capabilities_testing::command(command)])
-            .await
-            .unwrap();
-        let frames = instance.next().await.unwrap().expect("the guest runs");
-        reports.extend(
-            frames
-                .iter()
-                .map(|frame| String::from_utf8_lossy(frame).into_owned()),
-        );
+        reports.push(report(instance, be_wasm_capabilities_testing::command(command)).await);
     }
     reports
+}
+
+/// What the capabilities testing guest reports to the command `frame`.
+async fn report(instance: &guest::sandbox::Instance, frame: Vec<u8>) -> String {
+    instance.send(vec![frame]).await.unwrap();
+    let frames = instance.next().await.unwrap().expect("the guest runs");
+    let [report] = &frames[..] else {
+        panic!("the guest reported {frames:?} to one command");
+    };
+    String::from_utf8_lossy(report).into_owned()
 }
 
 /// A guest run in process against a `Server`, as a host serves one.
@@ -337,13 +358,15 @@ impl Pump {
         })
     }
 
-    /// A guest served as the echo app is: it may spawn only the echo app's modules.
+    /// A guest served as the echo app is, granted the sandbox for its worker.
     fn echo_app() -> Self {
         Self::serving(|wake| {
-            Server::for_app(
+            Server::granted(
                 wake,
-                be_wasm_guest_echo::APP_ID.to_owned(),
-                Box::new(staged),
+                Spawnable {
+                    workers: echo_workers(),
+                    ..Spawnable::default()
+                },
             )
         })
     }
@@ -455,6 +478,7 @@ fn stopped_served(received: Vec<Vec<u8>>, asked: bool) -> Served {
     Served {
         instance: Err("it stopped".to_owned()),
         app: None,
+        type_module: false,
         extensions: Default::default(),
         between_passes: false,
         received,

@@ -16,8 +16,8 @@ and every other frame goes to the spawner, which steps it.
   as a subset of what the spawner holds.
 - **The root is no exception.** Any guest may spawn others with the permissions it holds or fewer,
   through the one sandbox every guest gets. The root's differs only in holding everything the host
-  offers, never in a rule or a call of its own. Not built yet: the root's sandbox and an app's
-  still differ (projects/be3/plans/host_as_platform_adapter.md, step 40).
+  offers, never in a rule or a call of its own. Not built yet: only the root's
+  sandbox grants what it spawns anything (projects/be3/plans/host_as_platform_adapter.md, step 40).
 - **A host-served grant is delegated, not relayed.** The root asks for the platform's
   `extension(name)` grant as it spawns an app whose manifest names that extension. The root
   decides from the manifest and the host serves what it grants, trusting its root; its interface
@@ -64,8 +64,10 @@ and every other frame goes to the spawner, which steps it.
   guest, not queued for it by the instance (as `service-requests` once was).
 - The host trusts its own check of the app's manifest, not a guest's word, for what the platform
   exposes. Identity costs nothing when it is the channel.
-- The mechanism exists already for net, timers, sound (`audio`) and the type modules' sandbox. A
+- The mechanism exists already for net, timers, sound (`audio`) and the sandbox. A
   grant of another kind is another `Interface`, not another protocol.
+- The root grants every app it embeds the sandbox, for as long as it runs: what an app spawns,
+  its workers and modules it compiled, can do no more than it can, so it gains computing, not reach.
 - The root grants sound to every app it embeds as an editor or the shell: any app could play through the relay it replaced
   (`be3:root`'s `host.play-audio`), and a stream plays nothing until the app writes to it. A host
   with no output grants streams that say so as they open.

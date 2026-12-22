@@ -1,7 +1,7 @@
 //! What the PDF app and its workers say to each other (projects/be3/guides/adding_an_app.md, Workers). Its one
 //! worker, the renderer (projects/be3/crates/be-worker-pdf-render), renders a page, or the part of one shown,
-//! with PDFium, off the editor's own thread: the app sends it a `Job` and gets back an `Answer`
-//! for each, in order, the page's pixels as RGBA, which the app uploads. The renderer keeps the
+//! with PDFium, off the editor's own thread: the app calls it with a `Job` and is answered
+//! the page's pixels as RGBA, which the app uploads. The renderer keeps the
 //! last few documents it opened (`OPEN_DOCUMENTS`), so a job carries the PDF's bytes only when
 //! its document is new to the renderer. The app depends on this crate alone, so it links no
 //! PDFium.
@@ -9,10 +9,10 @@
 use std::time::Duration;
 
 use be_lib_geometry::{Pos2, Vec2};
+use be_sdk_worker::Worker;
 use serde::{Deserialize, Serialize};
 
-/// The renderer's module, as the PDF app's manifest names it under `workers`.
-pub const MODULE: &str = "render.wasm";
+pub const RENDERER: Worker<Job, Answer> = Worker::new("render.wasm");
 
 /// The widest or tallest a rendered tile is, in pixels.
 pub const DETAIL_MAX_DIM: f32 = 4096.0;

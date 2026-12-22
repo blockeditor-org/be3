@@ -28,9 +28,9 @@ use be_wasm_root_testing::{
 };
 use be_wasm_sandbox_api::{
     embed, guest,
-    sandbox::{Config, FromBytes, Grant, Source, StagedModule},
+    sandbox::{Config, FromBytes, Grant, SandboxGrant, Source, StagedModule},
 };
-use be_wasm_sandbox_host::{Capabilities, Server};
+use be_wasm_sandbox_host::{Capabilities, Server, Spawnable};
 use js_sys::{Function, Promise};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;
@@ -98,7 +98,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
             passed.push(a_module_from_bytes_granted_anything_does_not_start().await?);
             passed
-                .push(an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker().await?);
+                .push(an_instance_granted_the_sandbox_compiles_and_spawns_from_its_worker().await?);
             passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
             passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
             passed.push(an_instance_granted_sound_plays_it_through_the_page().await?);
@@ -896,10 +896,10 @@ async fn a_guest_compiles_a_module_and_talks_to_an_instance_of_it() -> Result<St
     Ok("a module compiled from bytes echoed from a worker of its own".to_owned())
 }
 
-/// An app, served the sandbox as be-host-runtime serves one (`Server::for_app`), compiles a
+/// An app, granted the sandbox (`Server::granted`), compiles a
 /// module from bytes too, and talks to it in a protocol of their own (the echo guest's frames).
 async fn an_app_compiles_a_module_and_talks_to_an_instance_of_it() -> Result<String, JsValue> {
-    let received = echoed(Pump::for_app(CHILD)).await?;
+    let received = echoed(Pump::granted()).await?;
     check(received.contains(&b"hello".to_vec()), || {
         format!("the echo guest answered the app {received:?}")
     })?;
@@ -1078,10 +1078,10 @@ impl Pump {
         Self::serving(Server::new(wake, Box::new(staged)))
     }
 
-    /// A guest served as the app `app` is.
-    fn for_app(app: &str) -> Self {
+    /// A guest served as an app granted the sandbox is.
+    fn granted() -> Self {
         let wake: Wake = Arc::new(ring);
-        Self::serving(Server::for_app(wake, app.to_owned(), Box::new(staged)))
+        Self::serving(Server::granted(wake, Spawnable::default()))
     }
 
     fn serving(server: Server) -> Self {
@@ -1472,19 +1472,23 @@ async fn ran<'a>(
 ) -> Result<Vec<String>, String> {
     let mut reports = Vec::new();
     for command in commands {
-        instance
-            .send(vec![capabilities::command(command)])
-            .await
-            .map_err(|error| error.to_string())?;
-        let report = loop {
-            let frames = instance.next().await.map_err(|error| error.to_string())??;
-            if let Some(frame) = frames.into_iter().next() {
-                break String::from_utf8_lossy(&frame).into_owned();
-            }
-        };
-        reports.push(report);
+        reports.push(reported(instance, capabilities::command(command)).await?);
     }
     Ok(reports)
+}
+
+/// What be-wasm-capabilities-testing's `instance` reported for the command `frame`.
+async fn reported(instance: &guest::sandbox::Instance, frame: Vec<u8>) -> Result<String, String> {
+    instance
+        .send(vec![frame])
+        .await
+        .map_err(|error| error.to_string())?;
+    loop {
+        let frames = instance.next().await.map_err(|error| error.to_string())??;
+        if let Some(frame) = frames.into_iter().next() {
+            return Ok(String::from_utf8_lossy(&frame).into_owned());
+        }
+    }
 }
 
 /// An instance granted files, which this host keeps under `grants`, writes and reads them as
@@ -1633,57 +1637,72 @@ async fn a_module_from_bytes_granted_anything_does_not_start() -> Result<String,
     Ok("a module from bytes granted timers did not start".to_owned())
 }
 
-/// An instance granted the sandbox spawns the type modules it may from its own worker, as natively
-/// from its own thread, the sandbox served there with its other capabilities; it spawns no staged
-/// app and compiles nothing.
-async fn an_instance_granted_the_sandbox_spawns_type_modules_from_its_worker()
+/// An instance granted the sandbox compiles, and spawns the staged modules its grant names, from its
+/// own worker, as natively from its own thread, the sandbox served there with its other
+/// capabilities: the block stack type modules, and an app its own workers.
+async fn an_instance_granted_the_sandbox_compiles_and_spawns_from_its_worker()
 -> Result<String, JsValue> {
-    let mut pump = Pump::new();
-    pump.server.set_capabilities(Capabilities {
-        // The pure echo guest stands in for a type module: a pure guest staged in the bundle.
-        type_modules: Some(std::sync::Arc::new(
-            [(CHILD.to_owned(), Staged::new(ECHO.to_owned()))].into(),
-        )),
-        ..Capabilities::default()
-    });
-    let reports = pump
-        .run(async move {
-            let instance = guest::sandbox::Instance::new(
-                Source::App(StagedModule {
-                    app: capabilities::APP_ID.to_owned(),
-                    module: capabilities::ENTRY.to_owned(),
-                }),
-                Config {
-                    name: "capabilities".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: vec![Grant::Sandbox],
-                    between_passes: false,
-                },
-            );
-            ran(
-                &instance,
-                [
-                    format!("type {CHILD}").as_str(),
-                    format!("app {CHILD} {CHILD_ENTRY}").as_str(),
-                    "compile",
-                ],
-            )
-            .await
-        })
-        .await?;
-    check(reports[0] == "typed hello", || {
-        format!(
-            "the type module spawned from the instance's worker answered {:?}",
-            reports[0]
-        )
-    })?;
-    let refused = format!("failed {}", be_wasm_sandbox_host::TYPE_MODULES_ONLY);
-    check(reports[1] == refused && reports[2] == refused, || {
-        format!("a staged app and a compile asked of the granted sandbox answered {reports:?}")
-    })?;
+    for which in [SandboxGrant::TypeModules, SandboxGrant::Workers] {
+        let module = fetch(ECHO).await?;
+        let mut pump = Pump::new();
+        pump.server.set_capabilities(Capabilities {
+            // The pure echo guest stands in for a type module: a pure guest staged in the bundle.
+            type_modules: std::sync::Arc::new(
+                [(CHILD.to_owned(), Staged::new(ECHO.to_owned()))].into(),
+            ),
+            // The echo app stands in for a worker, linked against the base library as one is.
+            workers: std::sync::Arc::new(
+                [(
+                    capabilities::APP_ID.to_owned(),
+                    std::sync::Arc::new(
+                        [(CHILD_ENTRY.to_owned(), Staged::new(CHILD_ENTRY.to_owned()))].into(),
+                    ),
+                )]
+                .into(),
+            ),
+            ..Capabilities::default()
+        });
+        let reports = pump
+            .run(async move {
+                let instance = guest::sandbox::Instance::new(
+                    Source::App(StagedModule {
+                        app: capabilities::APP_ID.to_owned(),
+                        module: capabilities::ENTRY.to_owned(),
+                    }),
+                    Config {
+                        name: "capabilities".to_owned(),
+                        memory_limit: 1 << 30,
+                        grants: vec![Grant::Sandbox(which)],
+                        between_passes: false,
+                    },
+                );
+                let mut reports = ran(
+                    &instance,
+                    [
+                        format!("type {CHILD}").as_str(),
+                        format!("app  {CHILD_ENTRY}").as_str(),
+                    ],
+                )
+                .await?;
+                reports.push(reported(&instance, capabilities::compile_command(&module)).await?);
+                Ok(reports)
+            })
+            .await?;
+        let may = match which {
+            SandboxGrant::TypeModules => {
+                reports[0] == "typed hello" && reports[1].contains("stages no worker")
+            }
+            SandboxGrant::Workers => {
+                reports[0].contains("no type module") && reports[1] == "spawned"
+            }
+        };
+        check(may && reports[2] == "echoed hello", || {
+            format!("an instance granted the sandbox for {which:?} reported {reports:?}")
+        })?;
+    }
     Ok(
-        "an instance granted the sandbox spawned a type module from its worker, and no staged \
-        app, and compiled nothing"
+        "an instance granted the sandbox compiled a module and spawned what its grant names from \
+        its worker"
             .to_owned(),
     )
 }

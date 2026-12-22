@@ -131,7 +131,6 @@ fn a_root_spawns_the_block_stack_with_its_grants_and_starts_it() {
             net: Some(Arc::new(Unreachable)),
             files: Some(files.clone()),
             // No type module here.
-            type_modules: Some(Arc::default()),
             ..Default::default()
         })
         // A tablet's profile, unlike a computer's, holds display settings of its own, so the

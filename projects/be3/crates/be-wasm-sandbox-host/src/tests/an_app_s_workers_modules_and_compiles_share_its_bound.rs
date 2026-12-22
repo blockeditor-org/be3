@@ -1,17 +1,15 @@
-use be_sdk_worker::Worker;
-
 use super::*;
 
 /// An app's workers and the modules it compiled count against one bound, `WORKERS`: with it
-/// reached, neither another module nor another compile starts.
+/// reached, neither another module nor another compile starts, until one of them goes.
 #[test]
 fn an_app_s_workers_modules_and_compiles_share_its_bound() {
     let mut pump = Pump::echo_app();
-    let (refused, compile) = pump.run(async {
+    let (refused, compile, replaced) = pump.run(async {
         let mut workers = Vec::new();
         for _ in 0..WORKERS / 2 {
-            let mut worker = Worker::<Vec<u8>, Vec<u8>>::spawn(be_sdk_worker_echo::MODULE);
-            worker.receive().await.expect("the worker starts");
+            let worker = guest::sandbox::Instance::new(echo_worker(), app_config());
+            worker.started().await.unwrap().expect("the worker starts");
             workers.push(worker);
         }
         let module = guest::sandbox::compile(ECHO.to_vec())
@@ -39,13 +37,17 @@ fn an_app_s_workers_modules_and_compiles_share_its_bound() {
         }
         let refused = spawn().next().await.unwrap();
         let compile = guest::sandbox::compile(ECHO.to_vec()).await.unwrap();
-        (refused, compile)
+        drop(workers.pop());
+        let replaced = spawn();
+        let replaced = replaced.started().await.unwrap();
+        (refused, compile, replaced)
     });
-    let why = format!("be3.echo may run at most {WORKERS} instances and compiles at once");
+    let why = format!("an app may run at most {WORKERS} instances and compiles at once");
     assert_eq!(
         refused,
         Err(why.clone()),
         "a module past the bound does not start"
     );
     assert_eq!(compile, Err(why), "nor does a compile");
+    assert_eq!(replaced, Ok(()), "one that went makes room for another");
 }

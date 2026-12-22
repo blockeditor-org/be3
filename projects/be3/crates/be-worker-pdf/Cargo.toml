@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 be-lib-geometry = { path = "../be-lib-geometry" }
+be-sdk-worker = { path = "../be-sdk-worker" }
 serde = { workspace = true, features = ["derive"] }
 serde_bytes.workspace = true
 

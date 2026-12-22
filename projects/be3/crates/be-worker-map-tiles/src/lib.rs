@@ -7,12 +7,12 @@ use std::collections::VecDeque;
 use std::io::Read;
 use std::rc::Rc;
 
-use be_sdk_worker::{App, Work};
+use be_sdk_worker::Work;
 
 mod mvt;
 mod raster;
 
-use be_worker_map::{Job, Rasterized, TileId};
+use be_worker_map::{Job, TileId, TileRaster};
 use raster::Window;
 
 const MAX_TILE_BYTES: u64 = 32 * 1024 * 1024;
@@ -32,29 +32,20 @@ fn window(id: TileId, source: TileId) -> Window {
 
 /// The worker: it keeps the last few tiles it decoded, so the deeper tiles cut from one source
 /// tile decode it once.
+#[derive(Default)]
 pub struct Tiles {
     decoded: VecDeque<(TileId, Rc<Result<mvt::Tile, String>>)>,
 }
 
 impl Work for Tiles {
-    type In = Job;
-    type Out = Rasterized;
+    type Job = Job;
+    type Answer = Result<TileRaster, String>;
 
-    fn start(_app: &mut App<Rasterized>) -> Result<Self, String> {
-        Ok(Self {
-            decoded: VecDeque::new(),
-        })
-    }
-
-    fn receive(&mut self, job: Job, app: &mut App<Rasterized>) -> Result<(), String> {
-        let Job { id, source, body } = job;
-        let tile = self.decode(source, &body);
-        let result = match tile.as_ref() {
+    fn run(&mut self, Job { id, source, body }: Job) -> Result<TileRaster, String> {
+        match self.decode(source, &body).as_ref() {
             Ok(tile) => Ok(raster::rasterize(tile, id.zoom, window(id, source))),
             Err(error) => Err(error.clone()),
-        };
-        app.send(&Rasterized { id, result });
-        Ok(())
+        }
     }
 }
 

@@ -2,7 +2,8 @@ package be3:sandbox@0.1.0;
 
 /// Instances the host runs for a guest, of modules it compiled from bytes or
 /// of staged apps (projects/be3/plans/host_as_platform_adapter.md, The sandbox API). Apps
-/// are served it too, to start their workers (projects/be3/decisions/guests_are_single_threaded.md).
+/// are granted it too (`grant.sandbox`), to start their workers
+/// (projects/be3/decisions/guests_are_single_threaded.md) and to run modules they compiled.
 /// Natively each instance has a thread and an isolate of its own, and talks to
 /// its spawner by frames.
 interface sandbox {
@@ -24,8 +25,8 @@ interface sandbox {
     /// starts the app itself, or one of its `workers`, each started at its
     /// own `app_start` (projects/be3/guides/adding_an_app.md, Workers). The host maps the
     /// two names to a file; any other name, such as a path, is refused. An
-    /// app is served the sandbox for its workers alone: it leaves `app` empty
-    /// to name its own, the only one it may name, and may not start its entry
+    /// instance granted `sandbox(workers)` leaves `app` empty to name its own
+    /// app, the only one it may name, and may start its workers, not its entry
     /// point.
     record staged-module {
         app: app-id,
@@ -67,7 +68,7 @@ interface sandbox {
         app(staged-module),
         /// A staged app's type module, as a pure guest: its only imports are its transport and a
         /// pure guest's few WASI calls, and it speaks the type-module protocol to its spawner.
-        /// Only the root guest and an instance it granted `sandbox` may spawn one.
+        /// Only the root guest and an instance it granted `sandbox(type-modules)` may spawn one.
         type-module(type-module),
     }
 
@@ -84,9 +85,10 @@ interface sandbox {
         /// `be3:capabilities/audio`: streams of PCM to the device's output. On a host with no
         /// output the instance's streams say they cannot open.
         audio,
-        /// `be3:sandbox` itself, answered at the instance's end, for spawning type modules only
-        /// (the block stack's).
-        sandbox,
+        /// `be3:sandbox` itself, answered at the instance's end: it may compile modules and
+        /// spawn them, and spawn the staged modules named here. What it spawns may do no more
+        /// than it, and for now is granted nothing.
+        sandbox(sandbox-grant),
         /// A directory the host keeps for the instance under its own, by this name (a plain name:
         /// no separators, `.` or `..`), made if need be and preopened to it as `/data`.
         files(string),
@@ -95,6 +97,14 @@ interface sandbox {
         /// on a host that offers something of it
         /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
         extension(extension-grant),
+    }
+
+    /// The staged modules an instance granted `sandbox` may spawn, beside those it compiles.
+    enum sandbox-grant {
+        /// Every staged app's type module: the block stack's.
+        type-modules,
+        /// Its own app's workers, as its manifest names them: any app's.
+        workers,
     }
 
     /// Which extension an `extension` grant hands, a record so a grant can later be narrowed

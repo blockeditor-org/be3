@@ -1,14 +1,16 @@
-use std::{cell::Cell, collections::HashMap, time::Instant};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Instant,
+};
 
-use be_sdk_beui::frame_time;
-
-use be_sdk_beui::worker::{Shared, Ticket};
 use be_sdk_beui::{
-    PerformanceReporter, Waker,
+    EditorHost, PerformanceReporter, Waker,
     beui::{Image, Pos2, Vec2},
+    frame_time,
 };
 pub(crate) use be_worker_pdf::Unrendered;
-use be_worker_pdf::{Answer, Document, Job, Measure, Rendered};
+use be_worker_pdf::{Answer, Document, Job, Measure, RENDERER, Rendered};
 pub(crate) use be_worker_pdf::{DETAIL_MAX_DIM, MIN_SCALE, Target as RenderTarget};
 
 pub(crate) struct RenderedTile {
@@ -35,13 +37,20 @@ thread_local! {
     static NEXT_CLIENT: Cell<u64> = const { Cell::new(1) };
 }
 
-/// One pane's way to the renderer (be-worker-pdf-render), which every PDF the app shows shares:
-/// it sends the pane's jobs and hears only their answers, in order.
+/// A job sent to the renderer.
+struct Sent {
+    /// The frame it was sent in, by the frame clock.
+    at: Option<Instant>,
+    /// Whether it carried the PDF's bytes.
+    opens: bool,
+    /// Its answer once it came, or why the renderer stopped.
+    answer: Rc<RefCell<Option<Result<Answer, String>>>>,
+}
+
+/// One pane's way to the renderer (be-worker-pdf-render), which every PDF the app shows shares.
 pub(crate) struct RenderClient {
-    renderer: Shared<Job, Answer>,
-    /// The frame each job still unanswered was sent in, by the frame clock, and whether it
-    /// carried the PDF's bytes.
-    sent: HashMap<Ticket, (Option<Instant>, bool)>,
+    /// The job sent last, until its answer is taken: `Pane::ensure` keeps one in flight.
+    sent: Option<Sent>,
     /// This client's id, which its documents carry (`Document::client`).
     client: u64,
     /// The revision whose bytes it sent the renderer last, which the renderer is taken to hold
@@ -50,21 +59,22 @@ pub(crate) struct RenderClient {
 }
 
 impl RenderClient {
-    pub(crate) fn new(waker: &Waker) -> Self {
-        let waker = waker.clone();
+    pub(crate) fn new() -> Self {
         Self {
-            renderer: Shared::new(be_worker_pdf::MODULE, move || waker.wake()),
-            sent: HashMap::new(),
+            sent: None,
             client: NEXT_CLIENT.with(|next| next.replace(next.get() + 1)),
             opened: None,
         }
     }
 
     /// Sends a job to render `target` of page `page` of `revision`, with the PDF's bytes from
-    /// `data` only when the renderer is not taken to hold that revision already. Answers whether it
-    /// sent one: not when it needed the bytes and `data` had none.
+    /// `data` only when the renderer is not taken to hold that revision already, and wakes `waker`
+    /// once it is answered. Answers whether it sent one: not when it needed the bytes and `data`
+    /// had none.
     pub(crate) fn send(
         &mut self,
+        host: &EditorHost,
+        waker: Waker,
         revision: u64,
         page: usize,
         target: RenderTarget,
@@ -89,24 +99,36 @@ impl RenderClient {
             revision,
         };
         let opens = data.is_some();
-        let ticket = self.renderer.send(&Job {
+        let rendered = RENDERER.call(&Job {
             document,
             page,
             target,
             data,
         });
-        self.sent.insert(ticket, (frame_time(), opens));
+        let answer = Rc::<RefCell<_>>::default();
+        let answered = Rc::clone(&answer);
+        host.then(async { Some(rendered.await) }, move |rendered| {
+            *answered.borrow_mut() = Some(rendered);
+            waker.wake();
+        });
+        self.sent = Some(Sent {
+            at: frame_time(),
+            opens,
+            answer,
+        });
         true
     }
 
-    /// The next answer to a job, once it came, with what the renderer measured recorded to
-    /// `performance`. A job the renderer stopped before answering fails alone: what was sent since is answered
-    /// by the renderer started anew. Each job that fails is its own `Err`, which is as it should
-    /// be: `Pane::ensure` keeps one job in flight, so a stop fails at most one. A renderer that
-    /// does not hold the job's document answers `Unopened`, and the next job sends its bytes.
+    /// The answer to the job sent last, once it came, with what the renderer measured recorded to
+    /// `performance`. A renderer that does not hold the job's document answers `Unopened`, and the
+    /// next job sends its bytes.
     pub(crate) fn receive(&mut self, performance: &PerformanceReporter) -> Option<RenderJobResult> {
-        let (ticket, answer) = self.renderer.try_receive()?;
-        let (sent, opened) = self.sent.remove(&ticket).unwrap_or((None, false));
+        let answer = self.sent.as_ref()?.answer.borrow_mut().take()?;
+        let Sent {
+            at: sent,
+            opens: opened,
+            ..
+        } = self.sent.take()?;
         let answer = match answer {
             Ok(answer) => answer,
             Err(why) => {

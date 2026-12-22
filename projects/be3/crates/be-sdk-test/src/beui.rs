@@ -160,7 +160,6 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     /// The commits of the previews the editor dropped.
     closed_previews: Vec<[u8; 32]>,
     fetches: crate::fetches::Fetches,
-    workers: crate::workers::Shared,
     wakes: Arc<Wakes>,
     clock: std::time::Duration,
     desk: Option<desk::Desk>,
@@ -364,7 +363,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             )),
             _ => None,
         };
-        let workers = crate::workers::Shared::default();
         let wakes = Arc::new(Wakes::default());
         let woken = Arc::clone(&wakes);
         host.waker().install(move || woken.wake());
@@ -508,8 +506,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     .map(|extension| (*extension).to_owned())
                     .collect(),
             )
-            .offering(|_| true)
-            .with_sandbox(workers.clone()),
+            .offering(|_| true),
             link: crate::link::Link::new(INSTANCE),
             calls: Vec::new(),
             extension_calls: Vec::new(),
@@ -546,7 +543,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             preview_asks: Vec::new(),
             closed_previews: Vec::new(),
             fetches: crate::fetches::Fetches::default(),
-            workers,
             wakes,
             clock: std::time::Duration::ZERO,
             desk: None,
@@ -1463,12 +1459,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         &self.sound
     }
 
-    /// Answers what the store, the fetches and the workers have for the editor since.
+    /// Answers what the store and the fetches have for the editor since.
     fn answer_wire(&mut self) {
         self.store.sign_in(self.host.account_id());
         self.link.answer(&self.store, &mut self.wire);
         self.fetches.answer(&mut self.wire);
-        self.wire.poll_sandbox();
     }
 
     /// Sends what the fetches have for the editor.
@@ -1962,12 +1957,19 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         !self.requests.is_empty()
     }
 
-    /// Serves the worker module `module` (such as `"tiles.wasm"`) as `W` whenever the editor
-    /// spawns it (be_sdk::worker::Worker::spawn), in the test's own instance rather than one of
-    /// its own, so each job it is sent is done before the editor next steps. A worker the test
-    /// does not serve fails at once.
-    pub fn serve_worker<W: be_sdk_beui::worker::Work>(&mut self, module: &str) {
-        self.workers.0.borrow_mut().serve::<W>(module);
+    /// Has the editor's calls of `worker` (be_sdk::worker::Worker::call) answered by `run`, in the
+    /// test's own instance as each is made, rather than by an instance of the worker's module:
+    /// `Ok` with what the worker answers, or `Err` with why it stopped. A worker the test does not
+    /// serve fails every call.
+    pub fn serve_worker<Job, Answer>(
+        &mut self,
+        worker: be_sdk_beui::worker::Worker<Job, Answer>,
+        run: impl FnMut(Job) -> Result<Answer, String> + 'static,
+    ) where
+        Job: serde::de::DeserializeOwned + 'static,
+        Answer: serde::Serialize + 'static,
+    {
+        worker.serve_for_testing(run);
     }
 
     /// Whether the editor sent a fetch `take_fetches` has not taken yet.

@@ -1,3 +1,4 @@
+use be_sdk_beui::worker::Work;
 use be_sdk_beui::beui::Vec2;
 use be_sdk_beui::network::ResponseHead;
 use be_sdk_test::prelude::*;
@@ -39,7 +40,8 @@ fn sized(editor: BeuiTest<MapRoot>) -> BeuiTest<MapRoot> {
 /// `editor` in the camera the host gives the map, showing `content`.
 fn holding(editor: BeuiTest<MapRoot>, content: MapContent) -> BeuiTest<MapRoot> {
     let mut editor = editor.in_viewport();
-    editor.serve_worker::<be_worker_map_tiles::Tiles>(be_worker_map::MODULE);
+    let mut tiles = be_worker_map_tiles::Tiles::default();
+    editor.serve_worker(be_worker_map::TILES, move |job| Ok(tiles.run(job)));
     editor.store().register(be_type_map::registrations());
     editor.hold(None, content);
     editor.run();

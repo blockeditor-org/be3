@@ -1,5 +1,3 @@
-use be_sdk_worker::Worker;
-
 use super::*;
 
 /// An app spawns modules it compiled from bytes and talks to them in a protocol of their own
@@ -16,7 +14,13 @@ fn an_app_spawns_a_module_it_compiled_but_not_another_apps() {
             }),
             app_config(),
         );
-        let mut unstaged = Worker::<Vec<u8>, Vec<u8>>::spawn("../echo.wasm");
+        let unstaged = guest::sandbox::Instance::new(
+            Source::App(StagedModule {
+                app: String::new(),
+                module: "../echo.wasm".to_owned(),
+            }),
+            app_config(),
+        );
         let module = guest::sandbox::compile(ECHO.to_vec())
             .await
             .unwrap()
@@ -35,17 +39,14 @@ fn an_app_spawns_a_module_it_compiled_but_not_another_apps() {
         }
         (
             other.next().await.unwrap(),
-            unstaged.receive().await,
+            unstaged.next().await.unwrap(),
             echoed,
         )
     });
-    assert_eq!(
-        other,
-        Err("be3.echo may spawn only its own modules, not be3.notes's".to_owned())
-    );
+    assert_eq!(other, Err(OWN_WORKERS_ONLY.to_owned()));
     assert_eq!(
         unstaged,
-        Err("be3.echo stages no module named \"../echo.wasm\"".to_owned()),
+        Err("the app stages no worker named \"../echo.wasm\"".to_owned()),
         "a module is named, never found by a path"
     );
     assert!(

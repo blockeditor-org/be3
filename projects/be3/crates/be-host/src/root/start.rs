@@ -3,7 +3,7 @@
 //! inline, its apps found as the host stages them (`staged_app`), the host's fonts told, and what
 //! it may grant the instances it spawns.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use be_sdk_manifest::AppManifest;
 
@@ -62,16 +62,35 @@ pub(crate) fn staged_app(
     Ok(staged(file))
 }
 
-/// The staged apps' type modules by the app's id, which a guest granted the sandbox spawns
-/// (be-wasm-sandbox-host's `TypeModules`): natively read as `staged_app` reads a module, on the
+/// The staged apps' type modules by the app's id, which the block stack spawns
+/// (be-wasm-sandbox-host's `Capabilities::type_modules`): natively read as `staged_app` reads a module, on the
 /// web each staged beside the page under the name its manifest gives it.
-pub(crate) fn staged_type_modules() -> be_wasm_sandbox_host::TypeModules {
+pub(crate) fn staged_type_modules() -> be_wasm_sandbox_host::StagedModules {
     Arc::new(
         be_host_staged::discovery::manifests()
             .into_iter()
             .filter_map(|manifest| {
                 let module = manifest.type_module()?.to_owned();
                 Some((manifest.identity.id.clone(), staged(module)))
+            })
+            .collect(),
+    )
+}
+
+/// Each staged app's workers by the app's id, which its instance spawns
+/// (be-wasm-sandbox-host's `Capabilities::workers`), by the names its manifest gives them.
+pub(crate) fn staged_workers() -> Arc<BTreeMap<String, be_wasm_sandbox_host::StagedModules>> {
+    Arc::new(
+        be_host_staged::discovery::manifests()
+            .into_iter()
+            .filter(|manifest| !manifest.workers.is_empty())
+            .map(|manifest| {
+                let app = &manifest.identity.id;
+                let workers = manifest.workers.iter().map(|worker| {
+                    let file = be_host_staged::discovery::worker_path(app, worker);
+                    (worker.clone(), staged(file))
+                });
+                (app.clone(), Arc::new(workers.collect()))
             })
             .collect(),
     )
@@ -114,7 +133,7 @@ const NO_DEVICE: &str = "the window has no GPU renderer (BEUI_RENDERER=none)";
 /// is, linked against the libraries it names, which every app on this device shares one compile
 /// of, but stepped inline, never on a thread of its own; its staged apps found as the host finds
 /// every app's; told the host's fonts; and granting what `start` says, with timers on the frame
-/// clock and the staged apps' type modules.
+/// clock, and the sandbox for the staged apps' type modules and each app's workers.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root, String> {
     let manifest = root_manifest(app)?;
@@ -139,7 +158,8 @@ pub fn start_root(app: &str, start: RootStart) -> Result<be_wasm_root_host::Root
             net: Some(start.net),
             audio: Some(be_host_audio::output()),
             files: Some(start.granted),
-            type_modules: Some(staged_type_modules()),
+            type_modules: staged_type_modules(),
+            workers: staged_workers(),
             platform: start.platform,
         }))
 }

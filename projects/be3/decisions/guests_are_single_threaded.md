@@ -5,8 +5,8 @@ built for `wasm32-wasip1`, single-threaded, as are the C and C++ libraries guest
 (wasi-libc, libc++, PDFium, libghostty-vt). A guest has one thread, and its
 memory is imported and unshared: the loaders (be-wasm-host natively, `web/app.js` in the browser)
 link an app's libraries into the memory its root library imports, which is not shared. Work that needs another thread runs as an instance of its
-own, a worker (`be_sdk_worker`), spawned through the sandbox API and talking to its app by
-messages. Programs in the browser, such as be-host's web bundle, are not guests and stay
+own, a worker (`be_sdk_worker`), spawned through the sandbox API, which its app calls with a job
+and awaits. Programs in the browser, such as be-host's web bundle, are not guests and stay
 `wasm32-wasip1-threads`, so the page's thread support stays for them (`web/threads.js`,
 `thread.js`, projects/be3/crates/be-wasm-threads); be-wasm-host has none.
 

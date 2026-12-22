@@ -19,7 +19,7 @@ use be_wasm_root_api::StackInStep;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, Grant, Source, StagedModule},
+    sandbox::{Config, Grant, SandboxGrant, Source, StagedModule},
 };
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
@@ -194,7 +194,7 @@ impl Stack {
                     Grant::Files(STACK_FILES.to_owned()),
                     Grant::Timers,
                     Grant::Net,
-                    Grant::Sandbox,
+                    Grant::Sandbox(SandboxGrant::TypeModules),
                 ],
                 // It serves the root as be-host served it, between the root's passes
                 // (`Root::frame`).

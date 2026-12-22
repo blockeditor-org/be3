@@ -213,8 +213,9 @@ pub struct Grants {
     /// Sound, which the page plays over Web Audio (be-wasm-guest-host's `web::audio`).
     pub audio: bool,
     pub files: Option<std::path::PathBuf>,
-    /// The sandbox, served in its worker as natively on its thread (`granted_sandbox`).
-    pub type_modules: Option<crate::TypeModules>,
+    /// The sandbox, served in its worker as natively on its thread (`granted_sandbox`), with the
+    /// staged modules it may spawn.
+    pub sandbox: Option<crate::Spawnable>,
 }
 
 impl Grants {
@@ -223,42 +224,58 @@ impl Grants {
             && self.timers.is_none()
             && !self.audio
             && self.files.is_none()
-            && self.type_modules.is_none()
+            && self.sandbox.is_none()
     }
 }
 
-/// The sandbox an instance is granted, as its worker is handed it: each type module's app and the
-/// URL it is staged at, made absolute here on the page, since the worker runs from a blob.
-fn sandbox_value(type_modules: &crate::TypeModules) -> wasm_bindgen::JsValue {
-    let pairs = js_sys::Array::new();
-    for (app, staged) in type_modules.iter() {
-        let pair = js_sys::Array::new();
-        pair.push(&app.into());
-        pair.push(&be_wasm_guest_host::web::absolute(&staged.url).into());
-        pairs.push(&pair);
+/// The sandbox an instance is granted, as its worker is handed it: the staged modules it may spawn
+/// of each kind, each as its name, its URL and its bundle's.
+fn sandbox_value(spawnable: &crate::Spawnable) -> wasm_bindgen::JsValue {
+    let kinds = js_sys::Array::new();
+    for modules in [&spawnable.type_modules, &spawnable.workers] {
+        let listed = js_sys::Array::new();
+        for (name, staged) in modules.iter() {
+            listed.push(&js_sys::Array::of3(
+                &name.into(),
+                &staged.url.as_str().into(),
+                &staged.bundle.as_str().into(),
+            ));
+        }
+        kinds.push(&listed);
     }
-    pairs.into()
+    kinds.into()
 }
 
 /// The sandbox an instance's worker was handed (`sandbox_value`), as the interface its
-/// capabilities serve there (`type_module_sandbox`), as natively they serve it on its thread.
+/// capabilities serve there (`granted_interface`), as natively they serve it on its thread.
 pub fn granted_sandbox(
     value: &wasm_bindgen::JsValue,
 ) -> Result<be_wasm_capabilities_host::MakeInterface, String> {
-    let pairs: &js_sys::Array = value
-        .dyn_ref()
-        .ok_or("the sandbox granted is not a list of type modules")?;
-    let mut type_modules = std::collections::BTreeMap::new();
-    for pair in pairs.iter() {
-        let pair: js_sys::Array = pair
-            .dyn_into()
-            .map_err(|_| "a type module granted is not an app and a URL")?;
-        let (Some(app), Some(url)) = (pair.get(0).as_string(), pair.get(1).as_string()) else {
-            return Err("a type module granted is not an app and a URL".to_owned());
-        };
-        type_modules.insert(app, Staged::new(url));
+    fn array(value: &wasm_bindgen::JsValue) -> Result<&js_sys::Array, String> {
+        value
+            .dyn_ref()
+            .ok_or_else(|| "the sandbox granted is not lists of staged modules".to_owned())
     }
-    Ok(crate::type_module_sandbox(Arc::new(type_modules)))
+    fn modules(listed: &wasm_bindgen::JsValue) -> Result<crate::StagedModules, String> {
+        let mut modules = std::collections::BTreeMap::new();
+        for module in array(listed)?.iter() {
+            let module = array(&module)?;
+            let (Some(name), Some(url), Some(bundle)) = (
+                module.get(0).as_string(),
+                module.get(1).as_string(),
+                module.get(2).as_string(),
+            ) else {
+                return Err("a staged module granted is not a name and its URLs".to_owned());
+            };
+            modules.insert(name, Staged { url, bundle });
+        }
+        Ok(Arc::new(modules))
+    }
+    let kinds = array(value)?;
+    Ok(crate::granted_interface(crate::Spawnable {
+        type_modules: modules(&kinds.get(0))?,
+        workers: modules(&kinds.get(1))?,
+    }))
 }
 
 /// The page's frame clock as the instances granted timers follow it, best-effort: where the page
@@ -319,23 +336,31 @@ pub enum Source {
     },
 }
 
-/// A staged app's module: the URL it is staged at, relative to the page, such as
-/// `workers/be3.map/tiles.wasm`. Its libraries lie at the bundle's root.
+/// A staged app's module, by the absolute URLs of it and of the bundle it is staged in, so an
+/// instance's worker, which runs from a blob and has no base to resolve one against, may spawn it
+/// too.
 #[derive(Clone, Debug)]
 pub struct Staged {
     url: String,
+    /// The bundle's root, where its libraries and the scripts that link it lie.
+    bundle: String,
 }
 
 impl Staged {
+    /// The module staged at `url`, relative to the page, such as `workers/be3.map/tiles.wasm`,
+    /// in the bundle beside the page.
     pub fn new(url: String) -> Self {
-        Self { url }
+        Self {
+            url: be_wasm_guest_host::web::absolute(&url),
+            bundle: be_wasm_guest_host::web::absolute("./"),
+        }
     }
 }
 
-/// The script that links a staged app's module in its web worker, beside the page: with no
+/// The script that links a staged app's module in its web worker, at the bundle's root: with no
 /// display, or, for one that draws, with a device of the worker's own.
-const EXTENSION: &str = "./worker.js";
-const DISPLAY_EXTENSION: &str = "./app.js";
+const EXTENSION: &str = "worker.js";
+const DISPLAY_EXTENSION: &str = "app.js";
 
 /// What an instance presented to one of the surfaces its page shows (`Instance::show`): the
 /// picture its worker took of the present, which the page draws into the surface's canvas at its
@@ -404,8 +429,8 @@ pub struct Instance {
 pub enum Regrant {
     Net(bool),
     Audio(bool),
-    /// The sandbox, given with the type modules it may spawn, or taken back.
-    Sandbox(Option<crate::TypeModules>),
+    /// The sandbox, given with the staged modules it may spawn, or taken back.
+    Sandbox(Option<crate::Spawnable>),
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
@@ -415,7 +440,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         timers,
         audio,
         files,
-        type_modules,
+        sandbox,
     } = &config.grants;
     // As natively, a module from bytes is granted nothing. A staged app's worker is handed its
     // grants, none or some, and serves them from the start, so grants given later join them.
@@ -428,7 +453,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
             files: files
                 .as_ref()
                 .map(|directory| directory.to_string_lossy().into_owned()),
-            sandbox: type_modules.as_ref().map(sandbox_value),
+            sandbox: sandbox.as_ref().map(sandbox_value),
         },
     );
     if !config.grants.is_empty() && !matches!(source, Source::App(_)) {
@@ -461,7 +486,13 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
                 true => DISPLAY_EXTENSION,
                 false => EXTENSION,
             };
-            WebGuest::start(&staged.url, extension, granted, wake, Arc::clone(&waiting))
+            WebGuest::start(
+                &staged.url,
+                &format!("{}{extension}", staged.bundle),
+                granted,
+                wake,
+                Arc::clone(&waiting),
+            )
         }
     }
     .map_err(|error| format!("{} could not start: {error}", config.name))?;
@@ -561,15 +592,11 @@ impl Instance {
                     }
                     ("audio", given)
                 }
-                Regrant::Sandbox(type_modules) => {
-                    if let Some(type_modules) = &type_modules {
-                        be_wasm_guest_host::web::set(
-                            &message,
-                            "value",
-                            &sandbox_value(type_modules),
-                        );
+                Regrant::Sandbox(spawnable) => {
+                    if let Some(spawnable) = &spawnable {
+                        be_wasm_guest_host::web::set(&message, "value", &sandbox_value(spawnable));
                     }
-                    ("sandbox", type_modules.is_some())
+                    ("sandbox", spawnable.is_some())
                 }
             };
             be_wasm_guest_host::web::set(&message, "what", &what.into());

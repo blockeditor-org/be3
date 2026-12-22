@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use be_sdk_worker::{App, Work};
+use be_sdk_worker::Work;
 use be_worker_pdf::{Answer, Document, Job, OPEN_DOCUMENTS, Unrendered};
 
 mod pdfium;
@@ -47,16 +47,18 @@ impl Renderer {
     }
 }
 
-impl Work for Renderer {
-    type In = Job;
-    type Out = Answer;
-
-    fn start(_app: &mut App<Answer>) -> Result<Self, String> {
+impl Default for Renderer {
+    fn default() -> Self {
         pdfium::start();
-        Ok(Self { open: Vec::new() })
+        Self { open: Vec::new() }
     }
+}
 
-    fn receive(&mut self, job: Job, app: &mut App<Answer>) -> Result<(), String> {
+impl Work for Renderer {
+    type Job = Job;
+    type Answer = Answer;
+
+    fn run(&mut self, job: Job) -> Answer {
         let mut measures = Vec::new();
         let started = Instant::now();
         let result = self
@@ -65,7 +67,6 @@ impl Work for Renderer {
                 pdfium::render(pdf, job.page, job.target, &mut measures).map_err(Unrendered::Failed)
             });
         pdfium::record(&mut measures, "Worker total", started);
-        app.send(&Answer { result, measures });
-        Ok(())
+        Answer { result, measures }
     }
 }

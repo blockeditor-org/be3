@@ -27,8 +27,6 @@ be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
-be-wasm-sandbox-api = { path = "../be-wasm-sandbox-api" }
-be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
@@ -41,9 +39,6 @@ be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-database = { path = "../be-type-database" }
 pollster.workspace = true
 wgpu.workspace = true
-be-sdk-worker = { path = "../be-sdk-worker" }
-be-sdk-worker-echo = { path = "../be-sdk-worker-echo" }
-be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-type-text = { path = "../be-type-text" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-repository = { path = "../be-block-repository" }

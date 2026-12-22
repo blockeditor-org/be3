@@ -8,7 +8,6 @@ mod sound;
 mod store;
 #[cfg(test)]
 mod tests;
-mod workers;
 
 pub use be_sdk_api::{PickedBlock, ops::wire, requested};
 

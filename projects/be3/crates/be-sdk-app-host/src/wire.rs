@@ -1,14 +1,11 @@
 //! One app's connection, from the host's side: what the host sends it (`AppCall`, `EditorCall`,
 //! the editors it opens and closes, the events around them) and what it hears back (`Heard`),
-//! with the watches it serves the app itself and the sandbox for its workers.
+//! with the watches it serves the app itself.
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::collections::BTreeMap;
 
 use crate::calls::{AppCall, EditorAnswer, EditorCall, Heard, Outbound};
 use be_sdk_api::{Encoded, Watch};
-use be_wasm_sandbox_api::embed::sandbox;
-
-use crate::sandbox::{Sandbox, Stopped};
 
 use be_sdk_api::Catalog;
 use be_sdk_api::ChildStatus;
@@ -47,11 +44,6 @@ use be_sdk_api::ops::Ticket;
 use be_sdk_api::ops::is_relayed;
 use be_sdk_api::ops::wire;
 use be_sdk_api::shell::embed::Call as ShellCall;
-
-/// What the host answers a worker's waiting `receive` with when it stops the app's workers. An
-/// app that stopped has lost its channel by then (`Backend::shutdown`), so only a wire that
-/// outlives its sandbox, as in a test, delivers it.
-pub const WORKERS_STOPPED: &str = "the app stopped, and its workers with it";
 
 #[derive(Default)]
 struct Held {
@@ -93,11 +85,6 @@ pub struct Wire {
     /// the host answers as soon as it can.
     acks: Vec<Reply<(), wire::Schema>>,
     hearing: Vec<(EditorInstanceId, EditorEvent)>,
-    /// The sandbox API served to the app, which starts its workers; none where the host serves
-    /// none to it: to a wire made for a test.
-    sandbox: Option<Box<dyn Sandbox>>,
-    /// What answers the app's sandbox calls once the wire stopped its sandbox (`stop_sandbox`).
-    stopped: Option<Stopped>,
     /// Whether the host offers a published interface of an extension the app is granted
     /// (`offering`); none unless it says so.
     offered: fn(&str) -> bool,
@@ -178,8 +165,6 @@ impl Default for Wire {
             held: Held::default(),
             acks: Vec::new(),
             hearing: Vec::new(),
-            sandbox: None,
-            stopped: None,
             offered: |_| false,
             forwarding: Forwarding::default(),
         }
@@ -207,49 +192,6 @@ impl Wire {
     pub fn offering(mut self, offered: fn(&str) -> bool) -> Self {
         self.offered = offered;
         self
-    }
-
-    /// Serves the app the sandbox API through `sandbox`.
-    pub fn with_sandbox(mut self, sandbox: impl Sandbox + 'static) -> Self {
-        self.sandbox = Some(Box::new(sandbox));
-        self
-    }
-
-    /// Answers what the app's workers did since: they sent messages, started or stopped.
-    pub fn poll_sandbox(&mut self) {
-        if let Some(sandbox) = &mut self.sandbox {
-            sandbox.poll(&mut self.connection);
-        }
-    }
-
-    /// Whether the wire serves the app a sandbox, and so runs the workers it started.
-    pub fn serves_sandbox(&self) -> bool {
-        self.sandbox.is_some()
-    }
-
-    /// Stops every worker the app started, and answers every sandbox call the app makes later
-    /// with why (`WORKERS_STOPPED`).
-    pub fn stop_sandbox(&mut self) {
-        if let Some(sandbox) = self.sandbox.take() {
-            sandbox.stop(WORKERS_STOPPED, &mut self.connection);
-            self.stopped = Some(Stopped::new(WORKERS_STOPPED));
-        }
-    }
-
-    fn sandbox_call(&mut self, started: Started) {
-        let Some(call) = sandbox::Call::accept(&mut self.connection, started) else {
-            return;
-        };
-        if let Some(sandbox) = &mut self.sandbox {
-            sandbox.call(call, &mut self.connection);
-            return;
-        }
-        if let Some(stopped) = &mut self.stopped {
-            stopped.call(call, &mut self.connection);
-            return;
-        }
-        let (op, outcome) = call.refuse(OpError::Unsupported);
-        self.connection.complete(op, outcome);
     }
 
     pub fn accept(&mut self, accepted: &HelloAccepted) {
@@ -871,10 +813,6 @@ impl Wire {
                 self.published_call(started, heard);
                 return Ok(());
             }
-            Incoming::Started(started) if sandbox::Call::accepts(&started) => {
-                self.sandbox_call(started);
-                return Ok(());
-            }
             Incoming::Started(started) => {
                 let (op, parent) = (started.op, started.parent);
                 let instance = self.editor_of(parent);
@@ -969,16 +907,6 @@ impl Wire {
                 return Ok(());
             }
             Incoming::Canceled { op } => {
-                if let Some(sandbox) = &mut self.sandbox
-                    && sandbox.canceled(op, &mut self.connection)
-                {
-                    return Ok(());
-                }
-                if let Some(stopped) = &mut self.stopped
-                    && stopped.canceled(op, &mut self.connection)
-                {
-                    return Ok(());
-                }
                 if self.ended(op, heard) {
                     return Ok(());
                 }

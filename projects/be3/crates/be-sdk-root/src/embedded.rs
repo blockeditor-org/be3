@@ -63,7 +63,7 @@ use be_wasm_stack_api::{Shown, ShownBlock};
 use crate::floating::{self, Floating};
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, ExtensionGrant, Grant, Source, StagedModule},
+    sandbox::{Config, ExtensionGrant, Grant, SandboxGrant, Source, StagedModule},
 };
 use presenting::Presenting;
 
@@ -2128,7 +2128,8 @@ fn next_opened() -> u64 {
 }
 
 /// Spawns the staged app `app`'s entry point `module` in the root's sandbox, granted sound, which
-/// any app may play: what else it holds follows the editors it has open (`Embedded::regrant`).
+/// any app may play, and a sandbox of its own, which it holds for as long as it runs, previews
+/// included, for its workers and the modules it compiles: what else it holds follows the editors it has open (`Embedded::regrant`).
 fn instance(app: String, module: String) -> Rc<Instance> {
     Rc::new(Instance::new(
         Source::App(StagedModule {
@@ -2138,7 +2139,7 @@ fn instance(app: String, module: String) -> Rc<Instance> {
         Config {
             name: app,
             memory_limit: APP_MEMORY,
-            grants: vec![Grant::Audio],
+            grants: vec![Grant::Audio, Grant::Sandbox(SandboxGrant::Workers)],
             between_passes: false,
         },
     ))

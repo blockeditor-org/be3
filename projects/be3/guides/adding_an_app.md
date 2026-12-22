@@ -299,20 +299,21 @@ Data an app ships rather than keeps in a workspace goes in its `app()`'s
 ### Workers
 
 Work that should not hold up the app's frames (rendering a PDF page,
-rasterizing map tiles) runs in a worker: an instance of a module of the app's
-own, on a thread and isolate of its own natively and in a web worker of its own
-in the browser, that the app talks to by messages (`be_sdk::worker`,
+rasterizing map tiles) runs in a worker: a function in a module of the app's
+own, whose instance has a thread and isolate of its own natively and a web
+worker of its own in the browser (`be_sdk::worker`,
 projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_threaded.md). The map's
 (projects/be3/crates/be-worker-map, be-worker-map-tiles) and the PDF editor's
 (projects/be3/crates/be-worker-pdf, be-worker-pdf-render) are the examples to copy.
 
-- `be-worker-<app>` holds the messages the app and its workers exchange,
-  as serde types (`serde_bytes` for pixels; be-sdk-worker encodes them with
-  postcard), and the module names. The app depends on it alone: an app links
+- `be-worker-<app>` holds what the app and its workers share: the types of each
+  worker's job and answer, as serde types (`serde_bytes` for pixels), and a
+  constant that names it, `const TILES: Worker<Job, Answer> =
+  Worker::new("tiles.wasm")`. The app depends on it alone: an app links
   whatever it depends on, so it must not depend on a worker's work.
-- `be-worker-<app>-<worker>` is one worker: a `Work` (its `In` and `Out`
-  message types; `start`, then `receive` for each message, answering through
-  `App::send`), and beside its Cargo.toml
+- `be-worker-<app>-<worker>` is one worker: a `Work`, whose `run` takes a job and
+  returns its answer and which keeps what it likes between jobs (it is made by
+  `Default` as the worker starts), and beside its Cargo.toml
   a `worker.rs` that only calls `be_sdk_worker::worker!` on it, which
   `worker(module = "tiles")` from `projects/be3/buck/wasm/defs.bzl` links as `:module`
   (against the app's libraries unless `libraries` says; both examples need only
@@ -323,40 +324,27 @@ projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_thre
   and in its manifest's `"workers": ["tiles.wasm"]`; the stage puts it under
   `workers/<app id>/` and refuses an app staged without a worker its manifest
   names.
-- The app starts it with `Worker::<Job, Answer>::spawn("tiles.wasm")`, sends
-  it jobs with `send` (or a `Sender` from `sender()`) and awaits each answer
-  with `receive`, whole and in order. Dropping the `Worker`
-  and its senders stops it; `receive` says why one stopped (it could not
-  start, trapped or panicked).
-- Work every editor of the app asks of goes to one worker they share, since a
-  canvas can show more editors than the app may run workers: each editor holds
-  a `Shared::<Job, Answer>::new("tiles.wasm", wake)`, sends with `send`, which
-  answers the job's `Ticket`, and takes its own answers with `try_receive` once
-  `wake` is called, each with its ticket. Each message carries its ticket, so
-  the worker's first answer to a job is that job's and any more are dropped; a
-  job it never answers stays in `in_flight` until it stops. The worker starts
-  with the first and
-  stops with the last; one that stopped (a job it failed stops it) fails each
-  ticket it had not answered, and the next `send` starts it anew, so a stop
-  fails only what that instance was sent, even when a `send` started the next
-  before the editor heard the stop.
-  Each message carries its client, so a `Work` answers whoever asked without
-  the app's messages naming them; it answers inside `receive`, through the
-  `App` it is handed, which lasts only for that call. The map and the PDF editor work this way.
+- The app awaits `TILES.call(&job)`: the answer, or why the worker stopped (it
+  could not start, trapped or panicked). Every editor of the app shares one
+  instance, which the first call starts and which runs the jobs in the order
+  they were sent. One that stops fails the calls waiting for it, and the next
+  call starts it anew. A call whose future is dropped is still run, so an editor
+  that may cancel work keeps a queue of its own and sends a job or two at a time,
+  as the map does. An answer that can fail is a `Result` of its own.
 - A worker has WASI and its libraries but no gpu and no host services: it
-  computes and sends back answers, which the app uploads or shows. It may block
+  computes and returns bytes, which the app uploads or shows. It may block
   its own thread as long as a job needs.
-- An app may spawn only its own workers, named, never by a path, and modules it
-  compiled from bytes (`be_wasm_sandbox_api::guest::sandbox::compile`, a pure
-  guest's module, which speaks whatever the app and it agree on): at most 16
-  instances at once with at most 1 GiB of memory each (natively: the browser
-  cannot cap a worker's memory), granted nothing (projects/be3/guides/apps/runtime.md,
-  Backends). They stop when it stops or fails.
-- The app's tests run its workers in their own instance: the app
-  dev-depends on the worker crate and the test calls
-  `BeuiTest::serve_worker::<Tiles>("tiles.wasm")`, after which each job the
-  editor sends is done before it next steps. A worker crate tests its `Work`
-  through `be_sdk_worker::Hosted` (`ask`).
+- An app may also compile a module from bytes, such as code it generated or a
+  user's own, and run it (`be_wasm_sandbox_api::guest::sandbox`; a pure guest's
+  module, which speaks whatever the app and it agree on). Workers, compiled
+  modules and compiles under way are at most 16 at once, each instance with at
+  most 1 GiB of memory (natively: the browser cannot cap a worker's), and are
+  granted nothing (projects/be3/guides/apps/runtime.md, Backends). They stop when the
+  app stops.
+- The app's tests run its workers in the test's own instance: the app dev-depends
+  on the worker crate, and `BeuiTest::serve_worker(TILES, move |job|
+  Ok(tiles.run(job)))` answers each call as it is made. An `Err` there is a
+  worker that stopped. A worker crate's tests call `run`.
 
 ## 6. Build and verify
 

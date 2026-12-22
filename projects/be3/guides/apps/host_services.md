@@ -569,17 +569,15 @@ In be-sdk-beui, `Editor::joined`, `Editor::on_channel` and `Editor::tell_host`.
 ## Workers
 
 An app's workers (projects/be3/guides/adding_an_app.md, Workers) are not an `EditorHost`
-call: `be_sdk::worker::Worker` speaks the sandbox API (`be3:sandbox`,
-`projects/be3/crates/be-wasm-sandbox-api`) on the app's connection, which
-`be-sdk-app-host/src/wire.rs` hands to the app's `Sandbox` before the `be3:app`
-calls: be-host-runtime's `AppSandbox` over `be_wasm_sandbox_host::Server`. The
-host keeps the rule: an app spawns only its own workers, and modules it compiled
-from bytes (`be_wasm_sandbox_api::guest::sandbox::compile`, then an `instance` of
-`source.module`), which talk to it over their channels in whatever protocol the
-two agree on; at most `WORKERS` instances and compiles at once, each granted
-nothing. An editor test's `BeuiTest` runs the same wire with a sandbox of its
-own, running each worker the test serves in its own instance
-(`projects/be3/crates/be-sdk-test/src/workers.rs`), which compiles no module.
+call: `be_sdk::worker::Worker` calls the sandbox (`be3:sandbox`,
+`projects/be3/crates/be-wasm-sandbox-api`), which be-sdk-root grants every app it
+embeds (`SandboxGrant::Workers`), as it grants sound, and which is answered at the
+app's own end of its connection by `be_wasm_sandbox_host::Server`, never by the
+root. An app may also compile a module from bytes and spawn it
+(`be_wasm_sandbox_api::guest::sandbox::compile`, then an `instance` of
+`source.module`), which talks to it over its channel in whatever protocol the two
+agree on. An editor test has no sandbox: `BeuiTest::serve_worker` answers a
+worker's calls in the test's own instance.
 
 ## Extending the protocol
 

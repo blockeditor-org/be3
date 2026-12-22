@@ -224,8 +224,8 @@ impl Surfaces {
 
     /// Starts loading `app`, a staged root, from where the page stages its entry point, as the
     /// apps it spawns are found (`start::staged_app`), waking the host once it has. It
-    /// may grant the instances it spawns what it may natively: the network, timers, the staged
-    /// apps' type modules through the sandbox, and a directory of its own each under `granted`
+    /// may grant the instances it spawns what it may natively: the network, timers, the sandbox
+    /// for the staged apps' type modules and each app's workers, and a directory of its own each under `granted`
     /// in the origin private file system, apart from be-host's own files.
     pub(super) fn load(
         &mut self,
@@ -250,7 +250,8 @@ impl Surfaces {
                         .with_capabilities(be_wasm_root_host::Capabilities {
                             net: true,
                             files: Some(granted),
-                            type_modules: Some(super::start::staged_type_modules()),
+                            type_modules: super::start::staged_type_modules(),
+                            workers: super::start::staged_workers(),
                         })
                         .with_stack_start(stack_start)
                 });

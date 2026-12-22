@@ -1,9 +1,9 @@
 use super::*;
 
-/// A server stopped while a compile is under way answers that compile with the stop's reason, so
-/// its caller is not left waiting.
+/// A sandbox taken back while a compile is under way answers that compile with why, so its caller
+/// is not left waiting.
 #[test]
-fn a_stop_answers_the_compiles_under_way() {
+fn a_sandbox_taken_back_answers_the_compiles_under_way() {
     let mut server = idle_server();
     let heard = Rc::new(RefCell::new(None));
     let answered = Rc::clone(&heard);
@@ -16,11 +16,11 @@ fn a_stop_answers_the_compiles_under_way() {
         }),
     ));
 
-    server.stop("the app stopped", &mut Connection::new(Side::Host));
+    server.taken_back(&mut Connection::new(Side::Host));
 
     assert_eq!(
         heard.borrow_mut().take(),
-        Some(Err("the app stopped".to_owned())),
-        "the compile hears why the server stopped"
+        Some(Err("the sandbox was taken back".to_owned())),
+        "the compile hears why it was not finished"
     );
 }

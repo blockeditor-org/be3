@@ -44,11 +44,11 @@ to the page's Web Audio, and taken back, that channel closes with its streams.
 ## One spawn API; a guest's children run wherever its own capabilities are served
 
 There is one API for spawning wasm, be-wasm-sandbox-host's `Server` (`be3:sandbox`), and a guest
-granted the sandbox is served it as `type_module_sandbox`, wherever that guest's capabilities are
+granted the sandbox is served it as `granted_interface`, wherever that guest's capabilities are
 served: natively on its own thread, on the web in its worker, by be-wasm-capabilities-shim's
 `Serving`, which links the sandbox's web half (`granted_sandbox`). Its children are then that
 worker's own nested workers, started as the page starts its own. The page hands the grant on as
-it hands on the others: be-wasm-sandbox-host makes it (the type modules it may spawn, each at the
+it hands on the others: be-wasm-sandbox-host makes it (the staged modules it may spawn, each at the
 URL it is staged at, made absolute on the page since the worker runs from a blob),
 be-wasm-guest-host's `Grants::sandbox` and `guest.js` carry it without reading it, and the shim
 gives it back to be-wasm-sandbox-host. Native and web differ only inside be-wasm-sandbox-host;

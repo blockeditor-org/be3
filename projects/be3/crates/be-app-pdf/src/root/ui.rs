@@ -41,6 +41,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
             &block,
             payload,
             &performance,
+            &editor.host(),
             waker.clone(),
             viewport(
                 placed.get(),
@@ -341,6 +342,7 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
             &block,
             payload,
             &performance,
+            &editor.host(),
             waker.clone(),
             viewport(placed.get(), placed.get().min, None, size, device.get()),
         );

@@ -1,3 +1,4 @@
+use be_sdk_beui::worker::Work;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use uuid::Uuid;
@@ -12,7 +13,8 @@ mod the_renderer_renders_twice_from_one_open;
 
 fn editor(content: PdfContent) -> BeuiTest<PdfRoot> {
     let mut editor = BeuiTest::editing(Uuid::new_v4()).in_viewport();
-    editor.serve_worker::<be_worker_pdf_render::Renderer>(be_worker_pdf::MODULE);
+    let mut renderer = be_worker_pdf_render::Renderer::default();
+    editor.serve_worker(be_worker_pdf::RENDERER, move |job| Ok(renderer.run(job)));
     editor.hold(None, content);
     editor
 }
