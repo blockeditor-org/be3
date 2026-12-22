@@ -31,6 +31,18 @@ pub enum SystemBars {
     Dark,
 }
 
+impl SystemBars {
+    /// The bars that suit a window of the colour `background`.
+    pub fn over(background: Rgba) -> Self {
+        let Rgba([red, green, blue, _]) = background;
+        let luma = 299 * u32::from(red) + 587 * u32::from(green) + 114 * u32::from(blue);
+        match luma >= 128_000 {
+            true => Self::Light,
+            false => Self::Dark,
+        }
+    }
+}
+
 pub const MAX_PIXELS: f32 = 8192.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

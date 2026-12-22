@@ -91,10 +91,14 @@ use be_lib_layers::LayerList;
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::input::Timed;
 use be_lib_ui_types::window::{WindowReport, WindowRequest};
+use be_lib_window_system::window::SystemBars;
 use be_sdk_api::HostWindowId;
 use be_sdk_app_host::pacing::FrameClock;
 use be_wasm_root_api::FrameRequest;
 use be_wasm_root_host::Root;
+use beui::color::{Color, Color32};
+use beui::reactive::*;
+use beui::styled::*;
 use beui::{CursorIcon, Input, WindowId};
 #[cfg(target_arch = "wasm32")]
 use page::Surfaces;
@@ -291,6 +295,8 @@ pub struct RootShell {
     /// outside it, in order.
     input: Vec<Taken>,
     root: Option<Root>,
+    /// The background of the host's own window it keeps for its next start (`Kept::Background`).
+    background_kept: Option<[u8; 4]>,
     /// The device the root and its apps draw on, which the window's setup connects once it has
     /// it (`window::connect`).
     #[cfg(not(target_arch = "wasm32"))]
@@ -527,10 +533,49 @@ fn reached_by_press(
         .collect()
 }
 
+/// The root of a document's window, over the colour the root asks for it (`background`): the
+/// platform's theme's until the root asked for one on this device.
+#[component]
+fn WindowRoot(
+    title: Option<Prop<String>>,
+    background: Signal<Option<[u8; 4]>>,
+    children: NodeId,
+) -> beui::styled::Root {
+    let theme = use_theme();
+    let color = create_memo(move || match background.get() {
+        Some([red, green, blue, alpha]) => Color32::from_rgba_unmultiplied(red, green, blue, alpha),
+        None => Theme::of(theme.kind.get()).background,
+    });
+    let clear_color = create_memo(move || ColorRole::Custom(Color::literal(color.get())));
+    let system_bars = create_memo(move || SystemBars::over(color.get().into()));
+    match title {
+        Some(title) => view! {
+            <beui::styled::Root title clear_color system_bars>{children}</beui::styled::Root>
+        },
+        None => view! {
+            <beui::styled::Root clear_color system_bars>{children}</beui::styled::Root>
+        },
+    }
+}
+
+/// Shows the background `asked` of a window, if it asks one, as `shown`.
+fn set_background(
+    shown: Signal<Option<[u8; 4]>>,
+    asked: &be_wasm_root_api::AskedOfWindow,
+    document: &mut beui::native::Document,
+) {
+    if asked.background.is_some() && shown.get_untracked() != asked.background {
+        beui::native::enter(document, || shown.set(asked.background));
+    }
+}
+
 impl RootShell {
     pub(crate) fn new(app: String, core: Platform, stopped: Rc<RefCell<Option<String>>>) -> Self {
-        let (document, surfaces) = Surfaces::document(core.desktop);
+        let background = core.host_state.kept(Kept::Background);
+        let background = background.and_then(|kept| kept.try_into().ok());
+        let (document, surfaces) = Surfaces::document(core.desktop, background);
         Self {
+            background_kept: background,
             app,
             #[cfg(not(target_arch = "wasm32"))]
             sim: None,
@@ -1279,6 +1324,17 @@ impl RootShell {
                 .unwrap_or_else(|| be_wasm_root_api::AskedOfWindow::nothing(id))
         };
         let main = asked_of(WindowId::MAIN);
+        self.surfaces
+            .set_backgrounds(&done.windows, &mut self.document);
+        if let Some(background) = main.background
+            && self.background_kept.replace(background) != Some(background)
+            && let Err(why) = self
+                .core
+                .host_state
+                .keep(Kept::Background, background.to_vec())
+        {
+            eprintln!("be-host: the window's background was not kept on this device: {why}");
+        }
         let pointed = asked_of(pointer);
         let focused = asked_of(focus);
         if let Err(why) = take_tree(&mut self.tree, main.accessibility.as_deref()) {

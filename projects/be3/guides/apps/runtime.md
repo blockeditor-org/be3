@@ -422,7 +422,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   waiting on an app; drive's `frames` counts the passes), so an app's call is answered in the frame it asked and draws each
   `Surface::Screen` of its list from the texture `Root::surface` resolves, and
   each `Surface::Root` from `Root::own_surface`, as `compose::quad` places it,
-  with the window's plain background where the root draws nothing. A window
+  with the background the root asks of each window (`asked-of-window.background`) where the root
+  draws nothing: be-root's is its theme's, and the host, which knows no theme, keeps the last its
+  own window had for its next start (`Kept::Background`). A window
   with no GPU renderer (`BEUI_RENDERER=none`, as host tests run) has no
   device to give: be-host tells the root it does not draw (`host.draws`), the
   root and every app it spawns (`surface-spec.render` false) get none, and

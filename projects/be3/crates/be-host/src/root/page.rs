@@ -24,7 +24,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use wasm_bindgen::JsCast;
 
-use super::SHOWN;
+use super::{SHOWN, WindowRoot};
 
 /// What a canvas shows: a surface of the root's own, or a screen or anchored view of an app it
 /// spawned.
@@ -154,6 +154,8 @@ pub(super) struct Surfaces {
     /// What the host's canvas draws of the root's last frame: nothing, since its canvases show
     /// it, but drive's paintings of it (`Painted`).
     shown: Signal<Option<beui::native::Drawing>>,
+    /// The colour the host's canvas shows under the root's.
+    background: Signal<Option<[u8; 4]>>,
     /// The layers of the last frame the page showed, which its paintings are placed by.
     drawn: Vec<Layer>,
     /// What the root's surfaces painted when drive last asked (`painted`), by key
@@ -187,22 +189,29 @@ pub(super) struct Surfaces {
 
 impl Surfaces {
     /// The document the host's canvas shows under the root's canvases: its background alone.
-    pub(super) fn document(_desktop: bool) -> (beui::native::Document, Self) {
+    pub(super) fn document(
+        _desktop: bool,
+        background: Option<[u8; 4]>,
+    ) -> (beui::native::Document, Self) {
         let mut shown = None;
         let document = beui_host::native::build(|| {
             let drawing = create_signal(None::<beui::native::Drawing>);
-            shown = Some(drawing);
+            let background = create_signal(background);
+            shown = Some((drawing, background));
             view! {
-                <beui::styled::Root title="be-host">
+                <WindowRoot title="be-host" background>
                     <Drawing
                         @test_id={SHOWN}
                         draw={move || beui::native::draw_gpu(drawing.get())}
                     />
-                </beui::styled::Root>
+                </WindowRoot>
             }
         });
+        let (shown, background) =
+            shown.expect("the drawing's signals are made while the document is built");
         let surfaces = Self {
-            shown: shown.expect("the drawing's signal is made while the document is built"),
+            shown,
+            background,
             drawn: Vec::new(),
             paintings: Rc::default(),
             loaded: Rc::default(),
@@ -216,6 +225,17 @@ impl Surfaces {
             refused: HashSet::default(),
         };
         (document, surfaces)
+    }
+
+    /// Gives the page's window the background the root asks of it.
+    pub(super) fn set_backgrounds(
+        &self,
+        asked: &[be_wasm_root_api::AskedOfWindow],
+        document: &mut beui::native::Document,
+    ) {
+        for asked in asked.iter().filter(|asked| asked.window.is_none()) {
+            super::set_background(self.background, asked, document);
+        }
     }
 
     /// Starts loading the root whose module is `root` among the page's files, waking the host once
