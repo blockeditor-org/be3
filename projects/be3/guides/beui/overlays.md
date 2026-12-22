@@ -121,9 +121,12 @@ nodes may not exist.
 The base `Overlay` shows its content exactly while `open` holds. An animated
 close belongs to unstyled's overlay, not its owner: the content calls
 `use_overlay_presence()` and hands `linger_while` a memo that stays true until
-its exit finishes, and the overlay keeps the base one open until then. The
-owner just writes `open` false. `ModalSheet` leaves this
-way; a `Modal` and a `Window` show and go at once, with no motion of their own.
+its exit finishes, with its panel. The overlay keeps the base one open until
+then and names the panel its `shuts_out`, which makes the layer `Inert` (still
+dimming) but for the panel, which swallows presses, so
+none reaches what it hides, and one beside it goes to what is there. The owner
+just writes `open` false. `ModalSheet` leaves this way; a `Modal` and a `Window`
+show and go at once, with no motion of their own.
 
 Whatever an overlay is opened from can hear whether any is open beneath it:
 provide an `OverlaysWithin` and read `any()`. Every unstyled `Overlay` and

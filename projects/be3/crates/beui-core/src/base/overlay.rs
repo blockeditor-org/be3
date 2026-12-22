@@ -187,7 +187,9 @@ pub struct OverlayNode {
     beak: NodeOf<BeakNode>,
     placement: Placement,
     pub(crate) inert_below: InertBelow,
-    pub(crate) takes_input: bool,
+    takes_input: bool,
+    /// The node in its content that shuts presses out, on a layer that then takes no input.
+    shuts_out: Option<NodeRef>,
     pub(crate) level: LayerLevel,
     pub(crate) contains_focus: bool,
     pub(crate) trigger: Option<NodeRef>,
@@ -229,6 +231,7 @@ impl OverlayNode {
             placement,
             inert_below: InertBelow::Everything,
             takes_input: true,
+            shuts_out: None,
             level: LayerLevel::Normal,
             contains_focus: true,
             trigger: None,
@@ -244,7 +247,16 @@ impl OverlayNode {
 
     /// How it treats input, from its mechanisms.
     pub fn kind(&self) -> LayerKind {
-        LayerKind::of(self.inert_below, self.takes_input)
+        LayerKind::of(self.inert_below, self.takes_input())
+    }
+
+    /// Whether it takes input itself: a layer that only shuts presses out takes none.
+    pub(crate) fn takes_input(&self) -> bool {
+        self.takes_input && self.shuts_out.is_none()
+    }
+
+    pub(crate) fn shuts_out(&self) -> Option<NodeId> {
+        self.shuts_out.as_ref().and_then(NodeRef::try_get)
     }
 
     pub fn placement(&self) -> Placement {
@@ -464,8 +476,7 @@ impl OverlayNode {
     pub(crate) fn scrim_covers(&self) -> bool {
         match self.kind() {
             LayerKind::BlocksAll => true,
-            LayerKind::BlocksParent => self.dims,
-            LayerKind::Pass | LayerKind::Inert => false,
+            LayerKind::BlocksParent | LayerKind::Pass | LayerKind::Inert => self.dims,
         }
     }
 
@@ -525,7 +536,8 @@ impl Element for OverlayNode {
             doc.swap_window_viewport(viewport)
         });
         let viewport = doc.viewport_rect();
-        if self.kind() == LayerKind::BlocksAll {
+        // One that dims goes on dimming once it blocks nothing, as it leaves.
+        if self.scrim_covers() && self.kind() != LayerKind::BlocksParent {
             crate::layout::layout(doc, painter, self.scrim.id(), viewport, out);
         }
         self.place_content(doc, painter, content, out);
@@ -841,6 +853,13 @@ impl Document {
     pub fn set_overlay_takes_input(&mut self, overlay: NodeOf<OverlayNode>, takes_input: bool) {
         if self.arena.get_as::<OverlayNode>(overlay).takes_input != takes_input {
             self.arena.get_mut_as::<OverlayNode>(overlay).takes_input = takes_input;
+            self.layers_changed();
+        }
+    }
+
+    pub fn set_overlay_shuts_out(&mut self, overlay: NodeOf<OverlayNode>, node: Option<NodeRef>) {
+        if self.arena.get_as::<OverlayNode>(overlay).shuts_out != node {
+            self.arena.get_mut_as::<OverlayNode>(overlay).shuts_out = node;
             self.layers_changed();
         }
     }

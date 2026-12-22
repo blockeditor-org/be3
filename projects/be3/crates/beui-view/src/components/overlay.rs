@@ -34,6 +34,10 @@ pub fn Overlay(
     /// Whether it takes input itself; false for what only shows (a tooltip, a drag preview).
     #[prop(default = true)]
     takes_input: Prop<bool>,
+    /// Given a node in its content, the layer takes no input, and that node's area alone still
+    /// shuts presses out, to no effect: the panel of one on its way out.
+    #[prop(default = None)]
+    shuts_out: Prop<Option<NodeRef>>,
     #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
     /// Keeps Tab inside it and makes it a key boundary.
     #[prop(default = true)]
@@ -62,6 +66,7 @@ pub fn Overlay(
         bounds,
         inert_below,
         takes_input,
+        shuts_out,
         level,
         contains_focus,
         shown_in,
@@ -112,6 +117,7 @@ pub fn WindowLayer(
         bounds: Prop::Static(None),
         inert_below,
         takes_input: Prop::Static(true),
+        shuts_out: Prop::Static(None),
         level,
         contains_focus,
         shown_in,
@@ -135,6 +141,7 @@ struct Layer {
     bounds: Prop<Option<Rect>>,
     inert_below: Prop<InertBelow>,
     takes_input: Prop<bool>,
+    shuts_out: Prop<Option<NodeRef>>,
     level: Prop<LayerLevel>,
     contains_focus: Prop<bool>,
     shown_in: Prop<Option<WindowId>>,
@@ -158,6 +165,7 @@ fn layer(layer: Layer) -> NodeId {
         bounds,
         inert_below,
         takes_input,
+        shuts_out,
         level,
         contains_focus,
         shown_in,
@@ -190,6 +198,7 @@ fn layer(layer: Layer) -> NodeId {
         scrim_radius: Prop::dynamic(move || backdrop.radius.get()),
         inert_below,
         takes_input,
+        shuts_out,
         level,
         contains_focus,
         shown_in,
@@ -219,6 +228,7 @@ pub(crate) struct OverlayProps {
     pub(crate) scrim_radius: Prop<f32>,
     pub(crate) inert_below: Prop<InertBelow>,
     pub(crate) takes_input: Prop<bool>,
+    pub(crate) shuts_out: Prop<Option<NodeRef>>,
     pub(crate) level: Prop<LayerLevel>,
     pub(crate) contains_focus: Prop<bool>,
     pub(crate) shown_in: Prop<Option<WindowId>>,

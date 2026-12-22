@@ -25,9 +25,10 @@ fn kept_overlay_content_lingers_on_every_close() {
                         builds.update(|builds| *builds += 1);
                         // Read inside the kept subtree, with nothing carrying it in.
                         let presence = use_overlay_presence().expect("the kept content reads its overlay's presence");
-                        presence.linger_while(create_memo(move || leaving.get()));
+                        let panel = NodeRef::new();
+                        presence.linger_while(create_memo(move || leaving.get()), panel);
                         view! {
-                            <Frame width=40.0 height=30.0 />
+                            <Frame @node_ref=&panel width=40.0 height=30.0 />
                         }
                     }</Kept>
                 </beui::unstyled::Overlay>

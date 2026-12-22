@@ -209,7 +209,6 @@ pub(crate) fn stacked_at(nodes: &[NodeId], window: WindowId, pos: Pos2) -> Vec<N
         placed.sort_by_key(|(layer, _)| std::cmp::Reverse(*layer));
         let foreign = (1..layers.len()).rev().find(|index| {
             layers[*index].window == window
-                && layers[*index].kind != beui_core::layer::LayerKind::Inert
                 && !placed.iter().any(|(layer, _)| layer == index)
                 && document
                     .layer_covers(&layers[*index])

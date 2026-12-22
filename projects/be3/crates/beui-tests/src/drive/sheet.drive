@@ -1,5 +1,6 @@
 # A modal sheet opens to rest at half the screen and closes when its handle
-# is dragged down.
+# is dragged down. A second tap on its row as it leaves reaches nothing beneath it; one
+# above it does.
 clock stop
 wait 'value="Sheet open false closed 0"'
 click 'Button "Pick"'
@@ -9,3 +10,15 @@ drag '#sheet.handle' '#sheet.handle+20,300' 6
 pause 1000
 wait 'value="Sheet open false closed 1"'
 wait not 'Row 1'
+click 'Button "Pick"'
+pause 1000
+click 'Row 1'
+pause 32
+click '#sheet.beneath+20,500'
+wait 'value="Beneath 0"'
+click '#sheet.beneath+20,20'
+wait 'value="Beneath 1"'
+pause 1000
+wait not 'Row 1'
+click '#sheet.beneath+20,500'
+wait 'value="Beneath 2"'

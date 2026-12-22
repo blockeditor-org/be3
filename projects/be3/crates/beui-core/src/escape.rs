@@ -250,9 +250,13 @@ impl Document {
                 .collect();
             let content = layer.content.and_then(|content| self.node_rect(content));
             let floating = match layer.kind {
-                LayerKind::Inert => Vec::new(),
-                _ => content.map(|rect| to_host.rect(rect)).into_iter().collect(),
+                LayerKind::Inert => layer.shuts_out.and_then(|node| self.node_rect(node)),
+                _ => content,
             };
+            let floating = floating
+                .map(|rect| to_host.rect(rect))
+                .into_iter()
+                .collect();
             let scrims = self
                 .layer_scrim(layer)
                 .map(|scrim| Scrim {

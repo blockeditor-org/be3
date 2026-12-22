@@ -73,9 +73,6 @@ pub(crate) fn LevelOsd(
         },
     );
     let open = create_memo(move || opacity.get() > 0.0 && level.with(Option::is_some));
-    // The margin goes on the anchor, not around the card: an overlay's whole content
-    // rect takes the presses over the program windows under it, so transparent padding
-    // would keep them from the windows.
     view! {
         <Overlay
             anchor={move || {
