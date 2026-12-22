@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::Overlay;
 use be_sdk_beui::beui::styled::LayerPolicy;
 use std::time::{Duration, Instant};
 

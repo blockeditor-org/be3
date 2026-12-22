@@ -10,5 +10,7 @@ pub use beui_dock as dock;
 pub use beui_dock_host as dock_host;
 pub use beui_keyboard as keyboard;
 
+pub mod canvas;
+
 #[cfg(beui_html)]
 mod html_paintings;

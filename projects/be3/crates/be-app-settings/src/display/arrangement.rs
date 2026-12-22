@@ -1,6 +1,7 @@
 use be_sdk_beui::HostDisplay;
 use be_sdk_beui::be_block::DisplaySettings;
 use be_sdk_beui::be_block::display_settings::{Arrangement, ScreenPlace};
+use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::drag::{self, DragSpec};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;

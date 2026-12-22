@@ -58,10 +58,9 @@ pub(crate) fn hash_order_violations(
     source: &str,
     relative: &str,
 ) -> Vec<String> {
-    let normalized = relative.replace('\\', "/");
     if !STABLE_CRATES
         .iter()
-        .any(|name| normalized.starts_with(&format!("projects/be3/crates/{name}/")))
+        .any(|name| relative.starts_with(&format!("projects/be3/crates/{name}/")))
     {
         return Vec::new();
     }
@@ -96,7 +95,7 @@ pub(crate) fn hash_order_violations(
         .into_iter()
         .map(|(line, path)| {
             format!(
-                "randomly seeded hash map: {normalized}:{line} {path} iterates in a different order on every run, and so does whatever is built from it; use stable_hash::HashMap or stable_hash::HashSet"
+                "randomly seeded hash map: {relative}:{line} {path} iterates in a different order on every run, and so does whatever is built from it; use stable_hash::HashMap or stable_hash::HashSet"
             )
         })
         .collect()
