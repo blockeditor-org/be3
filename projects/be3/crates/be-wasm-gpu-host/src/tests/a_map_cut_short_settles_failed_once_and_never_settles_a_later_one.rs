@@ -38,6 +38,16 @@ fn a_map_cut_short_settles_failed_once_and_never_settles_a_later_one() {
     );
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
 
+    let landed = map(&mut gpu);
+    gpu.settling.poll(&gpu.device, true).unwrap();
+    assert_eq!(gpu.settling.map_state(buffer.0), Some(true));
+    gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
+    let unheard: Result<(), MapAsyncError> = settled(&mut gpu, landed);
+    assert!(
+        unheard.is_err(),
+        "a map that landed fails too, unmapped before the app heard of it"
+    );
+
     let pending = map(&mut gpu);
     let losing = gpu.lost(device);
     gpu.gpu_device_destroy(device);
