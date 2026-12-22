@@ -47,8 +47,8 @@ use beui::{
 
 use crate::{
     ADD_ACCOUNT_TITLE, AGENTS_TITLE, CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE,
-    DISCARD_UNSENT_TITLE, FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, LOCK_LAYER,
-    MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE,
+    DISCARD_UNSENT_TITLE, FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE,
+    MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE,
     ORGANIZATIONS_TITLE, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE,
     REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE, ROOT_COLOR, ROOT_LAYER, ROOT_SURFACE,
     SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE, SLOW_SAVE_TITLE,
@@ -218,9 +218,8 @@ struct Root {
     /// Whether F6 (`false`) or Shift+F6 (`true`) was pressed since the last frame, which moves
     /// the keyboard to the next app's view or the previous (`Embedding::cycle_focus`).
     cycle_asked: Rc<Cell<Option<bool>>>,
-    /// The layer of the editor that presents once the root gave it the keyboard, with the layer
-    /// that had it then, which gets it back once it stops (`settle_presenting`).
-    presented: Rc<Cell<Option<(LayerId, Option<LayerId>)>>>,
+    /// Whether an editor presented in the last frame (`settle_presenting`).
+    presented: Rc<Cell<bool>>,
     /// Escape or the system back over a presentation asked it to stop, with the next frame.
     stop_presenting: Rc<Cell<bool>>,
     /// The host panel its menu asked the session's editor to show, done with the next frame.
@@ -357,10 +356,6 @@ struct Dialog {
     /// Whether it stays open while a request for a secret waits: one that cannot be had again
     /// (an agent's credentials), lost were it dropped.
     holds_while_pending: bool,
-    /// The layer focused when it opened, which gets the focus back when it closes.
-    had: Option<LayerId>,
-    /// Whether it took the focus yet: once it has been drawn.
-    focused: bool,
 }
 
 /// How the person closed a dialog of the root's from inside it.
@@ -441,10 +436,6 @@ struct Onboarding {
     surface: BeuiSurface,
     /// Rung as it goes, which stops a request for a secret it made waiting.
     closing: Closing,
-    /// The layer focused when they took the focus, which gets it back once they go.
-    had: Option<LayerId>,
-    /// Whether they took the focus yet: once drawn.
-    focused: bool,
 }
 
 /// The root's lock screen while the session is locked.
@@ -455,10 +446,6 @@ struct Locked {
     at: Duration,
     /// Its document in each window, over all of it.
     screens: Vec<LockScreen>,
-    /// The layer focused when it locked, which gets the focus back once unlocked.
-    had: Option<LayerId>,
-    /// Whether it took the focus yet: once it has been drawn.
-    focused: bool,
 }
 
 /// The lock screen in one of the root's windows.
@@ -1172,8 +1159,6 @@ impl Root {
             let gone = self.onboarding.borrow_mut().take();
             if let Some(gone) = gone {
                 gone.closing.close();
-                let told = self.embedding.borrow_mut().focus(None, gone.had);
-                self.heard(&told);
             }
             return Ok(());
         }
@@ -1223,18 +1208,13 @@ impl Root {
             },
         )?;
         self.shut_palette();
-        *self.onboarding.borrow_mut() = Some(Onboarding {
-            surface,
-            closing,
-            had: None,
-            focused: false,
-        });
+        *self.onboarding.borrow_mut() = Some(Onboarding { surface, closing });
         Ok(())
     }
 
     /// Shows the lock as the host said last: a lock screen over the whole of each window its host
     /// shows while the session is locked, made when it locks or the window opens, and gone once
-    /// it is unlocked, giving the focus back to the layer that had it.
+    /// it is unlocked.
     fn settle_lock(&self) -> Result<(), String> {
         let Some(beui) = self.beui.borrow().clone() else {
             return Ok(());
@@ -1242,19 +1222,17 @@ impl Root {
         match self.lock_state.borrow_mut().take() {
             Some(state) if state.locked => {
                 let held = self.lock.borrow_mut().take();
-                let (screens, had, focused) = match held {
-                    Some(held) => (held.screens, held.had, held.focused),
+                let screens = match held {
+                    Some(held) => held.screens,
                     None => {
-                        let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
-                        (Vec::new(), self.shut_palette().unwrap_or(focused), false)
+                        self.shut_palette();
+                        Vec::new()
                     }
                 };
                 let mut locked = Locked {
                     state,
                     at: beui.time(),
                     screens,
-                    had,
-                    focused,
                 };
                 for screen in &mut locked.screens {
                     let (shown, shown_at) = (screen.shown, screen.shown_at);
@@ -1266,11 +1244,7 @@ impl Root {
                 *self.lock.borrow_mut() = Some(locked);
             }
             Some(_) => {
-                let unlocked = self.lock.borrow_mut().take();
-                if let Some(locked) = unlocked {
-                    let told = self.embedding.borrow_mut().focus(None, locked.had);
-                    self.heard(&told);
-                }
+                *self.lock.borrow_mut() = None;
             }
             None => {}
         }
@@ -1412,10 +1386,9 @@ impl Root {
     }
 
     /// Follows the editors that present: Escape or the system back over one asked the topmost
-    /// to stop, which its host tells it; one that began, once drawn (`drawn`), takes the
-    /// keyboard, and the layer that had it gets it back once it stops, or the session's
-    /// editor's if that layer is drawn no more. What the layers given or left hear.
-    fn settle_presenting(&self, drawn: &[LayerId]) -> Vec<Delivery> {
+    /// to stop, which its host tells it; once it stops, the session's editor takes the keyboard
+    /// if the layer that had it before is drawn no more. What the layers given or left hear.
+    fn settle_presenting(&self) -> Vec<Delivery> {
         let mut embedding = self.embedding.borrow_mut();
         // The topmost: the last to begin in the app opened last that presents.
         let topmost = |embedding: &Embedding| {
@@ -1429,42 +1402,24 @@ impl Root {
         {
             app.stop_presenting(editor);
         }
-        let presenting =
-            topmost(&embedding).map(|(app, editor)| app.layer_id(be_sdk_root::main_screen(editor)));
-        match (presenting, self.presented.get()) {
-            (Some(layer), held)
-                if drawn.contains(&layer) && held.map(|(at, _)| at) != Some(layer) =>
-            {
-                let had = held
-                    .and_then(|(_, had)| had)
-                    .or_else(|| embedding.focused(None).map(|focused| focused.id));
-                self.presented.set(Some((layer, had)));
+        let presenting = topmost(&embedding).is_some();
+        let stopped = self.presented.replace(presenting) && !presenting;
+        if !stopped || embedding.focused(None).is_some() {
+            return Vec::new();
+        }
+        let session = self.session.borrow();
+        match session.as_ref().map(|session| &session.state) {
+            Some(session::Showing::Running(hosted)) => {
+                let layer = hosted.app.layer_id(be_sdk_root::main_screen(hosted.editor));
                 embedding.focus(None, Some(layer))
-            }
-            (None, Some((_, had))) => {
-                self.presented.set(None);
-                let session =
-                    self.session
-                        .borrow()
-                        .as_ref()
-                        .and_then(|session| match &session.state {
-                            session::Showing::Running(hosted) => {
-                                Some(hosted.app.layer_id(be_sdk_root::main_screen(hosted.editor)))
-                            }
-                            session::Showing::Loading | session::Showing::Failed(_) => None,
-                        });
-                match had.filter(|had| drawn.contains(had)).or(session) {
-                    Some(had) => embedding.focus(None, Some(had)),
-                    None => Vec::new(),
-                }
             }
             _ => Vec::new(),
         }
     }
 
     /// Hands its beui documents what landed on their surfaces. What landed on its own layer, the
-    /// compositor, closes its dialog with the next frame: Escape, which it intercepts while the
-    /// dialog is open and the focus is outside it. A press beside the dialog is the dialog's
+    /// compositor, closes its dialog with the next frame: Escape, which it intercepts until the
+    /// dialog it opened is drawn. A press beside the dialog is the dialog's
     /// own, on beui's scrim.
     fn heard(&self, own: &[Delivery]) {
         let open = self.dialog.borrow().is_some();
@@ -1541,8 +1496,7 @@ impl Root {
 
     /// Opens or closes its dialog as its input asked, as the person closed it from inside, or
     /// as its host asks to keep display settings. It opens with its scrim, interception of
-    /// Escape and, once drawn, the focus; it closes giving the focus back to the layer that had
-    /// it, and Escape to whatever has the focus.
+    /// Escape until it is drawn, and it closes giving Escape to whatever has the focus.
     fn settle_dialog(&self) -> Result<(), String> {
         let mut closed = self
             .dialog
@@ -1659,8 +1613,8 @@ impl Root {
         // The host no longer asks the round shown (answered, or reverted on its own): it goes.
         let withdrawn = (open_keep.is_some() && open_keep != keep_round)
             || (open_host.is_some() && open_host != host_asks);
-        // No dialog opens while the session is locked, so the focus the lock gives back is the
-        // one it took; a question the host asks meanwhile shows once it is unlocked.
+        // No dialog opens while the session is locked: a question the host asks meanwhile shows
+        // once it is unlocked.
         let locked = self.lock.borrow().is_some()
             || self
                 .lock_state
@@ -1757,8 +1711,7 @@ impl Root {
         });
     }
 
-    /// Closes its dialog, if one is open, giving the focus back to the layer that had it, and
-    /// Escape to whatever has the focus.
+    /// Closes its dialog, if one is open, giving Escape to whatever has the focus.
     fn close_dialog(&self) {
         let Some(dialog) = self.dialog.borrow_mut().take() else {
             return;
@@ -1766,11 +1719,7 @@ impl Root {
         dialog.closing.close();
         self.core_shown.set(None);
         self.secret_shown.set(None);
-        let mut embedding = self.embedding.borrow_mut();
-        embedding.intercept(chords(false));
-        let told = embedding.focus(None, dialog.had);
-        drop(embedding);
-        self.heard(&told);
+        self.embedding.borrow_mut().intercept(chords(false));
     }
 
     /// Opens `opening` with its scrim, interception of Escape and, once drawn, the focus.
@@ -2001,12 +1950,9 @@ impl Root {
                 }
             },
         )?;
-        let shut = self.shut_palette();
-        let mut embedding = self.embedding.borrow_mut();
-        let had = shut.unwrap_or_else(|| embedding.focused(None).map(|layer| layer.id));
-        // Until the dialog has the focus, Escape is the root's, wherever the focus is.
-        embedding.intercept(chords(true));
-        drop(embedding);
+        self.shut_palette();
+        // Until the dialog is drawn, and so has the focus, Escape is the root's.
+        self.embedding.borrow_mut().intercept(chords(true));
         *self.dialog.borrow_mut() = Some(Dialog {
             surface,
             closed,
@@ -2016,8 +1962,6 @@ impl Root {
             receives_secret,
             closing: rings,
             holds_while_pending,
-            had,
-            focused: false,
         });
         Ok(())
     }
@@ -2084,9 +2028,9 @@ fn Backdrop(color: Signal<beui::color::Color32>) -> NodeId {
 /// The chords the root takes ahead of whatever has the keyboard, while the session is not
 /// locked: its palette's, F6 and Shift+F6, which move the keyboard between the apps' views,
 /// Super+L while the host can lock the session (`lock_chord`, added where the frame intercepts), and
-/// Escape while `escape` (its dialog is open but the keyboard is outside it). With the keyboard
-/// in the dialog, Escape is its document's, which closes it once nothing in it (a popup) took
-/// the key first.
+/// Escape while `escape` (an editor presents, or its dialog opened and is not drawn yet). Once
+/// the dialog is drawn it has the keyboard, and Escape is its document's, which closes it once
+/// nothing in it (a popup) took the key first.
 fn chords(escape: bool) -> Vec<KeyChord> {
     let mut chords = vec![
         palette_chord(),
@@ -2461,14 +2405,16 @@ impl frames::exports::Guest for Root {
             // While its palette is open, over everything else, filling the window.
             layers.extend(root.palette_layer());
             // While the session is locked, its lock screen over everything, taking every press,
-            // with no toast over it: it shows nothing it would not show a stranger.
+            // with no toast over it: it shows nothing it would not show a stranger. The host's
+            // window's, beneath the other windows', captures for them all: a press beside one of
+            // them may be on another.
             let locked = root.lock.borrow().is_some();
             if let Some(locked) = &*root.lock.borrow() {
                 layers.extend(locked.screens.iter().map(|screen| {
                     let mut layer = screen.surface.layer(lock_layer(screen.window), screen.at);
                     layer.input = LayerInput {
                         hit: Area::Whole,
-                        captures: true,
+                        captures: screen.window.is_none(),
                         focuses: true,
                         ..LayerInput::default()
                     };
@@ -2515,8 +2461,7 @@ impl frames::exports::Guest for Root {
             };
             root.embedding.borrow_mut().intercept_for(interceptor);
             let drawn = root.embedding.borrow_mut().drew(list);
-            // A child asked to take the keyboard that now shows takes it there, unless the root's
-            // own takes it below.
+            // A child asked to take the keyboard that now shows takes it there.
             let given = root.keyboard_into_children(&drawn_layers);
             let mut embedding = root.embedding.borrow_mut();
             let wants = embedding.wants();
@@ -2528,34 +2473,8 @@ impl frames::exports::Guest for Root {
                 owes.push("the root asks whether anything is unsaved before it closes".to_owned());
             }
             root.told.set(wants);
-            // The lock screen, or else the dialog, or else the accounts, drawn for the first time
-            // takes the focus.
-            let focus = match (
-                &mut *root.lock.borrow_mut(),
-                &mut *root.dialog.borrow_mut(),
-                &mut *root.onboarding.borrow_mut(),
-            ) {
-                (Some(locked), _, _) if !locked.focused => {
-                    locked.focused = true;
-                    embedding.focus(None, Some(LOCK_LAYER))
-                }
-                (None, Some(dialog), _) if !dialog.focused => {
-                    dialog.focused = true;
-                    embedding.focus(None, Some(DIALOG_LAYER))
-                }
-                (None, None, Some(accounts)) if !accounts.focused => {
-                    // What had the focus as they take it, which gets it back once they go.
-                    accounts.had = embedding.focused(None).map(|layer| layer.id);
-                    accounts.focused = true;
-                    embedding.focus(None, Some(ONBOARDING_LAYER))
-                }
-                _ => root.palette_focus(&mut embedding),
-            };
             // While locked, the root takes no key ahead of the lock screen. Otherwise Escape is
-            // the root's while its dialog is open and the focus is outside it.
-            let outside = root.dialog.borrow().is_some()
-                && embedding.focused(None).map(|layer| layer.id) != Some(DIALOG_LAYER);
-            // And while an editor presents, which Escape stops.
+            // the root's while an editor presents, which it stops.
             let presenting = embedding
                 .apps()
                 .iter()
@@ -2563,7 +2482,7 @@ impl frames::exports::Guest for Root {
             embedding.intercept(match locked {
                 true => Vec::new(),
                 false => {
-                    let mut chords = chords(outside || presenting);
+                    let mut chords = chords(presenting);
                     if root.lockable.get() {
                         chords.push(lock_chord());
                     }
@@ -2573,8 +2492,7 @@ impl frames::exports::Guest for Root {
             drop(embedding);
             root.heard(&drawn.own);
             root.heard(&given);
-            root.heard(&focus);
-            let presented = root.settle_presenting(&drawn_layers);
+            let presented = root.settle_presenting();
             root.heard(&presented);
             root.follow_focus();
             let mut embedding = root.embedding.borrow_mut();

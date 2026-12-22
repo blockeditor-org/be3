@@ -108,19 +108,13 @@ pub(super) struct Palette {
     chosen: Rc<RefCell<Option<String>>>,
     /// Whether it closed with nothing picked (Escape, a press outside), which its document sets.
     closed: Rc<Cell<bool>>,
-    /// The layer that had the keyboard as it opened, which gets it back once it closes.
-    had: Option<LayerId>,
-    /// Whether it took the keyboard yet, once drawn.
-    focused: bool,
 }
 
 impl Root {
     /// Opens the palette over every app, or closes it while it is open, as Ctrl+Shift+P does:
     /// listing outward from the editor whose view has the keyboard.
     pub(super) fn toggle_palette(&self) {
-        let open = self.palette.borrow_mut().take();
-        if let Some(palette) = open {
-            self.close_palette(palette);
+        if self.palette.borrow_mut().take().is_some() {
             return;
         }
         if self.palette_barred() {
@@ -261,7 +255,6 @@ impl Root {
             // The palette is a convenience: one that cannot be drawn stays closed.
             return;
         };
-        let had = self.embedding.borrow().focused(None).map(|layer| layer.id);
         *self.palette.borrow_mut() = Some(Palette {
             surface,
             rows,
@@ -270,8 +263,6 @@ impl Root {
             blocks,
             chosen,
             closed,
-            had,
-            focused: false,
         });
     }
 
@@ -406,9 +397,9 @@ impl Root {
         rows
     }
 
-    /// Closes the palette once its document said it closed or a row was picked: it gives the
-    /// keyboard back to the layer that had it, or for a row picked to the layer showing the
-    /// screen it runs on, as be-host focuses the chosen row's view, then runs it there.
+    /// Closes the palette once its document said it closed or a row was picked: the keyboard
+    /// goes back to the layer that had it, or for a row picked to the layer showing the screen it
+    /// runs on, as be-host focuses the chosen row's view, then runs it there.
     pub(super) fn settle_palette(&self) {
         self.find_blocks();
         self.name_rows();
@@ -452,13 +443,12 @@ impl Root {
                 .map(|app| (app, *screen, id.clone())),
             _ => None,
         };
-        if let Some(mut palette) = closed {
-            if let Some((app, screen, _)) = &action {
-                palette.had = Some(app.layer_id(*screen));
-            }
-            self.close_palette(palette);
-        }
         if let Some((app, screen, id)) = action {
+            let told = self
+                .embedding
+                .borrow_mut()
+                .focus(None, Some(app.layer_id(screen)));
+            self.heard(&told);
             app.run_action(screen, id);
         }
         match &run {
@@ -597,16 +587,9 @@ impl Root {
     }
 
     /// Shuts the palette, if it is open, as the lock screen, a dialog or onboarding comes up
-    /// over it: the layer that had the keyboard as it opened, which the palette answers, gets it
-    /// back once what came up closes.
-    pub(super) fn shut_palette(&self) -> Option<Option<LayerId>> {
-        self.palette.borrow_mut().take().map(|palette| palette.had)
-    }
-
-    /// Lets go of `palette`, giving the keyboard back to the layer that had it as it opened.
-    fn close_palette(&self, palette: Palette) {
-        let told = self.embedding.borrow_mut().focus(None, palette.had);
-        self.heard(&told);
+    /// over it.
+    pub(super) fn shut_palette(&self) {
+        *self.palette.borrow_mut() = None;
     }
 
     /// Draws the palette's frame.
@@ -614,18 +597,6 @@ impl Root {
         if let Some(palette) = &mut *self.palette.borrow_mut() {
             // The palette is a convenience: one that cannot be drawn shows nothing.
             let _ = palette.surface.frame();
-        }
-    }
-
-    /// Takes the keyboard for the palette once it was drawn, the first time.
-    pub(super) fn palette_focus(&self, embedding: &mut Embedding) -> Vec<Delivery> {
-        let mut palette = self.palette.borrow_mut();
-        match palette.as_mut() {
-            Some(palette) if !palette.focused => {
-                palette.focused = true;
-                embedding.focus(None, Some(PALETTE_LAYER))
-            }
-            _ => Vec::new(),
         }
     }
 
