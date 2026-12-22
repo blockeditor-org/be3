@@ -91,14 +91,15 @@ examples.
    root spawns on the web), which redraw the hops ops take.
 9. **Secrets zeroed everywhere they travel.** Not zeroed yet: the bytes a caller encoded its
    arguments into before handing them over; a frame once sent, and the buffers of transports
-   that are not into a guest's memory (a socket's, the sandbox's); the keys of a map, which
-   encoding writes apart to sort them; a stream's items on the side that yields them
-   (`yield_item`'s copy into `Frame::Yield`, the copy an outlet's backlog keeps) and on the host
+   that are not into a guest's memory (a socket's, the sandbox's); a stream's items on the side
+   that yields them (what `Producer::send` encoded, an outlet's backlog) and on the host
    that reads them (`Incoming::Yielded`, `net::Arrival::Item`), as no secret is streamed today;
    the value `Watch<Encoded>::set` replaces in be-sdk-api's `watch.rs`; and what
    be-host-core's `secrets.rs` (and be-host's `ui/dialogs.rs` until it is deleted) makes a
    secret from before it is one: the recovery words it joins, the `format!("Bearer {}")` of a
    new agent, and its `created.bundle`.
+   Frames held as `ZeroedBytes` from where they are encoded to where they are decoded do most of
+   it, in place of `ZeroedFrames` and the calls of `scrub`.
 10. **Freezing, when the user asks.** Before the first freeze, since each is permanent after it:
     - the outer message every top-level value (a stored document's root, a protocol message) is
       a field of, so a root can migrate as a field does, and which changes every top-level
