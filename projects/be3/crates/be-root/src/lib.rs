@@ -187,6 +187,14 @@ pub const SESSION_NOTICE_LAYER: LayerId = LayerId(10);
 /// its app loading, or why it stopped.
 pub const SESSION_NOTICE_SURFACE: u32 = 11;
 
+/// The layer showing `CARRIED_SURFACE` while an app's editor drags something out of itself: over
+/// everything but the lock screen and the toasts, taking no input.
+pub const CARRIED_LAYER: LayerId = LayerId(11);
+
+/// A surface of the root's own that beui draws what is dragged from one app to another on, which
+/// its layer moves with the pointer.
+pub const CARRIED_SURFACE: u32 = 12;
+
 /// The first of the surfaces of the root's own that draw the host panels its apps place
 /// (`HostPanel`), one for each place, numbered on from it.
 pub const PANEL_SURFACES: u32 = 64;
