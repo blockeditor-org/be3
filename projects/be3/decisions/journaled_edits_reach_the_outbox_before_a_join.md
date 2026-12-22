@@ -14,9 +14,7 @@ while journaled edits are left that no seal would take now (`Replicas::settling`
 `rejoin_held`). The seal goes to the outbox as a commit the server lacks; a drain sends it and
 `merge_diverged` merges it with whatever the server holds. Opening on the server's journal
 instead would drop the edits: it holds none of the made-up session's, and this device's journal
-is passed over for it (only when the server has none does the replica open on this device's,
-which gives it the edits numbered here: `journal_for`). So each way the edits seemed to be lost
-reaches a commit:
+is passed over for it. So each way the edits seemed to be lost reaches a commit:
 
 - **Divergence.** A made-up session speaks the replica's own build, so a replica diverges only
   after it joins a session of another build, by which time the seal holds its edits; and a
@@ -57,13 +55,23 @@ at close:
   reported them as in no commit, so the join waited for a seal nothing would make
   (`sealed_at` in be-sdk-type-guest's replica.rs).
 - **A seal on a commit the device cannot have.** The seal read the head's metadata, failed at
-  every try, and held the join. It takes the metadata from the block's summary instead
-  (`base_metadata` in be-block-client's peer.rs).
+  every try, and held the join. Of a commit the server let go, it takes the metadata the server
+  names now (`base_metadata` in be-block-client's peer.rs). Offline it still fails, and the edit
+  stays in the journal: what the device last heard may be older than the commit, and sealing
+  that would undo a rename.
 - **An answer to a replaced replica's join.** It left the session the block's next replica was
   joining, which then heard nothing (`held_open` in be-block-type-host's replicas.rs).
 
 That test runs one build only, so it says nothing about a replica that diverges; the first test
 below holds that.
+
+A replica never joins on numbers only this device gave, or it would pass over what the server
+numbers next, this device's edits and others', as entries it holds. All three ways into a live
+session refuse while this device's journal holds such an entry (`numbered_here`): opening
+(`joins_later`), a first join's answer (`joined`) and a rejoin's (`rejoined`). The replica stays
+in its made-up session, seals, and joins once a drain sent the seal (`created`); it then opens on
+the server's journal, or on its head when the server has none, so the order two devices share is
+only ever the server's.
 
 Edits of another build are lost by design: a journal of another build's tag is opened with none
 of its entries (`replayable`), and the replica says its edits were lost (`lost_edits`). That
@@ -75,7 +83,8 @@ Tests in be-block-type-host:
 `edits_typed_offline_while_a_reload_of_the_replicas_own_is_on_its_way_reach_the_server`,
 `edits_typed_offline_whose_seal_before_joining_fails_reach_the_server`,
 `a_join_answered_after_its_replica_went_keeps_the_session_for_the_one_opening`,
-`an_edit_typed_while_a_reload_of_the_replicas_own_is_on_its_way_reaches_the_server_once` and
+`an_edit_typed_while_a_reload_of_the_replicas_own_is_on_its_way_reaches_the_server_once`,
+`what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_the_server_once` and
 `an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server` (a kept seal
 merged with another device's head); in be-block-client,
 `an_offline_edit_on_a_head_the_device_never_had_is_sealed`; in be-sdk-type-guest,
