@@ -242,6 +242,14 @@ pub(crate) fn prepare(
             .unwrap_or_default(),
     };
     let mut bxl = bxl_arguments(host, &parts, &events, &again);
+    if round.is_some() && !in_ci() {
+        // Ahead of the single builds and tests it waits beside, eight actions to each one's
+        // (REMOTE_PRIORITY in projects/monorepo/buck/platforms/profile.bzl).
+        bxl.splice(
+            1..1,
+            ["-c", "monorepo.remote_priority=-300"].map(str::to_owned),
+        );
+    }
     for setting in config.iter().rev() {
         bxl.splice(1..1, ["-c".to_owned(), setting.clone()]);
     }

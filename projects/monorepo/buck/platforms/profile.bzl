@@ -204,7 +204,8 @@ LOCAL_BUILD = _local_build()
 # The priority of every action this build sends the build server, lower first. Buildbarn's scheduler shares free
 # slots between the buck2 commands with actions queued, each command's share weighed by 2^-0.01 for each step of its
 # priority: CI's builds send 1000 (projects/monorepo/crates/be-tool-bootstrap's server.rs writes monorepo.remote_priority into the generated
-# config), about a thousandth of an agent's or a person's share, so they are not stuck behind a merge queue's. buck2
+# config), about a thousandth of an agent's or a person's share, so they are not stuck behind a merge queue's, and
+# ./scripts/verify sends -300 (its verify.rs), eight times it, since a landing waits on it. buck2
 # puts it in the Execute request rather than the action, so it changes no cache key.
 REMOTE_PRIORITY = int(read_root_config("monorepo", "remote_priority", "0"))
 

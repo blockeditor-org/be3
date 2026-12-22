@@ -129,6 +129,9 @@ and moved on, crossing its report. So:
 
 ## The build server
 
+- It shares its slots out by buck2 command, and `./scripts/verify` takes eight shares
+  (projects/monorepo/guides/build_server.md, Builds share the worker), so a landing goes ahead of the builders.
+  A builder that runs several commands at once takes a share for each: the protocol asks for one at a time.
 - On an outage a builder reruns once, then stops as the protocol says.
 - The coordinator reruns a failed verify once; if that fails too, it stops starting work and
   asks the user how to continue.
