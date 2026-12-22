@@ -8,8 +8,8 @@ fn enter_confirms_the_highlighted_select_option_and_closes_the_popup() {
     let changes = create_signal(Vec::new());
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
         };
         [view! {
             <Select

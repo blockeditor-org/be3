@@ -88,9 +88,9 @@ pub fn TableFixture() -> NodeId {
     let report = create_memo(move || format!("About open {}", about.get()));
     view! {
         <List spacing=Space::Md>
-            <Accordion title="About" open={about}>
+            <Disclosure title="About" open={about}>
                 <Text>"Retained nodes, composed."</Text>
-            </Accordion>
+            </Disclosure>
             <Text>{report}</Text>
             <Table
                 label="Planets"
@@ -138,7 +138,7 @@ fn DatesScreen(
     let today = Date::new(2026, 3, 10);
     view! {
         <List spacing=Space::Md>
-            <DateTimeField value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
+            <DateTimePicker value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
             <Calendar selected={booked} today={Some(today)} show={Some(today)} />
             <Text>{report}</Text>
         </List>

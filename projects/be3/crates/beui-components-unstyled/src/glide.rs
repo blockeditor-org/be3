@@ -268,7 +268,7 @@ pub fn Glide(
 
 /// The node holding a `Glide`'s child where it is drawn: measure it to hit-test what a
 /// person sees, since a gliding child is drawn off the place layout gave the glide. `glide`
-/// must be the node a `Glide` returned (a `ReorderItem`'s root is one); for any other node
+/// must be the node a `Glide` returned (a `ReorderEntry`'s root is one); for any other node
 /// the answer means nothing.
 pub fn drawn_child(glide: NodeId) -> Option<NodeId> {
     let inner = *glide.children().first()?;

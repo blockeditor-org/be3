@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::Reorder;
-use crate::unstyled::{ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
+use crate::unstyled::{ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
 
 #[test]
 fn a_virtual_list_reorders_its_rows_by_key() {
@@ -29,12 +29,12 @@ fn a_virtual_list_reorders_its_rows_by_key() {
                                 handle={reorder.rows}
                                 item_size=REORDER_ROW
                             >|key: ReadSignal<u32>|
-                                <ReorderItem reorder item={key}>|_: ReorderItemHandle|
+                                <ReorderEntry reorder item={key}>|_: ReorderEntryHandle|
                                     <Frame
                                         @test_id={format!("row.{}", key.get_untracked())}
                                         height=REORDER_ROW
                                     />
-                                </ReorderItem>
+                                </ReorderEntry>
                             </VirtualList>
                         </Reorder>
                     </Offset>

@@ -28,9 +28,7 @@ use beui::icons::{
 use beui::reactive::*;
 use beui::styled::theme::NARROW_WIDTH;
 use beui::styled::*;
-use beui::unstyled::{
-    DateTimeParts, MAX_SCALE, MIN_SCALE, SliderScale, narrower_than,
-};
+use beui::unstyled::{DateTimeParts, MAX_SCALE, MIN_SCALE, SliderScale, narrower_than};
 use beui::{
     Color32, Direction, FontId, Image, ImageFit, Key, Modifiers, NodeId, PreferenceLayer,
     PreferenceSource, Rect, ScrollGesture, TextAlign, unstyled,
@@ -824,9 +822,9 @@ fn DemoToolbar(pages: Pages) -> NodeId {
                     @test_id={"demo.theme"}
                     label="Theme"
                     options={view! {
-                        <ChoiceOption value=None label="System" />
+                        <ChoiceItem value=None label="System" />
                         <ForEach value={ThemeKind::ALL.to_vec()}>|kind: ThemeKind|
-                            <ChoiceOption value={Some(kind)} label={kind.name()} />
+                            <ChoiceItem value={Some(kind)} label={kind.name()} />
                         </ForEach>
                     }}
                     selected={Binding::new(selected_theme, move |theme: Option<Option<ThemeKind>>| {

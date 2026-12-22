@@ -35,7 +35,7 @@ pub fn ActionBar(
     menu: Prop<Vec<MenuNode>>,
     #[prop(default = ActionLabels::Shown)] labels: Prop<ActionLabels>,
     #[prop(default = false)] title: Prop<bool>,
-    #[prop(children)] content: Render<ActionBarHandle, NodeId>,
+    #[prop(children)] face: Render<ActionBarHandle, NodeId>,
 ) -> NodeId {
     let menu = create_memo(move || menu.get());
     let shows = move |action: &Action| match action.pinned() {
@@ -57,7 +57,7 @@ pub fn ActionBar(
     let icons = pinned_as(Pin::Icon);
     let labelled = pinned_as(Pin::Label);
     let overflow = create_memo(move || unpinned(menu.get(), &shows));
-    content.call(ActionBarHandle {
+    face.call(ActionBarHandle {
         icons,
         labels: labelled,
         overflow,

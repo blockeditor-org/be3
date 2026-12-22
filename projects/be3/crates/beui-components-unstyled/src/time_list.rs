@@ -1,7 +1,7 @@
 use accesskit::{Node, Role};
 
 use crate::roving::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+    CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
 use be_lib_datetime::{HourCycle, MINUTES_PER_DAY, Time};
 use beui_view::primitives::*;
@@ -55,7 +55,7 @@ pub struct TimeOptionHandle {
 }
 
 #[derive(Clone, Copy)]
-struct State {
+struct TimeListRoot {
     times: Memo<Vec<u32>>,
     selected: Binding<Option<Time>>,
     roving: Roving<u32>,
@@ -116,7 +116,7 @@ pub fn TimeList(
         let index = times.with(|times| times.iter().filter(|minutes| **minutes < wanted).count());
         (index / columns).saturating_sub(LEAD_ROWS)
     });
-    let state = State {
+    let state = TimeListRoot {
         times,
         selected,
         roving,
@@ -155,12 +155,12 @@ pub fn TimeList(
 /// One time of the [`TimeList`] it is placed in, an item of its `Roving`.
 #[component]
 pub fn TimeOption(time: Time, #[prop(children)] face: Render<TimeOptionHandle, NodeId>) -> NodeId {
-    let state = use_context::<State>().expect("a `TimeOption` is placed in a `TimeList`");
+    let state = use_context::<TimeListRoot>().expect("a `TimeOption` is placed in a `TimeList`");
     let minutes = time.minutes();
     let label = time.format(HourCycle::H24);
     let selected = create_memo(move || state.selected.get() == Some(time));
     view! {
-        <CompositeItem
+        <CompositeEntry
             roving={state.roving}
             item_key=minutes
             role=Role::ListBoxOption
@@ -169,7 +169,7 @@ pub fn TimeOption(time: Time, #[prop(children)] face: Render<TimeOptionHandle, N
             cursor=CursorIcon::PointingHand
             on_click={move || choose(state, time)}
             on_key={move |press: KeyPress| option_key(state, minutes, press)}
-        >|item: CompositeItemHandle| {
+        >|item: CompositeEntryHandle| {
             face.call(TimeOptionHandle {
                 time,
                 label,
@@ -178,15 +178,15 @@ pub fn TimeOption(time: Time, #[prop(children)] face: Render<TimeOptionHandle, N
                 active: item.active,
                 focused: item.focused,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     }
 }
 
-fn choose(state: State, time: Time) {
+fn choose(state: TimeListRoot, time: Time) {
     state.selected.update(|selected| *selected = Some(time));
 }
 
-fn option_key(state: State, minutes: u32, press: KeyPress) -> bool {
+fn option_key(state: TimeListRoot, minutes: u32, press: KeyPress) -> bool {
     if press.modifiers.ctrl || press.modifiers.alt {
         return false;
     }
@@ -227,7 +227,7 @@ fn option_key(state: State, minutes: u32, press: KeyPress) -> bool {
 }
 
 #[derive(Clone, Copy)]
-pub struct TimeListApi(State);
+pub struct TimeListApi(TimeListRoot);
 
 impl TimeListApi {
     pub fn selected(&self) -> Option<Time> {

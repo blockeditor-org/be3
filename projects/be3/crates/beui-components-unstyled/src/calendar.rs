@@ -1,6 +1,6 @@
 use accesskit::{Node, Role};
 
-use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
+use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingOptions};
 use be_lib_datetime::{Date, Weekday};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -81,7 +81,7 @@ pub struct CalendarCellHandle {
 }
 
 #[derive(Clone, Copy)]
-struct State {
+struct CalendarRoot {
     selected: Binding<Option<Date>>,
     active: Signal<Date>,
     /// The day cells, by their place in the six weeks shown.
@@ -99,7 +99,7 @@ struct State {
     label: Memo<String>,
 }
 
-impl State {
+impl CalendarRoot {
     fn of(part: &str) -> Self {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Calendar`"))
     }
@@ -109,7 +109,7 @@ impl State {
 /// the [`CalendarGrid`] of the `mode` shown, holding a [`CalendarRow`] for each of the mode's
 /// rows with a [`CalendarCell`] in each column.
 ///
-/// Each cell is a `CompositeItem` on its grid's `Roving`, keyed by its place in the
+/// Each cell is a `CompositeEntry` on its grid's `Roving`, keyed by its place in the
 /// grid, so a page of another month keeps its cells. Each grid is one Tab stop, at
 /// its focused cell, else the one of the active date. In days, Left/Right move a
 /// day and Up/Down a week, crossing months; Home/End reach the start and end of
@@ -184,7 +184,7 @@ pub fn Calendar(
         CalendarMode::Months => shown_month.get().year.to_string(),
         CalendarMode::Years => years_label(first_year.get()),
     });
-    let state = State {
+    let state = CalendarRoot {
         selected,
         active,
         days,
@@ -289,7 +289,7 @@ pub fn Calendar(
 /// The grid of `mode`'s cells in the [`Calendar`] it is placed in.
 #[component]
 pub fn CalendarGrid(mode: CalendarMode, #[prop(children)] content: Build<NodeId>) -> NodeId {
-    let state = State::of("CalendarGrid");
+    let state = CalendarRoot::of("CalendarGrid");
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Grid);
         node.set_label(state.label.get());
@@ -325,7 +325,7 @@ pub fn CalendarCell(
     #[prop(children)] face: Render<CalendarCellHandle, NodeId>,
 ) -> NodeId {
     let Shown(mode) = use_context().expect("a `CalendarCell` is placed in a `CalendarGrid`");
-    let state = State::of("CalendarCell");
+    let state = CalendarRoot::of("CalendarCell");
     match mode {
         CalendarMode::Days => view! {
             <CalendarDay state offset={at as i64} face />
@@ -340,7 +340,11 @@ pub fn CalendarCell(
 }
 
 #[component]
-fn CalendarYear(state: State, offset: i32, face: Render<CalendarCellHandle, NodeId>) -> NodeId {
+fn CalendarYear(
+    state: CalendarRoot,
+    offset: i32,
+    face: Render<CalendarCellHandle, NodeId>,
+) -> NodeId {
     let year = create_memo(move || state.first_year.get() + offset);
     let selected = create_memo(move || {
         state
@@ -350,7 +354,7 @@ fn CalendarYear(state: State, offset: i32, face: Render<CalendarCellHandle, Node
     });
     let current = create_memo(move || state.today.year == year.get());
     view! {
-        <CompositeItem
+        <CompositeEntry
             roving={state.years}
             item_key=offset
             role=Role::GridCell
@@ -359,7 +363,7 @@ fn CalendarYear(state: State, offset: i32, face: Render<CalendarCellHandle, Node
             cursor=CursorIcon::PointingHand
             on_click={move || pick_year(state, year.get_untracked())}
             on_key={move |press: KeyPress| year_key(state, year.get_untracked(), press)}
-        >|cell: CompositeItemHandle| {
+        >|cell: CompositeEntryHandle| {
             face.call(CalendarCellHandle {
                 kind: CalendarMode::Years,
                 label: create_memo(move || year.get().to_string()),
@@ -371,18 +375,22 @@ fn CalendarYear(state: State, offset: i32, face: Render<CalendarCellHandle, Node
                 active: cell.active,
                 focused: cell.focused,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     }
 }
 
 #[component]
-fn CalendarDay(state: State, offset: i64, face: Render<CalendarCellHandle, NodeId>) -> NodeId {
+fn CalendarDay(
+    state: CalendarRoot,
+    offset: i64,
+    face: Render<CalendarCellHandle, NodeId>,
+) -> NodeId {
     let date = create_memo(move || state.grid_start.get().add_days(offset));
     let selected = create_memo(move || state.selected.get() == Some(date.get()));
     let today = create_memo(move || date.get() == state.today);
     let outside = create_memo(move || !date.get().same_month(state.active.get()));
     view! {
-        <CompositeItem
+        <CompositeEntry
             roving={state.days}
             item_key=offset
             role=Role::GridCell
@@ -397,7 +405,7 @@ fn CalendarDay(state: State, offset: i64, face: Render<CalendarCellHandle, NodeI
             cursor=CursorIcon::PointingHand
             on_click={move || choose(state, date.get_untracked())}
             on_key={move |press: KeyPress| day_key(state, date.get_untracked(), press)}
-        >|cell: CompositeItemHandle| {
+        >|cell: CompositeEntryHandle| {
             face.call(CalendarCellHandle {
                 kind: CalendarMode::Days,
                 label: create_memo(move || date.get().day.to_string()),
@@ -409,12 +417,16 @@ fn CalendarDay(state: State, offset: i64, face: Render<CalendarCellHandle, NodeI
                 active: cell.active,
                 focused: cell.focused,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     }
 }
 
 #[component]
-fn CalendarMonth(state: State, number: u8, face: Render<CalendarCellHandle, NodeId>) -> NodeId {
+fn CalendarMonth(
+    state: CalendarRoot,
+    number: u8,
+    face: Render<CalendarCellHandle, NodeId>,
+) -> NodeId {
     let month = create_memo(move || Date::new(state.active.get().year, number, 1));
     let selected = create_memo(move || {
         state
@@ -424,7 +436,7 @@ fn CalendarMonth(state: State, number: u8, face: Render<CalendarCellHandle, Node
     });
     let current = create_memo(move || state.today.same_month(month.get()));
     view! {
-        <CompositeItem
+        <CompositeEntry
             roving={state.months}
             item_key=number
             role=Role::GridCell
@@ -433,7 +445,7 @@ fn CalendarMonth(state: State, number: u8, face: Render<CalendarCellHandle, Node
             cursor=CursorIcon::PointingHand
             on_click={move || pick_month(state, month.get_untracked())}
             on_key={move |press: KeyPress| month_key(state, number, press)}
-        >|cell: CompositeItemHandle| {
+        >|cell: CompositeEntryHandle| {
             face.call(CalendarCellHandle {
                 kind: CalendarMode::Months,
                 label: create_memo(move || month.get().month_name()[..3].to_owned()),
@@ -445,7 +457,7 @@ fn CalendarMonth(state: State, number: u8, face: Render<CalendarCellHandle, Node
                 active: cell.active,
                 focused: cell.focused,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     }
 }
 
@@ -460,7 +472,7 @@ fn year_disabled(min: Option<Date>, max: Option<Date>, year: i32) -> bool {
 }
 
 /// Sends the keyboard to the day cell of `date`, in the page shown now.
-fn focus_day(state: State, date: Date) {
+fn focus_day(state: CalendarRoot, date: Date) {
     let start = state.grid_start.get_untracked();
     state.days.focus(Some(date.days() - start.days()));
 }
@@ -472,22 +484,22 @@ fn toggle_name(label: Memo<String>, choose: &'static str, open: Memo<bool>) -> M
     })
 }
 
-fn clamp(state: State, date: Date) -> Date {
+fn clamp(state: CalendarRoot, date: Date) -> Date {
     date.clamp_to(state.min.get_untracked(), state.max.get_untracked())
 }
 
-fn reset(state: State) {
+fn reset(state: CalendarRoot) {
     let date = state.selected.get_untracked().unwrap_or(state.today);
     state.active.set(clamp(state, date));
 }
 
-fn choose(state: State, date: Date) {
+fn choose(state: CalendarRoot, date: Date) {
     let date = clamp(state, date);
     state.selected.update(|selected| *selected = Some(date));
     state.active.set(date);
 }
 
-fn page(state: State, direction: i32) {
+fn page(state: CalendarRoot, direction: i32) {
     let active = state.active.get_untracked();
     let next = match state.mode.get_untracked() {
         CalendarMode::Days => active.add_months(direction),
@@ -497,7 +509,7 @@ fn page(state: State, direction: i32) {
     state.active.set(clamp(state, next));
 }
 
-fn show_mode(state: State, wanted: CalendarMode) {
+fn show_mode(state: CalendarRoot, wanted: CalendarMode) {
     state.mode.update(|mode| {
         *mode = match *mode == wanted {
             true => CalendarMode::Days,
@@ -518,7 +530,7 @@ fn years_label(first: i32) -> String {
     )
 }
 
-fn pick_year(state: State, year: i32) {
+fn pick_year(state: CalendarRoot, year: i32) {
     let active = state.active.get_untracked();
     let date = clamp(state, Date::new(year, active.month, active.day));
     state.active.set(date);
@@ -527,7 +539,7 @@ fn pick_year(state: State, year: i32) {
     state.months.focus(Some(date.month));
 }
 
-fn year_key(state: State, year: i32, press: KeyPress) -> bool {
+fn year_key(state: CalendarRoot, year: i32, press: KeyPress) -> bool {
     if press.modifiers.ctrl || press.modifiers.alt {
         return false;
     }
@@ -555,7 +567,7 @@ fn year_key(state: State, year: i32, press: KeyPress) -> bool {
     true
 }
 
-fn pick_month(state: State, month: Date) {
+fn pick_month(state: CalendarRoot, month: Date) {
     let active = state.active.get_untracked();
     let date = clamp(state, Date::new(month.year, month.month, active.day));
     state.active.set(date);
@@ -564,7 +576,7 @@ fn pick_month(state: State, month: Date) {
     focus_day(state, date);
 }
 
-fn day_key(state: State, date: Date, press: KeyPress) -> bool {
+fn day_key(state: CalendarRoot, date: Date, press: KeyPress) -> bool {
     if press.modifiers.ctrl || press.modifiers.alt {
         return false;
     }
@@ -591,7 +603,7 @@ fn day_key(state: State, date: Date, press: KeyPress) -> bool {
     true
 }
 
-fn month_key(state: State, number: u8, press: KeyPress) -> bool {
+fn month_key(state: CalendarRoot, number: u8, press: KeyPress) -> bool {
     if press.modifiers.ctrl || press.modifiers.alt {
         return false;
     }
@@ -620,7 +632,7 @@ fn month_key(state: State, number: u8, press: KeyPress) -> bool {
 }
 
 #[derive(Clone, Copy)]
-pub struct CalendarApi(State);
+pub struct CalendarApi(CalendarRoot);
 
 impl CalendarApi {
     pub fn selected(&self) -> Option<Date> {

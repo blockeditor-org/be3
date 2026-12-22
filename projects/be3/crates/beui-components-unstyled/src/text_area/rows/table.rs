@@ -7,7 +7,7 @@ use beui_view::types::TextLayout;
 
 use beui_view::measure::lay_out_text;
 
-use super::{Builder, LeafStyle, RowInputs, SpanKind, TextTone, next_character, style_font};
+use super::{Builder, Lettering, RowInputs, SpanKind, TextTone, next_character, style_font};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CellAlign {
@@ -221,7 +221,7 @@ impl Builder<'_> {
         for (range, style) in runs(inputs, range) {
             let text = String::from_utf8_lossy(&bytes[range.clone()]).into_owned();
             let base = self.span_style(style);
-            let shown = LeafStyle {
+            let shown = Lettering {
                 font: font_of(inputs, row, style),
                 tone: match unseen {
                     true => TextTone::Unseen,
@@ -236,7 +236,7 @@ impl Builder<'_> {
         width
     }
 
-    fn table_gap(&mut self, width: f32, style: LeafStyle) {
+    fn table_gap(&mut self, width: f32, style: Lettering) {
         if width > 0.0 {
             self.gap(GapWidth::px(width), style);
         }
@@ -244,7 +244,7 @@ impl Builder<'_> {
 
     /// Lays out the spaces a table row has before its first pipe (past a quote's prefix) as
     /// text, giving where the row's cells start and how wide the spaces were.
-    pub(super) fn table_lead(&mut self, content: Range<usize>, body: LeafStyle) -> (usize, f32) {
+    pub(super) fn table_lead(&mut self, content: Range<usize>, body: Lettering) -> (usize, f32) {
         let bytes = &self.inputs.snapshot.bytes;
         let lead = bytes[content.clone()]
             .iter()
@@ -267,7 +267,7 @@ impl Builder<'_> {
         content: Range<usize>,
         columns: &TableColumns,
         origin: f32,
-        body: LeafStyle,
+        body: Lettering,
     ) {
         let inputs = self.inputs;
         let bytes = &inputs.snapshot.bytes;

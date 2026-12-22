@@ -2,12 +2,12 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 
-use crate::ChoiceOption;
+use crate::ChoiceItem;
 use crate::anchored::{Anchored, PopupHandle};
 use crate::choice::option_key;
 use crate::combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerHandle};
 use crate::form::Posted;
-use crate::search_list::{SearchList, SearchListApi, SearchRow, SearchRowHandle};
+use crate::search_list::{SearchList, SearchListApi, SearchListRow, SearchListRowHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Key;
@@ -28,7 +28,7 @@ pub struct SelectOptionHandle {
 
 /// A select's options by their keys. An option keeps its key for as long as it lives, so the same
 /// keys are the same options.
-struct Keyed<T>(HashMap<u64, Rc<ChoiceOption<T>>>);
+struct Keyed<T>(HashMap<u64, Rc<ChoiceItem<T>>>);
 
 impl<T> PartialEq for Keyed<T> {
     fn eq(&self, other: &Self) -> bool {
@@ -96,7 +96,7 @@ impl SelectRoot {
 
 /// The root of a select, which lays out nothing itself: among what it builds are a
 /// [`SelectTrigger`] and, after it, a [`SelectPopup`] whose face holds the options, searched
-/// through ([`SelectOptions`]).
+/// through ([`SelectList`]).
 ///
 /// Opening it focuses the search field; typing narrows the options to those it matches. Up, Down,
 /// Home and End on the closed trigger open it with the highlight moved that way. In the popup,
@@ -110,7 +110,7 @@ impl SelectRoot {
 #[component]
 pub fn Select<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SelectApi<T>>,
-    options: Children<ChoiceOption<T>>,
+    options: Children<ChoiceItem<T>>,
     selected: Binding<Option<T>>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
@@ -182,7 +182,7 @@ where
 
 /// The control of the [`Select`] it is placed in: a press opens and closes its popup.
 #[component]
-pub fn SelectTrigger(#[prop(children)] content: Render<SelectTriggerHandle, NodeId>) -> NodeId {
+pub fn SelectTrigger(#[prop(children)] face: Render<SelectTriggerHandle, NodeId>) -> NodeId {
     let root = SelectRoot::of("SelectTrigger");
     let label = create_memo(move || Some(root.label_of.call(root.chosen.get()?)));
     view! {
@@ -198,7 +198,7 @@ pub fn SelectTrigger(#[prop(children)] content: Render<SelectTriggerHandle, Node
             }}
             on_step={move |key: Key| root.step(key)}
         >|handle: ComboBoxTriggerHandle| {
-            content.call(SelectTriggerHandle {
+            face.call(SelectTriggerHandle {
                 label,
                 hovered: handle.hovered,
                 active: handle.active,
@@ -210,7 +210,7 @@ pub fn SelectTrigger(#[prop(children)] content: Render<SelectTriggerHandle, Node
 }
 
 /// What the [`Select`] it is placed in opens beneath its trigger, or the sheet its face builds:
-/// the face places [`SelectOptions`].
+/// the face places [`SelectList`].
 #[component]
 pub fn SelectPopup(#[prop(children)] face: RenderFn<PopupHandle, NodeId>) -> NodeId {
     let root = SelectRoot::of("SelectPopup");
@@ -223,18 +223,18 @@ pub fn SelectPopup(#[prop(children)] face: RenderFn<PopupHandle, NodeId>) -> Nod
     }
 }
 
-/// The options of the [`Select`] it is placed in, in its `popup`: a `SearchList` whose content,
-/// given the keys of the options that match, places a `SearchField` and a [`SelectOption`] for
+/// The options of the [`Select`] it is placed in, in its `popup`: a `SearchList` whose face,
+/// given the keys of the options that match, places a `SearchListField` and a [`SelectOption`] for
 /// each key.
 #[component]
-pub fn SelectOptions(
+pub fn SelectList(
     popup: PopupHandle,
-    #[prop(children)] content: Render<Memo<Vec<u64>>, NodeId>,
+    #[prop(children)] face: Render<Memo<Vec<u64>>, NodeId>,
 ) -> NodeId {
-    let root = SelectRoot::of("SelectOptions");
-    let PopupHandle { sheet, shown, .. } = popup;
+    let root = SelectRoot::of("SelectList");
+    let PopupHandle { sheet, open, .. } = popup;
     create_effect(move || {
-        if shown.get() {
+        if open.get() {
             root.sheet.set(sheet);
         }
     });
@@ -254,11 +254,11 @@ pub fn SelectOptions(
             highlighted={root.highlighted}
             rank
             highlight_first=false
-            on_choose={move |key: u64| {
+            on_select={move |key: u64| {
                 root.select.call(key);
                 root.close();
             }}
-            focused={move || shown.get() && root.searching.get()}
+            focused={move || open.get() && root.searching.get()}
             keyboard_on_focus=false
             on_focus_change={move |has_focus: bool| {
                 if !has_focus {
@@ -267,27 +267,27 @@ pub fn SelectOptions(
             }}
             row_label={root.label_of}
             row_selected={move |key: u64| root.chosen.get() == Some(key)}
-            content
+            face
         />
     }
 }
 
-/// The option `key` names in the [`SelectOptions`] it is placed in: a press chooses it, wherever
+/// The option `key` names in the [`SelectList`] it is placed in: a press chooses it, wherever
 /// it now sits among the options, and closes the popup.
 #[component]
 pub fn SelectOption(
     key: u64,
-    #[prop(children)] content: Render<SelectOptionHandle, NodeId>,
+    #[prop(children)] face: Render<SelectOptionHandle, NodeId>,
 ) -> NodeId {
     let root = SelectRoot::of("SelectOption");
     let option = view! {
-        <SearchRow key>|row: SearchRowHandle| {
-            content.call(SelectOptionHandle {
+        <SearchListRow key>|row: SearchListRowHandle| {
+            face.call(SelectOptionHandle {
                 label: create_memo(move || root.label_of.call(key)),
                 highlighted: row.highlighted,
                 hovered: row.hovered,
             })
-        }</SearchRow>
+        }</SearchListRow>
     };
     if let Some(test_id) = untrack(|| root.test_id_of.call(key)) {
         bind_test_id(option, test_id);

@@ -169,9 +169,9 @@ fn Calendar(data: Data) -> NodeId {
                     <SegmentedControl
                         label="Layout"
                         options={view! {
-                            <ChoiceOption value=Layout::Day label={Layout::Day.label()} />
-                            <ChoiceOption value=Layout::Week label={Layout::Week.label()} />
-                            <ChoiceOption value=Layout::Month label={Layout::Month.label()} />
+                            <ChoiceItem value=Layout::Day label={Layout::Day.label()} />
+                            <ChoiceItem value=Layout::Week label={Layout::Week.label()} />
+                            <ChoiceItem value=Layout::Month label={Layout::Month.label()} />
                         }}
                         selected={layout}
                         @test_id={"database-view.calendar.layout"}

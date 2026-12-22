@@ -8,10 +8,10 @@ use std::hash::Hash;
 
 use accesskit::{Node, Role};
 
-use crate::parting::{Parting, PartingGap, PartingItem};
+use crate::parting::{Parting, PartingEntry, PartingGap};
 use crate::roving::{
-    CompositeItem, CompositeItemHandle, ItemMenus, Navigation, Roving, RovingLayout, RovingOptions,
-    WithMenu, menu_of,
+    CompositeEntry, CompositeEntryHandle, ItemMenus, Navigation, Roving, RovingLayout,
+    RovingOptions, WithMenu, menu_of,
 };
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -274,7 +274,7 @@ fn part<K: Clone + Eq + Hash + 'static>(
     }));
 }
 
-/// Tiles in rows that wrap, each `tile` builds the face of, each a `CompositeItem` on the
+/// Tiles in rows that wrap, each `tile` builds the face of, each a `CompositeEntry` on the
 /// grid's `Roving`. One Tab stop, at the focused tile (else the selected, else the first): the
 /// arrows move to the next tile along a row and to the nearest one in the row above or below,
 /// Home and End to the first and last; PageUp and PageDown a scroll's height of rows; typing jumps to the next tile whose label
@@ -361,7 +361,7 @@ where
                 match parting {
                     None => shown,
                     Some(parting) => view! {
-                        <PartingItem parting item={key}>{shown}</PartingItem>
+                        <PartingEntry parting item={key}>{shown}</PartingEntry>
                     },
                 }
             }</ForEach>
@@ -405,7 +405,7 @@ where
     let gesture = crate::Drag::new().on_drag(drags).press(press);
     view! {
         <Interactive presses={gesture.presses()} on_pointer={gesture.on_pointer()}>
-            <CompositeItem
+            <CompositeEntry
                 @test_id={named}
                 roving={state.keyed}
                 item_key={tile_key}
@@ -421,7 +421,7 @@ where
                 on_activate={move || open(state, &open_key)}
                 on_key={move |press: KeyPress| key_press(state, &press_key, press)}
                 on_text={move |text: String| typeahead(state, &typed_key, &text)}
-            >|handle: CompositeItemHandle| {
+            >|handle: CompositeEntryHandle| {
                 let face = tile.call(TileHandle {
                     key: face_key.clone(),
                     item,
@@ -433,7 +433,7 @@ where
                 view! {
                     <WithMenu face=face menu={tile_menu.clone()} />
                 }
-            }</CompositeItem>
+            }</CompositeEntry>
         </Interactive>
     }
 }

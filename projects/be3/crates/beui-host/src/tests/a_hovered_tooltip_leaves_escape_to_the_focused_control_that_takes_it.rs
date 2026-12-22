@@ -28,7 +28,7 @@ fn a_hovered_tooltip_leaves_escape_to_the_focused_control_that_takes_it() {
                 <Tooltip
                     label="Says more"
                     delay={Duration::ZERO}
-                    content={move |handle: TooltipHandle| view! {
+                    face={move |handle: TooltipHandle| view! {
                         <Text @test_id="tip">{handle.label}</Text>
                     }}
                 >

@@ -68,13 +68,13 @@ impl Programs {
     }
 }
 
-fn item(program: &HostProgram) -> PaletteItem {
+fn item(program: &HostProgram) -> CommandPaletteItem {
     let detail = match program.comment.is_empty() {
         true => program.generic_name.clone(),
         false => program.comment.clone(),
     };
     let id = program.id.trim_end_matches(".desktop").to_owned();
-    PaletteItem {
+    CommandPaletteItem {
         key: program.id.clone(),
         title: program.name.clone(),
         detail,
@@ -88,18 +88,18 @@ fn item(program: &HostProgram) -> PaletteItem {
             .as_ref()
             .filter(|icon| icon.is_whole())
             .map(|icon| Image::from_rgba(icon.width, icon.height, icon.rgba.clone())),
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
-fn run_item(query: &str) -> PaletteItem {
-    PaletteItem {
+fn run_item(query: &str) -> CommandPaletteItem {
+    CommandPaletteItem {
         key: RUN.to_owned(),
         title: format!("Run \u{201c}{}\u{201d}", query.trim()),
         detail: "Run it as a command".to_owned(),
         glyph: Some(ICON_TERMINAL),
         ranked: Some(0),
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
@@ -148,7 +148,7 @@ pub(super) fn ProgramSearch(
                 placeholder="Search programs, or type a command"
                 label="Search programs"
                 id="desktop.apps"
-                on_choose={move |key: String| {
+                on_select={move |key: String| {
                     programs.choose(key);
                     close.call(());
                 }}

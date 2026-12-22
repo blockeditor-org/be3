@@ -20,8 +20,8 @@ use crate::theme::use_theme;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     DocumentGeometry, MarkerColumn, MarkerKind, Prose, QuoteBar, RemoteTextCursor,
-    TextAreaGeometry, TextAreaScroll, TextAreaState, TextGutter, TextLine, TextMarker, TextRow,
-    TextWidget,
+    TextAreaGeometry, TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle,
+    TextMarkerHandle, TextRowHandle, TextWidget,
 };
 use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
@@ -117,13 +117,13 @@ pub fn TextArea(
                             widgets
                             geometry={move || text_area_geometry(size.get(), padding.get())}
                             document={document_geometry()}
-                            text={move |row: TextRow| view! {
+                            text={move |row: TextRowHandle| view! {
                                 <DocumentText row />
                             }}
-                            line={|line: TextLine| view! {
+                            line={|line: TextLineHandle| view! {
                                 <DocumentLine line />
                             }}
-                            gutter={|gutter: TextGutter| view! {
+                            gutter={|gutter: TextGutterHandle| view! {
                                 <DocumentGutter gutter />
                             }}
                             prose
@@ -137,7 +137,7 @@ pub fn TextArea(
                             remote_cursors
                             drop_caret
                             placeholder
-                            scroll={|scroll: TextAreaScroll| view! {
+                            scroll={|scroll: TextAreaScrollHandle| view! {
                                 <DocumentScroll scroll />
                             }}
                             on_widget_press={on_widget_press}
@@ -182,8 +182,8 @@ const NUMBER_ALPHA: f32 = 0.6;
 
 /// The scroll a text area's text moves in, with the edge of its gutter.
 #[component]
-pub fn DocumentScroll(scroll: TextAreaScroll) -> NodeId {
-    let TextAreaScroll {
+pub fn DocumentScroll(scroll: TextAreaScrollHandle) -> NodeId {
+    let TextAreaScrollHandle {
         gutter,
         offset,
         on_change,
@@ -205,7 +205,7 @@ pub fn DocumentScroll(scroll: TextAreaScroll) -> NodeId {
 }
 
 #[component]
-pub fn DocumentMarker(marker: TextMarker) -> NodeId {
+pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
     let (ink, font) = (use_ink(), marker.font);
     let content = match marker.kind.get_untracked() {
         MarkerKind::Bullet if marker.written().get_untracked() => {
@@ -238,7 +238,7 @@ pub fn DocumentMarker(marker: TextMarker) -> NodeId {
             }
         }
         MarkerKind::Check(_) => {
-            let TextMarker {
+            let TextMarkerHandle {
                 checked,
                 disabled,
                 line,
@@ -270,7 +270,7 @@ pub fn DocumentMarker(marker: TextMarker) -> NodeId {
 }
 
 #[component]
-pub fn DocumentLine(line: TextLine) -> NodeId {
+pub fn DocumentLine(line: TextLineHandle) -> NodeId {
     let look = line.look;
     let left = line.left();
     let column = line.column();

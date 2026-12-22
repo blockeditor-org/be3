@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::{Reorder, Text};
-use crate::unstyled::{ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
+use crate::unstyled::{ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
 
 #[test]
 fn a_fixed_lists_carried_row_is_read_once_as_its_preview() {
@@ -25,11 +25,11 @@ fn a_fixed_lists_carried_row_is_read_once_as_its_preview() {
                 >|reorder: ReorderHandle<u32, u32>|
                     <List spacing=0.0>
                         <ForEach value={reorder.order} handle={reorder.rows}>|key: u32|
-                            <ReorderItem reorder item=key>|_: ReorderItemHandle|
+                            <ReorderEntry reorder item=key>|_: ReorderEntryHandle|
                                 <Frame @test_id={format!("row.{key}")} height=REORDER_ROW>
                                     <Text>{format!("Row {key}")}</Text>
                                 </Frame>
-                            </ReorderItem>
+                            </ReorderEntry>
                         </ForEach>
                     </List>
                 </Reorder>

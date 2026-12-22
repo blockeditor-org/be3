@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::{Reorder, Text};
-use crate::unstyled::{ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
+use crate::unstyled::{ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
 
 /// A row whose focus is within it stays in the accessibility tree while it is carried, so
 /// a screen reader reading the focus keeps its place; the preview is read beside it.
@@ -27,13 +27,13 @@ fn a_fixed_lists_carried_row_holding_the_focus_stays_read_in_its_slot() {
                 >|reorder: ReorderHandle<u32, u32>|
                     <List spacing=0.0>
                         <ForEach value={reorder.order} handle={reorder.rows}>|key: u32|
-                            <ReorderItem reorder item=key>|_: ReorderItemHandle|
+                            <ReorderEntry reorder item=key>|_: ReorderEntryHandle|
                                 <Interactive focusable=true>
                                     <Frame @test_id={format!("row.{key}")} height=REORDER_ROW>
                                         <Text>{format!("Row {key}")}</Text>
                                     </Frame>
                                 </Interactive>
-                            </ReorderItem>
+                            </ReorderEntry>
                         </ForEach>
                     </List>
                 </Reorder>

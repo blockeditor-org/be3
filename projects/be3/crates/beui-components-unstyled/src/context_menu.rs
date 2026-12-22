@@ -22,7 +22,7 @@ use beui_view::types::{Pos2, Rect};
 
 /// What the toolbar parts of one `ContextMenu` share, found through context.
 #[derive(Clone, Copy)]
-struct ToolbarRoot {
+struct MenuToolbarRoot {
     at: Memo<Option<Rect>>,
     /// Whether a [`MenuToolbar`] is placed.
     placed: Placed,
@@ -35,7 +35,7 @@ struct ToolbarRoot {
     on_close: Callback<()>,
 }
 
-impl ToolbarRoot {
+impl MenuToolbarRoot {
     fn of(part: &str) -> Self {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `ContextMenu`"))
     }
@@ -44,7 +44,7 @@ impl ToolbarRoot {
 /// The root of a menu that opens over what it builds, on a secondary press (at the pointer)
 /// or, with the focus inside it or on the control it belongs to, on Shift+F10 or the Menu key
 /// (beneath it); Ctrl or Alt with either is left alone. Among what it
-/// builds is a `MenuPopup`, whose keys are its `MenuPanel`'s.
+/// builds is a `MenuPopup`, whose keys are its `MenuContent`'s.
 ///
 /// Over a text with a selection it is given `toolbar_at`: where a toolbar is asked for, the
 /// [`MenuToolbar`] among what it builds, and written `None` as that closes. A finger held on the
@@ -98,7 +98,7 @@ pub fn ContextMenu(
     let shown = create_memo(move || {
         placed.any() && toolbar_at.with(Option::is_some) && !open.get() && !disabled.get()
     });
-    let toolbar = ToolbarRoot {
+    let toolbar = MenuToolbarRoot {
         at: toolbar_at,
         placed,
         shown,
@@ -162,8 +162,8 @@ pub fn ContextMenu(
 /// while the menu is closed. Its face places a [`MenuToolbarItems`] and a [`MenuToolbarMore`].
 /// It never takes the focus from what is selected.
 #[component]
-pub fn MenuToolbar(#[prop(children)] face: BuildFn<NodeId>) -> DynamicSegment<ListItem> {
-    let ToolbarRoot {
+pub fn MenuToolbar(#[prop(children)] content: BuildFn<NodeId>) -> DynamicSegment<ListItem> {
+    let MenuToolbarRoot {
         at,
         placed,
         shown,
@@ -171,7 +171,7 @@ pub fn MenuToolbar(#[prop(children)] face: BuildFn<NodeId>) -> DynamicSegment<Li
         bar,
         on_close,
         ..
-    } = ToolbarRoot::of("MenuToolbar");
+    } = MenuToolbarRoot::of("MenuToolbar");
     placed.add();
     let anchor = create_memo(move || OverlayAnchor::Rect(at.get().unwrap_or(Rect::NOTHING)));
     view! {
@@ -189,7 +189,7 @@ pub fn MenuToolbar(#[prop(children)] face: BuildFn<NodeId>) -> DynamicSegment<Li
                     }
                 }}
                 content={move || {
-                    let built = face.call();
+                    let built = content.call();
                     bar.fill(built);
                     built
                 }}
@@ -204,7 +204,7 @@ pub fn MenuToolbar(#[prop(children)] face: BuildFn<NodeId>) -> DynamicSegment<Li
 pub fn MenuToolbarItems(
     #[prop(children)] face: RenderFn<ButtonHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
-    let on_close = ToolbarRoot::of("MenuToolbarItems").on_close;
+    let on_close = MenuToolbarRoot::of("MenuToolbarItems").on_close;
     let shown = store(RefCell::new(Vec::<Rc<MenuItem>>::new()));
     MenuRoot::of("MenuToolbarItems").items.build_each(
         shown,
@@ -213,7 +213,7 @@ pub fn MenuToolbarItems(
             let item = shown.with(|shown| shown.borrow()[index].clone());
             match item.children.get_untracked().is_empty() {
                 true => view! {
-                    <ToolbarButton item face on_choose={on_close} />
+                    <ToolbarButton item face on_select={on_close} />
                 },
                 false => view! {
                     <List spacing=0.0 />
@@ -226,7 +226,7 @@ pub fn MenuToolbarItems(
 /// The button of the [`MenuToolbar`] it is placed in that opens the whole menu in its place.
 #[component]
 pub fn MenuToolbarMore(#[prop(children)] face: Render<ButtonHandle, NodeId>) -> NodeId {
-    let ToolbarRoot { more, on_more, .. } = ToolbarRoot::of("MenuToolbarMore");
+    let MenuToolbarRoot { more, on_more, .. } = MenuToolbarRoot::of("MenuToolbarMore");
     view! {
         <unstyled::Button
             @node_ref=&more
@@ -236,7 +236,7 @@ pub fn MenuToolbarMore(#[prop(children)] face: Render<ButtonHandle, NodeId>) -> 
             tab_stop=false
             press_focus=false
             on_click_at={move |press: PointerPress| on_more.call(press.pos)}
-            content={face}
+            face={face}
         />
     }
 }
@@ -245,7 +245,7 @@ pub fn MenuToolbarMore(#[prop(children)] face: Render<ButtonHandle, NodeId>) -> 
 fn ToolbarButton(
     item: Rc<MenuItem>,
     face: RenderFn<ButtonHandle, NodeId>,
-    on_choose: Callback<()>,
+    on_select: Callback<()>,
 ) -> NodeId {
     let disabled = item.disabled;
     let action = item.action.clone();
@@ -260,7 +260,7 @@ fn ToolbarButton(
                 if disabled.get_untracked() {
                     return;
                 }
-                on_choose.call(());
+                on_select.call(());
                 if let Some(action) = &action {
                     action.run();
                 }

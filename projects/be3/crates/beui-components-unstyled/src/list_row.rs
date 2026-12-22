@@ -1,11 +1,11 @@
 use accesskit::Role;
 
-use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingOptions};
+use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingOptions};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
 /// A selectable row: a press or Space reports `on_click`, and, while `activates`, a double
-/// press or Enter reports `on_activate`. A `CompositeItem` read as a selected or unselected
+/// press or Enter reports `on_activate`. A `CompositeEntry` read as a selected or unselected
 /// list box option. A row stands alone, its own Tab stop: its `Roving` holds it alone.
 #[component]
 pub fn ListRow(
@@ -13,7 +13,7 @@ pub fn ListRow(
     #[prop(default = false)] selected: Prop<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = true)] activates: bool,
-    #[prop(children)] content: Render<CompositeItemHandle, NodeId>,
+    #[prop(children)] face: Render<CompositeEntryHandle, NodeId>,
     on_click: Callback<()>,
     on_activate: Callback<()>,
 ) -> NodeId {
@@ -31,7 +31,7 @@ pub fn ListRow(
         false => Callback::empty(),
     };
     view! {
-        <CompositeItem
+        <CompositeEntry
             roving
             item_key=()
             role=Role::ListBoxOption
@@ -40,7 +40,7 @@ pub fn ListRow(
             cursor=beui_view::types::CursorIcon::PointingHand
             on_click={on_click}
             on_activate={on_activate}
-            content
+            face
         />
     }
 }

@@ -5,12 +5,12 @@ use beui_view::reactive::*;
 use beui_view::{CORE, Core};
 
 #[derive(Clone, Copy)]
-struct FormContext {
+struct FormRoot {
     submit: Callback<()>,
 }
 
 pub(crate) fn form_submit() -> Option<Callback<()>> {
-    use_context::<FormContext>().map(|form| form.submit)
+    use_context::<FormRoot>().map(|form| form.submit)
 }
 
 pub(crate) fn fill_cell(escape: &Escape) {
@@ -68,7 +68,7 @@ pub fn Form(
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     if !on_submit.is_empty() {
-        provide_context(FormContext { submit: on_submit });
+        provide_context(FormRoot { submit: on_submit });
     }
     let content = content.call();
     if CORE != Core::Html {

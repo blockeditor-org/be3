@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::profiler::FrameProfiler;
 use crate::screen_reader::Command;
 use beui_components_styled::*;
-use beui_components_unstyled::{ChoiceOption, SliderScale, TreeItem};
+use beui_components_unstyled::{ChoiceItem, SliderScale, TreeItem};
 use beui_core::base::embed::EmbedSlot;
 use beui_core::current::{enter, with_document};
 use beui_core::document::Document;
@@ -516,7 +516,7 @@ fn SimulationPanel(
                             label="Device pixel ratio"
                             options={view! {
                                 <ForEach value={labels(&PIXEL_RATIOS)}>|label: &'static str|
-                                    <ChoiceOption value={labelled(&PIXEL_RATIOS, label)} label />
+                                    <ChoiceItem value={labelled(&PIXEL_RATIOS, label)} label />
                                 </ForEach>
                             }}
                             selected={Binding::new(ratio, move |chosen: Option<Option<f32>>| {
@@ -538,9 +538,9 @@ fn SimulationPanel(
                             @test_id={"inspector.simulation.theme"}
                             label="Theme"
                             options={view! {
-                                <ChoiceOption value=None label=NO_OVERRIDE />
+                                <ChoiceItem value=None label=NO_OVERRIDE />
                                 <ForEach value={ThemeKind::ALL.to_vec()}>|kind: ThemeKind|
-                                    <ChoiceOption value={Some(kind)} label={kind.name()} />
+                                    <ChoiceItem value={Some(kind)} label={kind.name()} />
                                 </ForEach>
                             }}
                             selected={Binding::new(theme, move |chosen: Option<Option<ThemeKind>>| {
@@ -557,9 +557,9 @@ fn SimulationPanel(
                             @test_id={"inspector.simulation.motion"}
                             label="Motion"
                             options={view! {
-                                <ChoiceOption value=None label=NO_OVERRIDE />
+                                <ChoiceItem value=None label=NO_OVERRIDE />
                                 <ForEach value={Motion::ALL.to_vec()}>|choice: Motion|
-                                    <ChoiceOption value={Some(choice)} label={choice.name()} />
+                                    <ChoiceItem value={Some(choice)} label={choice.name()} />
                                 </ForEach>
                             }}
                             selected={Binding::new(motion, move |chosen: Option<Option<Motion>>| {
@@ -696,7 +696,7 @@ fn FilterSection(state: Stored<State>) -> NodeId {
                 label="Colour vision"
                 options={view! {
                     <ForEach value={vision_labels}>|label: &'static str|
-                        <ChoiceOption value={labelled(&ColorVision::ALL, label)} label />
+                        <ChoiceItem value={labelled(&ColorVision::ALL, label)} label />
                     </ForEach>
                 }}
                 selected={Binding::new(vision, move |chosen: Option<ColorVision>| {

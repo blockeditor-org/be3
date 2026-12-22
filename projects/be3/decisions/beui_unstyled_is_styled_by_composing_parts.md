@@ -11,7 +11,7 @@ disabled) from the handle the part gives its children.
 <Menu items={view! { <MenuItem label="Open…" on_click={open} /> }}>
   <MenuTrigger label="File">|trigger| <Frame fill={fill(trigger)} radius=Radius::Md><Text>"File"</Text></Frame></MenuTrigger>
   <MenuPopup>|popup|
-    <MenuPanel>||
+    <MenuContent>||
       <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>
         <MenuItems>|row|
           <List>
@@ -20,7 +20,7 @@ disabled) from the handle the part gives its children.
           </List>
         </MenuItems>
       </Frame>
-    </MenuPanel>
+    </MenuContent>
   </MenuPopup>
 </Menu>
 ```

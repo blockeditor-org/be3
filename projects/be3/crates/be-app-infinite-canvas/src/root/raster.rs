@@ -579,7 +579,7 @@ fn BrushSection(state: CanvasState) -> NodeId {
     let square = create_memo(move || shape.get() == BrushShape::Square);
     let circle = create_memo(move || shape.get() == BrushShape::Circle);
     view! {
-        <Accordion title="Brush" open={open}>
+        <Disclosure title="Brush" open={open}>
             <List spacing=Space::Sm>
                 <NumberInput
                     value={Binding::new(size_value, move |value: f64| {
@@ -623,7 +623,7 @@ fn BrushSection(state: CanvasState) -> NodeId {
                     />
                 </List>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -649,7 +649,7 @@ fn ColorSection(state: CanvasState) -> NodeId {
     let cannot_remove =
         create_memo(move || palette.with(|palette| !palette.contains(&color.get())));
     view! {
-        <Accordion title="Colour" open={open}>
+        <Disclosure title="Colour" open={open}>
             <List spacing=Space::Sm>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                     <SwatchButton
@@ -701,7 +701,7 @@ fn ColorSection(state: CanvasState) -> NodeId {
                     />
                 </List>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -724,7 +724,7 @@ fn LayerSection(state: CanvasState) -> NodeId {
     });
     let locked = create_memo(move || layer.get().is_none_or(|layer| layer.locked));
     view! {
-        <Accordion title="Raster layer" open={open}>
+        <Disclosure title="Raster layer" open={open}>
             <List spacing=Space::Sm>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                     <ListItem grow=1.0>
@@ -750,7 +750,7 @@ fn LayerSection(state: CanvasState) -> NodeId {
                 </List>
                 <OpacityRow state={state} />
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -759,7 +759,7 @@ fn PixelSection() -> NodeId {
     let open = create_signal(true);
     let actions = use_context::<CanvasActions>().expect("the canvas provides its actions");
     view! {
-        <Accordion title="Pixels" open={open}>
+        <Disclosure title="Pixels" open={open}>
             <List spacing=Space::Sm>
                 <ToggleButton
                     action={actions.raster.grid.clone()}
@@ -770,7 +770,7 @@ fn PixelSection() -> NodeId {
                     @test_id={"infinite-canvas.raster.snap"}
                 />
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 

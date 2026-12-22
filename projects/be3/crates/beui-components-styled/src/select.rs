@@ -12,7 +12,8 @@ use crate::theme::field_border;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ChoiceOption, PopupHandle, SelectOptionHandle, SelectTriggerHandle, TextInputHandle, TextRow,
+    ChoiceItem, PopupHandle, SelectOptionHandle, SelectTriggerHandle, TextInputHandle,
+    TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -40,7 +41,7 @@ fn default_width() -> Length {
 pub fn Select<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::SelectApi<T>>,
 
-    options: Children<ChoiceOption<T>>,
+    options: Children<ChoiceItem<T>>,
     selected: Binding<Option<T>>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] placeholder: Prop<String>,
@@ -130,12 +131,12 @@ fn TriggerFace(
 }
 
 #[component]
-fn SearchField() -> NodeId {
+fn SearchListField() -> NodeId {
     view! {
-        <unstyled::SearchField
+        <unstyled::SearchListField
             placeholder="Search"
             geometry={field_geometry()}
-            text={|row: TextRow| view! {
+            text={|row: TextRowHandle| view! {
                 <FieldText row />
             }}
         >|handle: TextInputHandle| {
@@ -150,7 +151,7 @@ fn SearchField() -> NodeId {
                     </Frame>
                 </FieldFace>
             }
-        }</unstyled::SearchField>
+        }</unstyled::SearchListField>
     }
 }
 
@@ -173,11 +174,11 @@ fn SelectOption(key: u64) -> NodeId {
 }
 
 #[component]
-fn SelectOptions(popup: PopupHandle) -> NodeId {
+fn SelectList(popup: PopupHandle) -> NodeId {
     view! {
-        <unstyled::SelectOptions popup>|shown: Memo<Vec<u64>>|
+        <unstyled::SelectList popup>|shown: Memo<Vec<u64>>|
             <List spacing=POPUP_PADDING>
-                <SearchField />
+                <SearchListField />
                 <ListItem max={OPTIONS_MAX_HEIGHT.px()} shrink=1.0>
                     <Scroll fit=true>
                         <ForEach value={shown}>|key: u64|
@@ -186,7 +187,7 @@ fn SelectOptions(popup: PopupHandle) -> NodeId {
                     </Scroll>
                 </ListItem>
             </List>
-        </unstyled::SelectOptions>
+        </unstyled::SelectList>
     }
 }
 
@@ -200,7 +201,7 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
                 popup
                 padding=POPUP_PADDING
                 content={BuildFn::new(move || view! {
-                    <SelectOptions popup />
+                    <SelectList popup />
                 })}
             />
         };
@@ -215,7 +216,7 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
             radius=Radius::Md
             padding=POPUP_PADDING
         >
-            <SelectOptions popup />
+            <SelectList popup />
         </Frame>
     }
 }

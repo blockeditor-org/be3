@@ -8,14 +8,14 @@ use beui_view::reactive::*;
 use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
 
-use crate::search_list::{SearchList, SearchListApi, SearchRow, SearchRowHandle};
+use crate::search_list::{SearchList, SearchListApi, SearchListRow, SearchListRowHandle};
 use crate::window::{Window, WindowAnchor};
 use be_lib_rank::{fuzzy_score, rank};
 use beui_view::types::{Dismiss, Vec2};
 use beui_view::window::WindowHandle;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PaletteItem {
+pub struct CommandPaletteItem {
     pub key: String,
     pub title: String,
     pub detail: String,
@@ -31,7 +31,7 @@ pub struct PaletteItem {
     pub ranked: Option<u32>,
 }
 
-impl PaletteItem {
+impl CommandPaletteItem {
     /// How well it answers `query`, higher first: as its source ranked it, or by its text.
     pub fn score(&self, query: &str) -> Option<u32> {
         self.ranked
@@ -52,46 +52,46 @@ impl PaletteItem {
 }
 
 #[derive(Clone, Default)]
-pub enum PaletteItems {
+pub enum CommandPaletteItems {
     #[default]
     Actions,
-    List(Prop<Vec<PaletteItem>>),
+    List(Prop<Vec<CommandPaletteItem>>),
 }
 
-impl PaletteItems {
-    pub fn list<M1>(items: impl IntoPropValue<Prop<Vec<PaletteItem>>, M1>) -> Self {
+impl CommandPaletteItems {
+    pub fn list<M1>(items: impl IntoPropValue<Prop<Vec<CommandPaletteItem>>, M1>) -> Self {
         Self::List(items.into_prop_value())
     }
 }
 
-/// The items of a [`PaletteList`], found by its rows through context.
+/// The items of a [`CommandPaletteList`], found by its rows through context.
 #[derive(Clone, Copy)]
-struct Listed {
-    items: Memo<Vec<PaletteItem>>,
+struct CommandPaletteRoot {
+    items: Memo<Vec<CommandPaletteItem>>,
     by_key: Memo<Rc<HashMap<String, usize>>>,
 }
 
-impl Listed {
-    fn item(&self, key: &str) -> Option<PaletteItem> {
+impl CommandPaletteRoot {
+    fn item(&self, key: &str) -> Option<CommandPaletteItem> {
         let at = self.by_key.with(|keys| keys.get(key).copied())?;
         self.items.with(|items| items.get(at).cloned())
     }
 }
 
-/// A [`SearchList`] of [`PaletteItem`]s, ranked by how well each answers what is typed: what it
-/// builds places a `SearchField` and a [`PaletteRow`] for each key it is given.
+/// A [`SearchList`] of [`CommandPaletteItem`]s, ranked by how well each answers what is typed: what it
+/// builds places a `SearchListField` and a [`CommandPaletteRow`] for each key it is given.
 #[component]
-pub fn PaletteList(
+pub fn CommandPaletteList(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SearchListApi<String>>,
-    items: Prop<Vec<PaletteItem>>,
+    items: Prop<Vec<CommandPaletteItem>>,
     query: Signal<String>,
     highlighted: Signal<Option<String>>,
     #[prop(default = false)] gridded: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
     /// What the field reads as.
     search_accessibility: Prop<Node>,
-    on_choose: Callback<String>,
-    #[prop(children)] content: Render<Memo<Vec<String>>, NodeId>,
+    on_select: Callback<String>,
+    #[prop(children)] face: Render<Memo<Vec<String>>, NodeId>,
 ) -> NodeId {
     let items = create_memo(move || items.get());
     let by_key = create_memo(move || {
@@ -105,11 +105,11 @@ pub fn PaletteList(
             )
         })
     });
-    let listed = Listed { items, by_key };
+    let listed = CommandPaletteRoot { items, by_key };
     provide_context(listed);
     let ranked = move |query: String| {
         items.with(|items| {
-            rank(items, &query, PaletteItem::score)
+            rank(items, &query, CommandPaletteItem::score)
                 .into_iter()
                 .map(|at| items[at].key.clone())
                 .collect::<Vec<_>>()
@@ -125,18 +125,18 @@ pub fn PaletteList(
             gridded
             focused
             search_accessibility
-            on_choose
+            on_select
             row_label={move |key: String| {
                 listed.item(&key).map(|item| item.title).unwrap_or_default()
             }}
             row_toggled={move |key: String| listed.item(&key).and_then(|item| item.checked)}
-            content
+            face
         />
     }
 }
 
 #[derive(Clone, Copy)]
-pub struct PaletteRowHandle {
+pub struct CommandPaletteRowHandle {
     pub label: Memo<String>,
     pub detail: Memo<String>,
     pub glyph: Memo<Option<Glyph>>,
@@ -148,23 +148,24 @@ pub struct PaletteRowHandle {
     pub hovered: ReadSignal<bool>,
 }
 
-/// The row of the item `key` names in the [`PaletteList`] it is placed in.
+/// The row of the item `key` names in the [`CommandPaletteList`] it is placed in.
 #[component]
-pub fn PaletteRow(
+pub fn CommandPaletteRow(
     key: String,
-    #[prop(children)] content: Render<PaletteRowHandle, NodeId>,
+    #[prop(children)] face: Render<CommandPaletteRowHandle, NodeId>,
 ) -> NodeId {
-    let listed = use_context::<Listed>().expect("a `PaletteRow` is placed in a `PaletteList`");
+    let listed = use_context::<CommandPaletteRoot>()
+        .expect("a `CommandPaletteRow` is placed in a `CommandPaletteList`");
     let item = create_memo({
         let key = key.clone();
         move || listed.item(&key)
     });
-    let text = move |read: fn(&PaletteItem) -> String| {
+    let text = move |read: fn(&CommandPaletteItem) -> String| {
         create_memo(move || item.with(|item| item.as_ref().map(read).unwrap_or_default()))
     };
     view! {
-        <SearchRow key>|row: SearchRowHandle| {
-            content.call(PaletteRowHandle {
+        <SearchListRow key>|row: SearchListRowHandle| {
+            face.call(CommandPaletteRowHandle {
                 label: text(|item| item.title.clone()),
                 detail: text(|item| item.detail.clone()),
                 glyph: create_memo(move || item.with(|item| item.as_ref()?.glyph)),
@@ -175,7 +176,7 @@ pub fn PaletteRow(
                 highlighted: row.highlighted,
                 hovered: row.hovered,
             })
-        }</SearchRow>
+        }</SearchListRow>
     }
 }
 
@@ -188,29 +189,32 @@ struct State {
     searching: Signal<bool>,
     open: Binding<bool>,
     lists_actions: bool,
-    on_choose: Callback<String>,
+    on_select: Callback<String>,
 }
 
-/// A [`PaletteList`] in a window over everything else, which it focuses the field of as it
-/// opens: its content is the window's and the list's.
+/// A [`CommandPaletteList`] in a window over everything else, which it focuses the field of as it
+/// opens: its face is the window's and the list's.
 #[component]
 pub fn CommandPalette(
     #[prop(default = ComponentRef::new())] api: ComponentRef<CommandPaletteApi>,
     open: Binding<bool>,
-    #[prop(default = PaletteItems::Actions)] items: PaletteItems,
+    #[prop(default = CommandPaletteItems::Actions)] items: CommandPaletteItems,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
-    on_choose: Callback<String>,
+    on_select: Callback<String>,
     #[prop(default = "Command palette".to_owned())] label: Prop<String>,
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
-    #[prop(children)] content: RenderFn<Memo<Vec<String>>, NodeId>,
+    #[prop(children)] face: RenderFn<Memo<Vec<String>>, NodeId>,
 ) -> NodeId {
-    let lists_actions = matches!(items, PaletteItems::Actions);
+    let lists_actions = matches!(items, CommandPaletteItems::Actions);
     let actions = create_signal(Rc::new(Vec::<Action>::new()));
     let listed = create_memo(move || match &items {
-        PaletteItems::List(items) => items.get(),
-        PaletteItems::Actions => {
-            actions.with(|actions| actions.iter().map(PaletteItem::from_action).collect())
-        }
+        CommandPaletteItems::List(items) => items.get(),
+        CommandPaletteItems::Actions => actions.with(|actions| {
+            actions
+                .iter()
+                .map(CommandPaletteItem::from_action)
+                .collect()
+        }),
     });
     let state = State {
         list: ComponentRef::new(),
@@ -220,7 +224,7 @@ pub fn CommandPalette(
         searching: create_signal(false),
         open,
         lists_actions,
-        on_choose,
+        on_select,
     };
     api.fill(CommandPaletteApi(state));
 
@@ -247,17 +251,17 @@ pub fn CommandPalette(
             open={shown}
             on_dismiss={move |_: Dismiss| dismiss(state)}
         >|_: WindowHandle|
-            <PaletteList
+            <CommandPaletteList
                 api={state.list}
                 items={listed}
                 query
                 highlighted={state.highlighted}
                 focused={state.searching}
                 search_accessibility={accessibility}
-                on_choose={move |key: String| choose(state, key)}
+                on_select={move |key: String| choose(state, key)}
             >|shown: Memo<Vec<String>>| {
-                content.call(shown)
-            }</PaletteList>
+                face.call(shown)
+            }</CommandPaletteList>
         </Window>
     }
 }
@@ -294,7 +298,7 @@ fn choose(state: State, key: String) {
     if let Some(action) = action.flatten() {
         action.run();
     }
-    state.on_choose.call(key);
+    state.on_select.call(key);
 }
 
 #[derive(Clone, Copy)]

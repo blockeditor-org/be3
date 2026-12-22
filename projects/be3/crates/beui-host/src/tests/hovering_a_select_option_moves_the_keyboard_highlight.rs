@@ -5,9 +5,9 @@ use crate::styled::*;
 fn hovering_a_select_option_moves_the_keyboard_highlight() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
-            <unstyled::ChoiceOption value="Cherry" label="Cherry" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Cherry" label="Cherry" />
         };
         [view! {
             <Select options selected=None />

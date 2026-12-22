@@ -150,7 +150,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
                             label="Color"
                             options={view! {
                                 <ForEach value={TagColor::ALL.to_vec()}>|color: TagColor|
-                                    <ChoiceOption value=color label={color.label().to_owned()} />
+                                    <ChoiceItem value=color label={color.label().to_owned()} />
                                 </ForEach>
                             }}
                             selected={Binding::new(selected, recolor)}

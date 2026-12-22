@@ -125,7 +125,7 @@ fn DefaultEditor(
                 <Select
                     width={Extent::fraction(1.0)}
                     options={view! {
-                        <ChoiceOption value=None label={inherited_label} />
+                        <ChoiceItem value=None label={inherited_label} />
                         <ForEach value={ids}>|id: Uuid| {
                             let label = create_memo(move || {
                                 choices.with(|choices| {
@@ -138,11 +138,11 @@ fn DefaultEditor(
                                 })
                             });
                             view! {
-                                <ChoiceOption value={Some(id)} label={label} />
+                                <ChoiceItem value={Some(id)} label={label} />
                             }
                         }</ForEach>
                         <ForEach value={custom}>|id: Uuid|
-                            <ChoiceOption value={Some(id)} label="Unknown editor" />
+                            <ChoiceItem value={Some(id)} label="Unknown editor" />
                         </ForEach>
                     }}
                     selected={Binding::new(selected, move |chosen: Option<Option<Uuid>>| {

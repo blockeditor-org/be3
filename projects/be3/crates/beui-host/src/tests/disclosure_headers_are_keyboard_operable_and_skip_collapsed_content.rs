@@ -3,15 +3,15 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn accordion_headers_are_keyboard_operable_and_skip_collapsed_content() {
+fn disclosure_headers_are_keyboard_operable_and_skip_collapsed_content() {
     let _root = crate::reactive::RootScope::new();
     let child = NodeRef::new();
-    let (document, [accordion, after]) = toolbar_of(move || {
+    let (document, [disclosure, after]) = toolbar_of(move || {
         [
             view! {
-                <Accordion title="Options" open=false>
+                <Disclosure title="Options" open=false>
                     <LabelledButton @node_ref=&child label="Child" />
-                </Accordion>
+                </Disclosure>
             },
             view! {
                 <LabelledButton label="After" />
@@ -30,7 +30,7 @@ fn accordion_headers_are_keyboard_operable_and_skip_collapsed_content() {
     assert!(
         harness
             .document()
-            .api::<styled::DisclosureApi>(accordion)
+            .api::<styled::DisclosureApi>(disclosure)
             .open()
     );
     harness.key(Key::Tab, Modifiers::NONE);
@@ -40,7 +40,7 @@ fn accordion_headers_are_keyboard_operable_and_skip_collapsed_content() {
     assert!(
         !harness
             .document()
-            .api::<styled::DisclosureApi>(accordion)
+            .api::<styled::DisclosureApi>(disclosure)
             .open()
     );
 }

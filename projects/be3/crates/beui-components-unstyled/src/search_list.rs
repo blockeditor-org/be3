@@ -9,20 +9,20 @@ use beui_view::types::KeyPhase;
 use beui_view::types::{Key, KeyPress};
 
 use crate::roving::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingFocus, RovingLayout,
+    CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingFocus, RovingLayout,
     RovingOptions,
 };
 use crate::text_input::{TextInput, TextInputHandle};
-use crate::{TextAreaGeometry, TextRow};
+use crate::{TextAreaGeometry, TextRowHandle};
 
 #[derive(Clone, Copy)]
-pub struct SearchRowHandle {
+pub struct SearchListRowHandle {
     pub highlighted: Memo<bool>,
     pub enabled: Memo<bool>,
     pub hovered: ReadSignal<bool>,
 }
 
-struct State<K: 'static> {
+struct SearchListRoot<K: 'static> {
     search: NodeRef,
     shown: Memo<Vec<K>>,
     enabled: Func<K, bool>,
@@ -33,12 +33,12 @@ struct State<K: 'static> {
     gridded: Memo<bool>,
     reads: RowAccessibility<K>,
     highlight: Selector<Option<K>>,
-    on_choose: Callback<K>,
+    on_select: Callback<K>,
 }
 
-/// What a [`SearchField`] needs of its list, whatever keys its rows.
+/// What a [`SearchListField`] needs of its list, whatever keys its rows.
 #[derive(Clone, Copy)]
-struct FieldRoot {
+struct SearchListFieldRoot {
     search: NodeRef,
     query: Signal<String>,
     focused: Memo<bool>,
@@ -48,15 +48,15 @@ struct FieldRoot {
     on_focus_change: Callback<bool>,
 }
 
-impl<K: 'static> Clone for State<K> {
+impl<K: 'static> Clone for SearchListRoot<K> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<K: 'static> Copy for State<K> {}
+impl<K: 'static> Copy for SearchListRoot<K> {}
 
-impl<K: Clone + Eq + Hash + 'static> State<K> {
+impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
     fn choosable(&self) -> Vec<K> {
         let enabled = self.enabled;
         self.shown
@@ -68,7 +68,7 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
 
     fn choose(&self, key: K) {
         if untrack(|| self.enabled.call(key.clone())) {
-            self.on_choose.call(key);
+            self.on_select.call(key);
         }
     }
 
@@ -133,7 +133,7 @@ impl<K: Clone + Eq + Hash + 'static> State<K> {
 }
 
 /// The root of a searchable list, which lays out nothing itself: what it builds, given the keys
-/// that match `query` in their order, places a [`SearchField`] and a [`SearchRow`] for each key.
+/// that match `query` in their order, places a [`SearchListField`] and a [`SearchListRow`] for each key.
 ///
 /// The keyboard stays in the field, which names the highlighted row as its active descendant:
 /// Up, Down, Page Up, Page Down, Home and End move the highlight, Left and Right too while the
@@ -149,7 +149,7 @@ pub fn SearchList<K>(
     /// Whether the rows are laid out in a grid rather than a column.
     #[prop(default = false)]
     gridded: Prop<bool>,
-    on_choose: Callback<K>,
+    on_select: Callback<K>,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = true)] keyboard_on_focus: bool,
     on_focus_change: Callback<bool>,
@@ -160,7 +160,7 @@ pub fn SearchList<K>(
     row_selected: Option<Func<K, bool>>,
     /// Whether a checkbox row is checked, or `None` for one that is not a checkbox.
     row_toggled: Option<Func<K, Option<bool>>>,
-    #[prop(children)] content: Render<Memo<Vec<K>>, NodeId>,
+    #[prop(children)] face: Render<Memo<Vec<K>>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -170,7 +170,7 @@ where
         let query = query.get();
         rank.call(query)
     });
-    // The rows are `CompositeItem`s on a `Roving` whose focus is the highlight.
+    // The rows are `CompositeEntry`s on a `Roving` whose focus is the highlight.
     let roving = Roving::new(
         shown,
         create_memo(|| None),
@@ -180,7 +180,7 @@ where
             ..RovingOptions::default()
         },
     );
-    let state = State {
+    let state = SearchListRoot {
         search: NodeRef::new(),
         shown,
         enabled,
@@ -195,7 +195,7 @@ where
             toggled: row_toggled,
         },
         highlight: create_selector(move || highlighted.get()),
-        on_choose,
+        on_select,
     };
     api.fill(SearchListApi(state));
     provide_context(state);
@@ -239,7 +239,7 @@ where
             active.set(None);
         }
     });
-    provide_context(FieldRoot {
+    provide_context(SearchListFieldRoot {
         search: state.search,
         query,
         focused: create_memo(move || focused.get()),
@@ -254,7 +254,7 @@ where
         submit: Callback::new(move |()| state.submit()),
         on_focus_change,
     });
-    let built = content.call(shown);
+    let built = face.call(shown);
     create_effect(move || {
         let Some(key) = highlighted.get() else {
             return;
@@ -270,13 +270,14 @@ where
 /// The field of the [`SearchList`] it is placed in, whose face places the handle's `field` and
 /// whose `text` draws the text, as a [`TextInput`]'s do.
 #[component]
-pub fn SearchField(
+pub fn SearchListField(
     #[prop(default = String::new())] placeholder: Prop<String>,
     geometry: Prop<TextAreaGeometry>,
-    text: RenderFn<TextRow, NodeId>,
-    #[prop(children)] content: Render<TextInputHandle, NodeId>,
+    text: RenderFn<TextRowHandle, NodeId>,
+    #[prop(children)] face: Render<TextInputHandle, NodeId>,
 ) -> NodeId {
-    let root = use_context::<FieldRoot>().expect("a `SearchField` is placed in a `SearchList`");
+    let root = use_context::<SearchListFieldRoot>()
+        .expect("a `SearchListField` is placed in a `SearchList`");
     view! {
         <TextInput
             @node_ref={&root.search}
@@ -287,7 +288,7 @@ pub fn SearchField(
             geometry
             text
             accessibility={root.accessibility}
-            content
+            face
             on_focus_change={root.on_focus_change}
             on_submit={move |_: String| root.submit.call(())}
         />
@@ -312,11 +313,15 @@ impl<K> Copy for RowAccessibility<K> {}
 /// The row of `key` in the [`SearchList`] it is placed in: the pointer over it highlights it and
 /// a press on it chooses it.
 #[component]
-pub fn SearchRow<K>(key: K, #[prop(children)] content: Render<SearchRowHandle, NodeId>) -> NodeId
+pub fn SearchListRow<K>(
+    key: K,
+    #[prop(children)] face: Render<SearchListRowHandle, NodeId>,
+) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let state = use_context::<State<K>>().expect("a `SearchRow` is placed in a `SearchList`");
+    let state =
+        use_context::<SearchListRoot<K>>().expect("a `SearchListRow` is placed in a `SearchList`");
     let button = NodeRef::new();
     let highlighted = state.highlight.memo(Some(key.clone()));
     let enabled = create_memo({
@@ -331,7 +336,7 @@ where
     let (label_key, selected_key, toggled_key) = (key.clone(), key.clone(), key.clone());
     let (hover_key, click_key) = (key.clone(), key.clone());
     let built = view! {
-        <CompositeItem
+        <CompositeEntry
             @node_ref={&button}
             roving={state.roving}
             item_key=key
@@ -344,19 +349,19 @@ where
             })}
             toggled={move || toggled.and_then(|toggled| toggled.call(toggled_key.clone()))}
             on_click={move || state.choose(click_key.clone())}
-        >|handle: CompositeItemHandle| {
+        >|handle: CompositeEntryHandle| {
             let (hovered, pointed) = (handle.hovered, handle.pointed);
             create_effect(move || {
                 if pointed.get() && enabled.get_untracked() {
                     untrack(|| state.highlight_quietly(Some(hover_key.clone())));
                 }
             });
-            content.call(SearchRowHandle {
+            face.call(SearchListRowHandle {
                 highlighted,
                 enabled,
                 hovered,
             })
-        }</CompositeItem>
+        }</CompositeEntry>
     };
     let active = state.active;
     let own = button.get();
@@ -371,7 +376,7 @@ where
     built
 }
 
-pub struct SearchListApi<K: 'static>(State<K>);
+pub struct SearchListApi<K: 'static>(SearchListRoot<K>);
 
 impl<K: 'static> Clone for SearchListApi<K> {
     fn clone(&self) -> Self {

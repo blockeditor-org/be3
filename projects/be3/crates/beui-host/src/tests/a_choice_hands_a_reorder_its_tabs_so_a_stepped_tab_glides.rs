@@ -3,11 +3,11 @@ use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::Reorder;
 use crate::unstyled::{
-    Choice, ChoiceButton, ChoiceButtonHandle, ChoiceKind, ReorderHandle, ReorderItem,
-    ReorderItemHandle, ReorderMove,
+    Choice, ChoiceKind, ChoiceOption, ChoiceOptionHandle, ReorderEntry, ReorderEntryHandle,
+    ReorderHandle, ReorderMove,
 };
 
-/// The dock's tab strip, in small: a `Choice` whose buttons are placed in `ReorderItem`s, by
+/// The dock's tab strip, in small: a `Choice` whose buttons are placed in `ReorderEntry`s, by
 /// a `ForEach` that hands the `Reorder` its rows.
 #[test]
 fn a_choice_hands_a_reorder_its_tabs_so_a_stepped_tab_glides() {
@@ -34,18 +34,18 @@ fn a_choice_hands_a_reorder_its_tabs_so_a_stepped_tab_glides() {
                     <Choice values={order} kind=ChoiceKind::Tabs>
                         <List direction=Direction::Horizontal spacing=4.0>
                             <ForEach value={order} handle={reorder.rows}>|key: usize|
-                                <ReorderItem reorder item=key>|_: ReorderItemHandle|
-                                    <ChoiceButton
+                                <ReorderEntry reorder item=key>|_: ReorderEntryHandle|
+                                    <ChoiceOption
                                         value=key
                                         label={format!("Tab {key}")}
-                                    >|_: ChoiceButtonHandle|
+                                    >|_: ChoiceOptionHandle|
                                         <Frame
                                             @test_id={format!("tab.{key}")}
                                             width={TAB_WIDTHS[key]}
                                             height=24.0
                                         />
-                                    </ChoiceButton>
-                                </ReorderItem>
+                                    </ChoiceOption>
+                                </ReorderEntry>
                             </ForEach>
                         </List>
                     </Choice>

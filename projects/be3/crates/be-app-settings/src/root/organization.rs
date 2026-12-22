@@ -252,7 +252,7 @@ where
                         <ForEach value={options}>|option: usize| {
                             let (value, label) = policy.options[option];
                             view! {
-                                <ChoiceOption value=value label={label.to_owned()} />
+                                <ChoiceItem value=value label={label.to_owned()} />
                             }
                         }</ForEach>
                     }}

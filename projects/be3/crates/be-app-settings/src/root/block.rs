@@ -196,8 +196,8 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
                 <Select
                     label="Who can read it"
                     options={view! {
-                        <ChoiceOption value=true label={ANYONE_INSIDE_LABEL.to_owned()} />
-                        <ChoiceOption value=false label={MEMBERS_ONLY_LABEL.to_owned()} />
+                        <ChoiceItem value=true label={ANYONE_INSIDE_LABEL.to_owned()} />
+                        <ChoiceItem value=false label={MEMBERS_ONLY_LABEL.to_owned()} />
                     }}
                     selected={Binding::new(selected, choose)}
                     disabled={move || !manages.get() || open_inside.get().is_none()}

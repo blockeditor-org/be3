@@ -17,7 +17,7 @@ fn a_tooltip_appears_after_a_dwell_and_leaves_the_control_clickable() {
                 <Tooltip
                     label="Add a root block"
                     delay={Duration::ZERO}
-                    content={move |handle: TooltipHandle| {
+                    face={move |handle: TooltipHandle| {
                         view! {
                             <Text @test_id="tip">{handle.label}</Text>
                         }

@@ -66,26 +66,26 @@ pub fn ChoicesFixture() -> NodeId {
         <List spacing=Space::Md>
             <RadioGroup
                 options={view! {
-                    <ChoiceOption value="Automatic" label="Automatic" />
-                    <ChoiceOption value="Manual" label="Manual" />
-                    <ChoiceOption value="Scheduled" label="Scheduled" />
+                    <ChoiceItem value="Automatic" label="Automatic" />
+                    <ChoiceItem value="Manual" label="Manual" />
+                    <ChoiceItem value="Scheduled" label="Scheduled" />
                 }}
                 selected={mode}
             />
             <SegmentedControl
                 label="Period"
                 options={view! {
-                    <ChoiceOption value="Day" label="Day" />
-                    <ChoiceOption value="Week" label="Week" />
-                    <ChoiceOption value="Month" label="Month" />
+                    <ChoiceItem value="Day" label="Day" />
+                    <ChoiceItem value="Week" label="Week" />
+                    <ChoiceItem value="Month" label="Month" />
                 }}
                 selected={period}
             />
             <Tabs
                 label="Section"
                 options={view! {
-                    <ChoiceOption value="Overview" label="Overview" />
-                    <ChoiceOption value="Details" label="Details" />
+                    <ChoiceItem value="Overview" label="Overview" />
+                    <ChoiceItem value="Details" label="Details" />
                 }}
                 selected={tab}
             />
@@ -126,9 +126,9 @@ pub fn MenusFixture() -> NodeId {
                 />
                 <Select
                     options={view! {
-                        <ChoiceOption value="Apple" label="Apple" />
-                        <ChoiceOption value="Banana" label="Banana" />
-                        <ChoiceOption value="Cherry" label="Cherry" />
+                        <ChoiceItem value="Apple" label="Apple" />
+                        <ChoiceItem value="Banana" label="Banana" />
+                        <ChoiceItem value="Cherry" label="Cherry" />
                     }}
                     selected={fruit}
                     label="Fruit"

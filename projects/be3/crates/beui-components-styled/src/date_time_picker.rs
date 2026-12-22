@@ -15,10 +15,10 @@ use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, ChoiceOption, DateSegmentHandle, DateTimeCalendarHandle, DateTimePage,
-    DateTimeParts, DateTimePickerFieldHandle, DateTimePickerPanelHandle,
-    DateTimeTimesHandle, PopupHandle, PopupTriggerHandle, TimeListHandle, TimeOptionHandle,
-    narrower_than,
+    ButtonHandle, ChoiceItem, DateTimeParts, DateTimePickerCalendarHandle,
+    DateTimePickerContentHandle, DateTimePickerFieldHandle, DateTimePickerPage,
+    DateTimePickerSegmentHandle, DateTimePickerTimesHandle, PopupHandle, PopupTriggerHandle,
+    TimeListHandle, TimeOptionHandle, narrower_than,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -44,7 +44,7 @@ const TIME_ROW_HEIGHT: Size = Size::Lg;
 const STACK_BREAKPOINT: f32 = 460.0;
 
 #[component]
-pub fn DateTimeField(
+pub fn DateTimePicker(
     value: Binding<Option<DateTime>>,
     #[prop(default = DateTimeParts::DateTime)] parts: DateTimeParts,
     #[prop(default = String::new())] label: Prop<String>,
@@ -54,29 +54,22 @@ pub fn DateTimeField(
 ) -> NodeId {
     let narrow = narrower_than(STACK_BREAKPOINT);
     view! {
-        <unstyled::DateTimePicker
-            value
-            parts
-            label
-            disabled
-            min
-            today
-        >||
+        <unstyled::DateTimePicker value parts label disabled min today>||
             <List spacing=Space::None>
                 <PickerField
                     trigger={view! {
-                        <unstyled::PopoverTrigger icon_only=true>|handle: PopupTriggerHandle|
+                        <unstyled::DateTimePickerTrigger icon_only=true>|handle: PopupTriggerHandle|
                             <PickerTrigger handle parts />
-                        </unstyled::PopoverTrigger>
+                        </unstyled::DateTimePickerTrigger>
                     }}
                 />
                 <unstyled::DateTimePickerPopup
                     placement={Placement::Over(PANEL_PADDING.px() as u16)}
                 >|popup: PopupHandle|
                     <PopupFace popup>||
-                        <unstyled::DateTimePickerPanel>|handle: DateTimePickerPanelHandle|
+                        <unstyled::DateTimePickerContent>|handle: DateTimePickerContentHandle|
                             <PickerPanel handle parts narrow />
-                        </unstyled::DateTimePickerPanel>
+                        </unstyled::DateTimePickerContent>
                     </PopupFace>
                 </unstyled::DateTimePickerPopup>
             </List>
@@ -125,7 +118,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <ListItem grow=1.0>
                         <Frame height=HEIGHT padding={Padding::horizontal(PADDING_HORIZONTAL)}>
-                            <unstyled::DateTimePickerSegments>|handle: DateSegmentHandle|
+                            <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|
                                 <SegmentFace handle />
                             </unstyled::DateTimePickerSegments>
                         </Frame>
@@ -138,8 +131,8 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
 }
 
 #[component]
-fn SegmentFace(handle: DateSegmentHandle) -> NodeId {
-    let DateSegmentHandle {
+fn SegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
+    let DateTimePickerSegmentHandle {
         separator,
         text,
         placeholder,
@@ -221,11 +214,11 @@ fn PickerTrigger(handle: PopupTriggerHandle, parts: DateTimeParts) -> NodeId {
 
 #[component]
 fn PickerPanel(
-    handle: DateTimePickerPanelHandle,
+    handle: DateTimePickerContentHandle,
     parts: DateTimeParts,
     narrow: Memo<bool>,
 ) -> NodeId {
-    let DateTimePickerPanelHandle {
+    let DateTimePickerContentHandle {
         field_width,
         calendar,
         times,
@@ -272,9 +265,9 @@ fn PickerPanel(
 fn PanelBody(
     parts: DateTimeParts,
     narrow: bool,
-    calendar: DateTimeCalendarHandle,
-    times: DateTimeTimesHandle,
-    page: Binding<DateTimePage>,
+    calendar: DateTimePickerCalendarHandle,
+    times: DateTimePickerTimesHandle,
+    page: Binding<DateTimePickerPage>,
     width: Memo<f32>,
 ) -> NodeId {
     let spacing = PANEL_SPACING.px();
@@ -296,29 +289,21 @@ fn PanelBody(
             </Centred>
         },
         DateTimeParts::Time => view! {
-            <TimePane
-                handle={times}
-                columns=GRID_COLUMNS
-                height=TIME_GRID_HEIGHT
-            />
+            <TimePane handle={times} columns=GRID_COLUMNS height=TIME_GRID_HEIGHT />
         },
         DateTimeParts::DateTime => view! {
             <List spacing=PANEL_SPACING>
                 <Tabs
                     options={view! {
-                        <ChoiceOption value=DateTimePage::Date label="Date" />
-                        <ChoiceOption value=DateTimePage::Time label="Time" />
+                        <ChoiceItem value=DateTimePickerPage::Date label="Date" />
+                        <ChoiceItem value=DateTimePickerPage::Time label="Time" />
                     }}
                     selected={page}
                 />
                 <Show
-                    value={move || page.get() == DateTimePage::Date}
+                    value={move || page.get() == DateTimePickerPage::Date}
                     fallback={move || view! {
-                        <TimePane
-                            handle={times}
-                            columns=GRID_COLUMNS
-                            height=TIME_GRID_HEIGHT
-                        />
+                        <TimePane handle={times} columns=GRID_COLUMNS height=TIME_GRID_HEIGHT />
                     }}
                 >
                     <Centred>
@@ -343,11 +328,8 @@ fn Centred(children: Child) -> NodeId {
 }
 
 #[component]
-fn CalendarPane(
-    handle: DateTimeCalendarHandle,
-    width: Memo<f32>,
-) -> NodeId {
-    let DateTimeCalendarHandle {
+fn CalendarPane(handle: DateTimePickerCalendarHandle, width: Memo<f32>) -> NodeId {
+    let DateTimePickerCalendarHandle {
         date,
         shown,
         min,
@@ -372,12 +354,8 @@ fn CalendarPane(
 }
 
 #[component]
-fn TimePane(
-    handle: DateTimeTimesHandle,
-    columns: usize,
-    height: f32,
-) -> NodeId {
-    let DateTimeTimesHandle {
+fn TimePane(handle: DateTimePickerTimesHandle, columns: usize, height: f32) -> NodeId {
+    let DateTimePickerTimesHandle {
         time,
         focused,
         pick,

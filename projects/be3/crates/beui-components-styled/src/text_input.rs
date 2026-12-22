@@ -5,7 +5,7 @@ use crate::context_menu::TextMenuParts;
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::theme::{field_border, use_theme};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{InputKind, TextAreaGeometry, TextInputHandle, TextRow};
+use beui_components_unstyled::{InputKind, TextAreaGeometry, TextInputHandle, TextRowHandle};
 use beui_view::escape::beui_html::elements as html;
 use beui_view::escape::{Escape, html_escape};
 use beui_view::reactive::NodeId;
@@ -68,7 +68,7 @@ pub fn TextInput(
             select_on_focus
             label
             geometry={field_geometry()}
-            text={|row: TextRow| view! {
+            text={|row: TextRowHandle| view! {
                 <FieldText row />
             }}
             on_submit={on_submit}

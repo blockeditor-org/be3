@@ -35,14 +35,7 @@ pub fn Calendar(
 ) -> NodeId {
     view! {
         <Frame width=width>
-            <unstyled::Calendar
-                selected
-                min
-                max
-                today
-                focused
-                show
-            >|handle: CalendarHandle| {
+            <unstyled::Calendar selected min max today focused show>|handle: CalendarHandle| {
                 let CalendarHandle { mode, weekdays, .. } = handle;
                 view! {
                     <List spacing=SPACING>

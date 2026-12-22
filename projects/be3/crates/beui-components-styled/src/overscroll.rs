@@ -1,6 +1,6 @@
 use be_lib_motion::Spring;
 use be_lib_motion::rubber_band::{bounce, rubber_band};
-use beui_components_unstyled::{OverscrollHandle, ScrollHandle, ScrollOverscroll};
+use beui_components_unstyled::{ScrollHandle, ScrollOverscroll, ScrollOverscrollHandle};
 use beui_view::primitives::Frame;
 use beui_view::reactive::*;
 use beui_view::types::ScrollPosition;
@@ -13,8 +13,11 @@ const SPRING: Spring = Spring {
 
 /// How far a scroll pulled past an end draws what it holds past it: the pull on a rubber band,
 /// which gives less the further it goes, brought back on a spring once let go.
-pub(crate) fn band(overscroll: OverscrollHandle, position: Memo<ScrollPosition>) -> Memo<f32> {
-    let OverscrollHandle {
+pub(crate) fn band(
+    overscroll: ScrollOverscrollHandle,
+    position: Memo<ScrollPosition>,
+) -> Memo<f32> {
+    let ScrollOverscrollHandle {
         pull,
         let_go,
         bring_back,
@@ -49,7 +52,7 @@ pub(crate) fn RubberBand(scroll: ScrollHandle, children: Child) -> NodeId {
         ..
     } = scroll;
     view! {
-        <ScrollOverscroll>|overscroll: OverscrollHandle| {
+        <ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
             let band = band(overscroll, position);
             view! {
                 <Frame translate={move || direction.get().axes(-band.get(), 0.0)}>{children}</Frame>

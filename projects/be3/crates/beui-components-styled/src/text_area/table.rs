@@ -1,11 +1,11 @@
-use beui_components_unstyled::TextLine;
+use beui_components_unstyled::TextLineHandle;
 use beui_text_editor_core::TableRow;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Color, Extent, Sides};
 
 #[component]
-pub(super) fn TableFill(line: TextLine, fill: Memo<Color>) -> NodeId {
+pub(super) fn TableFill(line: TextLineHandle, fill: Memo<Color>) -> NodeId {
     let left = line.left();
     let table = line.table;
     let span = create_memo(move || {
@@ -33,7 +33,7 @@ pub(super) fn TableFill(line: TextLine, fill: Memo<Color>) -> NodeId {
 }
 
 #[component]
-pub(super) fn TableLines(line: TextLine, color: Memo<Color>, rule: f32) -> NodeId {
+pub(super) fn TableLines(line: TextLineHandle, color: Memo<Color>, rule: f32) -> NodeId {
     let left = line.left();
     let table = line.table;
     let edges = create_memo(move || {

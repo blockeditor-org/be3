@@ -12,22 +12,23 @@ use beui::text::Phrase;
 use beui::text::TextMark;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
-    ButtonHandle, ChoiceButtonHandle, ChoiceKind, DisclosureHandle, MenuRowHandle,
-    OverscrollHandle, PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollbarHandle, SheetWhen,
-    SliderHandle, TextAreaScroll, TextAreaState, TextGutter, TextInputHandle, TextLeaf, TextLine,
-    TextRow, TextRuns, TextTone, ToggleHandle, TooltipHandle,
+    ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureTriggerHandle, MenuRowHandle,
+    PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollOverscrollHandle, ScrollbarHandle,
+    SheetWhen, SliderHandle, TextAreaScrollHandle, TextAreaState, TextGutterHandle,
+    TextInputHandle, TextLeafHandle, TextLineHandle, TextRowHandle, TextRuns, TextTone,
+    ToggleHandle, TooltipHandle,
 };
-use beui::unstyled::{ColorAreaHandle, ColorPickerArea, HueSlider, Swatches};
+use beui::unstyled::{ColorAreaHandle, ColorPickerArea, ColorPickerHue, ColorPickerSwatches};
 use beui::unstyled::{
-    ColorPickerState, CompletionMenu, CompletionRowHandle, DateSegmentHandle,
-    DateTimeCalendarHandle, DateTimePickerFieldHandle, DateTimePickerPanelHandle, HexText,
-    ModalSheetHandle, NumberInputFieldHandle, NumberInputValueHandle, SheetGripHandle, SheetHandle,
-    TreeRevealHandle, TreeRowHandle, TreeToggleHandle,
+    ColorPickerState, CompletionMenu, CompletionRowHandle, DateTimePickerCalendarHandle,
+    DateTimePickerContentHandle, DateTimePickerFieldHandle, DateTimePickerSegmentHandle, HexText,
+    ModalSheetHandle, NumberInputFieldHandle, NumberInputScrubberHandle, SheetGripHandle,
+    SheetHandle, TreeRevealHandle, TreeRowHandle, TreeToggleHandle,
 };
 use beui::unstyled::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+    CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
-use beui::unstyled::{DialogAction, DialogHandle, DialogKind, DialogPanelHandle};
+use beui::unstyled::{DialogAction, DialogContentHandle, DialogHandle, DialogKind};
 use beui::{FingerClaim, KeyPress, PointerPress, Pos2, Vec2};
 
 const FACE_PADDING_HORIZONTAL: Space = Space::Xl;
@@ -339,7 +340,7 @@ fn UnderlinedInput() -> NodeId {
                 value=String::new()
                 placeholder="Search the docs"
                 geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
-                text={|row: TextRow| view! {
+                text={|row: TextRowHandle| view! {
                     <PlainText row />
                 }}
                 on_submit={move |value: String| submitted.set(format!("Searched for {value}"))}
@@ -374,7 +375,7 @@ fn ProseNote() -> NodeId {
                     line_padding: (4.0, 4.0),
                     wrap: true,
                 })}
-                text={|row: TextRow| view! {
+                text={|row: TextRowHandle| view! {
                     <PlainText row />
                 }}
             />
@@ -385,7 +386,7 @@ fn ProseNote() -> NodeId {
 /// A row of text in one colour, its placeholder muted.
 #[sample]
 #[component]
-fn PlainText(row: TextRow) -> NodeId {
+fn PlainText(row: TextRowHandle) -> NodeId {
     let theme = use_theme();
     let marks = create_memo(move || {
         let color = theme.accent_soft.get();
@@ -415,7 +416,7 @@ fn PlainText(row: TextRow) -> NodeId {
         >
             <TextRuns
                 row
-                run={move |leaf: TextLeaf| {
+                run={move |leaf: TextLeafHandle| {
                     let color = match leaf.style.tone {
                         TextTone::Placeholder => theme.text_muted,
                         _ => theme.text,
@@ -524,16 +525,16 @@ fn SegmentedControl() -> NodeId {
 #[component]
 fn SegmentButton(value: &'static str, label: &'static str) -> NodeId {
     view! {
-        <unstyled::ChoiceButton value label>|handle: ChoiceButtonHandle|
+        <unstyled::ChoiceOption value label>|handle: ChoiceOptionHandle|
             <SegmentFace handle />
-        </unstyled::ChoiceButton>
+        </unstyled::ChoiceOption>
     }
 }
 
 #[sample]
 #[component]
-fn SegmentFace(handle: ChoiceButtonHandle) -> NodeId {
-    let ChoiceButtonHandle {
+fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
+    let ChoiceOptionHandle {
         label,
         selected,
         hovered,
@@ -588,16 +589,16 @@ fn SizeRadios() -> NodeId {
 #[component]
 fn RadioButton(value: &'static str) -> NodeId {
     view! {
-        <unstyled::ChoiceButton value label=value>|handle: ChoiceButtonHandle|
+        <unstyled::ChoiceOption value label=value>|handle: ChoiceOptionHandle|
             <RadioFace handle />
-        </unstyled::ChoiceButton>
+        </unstyled::ChoiceOption>
     }
 }
 
 #[sample]
 #[component]
-fn RadioFace(handle: ChoiceButtonHandle) -> NodeId {
-    let ChoiceButtonHandle {
+fn RadioFace(handle: ChoiceOptionHandle) -> NodeId {
+    let ChoiceOptionHandle {
         label,
         selected,
         focused,
@@ -658,7 +659,7 @@ fn LetterGrid() -> NodeId {
                     <ForEach value={letters}>|letter: char| {
                         let selected = create_memo(move || picked.get() == Some(letter));
                         view! {
-                            <CompositeItem
+                            <CompositeEntry
                                 roving
                                 item_key=letter
                                 role=Role::GridCell
@@ -672,9 +673,9 @@ fn LetterGrid() -> NodeId {
                                         Navigation::new(RovingLayout::Columns(GRID_COLUMNS)),
                                     )
                                 }}
-                            >|handle: CompositeItemHandle|
+                            >|handle: CompositeEntryHandle|
                                 <LetterFace handle selected letter />
-                            </CompositeItem>
+                            </CompositeEntry>
                         }
                     }</ForEach>
                 </List>
@@ -686,8 +687,8 @@ fn LetterGrid() -> NodeId {
 
 #[sample]
 #[component]
-fn LetterFace(handle: CompositeItemHandle, selected: Memo<bool>, letter: char) -> NodeId {
-    let CompositeItemHandle {
+fn LetterFace(handle: CompositeEntryHandle, selected: Memo<bool>, letter: char) -> NodeId {
+    let CompositeEntryHandle {
         hovered,
         focused,
         disabled,
@@ -727,8 +728,8 @@ fn DetailsDisclosure() -> NodeId {
     view! {
         <unstyled::Disclosure open=false>||
             <List spacing=Space::None>
-                <unstyled::DisclosureTrigger>|handle: DisclosureHandle| {
-                    let DisclosureHandle { open, hovered, .. } = handle;
+                <unstyled::DisclosureTrigger>|handle: DisclosureTriggerHandle| {
+                    let DisclosureTriggerHandle { open, hovered, .. } = handle;
                     let title = create_memo(move || match open.get() {
                         true => "Hide the details".to_owned(),
                         false => "Show the details".to_owned(),
@@ -741,14 +742,14 @@ fn DetailsDisclosure() -> NodeId {
                         <Text color={ink} underline=true>{title}</Text>
                     }
                 }</unstyled::DisclosureTrigger>
-                <unstyled::DisclosurePanel>
+                <unstyled::DisclosureContent>
                     <Frame padding={Padding::ZERO.top(Space::Md)}>
                         <Text color={body}>
                             "A disclosure only knows whether it is open. The header and the body are \
                  whatever you give it."
                         </Text>
                     </Frame>
-                </unstyled::DisclosurePanel>
+                </unstyled::DisclosureContent>
             </List>
         </unstyled::Disclosure>
     }
@@ -818,7 +819,7 @@ pub(crate) fn PopupsPage() -> NodeId {
 fn PopupBody(popup: PopupHandle, #[prop(children)] content: BuildFn<NodeId>) -> NodeId {
     match popup.sheet {
         true => view! {
-            <beui::styled::ModalSheet open={popup.shown} fit=true on_close={popup.close}>||
+            <beui::styled::ModalSheet open={popup.open} fit=true on_close={popup.close}>||
                 <Frame padding=Space::Lg>{content.call()}</Frame>
             </beui::styled::ModalSheet>
         },
@@ -858,7 +859,7 @@ fn InfoPopover() -> NodeId {
                         let close = popup.close;
                         view! {
                             <PopupBody popup>||
-                                <unstyled::PopoverPanel>
+                                <unstyled::PopoverContent>
                                     <List spacing=SECTION_SPACING>
                                         <Text>
                                             "A popover places its content below the trigger, or in a sheet when a finger opened it, and closes on Escape or a click outside."
@@ -869,7 +870,7 @@ fn InfoPopover() -> NodeId {
                                             <PillFace handle label="Got it" />
                                         </unstyled::Button>
                                     </List>
-                                </unstyled::PopoverPanel>
+                                </unstyled::PopoverContent>
                             </PopupBody>
                         }
                     }</unstyled::PopoverPopup>
@@ -887,7 +888,7 @@ fn HintTooltip() -> NodeId {
         <List direction=Direction::Horizontal spacing=Space::None>
             <unstyled::Tooltip
                 label="Saved two minutes ago"
-                content={move |handle: TooltipHandle| view! {
+                face={move |handle: TooltipHandle| view! {
                     <Frame padding={Padding::vertical(Space::Xs)}>
                         <PopupPanel>
                             <Text color={ink}>{handle.label}</Text>
@@ -986,7 +987,7 @@ fn RunSplit() -> NodeId {
 fn MenuCard() -> NodeId {
     view! {
         <PopupPanel>
-            <unstyled::MenuPanel>||
+            <unstyled::MenuContent>||
                 <List spacing=Space::Xs2>
                     <unstyled::MenuItems
                         sub={BuildFn::new(|| view! {
@@ -996,7 +997,7 @@ fn MenuCard() -> NodeId {
                         <MenuRow handle />
                     </unstyled::MenuItems>
                 </List>
-            </unstyled::MenuPanel>
+            </unstyled::MenuContent>
         </PopupPanel>
     }
 }
@@ -1533,8 +1534,8 @@ fn ThinScroll() -> NodeId {
 #[component]
 fn FadingOverscroll(position: Memo<ScrollPosition>, children: Child) -> NodeId {
     view! {
-        <unstyled::ScrollOverscroll>|overscroll: OverscrollHandle| {
-            let OverscrollHandle { pull, let_go, bring_back } = overscroll;
+        <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
+            let ScrollOverscrollHandle { pull, let_go, bring_back } = overscroll;
             let back = create_animation(
                 move |frame| {
                     bring_back.call(pull.get_untracked() * (-frame.delta.as_secs_f32() / FADE_BACK).exp());
@@ -1628,7 +1629,7 @@ fn OpenableFiles() -> NodeId {
                 selected={selected}
                 on_click={move || chosen.set(index)}
                 on_activate={move || opened.set(format!("Opened {name}"))}
-            >|handle: CompositeItemHandle|
+            >|handle: CompositeEntryHandle|
                 <FileRowFace handle selected name />
             </unstyled::ListRow>
         }
@@ -1649,8 +1650,8 @@ fn OpenableFiles() -> NodeId {
 
 #[sample]
 #[component]
-fn FileRowFace(handle: CompositeItemHandle, selected: Memo<bool>, name: &'static str) -> NodeId {
-    let CompositeItemHandle {
+fn FileRowFace(handle: CompositeEntryHandle, selected: Memo<bool>, name: &'static str) -> NodeId {
+    let CompositeEntryHandle {
         hovered, focused, ..
     } = handle;
     let fill = create_memo(move || match (selected.get(), hovered.get()) {
@@ -1680,9 +1681,9 @@ fn ScrubbedNumber() -> NodeId {
             <Frame width=NUMBER_WIDTH>
                 <unstyled::NumberInput value={gap} min=0.0 max=100.0 label="Gap">||
                     <List spacing=Space::None>
-                        <unstyled::NumberInputValue>|handle: NumberInputValueHandle|
+                        <unstyled::NumberInputScrubber>|handle: NumberInputScrubberHandle|
                             <NumberFace handle />
-                        </unstyled::NumberInputValue>
+                        </unstyled::NumberInputScrubber>
                         <unstyled::NumberInputField>|handle: NumberInputFieldHandle|
                             <NumberField handle />
                         </unstyled::NumberInputField>
@@ -1696,8 +1697,8 @@ fn ScrubbedNumber() -> NodeId {
 
 #[sample]
 #[component]
-fn NumberFace(handle: NumberInputValueHandle) -> NodeId {
-    let NumberInputValueHandle {
+fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
+    let NumberInputScrubberHandle {
         text,
         hovered,
         active,
@@ -1738,7 +1739,7 @@ fn NumberField(handle: NumberInputFieldHandle) -> NodeId {
             focused={editing}
             select_on_focus=true
             geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
-            text={|row: TextRow| view! {
+            text={|row: TextRowHandle| view! {
                 <PlainText row />
             }}
             on_submit={on_submit}
@@ -1766,16 +1767,16 @@ fn HueAndHex() -> NodeId {
             <ColorPickerArea picker>|handle: ColorAreaHandle|
                 <PadFace handle />
             </ColorPickerArea>
-            <HueSlider picker={picker}>|handle: SliderHandle|
+            <ColorPickerHue picker={picker}>|handle: SliderHandle|
                 <MeterFace handle />
-            </HueSlider>
-            <Swatches picker={picker} swatches={SWATCHES.to_vec()}>
+            </ColorPickerHue>
+            <ColorPickerSwatches picker={picker} swatches={SWATCHES.to_vec()}>
                 <List direction=Direction::Horizontal wrap=true spacing=Space::Custom(6.0)>
                     <ForEach value={SWATCHES.to_vec()}>|color: Color32|
                         <SwatchDot color />
                     </ForEach>
                 </List>
-            </Swatches>
+            </ColorPickerSwatches>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
                 <Frame
                     width=SWATCH_SIZE
@@ -1788,7 +1789,7 @@ fn HueAndHex() -> NodeId {
                         value={hex.text()}
                         placeholder={hex.placeholder()}
                         geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
-                        text={|row: TextRow| view! {
+                        text={|row: TextRowHandle| view! {
                             <PlainText row />
                         }}
                         on_submit={move |typed: String| hex.submit(typed)}
@@ -1824,11 +1825,11 @@ fn PadFace(handle: ColorAreaHandle) -> NodeId {
 #[component]
 fn SwatchDot(color: Color32) -> NodeId {
     view! {
-        <unstyled::ChoiceButton
+        <unstyled::ChoiceOption
             value=color
             label={beui::format_hex(color, false)}
-        >|handle: ChoiceButtonHandle| {
-            let ChoiceButtonHandle { selected, focused, .. } = handle;
+        >|handle: ChoiceOptionHandle| {
+            let ChoiceOptionHandle { selected, focused, .. } = handle;
             let ring = create_memo(move || {
                 (selected.get() || focused.get()).then_some(
                     Border::new(ColorRole::Text).width(Stroke::Focus).offset(Stroke::Focus),
@@ -1843,7 +1844,7 @@ fn SwatchDot(color: Color32) -> NodeId {
                     border={ring}
                 />
             }
-        }</unstyled::ChoiceButton>
+        }</unstyled::ChoiceOption>
     }
 }
 
@@ -2037,16 +2038,16 @@ fn PlainNote() -> NodeId {
                                 Padding::symmetric(Space::Lg, Space::Md),
                             )}
                             document={document_geometry()}
-                            text={|row: TextRow| view! {
+                            text={|row: TextRowHandle| view! {
                                 <DocumentText row />
                             }}
-                            line={|line: TextLine| view! {
+                            line={|line: TextLineHandle| view! {
                                 <DocumentLine line />
                             }}
-                            gutter={|gutter: TextGutter| view! {
+                            gutter={|gutter: TextGutterHandle| view! {
                                 <DocumentGutter gutter />
                             }}
-                            scroll={|scroll: TextAreaScroll| view! {
+                            scroll={|scroll: TextAreaScrollHandle| view! {
                                 <DocumentScroll scroll />
                             }}
                             emoji_menu={CompletionMenu::new(
@@ -2131,7 +2132,7 @@ fn RaisedSheet(handle: ModalSheetHandle, children: Child) -> NodeId {
     let presence = handle.presence;
     view! {
         <Backdrop color={move || Color::from(SHEET_SCRIM.scale_alpha(presence.get()))}>
-            <unstyled::ModalSheetBody>|_: SheetHandle|
+            <unstyled::ModalSheetContent>|_: SheetHandle|
                 <unstyled::SheetPanel>
                     <Frame fill=ColorRole::Surface radius=Radius::Lg>
                         <List spacing=Space::None>
@@ -2142,7 +2143,7 @@ fn RaisedSheet(handle: ModalSheetHandle, children: Child) -> NodeId {
                         </List>
                     </Frame>
                 </unstyled::SheetPanel>
-            </unstyled::ModalSheetBody>
+            </unstyled::ModalSheetContent>
         </Backdrop>
     }
 }
@@ -2183,7 +2184,7 @@ fn DeleteAlert() -> NodeId {
                     },
                     true => view! {
                         <unstyled::ModalSheet
-                            open={dialog.shown}
+                            open={dialog.open}
                             fit=true
                             rest=0.9
                             stops={vec![0.9]}
@@ -2204,14 +2205,14 @@ fn DeleteAlert() -> NodeId {
 #[component]
 fn AlertPanel(on_delete: Callback<()>, on_dismiss: Callback<()>) -> NodeId {
     view! {
-        <unstyled::DialogPanel
+        <unstyled::DialogContent
             kind=DialogKind::Alert
             actions={vec![
                 DialogAction::cancel("Keep them"),
                 DialogAction::destructive("Delete", on_delete),
             ]}
             on_dismiss
-        >|panel: DialogPanelHandle|
+        >|panel: DialogContentHandle|
             <Frame padding=PAGE_PADDING>
                 <List spacing=SECTION_SPACING>
                     <unstyled::DialogTitle text="Delete drafts?">|title: Memo<Phrase>|
@@ -2228,13 +2229,13 @@ fn AlertPanel(on_delete: Callback<()>, on_dismiss: Callback<()>) -> NodeId {
                     </List>
                 </List>
             </Frame>
-        </unstyled::DialogPanel>
+        </unstyled::DialogContent>
     }
 }
 
 #[sample]
 #[component]
-fn AlertButton(panel: DialogPanelHandle, index: usize, label: &'static str) -> NodeId {
+fn AlertButton(panel: DialogContentHandle, index: usize, label: &'static str) -> NodeId {
     let focused = create_memo(move || panel.focus.get() == Some(index));
     view! {
         <unstyled::Button
@@ -2342,16 +2343,17 @@ fn DeadlinePicker() -> NodeId {
                     <List spacing=Space::None>
                         <DateField
                             trigger={view! {
-                                <unstyled::PopoverTrigger>|handle: PopupTriggerHandle|
+                                <unstyled::DateTimePickerTrigger>|handle: PopupTriggerHandle|
                                     <PillFace handle={handle.button} label="Pick" />
-                                </unstyled::PopoverTrigger>
+                                </unstyled::DateTimePickerTrigger>
                             }}
                         />
                         <unstyled::DateTimePickerPopup>|popup: PopupHandle|
                             <PopupBody popup>||
-                                <unstyled::DateTimePickerPanel>|handle: DateTimePickerPanelHandle|
+                                <unstyled::DateTimePickerContent
+                                >|handle: DateTimePickerContentHandle|
                                     <DatePresets handle />
-                                </unstyled::DateTimePickerPanel>
+                                </unstyled::DateTimePickerContent>
                             </PopupBody>
                         </unstyled::DateTimePickerPopup>
                     </List>
@@ -2364,8 +2366,8 @@ fn DeadlinePicker() -> NodeId {
 
 #[sample]
 #[component]
-fn DateSegmentFace(handle: DateSegmentHandle) -> NodeId {
-    let DateSegmentHandle {
+fn DateSegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
+    let DateTimePickerSegmentHandle {
         separator,
         text,
         placeholder,
@@ -2416,7 +2418,7 @@ fn DateBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeId
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                 <Frame padding={Padding::symmetric(Space::Md, Space::Sm)}>
-                    <unstyled::DateTimePickerSegments>|handle: DateSegmentHandle|
+                    <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|
                         <DateSegmentFace handle />
                     </unstyled::DateTimePickerSegments>
                 </Frame>
@@ -2428,9 +2430,9 @@ fn DateBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeId
 
 #[sample]
 #[component]
-fn DatePresets(handle: DateTimePickerPanelHandle) -> NodeId {
-    let DateTimePickerPanelHandle {
-        calendar: DateTimeCalendarHandle { today, pick, .. },
+fn DatePresets(handle: DateTimePickerContentHandle) -> NodeId {
+    let DateTimePickerContentHandle {
+        calendar: DateTimePickerCalendarHandle { today, pick, .. },
         now,
         now_label,
         clear,

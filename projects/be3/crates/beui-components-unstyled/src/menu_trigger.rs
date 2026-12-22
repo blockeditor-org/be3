@@ -25,7 +25,7 @@ pub fn MenuTrigger(
     on_secondary_click: Callback<()>,
     on_middle_click: Callback<()>,
     on_scroll: Callback<ScrollGesture>,
-    #[prop(children)] content: Render<PopupTriggerHandle, NodeId>,
+    #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,
 ) -> NodeId {
     let MenuRoot {
         open,
@@ -48,7 +48,7 @@ pub fn MenuTrigger(
             tab_stop
             capture_presses
             on_click={on_click}
-            content
+            face
         />
     };
     if !on_secondary_click.is_empty() || !matches!(secondary_opens, Prop::Static(false)) {

@@ -1091,9 +1091,9 @@ fn ScaleSetting(settings: ExportSettings<ImageExport>) -> NodeId {
             </ListItem>
             <Select
                 options={view! {
-                    <ChoiceOption value=1.0f32 label="1x" />
-                    <ChoiceOption value=2.0f32 label="2x" />
-                    <ChoiceOption value=3.0f32 label="3x" />
+                    <ChoiceItem value=1.0f32 label="1x" />
+                    <ChoiceItem value=2.0f32 label="2x" />
+                    <ChoiceItem value=3.0f32 label="3x" />
                 }}
                 selected={Binding::new(scale, choose_scale)}
                 label="Scale"

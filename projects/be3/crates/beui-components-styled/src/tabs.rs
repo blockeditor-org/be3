@@ -1,7 +1,7 @@
 use std::hash::Hash;
 
 use crate::choice::{ChoiceLine, Collapsing, Kind, OPTION_SPACING, OptionFace, Wide};
-use beui_components_unstyled::{ChoiceButtonHandle, ChoiceOption};
+use beui_components_unstyled::{ChoiceItem, ChoiceOptionHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
@@ -11,7 +11,7 @@ use beui_view::reactive::*;
 pub fn Tabs<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::ChoiceApi<T>>,
 
-    options: Children<ChoiceOption<T>>,
+    options: Children<ChoiceItem<T>>,
     #[prop(required)] selected: Binding<T>,
     #[prop(default = String::new())] label: Prop<String>,
 ) -> NodeId
@@ -29,7 +29,7 @@ where
                 kind=Kind::Tabs
                 label
                 spacing=OPTION_SPACING
-            >|handle: ChoiceButtonHandle|
+            >|handle: ChoiceOptionHandle|
                 <OptionFace kind=Kind::Tabs handle />
             </ChoiceLine>
         </Collapsing>

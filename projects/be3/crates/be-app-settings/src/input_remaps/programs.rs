@@ -313,7 +313,7 @@ pub(super) fn ProgramDialog(
                 <Field label="Name">
                     <TextInput value={name} label="Name" @test_id={"input-remaps.programs.name"} />
                 </Field>
-                <Accordion
+                <Disclosure
                     title="Match a pattern instead"
                     detail={summary}
                     size=TextSize::Base
@@ -349,7 +349,7 @@ pub(super) fn ProgramDialog(
                             "* matches anything. Every field filled in must match."
                         </Text>
                     </List>
-                </Accordion>
+                </Disclosure>
             </Form>
         </Dialog>
     }

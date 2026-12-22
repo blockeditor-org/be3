@@ -1,7 +1,7 @@
 use super::*;
 use crate::datetime::{Date, DateTime, Time};
 use crate::reactive::*;
-use crate::styled::DateTimeField;
+use crate::styled::DateTimePicker;
 use crate::unstyled::Container;
 
 #[test]
@@ -11,7 +11,7 @@ fn a_half_typed_date_field_goes_back_to_its_value_when_the_focus_leaves() {
     let document = build_node(move || {
         view! {
             <Container>|_size|
-                <DateTimeField
+                <DateTimePicker
                     value={Binding::new(Some(DateTime::new(Date::new(2026, 9, 27), Time::new(10, 30))), move |value| reported.update(|reported| reported.push(value)))}
                 />
             </Container>

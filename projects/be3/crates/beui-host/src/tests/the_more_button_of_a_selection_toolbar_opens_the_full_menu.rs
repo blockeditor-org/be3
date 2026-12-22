@@ -68,7 +68,7 @@ fn the_more_button_of_a_selection_toolbar_opens_the_full_menu() {
     let select_all = harness.center(
         harness
             .document()
-            .api::<unstyled::MenuPanelApi>(menu)
+            .api::<unstyled::MenuContentApi>(menu)
             .row_button(1),
     );
     harness.touch(TouchPhase::Start, select_all);

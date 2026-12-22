@@ -2,7 +2,9 @@ use accesskit::Role;
 
 use super::*;
 use crate::text::Phrase;
-use crate::unstyled::{DialogDescription, DialogKind, DialogPanel, DialogPanelHandle, DialogTitle};
+use crate::unstyled::{
+    DialogContent, DialogContentHandle, DialogDescription, DialogKind, DialogTitle,
+};
 
 #[test]
 fn a_dialogs_title_and_description_parts_name_and_describe_it() {
@@ -10,7 +12,7 @@ fn a_dialogs_title_and_description_parts_name_and_describe_it() {
     let described = create_signal(true);
     let document = build_node(move || {
         view! {
-            <DialogPanel kind=DialogKind::Alert actions={Vec::new()}>|_: DialogPanelHandle|
+            <DialogContent kind=DialogKind::Alert actions={Vec::new()}>|_: DialogContentHandle|
                 <List spacing=0.0>
                     <DialogTitle text="Delete drafts?">|title: Memo<Phrase>|
                         <Text>{title}</Text>
@@ -21,7 +23,7 @@ fn a_dialogs_title_and_description_parts_name_and_describe_it() {
                         </DialogDescription>
                     </Show>
                 </List>
-            </DialogPanel>
+            </DialogContent>
         }
     });
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);

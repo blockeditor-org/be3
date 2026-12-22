@@ -4,7 +4,7 @@ use super::*;
 fn a_scroll_thrown_back_in_through_its_end_coasts_on() {
     let _root = crate::reactive::RootScope::new();
     let scroll = NodeRef::new();
-    let shown = StoredCell::new(None::<OverscrollHandle>);
+    let shown = StoredCell::new(None::<ScrollOverscrollHandle>);
     let mut harness = pulled_scroll(shown, true, scroll);
     harness.frame(Vec::new());
     let (scroll, overscroll) = (scroll.get(), shown.get().expect("it is placed"));

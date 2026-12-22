@@ -153,7 +153,7 @@ pub(crate) fn ProgramsPanelButton(
                 programs_panel
                 display
                 layout
-                shown={handle.shown}
+                shown={handle.open}
                 close={handle.close}
                 menu={PickAnchor::Node(button)}
             />
@@ -188,7 +188,7 @@ pub(crate) fn ProgramsPanelOverlay(
                 programs_panel
                 display
                 layout
-                shown={popup.shown}
+                shown={popup.open}
                 close
                 menu={PickAnchor::Centre}
             />

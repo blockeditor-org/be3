@@ -276,7 +276,7 @@ pub fn ColorPickerArea(
     picker: ColorPickerState,
     #[prop(default = false)] focused: Prop<bool>,
     #[prop(default = 0.0)] thumb: f32,
-    #[prop(children)] content: Render<ColorAreaHandle, NodeId>,
+    #[prop(children)] face: Render<ColorAreaHandle, NodeId>,
 ) -> NodeId {
     view! {
         <ColorArea
@@ -285,16 +285,16 @@ pub fn ColorPickerArea(
             focused
             disabled={picker.disabled()}
             on_drag_change={move |change: ValueDrag| picker.drag(change)}
-            content
+            face
         />
     }
 }
 
 #[component]
-pub fn HueSlider(
+pub fn ColorPickerHue(
     picker: ColorPickerState,
     #[prop(default = 0.0)] thumb: f32,
-    #[prop(children)] content: Render<SliderHandle, NodeId>,
+    #[prop(children)] face: Render<SliderHandle, NodeId>,
 ) -> NodeId {
     let color = picker.color();
     let hue = create_memo(move || color.get().hue);
@@ -307,16 +307,16 @@ pub fn HueSlider(
             disabled={picker.disabled()}
             accessibility={picker.hue_accessibility()}
             on_drag_change={move |change: ValueDrag| picker.drag(change)}
-            content
+            face
         />
     }
 }
 
 #[component]
-pub fn AlphaSlider(
+pub fn ColorPickerAlpha(
     picker: ColorPickerState,
     #[prop(default = 0.0)] thumb: f32,
-    #[prop(children)] content: Render<SliderHandle, NodeId>,
+    #[prop(children)] face: Render<SliderHandle, NodeId>,
 ) -> NodeId {
     let color = picker.color();
     let alpha = create_memo(move || color.get().alpha);
@@ -327,15 +327,15 @@ pub fn AlphaSlider(
             disabled={picker.disabled()}
             accessibility={picker.alpha_accessibility()}
             on_drag_change={move |change: ValueDrag| picker.drag(change)}
-            content
+            face
         />
     }
 }
 
-/// A radio group of colours that picks the one chosen: what it builds places a `ChoiceButton` for
+/// A radio group of colours that picks the one chosen: what it builds places a `ChoiceOption` for
 /// each of its `swatches`.
 #[component]
-pub fn Swatches(
+pub fn ColorPickerSwatches(
     picker: ColorPickerState,
     swatches: Vec<Color32>,
     #[prop(children)] content: Build<NodeId>,

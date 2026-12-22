@@ -9,9 +9,9 @@ fn an_option_renamed_out_of_a_select_search_moves_the_highlight_off_it() {
         let label = create_signal("Mango".to_owned());
         rename = Some(label);
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
-            <unstyled::ChoiceOption value="Mango" label={label} />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Mango" label={label} />
         };
         [view! {
             <Select options selected=None />

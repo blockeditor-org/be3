@@ -52,7 +52,7 @@ pub(crate) struct PartingState<K: 'static> {
 
 /// The handle of rows that part. Make one with `Parting::new` over the order the rows are
 /// shown in, hand its `rows` to the `ForEach` or `VirtualList` that shows them, and wrap each
-/// row in a `PartingItem`.
+/// row in a `PartingEntry`.
 pub struct Parting<K: 'static> {
     state: Stored<PartingState<K>>,
     /// Each key's place in `order`.
@@ -337,13 +337,13 @@ where
     });
 }
 
-/// One row of a `Parting`: hand it to the list as its row (or a `ReorderItem`, which is one),
+/// One row of a `Parting`: hand it to the list as its row (or a `ReorderEntry`, which is one),
 /// the node the list reports for its key. It opens the gap before
 /// itself (or after itself, the last row shown) and glides when a move through the parting
 /// moves it. `api` holds it where a drag draws it; `from` glides it in from a window point;
 /// `raised` paints it above its siblings.
 #[component]
-pub fn PartingItem<K>(
+pub fn PartingEntry<K>(
     parting: Parting<K>,
     item: Prop<K>,
     #[prop(default = ComponentRef::new())] api: ComponentRef<GlideApi>,
@@ -483,8 +483,8 @@ where
             let nodes = rows.nodes_of(&key);
             debug_assert!(
                 nodes.is_empty() || nodes.contains(&row),
-                "a PartingItem is not the node its list reports for its key; hand the list the \
-                 PartingItem (or the ReorderItem) as its row"
+                "a PartingEntry is not the node its list reports for its key; hand the list the \
+                 PartingEntry (or the ReorderEntry) as its row"
             );
         });
     }

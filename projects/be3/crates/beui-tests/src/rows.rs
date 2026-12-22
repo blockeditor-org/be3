@@ -464,11 +464,11 @@ pub fn ReorderFixture() -> NodeId {
                 >|reorder: ReorderHandle<&'static str, &'static str>|
                     <List spacing=Space::Xs>
                         <ForEach value={reorder.order} handle={reorder.rows}>|fruit: &'static str|
-                            <ReorderItem reorder item=fruit>|_: ReorderItemHandle|
+                            <ReorderEntry reorder item=fruit>|_: ReorderEntryHandle|
                                 <Card @test_id={format!("reorder.{fruit}")}>
                                     <Text>{fruit}</Text>
                                 </Card>
-                            </ReorderItem>
+                            </ReorderEntry>
                         </ForEach>
                     </List>
                 </Reorder>
@@ -519,7 +519,7 @@ pub fn HeldReorderFixture() -> NodeId {
                     >|reorder: ReorderHandle<u32, u32>|
                         <List spacing=SHELF_GAP>
                             <ForEach value={reorder.order} handle={reorder.rows}>|row: u32|
-                                <ReorderItem reorder item=row>|_: ReorderItemHandle|
+                                <ReorderEntry reorder item=row>|_: ReorderEntryHandle|
                                     <Frame
                                         height=Size::Custom(SHELF_ROW)
                                         fill=ColorRole::Surface
@@ -527,7 +527,7 @@ pub fn HeldReorderFixture() -> NodeId {
                                     >
                                         <Text>{format!("Row {row}")}</Text>
                                     </Frame>
-                                </ReorderItem>
+                                </ReorderEntry>
                             </ForEach>
                         </List>
                     </Reorder>
@@ -577,7 +577,7 @@ fn LongList() -> NodeId {
                     >|reorder: ReorderHandle<u32, u32>|
                         <List spacing=SHELF_GAP>
                             <ForEach value={reorder.order} handle={reorder.rows}>|row: u32|
-                                <ReorderItem reorder item=row>|_: ReorderItemHandle|
+                                <ReorderEntry reorder item=row>|_: ReorderEntryHandle|
                                     <Frame
                                         height=Size::Custom(SHELF_ROW)
                                         fill=ColorRole::Surface
@@ -585,7 +585,7 @@ fn LongList() -> NodeId {
                                     >
                                         <Text>{format!("Row {row}")}</Text>
                                     </Frame>
-                                </ReorderItem>
+                                </ReorderEntry>
                             </ForEach>
                         </List>
                     </Reorder>
@@ -649,7 +649,7 @@ fn Shelf(shelf: usize, shelves: Signal<Vec<Vec<&'static str>>>) -> NodeId {
             >|reorder: ReorderHandle<Vegetable, Vegetable>|
                 <List spacing=SHELF_GAP>
                     <ForEach value={reorder.order} handle={reorder.rows}>|vegetable: Vegetable|
-                        <ReorderItem reorder item=vegetable>|_: ReorderItemHandle|
+                        <ReorderEntry reorder item=vegetable>|_: ReorderEntryHandle|
                             <Interactive focusable=true>
                                 <Frame
                                     height=Size::Custom(SHELF_ROW)
@@ -659,7 +659,7 @@ fn Shelf(shelf: usize, shelves: Signal<Vec<Vec<&'static str>>>) -> NodeId {
                                     <Text>{vegetable.0}</Text>
                                 </Frame>
                             </Interactive>
-                        </ReorderItem>
+                        </ReorderEntry>
                     </ForEach>
                 </List>
             </Reorder>

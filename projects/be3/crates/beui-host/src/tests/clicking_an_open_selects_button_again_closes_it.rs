@@ -22,8 +22,8 @@ fn clicking_an_open_selects_button_again_closes_it() {
                     on_dismiss={|_: Dismiss| {}}
                 >|| {
                     let options = view! {
-                        <unstyled::ChoiceOption value="Apple" label="Apple" />
-                        <unstyled::ChoiceOption value="Banana" label="Banana" />
+                        <unstyled::ChoiceItem value="Apple" label="Apple" />
+                        <unstyled::ChoiceItem value="Banana" label="Banana" />
                     };
                     view! {
                         <Select api={select} options />

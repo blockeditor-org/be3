@@ -6,8 +6,8 @@ use crate::styled::*;
 fn a_select_opened_with_a_key_shows_the_keyboard_for_its_search() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
         };
         [view! {
             <Select options selected=None />

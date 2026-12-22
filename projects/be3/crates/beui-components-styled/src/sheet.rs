@@ -9,8 +9,8 @@ use crate::scroll::{AutoscrollMarker, ScrollbarLane, fade_edges};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ModalSheetHandle, OverscrollHandle, PopupHandle, ScrollHandle, SheetGripHandle, SheetHandle,
-    SheetRoom,
+    ModalSheetHandle, PopupHandle, ScrollHandle, ScrollOverscrollHandle, SheetGripHandle,
+    SheetHandle, SheetRoom,
 };
 use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
@@ -64,9 +64,9 @@ pub fn ModalSheet(
             on_outside={on_outside}
         >|handle: ModalSheetHandle|
             <Backdrop presence={handle.presence}>
-                <unstyled::ModalSheetBody>|sheet: SheetHandle|
+                <unstyled::ModalSheetContent>|sheet: SheetHandle|
                     <SheetFace sheet>{content.call()}</SheetFace>
-                </unstyled::ModalSheetBody>
+                </unstyled::ModalSheetContent>
             </Backdrop>
         </unstyled::ModalSheet>
     }
@@ -80,7 +80,7 @@ pub(crate) fn AnchoredSheet(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     view! {
-        <ModalSheet open={popup.shown} fit=true on_close={popup.close}>||
+        <ModalSheet open={popup.open} fit=true on_close={popup.close}>||
             <Frame padding>{content.call()}</Frame>
         </ModalSheet>
     }
@@ -102,7 +102,7 @@ fn SheetFace(sheet: SheetHandle, children: Child) -> NodeId {
         <Frame fade_edges={edges}>
             <Layers>
                 <unstyled::SheetPanel>
-                    <unstyled::ScrollOverscroll>|overscroll: OverscrollHandle| {
+                    <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
                         let band = band(overscroll, position);
                         let given = move |by_the_sheet: bool| move || match by_the_sheet != scrolls.get() {
                             true => vec2(0.0, -band.get()),

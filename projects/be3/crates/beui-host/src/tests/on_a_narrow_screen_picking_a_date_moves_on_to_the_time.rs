@@ -16,7 +16,7 @@ fn on_a_narrow_screen_picking_a_date_moves_on_to_the_time() {
         view! {
             <Container>|_|
                 <List spacing=0.0>
-                    <DateTimeField
+                    <DateTimePicker
                         @node_ref=&field
                         value={Binding::new(Some(DateTime::new(Date::new(2026, 9, 27), Time::new(9, 0))), move |value| reported.update(|reported| reported.push(value)))}
                         today={Some(Date::new(2026, 1, 1))}

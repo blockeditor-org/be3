@@ -38,7 +38,7 @@ fn right_click_opens_a_context_menu_at_the_cursor_position() {
     assert_eq!(
         harness
             .document()
-            .api::<unstyled::MenuPanelApi>(content)
+            .api::<unstyled::MenuContentApi>(content)
             .row_count(),
         2
     );
