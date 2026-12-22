@@ -57,7 +57,6 @@ pub fn Toasts(
             toasts
             duration
             edge
-            travel={WIDTH.px() + MARGIN.px()}
             on_dismiss
             on_action
             on_activate

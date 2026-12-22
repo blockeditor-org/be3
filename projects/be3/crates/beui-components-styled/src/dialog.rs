@@ -27,7 +27,6 @@ pub(crate) const SPACING: Space = Space::Lg;
 pub const MARGIN: Space = Space::Lg;
 const ACTION_SPACING: Space = Space::Md;
 pub const DIALOG_WIDTH: Size = Size::Dialog;
-pub const SHEET_BELOW: f32 = 400.0;
 
 #[component]
 pub fn Dialog(
@@ -85,7 +84,6 @@ pub fn DialogFrame(
         <unstyled::Dialog
             open
             kind
-            sheet_below=SHEET_BELOW
             size
             anchor
             dismiss_on_outside_press

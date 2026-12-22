@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use beui_text_editor_core::{
     Change, ChangeLog, CursorPosition, Document, DocumentEdit, DocumentRead, FormatOp, Formats,
     Mark, MarkId, Marks, Pos, Position, RichOp, Seed, SeqOp, Sequence, Splice, TextChange,
-    TextIndentation, TextLanguage, TextRun, anchor_in, anchor_index_in, changed,
-    deleted_anchor_index_in, format_change, format_op, formats_in, remint, runs_in,
+    TextIndentation, TextLanguage, anchor_in, anchor_index_in, changed, deleted_anchor_index_in,
+    format_change, format_op, formats_in, remint,
 };
 
 mod page;
@@ -585,10 +585,6 @@ impl DocumentRead for SideRead<'_> {
 
     fn deleted_anchor_index(&self, anchor: Pos) -> Option<usize> {
         deleted_anchor_index_in(&self.peer().visible, anchor)
-    }
-
-    fn runs(&self) -> Vec<TextRun> {
-        runs_in(&self.peer().visible)
     }
 
     fn formats(&self) -> Option<Arc<Formats>> {

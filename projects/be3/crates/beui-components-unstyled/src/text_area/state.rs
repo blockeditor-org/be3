@@ -8,7 +8,7 @@ use beui_text_editor_core::{
     CollapsibleSection, CopyMode, Core, CursorHorizontalPositionMetric, CursorLeftRightStop,
     CursorPosition, EditorCommand, FindDirection, FindStatus, Formats, MarkdownCommand, Position,
     RowStep, Schema, Selected, SyntaxHighlight, TextChange, TextFragment, TextIndentation,
-    TextLanguage, TextRun, UDDirection, VerticalMoveMode, VisualRows,
+    TextLanguage, UDDirection, VerticalMoveMode, VisualRows,
 };
 
 use beui_view::reactive::*;
@@ -51,20 +51,10 @@ pub struct Snapshot {
     pub sections: Vec<CollapsibleSection>,
     pub hidden: Vec<Range<usize>>,
     pub highlight: Option<SyntaxHighlight>,
-    pub runs: Option<Rc<Vec<TextRun>>>,
     pub formats: Option<Arc<Formats>>,
 }
 
 impl Snapshot {
-    pub fn runs_in(&self, start: usize, end: usize) -> &[TextRun] {
-        let Some(runs) = &self.runs else {
-            return &[];
-        };
-        let first = runs.partition_point(|run| run.at < start);
-        let last = runs.partition_point(|run| run.at <= end);
-        &runs[first..last.max(first)]
-    }
-
     pub fn highlight(&self) -> &SyntaxHighlight {
         self.highlight
             .as_ref()
@@ -169,7 +159,6 @@ struct Inner {
     find: Find,
     canvas: NodeRef,
     selecting: Cell<bool>,
-    show_runs: Cell<bool>,
     touch_mode: Signal<bool>,
     caret_handle: Signal<bool>,
     grab: Cell<Option<Grab>>,
@@ -226,7 +215,6 @@ impl TextAreaState {
             find: Find::new(),
             canvas: NodeRef::new(),
             selecting: Cell::new(false),
-            show_runs: Cell::new(false),
             touch_mode,
             caret_handle,
             grab: Cell::new(None),
@@ -347,12 +335,6 @@ impl TextAreaState {
         let inner = self.0.value();
         let selected = inner.core.borrow().selected();
         inner.selected.set(selected);
-    }
-
-    pub fn set_show_runs(&self, shown: bool) {
-        let inner = self.0.value();
-        inner.show_runs.set(shown);
-        self.sync_document();
     }
 
     /// Notified whenever the document's snapshot (its bytes, lines and formats) changes.
@@ -860,7 +842,6 @@ impl TextAreaState {
                 && snapshot.revision == revision
                 && snapshot.language == language
                 && snapshot.sections == sections
-                && snapshot.runs.is_some() == inner.show_runs.get()
             {
                 return;
             }
@@ -895,15 +876,6 @@ impl TextAreaState {
                 core.document().read().and_then(|read| read.formats())
             })
             .flatten();
-        let runs = inner.show_runs.get().then(|| {
-            let core = inner.core.borrow();
-            Rc::new(
-                core.document()
-                    .read()
-                    .map(|read| read.runs())
-                    .unwrap_or_default(),
-            )
-        });
         *inner.snapshot.borrow_mut() = Snapshot {
             loaded,
             revision,
@@ -913,7 +885,6 @@ impl TextAreaState {
             sections,
             hidden,
             highlight: Some(highlight),
-            runs,
             formats,
         };
         inner.content.notify();
