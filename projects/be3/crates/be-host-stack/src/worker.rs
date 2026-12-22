@@ -2319,9 +2319,6 @@ impl Session<'_> {
 
     async fn settle_outbox(&mut self) -> bool {
         let (peer, shared) = (self.peer, self.shared);
-        if !self.tasks.0.syncing() {
-            self.replicas.created((peer, shared));
-        }
         // How each lowering whose write's answer was lost ended, once a read settled it
         // (`Peer::take_lowerings`): the person was told it failed, so is told it went through
         // after all, or, when it did not, that whom it lowered keeps what they had and the change
@@ -2333,54 +2330,12 @@ impl Session<'_> {
                 false => crate::seen::Notice::Refused(message),
             });
         }
-        // Heads the server moved on to, by whatever read learned them (`Peer::take_moved_heads`):
-        // an open block's replica takes each unless it has it.
-        for (block, head) in peer.take_moved_heads() {
-            // One this device published past since is no news: the replica holds a descendant.
-            if !peer.superseded(block, head) {
-                self.replicas.heard_head((peer, shared), block, head);
-            }
-        }
-        // Only what was published drains: a seal kept since stays sending.
-        let mut settled = false;
-        for (block, head, refused) in self.tasks.0.take_published() {
-            settled |= refused;
-            let commits = match refused {
-                true => be_block_type_host::replicas::refused_commits(peer, block),
-                false => head.into_iter().collect(),
-            };
-            self.replicas
-                .drained((peer, shared), block, refused, commits);
-        }
-        // Entries of a log the server refused: the replica hears what the device keeps of them.
-        for block in self.tasks.0.take_not_appended() {
-            self.replicas.not_appended((peer, shared), block);
-        }
-        let diverged = self.tasks.0.take_diverged();
-        let merged = !diverged.is_empty();
-        for (block, local, remote) in diverged {
-            let waiting = peer.pending_commits(block);
-            match self
-                .replicas
-                .merge_diverged((peer, shared), block, remote)
-                .await
-            {
-                // The server holds what left the outbox: the replica's kept commits among them
-                // are sent. One kept behind the merge stays sending.
-                Ok(_) => {
-                    let left = peer.pending_commits(block);
-                    let sent: Vec<CommitId> = waiting
-                        .into_iter()
-                        .chain([local])
-                        .filter(|commit| !left.contains(commit))
-                        .collect();
-                    if !sent.is_empty() {
-                        self.replicas.drained((peer, shared), block, false, sent);
-                    }
-                }
-                Err(error) => record(shared, error),
-            }
-        }
+        let (draining, sent) = (self.tasks.0.syncing(), self.tasks.0.take_sent());
+        let settles = sent.unsettled();
+        let merged = self
+            .replicas
+            .settle_outbox((peer, shared), draining, sent)
+            .await;
         // What was kept since the last drain, a merge waiting behind what goes first among it.
         if self.replicas.take_kept() {
             self.tasks.0.sync(peer, shared);
@@ -2388,7 +2343,7 @@ impl Session<'_> {
         // The drain that met them left `draining` to this (`Tasks::sync`): with the merge
         // written and each replica told what was refused, and no drain under way, the outbox is
         // settled.
-        if (merged || settled) && !self.tasks.0.syncing() {
+        if settles && !self.tasks.0.syncing() {
             set_draining(shared, false);
         }
         if !self.rejoin || self.tasks.0.syncing() {
@@ -2596,26 +2551,18 @@ fn shared_offline(shared: &Arc<Mutex<Shared>>) {
     held.connection = None;
 }
 
-/// Publishes the outbox: answers the blocks that diverged, those with the head the drain
-/// published (false) or that the server refused (true, `Replicas::drained`), and those with
-/// entries of their log the server refused (`Replicas::not_appended`).
+/// Publishes the outbox, for the replicas to hear of (`Outbox::sent`); whether it kept a change
+/// that failed or was refused for now.
 async fn drain_outbox(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
-) -> (
-    Vec<(Uuid, CommitId, Option<CommitId>)>,
-    Vec<(Uuid, Option<CommitId>, bool)>,
-    std::collections::BTreeSet<Uuid>,
-    bool,
-) {
-    let mut diverged = Vec::new();
-    let mut published = Vec::new();
-    let mut not_appended = std::collections::BTreeSet::new();
+    outbox: &std::cell::RefCell<Outbox>,
+) -> bool {
     let mut missed = false;
     if peer.pending().operations == 0 && peer.clock_ahead_of_server().is_none() {
         // What waited for the server to be reached goes now.
         be_block_type_host::replicas::send_announcements::<Shared>(peer, shared).await;
-        return (diverged, published, not_appended, missed);
+        return missed;
     }
     #[cfg(test)]
     if shared
@@ -2623,7 +2570,7 @@ async fn drain_outbox(
         .unwrap_or_else(PoisonError::into_inner)
         .fail_drains
     {
-        return (diverged, published, not_appended, true);
+        return true;
     }
     match peer.drain(|_| false).await {
         Ok(drained) => {
@@ -2655,28 +2602,7 @@ async fn drain_outbox(
                 })
                 .map(|outcome| format!("{outcome:?}"))
                 .collect();
-            // A block any of whose commits was refused or set aside keeps them unsent; one
-            // that failed or diverged tries again.
-            let refused: std::collections::HashSet<Uuid> = drained
-                .iter()
-                .filter_map(|outcome| match outcome {
-                    be_block_client::Drained::Refused { block, .. }
-                    | be_block_client::Drained::SetAside { block, .. }
-                    | be_block_client::Drained::TakenBack { block, .. }
-                    | be_block_client::Drained::Unsent { block } => Some(*block),
-                    _ => None,
-                })
-                .collect();
-            let missed: std::collections::HashSet<Uuid> = drained
-                .iter()
-                .filter_map(|outcome| match outcome {
-                    be_block_client::Drained::Diverged { block, .. }
-                    | be_block_client::Drained::Failed { block } => Some(*block),
-                    _ => None,
-                })
-                .chain(refused.iter().copied())
-                .collect();
-            published.extend(refused.iter().map(|block| (*block, None, true)));
+            outbox.borrow_mut().sent.hear(peer, &drained);
             for outcome in drained {
                 // The graph follows what the drain published of a block no replica holds
                 // (`Graph::drained_head`), and asks again for listings a creation or move it
@@ -2716,9 +2642,6 @@ async fn drain_outbox(
                     } => {
                         shown_as_refused(peer, shared, *block);
                     }
-                    be_block_client::Drained::NotAppended { block, .. } => {
-                        not_appended.insert(*block);
-                    }
                     // Shown among the unsent edits. One the server never made leaves the files,
                     // with what was made in it; one it has stays, without the edit.
                     be_block_client::Drained::SetAside { block, .. } => {
@@ -2746,30 +2669,6 @@ async fn drain_outbox(
                     _ => "",
                 };
                 match outcome {
-                    // Each published head names what drained, so a seal kept meanwhile stays
-                    // sending.
-                    be_block_client::Drained::Published { block, head }
-                        if !missed.contains(&block) =>
-                    {
-                        published.push((block, Some(head), false));
-                        // What it was sealed again in the place of (`Drained::Resealed`) is
-                        // what a replica kept: it reached the server as this did.
-                        for before in peer.resealed_as(head) {
-                            published.push((block, Some(before), false));
-                        }
-                    }
-                    be_block_client::Drained::Created { block }
-                        if !missed.contains(&block) && peer.pending_commits(block).is_empty() =>
-                    {
-                        published.push((block, None, false));
-                    }
-                    be_block_client::Drained::Diverged {
-                        block,
-                        local,
-                        remote,
-                    } => {
-                        diverged.push((block, local, remote));
-                    }
                     be_block_client::Drained::SetAside {
                         block,
                         why: be_block_client::Aside::Refused(code),
@@ -2860,7 +2759,7 @@ async fn drain_outbox(
     // The drain published commits holding announced edits.
     be_block_type_host::replicas::send_announcements::<Shared>(peer, shared).await;
     report(peer, shared);
-    (diverged, published, not_appended, missed)
+    missed
 }
 
 /// After the server refused a move, a definition or an edit of `block`, the graph shows it as the server
@@ -5817,14 +5716,8 @@ pub(crate) const STORAGE_FAILED: &str =
 struct Outbox {
     draining: bool,
     again: bool,
-    diverged: Vec<(Uuid, CommitId, Option<CommitId>)>,
-    /// Blocks with entries of their log the server refused (`Replicas::not_appended`).
-    not_appended: std::collections::BTreeSet<Uuid>,
-    /// Blocks whose kept commits all reached the server, or were refused
-    /// (`Replicas::drained`).
-    /// Each block a drain published, with the head it published (none for one only created),
-    /// or that the server refused.
-    published: Vec<(Uuid, Option<CommitId>, bool)>,
+    /// What the replicas have yet to hear of the drains.
+    sent: be_block_type_host::Sent,
     /// The last drain kept a change that failed or was refused for now (`Drained::Failed`): what
     /// may let it through (keys arriving, a rotation finishing) drains again
     /// (`Tasks::drain_missed`).
@@ -5832,14 +5725,6 @@ struct Outbox {
     /// Something that may let a missed change through came while a drain was under way: it
     /// drains again if that drain missed.
     signalled: bool,
-}
-
-impl Outbox {
-    /// Whether what a drain met waits for the loop to settle it (`settle_outbox`) before the
-    /// device is in step: a merge to write, or a refusal to tell a replica.
-    fn unsettled(&self) -> bool {
-        !self.diverged.is_empty() || self.published.iter().any(|(.., refused)| *refused)
-    }
 }
 
 impl Tasks {
@@ -5899,17 +5784,13 @@ impl Tasks {
         );
         self.spawn(async move {
             loop {
-                let (diverged, published, not_appended, missed) =
-                    drain_outbox(&peer, &shared).await;
+                let missed = drain_outbox(&peer, &shared, &outbox).await;
                 let mut held = outbox.borrow_mut();
                 held.missed = missed;
                 // A signal heard while it ran may have come after the change it missed.
                 if std::mem::take(&mut held.signalled) && missed {
                     held.again = true;
                 }
-                held.diverged.extend(diverged);
-                held.published.extend(published);
-                held.not_appended.extend(not_appended);
                 if !std::mem::take(&mut held.again) || !peer.is_attached() {
                     held.draining = false;
                     break;
@@ -5919,7 +5800,7 @@ impl Tasks {
             // written once the loop settles the outbox (`settle_outbox`), which also has the
             // replica of a commit refused leave it, and owe again what a seal taken back held:
             // the device is still sending until then, though its outbox may stand empty meanwhile.
-            if !outbox.borrow().unsettled() {
+            if !outbox.borrow().sent.unsettled() {
                 set_draining(&shared, false);
             }
             drained.send_modify(|drains| *drains += 1);
@@ -6007,16 +5888,8 @@ impl Tasks {
         self.outbox.borrow().draining
     }
 
-    fn take_published(&self) -> Vec<(Uuid, Option<CommitId>, bool)> {
-        std::mem::take(&mut self.outbox.borrow_mut().published)
-    }
-
-    fn take_diverged(&self) -> Vec<(Uuid, CommitId, Option<CommitId>)> {
-        std::mem::take(&mut self.outbox.borrow_mut().diverged)
-    }
-
-    fn take_not_appended(&self) -> std::collections::BTreeSet<Uuid> {
-        std::mem::take(&mut self.outbox.borrow_mut().not_appended)
+    fn take_sent(&self) -> be_block_type_host::Sent {
+        std::mem::take(&mut self.outbox.borrow_mut().sent)
     }
 
     /// Reads the locked nodes again as keys arrived, with one `learn` over all of them: one at

@@ -10,6 +10,7 @@ use be_sdk_type_api::{Description, EditorId, Status};
 use uuid::Uuid;
 
 pub mod modules;
+mod outbox;
 pub mod replicas;
 pub mod transfer;
 
@@ -18,6 +19,7 @@ pub use modules::{
     Checked, Kind, Modules, OUTSIDE_REQUEST, PartRead, Scope, Source, Unchecked, Under, in_process,
     is_known, kind_of, known, known_revision, plain_of, started,
 };
+pub use outbox::Sent;
 pub use replicas::{
     Ctx, DroppedChunk, EARLY_OPEN, HOST_EDITOR, LOG_SEARCHED, LogChange, LogSearched, Merged,
     NotSearched, Owing, Replicas, Searched,

@@ -1,8 +1,9 @@
 //! Devices of one account around one server, all in one runtime the test polls until nothing is
 //! ready, over streams in memory: each device opens the same counter and does what the worker's
 //! loop does around its replicas (its connection, its outbox), and the test says what each edits,
-//! what its network carries and when, and when it stops. What runs is fixed by what the test
-//! asks, so a seed names a run.
+//! what its network carries and when, and when it stops. What the test asks fixes the order things
+//! run in; ids, keys and commit times are drawn anew each time, so a run that turns on those
+//! (which of two seals is the lesser, say) may end otherwise when run again.
 
 use std::{
     pin::Pin,
@@ -137,7 +138,7 @@ pub(super) struct Device {
     pub(super) shown: Arc<Mutex<Shown>>,
     pub(super) held: Arc<Mutex<Quiet>>,
     clock: Clock,
-    /// The build of the block's type it starts with: its own for none.
+    /// The name of the formats its block type has as it starts: the type's own for none.
     pub(super) formats: Option<&'static str>,
     store: MemoryStore,
     refs: RefsDb,
@@ -285,6 +286,7 @@ impl Fleet {
                 told,
                 news: mpsc::unbounded_channel(),
                 draining: false,
+                sent: crate::Sent::default(),
                 rejoin: false,
                 arrived: false,
                 mirror: EditorMirror::default(),
@@ -470,6 +472,8 @@ struct Process {
     told: mpsc::UnboundedReceiver<Told>,
     news: Tasks,
     draining: bool,
+    /// What its replicas have yet to hear of the drains.
+    sent: crate::Sent,
     rejoin: bool,
     arrived: bool,
     mirror: EditorMirror<CounterContent>,
@@ -679,62 +683,17 @@ impl Process {
             }
             News::Drained(drained) => {
                 self.draining = false;
-                for outcome in drained.unwrap_or_default() {
-                    match outcome {
-                        Drained::Published { block, head } => {
-                            self.replicas.drained(
-                                (&self.peer, &self.shared),
-                                block,
-                                false,
-                                vec![head],
-                            );
-                        }
-                        Drained::Diverged {
-                            block,
-                            local,
-                            remote,
-                        } => {
-                            let waiting = self.peer.pending_commits(block);
-                            if self
-                                .replicas
-                                .merge_diverged((&self.peer, &self.shared), block, remote)
-                                .await
-                                .is_ok()
-                            {
-                                let left = self.peer.pending_commits(block);
-                                let sent: Vec<CommitId> = waiting
-                                    .into_iter()
-                                    .chain([local])
-                                    .filter(|commit| !left.contains(commit))
-                                    .collect();
-                                if !sent.is_empty() {
-                                    self.replicas.drained(
-                                        (&self.peer, &self.shared),
-                                        block,
-                                        false,
-                                        sent,
-                                    );
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                }
+                self.sent.hear(&self.peer, &drained.unwrap_or_default());
             }
         }
     }
 
-    /// What the worker does with its outbox on every pass (`settle_outbox` in be-host-stack).
+    /// What the worker does with its outbox on every pass.
     async fn settle_outbox(&mut self) {
-        if !self.draining {
-            self.replicas.created((&self.peer, &self.shared));
-        }
-        for (block, head) in self.peer.take_moved_heads() {
-            if !self.peer.superseded(block, head) {
-                self.replicas
-                    .heard_head((&self.peer, &self.shared), block, head);
-            }
-        }
+        let sent = std::mem::take(&mut self.sent);
+        self.replicas
+            .settle_outbox((&self.peer, &self.shared), self.draining, sent)
+            .await;
         if self.replicas.take_kept() {
             self.drain();
         }

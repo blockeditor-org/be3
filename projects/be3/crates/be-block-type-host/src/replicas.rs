@@ -8522,7 +8522,7 @@ fn unsent_commits<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -
 
 /// The commits of `block` the server just refused: those set aside in the unsent area, and
 /// those a refusal left in the outbox to be tried again.
-pub fn refused_commits<S: be_block_store::ObjectStore>(
+pub(crate) fn refused_commits<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
 ) -> Vec<CommitId> {

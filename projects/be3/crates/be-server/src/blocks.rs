@@ -1113,10 +1113,9 @@ impl ServerStore {
                     },
                         None => return Ok(PublishOutcome::Published(commit, Vec::new(), None)),
                 };
-                    let Some(trimmed) = trimmed else {
+                    if trimmed.is_none() {
                         return Ok(PublishOutcome::Rejected(current));
-                    };
-                    let trimmed = Some(trimmed);
+                    }
                 return Ok(PublishOutcome::Published(commit, Vec::new(), trimmed));
             }
                 // A merge that trims the journal to a commit it brought in goes through whatever
