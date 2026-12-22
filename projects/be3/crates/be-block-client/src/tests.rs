@@ -95,6 +95,7 @@ mod a_block_the_server_refused_to_make_is_not_listed_offline;
 mod a_block_the_server_says_is_open_inside_is_sealed_to_no_contact;
 mod a_block_this_account_makes_on_another_device_after_a_discard_pins_its_root;
 mod a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one_once_it_is_discarded;
+mod a_block_whose_journal_does_not_open_leaves_the_others_read;
 mod a_block_whose_root_the_server_swaps_is_refused;
 mod a_bound_agent_lowered_to_view_still_opens_its_block;
 mod a_change_the_server_refuses_leaves_the_rest_of_the_outbox_to_send;
@@ -1741,7 +1742,10 @@ async fn server_journal(
     block: Uuid,
 ) -> Option<(Option<be_block_commit::CommitId>, u64, Vec<u64>)> {
     let read = peer.read_contents(&[(block, None)]).await.unwrap();
-    let journal = read.into_iter().next().and_then(|read| read.journal)?;
+    let journal = read
+        .into_iter()
+        .next()
+        .and_then(|read| read.journal.unwrap())?;
     Some((
         journal.base.commit,
         journal.base.sequence,

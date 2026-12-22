@@ -167,7 +167,7 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(BlockRead {
                 summary,
                 stored: Some(self.read_at(block, head).await?),
-                journal: None,
+                journal: Ok(None),
             });
         }
         let read = self

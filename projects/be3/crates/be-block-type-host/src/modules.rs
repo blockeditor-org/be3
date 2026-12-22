@@ -1164,29 +1164,30 @@ impl Modules {
 
     /// A block's content as a reader outside its session sees it: its head with the journal
     /// replayed on top by the type, when this build wrote the journal on that head; otherwise
-    /// the head alone. The type reads the parts the journal names from `peer`.
+    /// the head alone. The type reads the parts the journal names from `peer`. Fails where the
+    /// journal does not open, rather than answer content that lacks what it holds.
     pub async fn readable<S: ObjectStore>(
         &mut self,
         peer: &Peer<S>,
         read: be_block_client::BlockRead,
-    ) -> Option<Vec<u8>> {
+    ) -> Result<Option<Vec<u8>>, ClientError> {
         let be_block_client::BlockRead {
             summary,
             stored,
             journal,
         } = read;
         let bytes = stored.map(|stored| stored.bytes);
-        let Some(journal) = journal
+        let Some(journal) = journal?
             .filter(|journal| journal.base.commit == summary.head && !journal.entries.is_empty())
         else {
-            return bytes;
+            return Ok(bytes);
         };
         let content_type = summary.content_type;
         let Some(module) = self.module_of(content_type) else {
-            return bytes;
+            return Ok(bytes);
         };
         if journal.tag.as_bytes() != &self.tag(module).0 {
-            return bytes;
+            return Ok(bytes);
         }
         let head = bytes.clone();
         let mut scope = Scope::of_block(summary.id);
@@ -1195,10 +1196,10 @@ impl Modules {
                 replicas::replay(connection, content_type, head, journal)
             })
             .await;
-        match (answer, scope.take_failure()) {
+        Ok(match (answer, scope.take_failure()) {
             (Ok(Ok(replayed)), None) => Some(replayed),
             _ => bytes,
-        }
+        })
     }
 
     pub async fn merge3(

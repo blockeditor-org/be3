@@ -673,7 +673,7 @@ impl<S: ObjectStore> Peer<S> {
                 Some(head) => Some(self.read_at(*block, head).await?),
                 None => None,
             };
-            let journal = self.local_journal(*block)?;
+            let journal = self.local_journal(*block);
             read.push(super::BlockRead {
                 summary,
                 stored: content,

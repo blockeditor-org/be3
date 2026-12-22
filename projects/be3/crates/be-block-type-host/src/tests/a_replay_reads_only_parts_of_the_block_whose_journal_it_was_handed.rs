@@ -50,11 +50,12 @@ fn a_replay_reads_only_parts_of_the_block_whose_journal_it_was_handed() {
             .await;
         assert_eq!(scope.read(), [own], "a part of its own block is read");
 
-        let mut replayed = read.clone();
-        replayed.journal = Some(journal_by(tag, head, foreign));
+        let stored = read.stored.as_ref().map(|stored| stored.bytes.clone());
+        let mut replayed = read;
+        replayed.journal = Ok(Some(journal_by(tag, head, foreign)));
         assert_eq!(
-            replicas.modules.readable(&*peer, replayed).await,
-            read.stored.map(|stored| stored.bytes),
+            replicas.modules.readable(&*peer, replayed).await.unwrap(),
+            stored,
             "the reader reads the head alone"
         );
     });

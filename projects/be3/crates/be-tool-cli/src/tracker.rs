@@ -340,15 +340,16 @@ impl<S: ObjectStore> Tracker<S> {
 
     async fn read_bytes(&self, block: Uuid) -> Result<Option<Vec<u8>>, String> {
         let read = self.peer.current(block).await.map_err(explain)?;
-        Ok(self.readable(read).await)
+        self.readable(read).await
     }
 
     /// A block's bytes as read, with what its live session sequenced past them.
-    async fn readable(&self, read: BlockRead) -> Option<Vec<u8>> {
-        match read.journal {
-            Some(_) => self.types().await.readable(&self.peer, read).await,
-            None => read.stored.map(|stored| stored.bytes),
+    async fn readable(&self, read: BlockRead) -> Result<Option<Vec<u8>>, String> {
+        if let Ok(None) = read.journal {
+            return Ok(read.stored.map(|stored| stored.bytes));
         }
+        let readable = self.types().await.readable(&self.peer, read).await;
+        readable.map_err(explain)
     }
 
     async fn publish(
@@ -409,7 +410,7 @@ impl<S: ObjectStore> Tracker<S> {
             .update(block, content_type, |read: BlockRead| {
                 let (make, written) = (&make, &written);
                 async move {
-                    let current = self.readable(read).await;
+                    let current = self.readable(read).await?;
                     *written.lock().unwrap() = current.clone();
                     let changed = (*make.lock().await)(current.clone()).await?;
                     let Some(changed) = changed else {

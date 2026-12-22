@@ -42,6 +42,7 @@ fn a_holder_cut_off_before_it_seals_leaves_its_edits_to_the_next_holder() {
             .into_iter()
             .any(|read| {
                 read.journal
+                    .expect("the journal opens")
                     .is_some_and(|journal| !journal.entries.is_empty())
             })
         {}

@@ -53,14 +53,14 @@ pub struct Listed {
 }
 
 /// A block as `Peer::read_contents` read it.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct BlockRead {
     pub summary: BlockSummary,
     /// The content of the summary's head.
     pub stored: Option<Stored>,
-    /// What the block's session sequenced past its base, opened; none when it has nothing, or
-    /// it could not be opened.
-    pub journal: Option<be_block_protocol::Journal>,
+    /// What the block's session sequenced past its base, opened, or why it does not open: the
+    /// block then holds edits `stored` lacks. None when it has nothing.
+    pub journal: Result<Option<be_block_protocol::Journal>, ClientError>,
 }
 
 const CARRIED_BYTES: usize = be_block_protocol::MAX_FRAME_BYTES / 2;
@@ -4384,8 +4384,9 @@ impl<S: ObjectStore> Peer<S> {
                     }
                     None => None,
                 };
-                let journal =
-                    journal.and_then(|journal| self.open_journal(summary.id, journal).ok());
+                let journal = journal
+                    .map(|journal| self.open_journal(summary.id, journal))
+                    .transpose();
                 Ok(BlockRead {
                     summary,
                     stored,
