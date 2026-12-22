@@ -130,7 +130,6 @@ pub fn SearchList<K>(
     #[prop(default = 1)] columns: Prop<usize>,
     on_choose: Callback<K>,
     #[prop(default = false)] focused: Prop<bool>,
-    #[prop(default = true)] keyboard_on_focus: bool,
     on_focus_change: Callback<bool>,
     placeholder: Prop<String>,
     style: TextInputStyle,
@@ -263,7 +262,7 @@ where
                 @node_ref={&state.search}
                 value={query}
                 focused
-                keyboard_on_focus
+                keyboard_on_focus=false
                 placeholder
                 style
                 accessibility={search_accessibility}
