@@ -5,7 +5,7 @@ use crate::button::{Button, ButtonVariant};
 use crate::calendar::{CALENDAR_WIDTH, Calendar};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::popover::{PANEL_PADDING, popover_surface};
+use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::tabs::Tabs;
 use crate::text::{Icon, Text, TextColor};
@@ -14,6 +14,7 @@ use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, HourCycle, Time, Weekday};
 use beui_components_unstyled as unstyled;
+use beui_components_unstyled::PopupContent;
 use beui_components_unstyled::{
     ButtonHandle, ChoiceOption, DateSegmentHandle, DateTimeBoxHandle, DateTimeCalendarHandle,
     DateTimePage, DateTimePanelHandle, DateTimePanelLayout, DateTimeParts, DateTimeTimesHandle,
@@ -70,7 +71,9 @@ pub fn DateTimeField(
             today
             paged={narrow}
             placement={Placement::Over(PANEL_PADDING.px() as u16)}
-            surface={popover_surface(None)}
+            popup={|handle: PopupContent| view! {
+                <PopupFace popup={handle.popup} content={handle.content} />
+            }}
             segment={|handle: DateSegmentHandle| view! {
                 <SegmentFace handle />
             }}

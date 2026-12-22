@@ -21,7 +21,7 @@ use crate::unstyled::{
 use beui_components_styled::action_bar::{ActionBar, ActionLabels};
 use beui_components_styled::back_slide::SLIDE_CURVES;
 use beui_components_styled::button::{Button, ButtonSize, ButtonVariant};
-use beui_components_styled::context_menu::menu_style;
+use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
@@ -34,6 +34,7 @@ use beui_components_styled::tooltip::Tooltip;
 use beui_components_styled::{Length, List, MenuButton, MenuNodes, Scroll, Separator};
 use beui_components_unstyled::Container;
 use beui_components_unstyled::Picture;
+use beui_components_unstyled::PopupHandle;
 use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::Interactive;
@@ -128,7 +129,9 @@ pub fn DockHost(
             icon_sidebar_width=ICON_SIDEBAR
             tab_spacing={TAB_STRIP_SPACING.px()}
             back_shade={back_shade}
-            menu={menu_style()}
+            menu={|popup: PopupHandle| view! {
+                <MenuFace popup />
+            }}
             content={move || content.call()}
             frame={move |body: NodeId| view! {
                 <Frame fill={fill}>{body}</Frame>

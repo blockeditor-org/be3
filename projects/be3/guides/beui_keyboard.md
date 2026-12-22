@@ -25,7 +25,7 @@ control's exact keys are in its code and tests. The patterns that span them:
   focus only if the group already has it. Tabs and segmented controls without
   room become a `Select`.
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
-  (`arrow_focus(row, direction)`); a control that uses the arrows, such as a
+  (`unstyled::Toolbar`); a control that uses the arrows, such as a
   text input, keeps them.
 - A scroll area is a Tab stop only while it overflows and nothing inside it
   is one (`yields_tab_stop`). It takes its scrolling keys only while it can

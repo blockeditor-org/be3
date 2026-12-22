@@ -34,7 +34,7 @@ fn a_field_focused_in_a_views_popover_is_its_anchored_views_focus() {
         &EditorHost::default(),
         Windowed::new(move |_| {
             view! {
-                <styled::Popover label="Join" open={open}>|_handle: styled::PopoverHandle|
+                <styled::Popover label="Join" open={open}>|_handle: styled::PopupHandle|
                     <styled::TextInput
                         value={create_signal(String::new())}
                         focused=true

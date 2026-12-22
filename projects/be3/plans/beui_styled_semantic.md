@@ -129,14 +129,12 @@ radius, border, translate, rotate, opacity):
 7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
    and the toolbar with a placement; every app moves. `Tabs`, `SegmentedControl` and
    `RadioGroup` stay, rebuilt on the shared parts of projects/be3/plans/beui_unstyled_parts.md step 5.
-   Depends on: step 6; projects/be3/plans/beui_unstyled_parts.md steps 2 (menus and the roving `Toolbar`)
-   and 5 (`Select` and `Choice` as parts).
+   Depends on: step 6; projects/be3/plans/beui_unstyled_parts.md step 5 (`Select` and `Choice` as parts).
 8. **Semantic sizes, anchors and detents.** Dialog sizes, detents, anchoring to a node, at the
    pointer or at a canvas point; relationship spacing and intent-only colour roles, with the
    state shades added to step 3's test; be-app-map's `SELECTION_COLOR` and
    `TextStyle::PARAGRAPH` with them.
-   Depends on: projects/be3/plans/beui_unstyled_parts.md steps 2 and 3 (anchored popups, dialogs and sheets
-   as parts).
+   Depends on: projects/be3/plans/beui_unstyled_parts.md step 3 (dialogs and sheets as parts).
 9. **`EmptyState`,** and moving be-app-settings onto the settings components left. Depends on:
    steps 4 and 5.
 10. **Guides.** `projects/be3/guides/beui/components.md`'s styled sections and `projects/be3/guides/adding_an_app.md`

@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use crate::anchored::AnchoredStyle;
+use crate::anchored::{PopupContent, PopupHandle};
 use crate::date_time_field::{
     DateDraft, DateSegment, DateSegmentHandle, DateTimeField, DateTimeParts,
 };
-use crate::popover::{Popover, PopoverHandle};
+use crate::popover::{Popover, PopoverPanel, PopoverPopup, PopoverTrigger};
 use crate::popup_trigger::PopupTriggerHandle;
 use be_lib_datetime::{Date, DateTime, HourCycle, Time};
 use beui_view::primitives::*;
@@ -103,7 +103,7 @@ pub fn DateTimePicker(
     segments: RenderFn<NodeId, NodeId>,
     field: RenderFn<DateTimeBoxHandle, NodeId>,
     trigger: Render<DateTimeTriggerHandle, NodeId>,
-    surface: AnchoredStyle,
+    popup: RenderFn<PopupContent, NodeId>,
     panel: RenderFn<DateTimePanelHandle, NodeId>,
 ) -> NodeId {
     let min = create_memo(move || min.get());
@@ -187,32 +187,35 @@ pub fn DateTimePicker(
                 field
                 focus={outer_focus}
                 trigger={view! {
-                    <Popover
-                        label={picker_label}
-                        icon_only=true
-                        disabled={disabled}
-                        open={open}
-                        anchor=anchor
-                        placement
-                        surface
-                        trigger={move |handle: PopupTriggerHandle| trigger.call(DateTimeTriggerHandle {
-                            popover: handle,
-                            label: picker_label,
-                        })}
-                    >|popover: PopoverHandle|
-                        <PickerPanel
-                            popover
-                            field={field}
-                            width
-                            from_field={from_field.read_only()}
-                            inner_focus
-                            last_inner
-                            paged
-                            min
-                            max
-                            today
-                            panel
-                        />
+                    <Popover label={picker_label} disabled={disabled} open={open}>||
+                        <List spacing=0.0>
+                            <PopoverTrigger icon_only=true>|handle: PopupTriggerHandle| {
+                                trigger.call(DateTimeTriggerHandle {
+                                    popover: handle,
+                                    label: picker_label,
+                                })
+                            }</PopoverTrigger>
+                            <PopoverPopup anchor=anchor placement>|handle: PopupHandle| {
+                                let content = BuildFn::new(move || view! {
+                                    <PopoverPanel>
+                                        <PickerPanel
+                                            popup={handle}
+                                            field={field}
+                                            width
+                                            from_field={from_field.read_only()}
+                                            inner_focus
+                                            last_inner
+                                            paged
+                                            min
+                                            max
+                                            today
+                                            panel
+                                        />
+                                    </PopoverPanel>
+                                });
+                                popup.call(PopupContent { popup: handle, content })
+                            }</PopoverPopup>
+                        </List>
                     </Popover>
                 }}
                 on_segment_focus={move |segment: Option<DateSegment>| {
@@ -297,7 +300,7 @@ fn FieldBox(
 
 #[component]
 fn PickerPanel(
-    popover: PopoverHandle,
+    popup: PopupHandle,
     field: Field,
     width: Memo<f32>,
     from_field: ReadSignal<bool>,
@@ -309,9 +312,9 @@ fn PickerPanel(
     today: Memo<Option<Date>>,
     panel: RenderFn<DateTimePanelHandle, NodeId>,
 ) -> NodeId {
-    let PopoverHandle {
+    let PopupHandle {
         shown: open, close, ..
-    } = popover;
+    } = popup;
     let Field {
         current,
         parts,

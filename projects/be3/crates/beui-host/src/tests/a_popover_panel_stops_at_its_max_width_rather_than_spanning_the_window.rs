@@ -4,7 +4,7 @@ use crate::primitives::List;
 use crate::reactive::*;
 use crate::styled::popover::PANEL_MAX_WIDTH;
 use crate::styled::*;
-use crate::unstyled::PopoverHandle;
+use crate::unstyled::PopupHandle;
 
 #[test]
 fn a_popover_panel_stops_at_its_max_width_rather_than_spanning_the_window() {
@@ -13,7 +13,7 @@ fn a_popover_panel_stops_at_its_max_width_rather_than_spanning_the_window() {
     let document = build_node(move || {
         view! {
             <List spacing=0.0>
-                <Popover label="Filters">|_: PopoverHandle|
+                <Popover label="Filters">|_: PopupHandle|
                     <Frame @node_ref={&content}>
                         <Checkbox label="Only starred" checked=false />
                     </Frame>

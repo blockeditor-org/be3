@@ -5,6 +5,7 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
 use crate::tokens::Space;
+use beui_components_unstyled::Toolbar;
 use beui_view::types::{Align, Direction};
 
 /// The fill of a toolbar band, which beui-dock-host's band is drawn with too.
@@ -21,8 +22,6 @@ pub fn ToolPill(
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
     children: Children<ListItem>,
 ) -> NodeId {
-    let row = NodeRef::new();
-    arrow_focus(row, direction);
     let fill = create_memo(move || match band.get() {
         true => BAND_FILL,
         false => ColorRole::Control,
@@ -39,13 +38,14 @@ pub fn ToolPill(
                     <Scroll direction={direction} fit=true>
                         <ListItem shrink=1.0>
                             <Frame padding=Space::Xs>
-                                <List
-                                    @node_ref=&row
-                                    direction={direction}
-                                    align=Align::Center
-                                    spacing={spacing}
-                                    children
-                                />
+                                <Toolbar direction={direction}>
+                                    <List
+                                        direction={direction}
+                                        align=Align::Center
+                                        spacing={spacing}
+                                        children
+                                    />
+                                </Toolbar>
                             </Frame>
                         </ListItem>
                     </Scroll>

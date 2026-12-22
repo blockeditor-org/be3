@@ -34,7 +34,7 @@ pub(crate) fn PickButton(editor: Editor) -> NodeId {
             icon_only=true
             width=PANEL_WIDTH
             @test_id={"desktop.pick"}
-        >|handle: PopoverHandle|
+        >|handle: PopupHandle|
             <PickPanel editor handle />
         </BarPopup>
     }
@@ -42,7 +42,7 @@ pub(crate) fn PickButton(editor: Editor) -> NodeId {
 
 /// The list, built each time the panel opens: watching it is what makes the host list.
 #[component]
-fn PickPanel(editor: Editor, handle: PopoverHandle) -> NodeId {
+fn PickPanel(editor: Editor, handle: PopupHandle) -> NodeId {
     let close = handle.close;
     view! {
         <List spacing=SECTION_SPACING @test_id={"desktop.pick.panel"}>
