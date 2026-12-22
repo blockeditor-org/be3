@@ -2964,8 +2964,10 @@ impl State {
                 // settings an artifact's settings view edited, which its host applies once its
                 // placer commits it. What an artifact's exporter, a headless editor the root runs,
                 // says it makes or why making it failed, which its host tells the editors watching
-                // the artifact. And what it copied, which its host puts on the clipboard.
+                // the artifact. What it copied, which its host puts on the clipboard, and a
+                // failure it reports to the person, which its host shows as a notice.
                 ShellMessage::Copy(_)
+                | ShellMessage::ReportFailure(_)
                 | ShellMessage::Picked(_)
                 | ShellMessage::CloseDialog(_)
                 | ShellMessage::HandlesDismiss(_)
@@ -3054,7 +3056,8 @@ impl State {
                     }
                     continue;
                 }
-                _ => continue,
+                // The root does nothing for a view its editor stopped drawing.
+                ShellMessage::ViewStopped(_) => continue,
             };
             let before = match size {
                 Some(size) => self.intrinsics.insert(instance, size),
