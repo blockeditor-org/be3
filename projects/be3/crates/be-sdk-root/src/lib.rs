@@ -801,26 +801,19 @@ impl Embedding {
     /// Gives the keyboard to each window an app opened that asks for it
     /// (`window-requests.wants-keyboard`, a settings window, a dialog) once it shows, the latest to
     /// ask taking it; once one no longer asks or goes, the layer that had the keyboard before takes
-    /// it back, if nothing has it then. Answers what the root's own surfaces hear of it.
-    fn key_windows(&mut self) -> Vec<Delivery> {
-        let asking: Vec<LayerId> = self
-            .apps
-            .iter()
-            .flat_map(Embedded::windows_wanting_keyboard)
-            .collect();
+    /// it back, if nothing has it then. `asking` are the layers of those that ask. Answers what the
+    /// root's own surfaces hear of it.
+    fn key_windows(&mut self, asking: Vec<LayerId>) -> Vec<Delivery> {
         let mut told = Vec::new();
         for (window, layer, before) in std::mem::take(&mut self.wanting) {
             if asking.contains(&layer) && self.windows.layer(window, layer).is_some() {
                 self.wanting.push((window, layer, before));
                 continue;
             }
-            let lost = self
-                .windows
-                .focused(window)
-                .is_none_or(|focused| focused.id == layer);
-            if lost
-                && let Some(before) =
-                    before.filter(|before| self.windows.layer(window, *before).is_some())
+            let shown = before.filter(|before| self.windows.layer(window, *before).is_some());
+            if let Some(before) = shown
+                && let keyed = self.windows.keyed_with(window, before)
+                && keyed.is_none_or(|keyed| keyed == layer)
             {
                 told.extend(self.windows.focus(window, Some(before)));
             }
@@ -832,7 +825,7 @@ impl Embedding {
             let Some(window) = self.windows.window_of(layer) else {
                 continue;
             };
-            let before = self.windows.focused(window).map(|focused| focused.id);
+            let before = self.windows.keyed_with(window, layer);
             self.wanting.push((window, layer, before));
             told.extend(self.windows.focus(window, Some(layer)));
         }
@@ -1707,7 +1700,11 @@ impl Embedding {
         told.extend(self.lift());
         self.carry();
         told.extend(self.key_anchored());
-        told.extend(self.key_windows());
+        let asking = self.apps.iter();
+        let asking = asking
+            .flat_map(Embedded::windows_wanting_keyboard)
+            .collect();
+        told.extend(self.key_windows(asking));
         told.extend(self.windows.settle_focus());
         self.follow_interceptor();
         let apps = &self.apps;
