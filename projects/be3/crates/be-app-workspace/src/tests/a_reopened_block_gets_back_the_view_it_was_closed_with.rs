@@ -7,7 +7,7 @@ fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
     let view = profile(&fixture)
         .stored(SavedLayout::ID)
         .expect("saved")
-        .refs[0];
+        .references()[0];
 
     fixture.close_active_tab();
 
@@ -25,13 +25,16 @@ fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
         .stored(SavedLayout::ID)
         .cloned()
         .expect("saved");
-    assert!(layout.refs.is_empty(), "no tab's view is referenced");
+    assert!(
+        layout.references().is_empty(),
+        "no tab's view is referenced"
+    );
     let closed = profile(&fixture)
         .stored(ClosedViews::ID)
         .cloned()
         .expect("the closed views are saved");
     assert_eq!(
-        closed.refs,
+        closed.references(),
         vec![view],
         "the session lists it among its closed views"
     );
@@ -42,7 +45,7 @@ fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
         .cloned()
         .expect("saved");
     assert_eq!(
-        layout.refs,
+        layout.references(),
         vec![view],
         "opening the block again, as from the files list after going back, uses that view"
     );
@@ -50,5 +53,8 @@ fn a_reopened_block_gets_back_the_view_it_was_closed_with() {
         .stored(ClosedViews::ID)
         .cloned()
         .expect("saved");
-    assert!(closed.refs.is_empty(), "an open view is not a closed one");
+    assert!(
+        closed.references().is_empty(),
+        "an open view is not a closed one"
+    );
 }

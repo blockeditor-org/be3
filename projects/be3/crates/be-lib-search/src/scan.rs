@@ -88,7 +88,7 @@ impl DocumentReader {
             .records
             .read(parts, base + u64::from(start), u64::from(end - start))
             .await?;
-        postcard::from_bytes(record).map_err(|_| Error::Corrupt("document"))
+        be_wasm_schema::decode(record).map_err(|_| Error::Corrupt("document"))
     }
 }
 

@@ -10,12 +10,12 @@ fn a_reply_travels_as_its_number_and_one_dropped_unanswered_drops_what_waits() {
     let harness = Harness::start();
     harness.connect();
     let (heard, hearing) = std::sync::mpsc::channel();
-    let reply = expect(move |answer: Result<usize, String>| {
+    let reply = expect(move |answer: Result<u64, String>| {
         let _ = heard.send(answer);
     });
-    let bytes = postcard::to_stdvec(&reply).expect("it encodes");
+    let bytes = be_wasm_schema::encode(&reply).expect("it encodes");
     drop(reply);
-    let decoded: Reply<Result<usize, String>> = postcard::from_bytes(&bytes).expect("it decodes");
+    let decoded: Reply<Result<u64, String>> = be_wasm_schema::decode(&bytes).expect("it decodes");
     decoded.send(Ok(3));
     assert_eq!(hearing.recv(), Ok(Ok(3)));
 
@@ -24,7 +24,8 @@ fn a_reply_travels_as_its_number_and_one_dropped_unanswered_drops_what_waits() {
         let _ = heard.send(answer);
     });
     let decoded: Reply<Result<(), String>> =
-        postcard::from_bytes(&postcard::to_stdvec(&reply).expect("it encodes")).expect("decodes");
+        be_wasm_schema::decode(&be_wasm_schema::encode(&reply).expect("it encodes"))
+            .expect("decodes");
     drop(reply);
     drop(decoded);
     stop();

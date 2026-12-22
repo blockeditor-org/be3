@@ -12,12 +12,11 @@
 //!   the one before, the frequency, the field length's `norm` byte).
 //! - A term's positions, per document in postings order, are deltas.
 //! - The documents part is a count, `count + 1` little-endian u32 offsets into
-//!   the records, then the records (postcard `Document`s). Local ids are in
+//!   the records, then the records (encoded `Document`s). Local ids are in
 //!   newest-first order, so the lower id of two equal scores is the newer.
 
+use be_wasm_schema::Schema;
 use std::collections::BTreeMap;
-
-use serde::{Deserialize, Serialize};
 
 use crate::{Commit, DocId, Error, Id, PartKind, PartName, Parts, Text, Written, tokens, varint};
 
@@ -27,7 +26,8 @@ pub(crate) type Named = Vec<(PartName, Vec<u8>)>;
 pub(crate) const POSTINGS_BLOCK: usize = 128;
 const DICTIONARY_BLOCK: usize = 4096;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Meta {
     pub(crate) id: Id,
     pub(crate) docs: u32,
@@ -131,7 +131,7 @@ impl Meta {
         let record = parts
             .read(&name, base + u64::from(start)..base + u64::from(end))
             .await?;
-        postcard::from_bytes(&record).map_err(|_| Error::Corrupt("document"))
+        be_wasm_schema::decode(&record).map_err(|_| Error::Corrupt("document"))
     }
 
     #[cfg(test)]
@@ -155,7 +155,7 @@ impl Meta {
                     .zip(base.checked_add(end))
                     .and_then(|(start, end)| bytes.get(start..end))
                     .ok_or(Error::Corrupt("documents"))?;
-                postcard::from_bytes(record).map_err(|_| Error::Corrupt("document"))
+                be_wasm_schema::decode(record).map_err(|_| Error::Corrupt("document"))
             })
             .collect()
     }
@@ -283,7 +283,8 @@ impl Bits {
 }
 
 /// A document's record in its segment.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Document {
     pub(crate) doc: DocId,
     pub(crate) commit: Commit,
@@ -640,7 +641,7 @@ impl TermWriter {
 
 /// A document's record in the documents part.
 pub(crate) fn record(document: &Document) -> Vec<u8> {
-    postcard::to_allocvec(document).expect("a document encodes")
+    be_wasm_schema::encode(document).expect("a document encodes")
 }
 
 /// Builds a segment from documents in local id order and their terms.

@@ -12,8 +12,8 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 be-sdk = { path = "../be-sdk" }
 be-wasm-gpu-guest = { path = "../be-wasm-gpu-guest" }
 be-sdk-api = { path = "../be-sdk-api" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-geometry = { path = "../be-lib-geometry" }
-postcard = { workspace = true, features = ["use-std"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 uuid = { workspace = true, features = ["default", "v7"] }

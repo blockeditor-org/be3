@@ -193,7 +193,7 @@ pub const SIZE: (u32, u32) = (200, 100);
 pub const CHILD_ORIGIN: (f32, f32) = (SIZE.0 as f32 / 2.0, 0.0);
 
 /// What starts a frame the root sends the child with input routed to it; the rest is the
-/// input, in postcard.
+/// input, encoded.
 const ROUTED: &[u8] = b"routed:";
 
 #[derive(Clone)]
@@ -539,7 +539,7 @@ impl Frames {
                     self.timed.set(Some(time));
                 }
                 let mut frame = ROUTED.to_vec();
-                frame.extend(postcard::to_allocvec(&delivery.input).expect("input serializes"));
+                frame.extend(be_wasm_schema::encode(&delivery.input).expect("input serializes"));
                 frame
             })
             .collect()
@@ -616,7 +616,7 @@ impl Frames {
     fn heard(&self, frame: &[u8]) {
         let Some(input) = frame
             .strip_prefix(ROUTED)
-            .and_then(|input| postcard::from_bytes::<Input>(input).ok())
+            .and_then(|input| be_wasm_schema::decode::<Input>(input).ok())
         else {
             return;
         };

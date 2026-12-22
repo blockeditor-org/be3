@@ -122,7 +122,6 @@ fn lock_data_dir(_: &std::path::Path) -> Result<Option<std::fs::File>, String> {
 }
 
 /// What a stack starts from.
-#[derive(serde::Deserialize, serde::Serialize)]
 pub struct Config {
     /// A local account's, which has no server (projects/be3/guides/blocks/client.md, Saving and the outbox): its stack runs on a
     /// peer of its own (`Peer::local`) and `server_url` is unused. Said outright, not read
@@ -137,7 +136,6 @@ pub struct Config {
     pub display_name: String,
     pub email: String,
     pub data_dir: PathBuf,
-    #[serde(skip)]
     pub clock: be_block_client::Clock,
 }
 
@@ -151,11 +149,11 @@ impl Config {
     }
 }
 
-#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Content {
     pub content_type: Uuid,
     /// Behind an `Arc`, so copying a `Seen` to hand it over copies no open block's content.
-    #[serde(with = "seen::bytes")]
     bytes: Arc<Vec<u8>>,
     pub revision: u64,
 }
@@ -423,7 +421,7 @@ impl Stack {
         taken.took = true;
         for handed in handed {
             match handed.update {
-                Some(seen::Update::Whole(seen)) => self.base = *seen,
+                Some(seen::Update::Whole(delta)) => self.base = delta.whole(),
                 Some(seen::Update::Changed(delta)) => diff::Diff::apply(&mut self.base, delta),
                 None => {}
             }
@@ -435,7 +433,8 @@ impl Stack {
                 }
             }
             #[cfg(debug_assertions)]
-            if let Some(mut check) = handed.check {
+            if let Some(check) = handed.check {
+                let mut check = check.whole();
                 // A moment travels as an offset from now, read back as the update carrying it is
                 // taken: the page's copy is shifted by the delay of the update that last changed
                 // it, the check's by this one's, and under load the two differ by any amount. So
@@ -472,7 +471,7 @@ impl Stack {
         for bytes in self.handover.take() {
             // The worker encoded it from a `Handed`: bytes that do not decode are a bug.
             self.fetched
-                .push(postcard::from_bytes(&bytes).expect("the worker's update decodes"));
+                .push(be_wasm_schema::decode(&bytes).expect("the worker's update decodes"));
         }
     }
 
@@ -484,10 +483,10 @@ impl Stack {
         let mut frames = self.view.editor_frames.get(&editor).cloned();
         for handed in &self.fetched {
             match &handed.update {
-                Some(seen::Update::Whole(seen)) => {
-                    frames = seen.editor_frames.get(&editor).cloned();
-                }
-                Some(seen::Update::Changed(delta)) => {
+                Some(update @ (seen::Update::Whole(delta) | seen::Update::Changed(delta))) => {
+                    if matches!(update, seen::Update::Whole(_)) {
+                        frames = None;
+                    }
                     if let Some(changed) = &delta.editor_frames {
                         if changed.removed.contains(&editor) {
                             frames = None;
@@ -1039,11 +1038,9 @@ pub async fn stop_and_wait() -> be_wasm_stack_api::StackStopped {
         return be_wasm_stack_api::StackStopped::default();
     };
     let (done, sealed) = tokio::sync::oneshot::channel();
-    send(Command::Flush(worker::FlushReply(replies::expect(
-        move |unsaved| {
-            let _ = done.send(unsaved);
-        },
-    ))));
+    send(Command::Flush(replies::expect(move |unsaved: u64| {
+        let _ = done.send(unsaved);
+    })));
     let sent = async {
         let _ = sealed.await;
         loop {
@@ -1115,11 +1112,9 @@ const FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 pub fn flush() -> usize {
     let unsaved = status().unsaved;
     let (done, sealed) = std::sync::mpsc::channel();
-    send(Command::Flush(worker::FlushReply(replies::expect(
-        move |unsaved| {
-            let _ = done.send(unsaved);
-        },
-    ))));
+    send(Command::Flush(replies::expect(move |unsaved: u64| {
+        let _ = done.send(unsaved as usize);
+    })));
     platform::await_flush(sealed).unwrap_or(unsaved)
 }
 
@@ -1357,11 +1352,11 @@ pub fn is_versioned(content_type: Uuid) -> bool {
 }
 
 pub fn operate(block: Uuid, operation: Vec<u8>) {
-    send(Command::Operate(
+    send(Command::Operate {
         block,
         operation,
-        be_host_base::host::clock(),
-    ));
+        at: be_host_base::host::clock(),
+    });
 }
 
 /// The editors attached to each block on this device, as the host attached them: changed at
@@ -2095,7 +2090,13 @@ fn edit(edits: Vec<Edit>) {
         stack.edits.push((stack.edited, edits.clone()));
         if let Some(commands) = &stack.commands {
             stack.sent.fetch_add(1, Ordering::AcqRel);
-            if commands.send(Command::Edit(stack.edited, edits)).is_err() {
+            if commands
+                .send(Command::Edit {
+                    number: stack.edited,
+                    edits,
+                })
+                .is_err()
+            {
                 stack.sent.fetch_sub(1, Ordering::AcqRel);
             }
         }
@@ -2290,9 +2291,7 @@ static LIFECYCLE_HEARD: [std::sync::atomic::AtomicU64; 4] =
 /// Flushes without waiting, and deliberately keeps the flush's late settle (unlike
 /// `seal_owed`): edits made before the app is really suspended are sealed with it too.
 pub fn backgrounded() {
-    send(Command::Flush(worker::FlushReply(replies::expect(
-        |_: usize| {},
-    ))));
+    send(Command::Flush(replies::expect(|_: u64| {})));
 }
 
 /// How long a test waits for a stack that makes no progress before failing: a wait that never
@@ -2701,7 +2700,7 @@ pub fn want(owner: Owner, queries: Vec<Query>) {
     if with_seen(|seen| seen.graph.wanted(owner) == queries.as_slice()).unwrap_or(true) {
         return;
     }
-    edit(vec![Edit::Want(owner, queries)]);
+    edit(vec![Edit::Want { owner, queries }]);
     if with_seen(|seen| seen.graph.fetching()).unwrap_or_default() {
         send(Command::Sync);
     }
@@ -2725,7 +2724,7 @@ pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
     })
     .unwrap_or_default();
     if changed {
-        send(Command::WantSearches(owner, searches));
+        send(Command::WantSearches { owner, searches });
     }
 }
 
@@ -2969,7 +2968,7 @@ pub fn create(
 }
 
 pub fn placing(block: Uuid, placing: bool) {
-    edit(vec![Edit::Placing(block, placing)]);
+    edit(vec![Edit::Placing { block, placing }]);
 }
 
 pub fn set_parent(block: Uuid, parent: be_block_graph::BlockParent) {
@@ -3002,7 +3001,7 @@ pub fn set_parent(block: Uuid, parent: be_block_graph::BlockParent) {
             );
         }
     }
-    edit(vec![Edit::Parent(block, parent)]);
+    edit(vec![Edit::Parent { block, parent }]);
     send(Command::SetParent { block, parent });
 }
 
@@ -3032,7 +3031,7 @@ pub fn set_name(block: Uuid, name: Option<String>) {
 }
 
 pub fn describe_implicitly(block: Uuid, derived: be_block_content::Entries) {
-    edit(vec![Edit::Derive(block, derived)]);
+    edit(vec![Edit::Derive { block, derived }]);
 }
 
 /// Gives `account` `access` to `block`; `reply` hears whether the server did, or the refusal
@@ -3147,9 +3146,7 @@ pub fn open_push(
 ) {
     send(Command::Push(worker::PushCommand::Open {
         message,
-        reply: replies::expect(move |opened: Result<replies::Opened, String>| {
-            reply(opened.map(|replies::Opened(opened)| opened));
-        }),
+        reply: replies::expect(reply),
     }));
 }
 
@@ -3167,7 +3164,8 @@ type MembersReply = Box<dyn FnOnce(Result<MemberList, String>) + Send>;
 /// The organization's members, and those of them no record in its log signed in
 /// (`Peer::unsigned_members`): every such member, to an administrator. A person signs in as they
 /// accept an invitation, so one listed here is a member the server added on its own.
-#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct MemberList {
     pub members: Vec<be_block_protocol::Member>,
     pub unsigned: Vec<Uuid>,
@@ -3290,7 +3288,8 @@ pub fn is_own_invitation(
 }
 
 /// An invitation in the organization's invite list.
-#[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Invite {
     pub id: Uuid,
     /// Who made it.

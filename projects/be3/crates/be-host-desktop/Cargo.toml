@@ -23,7 +23,7 @@ image = { workspace = true, features = [
     "tiff",
     "webp",
 ] }
-uuid = { workspace = true, features = ["default", "serde", "v4", "v7"] }
+uuid = { workspace = true, features = ["default", "v4", "v7"] }
 wgpu.workspace = true
 
 # Linux runs the app as a Wayland compositor, and BEUI_PLATFORM=drm runs it on the

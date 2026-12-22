@@ -13,9 +13,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
 use be_host_base::host_state::{HostStateError, open_or_clear, parse_uuid, settings};
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerLocation {
     Local,
     Remote(String),
@@ -39,7 +38,7 @@ impl ServerLocation {
     }
 }
 
-#[derive(Clone, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SavedAccount {
     pub server: ServerLocation,
     pub id: Uuid,
@@ -48,7 +47,6 @@ pub struct SavedAccount {
 
     pub token: String,
     pub last_organization_id: Option<Uuid>,
-    #[serde(default)]
     pub authorization: Option<String>,
 }
 
@@ -127,7 +125,7 @@ fn active(saved: &SavedAccount) -> Result<Vec<u8>, HostStateError> {
 /// What `accounts.sqlite3` holds that the stack reads: its saved accounts (in the order they
 /// are listed: by name, ignoring ASCII case, then id), its settings (the open account, each
 /// account's last organization and this device's id) and the identity secrets.
-#[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default)]
 pub struct AccountsHeld {
     accounts: Vec<SavedAccount>,
     settings: BTreeMap<String, Vec<u8>>,
@@ -185,7 +183,7 @@ fn same(held: &SavedAccount, saved: &SavedAccount) -> bool {
 }
 
 /// A change to the accounts, made to the store's copy at once and kept by its `AccountKeeper`.
-#[derive(Clone, serde::Deserialize, serde::Serialize)]
+#[derive(Clone)]
 pub enum AccountWrite {
     SaveAccount(SavedAccount),
     /// Also forgets its identity and last organization, and stops it being the active one.

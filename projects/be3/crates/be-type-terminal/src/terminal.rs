@@ -2,7 +2,6 @@ use std::ops::Range;
 
 use be_block_model::{Document, List, Model};
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub use be_lib_ui_keys::{Key, Modifiers};
@@ -267,7 +266,7 @@ impl PresenceKind for TerminalHost {
     const ID: Uuid = Uuid::from_u128(0x7465_726d_696e_616c_2d68_6f73_7400_0001);
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Schema, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct TerminalSize {
     pub cols: u16,
@@ -277,7 +276,8 @@ pub struct TerminalSize {
 /// A key as a viewer pressed it. Typed text arrives as `Key::Unidentified`
 /// with `text`. The host encodes it with its own emulator's modes, so
 /// application cursor keys and Kitty keyboard flags apply.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalKey {
     pub key: Key,
     pub modifiers: Modifiers,
@@ -285,7 +285,8 @@ pub struct TerminalKey {
     pub pressed: bool,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct TerminalWheel {
     pub lines: i16,
     pub col: u16,
@@ -295,7 +296,8 @@ pub struct TerminalWheel {
 /// What viewers send the host, as peer messages on the block's live session,
 /// so the server relays them sealed. Only the host's emulator answers a
 /// program's queries, so a program gets one answer however many watch.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum TerminalMessage {
     Resize(TerminalSize),
     Key(TerminalKey),

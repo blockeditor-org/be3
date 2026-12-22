@@ -955,7 +955,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let drag = be_sdk_api::shell_types::DragOver {
             view: self.view().id,
             pos: position,
-            items: vec![be_sdk_api::clipboard::ClipFormat::encode(&blocks)],
+            items: vec![be_sdk_api::clipboard::ClipFormat::to_item(&blocks)],
             action,
             dropped,
         };
@@ -978,7 +978,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let drag = be_sdk_api::shell_types::DragOver {
             view: self.view().id,
             pos: position,
-            items: vec![be_sdk_api::clipboard::ClipFormat::encode(&files)],
+            items: vec![be_sdk_api::clipboard::ClipFormat::to_item(&files)],
             action: be_sdk_api::DropAction::Copy,
             dropped,
         };
@@ -1216,7 +1216,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.block_id()
             .expect("this editor has no block of its own to hear peers on");
         self.store
-            .receive_from_peer(None, from, M::ID, message.encode());
+            .receive_from_peer(None, from, M::ID, message.encoded());
     }
 
     pub fn set_preferences(&mut self, preferences: be_sdk_api::Preferences) {
@@ -1937,8 +1937,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         worker: be_sdk_beui::worker::Worker<Job, Answer>,
         run: impl FnMut(Job) -> Result<Answer, String> + 'static,
     ) where
-        Job: serde::de::DeserializeOwned + 'static,
-        Answer: serde::Serialize + 'static,
+        Job: for<'any> be_wasm_schema::Decode<'any> + 'static,
+        Answer: be_wasm_schema::Encode + 'static,
     {
         worker.serve_for_testing(run);
     }
@@ -2078,7 +2078,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 to,
                 channel,
                 payload,
-            } if channel == M::ID => M::decode(&payload).map(|message| (to, message)),
+            } if channel == M::ID => M::decoded(&payload).map(|message| (to, message)),
             _ => None,
         })
     }

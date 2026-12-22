@@ -66,7 +66,10 @@ pub const LOG_SALT_BYTES: usize = 32;
 /// An entry's payload opened: what the app wrote, and the random salt sealed with it, which
 /// what its author signed commits to (`Said::hash`) so the signature tells nothing of a guessed
 /// payload to whoever lacks the block's key, even once the entry is redacted.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(
+    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen)]
 pub struct Said {
     pub salt: [u8; LOG_SALT_BYTES],
     /// The payload as the app wrote it.
@@ -133,7 +136,10 @@ impl ExportedEntry {
 /// An entry of a block's signed log as an export carries it (`transfer::SavedBlock::log`): opened,
 /// with what its author signed, so it verifies against the block it was written in
 /// (`Peer::verify_exported`) wherever the file goes.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(
+    Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize, be_wasm_schema::Schema,
+)]
+#[schema(unfrozen)]
 pub struct ExportedEntry {
     /// The block it was written in, which its signature binds.
     pub block: Uuid,

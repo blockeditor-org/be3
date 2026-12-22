@@ -41,10 +41,22 @@ struct TerminalHost
   1 machine
   2 user
 
+struct TerminalKey
+  1 key
+  2 modifiers
+  3 text
+  4 pressed
+
 struct TerminalLine
   1 text
   2 runs
   3 wrapped
+
+enum TerminalMessage
+  1 Resize
+  2 Key
+  3 Paste
+  4 Wheel
 
 struct TerminalRun
   1 len
@@ -67,3 +79,8 @@ struct TerminalStyle
   5 faint
   6 underline
   7 strikethrough
+
+struct TerminalWheel
+  1 lines
+  2 col
+  3 row

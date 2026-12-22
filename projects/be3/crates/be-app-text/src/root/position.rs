@@ -7,10 +7,10 @@
 //! text was closed (`Place`).
 
 use be_sdk_beui::be_block_content::ViewStateKind;
+use be_wasm_schema::Schema;
 use beui::reactive::*;
 use beui::styled::ScrollAnchor;
 use beui_text_editor_core::EditorCommand;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::state::State;
@@ -24,7 +24,8 @@ const SEARCH: usize = 64 * 1024;
 /// A place in the text: its byte, and the text on either side of it, which finds it again when
 /// edits made while the document was closed (a peer's, a rewrite from disk) moved it. A position
 /// in the text would not do: the text is stored as its bytes, so every load numbers it anew.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Place {
     pub byte: u64,
     pub before: String,
@@ -84,7 +85,8 @@ fn boundary(bytes: &[u8], mut byte: usize) -> usize {
     byte
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct Position {
     pub line_start: Place,
     pub within: f32,

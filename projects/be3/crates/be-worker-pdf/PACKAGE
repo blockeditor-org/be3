@@ -19,8 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -32,8 +31,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -45,8 +43,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -58,8 +55,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -71,8 +67,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -84,8 +79,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -97,8 +91,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],
@@ -110,8 +103,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
-                "//third-party/rust:serde-1.0.228",
-                "//third-party/rust:serde_bytes-0.11.19",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
             ],
             "examples": {},
             "features": [],

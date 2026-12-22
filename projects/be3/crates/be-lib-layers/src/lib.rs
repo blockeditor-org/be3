@@ -12,11 +12,12 @@ use be_lib_input_router::HitTest;
 use be_lib_stable_hash::HashMap;
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::input::Modifiers;
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 
 /// A layer's identity, stable across frames while it shows the same thing, so damage can tell
 /// a layer that moved from one that came.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Schema)]
+#[schema(unfrozen)]
 pub struct LayerId(pub u64);
 
 impl LayerId {
@@ -41,7 +42,8 @@ impl LayerId {
 }
 
 /// What a layer shows, by handle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Surface {
     /// One of the root guest's own surfaces. It may have several, such as one below its children
     /// and one above.
@@ -74,7 +76,8 @@ impl Surface {
 
 /// A 2D affine transform, from a surface's pixels to its window's points:
 /// `x' = xx·x + yx·y + x`, `y' = xy·x + yy·y + y`, CSS's `matrix(xx, xy, yx, yy, x, y)`.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Affine {
     pub xx: f32,
     pub xy: f32,
@@ -185,7 +188,8 @@ impl Affine {
 }
 
 /// Where a layer takes input, in its surface's pixels.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Area {
     /// All of what the layer shows.
     #[default]
@@ -209,7 +213,8 @@ impl Area {
 /// Where a layer that `LayerInput::hit` says is hit is not: the place of a child that takes the
 /// presses there, shown through it, in its pixels. A convex quad (a child's place, turned as
 /// it is drawn) within `clip`, but where `occluders`, the layer's own over the child, are.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Hole {
     /// Its corners in order around it, either way.
     pub corners: [Pos2; 4],
@@ -246,7 +251,8 @@ impl Hole {
 }
 
 /// How a layer takes input (projects/be3/plans/host_as_platform_adapter.md, Input).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct LayerInput {
     /// Where a pointer lands on it.
     pub hit: Area,
@@ -283,7 +289,8 @@ impl Default for LayerInput {
 }
 
 /// One surface placed in a window.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct Layer {
     pub id: LayerId,
     pub surface: Surface,
@@ -362,7 +369,8 @@ impl Layer {
 }
 
 /// One window's layers, bottom first.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct WindowLayers {
     pub window: Option<WindowId>,
     pub layers: Vec<Layer>,
@@ -553,7 +561,8 @@ impl HitTest for WindowLayers {
 }
 
 /// The layers of every window the root shows, the root's answer each frame.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct LayerList {
     pub windows: Vec<WindowLayers>,
 }
@@ -561,12 +570,12 @@ pub struct LayerList {
 impl LayerList {
     /// The list as the root guest's frame carries it (be-wasm-root-api's `frame-done`).
     pub fn encode(&self) -> Vec<u8> {
-        postcard::to_allocvec(self).expect("a layer list always encodes")
+        be_wasm_schema::encode(self).expect("a layer list always encodes")
     }
 
     /// A list `encode` made, or why the bytes are not one.
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        postcard::from_bytes(bytes).map_err(|error| format!("not a layer list: {error}"))
+        be_wasm_schema::decode(bytes).map_err(|error| format!("not a layer list: {error}"))
     }
 }
 

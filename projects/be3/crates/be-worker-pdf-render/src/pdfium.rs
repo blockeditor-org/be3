@@ -64,11 +64,17 @@ pub(crate) fn start() {
 }
 
 pub(crate) fn record(measures: &mut Vec<Measure>, name: &str, since: Instant) {
-    measures.push(Measure::Duration(name.to_owned(), since.elapsed()));
+    measures.push(Measure::Duration {
+        name: name.to_owned(),
+        took: since.elapsed(),
+    });
 }
 
 fn count(measures: &mut Vec<Measure>, name: &str, value: u64) {
-    measures.push(Measure::Count(name.to_owned(), value));
+    measures.push(Measure::Count {
+        name: name.to_owned(),
+        count: value,
+    });
 }
 
 /// An open PDF, which PDFium reads from the bytes it holds for as long as it is open.

@@ -12,12 +12,35 @@ use crate::{Encode, Error};
 /// knows.
 pub fn references(wire: Wire, bytes: &[u8]) -> Result<Vec<Reference>, Error> {
     let mut found = Vec::new();
-    walk(Value::outermost(wire, bytes)?, &mut |value| {
+    walk(Value::outermost(wire, bytes)?, 0, &mut |value, _| {
         if let Value::Reference(reference) = value {
             found.push(reference);
         }
     })?;
     Ok(found)
+}
+
+/// `bytes` (a value of wire type `wire` alone, as `encode` wrote it) with each block reference
+/// `references` finds replaced by what `map` makes of it. A reference is as long as any other,
+/// so nothing else moves; only a set or map ordered by one is no longer canonical.
+pub fn map_references(
+    wire: Wire,
+    bytes: &[u8],
+    mut map: impl FnMut(Reference) -> Reference,
+) -> Result<Vec<u8>, Error> {
+    let mut mapped = bytes.to_vec();
+    let start = bytes.as_ptr() as usize;
+    walk(
+        Value::outermost(wire, bytes)?,
+        start + bytes.len(),
+        &mut |value, end| {
+            if let Value::Reference(reference) = value {
+                let end = end - start;
+                mapped[end - reference.0.len()..end].copy_from_slice(&map(reference).0);
+            }
+        },
+    )?;
+    Ok(mapped)
 }
 
 /// How many levels of messages and lists nest in `bytes` (a value of wire type `wire` alone, as
@@ -51,13 +74,20 @@ pub fn levels(wire: Wire, bytes: &[u8]) -> Result<u32, Error> {
     below(Value::outermost(wire, bytes)?)
 }
 
-fn walk<'de>(value: Value<'de>, visit: &mut impl FnMut(Value<'de>)) -> Result<(), Error> {
-    visit(value);
+/// Visits `value`, whose bytes end at the address `end`, and every value in it, each with where
+/// its bytes end.
+fn walk<'de>(
+    value: Value<'de>,
+    end: usize,
+    visit: &mut impl FnMut(Value<'de>, usize),
+) -> Result<(), Error> {
+    visit(value, end);
     match value {
         Value::Message(_) => {
             let mut reader = Reader::of(value)?;
             while !reader.is_empty() {
-                walk(reader.field()?.1, visit)?;
+                let value = reader.field()?.1;
+                walk(value, reader.address(), visit)?;
             }
         }
         // As in `levels`.
@@ -65,7 +95,7 @@ fn walk<'de>(value: Value<'de>, visit: &mut impl FnMut(Value<'de>)) -> Result<()
         Value::List(items) => {
             let mut items = ItemsReader::any(items)?;
             while let Some(item) = items.next() {
-                walk(item?, visit)?;
+                walk(item?, items.address(), visit)?;
             }
             items.finish()?;
         }

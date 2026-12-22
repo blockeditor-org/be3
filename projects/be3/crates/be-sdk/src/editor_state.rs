@@ -489,7 +489,7 @@ impl EditorCore {
             .into_iter()
             .filter(|(_, message)| message.channel == M::ID)
             .filter_map(|(_, message)| {
-                M::decode(&message.payload).map(|decoded| (message.from, decoded))
+                M::decoded(&message.payload).map(|decoded| (message.from, decoded))
             })
             .collect()
     }
@@ -500,7 +500,9 @@ impl EditorCore {
     }
 
     pub fn send_to_peers<M: ChannelKind>(&self, to: Option<u64>, message: &M) {
-        self.0.host.send_to_peers(None, to, M::ID, message.encode());
+        self.0
+            .host
+            .send_to_peers(None, to, M::ID, message.encoded());
     }
 
     pub fn set_intrinsic_size(&self, size: Option<Vec2>) {

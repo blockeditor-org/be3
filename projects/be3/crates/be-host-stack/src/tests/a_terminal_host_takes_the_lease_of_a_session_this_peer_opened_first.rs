@@ -92,7 +92,7 @@ fn a_terminal_host_takes_the_lease_of_a_session_this_peer_opened_first() {
             pressed: true,
         }),
     ] {
-        send_to_peers(block, Some(host), TerminalMessage::ID, message.encode());
+        send_to_peers(block, Some(host), TerminalMessage::ID, message.encoded());
     }
     wait_until("kept seeing what the host writes", |shared| {
         let screen = screen_of(shared, block);

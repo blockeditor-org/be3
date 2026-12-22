@@ -57,7 +57,7 @@ fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
         }],
     };
     fixture.test.step(vec![Input::Paste(
-        be_sdk_beui::beui::clipboard::ClipFormat::encode(&clip),
+        be_sdk_beui::beui::clipboard::ClipFormat::to_item(&clip),
     )]);
     fixture.settle();
     let parents: Vec<_> = fixture

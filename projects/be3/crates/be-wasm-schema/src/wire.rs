@@ -373,6 +373,11 @@ impl<'de> Reader<'de> {
         self.bytes.len() - self.at
     }
 
+    /// The address of the next byte it reads.
+    pub(crate) fn address(&self) -> usize {
+        self.bytes.as_ptr() as usize + self.at
+    }
+
     fn take(&mut self, length: usize) -> Result<&'de [u8], Error> {
         let end = self
             .at
@@ -514,6 +519,11 @@ impl<'de> ItemsReader<'de> {
 
     pub fn wire(&self) -> Wire {
         self.wire
+    }
+
+    /// The address of the next item's first byte.
+    pub(crate) fn address(&self) -> usize {
+        self.reader.address()
     }
 
     #[allow(clippy::should_implement_trait)]

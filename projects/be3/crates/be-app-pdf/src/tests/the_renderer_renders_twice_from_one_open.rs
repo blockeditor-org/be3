@@ -19,7 +19,7 @@ fn loaded(answer: &Answer) -> bool {
     answer
         .measures
         .iter()
-        .any(|measure| matches!(measure, Measure::Duration(name, _) if name == "Document load"))
+        .any(|measure| matches!(measure, Measure::Duration { name, .. } if name == "Document load"))
 }
 
 /// The renderer keeps the document a job opened, so a later job of the same document carries no

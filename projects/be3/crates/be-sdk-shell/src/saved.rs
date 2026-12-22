@@ -1,16 +1,17 @@
+use be_wasm_schema::Schema;
 use std::collections::HashMap;
 
 use be_sdk_beui::SavedDockLayout;
 use be_sdk_beui::be_block_content::{EditorView, ViewRef, ViewStateKind};
 use be_sdk_beui::beui::dock::{DockingSnapshot, TabId};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::program::ProgramRecord;
 use super::tab::TabItem;
 
 /// The session's dock, its tabs with their view blocks, and its programs.
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct SavedLayout {
     dock: SavedDockLayout,
     next_tab: u64,
@@ -22,13 +23,15 @@ impl ViewStateKind for SavedLayout {
     const ID: Uuid = Uuid::from_u128(0x7368_656c_6c2d_6c61_796f_7574_0000_0001);
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct SavedProgram {
     pub tab: u64,
     pub record: ProgramRecord,
 }
 
-#[derive(Deserialize, PartialEq, Serialize)]
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
 struct SavedTab {
     tab: u64,
     view: ViewRef,
@@ -110,7 +113,8 @@ pub(crate) fn restore(saved: SavedLayout) -> Restored {
 }
 
 /// The tabs' titles, shown for a reopened tab before its block is known.
-#[derive(Default, Deserialize, PartialEq, Serialize)]
+#[derive(Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct SavedTitles(Vec<(u64, String)>);
 
 impl ViewStateKind for SavedTitles {
@@ -137,7 +141,8 @@ impl SavedTitles {
 
 /// The views of the tabs closed lately, most recent first: a block opened again in the same
 /// editor gets its view back, with whatever the editor kept in it (where it was scrolled to).
-#[derive(Default, Deserialize, PartialEq, Serialize)]
+#[derive(Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct ClosedViews(pub(crate) Vec<ClosedView>);
 
 impl ViewStateKind for ClosedViews {
@@ -146,7 +151,8 @@ impl ViewStateKind for ClosedViews {
 
 pub(crate) const MAX_CLOSED_VIEWS: usize = 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub struct ClosedView {
     pub(crate) block: Uuid,
     pub(crate) editor: Uuid,

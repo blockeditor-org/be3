@@ -483,7 +483,7 @@ impl Host {
         // It may have lost the lease in the wake that brought these, before `step` heard it.
         if self.writing && session.is_holder() {
             for payload in std::mem::take(&mut self.held) {
-                if let Some(decoded) = TerminalMessage::decode(&payload) {
+                if let Some(decoded) = TerminalMessage::decoded(&payload) {
                     self.receive(session, decoded)?;
                 }
             }

@@ -1,5 +1,6 @@
 use be_lib_window_system::clip::Clip;
 use be_sdk_beui::desktop;
+use be_wasm_schema::Schema;
 use std::time::Duration;
 
 use be_sdk_beui::be_block::DisplaySettings;
@@ -31,7 +32,6 @@ use super::status::{Status, StatusButton};
 use super::tray::TrayItems;
 use super::windows::{DeskWindows, WindowChips};
 use beui::{Align, Direction};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub(crate) const PROGRAMS_PLACE: DockBarPlacement =
@@ -42,7 +42,8 @@ pub(crate) const STATUS_PLACE: DockBarPlacement =
     DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::End);
 const PLACES: [DockBarPlacement; 3] = [PROGRAMS_PLACE, WINDOWS_PLACE, STATUS_PLACE];
 /// Where each display other than the first keeps its bars, by monitor.
-#[derive(Default, Deserialize, PartialEq, Serialize)]
+#[derive(Default, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub(crate) struct SavedBars(Vec<(String, SavedDockLayout)>);
 
 impl ViewStateKind for SavedBars {
