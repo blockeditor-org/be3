@@ -869,6 +869,7 @@ impl KeyBook {
         Ok(Some(WrappedKey {
             key,
             wrapped_by: WrappedBy::Key(escrow.id),
+            sealed_to: None,
             sender: self.account,
             sealed: self
                 .identity
@@ -2150,6 +2151,7 @@ impl KeyBook {
         Ok(WrappedKey {
             key,
             wrapped_by: WrappedBy::Key(under),
+            sealed_to: None,
             sender: self.account,
             sealed: self.ring.seal(under, &plain)?,
         })
@@ -2169,6 +2171,7 @@ impl KeyBook {
         Ok(WrappedKey {
             key,
             wrapped_by: WrappedBy::Account(account),
+            sealed_to: Some(public.0),
             sender: self.account,
             sealed: self
                 .identity

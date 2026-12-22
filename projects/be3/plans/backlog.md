@@ -14,14 +14,6 @@ Fixed items are removed as they land.
 
 ## 56. Replicas and keys
 
-- **A key sealed to a phrase its reader is replacing.** A member's device seals a key to another
-  account (`Peer::seals`, `PutKeys::Rows`) with the key a log named as it looked, while that account
-  takes a new phrase. Whether the server stores the wrap just before the move or after it, the wrap
-  stays sealed to the replaced key. When the sender is no contact, no device of the reader opens it
-  (`KeyBook::open_sealed` tries a retired secret only for a contact), and key work lists only keys
-  with no wrap (`key_work`), so no one seals it again: the reader lacks the key until the scope
-  rotates. Done when: a be-block-client test has the reader's new phrase open the key in both
-  orders, with a retired secret opening nothing more than it does now.
 
 ## 57. The outbox
 

@@ -672,8 +672,10 @@ pub enum PutKeys {
     Escrow { escrow: EscrowKey, keys: KeySet },
     /// Seals keys sealed to the account again, to its current recovery key: each names its
     /// organization, and as its sender either the account the row already names (a contact's key
-    /// stays the contact's) or the account itself. One the server no longer holds is skipped.
-    Reseal(Vec<SealedKey>),
+    /// stays the contact's) or the account itself. One the server no longer holds is skipped, and
+    /// so is every one when `to`, the key they are sealed to, is not the account's now: another
+    /// device took a new phrase meanwhile.
+    Reseal { to: PublicKey, keys: Vec<SealedKey> },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]

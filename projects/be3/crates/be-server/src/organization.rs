@@ -228,9 +228,16 @@ impl ServerKey {
                 .seal_for(self.account.into_bytes(), &me, id.as_bytes(), &plain)
                 .map_err(|_| ServerError::Corrupt)?;
             connection.execute(
-                "UPDATE wrapped_keys SET sender = ?4, sealed = ?5
+                "UPDATE wrapped_keys SET sender = ?4, sealed = ?5, sealed_to = ?6
                  WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3",
-                params![organization, key, by, self.account.to_string(), sealed],
+                params![
+                    organization,
+                    key,
+                    by,
+                    self.account.to_string(),
+                    sealed,
+                    me.public.0
+                ],
             )?;
         }
         Ok(())
@@ -294,14 +301,15 @@ impl ServerKey {
             };
             connection.execute(
                 "INSERT OR REPLACE INTO wrapped_keys
-                    (organization_id, key_id, wrapped_by, sender, sealed)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                    (organization_id, key_id, wrapped_by, sender, sealed, sealed_to)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     organization.to_string(),
                     row.id.to_string(),
                     by,
                     self.account.to_string(),
-                    sealed
+                    sealed,
+                    public
                 ],
             )?;
         }

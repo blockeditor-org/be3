@@ -145,7 +145,7 @@ pub(crate) fn op_rule(op: &Op) -> Rule {
             PutKeys::Rows(_) => Rule::Member,
             PutKeys::Rotate { roots, .. } => Rule::Blocks(roots.clone(), Access::Edit),
             PutKeys::Escrow { .. } => Rule::Administrator,
-            PutKeys::Reseal(_) => Rule::Account,
+            PutKeys::Reseal { .. } => Rule::Account,
         },
         Op::ReserveUploads(_)
         | Op::CreateAgent { .. }
@@ -2367,10 +2367,10 @@ impl Client {
                             .create_escrow(admitted.identity()?, escrow, keys)
                             .await?;
                     }
-                    PutKeys::Reseal(keys) => {
+                    PutKeys::Reseal { to, keys } => {
                         connection
                             .store
-                            .reseal_keys(admitted.account()?, keys)
+                            .reseal_keys(admitted.account()?, to, keys)
                             .await?;
                     }
                 }
@@ -2666,7 +2666,7 @@ impl Client {
             } => {
                 let account = admitted.account()?;
                 let told: Vec<Uuid> = changes.iter().map(|change| change.contact).collect();
-                connection
+                let organizations = connection
                     .store
                     .set_recovery_key(account, public, signing, sealed, changes, retirements)
                     .await?;
@@ -2676,6 +2676,13 @@ impl Client {
                             account: contact,
                             push: Push::MailboxChanged,
                         })
+                        .await;
+                }
+                // Whoever may seal a key to the account reads the key its logs name now: a seal
+                // on its way as it moved may be to the one it replaced.
+                for organization in organizations {
+                    connection
+                        .after(After::KeyWorkChangedForAll { organization })
                         .await;
                 }
                 Ok(Done::Nothing)

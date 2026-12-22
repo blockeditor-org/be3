@@ -130,7 +130,7 @@ fn op_case(op: &Op) -> &'static str {
         Op::PutKeys(PutKeys::Rows(_)) => "put-keys (rows)",
         Op::PutKeys(PutKeys::Rotate { .. }) => "put-keys (rotate)",
         Op::PutKeys(PutKeys::Escrow { .. }) => "put-keys (escrow)",
-        Op::PutKeys(PutKeys::Reseal(_)) => "put-keys (reseal)",
+        Op::PutKeys(PutKeys::Reseal { .. }) => "put-keys (reseal)",
         Op::HoldObjects { .. } => "hold-objects",
         Op::ReserveUploads(_) => "reserve-uploads",
         Op::CreateOrganization { .. } => "create-organization",
@@ -671,7 +671,12 @@ impl TestClient {
             }))
             .await;
         calls.write(Op::PublishName(Vec::new())).await;
-        calls.write(Op::PutKeys(PutKeys::Reseal(Vec::new()))).await;
+        calls
+            .write(Op::PutKeys(PutKeys::Reseal {
+                to: [0; 32],
+                keys: Vec::new(),
+            }))
+            .await;
         calls
             .write(Op::PutKeys(PutKeys::Rotate {
                 roots: vec![block],

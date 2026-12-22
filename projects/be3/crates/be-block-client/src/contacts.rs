@@ -1158,7 +1158,7 @@ async fn reseal_from(
     held: &[SealedKey],
 ) -> Result<(), ClientError> {
     let keys = resealed_from(account, secrets, stale, contact, from, now, held);
-    write_resealed(connection, keys).await
+    write_resealed(connection, secrets.current.public(), keys).await
 }
 
 /// What `reseal_from` writes.
@@ -1214,13 +1214,14 @@ fn resealed_from(
 
 async fn write_resealed(
     connection: &Arc<Connection>,
+    to: RecoveryPublic,
     keys: Vec<SealedKey>,
 ) -> Result<(), ClientError> {
     if !keys.is_empty() {
         be_block_protocol::write::<(), _>(
             connection,
             None,
-            be_block_protocol::Op::PutKeys(be_block_protocol::PutKeys::Reseal(keys)),
+            be_block_protocol::Op::PutKeys(be_block_protocol::PutKeys::Reseal { to: to.0, keys }),
         )
         .await??;
     }

@@ -993,6 +993,27 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   device that holds an account's secret, told by a remote server that the
   account has no key, makes no new phrase, which would replace the secret it
   keeps, and says so (`KeyState::loaded`, `SERVER_LOST_KEY`).
+- **A key sealed as its reader takes a new phrase.** Each wrap sealed to an account names the
+  key it was sealed to (`WrappedKey::sealed_to`), and only one sealed to the account's key now
+  counts (`to_current_key` in be-server's keys.rs): key work lists the key for the account until
+  there is one, whether the stale wrap was stored before the move or after it, and a move tells
+  every member of the account's organizations that key work changed. A stale wrap is stored only
+  where there is none, and gives way to a current one from its own sender or from an editor of
+  the key's block, who could rotate the key away as well. Who opens a stale wrap depends on its
+  sender:
+  - **A contact's** opens with the retired secret while the contact may not have followed
+    (`OwnContact::holds`), and the device seals it again to the new key (`PutKeys::Reseal`).
+    The escrow key and the settings' data keys are sealed only between contacts, so an
+    administrator's new phrase always reads those.
+  - **Anyone else's** opens with nothing. They seal by the key a log names, which the move's
+    retirement changed in the same write, so their next `tend` seals to the new key. One whose
+    server withholds the retirement seals to the old key again, which changes nothing and tells
+    no one, until its log names the new one.
+
+  `sealed_to` is the sender's word, and gains a false one nothing: calling a stale or made-up
+  wrap current leaves the reader without the key as sealing garbage would, and calling a current
+  one stale only has it sealed again. The reader's device never reads the field: what opens a
+  wrap, and whether its sender may hand the key over, it judges as for any other.
 - **A new phrase** (`contacts::set_recovery_key`) must reseal every row the
   account sealed for itself, which the server checks, so only a device with the
   old secret can make one; it reseals too every row a contact sealed to it that its
