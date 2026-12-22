@@ -7,22 +7,21 @@ const OTHER: EditorInstanceId = EditorInstanceId(2);
 #[test]
 fn presenting_ends_when_its_editor_closes_or_its_app_stops() {
     let mut presenting = Presenting::default();
-    assert!(
-        presenting.hear(DECK, true),
-        "a presentation that begins is relayed"
-    );
+    assert!(presenting.hear(DECK, true), "a presentation that begins");
     assert!(presenting.hear(OTHER, true));
     assert_eq!(
         presenting.last(),
         Some(OTHER),
         "the one that began last is topmost"
     );
+    assert!(presenting.stop(OTHER), "stopping one that presents");
+    assert!(!presenting.stop(OTHER), "and one that does not");
     assert!(
-        presenting.stop(OTHER),
-        "stopping one that presents tells its host"
+        !presenting.hear(OTHER, true),
+        "what it said before it heard it was stopped does not begin it again"
     );
-    assert!(!presenting.stop(OTHER), "and one that does not, nothing");
     assert_eq!(presenting.last(), Some(DECK));
+    assert!(!presenting.hear(OTHER, false));
 
     presenting.close(DECK);
     assert!(

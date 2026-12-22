@@ -509,10 +509,10 @@ impl Workspace {
             next.raised = state.raised;
             next.rung = state.rung;
             next.minimized = state.minimized;
-            next.fullscreen = state.fullscreen;
+            next.fullscreen = state.said.presents;
             next.notice.clone_from(&state.notice);
             next.menu = state.menu_asked;
-            next.intrinsic = state.intrinsic_size;
+            next.intrinsic = state.said.intrinsic;
         }
         let close = next.closing && next.child.is_some();
         if close {

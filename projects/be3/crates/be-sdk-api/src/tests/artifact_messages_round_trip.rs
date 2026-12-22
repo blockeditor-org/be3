@@ -10,6 +10,10 @@ fn artifact_messages_round_trip() {
         client_id: [5; 16],
         offers_share: true,
         kind,
+        context: EditorContext {
+            artifact: b"{\"scale\":2}".to_vec(),
+            ..EditorContext::default()
+        },
     };
     let messages = [
         opening(OpeningKind::Artifact(OpenArtifact {
@@ -17,7 +21,6 @@ fn artifact_messages_round_trip() {
             block_type: [2; 16],
             source: [7; 16],
             exporter: "png".to_owned(),
-            data: b"{\"scale\":2}".to_vec(),
         })),
         opening(OpeningKind::Export(OpenExport {
             block_id: [7; 16],

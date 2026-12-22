@@ -128,7 +128,7 @@ guarantees:
   spawns it again only once listed anew. Closing the last editor of the block
   stops it and gives the lease up, so a world left closed uses nothing.
   Hosting on after the editor closes is explicit: Keep hosting in the frame
-  menu (`editor-event.hosting`, `block-command.keep-hosting`), after which the
+  menu (`editor-context.hosting`, `block-command.keep-hosting`), after which the
   host menu lists the block among what the device hosts, with Stop. The list
   is kept in memory only, not in settings or view state: quitting be-host stops
   every host, and starting again restarts none. On a server, `be BLOCK host`

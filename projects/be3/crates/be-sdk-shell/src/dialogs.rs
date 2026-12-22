@@ -133,10 +133,10 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
     let height = create_signal(SETTINGS_HEIGHT);
     let answered = Callback::new(move |state: ChildState| {
         child.set(state.child);
-        if let Some(size) = state.intrinsic_size {
+        if let Some(size) = state.said.intrinsic {
             height.set(size.y.max(1.0));
         }
-        match state.dialog.answer {
+        match state.answer {
             Some(DialogAnswer::Accepted) => {
                 if let Some(child) = state.child {
                     workspace
@@ -198,10 +198,10 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
     let height = create_signal(SETTINGS_HEIGHT);
     let answered = Callback::new(move |state: ChildState| {
         child.set(state.child);
-        if let Some(size) = state.intrinsic_size {
+        if let Some(size) = state.said.intrinsic {
             height.set(size.y.max(1.0));
         }
-        if state.dialog.answer.is_some() {
+        if state.answer.is_some() {
             workspace.close_dialog();
         }
     });

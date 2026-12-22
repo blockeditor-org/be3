@@ -3,7 +3,7 @@
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::{
-    ChildStatus, EditorInstanceId, OpenArtifact, OpenBlock, OpenCreation, OpenExport, OpenHost,
+    EditorContext, EditorInstanceId, OpenArtifact, OpenBlock, OpenCreation, OpenExport, OpenHost,
     OpenJoin, OpenRename, Opening, OpeningKind,
 };
 use be_sdk_app_host::blocks::Subject;
@@ -12,25 +12,19 @@ use uuid::Uuid;
 
 use super::{InstanceRole, Serving, ServingHost, head_value};
 
-/// What a pass tells one instance (`Serving::tell`), with what only the screens know.
+/// What a pass tells one instance (`Serving::tell`).
 pub struct Telling {
     pub instance: EditorInstanceId,
     /// The device, account and organization it opens for.
     pub client: (Uuid, Uuid, Uuid),
     pub graph_moved: bool,
     pub contacts_moved: bool,
-    /// The statuses its screens last reported of the children it placed, which it hears again
-    /// as it opens.
-    pub screen_statuses: Vec<ChildStatus>,
-    /// Whether it is visible to others (`editor-event.presence`), read only as it opens.
-    pub presence: bool,
 }
 
 impl Serving {
     /// Opens `instance` in its app once, then tells it what changed since the last pass: what
-    /// waited for it to open, whether it may edit, its block's members, hosting and host
-    /// channel, the answers to its watches, the focus, whether it presents and the interfaces
-    /// it watches.
+    /// the host says of it (`EditorContext`), its block's members and host channel, the answers
+    /// to its watches and the interfaces it watches.
     pub fn tell(
         &mut self,
         host: &impl ServingHost,
@@ -43,8 +37,6 @@ impl Serving {
             client: (client_id, account, organization),
             graph_moved,
             contacts_moved,
-            screen_statuses,
-            presence,
         } = telling;
         let scope = self.scope(instance);
         let focus = &self.focus;
@@ -54,34 +46,52 @@ impl Serving {
         };
         let client_id = client_id.into_bytes();
         let fresh = !blocks.state.opened;
-        if !blocks.state.opened {
+        let stale = std::mem::take(&mut blocks.stale);
+        let held = blocks.state.context.as_ref();
+        let editable = match &blocks.role {
+            InstanceRole::Editor(..) if blocks.joined => false,
+            InstanceRole::Editor(_, block) | InstanceRole::Host(_, block) => match held {
+                Some(held) if !stale && !graph_moved => held.editable,
+                _ => be_host_stack::access(block.id).can_edit(),
+            },
+            // What a dialog shows is its own until it is accepted.
+            _ => true,
+        };
+        let context = EditorContext {
+            editable,
+            presenting: blocks.state.said.presents || blocks.state.presented,
+            // An editor of a block is opened to be shown: its block's others see it from the
+            // first.
+            presence: matches!(blocks.role, InstanceRole::Editor(..)),
+            focus: focus.clone(),
+            hosting: match blocks.role {
+                InstanceRole::Editor(_, block) => host.hosting(block.id),
+                _ => be_sdk_api::blocks::HostingHere::No,
+            },
+            size: blocks.state.size,
+            artifact: blocks.state.settings.clone(),
+        };
+        let told = blocks.state.context.replace(context.clone());
+        if fresh {
             blocks.state.opened = true;
             let account_id = account.into_bytes();
             let organization_id = organization.into_bytes();
             let (editor, kind) = match blocks.role.clone() {
-                InstanceRole::Editor(editor, block) if blocks.joined => {
-                    blocks.state.reported_editable = Some(false);
-                    (
-                        editor,
-                        OpeningKind::Join(OpenJoin {
-                            block_id: block.id.into_bytes(),
-                            block_type: block.block_type.into_bytes(),
-                            page_origin: host.page_origin(),
-                            host_palette: host.host_draws_palette(),
-                        }),
-                    )
-                }
+                InstanceRole::Editor(editor, block) if blocks.joined => (
+                    editor,
+                    OpeningKind::Join(OpenJoin {
+                        block_id: block.id.into_bytes(),
+                        block_type: block.block_type.into_bytes(),
+                        page_origin: host.page_origin(),
+                        host_palette: host.host_draws_palette(),
+                    }),
+                ),
                 InstanceRole::Editor(editor, block) => (
                     editor,
                     OpeningKind::Block(OpenBlock {
                         block_id: block.id.into_bytes(),
                         block_type: block.block_type.into_bytes(),
                         view_block: block.view_block.map(Uuid::into_bytes),
-                        editable: {
-                            let editable = be_host_stack::access(block.id).can_edit();
-                            blocks.state.reported_editable = Some(editable);
-                            editable
-                        },
                         page_origin: host.page_origin(),
                         host_palette: host.host_draws_palette(),
                     }),
@@ -91,11 +101,6 @@ impl Serving {
                     OpeningKind::Host(OpenHost {
                         block_id: block.id.into_bytes(),
                         block_type: block.block_type.into_bytes(),
-                        editable: {
-                            let editable = be_host_stack::access(block.id).can_edit();
-                            blocks.state.reported_editable = Some(editable);
-                            editable
-                        },
                     }),
                 ),
                 InstanceRole::Picker(editor) => {
@@ -120,8 +125,7 @@ impl Serving {
                         block_id: block.id.into_bytes(),
                         block_type: block.block_type.into_bytes(),
                         source: source.into_bytes(),
-                        exporter: blocks.state.artifact.exporter.clone(),
-                        data: blocks.state.artifact.data.clone(),
+                        exporter: blocks.state.exporter.clone(),
                     }),
                 ),
                 InstanceRole::Export(editor, block) => (
@@ -145,16 +149,13 @@ impl Serving {
                 client_id,
                 offers_share: !be_host_stack::is_local(),
                 kind,
+                context,
             })));
-            let mut statuses: Vec<_> = screen_statuses
-                .into_iter()
-                .chain(
-                    blocks
-                        .state
-                        .forwarded_statuses
-                        .values()
-                        .flat_map(|reported| reported.values().cloned()),
-                )
+            let mut statuses: Vec<_> = blocks
+                .state
+                .statuses
+                .values()
+                .flat_map(|reported| reported.values().cloned())
                 .collect();
             statuses.sort_by_key(|status| status.child.0);
             if !statuses.is_empty() {
@@ -163,28 +164,15 @@ impl Serving {
                     EditorCall::ChildStatuses(statuses),
                 ));
             }
-            if presence && blocks.state.presence_visible != Some(true) {
-                blocks.state.presence_visible = Some(true);
-                out.push(Outbound::Event(instance, EditorEvent::Presence(presence)));
-            }
+        } else if told.as_ref() != Some(&context) {
+            out.push(Outbound::Editor(
+                instance,
+                EditorCall::Context(Box::new(context)),
+            ));
         }
-        out.append(&mut blocks.state.deferred);
         self.relaying.insert(instance);
-        let stale = std::mem::take(&mut blocks.stale);
         if stale || graph_moved {
             blocks.reattach(instance);
-        }
-        if let InstanceRole::Editor(_, block) = blocks.role
-            && (stale || graph_moved)
-        {
-            let editable = be_host_stack::access(block.id).can_edit();
-            if blocks.state.reported_editable != Some(editable) {
-                blocks.state.reported_editable = Some(editable);
-                out.push(Outbound::Event(
-                    instance,
-                    EditorEvent::SetEditable(editable),
-                ));
-            }
         }
         // A host component hears its block's host channel members come, speak and go
         // (projects/be3/guides/blocks/hosted.md, "Hosting"), as the stack admits them.
@@ -193,19 +181,6 @@ impl Serving {
         if let InstanceRole::Host(_, block) = blocks.role {
             for event in be_host_stack::take_member_events(block.id) {
                 out.push(Outbound::Event(instance, EditorEvent::Member(event)));
-            }
-        }
-        // An editor hears whether this device hosts its block, once it is anything but `no`
-        // and whenever it changes after.
-        if let InstanceRole::Editor(_, block) = blocks.role {
-            let hosting = host.hosting(block.id);
-            let told = blocks
-                .state
-                .reported_hosting
-                .unwrap_or(be_sdk_api::blocks::HostingHere::No);
-            if told != hosting {
-                blocks.state.reported_hosting = Some(hosting);
-                out.push(Outbound::Event(instance, EditorEvent::Hosting(hosting)));
             }
         }
         // A Join member hears its block's host channel open, close and carry what the host
@@ -256,32 +231,6 @@ impl Serving {
         }
         if stale || graph_moved {
             blocks.name_content();
-        }
-        if blocks.state.reported_focus.as_ref() != Some(focus) {
-            blocks.state.reported_focus = Some(focus.clone());
-            let (block_id, block_type) = match focus.block {
-                Some((block_id, block_type)) => {
-                    (Some(block_id.into_bytes()), block_type.into_bytes())
-                }
-                None => (None, [0; 16]),
-            };
-            out.push(Outbound::Event(
-                instance,
-                EditorEvent::FocusChanged(be_sdk_api::shell_types::Focus {
-                    block_id,
-                    block_type,
-                    editor: focus.editor.map(Uuid::into_bytes),
-                    via: focus.via.iter().map(|id| id.into_bytes()).collect(),
-                }),
-            ));
-        }
-        let presenting = blocks.state.presenting || blocks.state.presented;
-        if presenting != blocks.state.reported_presenting {
-            blocks.state.reported_presenting = presenting;
-            out.push(Outbound::Event(
-                instance,
-                EditorEvent::PresentingChanged(presenting),
-            ));
         }
         let mut reported = Vec::new();
         blocks.state.published.report(

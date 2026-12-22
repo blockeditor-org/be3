@@ -3187,7 +3187,8 @@ impl CanvasState {
             }
             CanvasShape::Block => self
                 .peek_child(entity.id)
-                .intrinsic_size
+                .said
+                .intrinsic
                 .map(|intrinsic| preview_to_direct_editor(entity, block_id, intrinsic)),
             _ => None,
         };
@@ -3785,7 +3786,8 @@ impl CanvasState {
                 } else if placeholder.entity == entity {
                     if !placeholder.fitted
                         && let Some(fitted) = child
-                            .intrinsic_size
+                            .said
+                            .intrinsic
                             .and_then(|intrinsic| fit_to_child(&entity, intrinsic))
                     {
                         if let Some(held) = self
@@ -3808,10 +3810,11 @@ impl CanvasState {
                         .map(|layout| layout.content.size().x / scale.max(f32::EPSILON))
                         .unwrap_or(MIN_SIZE);
                     child
-                        .intrinsic_size
+                        .said
+                        .intrinsic
                         .map(|intrinsic| Vec2::new(width, intrinsic.y))
                 }
-                _ => child.intrinsic_size,
+                _ => child.said.intrinsic,
             };
             let Some(intrinsic) = intrinsic else {
                 continue;

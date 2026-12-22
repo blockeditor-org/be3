@@ -8,9 +8,8 @@ fn a_new_image_asks_for_its_file_in_a_dialog_it_draws_and_closes() {
     let mut dialog = BeuiTest::<ImageRoot>::creation(Creation::new(EditorHost::default()));
     dialog.set_size(vec2(360.0, 200.0));
     dialog.run();
-    assert_eq!(
-        dialog.handles_dismiss(),
-        Some(true),
+    assert!(
+        dialog.said().handles_dismiss,
         "its DialogBody answers a dismissal itself"
     );
     assert_eq!(dialog.label("creation.confirm"), "Create");

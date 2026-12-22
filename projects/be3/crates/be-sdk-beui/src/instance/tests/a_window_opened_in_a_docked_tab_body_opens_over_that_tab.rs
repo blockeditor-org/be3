@@ -82,6 +82,8 @@ fn show_windowed(session: &mut EditorSession, screens: &[(View, u64)]) -> Vec<Wi
             children: Vec::new(),
             window_requests: Vec::new(),
             docks: Vec::new(),
+            editors: Vec::new(),
+            views: Vec::new(),
         };
         session.commit(&mut commit);
         asked.extend(commit.window_requests);

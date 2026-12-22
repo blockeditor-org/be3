@@ -438,7 +438,7 @@ fn BlockSection(state: CanvasState) -> NodeId {
         !direct.get()
             && entity
                 .get()
-                .is_none_or(|entity| state.child_state(entity.id).intrinsic_size.is_none())
+                .is_none_or(|entity| state.child_state(entity.id).said.intrinsic.is_none())
     });
     let toggled = move || state.toggle_selected_block_mode();
     view! {
