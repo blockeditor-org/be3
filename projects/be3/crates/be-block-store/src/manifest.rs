@@ -1,9 +1,9 @@
 use std::{borrow::Cow, ops::Range};
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{StoreError, hash::Hash};
+use crate::hash::Hash;
 
 #[derive(
     Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, be_wasm_schema::Schema,
@@ -65,17 +65,18 @@ impl PartRef {
 /// One object of a manifest tree: the parts under it in order, whose bytes concatenated are
 /// its bytes, and the blocks the content said this part references (`Part::Node`), which a
 /// commit that reuses the node keeps without reading its bytes.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Node {
     pub parts: Vec<PartRef>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<Uuid>,
 }
 
 /// What a commit holds of its content: the root of a tree of sealed nodes over the chunks of
 /// the stored form. A commit that changes one part costs that part's chunks and the nodes on
 /// the path to it; every other subtree is shared with the commit it was loaded from.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
 pub struct Manifest {
     pub content_type: Uuid,
     pub root: Option<PartRef>,
@@ -309,15 +310,4 @@ impl Stored {
         let end = usize::try_from(range.end).unwrap_or(usize::MAX);
         self.bytes.get(start..end).unwrap_or_default()
     }
-}
-
-pub fn encode_value<T: Serialize>(value: &T) -> Result<Vec<u8>, StoreError> {
-    let mut encoded = Vec::new();
-    ciborium::into_writer(value, &mut encoded).map_err(|_| StoreError::Encoding)?;
-    Ok(encoded)
-}
-
-/// The one value `bytes` holds: bytes after it make them not that value.
-pub fn decode_value<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, StoreError> {
-    be_lib_cbor::decode(bytes).map_err(|_| StoreError::Encoding)
 }

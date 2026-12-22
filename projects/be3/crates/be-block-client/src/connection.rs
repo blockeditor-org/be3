@@ -9,8 +9,8 @@ use std::{
 use be_block_commit::CommitId;
 use be_block_protocol::{
     Authenticated, ClientId, Greeting, JoinedSession, Journal, JournalEntry, MembershipEntry,
-    PairingMessage, Query, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome, client,
-    hello, read_hello,
+    PairingMessage, Query, SessionEvent, SessionSend, SessionState, Target, Topic, Welcome, hello,
+    read_hello, server,
 };
 use be_block_store::Hash;
 use be_wasm_ops::{
@@ -101,7 +101,7 @@ type Pump = Pin<Box<dyn Future<Output = ()> + Send>>;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
     /// The tree of an entry point the connection follows changed, up to `sequence`: read it with
-    /// `query.tree` (`Peer::changed_page`). The server tells nothing more of the entry until
+    /// `Query::Tree` (`Peer::changed_page`). The server tells nothing more of the entry until
     /// it is read to its end.
     TreeAdvanced {
         entry: Uuid,
@@ -113,13 +113,13 @@ pub enum Event {
     /// A block this connection follows the summary of (`Peer::follow_known`), one it knows of
     /// without following a tree that holds it, changed: read its summary again.
     KnownChanged(Uuid),
-    /// The server wrote a membership entry into a block's session (`session-event.membership`).
+    /// The server wrote a membership entry into a block's session (`SessionEvent::Membership`).
     Membership {
         block: Uuid,
         entry: MembershipEntry,
     },
     /// A seal moved a block's head to `commit`, holding its session's order through `through`
-    /// in its `run` (`session-event.sealed`).
+    /// in its `run` (`SessionEvent::Sealed`).
     Sealed {
         block: Uuid,
         commit: CommitId,
@@ -130,25 +130,25 @@ pub enum Event {
         block: Uuid,
         from: ClientId,
         payload: Vec<u8>,
-        /// When the server took it, by its clock (`relayed.received`).
+        /// When the server took it, by its clock (`SessionEvent::Relayed::received`).
         received: i64,
     },
     /// The order of a block's session numbered a submission, this connection's own too
-    /// (`session-event.sequenced`); its payload sealed.
+    /// (`SessionEvent::Sequenced`); its payload sealed.
     Sequenced {
         block: Uuid,
         entry: JournalEntry,
     },
-    /// A message on a block's host channel (`session-event.hosted`; projects/be3/guides/blocks/hosted.md):
-    /// from the lease holder to this member, or to this holder from a member. Sealed end to end
-    /// (`hosted::Channel`).
+    /// A message on a block's host channel (`SessionEvent::Hosted`;
+    /// projects/be3/guides/blocks/hosted.md): from the lease holder to this member, or to this
+    /// holder from a member. Sealed end to end (`hosted::Channel`).
     Hosted {
         block: Uuid,
         from: ClientId,
         payload: Vec<u8>,
         received: i64,
     },
-    /// Who hosts a block's session now (`session-event.host`), and whether it is this
+    /// Who hosts a block's session now (`SessionEvent::Host`), and whether it is this
     /// connection. Told too as each join of the session is answered, with the host as of it
     /// (`joined`): a join starts this connection in the session afresh, with no claim of its own.
     Host {
@@ -158,7 +158,7 @@ pub enum Event {
         joined: bool,
     },
     /// A Join member came to or left a block's session this connection holds the lease of
-    /// (`session-event.joiner`).
+    /// (`SessionEvent::Joiner`).
     Joiner {
         block: Uuid,
         change: be_block_protocol::JoinerChange,
@@ -170,22 +170,22 @@ pub enum Event {
     /// An entry of a block's signed log the connection follows was redacted: `Peer::redacted`
     /// drops what this device kept of it.
     Redacted(be_block_protocol::Redacted),
-    /// Keys this account may open were stored through another connection (`topic.keys`), or
+    /// Keys this account may open were stored through another connection (`Topic::Keys`), or
     /// opened here by any path (`KeyBook::on_opened`: a fetch, a contact verified since, escrow):
     /// `Peer::keys_changed`, then reading again what was locked, opens what they unlock.
     KeysChanged,
     /// The account's notification modes changed on another of its devices
-    /// (`topic.mutes`).
+    /// (`Topic::Mutes`).
     MutesChanged,
     /// A message arrived in the account's mailbox, or another connection deleted one
-    /// (`topic.mailbox`): a notice, an accepted link's card, a contact's key change, or a record
+    /// (`Topic::Mailbox`): a notice, an accepted link's card, a contact's key change, or a record
     /// of a contact made or removed. A device that takes a record into the account's block
     /// deletes its letter, so this tells the account's other devices that the block changed too.
     MailboxChanged,
-    /// The organization's key work for this account may have changed (`topic.key-work`): read it
+    /// The organization's key work for this account may have changed (`Topic::KeyWork`): read it
     /// again.
     KeyWorkChanged,
-    /// What the account's storage holds changed (`topic.storage`).
+    /// What the account's storage holds changed (`Topic::Storage`).
     StorageChanged,
 }
 
@@ -473,7 +473,7 @@ impl Connection {
         self.awaited()
             .values()
             .map(|method| {
-                be_block_protocol::embed::METHODS
+                be_block_protocol::server::METHODS
                     .iter()
                     .find(|known| known.id == *method)
                     .map_or("an unnamed request", |known| {
@@ -507,15 +507,15 @@ impl Connection {
         let _ = self.events.send(Event::Redacted(redacted));
     }
 
-    /// Hears what the server tells this connection (`server.events`) from now on: the trees,
-    /// sessions and topics it follows (`Peer::follow_topics`), and its account's other
+    /// Hears what the server tells this connection (`server::Server::events`) from now on: the
+    /// trees, sessions and topics it follows (`Peer::follow_topics`), and its account's other
     /// connections' messages.
     pub fn subscribe(self: &Arc<Self>) -> broadcast::Receiver<Event> {
         let receiver = self.events.subscribe();
         if std::mem::replace(&mut self.registry().subscribed, true) {
             return receiver;
         }
-        let mut told = client::server::events(&self.peer);
+        let mut told = server::client::events(&self.peer);
         let connection = Arc::clone(self);
         self.pump(async move {
             while let Some(event) = told.recv().await {
@@ -749,7 +749,7 @@ impl Connection {
             registry.sessions.remove(&block)
         };
         let left = organization.map(|organization| {
-            client::server::unfollow(&self.peer, Some(organization), Topic::Session(block))
+            server::client::unfollow(&self.peer, Some(organization), Topic::Session(block))
         });
         Box::pin(async move {
             if let Some(left) = left {
@@ -761,7 +761,7 @@ impl Connection {
 
     fn send_session(&self, block: Uuid, kind: SessionSend, payload: Vec<u8>) -> Answer<()> {
         let sent = self.session(block).map(|organization| {
-            client::server::send(
+            server::client::send(
                 &self.peer,
                 Some(organization),
                 Target::Session { block, kind },
@@ -772,7 +772,7 @@ impl Connection {
     }
 
     /// Sends `payload` on `block`'s host channel: from the lease holder to the member `to`, or
-    /// from any other member, naming none, to the holder (`session-send.host`).
+    /// from any other member, naming none, to the holder (`SessionSend::Host`).
     pub fn send_host(&self, block: Uuid, to: Option<ClientId>, payload: Vec<u8>) -> Answer<()> {
         self.send_session(block, SessionSend::Host(to), payload)
     }
@@ -888,7 +888,7 @@ fn is_ping(frame: &[u8]) -> bool {
     frame.len() <= PING_FRAME_BYTES
         && matches!(
             be_wasm_ops::decode_frame::<be_wasm_ops::Frame>(frame),
-            Ok(be_wasm_ops::Frame::Start { method, .. }) if method == be_block_protocol::__args::SERVER_PING
+            Ok(be_wasm_ops::Frame::Start { method, .. }) if method == be_block_protocol::server::__args::SERVER_PING
         )
 }
 
@@ -962,7 +962,7 @@ async fn carry(
     }: Carried,
 ) {
     let mut running: FuturesUnordered<Pump> = FuturesUnordered::new();
-    let mut ping: Option<be_wasm_ops::net::Pending<()>> = None;
+    let mut ping: Option<be_wasm_ops::net::Pending<(), be_wasm_ops::wire::Schema>> = None;
     let mut writer = Some(writer);
     let mut sending: Option<(Sending, Duration)> = None;
     let mut queued: VecDeque<(Out, bool)> = VecDeque::new();
@@ -989,7 +989,7 @@ async fn carry(
         let early = asked.is_some_and(|at| now >= at + ANSWER_WAIT);
         let quiet = heard.min(wrote);
         if !owed && pinged.is_none() && (now >= quiet + PING_INTERVAL || early) {
-            ping = Some(client::server::ping(&peer));
+            ping = Some(server::client::ping(&peer));
             owed = true;
         }
         while let Ok(frame) = frames.try_recv() {
@@ -1106,7 +1106,7 @@ async fn carry(
     }
 }
 
-fn answered(ping: &mut be_wasm_ops::net::Pending<()>) -> bool {
+fn answered(ping: &mut be_wasm_ops::net::Pending<(), be_wasm_ops::wire::Schema>) -> bool {
     let mut context = Context::from_waker(std::task::Waker::noop());
     Pin::new(ping).poll(&mut context).is_ready()
 }

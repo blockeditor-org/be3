@@ -2,7 +2,7 @@ use be_block_graph::Access;
 
 use super::*;
 
-/// A history asked after the cursor a listing answered (`history-query.since`) holds only the
+/// A history asked after the cursor a listing answered (`Query::History::since`) holds only the
 /// entries added since; one asked after a cursor the server does not hold is answered whole.
 /// Either way it is refused to a member who no longer may view the block.
 #[tokio::test]

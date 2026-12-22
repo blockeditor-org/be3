@@ -91,7 +91,7 @@ guarantees:
   one; a host change, a reconnect or a message out of order starts a new
   handshake.
 - **The server routes.** A Join member joins the block's session as a member
-  of its own kind (`member-kind.join`): it hears only what the host addresses
+  of its own kind (`MemberKind::Join`): it hears only what the host addresses
   to it and whether a host is online and which account, its messages go only
   to the lease holder, and only the host sees it come and go. View and Edit
   members use the same `host` send, so no member reads another's messages to

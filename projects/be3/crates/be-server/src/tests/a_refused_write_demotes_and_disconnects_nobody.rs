@@ -44,7 +44,7 @@ async fn a_refused_write_demotes_and_disconnects_nobody() {
         metadata: b"a block that is not there".to_vec(),
         journal: None,
     };
-    let written = client::server::write(
+    let written = server::client::write(
         &owner.peer,
         Some(organization),
         vec![demote.clone(), refused],

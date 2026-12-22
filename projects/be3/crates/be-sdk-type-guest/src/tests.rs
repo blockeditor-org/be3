@@ -657,7 +657,7 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// The largest session state a journal's base carries (`MAX_BASE_STATE_BYTES` in
     /// be-server): a seal carrying a larger one fails.
     largest_base_state: usize,
-    /// The parts the journal's base names (`journal-base.parts`), as the last seal or rebase
+    /// The parts the journal's base names (`JournalBase::parts`), as the last seal or rebase
     /// that started it said.
     base_parts: Vec<be_sdk_type_api::PartRef>,
     /// What the next `open` or `reopen` is told the host kept across a stop: the last restart its replica

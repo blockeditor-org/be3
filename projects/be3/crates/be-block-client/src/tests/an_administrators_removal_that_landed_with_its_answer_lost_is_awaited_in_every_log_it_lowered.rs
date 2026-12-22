@@ -34,7 +34,7 @@ async fn an_administrators_removal_that_landed_with_its_answer_lost_is_awaited_i
     let held = relay.held();
     let fired = std::sync::atomic::AtomicBool::new(false);
     let mut writes = relay.count(move |method, _| {
-        let write = method == be_block_protocol::__args::SERVER_WRITE
+        let write = method == be_block_protocol::server::__args::SERVER_WRITE
             && !fired.swap(true, std::sync::atomic::Ordering::Relaxed);
         if write && let Some(relay) = watching.upgrade() {
             relay.hold_answers(true);

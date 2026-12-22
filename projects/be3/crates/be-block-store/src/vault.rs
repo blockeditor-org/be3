@@ -1,6 +1,7 @@
 use be_block_keys::aead;
+use be_wasm_schema::{Decode, Encode};
 use rand::TryRngCore;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
@@ -17,10 +18,7 @@ use crate::{
     StoreError,
     chunker::{ChunkerConfig, Splitter},
     hash::Hash,
-    manifest::{
-        ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, Stored, decode_value,
-        encode_value,
-    },
+    manifest::{ChunkRef, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, Stored},
     store::ObjectStore,
 };
 
@@ -735,7 +733,9 @@ impl<S: ObjectStore> Vault<S> {
         pins: Option<&mut Pins>,
     ) -> Result<NodeRef, StoreError> {
         let length = node.parts.iter().map(|part| part.length()).sum();
-        let sealed = sealing.0.seal(key, sealing.1, &encode_value(&node)?, true);
+        let sealed = sealing
+            .0
+            .seal(key, sealing.1, &be_wasm_schema::encode(&node)?, true);
         let hash = self.put_written(key, sealing.1, &sealed, pins)?;
         Ok(NodeRef { hash, length })
     }
@@ -1034,24 +1034,26 @@ impl<S: ObjectStore> Vault<S> {
         Ok(missing)
     }
 
-    /// Stores a value as a CBOR map by field name (`encode_value`), so a later build can add a
-    /// field with `#[serde(default)]`. Values stored this way (commits, version-control trees)
-    /// are encrypted, so only a client could rewrite one, and that would change its hash and
-    /// every id naming it: read them as they were written, forever.
-    pub fn put_value<T: Serialize>(&self, key: Uuid, value: &T) -> Result<Hash, StoreError> {
-        self.store
-            .put(&self.keys.seal_content(key, &encode_value(value)?)?)
+    /// Stores a value in be-wasm-schema's encoding. Values stored this way (commits, the nodes
+    /// of manifests) are encrypted, so only a client could rewrite one, and that would change
+    /// its hash and every id naming it: read them as they were written, forever.
+    pub fn put_value<T: Encode>(&self, key: Uuid, value: &T) -> Result<Hash, StoreError> {
+        self.store.put(
+            &self
+                .keys
+                .seal_content(key, &be_wasm_schema::encode(value)?)?,
+        )
     }
 
     /// The value `put_value` stored as `hash`, and how many bytes it took encoded: about what
     /// it takes in memory decoded, whatever fields it has.
-    pub fn get_value<T: DeserializeOwned>(&self, hash: Hash) -> Result<(T, usize), StoreError> {
+    pub fn get_value<T: for<'a> Decode<'a>>(&self, hash: Hash) -> Result<(T, usize), StoreError> {
         let sealed = self
             .store
             .get(hash)?
             .ok_or(StoreError::MissingObject(hash))?;
         let plain = self.open(&sealed)?;
-        Ok((decode_value(&plain)?, plain.len()))
+        Ok((be_wasm_schema::decode(&plain)?, plain.len()))
     }
 
     pub fn has_value(&self, hash: Hash) -> Result<bool, StoreError> {

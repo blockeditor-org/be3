@@ -16,7 +16,7 @@ talks to its host only through typed operations. be-host's peer, `be` and
   host and module hand the stack's values across unconverted: be-block-content's log
   types (`LogItem`, `LogPage`, `Signer`, …), `Announcement`, `Along`, `ChildChange` and
   `SearchDocument`, be-block-store's `PartRef`, be-block-protocol's journal,
-  `Participant` and `SessionState` (its bindgen's `schema: true`), and
+  `Participant` and `SessionState`, and
   be-block-session's `Resume`. Since be-sdk-type-api depends on be-block-content,
   be-block-content stays free of any GUI framework, like the protocol itself.
 - `projects/be3/crates/be-sdk-type-guest`: the replica library a type module links. It holds
@@ -36,8 +36,9 @@ only be-block has moves to be-block-content, or out of the type.
 
 ## Operations
 
-The apps' and type modules' protocols are `#[interface]` modules in Rust (be-wasm-interface's
-crate docs give their rules); the GPU and the network protocol are still written as WIT.
+The apps', the type modules' and the server's protocols are `#[interface]` modules in Rust
+(be-wasm-interface's crate docs give their rules); the sandbox's and the GPU's are still written
+as WIT.
 Neither has a component model underneath: guests ride the pure-guest ABI
 (projects/be3/guides/app_libraries.md, The raw app interface), and how a function is declared only decides
 how it travels (projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md):
@@ -79,14 +80,13 @@ and is detached.
 
 ### The generator
 
-This and the traps below are for the protocols still written as WIT (the GPU, the network
-protocol). `projects/be3/crates/be-wasm-ops-bindgen` is a proc macro over `wit-parser`
-(`generate!({ path, world, ... })`). It reads `path` at `CARGO_MANIFEST_DIR`,
-so the WIT files are buck `resources`, and another crate's package is a
-`foreign_resources` entry named in `deps` (projects/monorepo/guides/buck2.md); see
-be-sdk-api's BUCK and `lib.rs` for a crate that uses several packages. Its
-options (`with`, `uses`, `copy`, `default`, `inline`, `lenient`, `ordered`,
-`encodings`, `local`, `network`, `root`) are documented on the macro.
+This and the traps below are for the protocols still written as WIT (the sandbox's, the GPU's).
+`projects/be3/crates/be-wasm-ops-bindgen` is a proc macro over `wit-parser` (`generate!({ path,
+world, ... })`). It reads `path` at `CARGO_MANIFEST_DIR`, so the WIT files are buck `resources`, and
+another crate's package is a `foreign_resources` entry named in `deps`
+(projects/monorepo/guides/buck2.md); see be-wasm-gpu-abi's BUCK and `lib.rs` for a crate that uses
+several packages. Its options (`with`, `copy`, `encodings`, `standing`, `local`, `network`) are
+documented on the macro.
 
 It generates, per interface, the types, and:
 - for the guest, `guest::<import>` functions returning `Pending<T>` or
@@ -111,8 +111,7 @@ Traps:
   One named `*-watch` that is not a constructor and such a `next` is refused.
 - `with` substitutes an existing Rust type for a WIT type, and the generator
   does not check that their serde forms agree: keep the WIT's fields and cases
-  in the Rust type's order (a record a variant case carries is `inline` when the
-  Rust case has fields), and its byte fields on `serde_bytes`. Map an id one way in a
+  in the Rust type's order, and its byte fields on `serde_bytes`. Map an id one way in a
   world: `hash` is `be_block_store::Hash` wherever a mapped type holds one.
 - Ids and access levels have one shape everywhere: `be3:shared`
   (`projects/be3/crates/be-wasm-ops/wit`) holds `uuid`, `hash` and their named aliases.
@@ -323,7 +322,7 @@ piece at a time: be-block-type-host serves each writer with a task of its own
 holding a `Peer::part_writer`, which seals each chunk under the block's current
 key as the bytes end it, so neither side holds the whole part. `finish` seals
 the rest, has the server hold the part for the block (`Peer::hold_part`:
-`hold-objects` with `hold.until-committed`) and answers the `part-ref` once the
+`Op::HoldObjects` with `Hold::UntilCommitted`) and answers the `part-ref` once the
 upload is done; a write that failed fails `finish`, and a writer dropped before
 `finish` lets go of the writer. What a writer sealed is pinned while it is open
 and, once finished, in the replica's reach until a commit reusing the part is
@@ -346,7 +345,7 @@ operation, with that ref (a `be_block_content::PartRef`) in its own payload. The
 hold ends when a commit of the block that uses the part publishes, or once
 `upload_grace` passed, the block's journal holds no entries (an uncommitted
 operation may still name the part) and its base names none of the part's objects
-(`journal-base.parts`). A type's part is put by an editor:
+(`JournalBase::parts`). A type's part is put by an editor:
 `EditorMirror::put_part` (`FromEditor::PutPart`, answered `ToEditor::PartPut`
 under its token), which the replica turns into its `Effect::PutPart`, which the
 module's runner feeds to a writer as one write (an app frame carries the bytes
@@ -357,7 +356,7 @@ refused.
 
 Each replica that applies the operation keeps the part in its parts as
 `Part::Reused`, so whoever commits next saves a manifest reusing it, uploading
-nothing (the server holds it, so `reserve-uploads` asks for none of it) and
+nothing (the server holds it, so `Op::ReserveUploads` asks for none of it) and
 downloading its nodes, never its chunks: its top object to learn its key, and
 the rest to list the commit's objects. That needs the server, so a holder
 offline cannot seal a commit reusing a part it never fetched. A type that only
@@ -731,7 +730,7 @@ order: presence, channel messages and held layers. The rules an agent most needs
   the seal was made on and takes the seal as its head once it reached the seal's
   sequence. `replay` does the same for a reader outside the session. A journal
   by another build is handed over without its entries, at its last number, and
-  `lost` (`journal.lost`, the one place a replica learns it), and the replica
+  `lost` (`Journal::lost`, the one place a replica learns it), and the replica
   reports them lost (`status.undo.lost-edits`); its holder starts the journal
   over. It reads the parts the journal names first, again on a timer while reads
   fail, its editors showing it loading meanwhile; one it could not read in

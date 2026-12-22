@@ -9,6 +9,7 @@ license.workspace = true
 be-block-commit = { path = "../be-block-commit", default-features = false }
 be-block-content = { path = "../be-block-content" }
 be-block-model = { path = "../be-block-model" }
+be-wasm-schema = { path = "../be-wasm-schema" }
 serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["default", "serde", "v4"] }
 

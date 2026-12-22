@@ -443,7 +443,7 @@ impl Harness {
     }
 
     /// A harness whose server lets an account send a lease holder only `burst` host-channel
-    /// messages at once before it holds them back (`slow-down`).
+    /// messages at once before it holds them back (`ErrorCode::SlowDown`).
     fn holding_host_messages_after(burst: f64) -> Self {
         Self::serving(be_host_server::testing::Options {
             host_message_burst: Some(burst),
@@ -507,14 +507,17 @@ impl Harness {
     /// Counts the joins of `block`'s session the stack asks the server for from now on.
     fn joins(&self, block: Uuid) -> tokio::sync::watch::Receiver<u64> {
         self.relay().count(move |method, args| {
-            method == be_block_protocol::__args::SERVER_READ
-                && be_wasm_ops::decode::<be_block_protocol::__args::ServerReadArgs>(args)
-                    .is_some_and(|asked| {
-                        matches!(
-                            asked.query,
-                            be_block_protocol::Query::Session { block: joined, .. } if joined == block
-                        )
-                    })
+            method == be_block_protocol::server::__args::SERVER_READ
+                && be_wasm_ops::wire::decode::<
+                    be_wasm_ops::wire::Schema,
+                    be_block_protocol::server::__args::ServerReadArgs,
+                >(args)
+                .is_some_and(|asked| {
+                    matches!(
+                        asked.query,
+                        be_block_protocol::Query::Session { block: joined, .. } if joined == block
+                    )
+                })
         })
     }
 

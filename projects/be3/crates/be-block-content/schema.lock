@@ -12,6 +12,16 @@ struct Announcement
   3 several
   4 mentions
 
+struct Artifact
+  1 source
+  2 source_type
+  3 exporter
+  4 settings
+
+struct BlockMetadata
+  1 defined
+  2 derived
+
 enum ChildChange
   1 Add
   2 Delete
@@ -25,6 +35,10 @@ struct ChildChange#Reorder
 struct ChildChange#Replace
   1 old
   2 new
+
+enum DeletedFrom
+  1 Root
+  2 Block
 
 struct KeptEntry
   1 id
@@ -73,3 +87,8 @@ enum Signer
   5 Bad
   6 Unknown
   7 Redacted
+
+struct Thumbhash
+  1 hash
+  2 width
+  3 height

@@ -1,9 +1,10 @@
-//! An account's mailbox (projects/be3/guides/blocks/server.md, "Accounts"): what the account is told while
-//! none of its devices may be connected, each message kept until a device of the account deletes
-//! it. The server leaves each in the transaction of the change it tells: a notice of the ways to
-//! sign in changing (`identity_changes.rs`), an accepted link's card (`accept-link`), a contact's
-//! key change (`set-recovery-key`), and the account's records of contacts made (`accept-link`,
-//! `create-agent`) or removed (`remove-contact`), which a device keeps in the account's block.
+//! An account's mailbox (projects/be3/guides/blocks/server.md, "Accounts"): what the account is
+//! told while none of its devices may be connected, each message kept until a device of the account
+//! deletes it. The server leaves each in the transaction of the change it tells: a notice of the
+//! ways to sign in changing (`identity_changes.rs`), an accepted link's card (`Op::AcceptLink`), a
+//! contact's key change (`Op::SetRecoveryKey`), and the account's records of contacts made
+//! (`Op::AcceptLink`, `Op::CreateAgent`) or removed (`Op::RemoveContact`), which a device keeps in
+//! the account's block.
 //!
 //! A notice can't be deleted in its first `NOTICE_HOLD`: whoever it warns about may hold a
 //! session too, so within it a device hides it only for itself. An account keeps at most
@@ -50,7 +51,7 @@ pub(crate) fn leave(
     from: Option<Uuid>,
     letter: &Letter,
 ) -> Result<(), ServerError> {
-    let encoded = be_block_protocol::encode(letter).map_err(|_| ServerError::Corrupt)?;
+    let encoded = be_wasm_schema::encode(letter).map_err(|_| ServerError::Corrupt)?;
     if let Some(from) = from {
         let kind = kind(letter);
         let held: i64 = connection
@@ -115,7 +116,7 @@ pub(crate) fn leave(
 /// Deletes what `a` and `b` left in each other's mailboxes, as they stop being contacts. An
 /// accepted link's card goes with the link itself, which `remove_contact` deletes in the same
 /// transaction, so no link is left to finish without its card. A record of the other as a
-/// contact stays, ahead of the `letter.removed` that follows it, so a device that takes both in
+/// contact stays, ahead of the `Letter::Removed` that follows it, so a device that takes both in
 /// one pass keeps the removal with the newest record it ends, and no replay of that record
 /// brings the contact back.
 pub(crate) fn forget_between(connection: &Connection, a: Uuid, b: Uuid) -> Result<(), ServerError> {
@@ -152,7 +153,7 @@ impl ServerStore {
                         true => None,
                         false => Some(parse_uuid(&from)?),
                     },
-                    letter: be_block_protocol::decode(&letter).map_err(|_| ServerError::Corrupt)?,
+                    letter: be_wasm_schema::decode(&letter).map_err(|_| ServerError::Corrupt)?,
                     created,
                 });
             }

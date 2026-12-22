@@ -880,7 +880,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Catches up with the redactions of every log this device read, as it connects: one read
-    /// of many logs at a time (`query.log-redactions`) names those it missed, each told as
+    /// of many logs at a time (`Query::LogRedactions`) names those it missed, each told as
     /// `Event::Redacted` as its push would have been, so search and open replicas drop what a
     /// redaction took while it was away. Held logs (`Peer::log_held`) are not asked about.
     pub async fn catch_up_redactions(&self) {

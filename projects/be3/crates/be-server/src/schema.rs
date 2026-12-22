@@ -104,7 +104,7 @@ const SCHEMA: &str = "
     -- An account's mailbox (`store/mailbox.rs`): each message kept until a device of the
     -- account deletes it. `sender_id` is '' for the server's own notices; `letter` is the
     -- encoded `be_block_protocol::Letter`, and `kind` its case (`notice`, `accepted`,
-    -- `key-change`), which the hold and the bounds read; `created` is in milliseconds.
+    -- `KeyChange`), which the hold and the bounds read; `created` is in milliseconds.
     CREATE TABLE mailbox (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,
         account_id      TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -189,7 +189,7 @@ const SCHEMA: &str = "
         invite_ended    INTEGER NOT NULL DEFAULT 0,
         invite_revoked  INTEGER NOT NULL DEFAULT 0,
         -- Its inviter's device finished it: made the accepter a contact
-        -- (`delete-link` on an accepted one);
+        -- (`Op::DeleteLink` on an accepted one);
         -- the row stays for the organization's invite list until its retention passes.
         invite_finished INTEGER NOT NULL DEFAULT 0,
         accepter_id     TEXT NOT NULL DEFAULT ''
@@ -228,7 +228,7 @@ const SCHEMA: &str = "
     );
 
     -- Whom a block's owner offered it to, by an owner record in its log, until accepted or
-    -- withdrawn (`append-log(owner)`).
+    -- withdrawn (`Op::AppendLog(LogRecord::Owner)`).
     CREATE TABLE owner_offers (
         organization_id TEXT NOT NULL,
         block_id        TEXT NOT NULL,
@@ -358,7 +358,7 @@ const SCHEMA: &str = "
 
     -- Each commit added to a block's history or thinned from it, numbered by the block's
     -- own count (`block_histories.last`), which a listing of the history asks after
-    -- (`history-query.since`). A block keeps its last `HISTORY_CHANGES`.
+    -- (`Query::History::since`). A block keeps its last `HISTORY_CHANGES`.
     CREATE TABLE history_changes (
         organization_id TEXT NOT NULL,
         block_id        TEXT NOT NULL,
@@ -400,7 +400,7 @@ const SCHEMA: &str = "
         organization_id TEXT NOT NULL,
         block_id        TEXT NOT NULL,
         hash            TEXT NOT NULL,
-        -- When an `until-committed` hold was last made, which ends `upload_grace` after it;
+        -- When an `Hold::UntilCommitted` hold was last made, which ends `upload_grace` after it;
         -- NULL for a lasting one.
         held_since      INTEGER,
         PRIMARY KEY (organization_id, block_id, hash)
@@ -415,13 +415,13 @@ const SCHEMA: &str = "
         account_id      TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
         public          BLOB NOT NULL,
         signing         BLOB NOT NULL DEFAULT x'',
-        -- The newest name card its devices published (`publish-name`), and its date.
+        -- The newest name card its devices published (`Op::PublishName`), and its date.
         name            BLOB NOT NULL DEFAULT x'',
         name_dated      INTEGER NOT NULL DEFAULT 0
     );
 
-    -- Parts of a move to a new recovery key staged ahead of its `set-recovery-key`
-    -- (`stage-recovery-key`): each key sealed again to the new key, and each log's retirement.
+    -- Parts of a move to a new recovery key staged ahead of its `Op::SetRecoveryKey`
+    -- (`Op::StageRecoveryKey`): each key sealed again to the new key, and each log's retirement.
     CREATE TABLE recovery_sealed_parts (
         account_id      TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
         public          BLOB NOT NULL,
@@ -586,7 +586,7 @@ const SCHEMA: &str = "
         PRIMARY KEY (organization_id, block_id)
     );
 
-    -- The objects of the parts a journal's base names (`journal-base.parts`): their holds last
+    -- The objects of the parts a journal's base names (`JournalBase::parts`): their holds last
     -- while it names them (`collect_holds`).
     CREATE TABLE journal_base_parts (
         organization_id TEXT NOT NULL,

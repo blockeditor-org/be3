@@ -65,7 +65,7 @@ the server are in projects/be3/guides/blocks/keys.md.
   that doubles with each batch given back runs out (`Searching::moving`).
 - **be-block-session**: `Sequencer` (the order's rules: each submission takes
   the next number and the floor, the last barrier, which a barrier moves to
-  itself), `Membership` (who is in a session, over the `session-state` the
+  itself), `Membership` (who is in a session, over the `SessionState` the
   server and every replica hold: `write` and `apply` its entries, `holder`,
   and the build the session speaks, its first participant's, `speaks`),
   `resume` (whether a returning peer
@@ -106,7 +106,7 @@ SQLite for metadata (`schema.rs`, checked on open by
 `be_lib_sqlite_schema::ensure`, which only lets a schema grow; the host's
 `host.sqlite3` and the device's `accounts.sqlite3` are checked the same way and
 recreated, the latter signing the device out, when they do not match), an object store (`objects.rs`, "Where objects live"
-below), and postcard frames over a websocket. Every transaction that writes
+below), and be-wasm-ops frames over a websocket. Every transaction that writes
 begins with `be_lib_sqlite_schema::write_transaction`, which takes the write
 lock up front, so a second connection to the database (a test or tool opening a
 `ServerStore` beside a running server) waits out `BUSY_TIMEOUT` rather than
@@ -139,15 +139,15 @@ with no bytes moving either way, so a large post on a slow link goes through.
 ### Objects over S3
 
 Clients move object bytes only through presigned S3 URLs (projects/be3/decisions/objects_live_in_s3_compatible_storage.md):
-`reserve-uploads` takes (hash, length) pairs and answers, per object, none
+`Op::ReserveUploads` takes (hash, length) pairs and answers, per object, none
 for one the caller holds already (`held_objects`: it uploaded it, or may read
-it) and otherwise a presigned PUT (`upload-url`: the URL and the headers to
+it) and otherwise a presigned PUT (`UploadUrl`: the URL and the headers to
 send with it), reserving only those as an upload (below, "Storage"). An object
 with no length (one the caller reuses by its ref and does not hold) asks only
 whether the caller holds it: it is answered none if so, and otherwise refuses the
-call as `object-not-found`, alike whether another organization stored it or no
+call as `ErrorCode::ObjectNotFound`, alike whether another organization stored it or no
 one did, with nothing reserved, so a real uploader is never held to a length no
-one gave and the answer leaks nothing. `query.download-urls` answers a
+one gave and the answer leaks nothing. `Query::DownloadUrls` answers a
 presigned GET for each object the caller may read (`may_read_objects`) and none
 for the rest; with a `holder`, only for those that block holds, so a client that
 wants a part only as one block's fetches nothing of another's. Each names at
@@ -179,7 +179,7 @@ that object; `rusty-s3` signs). Bodies are read whole within
 `Access-Control-Allow-Origin: *` and `Cross-Origin-Resource-Policy:
 cross-origin`, and preflights are answered, so a cross-origin isolated page
 can use the URLs; the signature is the only credential. The endpoint itself
-counts and records nothing: `reserve-uploads` did before it signed.
+counts and records nothing: `Op::ReserveUploads` did before it signed.
 
 ### Protocol
 
@@ -194,21 +194,21 @@ counts and records nothing: `reserve-uploads` did before it signed.
   `be_lib_build_id::install`. Server and clients ship from one commit, so the
   protocol is never versioned (`projects/be3/decisions/server_protocol_is_unversioned.md`).
 - **Calls.** After the greeting every frame is a be-wasm-ops frame
-  (projects/be3/guides/type_modules.md, "Operations and WIT") of the WIT package
-  `be3:server` (`projects/be3/crates/be-block-protocol/wit`, generated with `network: true`),
-  whose one interface, `server`, has five calls and one stream beside `ping`
-  and `device-login`: `read(organization, query, follow)`,
+  (projects/be3/guides/type_modules.md, "Operations") of the `#[interface]` `server`
+  (package `be3:server`, `projects/be3/crates/be-block-protocol/src/lib.rs`, `network`), its
+  values in be-wasm-schema's format, which has five calls and one stream beside `ping`
+  and `device_login`: `read(organization, query, follow)`,
   `unfollow(organization, topic)`, `write(organization, ops)`,
   `send(organization, target, payload)` and `events()`. Each call is an op,
   with no request ids. Every call names its organization: none for what is the
   account's own (its recovery key, contacts, links, mailbox, storage, its
   organizations), else one it is a member of, so one connection works in any of
   its account's organizations at once; there is no open organization. A query
-  is answered by its case of `page`, an op by its case of `done`. Client code
+  is answered by its case of `Page`, an op by its case of `Done`. Client code
   is `be_block_protocol::read::<KeyPage, _>(&connection, Some(organization),
   Query::Keys { .. }).await??` (`write` for one op, `write_all` for a batch
   answered as its first op, `ask` to follow, or the generated
-  `client::server::*` for the rest).
+  `server::client::*` for the rest).
 - **Writes are batches.** A `write`'s ops apply in order. More than one, or
   one that makes or moves a block, is
   applied in one SQLite transaction (`ServerStore::batch`): every store job its
@@ -222,17 +222,17 @@ counts and records nothing: `reserve-uploads` did before it signed.
   outside a batch is rolled back and logged. While a batch runs, `read_graph`
   answers nothing, so no access check reads a graph change not yet kept (a
   download's check then waits on the database lock). The
-  refusal names the op (`write-error.index`). Each op's rule is applied as it
+  refusal names the op (`WriteError::index`). Each op's rule is applied as it
   comes, inside the batch, so an op sees what the ops before it did (a block
   made, then published), and an op's own checks (a rotation leaves no block
   below on its old key) refuse the whole write. What must hold over several
   ops is checked once, at the write's end, over everything it wrote
   (`keys::Whole`, `ServerStore::check_whole`), the refusal naming the op that
   asked for it: a block made has the data key it names among the rows the
-  write stored (`create-block` carries no keys: `[create-block,
+  write stored (`Op::CreateBlock` carries no keys: `[create-block,
   put-keys(rows)]`), and a move into another scope leaves every key it took
   there opening from the new scope's latest key (`[move, put-keys(rows)]`; a
-  move within one scope carries none). So keys have one form, `put-keys`,
+  move within one scope carries none). So keys have one form, `Op::PutKeys`,
   whatever else the write does. The caller is admitted by its
   role as of the write's start, since the hub takes a role change only once
   the write commits: safe, as no op raises its caller's own role, and the
@@ -243,22 +243,19 @@ counts and records nothing: `reserve-uploads` did before it signed.
   again); a single op
   takes no batch and does it at once, its store work a transaction of its own
   (and a publish's objects upload outside the database lock). At most
-  `MAX_OPS_PER_WRITE` ops a write, and signing out (`revoke-token`) is a write
+  `MAX_OPS_PER_WRITE` ops a write, and signing out (`Op::RevokeToken`) is a write
   of its own.
-- **Following.** What the server pushes goes on the connection's one `events`
-  stream (a second replaces the first): `tree-advanced` for the trees it
-  follows, `session` for the live sessions it is in, `appended` and `redacted` for
-  the signed logs it follows, `topic-changed` for the
-  other topics it follows, and `paired` for its account's other connections'
-  messages. A read with `follow` follows its query's topic first, so nothing
-  changed during the read is missed: `tree` its entry (in `WatchHub`),
-  `session` joins the block's session (in `SessionRegistry`), `block-log` the
-  block's signed log (in `WatchHub`, "Signed logs" below), and `keys`,
-  `key-work`, a listing of the roots (`children(root)`, `deleted`, `shared`),
-  `storage`, `mailbox`, `contacts` and `mutes` their topic (in the
-  connection's `Following`). A topic-changed carries no value: the client reads
-  the query again. `unfollow` stops one, and leaves a session. A query with
-  nothing to follow refuses `follow`.
+- **Following.** What the server pushes goes on the connection's one `events` stream (a second
+  replaces the first): `Event::TreeAdvanced` for the trees it follows, `session` for the live
+  sessions it is in, `appended` and `redacted` for the signed logs it follows, `Event::TopicChanged`
+  for the other topics it follows, and `paired` for its account's other connections' messages. A
+  read with `follow` follows its query's topic first, so nothing changed during the read is missed:
+  `tree` its entry (in `WatchHub`), `session` joins the block's session (in `SessionRegistry`),
+  `Query::BlockLog` the block's signed log (in `WatchHub`, "Signed logs" below), and `keys`,
+  `Query::KeyWork`, a listing of the roots (`Listing::Children(BlockParent::Root)`, `deleted`,
+  `shared`), `storage`, `mailbox`, `contacts` and `mutes` their topic (in the connection's
+  `Following`). A topic-changed carries no value: the client reads the query again. `unfollow` stops
+  one, and leaves a session. A query with nothing to follow refuses `follow`.
 - **Who may call what.** Every query, op, target and topic states its
   requirement once, in `query_rule`, `op_rule`, `target_rule` and `topic_rule`
   (`client.rs`): anyone (reading an invitation), the account's own (signed in,
@@ -290,10 +287,10 @@ counts and records nothing: `reserve-uploads` did before it signed.
   `NotAuthenticated` with no token at all), and then closes the connection
   (`Client::greeted`). A browser cannot set a websocket's headers, so the host,
   the web build too, signs in with a token in the greeting
-  (`Credentials::Token`). `revoke-token` signs out and closes it
+  (`Credentials::Token`). `Op::RevokeToken` signs out and closes it
   (`Connection::closing`). Signing in through the browser follows RFC 8628's
   device flow over one-shot calls (`http::one_shot`): `POST .../call` carries a
-  greeting and one frame, `device-login` (`begin` or `poll`) or the `read` of an
+  greeting and one frame, `device_login` (`begin` or `poll`) or the `read` of an
   invitation, which a signed-in connection is refused (`Rule::OneShot`), and is
   answered and closed with no session, so nothing is held
   while a person approves it. `begin` answers a code, a secret, the poll
@@ -400,7 +397,7 @@ counts and records nothing: `reserve-uploads` did before it signed.
   account may store `ServerConfig::account_quota` bytes, and an organization
   its settings' `storage_quota` bytes; an upload, publish or hold that would
   pass either is refused with `OverQuota` before anything is written, and
-  nothing that frees space is ever refused. Each object `reserve-uploads` reserves
+  nothing that frees space is ever refused. Each object `Op::ReserveUploads` reserves
   (`reserve_uploads`) or `publish` carries is a row in `object_uploads` (per
   organization, account and object, with its payer) charged to the payer as
   `pending`, once per payer and object, until one of the uploader's own
@@ -418,9 +415,9 @@ counts and records nothing: `reserve-uploads` did before it signed.
   blocks hold it), `account_usage`, `organization_usage`, and `block_sizes`,
   which the cached `BlockGraph` mirrors as `BlockNode::size` and `tree_size`
   (`add_size`, `set_parent` and `remove` carry a subtree's bytes up its
-  ancestors). `BlockSummary` reports both; `query.storage` answers the
+  ancestors). `BlockSummary` reports both; `Query::Storage` answers the
   account's `held`, `pending` and `quota`, and following it tells
-  `topic-changed(storage)` whenever the payer's `account_usage` row changes to
+  `Event::TopicChanged(storage)` whenever the payer's `account_usage` row changes to
   other than the connection last read (`ServerStore::usage_changes`, a
   broadcast of payers each connection following its own filters; one that falls
   `USAGE_CHANGES_QUEUED` behind reads again). An object no block holds any more stays while an
@@ -429,7 +426,7 @@ counts and records nothing: `reserve-uploads` did before it signed.
 - **Objects** are served only to a member who can view a block that holds them
   (by a commit, `commit_objects`, or by `HoldObjects`, `block_objects`); anything else reads as
   missing. A `lasting` hold (a repository's snapshots) lasts as long as the
-  block; an `until-committed` one (`part-writer`) ends when a commit of the block
+  block; an `Hold::UntilCommitted` one (`part-writer`) ends when a commit of the block
   holding the object publishes (`release_committed`), or once `upload_grace`
   passes after its last hold while the block's journal is empty and its base
   does not name the object (`journal_base_parts`, a session state that goes by a
@@ -453,7 +450,7 @@ counts and records nothing: `reserve-uploads` did before it signed.
   `left` entry, and sends to it with `send` (`ordered` submissions, `ephemeral`
   relays, `claim`, `host`). Joining needs `Join`, and claiming a session's
   lease needs `Edit` (a viewer's claim is refused, and the replica host ignores
-  the refusal). Each answer and `session-event.host` name the host and its
+  the refusal). Each answer and `SessionEvent::Host` name the host and its
   account (`SessionRegistry::host`): the lease holder only by a claim
   (`Membership::claimed_holder`), never the first editor the lease falls to
   with none, since a device claims as its host component starts
@@ -461,18 +458,18 @@ counts and records nothing: `reserve-uploads` did before it signed.
   member hears a change of host, its claimant too, so a claim reaches the device
   that made it in order with any claim after it; only a joiner learns the host
   from its join's answer instead. Each change carries the index of the
-  membership entry that made it (`host-change.index`) and a join answers the
-  index its host is as of (`joined-session.host-as-of`): be-block-client drops
+  membership entry that made it (`HostChange::index`) and a join answers the
+  index its host is as of (`JoinedSession::host_as_of`): be-block-client drops
   a change it held while the join was on its way that is no newer, as the
   server sent it before taking the join (a device that rejoins to drop its
-  claim would otherwise hear itself named host again). `query.log` then proves the host to a
-  reader below Edit, and `query.access` names it to a manager as who hosts the
-  block now (`access-list.host`, the share dialog's line on a hosted block).
+  claim would otherwise hear itself named host again). `Query::Log` then proves the host to a
+  reader below Edit, and `Query::Access` names it to a manager as who hosts the
+  block now (`AccessList::host`, the share dialog's line on a hosted block).
 - **Join members** (projects/be3/guides/blocks/hosted.md): a caller below `View` joins as one
-  (`joined-session.joined-as`, `member-kind.join`). It is in no membership, so
-  no participant learns of it; it hears only `session-event.host` and what the
+  (`JoinedSession::joined_as`, `MemberKind::Join`). It is in no membership, so
+  no participant learns of it; it hears only `SessionEvent::Host` and what the
   holder sends it, and the holder alone hears it come and go
-  (`session-event.joiner`, and every Join member already there when the lease
+  (`SessionEvent::Joiner`, and every Join member already there when the lease
   moves). Its only send is `host`: the host channel, which a viewer or editor
   uses too, so no member reads another's messages to the host. The holder
   sends to one member it names; anyone else sends, naming none, to the holder
@@ -481,7 +478,7 @@ counts and records nothing: `reserve-uploads` did before it signed.
   connections, is limited per session to `limits::HOST_MESSAGES_PER_SECOND`
   over a burst of `HOST_MESSAGE_BURST` (`SlowDown`), each at most
   `MAX_HOST_MESSAGE_BYTES`. The payload is sealed end to end
-  (projects/be3/guides/blocks/keys.md, "Hosted channels"). `query.log` proves, on a path
+  (projects/be3/guides/blocks/keys.md, "Hosted channels"). `Query::Log` proves, on a path
   to a reader below Edit, the account holding the lease of each session the
   connection is in whose block is the log's block or lies below it, and on no
   other block's log. Beside what
@@ -489,7 +486,7 @@ counts and records nothing: `reserve-uploads` did before it signed.
   already do, its no-access summary's `changed` and the length of the log.
   `recheck_sessions` takes out a Join member that lost `Join`, and a
   participant that fell to `Join`, which joins again as a Join member. An
-  `append-log(ban)` (Edit) appends a ban record (`access::append_ban`); joining
+  `Op::AppendLog(LogRecord::Ban)` (Edit) appends a ban record (`access::append_ban`); joining
   below Edit is refused while the block's log bans the caller
   (`access::banned`, read again once a Join member is registered), and a
   banned Join member or viewer in the session is taken out; a ban that cannot
@@ -526,7 +523,7 @@ until `forget_objects`, with the reserved length, and answers usage's sizes.
 Bytes arrive after the reservation, so an object counts as stored
 (`store::stored`, its `confirmed` column) only once `confirm_uploads` saw it
 in the store with that length (`Objects::len_many`, a HEAD each on a bucket):
-`publish`, `hold-objects` and `reserve-uploads` confirm the caller's own
+`publish`, `Op::HoldObjects` and `Op::ReserveUploads` confirm the caller's own
 unconfirmed reservations among the objects they name first, and a held
 object is confirmed already, so downloads ask nothing. Carried objects are
 confirmed when written (`put_objects`). Reads and writes of several objects go
@@ -571,7 +568,7 @@ exactly its parent's access and takes no grants (projects/be3/guides/blocks/host
   `Manage` to move a workspace or into another workspace, or when the move
   would raise the mover's own access (`BlockGraph::move_refusal`). It carries
   the mover's parent record (`placement`), which the server appends to the
-  block's log as for a grant (`access::append_parent`); `create-block` carries
+  block's log as for a grant (`access::append_parent`); `Op::CreateBlock` carries
   the creator's after the root.
 - `SetAccess` needs `Manage`, and a grant above `None` must name a member who
   is a contact of the granter (projects/be3/guides/blocks/keys.md). A share link stands in for the contact
@@ -598,7 +595,7 @@ exactly its parent's access and takes no grants (projects/be3/guides/blocks/host
   `every_block_table_is_forgotten_with_its_block` holds). A guest reads none of the organization's settings and is
   served its log as a proof path, so it learns no member. Narrowing the policy refuses new links
   and openings only: guests and grants made through links before stay. Anyone may revoke their
-  own grant. `ListAccess` never lists the rest of the membership. `query.names`
+  own grant. `ListAccess` never lists the rest of the membership. `Query::Names`
   (`list_names`) tells anyone who may view a block who else may view it, its
   author among them only while the author may view it too, each with the display name the account gave the server and
   nothing more (no email, role or grant): what an editor names a member by
@@ -607,17 +604,17 @@ exactly its parent's access and takes no grants (projects/be3/guides/blocks/host
   workspace lists every account that views anything inside the workspace
   (`inside_viewers`) and may view the block. A block's agent may not ask it, and a guest is named only
   itself, so it learns no member. An
-  `append-log(owner)` (`owner_record`) offers ownership, only from the owner to a
+  `Op::AppendLog(LogRecord::Owner)` (`owner_record`) offers ownership, only from the owner to a
   member who is their contact and may read the block, or withdraws an offer, keeping the one standing
-  in `owner_offers` (listed to the account offered it by `query.owner-offers`
-  and in `access-list.offered`); or, from the account offered the block, it
+  in `owner_offers` (listed to the account offered it by `Query::OwnerOffers`
+  and in `AccessList::offered`); or, from the account offered the block, it
   accepts and moves ownership, the block counting against the new owner's bound
   on blocks (`OverQuota`).
 - Each block has an access log (projects/be3/guides/blocks/keys.md; table `access_log`,
-  `be-server/src/access.rs`), served by `query.log(block)` to its viewers and to
+  `be-server/src/access.rs`), served by `Query::Log(block)` to its viewers and to
   anyone viewing a block below it (`Visibility::reads_below`), who checks its
   ancestry and the records resting on it there. Its root comes with
-  `create-block`, and the server takes it only signed by the caller with the
+  `Op::CreateBlock`, and the server takes it only signed by the caller with the
   keys `recovery_keys` holds for it now, so a good server and a device never
   disagree (projects/be3/guides/blocks/keys.md, "Access logs"). The server checks a record's
   authority from the logs alone, which block is above which by their parent
@@ -628,8 +625,8 @@ exactly its parent's access and takes no grants (projects/be3/guides/blocks/host
   it, unless the stored log no longer reaches that head, when it checks it from
   its root. A company
   organization's log (`organization_log`) is rooted the same way by
-  `create-organization`, whose caller picks the organization's id, and served
-  to its members by `query.log(none)`. Each is served whole to a caller
+  `Op::CreateOrganization`, whose caller picks the organization's id, and served
+  to its members by `Query::Log(none)`. Each is served whole to a caller
   with Edit or above (on the block or one below it, `Visibility::served_whole`;
   on any block, or administering, for the organization's), and to anyone else
   as a proof path (`access::served_log`, `be_block_keys::proof_path`) whole
@@ -640,9 +637,9 @@ exactly its parent's access and takes no grants (projects/be3/guides/blocks/host
   `access::inherited_signers`). The organization's log goes whole only to an
   administrator (`Visibility::served_whole_organization`), as it names every
   member; anyone else is served a proof path of it. A caller served a log whole names the entry it
-  holds the log up to (`held-entry`: its place and hash), and is sent only the
+  holds the log up to (`HeldEntry`: its place and hash), and is sent only the
   entries after it while the log as stored chains from its root to that entry
-  there, else the log from its root (`access-log-page.from`), which a device
+  there, else the log from its root (`AccessLogPage::from`), which a device
   that holds a rewritten prefix refuses; a proof path is always sent whole.
 
 No check maps the whole graph. `BlockGraph` indexes children by parent and
@@ -669,12 +666,12 @@ listing's ids past `after` and summarizes only the page's blocks; a folder's
 children are read from the graph's ordered set from `after` on, so a page of a
 large folder costs what the page holds): the summaries that fit in
 `ServerConfig::listing_page_bytes`, then the next ids in half that more
-(`listed.rest`), and `listed.next` when it goes on, which the client passes back
+(`Listed::rest`), and `Listed::next` when it goes on, which the client passes back
 as `after` for the ids past it. The client reads `rest`'s summaries with a
 `blocks` query (at most `MAX_SUMMARIES_ASKED` ids), which is also how it reads
 one block's summary: a block the caller may not know of reads as none. A block
 that stays in a listing is on exactly one page; one that joins or leaves between
-pages has a `changed` past the first page's `listed.sequence`.
+pages has a `changed` past the first page's `Listed::sequence`.
 
 **Entry points.** Every summary a reader may view names its `entry`
 (`blocks::entry_of`): the highest block at or above it the reader views through
@@ -711,22 +708,22 @@ the follow, so the next change is told again (`WatchHub::unread`).
 
 **Known blocks.** A block a reader may only know exists (through a
 reference) names no entry point, so no tree it follows holds it. A `blocks`
-read of that one block with `follow` follows it by itself (`topic.known`,
+read of that one block with `follow` follows it by itself (`Topic::Known`,
 `WatchHub::follow_known`; let go at once when the caller may not know of it),
-and every change whose path holds it tells `topic-changed(known)`
+and every change whose path holds it tells `Event::TopicChanged(known)`
 (`WatchHub::known_changed`, from `advance`), with nothing of what changed: the
 reader reads the summary again, which says what it may know.
 
 **Roots.** What lies at the top, in the trash and is shared with an account
 changes with a grant, a creation at the top, or a move that leaves or reaches
-the top or the trash or changes who may know of the block: `topic-changed(roots)`
+the top or the trash or changes who may know of the block: `Event::TopicChanged(roots)`
 goes to the connections following the roots of the accounts that could know of
 the block before and can now (`Connection::roots`, `WatchHub::roots`), who list
 those again.
 
 Every summary carries `changed`, the organization's sequence at the block's last
 change (below), and a `list` query answers the sequence it read the listing at
-(`listed.sequence`). Replies and events can arrive out of order (a reply
+(`Listed::sequence`). Replies and events can arrive out of order (a reply
 overtakes events queued before it), and `changed` is how a client puts them
 back in order: of two summaries of one block, the one with the larger `changed`
 is the newer. It is durable, so a summary read before a restart still orders
@@ -790,7 +787,7 @@ hold at most `MAX_INDEX_BYTES` (refused as `OverQuota`), since any editor of its
 root writes what every viewer's search reads, and no commit's time may be more
 than `MAX_COMMIT_AHEAD` (an hour) past the server's clock (refused as
 `CommitAhead`), since a far-future time wins every comparison by commit time
-and escapes history's thinning by age. `query.server-info` answers the server's
+and escapes history's thinning by age. `Query::ServerInfo` answers the server's
 clock, and a peer stamps its commits no later than that plus
 `COMMIT_CLOCK_SLACK` (`Peer::commit_time`), so a device whose clock runs fast is
 not refused: it keeps the measurement by its monotonic clock, and the offset in
@@ -842,7 +839,7 @@ only means two may seal at once (below). So a session of viewers alone has no
 holder, one of another build never holds it, a holder that loses edit access
 loses it at once, and a claim takes it at once (two devices that claim in turn
 pass it back and forth). After a grant, a move, a revocation or a role change
-(`append-log`, `move`), `recheck_sessions` writes the changes of edit access. Only the server
+(`Op::AppendLog`, `move`), `recheck_sessions` writes the changes of edit access. Only the server
 writes leaves: when a socket closes, and when a connection goes silent past
 `IDLE_TIMEOUT` (50 s), as `leave_all` runs on any disconnect; until then a
 silent holder stays the holder. `IDLE_TIMEOUT` is be-block-protocol's `CLIENT_SILENCE`, the
@@ -856,7 +853,7 @@ Each block's journal (projects/be3/guides/blocks/client.md, "The journal") is tw
 `journal_entries` (an id unique per block), written by `be_server::journal` and
 deleted with the block. It is kept whether or not anyone is in the session, so
 what nobody sealed waits for the next holder. A seal trims it: `publish` with a
-`journal-seal` whose base names the commit published (or, for a merge, a commit other
+`JournalSeal` whose base names the commit published (or, for a merge, a commit other
 than the head it goes on that the publish holds, among the objects it carries over or
 uploads, never what the block's other commits hold: a seal that never won the head, the
 parent it brings in or one below it under seals made offline, which the journal then
@@ -872,7 +869,7 @@ starting the journal over: a publish of the head on itself) needs the head to be
 the base's commit and the caller to be the holder at the order's tip, by the
 server's derivation, checked with the registry held while the trim is written
 (`SessionRegistry::holding`). A seal names the build that made it and the run of
-the order it seals (`journal-seal`: how many times the session had started
+the order it seals (`JournalSeal`: how many times the session had started
 over, `status.restarts`), so one the outbox sends before its replica joins again
 still trims, and one that is stale trims nothing: of an earlier run (sequence
 numbers are reused once the order starts over), below the journal's base, past
@@ -925,17 +922,17 @@ is what its authors add, and only they (or a manager) may take back
   proof tying the page to it (`merkle::range_proof`), and with `known`, the
   size of a head the caller holds, a consistency proof from it
   (`merkle::consistency_proof`). Followed, the connection hears each append as
-  `event.appended`: the entries, the size before them and a consistency proof
+  `Event::Appended`: the entries, the size before them and a consistency proof
   from it, so a follower holding that head takes them with no round trip. The
   hub keeps who follows each log (`WatchHub::follow_log`), and an append tells
   only those who may still view the block (`Connection::logged`). A
   redaction that took a payload (`Op::Redact`, by the entry's author or a
-  manager) tells them the same way as `event.redacted`, naming its place.
+  manager) tells them the same way as `Event::Redacted`, naming its place.
   Each log numbers its redactions (`block_log_heads.redactions`,
-  `block_logs.redaction`, indexed): `block-log` with `redactions-after`, and
-  `query.log-redactions` for many logs at once, name the places redacted
+  `block_logs.redaction`, indexed): `Query::BlockLog` with `redactions_after`, and
+  `Query::LogRedactions` for many logs at once, name the places redacted
   since a count, so a device away for the pushes catches up in one read.
-- **Commits name a log head.** `new-commit.log-through` names the head of the
+- **Commits name a log head.** `NewCommit::log_through` names the head of the
   block's log a commit was made on, and a publish naming a head the log never
   had (past its size, or another root for that prefix) is refused
   (`log::holds_prefix`). The server only checks it; what a commit says of the
@@ -953,7 +950,7 @@ keeps them only for liveness (`held`), `KnowExists` and backrefs, so one
 summary fits a frame many times over (`LARGEST_SUMMARY_BYTES`, held by a const
 assertion). A block references at most `MAX_REFERENCES` blocks (as many as an
 account may author, so a folder of all of them still fits; refused past it by
-`create-block` and `publish`, whose adding that many still fits a frame, and
+`Op::CreateBlock` and `publish`, whose adding that many still fits a frame, and
 `publish` also refuses a `ReferenceChange` `between` never makes, naming an
 added reference twice or with indices that do not increase; `apply` is one
 pass, and moves an added reference the list already holds, since a client
@@ -969,10 +966,10 @@ its objects and journals in what is left beside them (`contents_room`:
 `CONTENTS_BYTES` and half that, or less beside a large summary);
 `tree` ends a page at `MAX_PAGE_SUMMARY_BYTES`, and one that reads on
 through another tree's change sequence stops at the next block of its own;
-`query.keys` pages by key id (`ServerConfig::key_page_bytes`,
+`Query::Keys` pages by key id (`ServerConfig::key_page_bytes`,
 projects/be3/guides/blocks/keys.md). Each budget, with the largest summary and
 `FRAME_ENVELOPE_BYTES`, is held under `MAX_FRAME_BYTES` by a const assertion.
-`query.history` answers every entry kept at once when asked whole; asked
+`Query::History` answers every entry kept at once when asked whole; asked
 `since` the opaque `cursor` a listing answered, it answers only the commits
 added and thinned since, behind the same View check. Each block numbers its own
 changes (`block_histories`, `history_changes`, its last `HISTORY_CHANGES` kept),
@@ -1077,25 +1074,25 @@ needs code of its own for any method.
   no device is signed in arrives at the next; while an organization is shown
   its stack follows them as they come. The portal's settings page lists the
   last thirty days of changes, which nothing hides.
-- **The mailbox** (`store/mailbox.rs`; `query.mailbox`, `delete-message`,
-  `topic.mailbox`) holds what an account is told while none of its devices
+- **The mailbox** (`store/mailbox.rs`; `Query::Mailbox`, `Op::DeleteMessage`,
+  `Topic::Mailbox`) holds what an account is told while none of its devices
   may be connected, each `message` kept until a device of the account deletes
-  it: the server's notices (`letter.notice`, from no one), an accepted link's
-  card (`letter.accepted`, from the accepter, left by `accept-link`), a
-  contact's key change (`letter.key-change`, from the contact, left by
-  `set-recovery-key`), and the account's records of contacts made
-  (`letter.contact`, sealed by the account for itself, left by `accept-link`
-  and `create-agent`) or removed (`letter.removed`, left to both by
-  `remove-contact`), and what it pins for an organization (`letter.pinned`,
-  left by `create-organization`, an invitation's `accept-link` and
-  `create-agent`), which a device takes into the account's block
+  it: the server's notices (`Letter::Notice`, from no one), an accepted link's
+  card (`Letter::Accepted`, from the accepter, left by `Op::AcceptLink`), a
+  contact's key change (`Letter::KeyChange`, from the contact, left by
+  `Op::SetRecoveryKey`), and the account's records of contacts made
+  (`Letter::Contact`, sealed by the account for itself, left by `Op::AcceptLink`
+  and `Op::CreateAgent`) or removed (`Letter::Removed`, left to both by
+  `Op::RemoveContact`), and what it pins for an organization (`Letter::Pinned`,
+  left by `Op::CreateOrganization`, an invitation's `Op::AcceptLink` and
+  `Op::CreateAgent`), which a device takes into the account's block
   (projects/be3/guides/blocks/keys.md, "Contacts"). The server leaves each in the
   transaction of the change it tells, so none is lost between the two, and
   tells the account's connections that follow the topic; a device deletes what
   it took, which tells the account's other devices that its block changed.
   Removing a contact deletes what each left the other but a record not yet
   taken, with the links between them, before leaving each its
-  `letter.removed`. An account holds at most
+  `Letter::Removed`. An account holds at most
   `MAX_LETTERS_FROM_ONE` letters of each kind from one sender (so at most that
   many times `MAX_CONTACTS_PER_ACCOUNT`). Past it, accepting another link is
   refused, but a key change never is, since a new phrase is what an account
@@ -1104,7 +1101,7 @@ needs code of its own for any method.
   (projects/be3/guides/blocks/keys.md, "Contacts"). A block's agent reads its mailbox and deletes from it, since its
   contacts' key changes arrive there.
 - **Holding notices.** Whoever a notice warns about may hold a session too, so
-  in its first `NOTICE_HOLD` (a week) `delete-message` refuses it and a
+  in its first `NOTICE_HOLD` (a week) `Op::DeleteMessage` refuses it and a
   device hides it only for itself (`be_host_base::notices::dismiss`); after,
   one deletes it for all. An account keeps `MAX_ACCOUNT_NOTICES` notices past
   their hold, letting go of the oldest; one in its hold always stays. It adds a
@@ -1200,48 +1197,48 @@ identity is removed (`providers::signs_in`). Every failed passkey
 sign-in gives one answer, so it tells no one which credentials exist. Tests
 use a software authenticator (`fake_authenticator.rs`).
 
-The protocol has the browser sign-in's one-shot `device-login` ("Signing in"
+The protocol has the browser sign-in's one-shot `device_login` ("Signing in"
 above), signing in with a token or the Authorization header in the greeting, and
-`revoke-token`; every sign-in method lives in the portal, which
+`Op::RevokeToken`; every sign-in method lives in the portal, which
 approves a device's code. `Be3-Gateway-Authorization` is left to a gateway in
 front.
 
 Contact links and invitations are one table, `links`, and one set of calls
-(`create-link`, `query.link`, `accept-link`, `delete-link`; the owner's
+(`Op::CreateLink`, `Query::Link`, `Op::AcceptLink`, `Op::DeleteLink`; the owner's
 block keeps each link's code;
 projects/be3/guides/blocks/keys.md, "Contacts"). An administrator invites with a link of
 kind `invitation` under an id the inviting client picks, bound to no email: any
 account that opens it may accept it, once, before `INVITATION_LIFETIME`, and
 joins as an editor; the id reaches the invitee only in the link
-(projects/be3/guides/blocks/keys.md, "Inviting"). `create-link` appends the administrator's
+(projects/be3/guides/blocks/keys.md, "Inviting"). `Op::CreateLink` appends the administrator's
 invitation record to the organization's log and keeps the key it names
-(`invite_key`); `query.link` answers the log's head (`link.head`), and
-`accept-link` appends the accepter's member record signed with that key, checked
+(`invite_key`); `Query::Link` answers the log's head (`Link::head`), and
+`Op::AcceptLink` appends the accepter's member record signed with that key, checked
 against it and the log (`access::append_accepted`), in the transaction that
 makes them a member, so the server cannot sign anyone in and no administrator
 need be online (projects/be3/guides/blocks/keys.md, "Access logs"). An organization has at most
-`MAX_INVITATIONS_PER_ORGANIZATION` outstanding. `query.invitation`, the only
+`MAX_INVITATIONS_PER_ORGANIZATION` outstanding. `Query::Invitation`, the only
 one-shot call besides signing in, reads one by its id before sign-in (its
 organization's name, the inviter's sealed card and its state) and marks it
 opened. The row stays after it is accepted, expires or is revoked
 (`invite_ended`, `invite_revoked`, `invite_finished` once the inviter's
 device made the accepter a contact) for the organization's invite list
-(`query.invitations`, administrators only, which hands each inviter back only
+(`Query::Invitations`, administrators only, which hands each inviter back only
 their own sealed code), until `INVITATION_RETENTION` passes or
 `MAX_INVITATIONS_KEPT_PER_ORGANIZATION` pushes the oldest ended out. Any
-administrator revokes an open one with `delete-link`, carrying the invitation
-record that ends its key (`invitation-row.key`).
+administrator revokes an open one with `Op::DeleteLink`, carrying the invitation
+record that ends its key (`InvitationRow::key`).
 `CreateAgent` makes a passwordless editor account with a token
 (projects/be3/guides/tracker.md), at most `MAX_AGENTS_PER_CREATOR` per creator. Agents are
-members: `query.members` names an agent's creator (`created-by`) and, for a
-block's agent, its block (`bound-to`), and lists every member to an
-administrator but only the agents it made to anyone else; `delete-agent`
+members: `Query::Members` names an agent's creator (`created_by`) and, for a
+block's agent, its block (`bound_to`), and lists every member to an
+administrator but only the agents it made to anyone else; `Op::DeleteAgent`
 deletes any agent for an administrator and one for its creator, with its
 account, and an administrator removes a person by signing them out
-(`append-log(member)`); each tells the organization's key work as any removal
+(`Op::AppendLog(LogRecord::Member)`); each tells the organization's key work as any removal
 does.
 Only its creator rotates its token (`RotateAgentToken`, which revokes every
-older one). One `bound-to` a block is that block's agent (projects/be3/guides/tracker.md, A
+older one). One `bound_to` a block is that block's agent (projects/be3/guides/tracker.md, A
 block's agent): `Identity::bound` limits what it reaches, `client::bound_may`
 what it may call, and `WatchHub::go_live` keeps one connection of it open.
 Accepting a link, or creating an agent, makes the two accounts contacts: the
@@ -1251,7 +1248,7 @@ of the personal organization, made only there by `blocks::require_account_block`
 
 ### Notifications
 
-Push notifications for members who are not connected (`notifications.wit`,
+Push notifications for members who are not connected (`notifications.rs`,
 `notifications.rs`, `push.rs`; projects/be3/plans/deferred/notifications_on_a_device.md for what is left). The
 server never reads one: the text is sealed under the block's data key with the
 organization, block, sender and the time it was sent (`Peer::notify`, `be_block_client::Notification`).
@@ -1261,10 +1258,10 @@ uses. Pushes are padded to one length (`push::PADDED_BYTES`), so not even the
 text's length reaches the push service.
 
 - **Endpoints.** A device registers one per account and organization
-  (`set-push-endpoint`): Web Push (RFC 8030) at an `https://` URL on port 443,
+  (`Op::SetPushEndpoint`): Web Push (RFC 8030) at an `https://` URL on port 443,
   or an FCM registration token, with the device's RFC 8291 keys. At most
   `MAX_PUSH_ENDPOINTS`, the oldest going first; a member's go when they leave
-  the organization, and `revoke-token` with the device's address forgets it in every
+  the organization, and `Op::RevokeToken` with the device's address forgets it in every
   organization. A Web Push URL may only resolve to a public unicast address
   (`push::is_public`: no private, shared or reserved IPv4, and IPv6 only in
   `2000::/3` outside 6to4, Teredo and the IETF's `2001::/23`) and no redirect
@@ -1286,13 +1283,13 @@ text's length reaches the push service.
   block's pushes (`mentions` still hears what mentions it), so a muted block
   wakes no phone of theirs; these rows are their one copy, not also kept in
   the account's own block (projects/be3/decisions/mutes_are_read_by_the_server.md).
-  `op.set-mute` sets one (`all` unmutes) and tells `topic.mutes` to the
-  account's other connections; `query.mutes` lists an account's, which a
+  `Op::SetMute` sets one (`all` unmutes) and tells `Topic::Mutes` to the
+  account's other connections; `Query::Mutes` lists an account's, which a
   device reads, following them, when it connects and again on that topic
   (be-host-stack `Shared::mutes`, published to apps as `MutesWatch`). The
   list may name blocks the account can no longer view, which is harmless:
   it is not filtered.
-- **`target.push`** (a `send`; Edit; at most `MAX_NOTIFICATION_BYTES` and `MAX_MENTIONS`,
+- **`Target::Push`** (a `send`; Edit; at most `MAX_NOTIFICATION_BYTES` and `MAX_MENTIONS`,
   `MAX_NOTIFICATIONS_PER_MINUTE` per account and `MAX_NOTIFICATIONS_PER_BLOCK`
   per account and block) goes to every viewer of the block
   (`BlockGraph::viewers`) but the sender whose mode lets it through and who has
@@ -1317,7 +1314,7 @@ text's length reaches the push service.
   over the server, so services that never answer cannot take the pool the
   database shares. Past `MAX_QUEUED`, the longest queues lose their newest.
 - **VAPID** (RFC 8292): the server makes a P-256 key on first start and keeps
-  it in `push_key`; `query.server-info` answers its public half, which a browser
+  it in `push_key`; `Query::ServerInfo` answers its public half, which a browser
   subscribes with. Each Web Push request carries a token for the endpoint's
   origin, signed with it, whose subject is `--auth-origin` or the public URL
   (warned about at start unless `https://`).
@@ -1325,7 +1322,7 @@ text's length reaches the push service.
   key, `push::FcmConfig`), the server signs an RS256 assertion for an access
   token (kept until a minute before it expires) and sends a data message whose
   `data.push` is the same encrypted bytes, base64url, so a device decrypts
-  both alike; Google sees only ciphertext. `query.server-info` tells a device whether
+  both alike; Google sees only ciphertext. `Query::ServerInfo` tells a device whether
   to register through it. Tests run fake push services and a fake FCM and
   token endpoint (`TestPushService`).
 
@@ -1355,7 +1352,7 @@ the web build.
   `projects/be3/crates/be-server/src/tests.rs` and `projects/be3/crates/be-block-client/src/tests.rs`.
   `Running::lie(account, rewrite)` makes it lie: every page it answers that
   account's devices is rewritten (`ServerConfig::lies`, `Lies`;
-  `summaries_in` reaches the block summaries of `query.blocks` and listings),
+  `summaries_in` reaches the block summaries of `Query::Blocks` and listings),
   so a test shows a client refuses what the server alone could say (a block's
   parent, its current key, a contact's name), including what editing the
   database cannot reach, as summaries come from the in-memory graph.
@@ -1364,7 +1361,7 @@ the web build.
   with accounts (`account`, `token`), a fault relay per device (`relay`,
   `offline`, `slow`, and `refuse`, which ends a connection on a request it matches by method
   and arguments, over TCP and in memory alike), push options, a smaller host-channel burst for a test of
-  `slow-down` (`Options::host_message_burst`), and a listener that stops and starts again
+  `ErrorCode::SlowDown` (`Options::host_message_burst`), and a listener that stops and starts again
   at its address (`stop`, `start_again`); be-host's host tests sign each host in
   as a device of one of its accounts. The harness,
   `be_host_stack::testing::Harness`, signs one account's stack in, in the

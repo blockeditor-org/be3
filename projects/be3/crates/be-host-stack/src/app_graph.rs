@@ -137,7 +137,7 @@ pub fn link_admits(admits: be_sdk_api::LinkAdmits) -> be_block_keys::Admits {
     }
 }
 
-/// Names a block's members for an editor (`block-subject.members`) from what the server named
+/// Names a block's members for an editor (`BlockSubject::members`) from what the server named
 /// (`list_names`): a contact by the name on the card this device verified (`Contact::verified`)
 /// and pinned with no mismatch since, the signed-in account by its own (`own_name`, its name as
 /// of sign-in, which its cards carry), and anyone else by the name the server gave, which the server could

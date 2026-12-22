@@ -87,18 +87,18 @@ impl Entry {
 
 impl Submitted {
     pub fn encode(&self) -> Vec<u8> {
-        be_block_protocol::encode(self).expect("entries always encode")
+        postcard::to_stdvec(self).expect("entries always encode")
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        be_block_protocol::decode(bytes).ok()
+        postcard::from_bytes(bytes).ok()
     }
 }
 
 pub fn encode(message: &SessionMessage) -> Vec<u8> {
-    be_block_protocol::encode(message).expect("session messages always encode")
+    postcard::to_stdvec(message).expect("session messages always encode")
 }
 
 pub fn decode(bytes: &[u8]) -> Option<SessionMessage> {
-    be_block_protocol::decode(bytes).ok()
+    postcard::from_bytes(bytes).ok()
 }

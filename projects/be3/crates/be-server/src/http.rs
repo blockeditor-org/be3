@@ -967,7 +967,7 @@ impl IntoResponse for Answer {
     }
 }
 
-/// Answers one call that needs no sign-in (`device-login`, and `query.invitation`) posted after
+/// Answers one call that needs no sign-in (`device_login`, and `Query::Invitation`) posted after
 /// a greeting, then closes: signing in through the browser holds no connection while the person
 /// approves it, and an invitation is read before its holder has an account.
 async fn call(
@@ -1017,10 +1017,10 @@ async fn one_shot(
         Ok(be_wasm_ops::Frame::Start { method, .. }) => method,
         _ => return refused(),
     };
-    // Signing in through the browser, and reading an invitation (`query.invitation`), which
+    // Signing in through the browser, and reading an invitation (`Query::Invitation`), which
     // `client::query_rule` lets anyone make: any other read is refused as not signed in.
-    let allowed = method == be_block_protocol::__args::SERVER_DEVICE_LOGIN
-        || method == be_block_protocol::__args::SERVER_READ;
+    let allowed = method == be_block_protocol::server::__args::SERVER_DEVICE_LOGIN
+        || method == be_block_protocol::server::__args::SERVER_READ;
     if !allowed {
         return Ok(refuse(
             StatusCode::FORBIDDEN,

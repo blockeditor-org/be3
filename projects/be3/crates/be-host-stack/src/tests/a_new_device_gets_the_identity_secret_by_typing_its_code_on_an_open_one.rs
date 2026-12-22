@@ -55,7 +55,7 @@ pub(super) fn junk_answers(harness: &Harness, count: usize) {
                 sealed: vec![7; 64],
             }
             .encode();
-            be_block_client::ask(be_block_protocol::client::server::send(
+            be_block_client::ask(be_block_protocol::server::client::send(
                 &connection,
                 None,
                 be_block_protocol::Target::Devices(None),

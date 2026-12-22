@@ -33,7 +33,7 @@ async fn a_record_the_server_replays_after_a_removal_does_not_bring_the_contact_
             rusqlite::params![
                 guest.account().to_string(),
                 rosa.account().to_string(),
-                be_block_protocol::encode(&be_block_protocol::Letter::Contact(replayed)).unwrap()
+                be_wasm_schema::encode(&be_block_protocol::Letter::Contact(replayed)).unwrap()
             ],
         )
         .unwrap();

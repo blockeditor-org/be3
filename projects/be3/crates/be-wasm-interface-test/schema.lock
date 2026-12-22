@@ -8,6 +8,11 @@ struct Cover
   1 title
   2 image
 
+struct DeskArrivalsArgs
+
+struct DeskFindArgs
+  1 title
+
 struct LampBulbBrightnessArgs
 
 struct LampBulbNewArgs
@@ -48,6 +53,10 @@ struct ShelfShelveArgs
 
 struct ShelfUnlockArgs
   1 code
+
+interface desk
+  1 find
+  2 arrivals
 
 interface lamp
   1 switch

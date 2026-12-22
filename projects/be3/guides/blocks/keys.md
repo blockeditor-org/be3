@@ -37,8 +37,8 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   same whatever the secret) is refused (`KeyError::Public`), so a contact or
   an administrator who publishes one gets nothing sealed to it and nothing
   taken from it.
-- **Data keys (DEKs)**: one per block, made at creation (`create-block` names
-  it and a `put-keys(rows)` in the same write stores it, which the server
+- **Data keys (DEKs)**: one per block, made at creation (`Op::CreateBlock` names
+  it and a `Op::PutKeys(PutKeys::Rows)` in the same write stores it, which the server
   checks at the write's end; `BlockSummary::key` is the current one). A block keeps every epoch, so its
   history stays readable.
 - **Scope keys (KEKs)**: a scope root is a root block, a detached block, an
@@ -108,8 +108,8 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   blocks the account can view and wraps by its account or a key it is served,
   a page at a time in the order of key ids (`ServerConfig::key_page_bytes`, each key with its
   wraps), which `Peer::refresh_keys` reads through;
-  `put-keys` is the one op that stores rows (`create-block` and `move` carry
-  none: a write puts `put-keys` beside them). It stores rows only for blocks
+  `Op::PutKeys` is the one op that stores rows (`Op::CreateBlock` and `move` carry
+  none: a write puts `Op::PutKeys` beside them). It stores rows only for blocks
   the caller may edit, never replaces a sealed row, and refuses a seal to any
   account but the caller's own and its contacts'.
 - **On the client**: `Peer::signed_in` loads every row (kept in the refs
@@ -121,8 +121,8 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   callers wait out until the next connection rather than show the block as
   locked. `Peer::learn` fetches rows for blocks that appear
   later. A key found missing is not asked for again until keys arrive, so a key
-  stored later must be told: a `put-keys` that stores or changes a row tells
-  `topic.keys` to every other connection, following it, of the viewers of each block it gave
+  stored later must be told: a `Op::PutKeys` that stores or changes a row tells
+  `Topic::Keys` to every other connection, following it, of the viewers of each block it gave
   a key or wrapped one of under another key, of each viewer it sealed a key to,
   and of every administrator (all an escrow wrap tells). A block's agent follows
   it too, told only of keys of its block and those below it; a device attaching
@@ -193,7 +193,7 @@ block has a log of `be_block_keys::Entry`s, each signed with the
 signer's account signing key in a domain of its own (`be3.access.v1`) and
 naming the hash of the entry before it. The first is the root: the block's
 creator and their keys, made by `Peer::creation` (and `import`) and sent with
-`create-block`, also through the outbox. A device takes a root's hash only from
+`Op::CreateBlock`, also through the outbox. A device takes a root's hash only from
 somewhere the server cannot write: making the block (`KeyBook::pin_root`,
 before its keys are made, which carry it) or a trusted key of the block
 (`KeyBook::opened`). Keys of one block that carry different roots leave it
@@ -239,32 +239,32 @@ closing is an opening to `None`), parent records (`Record::Parent`) and owner
 records (`Record::Owner`) in a block's log, the first three naming where their
 signer's right comes from (`Authority`); administrators, members and
 invitations (`Record::Administrator`, `Record::Member`, `Record::Invitation`) in
-the organization's. `append-log` carries a grant or an owner record (`grant`),
-a role or a member record, and `move`, `create-agent`, `delete-agent`,
-`remove-contact`, `create-link`, `accept-link` and `delete-link` carry theirs;
-`create-block` carries the creator's parent record after the root; the server
+the organization's. `Op::AppendLog` carries a grant or an owner record (`grant`),
+a role or a member record, and `move`, `Op::CreateAgent`, `Op::DeleteAgent`,
+`Op::RemoveContact`, `Op::CreateLink`, `Op::AcceptLink` and `Op::DeleteLink` carry theirs;
+`Op::CreateBlock` carries the creator's parent record after the root; the server
 appends each once it checks at the log's head as devices check it.
 
 **Members** sign in as they accept an invitation, with no administrator
 online. Making one (`contacts::invite`), an administrator signs an invitation
 record naming a key the link's code derives (`InviteCode::invitation_key`),
-which `create-link` appends. Accepting (`contacts::accept_link`), the accepter
+which `Op::CreateLink` appends. Accepting (`contacts::accept_link`), the accepter
 signs a member record naming itself and its keys with that key, endorsed by
 its own signing key (`Entry::accepted`, `Invited`; the entry's signer is the
 accepter, so a holder of the code names no keys it does not hold), after the head of
-the log the link names (`link.head`; read and signed again a few times if the
-log moved), which `accept-link` appends. The server never holds the code, so it
+the log the link names (`Link::head`; read and signed again a few times if the
+log moved), which `Op::AcceptLink` appends. The server never holds the code, so it
 can sign no one in, and `check_log` takes such a record only once, by an
 invitation still open whose inviter still administers the organization, for an
 account the log does not name (`Checked::invitations`). An administrator ends
-one with another invitation record (`open: false`, which `delete-link` carries
+one with another invitation record (`open: false`, which `Op::DeleteLink` carries
 when revoking); a demotion or sign-out of its inviter ends every one they
 opened, for good, even if they administer again. Expiry is the server's alone: no device can check its clock. An agent is
-signed in by its maker as `create-agent` makes it. Every removal of a person is
-an `append-log(member)` signing them out, by an administrator, with the signed
+signed in by its maker as `Op::CreateAgent` makes it. Every removal of a person is
+an `Op::AppendLog(LogRecord::Member)` signing them out, by an administrator, with the signed
 revocations of their grants. A sign-out names no keys (`Member::identity` is
 none), so one of a person no record signed in (the server added them) takes
-nothing from the server's word; an agent's is `delete-agent`, signed out where the
+nothing from the server's word; an agent's is `Op::DeleteAgent`, signed out where the
 log names it (the personal organization has no log). A proof path keeps whole
 the invitation records of each invitation that signed in a member it proves, so
 that member's record checks on theirs, and reduces every other, open or ended:
@@ -272,7 +272,7 @@ a path below Edit grows with the invitations its members came by, not with every
 one the organization made (`proof_path`).
 
 **Owner records** move a block's ownership in two steps, an offer and its
-acceptance, each sent as an `append-log(owner)`. Its owner (the root's creator,
+acceptance, each sent as an `Op::AppendLog(LogRecord::Owner)`. Its owner (the root's creator,
 or whom the last accepted record named, held as `Checked::owner`) offers it by
 signing one naming another account and the keys it verified for them
 (`Peer::transfer`, the share dialog's crown), and seals that account the
@@ -284,7 +284,7 @@ View or naming other keys for it, or a ban of it, ends the offer; a retirement
 moves it to the account's new keys, so the old ones accept nothing. The account offered it accepts by
 signing one naming itself with exactly the keys the offer named
 (`Peer::accept_ownership`, the share dialog's Accept, which the server lists as
-`query.owner-offers` and in `access-list.offered`): it checks the log from a
+`Query::OwnerOffers` and in `AccessList::offered`): it checks the log from a
 root its verified contact, the owner, vouches for if it has none pinned. Only
 then does the new owner hold Manage, and no grant may name them; the former
 keeps Edit (`FORMER_OWNER`), so every Manage they held by ownership, directly
@@ -306,7 +306,7 @@ the block, which also covers access taken away on a block above, and refuses the
 `MAX_BLOCKS_PER_ACCOUNT`, which the giver never learns of. The former owner, the creator included, is then
 a member like any other, whom the new owner may revoke.
 An offer made or withdrawn tells the block's audience its roots may have
-changed (`topic.roots`), so the host reads `query.owner-offers` again then, as
+changed (`Topic::Roots`), so the host reads `Query::OwnerOffers` again then, as
 it connects and after it accepts one, and lists each standing offer in the
 files pane's "Offered to you" (`block-query.owner-offers`), whose rows open the
 block's share dialog.
@@ -334,8 +334,8 @@ authority outside it, and builds a chain up its current placements
 (`Peer::held_above`), each log checked as `checked_access` checks it, so one
 served short of what it kept counts as withheld. An agent's account id is derived from its maker and its keys
 (`agent_account`). Revocations the server makes on its own wait in key work
-(`unsigned-revocations`) for a manager's device to sign them. Members no
-record signed in are listed in `unsigned-members`: an agent its maker's device
+(`unsigned_revocations`) for a manager's device to sign them. Members no
+record signed in are listed in `unsigned_members`: an agent its maker's device
 signs in at its next `tend`, or a person the server added on its own, which
 the members dialog warns administrators of, for them to remove.
 
@@ -359,9 +359,9 @@ server tracks which blocks hold records on each log's authority
 organization's id) and refuses an append, retirements included, that leaves
 one out or commits to one before the lowered account's last record there
 (`access::commits_below`, `ErrorCode::BelowMoved`). A device asks what an
-entry must commit to (`query.below`, answered only for the caller's own entry
+entry must commit to (`Query::Below`, answered only for the caller's own entry
 that follows the log at its head, of a block the caller knows of; a
-retirement's comes with `recovery-key`, `SignedLog::below`) and signs it again
+retirement's comes with `Query::RecoveryKey`, `SignedLog::below`) and signs it again
 (`Entry::committing`) before each write that carries a lowering
 (`Peer::commit_below`). Asking reserves the lowering (`access::RESERVED`): until
 it lands, or for `RESERVATION` (30 s), a record an account it lowers signs below
@@ -380,15 +380,15 @@ by place (`KeptPlace`).
 
 A company organization has a log too, rooted at its creator:
 `contacts::create_organization` picks the organization id, signs the root and
-sends it with `create-organization`, registering the account's keys first if
+sends it with `Op::CreateOrganization`, registering the account's keys first if
 the server holds none. What an account pins for an organization is
 `contacts::Pinned`, the root's hash and the escrow key, kept in the account's
 block (Contacts below; `contacts::keep_pin`, `contacts::pinned`) and in the
 session: the creator pins it on making it, a member from the invitation, which
 carries it sealed with the code, and an agent from its maker. Each arrives
-sealed by the account for itself (`seal_pin`) as a `letter.pinned` left by the
-write it came with (`create-organization`, the invitation's `accept-link`,
-`create-agent`), which a device takes into the block; an agent, which has no
+sealed by the account for itself (`seal_pin`) as a `Letter::Pinned` left by the
+write it came with (`Op::CreateOrganization`, the invitation's `Op::AcceptLink`,
+`Op::CreateAgent`), which a device takes into the block; an agent, which has no
 block, keeps the letter. A pin carries when it was pinned (`Pinned::made`,
 in milliseconds, stamped as it is taken or saved above any pin the account
 held for the organization), and a device takes one only over an older,
@@ -459,7 +459,7 @@ reduces no entry that lowered anyone), and seals to a block's grantees by the
 keys the block's own log names. Readers below Edit never seal and are served proof paths
 (projects/be3/decisions/editors_are_served_whole_access_logs.md). An account that left the
 organization is still served its proof path up to the current head when it
-takes a new phrase (`recovery-key`), which shows it the administrator history
+takes a new phrase (`Query::RecoveryKey`), which shows it the administrator history
 since it left, every retirement that may retire an administrator, and the
 count, timing and kind flags of the other entries. No log goes to
 `KnowExists`, which anyone gets by naming an id in their own block's
@@ -508,7 +508,7 @@ saying true whole, and `answer` takes no
 authority from an organization path that reduces one, while a path may still
 reduce a member's, whose old key signs nothing on the organization's
 authority. The device taking a new phrase signs false only in a log whose
-`recovery-key` answer proves, at the head its retirement follows, that the
+`Query::RecoveryKey` answer proves, at the head its retirement follows, that the
 account does not administer it (`contacts::not_administered`): an
 organization's log, listed as the organization's own id (one listed under
 any other id is forged), with its proof path from its root (served to an account that left the organization too). It signs
@@ -782,27 +782,25 @@ names the organization's head in its signed record (`EscrowKey::head`).
 
 When an account stops being able to view a block (revoked, left, moved away,
 contact or member removed), the server records the block in `rotations`, drops
-that account's wraps and ends its sessions there. `query.key-work` tells a
-client what it can do, and following it tells `topic.key-work` as it may have
+that account's wraps and ends its sessions there. `Query::KeyWork` tells a
+client what it can do, and following it tells `Topic::KeyWork` as it may have
 changed: rotations on blocks it may edit, scope keys not yet sealed to
 someone who should have them (`unsealed`, whose list is `keys::sealed_to`), and
 scope keys not yet escrowed. `Peer::tend` does all of it; the worker calls it
 on connect, `MailboxChanged`, each `KeyWorkChanged` and after its own changes.
 
-`Peer::rotate` sends one `put-keys(rotate)` for a subtree: new epochs of every scope key,
-every data key rewrapped, a new data key per block. The server takes it only
-whole. The rotating device then reads key work and seals the new epochs to whom
-it lists (`Peer::seals`, as `tend` seals), so a viewer kept through the lowering
-that outdated the old epoch reads what is written under the new one at once,
-not after some editor's next `tend`. Each block it lists must be placed where the server lists it by the
-signed parent records (`Peer::signed_below`), or nothing is sent. Content is not resealed, except that the lease holder of a live session
-on a rekeyed block seals once more (`Session::rekey`), which reseals the parts it
-reuses under the new key (`Vault::write`). A rotation nobody can do yet
-waits until a client that may edit the block tends. A kind its own log opens
-to anyone inside (`Checked::open_inside`, projects/be3/guides/settings.md) is also offered
-by any viewer to its own contacts the server lists among the viewers, since the
-owner's editors may know none of them; the server's `opens_inside` alone
-offers nothing.
+`Peer::rotate` sends one `Op::PutKeys(PutKeys::Rotate)` for a subtree: new epochs of every scope
+key, every data key rewrapped, a new data key per block. The server takes it only whole. The
+rotating device then reads key work and seals the new epochs to whom it lists (`Peer::seals`, as
+`tend` seals), so a viewer kept through the lowering that outdated the old epoch reads what is
+written under the new one at once, not after some editor's next `tend`. Each block it lists must be
+placed where the server lists it by the signed parent records (`Peer::signed_below`), or nothing is
+sent. Content is not resealed, except that the lease holder of a live session on a rekeyed block
+seals once more (`Session::rekey`), which reseals the parts it reuses under the new key
+(`Vault::write`). A rotation nobody can do yet waits until a client that may edit the block tends. A
+kind its own log opens to anyone inside (`Checked::open_inside`, projects/be3/guides/settings.md) is
+also offered by any viewer to its own contacts the server lists among the viewers, since the owner's
+editors may know none of them; the server's `opens_inside` alone offers nothing.
 
 A demotion (or an administrator signed out) rotates nothing at once: it
 outdates every epoch under the escrow ("Outdated epochs"), and two paths
@@ -846,8 +844,8 @@ Where it acts first, a device signs after:
   signs the grant when it finishes the link (`finish_links`). Until then no
   other device seals the accepter a later epoch.
 - **Removals the server makes on its own** (agents collected or deleted,
-  `remove-contact` in another organization) revoke the server rows at once and
-  wait in key work (`unsigned-revocations`) for a manager's device to sign
+  `Op::RemoveContact` in another organization) revoke the server rows at once and
+  wait in key work (`unsigned_revocations`) for a manager's device to sign
   them; a device sealing by the log also checks the server's row, so nobody
   seals them a new epoch meanwhile. Removals made from a device carry their
   signed revocations.
@@ -866,7 +864,7 @@ Where it acts first, a device signs after:
 "Anyone with the link" on a block (`be_block_client::share_links`,
 `be-server/src/share_links.rs`). A link is the out-of-band start every sharing relationship
 needs (projects/be3/decisions/share_links_are_an_out_of_band_start.md): it grants one block to whoever
-opens it and makes nobody a contact, so it is no `link-kind` of the contact link family.
+opens it and makes nobody a contact, so it is no `LinkKind` of the contact link family.
 
 - **Making one** (`Peer::make_share_link`, by a manager): an `InviteCode` whose lookup id is
   the link's id (`{server}/#share/{CODE}`, `invite_link::share_link`), a key pair it derives
@@ -878,7 +876,7 @@ opens it and makes nobody a contact, so it is no `link-kind` of the contact link
   opens it in the block's log, signed with Manage. The maker's account block keeps the code
   (`AccountBlock::shares`) until the link is revoked, so the share dialog shows the link again.
 - **Opening one** (`share_links::open_share_link`, the account's own call): the opener reads
-  the link (`query.share-link`), opens what it hands with the code, seals the scope key to
+  the link (`Query::ShareLink`), opens what it hands with the code, seals the scope key to
   itself, and signs its own grant with the link's key (`Record::Opened`, `Entry::opened`),
   endorsed by its own signing key over the grant and the entry it follows, after the head of
   the block's log; the server appends it and applies the grant. `check_log` takes such a
@@ -1010,7 +1008,7 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   it as the account's own. Such a row, sealed again as from the contact's
   newest key, opens only on a device whose record of the contact already holds
   that key, so on others once they refresh their contacts. The server shows
-  the device every row sealed to the account (`recovery-key`), in every
+  the device every row sealed to the account (`Query::RecoveryKey`), in every
   organization and whether or not it may still view the block, since the move
   drops every row of the account's own not sealed again. A contact's row the
   device could not seal again (its key change not followed: a broken chain, a
@@ -1025,12 +1023,12 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   account's block's keys are among those rows, so the new phrase reads its
   history; and in the same write the block starts a new key epoch whose scope
   key is sealed to the new phrase alone (`AccountRecords::epoch_for`, a
-  `put-keys` rotation beside `set-recovery-key`, in the personal
+  `Op::PutKeys` rotation beside `Op::SetRecoveryKey`, in the personal
   organization), so the old phrase reads nothing written to it after, even on a
   device that kept every key it opened. A device whose block does not open
   (a newer phrase was taken elsewhere) takes no new phrase. It
   also appends a retirement (`be_block_keys::Retirement`) to every access log
-  the account signed in (`recovery-key`'s `logs`): endorsed by the old signing
+  the account signed in (`Query::RecoveryKey`'s `logs`): endorsed by the old signing
   key, signed as an entry by the new one, and checked by the server and every
   device, which take nothing the old key signs in that log after it. The
   endorsement is bound to no time or epoch: whoever holds an old phrase can
@@ -1038,10 +1036,10 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   thief who retires first wins those logs ("Accepted limits"). Each
   verified contact gets a key change naming both new public keys
   (`contacts::new_identity`, `RecoverySecret::seal_key_change`), left in the
-  contact's mailbox (`letter.key-change`) by the same write; a contact's device
+  contact's mailbox (`Letter::KeyChange`) by the same write; a contact's device
   follows changes one at a time from the key it holds, reseals, as still that
   account's, what it sealed to it from any key the changes pass through
-  (`reseal_from`, `put-keys.reseal`), writes its record in the account's block
+  (`reseal_from`, `PutKeys::Reseal`), writes its record in the account's block
   and deletes the changes it followed. Before sending, the device follows its own
   contacts' waiting changes, checked against its pins, so the changes seal to
   each contact's newest key; that step is best-effort, so a contact's mailbox
@@ -1117,7 +1115,7 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   contact), whatever its age. Its
   inviter's account's block keeps its code (`contacts::kept_links`), so they
   copy the link again; any administrator
-  revokes an open one (`delete-link`), and an expired one offers a fresh link.
+  revokes an open one (`Op::DeleteLink`), and an expired one offers a fresh link.
   The Invite member dialog makes a link at once and ends on it, with copy, a
   QR code (`be-lib-qr`, which be-host and its root draw) and, where the
   platform has a share sheet, Share
@@ -1167,7 +1165,7 @@ so nobody with Edit can write as someone else.
   or arriving between the new phrase and this device learning of it, stays
   `Changed`. An account with one is checked only against verified keys, after
   rereading the contacts once, so the server cannot sign as a contact. Any other
-  member's key comes from the server (`query.signing-keys`: the caller, its
+  member's key comes from the server (`Query::SigningKeys`: the caller, its
   contacts and the members of the organization it names, which in the personal
   organization is every account) and is pinned the first time, unverified; a
   different key the server names later answers `Changed` for what it signed.
@@ -1364,7 +1362,7 @@ who lost access. Cited from code by these names.
   block no longer above anything the reader views does not check for that
   reader until a manager signs it again from where it lies.
 - **Which logs a retirement is made in.** A device taking a new phrase retires
-  the old key in the logs the `recovery-key` answer lists
+  the old key in the logs the `Query::RecoveryKey` answer lists
   (`access::signed_logs`): a server that leaves one out, an organization's
   log among them, leaves the old key current there.
 - **What a parent record proves on a device**: that its signer held Edit or
@@ -1438,14 +1436,14 @@ who lost access. Cited from code by these names.
 - **A new phrase grows with the account.** A move carries one retirement (300
   to 400 bytes) per log the account signed in, and every key sealed to it
   again. Past a quarter of a frame (`RECOVERY_PART_BYTES`) the device sends the
-  rest ahead in parts (`stage-recovery-key`), which the server holds for those
-  keys and the last write (`set-recovery-key`) checks with its own as one, so
+  rest ahead in parts (`Op::StageRecoveryKey`), which the server holds for those
+  keys and the last write (`Op::SetRecoveryKey`) checks with its own as one, so
   any account takes a new phrase. Two devices moving to different phrases at
   once each drop the other's parts as they stage, so at most one move goes
   through and the other is refused, to be taken again; a key sealed to the
   account between staging and the last write is in no part, so that write is
   refused too. The server still reads every log the account
-  signed in to serve `recovery-key` (each one's head) and to check the
+  signed in to serve `Query::RecoveryKey` (each one's head) and to check the
   retirements, so a move costs time in the number of blocks the account made.
 
 ## Contacts
@@ -1469,8 +1467,8 @@ keys the granter verified that way, which every device then seals to.
   as a name card its signing key signs when it differs from the one the
   server holds (`Peer::publish_name`, run with each contacts sync). The server
   keeps the newest that names the caller and its current signing key signs
-  (`publish-name`), drops it with a new recovery key, and serves it beside the
-  key (`signing-keys`). A device shows a verified contact by the card its
+  (`Op::PublishName`), drops it with a new recovery key, and serves it beside the
+  key (`Query::SigningKeys`). A device shows a verified contact by the card its
   verified signing key signs, else by the card it verified
   (`Peer::refresh_contacts`), so the server cannot rename anyone. Each device
   keeps the newest card it showed per contact with the signing key that opened
@@ -1481,7 +1479,7 @@ keys the granter verified that way, which every device then seals to.
   whatever date an old key put on its card.
 - **The account's block** (`be_block::account_block`, `AccountBlock`) holds the
   account's records of its contacts, the code and kind of each link it made
-  until it is finished (`contacts::KeptLink`, kept before `create-link`, so a
+  until it is finished (`contacts::KeptLink`, kept before `Op::CreateLink`, so a
   code is never lost; an invitation's goes 30 days after it was made, and past
   `MAX_KEPT_LINKS` the oldest), the head of each block's signed log one of its
   devices verified, signed, by organization and block, for its other devices to compare
@@ -1505,16 +1503,16 @@ keys the granter verified that way, which every device then seals to.
 - **A contact's record** (`contacts::OwnContact`) is the card the account
   verified, `verified`, a sequence set when it verified the card or followed a
   key change, and `through`, the newest mailbox message it reflects. Records
-  arrive as letters sealed by the account for itself (`letter.contact`, left by
-  the write that made two contacts: `accept-link` for the accepter,
-  `create-agent` for both) and go as `letter.removed` (left to both by
-  `remove-contact`); each pass of `contacts::contacts` takes them into the
+  arrive as letters sealed by the account for itself (`Letter::Contact`, left by
+  the write that made two contacts: `Op::AcceptLink` for the accepter,
+  `Op::CreateAgent` for both) and go as `Letter::Removed` (left to both by
+  `Op::RemoveContact`); each pass of `contacts::contacts` takes them into the
   block in mailbox order, then deletes them, and a letter up to a record's
   `through` is taken already, so a device that stops between the two never
   takes back a removal nor follows a change twice. A removal is kept as such
   (`contacts::KeptContact::Removed`, with the newest `verified` and `through`
   the record had reached), so a record letter the server replays afterwards is
-  taken only if newer, as a new link's always is; `remove-contact` leaves a
+  taken only if newer, as a new link's always is; `Op::RemoveContact` leaves a
   record letter not yet taken ahead of the removal, so one pass that takes both
   keeps the removal with that record. The server cannot read or
   make a record, but it could serve an older version of the block to bring
@@ -1546,23 +1544,23 @@ keys the granter verified that way, which every device then seals to.
   "Bob" sealed to Mallory. They are as the contact gave them in their link;
   a contact who renames later keeps the old name until they connect again. A contact whose card has not opened shows the row's,
   marked as not confirmed, and nothing is sealed to it.
-- **Links** are one family (`contacts.wit`): a card sealed with the code, a
+- **Links** are one family (`contacts.rs`): a card sealed with the code, a
   lookup id derived from it, and an accept that makes the two accounts
-  contacts. Its `link-kind` says what else accepting does: a `contact` link does
+  contacts. Its `LinkKind` says what else accepting does: a `contact` link does
   nothing more (an invitation to a block carries a share link instead, below); an
   `invitation` joins its organization as an editor. Any account makes a contact link;
   only an administrator of the organization makes an invitation (`rule` splits
-  `create-link` on the kind),
+  `Op::CreateLink` on the kind),
   and any account opens and accepts it. No call lists an account's links: its
-  block keeps their codes, and `delete-link` revokes one, or finishes one
+  block keeps their codes, and `Op::DeleteLink` revokes one, or finishes one
   accepted; an invitation's row stays for the invite list.
 - **The exchange** (`be_block_client::contacts`): the maker posts
-  `create-link` (`make_link`, `invite`); the other side reads it
+  `Op::CreateLink` (`make_link`, `invite`); the other side reads it
   (`open_link`), opens the card, and on "Connect with NAME (EMAIL)?" (or the
   invitation's join dialog) accepts with its own card (`accept_link`). The
   server records both `contacts` rows, leaves the accepter's card in the
-  maker's mailbox (`letter.accepted`) and the accepter's record of the maker in
-  the accepter's (`letter.contact`), and tells both; the maker's device then
+  maker's mailbox (`Letter::Accepted`) and the accepter's record of the maker in
+  the accepter's (`Letter::Contact`), and tells both; the maker's device then
   opens the card with the code it holds, keeps its record in the account's
   block (`through` the letter), and only then deletes the
   link and the message in one write, so a device that stops halfway finishes
@@ -1570,7 +1568,7 @@ keys the granter verified that way, which every device then seals to.
   no grant for a link: access comes by a share, or by a share link its opener
   signs (an invitation, below).
 - `RemoveContact` deletes both rows, what each left the other and the links
-  between them, leaves each a `letter.removed`, and revokes each one's grants on
+  between them, leaves each a `Letter::Removed`, and revokes each one's grants on
   blocks the other may edit, in every shared organization. Contacts are per account,
   across organizations; a grant also needs membership.
 - **An invitation**: the share dialog's "Invite someone new" (host-services'
@@ -1602,19 +1600,19 @@ change. It cannot sign anyone into an organization: a person signs in with the
 key of an invitation an administrator opened, derived from a code it never
 sees, once; it still decides when an invitation expires, and can list as a
 member someone no record names, whom devices then treat as no member
-(`unsigned-members`). A member record it makes up is caught only by whoever is
+(`unsigned_members`). A member record it makes up is caught only by whoever is
 served the organization's whole log (administrators): any other member is
 served a path that reduces other members' records, so it cannot tell a forged
 member from a real one, though it seals to neither by that record (an editor
 seals to a block's grantees by the keys the block's own log names).
 
-It can make an account forget a contact, by a made-up `letter.removed`,
+It can make an account forget a contact, by a made-up `Letter::Removed`,
 which connecting again by a link recovers. What it cannot do is make the
 account take back an older card than one it held: a removal is kept with the
 newest record it ended. That is the guarantee, not that a removal never comes
 back. A contact made and removed before any device of the account took the
-record is the case left: a server that withholds the `letter.contact` until
-after the `letter.removed` leaves a tombstone that never saw the record, so a
+record is the case left: a server that withholds the `Letter::Contact` until
+after the `Letter::Removed` leaves a tombstone that never saw the record, so a
 device takes the record when it arrives, and the removed contact comes back,
 with the card the account itself accepted.
 

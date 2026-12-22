@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use be_block_commit::CommitId;
 use be_block_model::{Document, List, Map, Model, ObjectId};
+use be_wasm_schema::Schema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -232,7 +233,8 @@ pub fn kept_beside(repository: &Repository, name: &str) -> String {
 
 pub type RepositoryContent = Document<Repository>;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Schema)]
+#[schema(unfrozen, closed)]
 pub enum ConflictKind {
     #[default]
     Content,

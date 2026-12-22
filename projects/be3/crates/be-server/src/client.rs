@@ -10,7 +10,7 @@ use be_block_protocol::{
     DeviceLoginAnswer, DeviceLoginStep, Done, Error, ErrorCode, Event, Header, HostChange,
     JoinedSession, LinkKind, Listing, LogRecord, MemberKind, Op, Page, PairingMessage,
     PushEndpointChange, PutKeys, Query, RecoveryKey, ServerInfo, SessionEvent, SessionSend,
-    SessionState, Target, Topic, UploadUrl, WriteError, embed,
+    SessionState, Target, Topic, UploadUrl, WriteError, server,
 };
 use be_wasm_ops::{Backlog, Incoming, OpError, OpId, Outlets, Reply, Started, net::Peer};
 use tokio::sync::mpsc;
@@ -526,7 +526,7 @@ pub(crate) struct Client {
     pub(crate) pushes: mpsc::Receiver<Push>,
     late: mpsc::UnboundedSender<Late>,
     pub(crate) lates: mpsc::UnboundedReceiver<Late>,
-    outlets: Outlets<(), be_wasm_ops::wire::Plain>,
+    outlets: Outlets<(), be_wasm_ops::wire::Schema>,
     following: Following,
     /// The storage usage last read or told, and whether a task follows the payer's.
     storage: Option<AccountStorage>,
@@ -796,11 +796,13 @@ impl Client {
         }
     }
 
-    fn reply<T, E, W: be_wasm_ops::wire::Encode<Result<T, E>>>(
+    fn reply<T, E>(
         &self,
-        reply: Reply<Result<T, E>, W>,
+        reply: Reply<Result<T, E>, be_wasm_ops::wire::Schema>,
         result: Result<T, E>,
-    ) {
+    ) where
+        be_wasm_ops::wire::Schema: be_wasm_ops::wire::Encode<Result<T, E>>,
+    {
         reply.send(&mut self.peer.lock(), &result);
     }
 
@@ -975,9 +977,8 @@ impl Client {
     }
 
     async fn serve(&mut self, started: Started) {
-        use embed::server::Call;
-        let Some(embed::Call::Server(call)) = embed::Call::accept(&mut self.peer.lock(), started)
-        else {
+        use server::embed::Call;
+        let Some(call) = Call::accept(&mut self.peer.lock(), started) else {
             return;
         };
         let call = match call {
@@ -1598,7 +1599,7 @@ impl Client {
                 let identity = admitted.identity()?;
                 let page = store.changed_since(identity, entry, after, limit).await?;
                 // A read to the end of a tree the connection follows lets the next change be
-                // told, whether or not this read follows it (`event.tree-advanced`).
+                // told, whether or not this read follows it (`Event::TreeAdvanced`).
                 if page.next.is_none() {
                     let place = Place {
                         organization: identity.organization,
@@ -3411,7 +3412,7 @@ impl Connection {
     }
 
     /// Tells every other connection in the organization of `accounts` that keys they may open
-    /// were stored (`topic.keys`), so one that found a key missing asks again.
+    /// were stored (`Topic::Keys`), so one that found a key missing asks again.
     async fn keys_changed(&self, organization: Uuid, accounts: BTreeSet<Uuid>) {
         for (client, _) in self.hub.audience(organization, &accounts).await {
             if client != self.client {
@@ -3444,7 +3445,7 @@ impl Connection {
     }
 
     /// Tells whoever may know of `blocks` now, and `before`, that their roots may have changed
-    /// (`topic.roots`): a move or a grant.
+    /// (`Topic::Roots`): a move or a grant.
     async fn roots(&self, organization: Uuid, blocks: Vec<Uuid>, before: BTreeSet<Uuid>) {
         let Ok(mut accounts) = self.store.audience(organization, blocks).await else {
             return;
@@ -3502,12 +3503,12 @@ pub(crate) async fn advance(
     }
 }
 
-/// Tells whoever follows a block on `path` as one it knows of (`topic.known`) that it changed,
+/// Tells whoever follows a block on `path` as one it knows of (`Topic::Known`) that it changed,
 /// only when what its summary says moved past what the follower last read: a change below the
 /// block, which the follower may not know of, moves nothing of it. One that may no longer know
 /// of the block (a revoke, a move out of reach) is let go without a word, which would tell it
 /// when a block it may not know of changed: the change that took it out of reach tells its
-/// roots (`topic.roots`), and it reads its known blocks again then.
+/// roots (`Topic::Roots`), and it reads its known blocks again then.
 async fn tell_known(store: &ServerStore, hub: &WatchHub, organization: Uuid, path: &[Uuid]) {
     let followers = hub.known_followers(organization, path).await;
     if followers.is_empty() {

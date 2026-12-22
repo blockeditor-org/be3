@@ -24,20 +24,20 @@ fn departing(graph: &BlockGraph, block: Uuid) -> crate::changes::Departing {
     }
 }
 
-/// The most blocks of either kind a page of `query.tree` holds.
+/// The most blocks of either kind a page of `Query::Tree` holds.
 const MAX_CHANGES_PER_PAGE: usize = 500;
-/// The summaries of one `query.tree` page: once they come to this, the page ends, so with
+/// The summaries of one `Query::Tree` page: once they come to this, the page ends, so with
 /// one summary more, however large, it stays inside a frame.
 const MAX_PAGE_SUMMARY_BYTES: usize = be_block_protocol::MAX_FRAME_BYTES / 4;
 const _: () = assert!(
     MAX_PAGE_SUMMARY_BYTES
         + crate::LARGEST_SUMMARY_BYTES
-        + MAX_CHANGES_PER_PAGE * 17
+        + MAX_CHANGES_PER_PAGE * 16
         + be_block_protocol::FRAME_ENVELOPE_BYTES
         <= be_block_protocol::MAX_FRAME_BYTES
 );
 
-/// The most changes one page of `query.tree` looks at, those of other trees included.
+/// The most changes one page of `Query::Tree` looks at, those of other trees included.
 const MAX_SCANNED: usize = if cfg!(test) { 6 } else { 20_000 };
 
 use crate::{
@@ -517,7 +517,7 @@ fn require_owner_of_owner_only(
     }
 }
 
-/// What a summary says that a follow of a block known of (`topic.known`) tells changes of: its
+/// What a summary says that a follow of a block known of (`Topic::Known`) tells changes of: its
 /// access and its own `changed`. A change below the block moves neither, so it is not told.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct KnownState {
@@ -628,7 +628,7 @@ impl ServerStore {
             node.metadata.clone_from(&metadata);
             node.owner_only = owner_only;
             graph.insert(block, node)?;
-            // Its key row comes in a `put-keys` of the same write, checked at the write's end
+            // Its key row comes in a `Op::PutKeys` of the same write, checked at the write's end
             // (`keys::Whole::Made`).
             graph.set_key(block, key)?;
             let (kind, parent_id) = encode_parent(parent);
@@ -678,7 +678,7 @@ impl ServerStore {
         .await
     }
 
-    /// The block's access log, root first (`query.log`), to a caller who may view or join it
+    /// The block's access log, root first (`Query::Log`), to a caller who may view or join it
     /// or view a block below it: whole to one with Edit or above on it, or who views it with
     /// Edit below, else a proof path of the caller's own right, of that of each lease holder in
     /// `hosts` (each session the caller is in, by its block, with its holder's account) whose
@@ -863,7 +863,7 @@ impl ServerStore {
     }
 
     /// What each asker's summary of a block says of it now, for a follow of it as a block known
-    /// of (`topic.known`): its access and `changed`, as `read_summaries` would answer them, or
+    /// of (`Topic::Known`): its access and `changed`, as `read_summaries` would answer them, or
     /// none once the asker may not know of it (or it is gone).
     pub(crate) async fn known_states(
         &self,
@@ -1593,7 +1593,7 @@ impl ServerStore {
         .await
     }
 
-    /// Ends the `until-committed` holds past their grace (`hold_objects`), uncharging their
+    /// Ends the `Hold::UntilCommitted` holds past their grace (`hold_objects`), uncharging their
     /// blocks, and deletes what nothing holds any more. A hold lasts while what no commit holds
     /// yet may name its object: any of the block's, while its journal holds entries (an
     /// operation there may name a part), and those its journal's base names
@@ -1777,7 +1777,7 @@ impl ServerStore {
                 &record,
             )?;
             store.follow_payer(graph, &transaction, identity, block, parent)?;
-            // The entry points above it, for `query.tree` to name it to their readers once it
+            // The entry points above it, for `Query::Tree` to name it to their readers once it
             // has left them.
             let entries_before = crate::changes::entries_above(graph, block);
             let above: Vec<Uuid> = graph.ancestors(block).collect();
@@ -2278,7 +2278,7 @@ impl ServerStore {
         .await
     }
 
-    /// An owner record for `block`, signed by the caller (`append-log(owner)`,
+    /// An owner record for `block`, signed by the caller (`Op::AppendLog(LogRecord::Owner)`,
     /// projects/be3/guides/blocks/keys.md, "Owner records"): its owner offering it to another member, a
     /// contact of theirs, or withdrawing the offer by naming itself; or the member it was offered
     /// to accepting it, naming itself. Only an acceptance moves ownership: the new owner holds
@@ -2439,7 +2439,7 @@ impl ServerStore {
         .await
     }
 
-    /// What the caller's next entry of a log must commit to below it (`query.below`,
+    /// What the caller's next entry of a log must commit to below it (`Query::Below`,
     /// `access::below`): of a block's log, only for a caller who knows of the block.
     pub async fn below(
         &self,
@@ -2480,7 +2480,7 @@ impl ServerStore {
         .await
     }
 
-    /// The blocks offered to the caller in its organization (`query.owner-offers`), not yet
+    /// The blocks offered to the caller in its organization (`Query::OwnerOffers`), not yet
     /// accepted or withdrawn, with who offered each.
     pub async fn owner_offers(
         &self,
@@ -2502,7 +2502,7 @@ impl ServerStore {
     }
 
     /// The accounts that may view `block`, its author among them while it may, with the names
-    /// they gave the server, for a caller that may view it (`query.names`).
+    /// they gave the server, for a caller that may view it (`Query::Names`).
     pub async fn list_names(
         &self,
         identity: Identity,
@@ -2824,7 +2824,7 @@ pub(crate) fn write_grant(
     // Who may view everything below it moved, and each summary says what its reader may do.
     let below = graph.subtree(block);
     crate::changes::touch(database, graph, organization, &below)?;
-    // A revocation the server makes on its own (`remove-contact`, `delete-agent`) of a grant
+    // A revocation the server makes on its own (`Op::RemoveContact`, `Op::DeleteAgent`) of a grant
     // the block's log names waits for a device to sign it (`KeyWork::unsigned_revocations`);
     // a signed one, appended after, clears it (`access::append_grant`).
     if access == Access::None && crate::access::names_grant(database, organization, block, account)?
@@ -3316,7 +3316,7 @@ fn release_commit(
     Ok((held, freed))
 }
 
-/// Ends the block's `until-committed` holds of objects among `held`, which a commit of it now
+/// Ends the block's `Hold::UntilCommitted` holds of objects among `held`, which a commit of it now
 /// holds.
 fn release_committed(
     connection: &Connection,

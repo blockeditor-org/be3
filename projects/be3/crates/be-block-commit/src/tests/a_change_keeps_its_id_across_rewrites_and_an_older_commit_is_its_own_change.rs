@@ -1,7 +1,4 @@
-use std::collections::BTreeMap;
-
-use be_block_store::{Manifest, decode_value, encode_value};
-use serde::de::IgnoredAny;
+use be_block_store::Manifest;
 
 use super::*;
 
@@ -30,8 +27,4 @@ fn a_change_keeps_its_id_across_rewrites_and_an_older_commit_is_its_own_change()
     assert_ne!(draft, rewritten);
     assert_eq!(store.get(draft).unwrap().change_id(draft), change);
     assert_eq!(store.get(rewritten).unwrap().change_id(rewritten), change);
-
-    let fields: BTreeMap<String, IgnoredAny> =
-        decode_value(&encode_value(&drafted).unwrap()).unwrap();
-    assert!(fields.contains_key("change"));
 }
