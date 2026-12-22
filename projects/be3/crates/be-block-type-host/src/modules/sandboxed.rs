@@ -19,10 +19,7 @@ use std::{
 
 use be_sdk_type_api::SessionTag;
 use be_wasm_guest_host::{Channel, Event, Produced, Received, StepTime, Wake};
-use be_wasm_sandbox_api::{
-    guest::sandbox::Instance,
-    sandbox::{Config, Module},
-};
+use be_wasm_sandbox_api::sandbox::{guest::Instance, Config, Module};
 use futures_util::future::{Either, FutureExt, Shared};
 
 use super::{Boxed, Source, seed};

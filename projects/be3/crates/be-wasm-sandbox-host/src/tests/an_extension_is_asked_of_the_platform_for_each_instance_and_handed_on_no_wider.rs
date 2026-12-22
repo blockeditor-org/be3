@@ -33,7 +33,7 @@ fn an_extension_is_asked_of_the_platform_for_each_instance_and_handed_on_no_wide
         })
     };
     let spawn = move |shell| {
-        guest::sandbox::Instance::new(
+        guest::Instance::new(
             echo_app(),
             Config {
                 grants: vec![extension(shell)],

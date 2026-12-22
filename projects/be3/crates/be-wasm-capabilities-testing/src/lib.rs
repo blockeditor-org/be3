@@ -55,10 +55,7 @@ use be_wasm_ops::{
     OpError, Outcome,
     guest::{Executor, Serve},
 };
-use be_wasm_sandbox_api::{
-    guest::sandbox::Instance,
-    sandbox::{Config, Grant, Module},
-};
+use be_wasm_sandbox_api::sandbox::{guest::Instance, Config, Grant, Module};
 
 pub mod checks;
 

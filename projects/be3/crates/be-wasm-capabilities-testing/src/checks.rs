@@ -5,10 +5,7 @@
 //! spawns.
 
 use be_wasm_ops::OpError;
-use be_wasm_sandbox_api::{
-    guest::sandbox::{Instance, compile},
-    sandbox::{Config, Grant, Module, NamedModule, SandboxGrant},
-};
+use be_wasm_sandbox_api::sandbox::{guest::{Instance, compile}, Config, Grant, Module, NamedModule, SandboxGrant};
 
 use crate::{ENTRY, reported};
 

@@ -28,10 +28,7 @@ use be_wasm_ops::{Connection, Incoming, Side};
 use be_wasm_root_api::{FrameDone, FrameRequest};
 use be_wasm_root_host::Root;
 use be_wasm_root_testing::{CHILD_ENTRY, CHILD_LAYER, HANGS_CHILD, ROOT_LAYER, SPINS, WAKES_ONCE};
-use be_wasm_sandbox_api::{
-    embed, guest,
-    sandbox::{Config, Grant, Module},
-};
+use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, embed, guest};
 use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules, Server, Shipped};
 use js_sys::{Function, Promise};
 use wasm_bindgen::{JsCast, prelude::*};
@@ -145,8 +142,8 @@ fn networked() -> Holds {
 }
 
 /// be-wasm-capabilities-testing's guest, granted `grants`.
-fn capable(grants: Vec<Grant>) -> guest::sandbox::Instance {
-    guest::sandbox::Instance::new(
+fn capable(grants: Vec<Grant>) -> guest::Instance {
+    guest::Instance::new(
         Module::Named(ENTRY.to_owned()),
         Config {
             name: "capabilities".to_owned(),
@@ -855,10 +852,10 @@ async fn a_module_that_imports_more_than_a_pure_guest_may_runs_as_none() -> Resu
         let mut pump = Pump::new();
         let started = pump
             .run(async move {
-                let module = guest::sandbox::compile(bytes)
+                let module = guest::compile(bytes)
                     .await
                     .map_err(|error| error.to_string())??;
-                guest::sandbox::Instance::new(Module::Compiled(module), checks::pure())
+                guest::Instance::new(Module::Compiled(module), checks::pure())
                     .started()
                     .await
                     .map_err(|error| error.to_string())
@@ -888,7 +885,7 @@ async fn a_sandbox_passes_every_check(below: u32) -> Result<String, JsValue> {
     });
     pump.run(async move {
         let holder = below.checked_sub(1).map(|below| {
-            guest::sandbox::Instance::new(Module::Named(ENTRY.to_owned()), checks::config(below))
+            guest::Instance::new(Module::Named(ENTRY.to_owned()), checks::config(below))
         });
         for name in CHECKS {
             let checked = match &holder {
@@ -922,10 +919,10 @@ async fn a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively() -> Res
     let mut pump = Pump::new();
     let received = pump
         .run(async move {
-            let module = guest::sandbox::compile(bytes)
+            let module = guest::compile(bytes)
                 .await
                 .map_err(|error| error.to_string())??;
-            let instance = guest::sandbox::Instance::new(Module::Compiled(module), checks::pure());
+            let instance = guest::Instance::new(Module::Compiled(module), checks::pure());
             instance
                 .send(draws.iter().map(|length| vec![0, *length]).collect())
                 .await
@@ -1031,7 +1028,7 @@ impl Pump {
             while let Some(event) = self.host.next_event() {
                 match event {
                     Incoming::Started(started) => {
-                        if let Some(call) = embed::sandbox::Call::accept(&mut self.host, started) {
+                        if let Some(call) = embed::Call::accept(&mut self.host, started) {
                             self.server.call(call, &mut self.host);
                         }
                     }
@@ -1258,7 +1255,7 @@ async fn a_request_its_instance_lets_go_of_is_aborted() -> Result<String, JsValu
 /// What be-wasm-capabilities-testing's `instance` reported for each of `commands`, run one after
 /// another.
 async fn ran<'a>(
-    instance: &guest::sandbox::Instance,
+    instance: &guest::Instance,
     commands: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<String>, String> {
     let mut reports = Vec::new();

@@ -20,7 +20,7 @@ use be_wasm_host::{
 };
 
 use be_wasm_ops::{Connection, OpError, OpId, Outcome};
-use be_wasm_sandbox_api::{embed::sandbox::Call, sandbox as api};
+use be_wasm_sandbox_api::sandbox::{self as api, embed::Call};
 
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -88,9 +88,9 @@ pub struct Holds {
     /// The modules it may name, beside those it compiles.
     pub modules: Modules,
     /// How many instances it may have at once, those they spawn included, with the compiles under
-    /// way (`sandbox-grant.instances`).
+    /// way (`SandboxGrant::instances`).
     pub instances: u32,
-    /// The most bytes their memories may hold together (`sandbox-grant.memory`).
+    /// The most bytes their memories may hold together (`SandboxGrant::memory`).
     pub memory: u64,
     pub net: Option<Net>,
     pub audio: Option<Audio>,
@@ -250,7 +250,7 @@ struct Served {
 
 impl Served {
     /// How many instances and how many bytes of memory it takes of its spawner's, its own and
-    /// what it may have (`sandbox-grant`), while it runs.
+    /// what it may have (`SandboxGrant`), while it runs.
     fn takes(&self) -> (u32, u64) {
         match self.instance {
             Ok(_) => takes(self.memory, &self.holds),

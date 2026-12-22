@@ -61,10 +61,7 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::{Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
-use be_wasm_sandbox_api::{
-    guest::sandbox::Instance,
-    sandbox::{Config, ExtensionGrant, Grant, Module, SandboxGrant},
-};
+use be_wasm_sandbox_api::sandbox::{guest::Instance, Config, ExtensionGrant, Grant, Module, SandboxGrant};
 use presenting::Presenting;
 
 /// The host's name an embedded app hears with its hello.

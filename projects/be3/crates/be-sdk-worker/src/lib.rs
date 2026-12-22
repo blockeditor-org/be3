@@ -21,11 +21,7 @@ use std::{
     rc::Rc,
 };
 
-use be_wasm_sandbox_api::{
-    guest::sandbox::Instance,
-    ops::{OpError, guest},
-    sandbox::{Config, Module},
-};
+use be_wasm_sandbox_api::sandbox::{guest::Instance, Config, Module};
 use serde::{Serialize, de::DeserializeOwned};
 
 #[doc(hidden)]
