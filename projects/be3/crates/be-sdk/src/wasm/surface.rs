@@ -55,6 +55,8 @@ pub(crate) struct Surfaces {
     /// A surface placed anew in the frame that laid it out, whose painting was dropped (`lay_out`),
     /// is owed a frame at its new size.
     owed: bool,
+    /// Whether it laid a frame out yet.
+    laid_out: bool,
 }
 
 impl Surfaces {
@@ -76,6 +78,7 @@ impl Surfaces {
             fresh: HashSet::default(),
             relaid: false,
             owed: false,
+            laid_out: false,
         })
     }
 
@@ -134,8 +137,11 @@ impl Surfaces {
 
     pub(crate) fn lay_out(&mut self, screens: &mut Screens) -> Option<(LayoutCommit, Ran)> {
         if self.layout.is_empty() {
-            return None;
+            // A draw asked before its views all closed or hid is answered with nothing painted.
+            // Before the first layout, one waits for it.
+            return self.laid_out.then(|| (screens.commit(), Ran::default()));
         }
+        self.laid_out = true;
         let ran = self.panes.run(
             &self.layout,
             screens,

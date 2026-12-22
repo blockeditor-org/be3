@@ -16,6 +16,7 @@ pub(crate) struct Panes {
     settling: HashSet<u32>,
 }
 
+#[derive(Default)]
 pub(crate) struct Ran {
     pub(crate) repaint: Option<Duration>,
     pub(crate) animating: bool,
