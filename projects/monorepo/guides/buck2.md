@@ -242,6 +242,15 @@ the runs whose last record failed in `target/test-failed` and names them to test
 `--again`, which puts a new `--nonce` into those runs' environment alone, so a failing test runs
 again while every passing one still comes from the cache.
 
+The tests a change to one crate can break are those of every crate that depends on it. This lists
+them for `./scripts/buck test TARGET...`, with `web-test` run in a browser and `html-test` on
+beui's HTML core:
+
+```sh
+./scripts/buck uquery "rdeps(//projects/be3/..., //projects/be3/crates/CRATE:CRATE)" |
+  grep -E ":(test|web-test|html-test)$" | sort
+```
+
 ### Snapshots
 
 A test may make snapshots, files it compares with accepted ones in its package's `snapshots/`
