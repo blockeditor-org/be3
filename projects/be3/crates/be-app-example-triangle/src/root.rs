@@ -30,25 +30,16 @@ impl Triangle {
 pub(crate) struct TriangleViews {
     painted: HashMap<ViewRef, bool>,
     pipeline: Option<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
-    /// What input each view heard, which tints its background (`Heard::tint`), so a host's
-    /// test sees its input reach the triangle.
-    heard: HashMap<ViewRef, Heard>,
-    /// Its host, which a view asks to paste on P, and again once it loses the keyboard, and
-    /// copies back what a paste brings it: a root's tests see the first ask read for it, the
-    /// second refused, and whether a paste reached it (be-wasm-root-host's).
-    host: EditorHost,
+    /// The module its editors run in, whose host each view's editor asks to paste on P, and again
+    /// once it loses the keyboard: a host test sees the clipboard read for the first ask and not
+    /// for the second.
+    module: be_sdk::Module,
     /// The views it described to its host since they were asked to describe themselves, which
     /// later frames describe nothing new of.
     described: HashMap<ViewRef, u64>,
     /// An update to its tree that is not one, which a view describes on its next frame once a
     /// digit key asked for it: what a host's tests check a host refuses, stopping the app.
     broken: HashMap<ViewRef, Broken>,
-    /// The views whose windows take the clipboard's keys themselves, as a terminal's does, once
-    /// K asked for it, and whether the frame saying so has been framed yet. Such a view asks its
-    /// host for a paste once its window says so, and again for each paste it hears: a root's
-    /// test reads those asks (be-wasm-root-web-testing's) to see whether a paste reached a window
-    /// that hears Ctrl+V alone.
-    clipboard_keys: HashMap<ViewRef, bool>,
 }
 
 /// An update to the triangle's tree that AccessKit would reject, which keys 1 to 4 ask for.
@@ -136,28 +127,6 @@ fn broken(broken: Broken) -> be_sdk::accesskit::TreeUpdate {
     }
 }
 
-/// What input a view heard: a key, a pointer's press, a touch.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Heard {
-    pub(crate) key: bool,
-    pub(crate) press: bool,
-    pub(crate) touch: bool,
-}
-
-impl Heard {
-    /// The background a view that heard this is cleared to: red for a key, green for a press,
-    /// blue for a touch, added together; none, leaving it clear, for a view that heard none.
-    pub(crate) fn tint(self) -> Option<wgpu::Color> {
-        let channel = |heard: bool| if heard { 0.8 } else { 0.0 };
-        (self != Self::default()).then(|| wgpu::Color {
-            r: channel(self.key),
-            g: channel(self.press),
-            b: channel(self.touch),
-            a: 1.0,
-        })
-    }
-}
-
 impl Instance for Triangle {
     fn connect(&mut self, _block_id: Uuid) {}
 
@@ -171,7 +140,10 @@ impl Instance for Triangle {
     fn open_view(&mut self, _view: View) {
         if !self.host.handles_views() {
             self.host.handle_views(Box::new(TriangleViews {
-                host: self.host.clone(),
+                module: self
+                    .host
+                    .module()
+                    .expect("an editor that opens a view belongs to a module"),
                 ..TriangleViews::default()
             }));
         }
@@ -180,54 +152,31 @@ impl Instance for Triangle {
 
 impl ViewHandler for TriangleViews {
     fn input(&mut self, region: &ShownView, event: &TimedInput, _over: Option<ViewRef>) {
-        let heard = self.heard.entry(region.id()).or_default();
-        let before = *heard;
+        let paste = || {
+            if let Some(host) = self.module.host(region.instance) {
+                host.request_paste();
+            }
+        };
         match &event.input {
-            Input::Key(stroke) => {
-                heard.key = true;
-                if stroke.pressed && stroke.key == Some(be_sdk::Key::P) {
-                    self.host.request_paste();
+            Input::Key(stroke) if stroke.pressed => {
+                if stroke.key == Some(be_sdk::Key::P) {
+                    paste();
                 }
-                if let Some(broken) = stroke.key.filter(|_| stroke.pressed).and_then(Broken::of) {
+                if let Some(broken) = stroke.key.and_then(Broken::of) {
                     self.broken.insert(region.id(), broken);
                 }
-                // K: its window takes the clipboard's keys from its next frame on.
-                if stroke.pressed && stroke.key == Some(be_sdk::Key::K) {
-                    self.clipboard_keys.entry(region.id()).or_insert(false);
-                }
             }
-            Input::PointerButton { pressed: true, .. } => heard.press = true,
-            Input::Touch { .. } => heard.touch = true,
             // Asked once the keyboard went elsewhere, which its host refuses: the clipboard is
             // read only for the editor that has the keyboard.
-            Input::Focus(false) => self.host.request_paste(),
-            Input::Paste(item) => {
-                if self.clipboard_keys.contains_key(&region.id()) {
-                    self.host.request_paste();
-                }
-                self.host.copy(
-                    vec![be_sdk::OfferedClipItem {
-                        format: item.format.clone(),
-                        body: Some(item.clone().into_body()),
-                    }],
-                    std::rc::Rc::new(|_, answer| answer(None)),
-                );
-            }
+            Input::Focus(false) => paste(),
             _ => {}
-        }
-        if *heard != before {
-            self.painted.insert(region.id(), false);
         }
     }
 
     fn frame(&mut self, regions: &[ShownView]) -> Vec<Frame> {
         self.painted
             .retain(|id, _| regions.iter().any(|region| region.id() == *id));
-        self.heard
-            .retain(|id, _| regions.iter().any(|region| region.id() == *id));
         self.described
-            .retain(|id, _| regions.iter().any(|region| region.id() == *id));
-        self.clipboard_keys
             .retain(|id, _| regions.iter().any(|region| region.id() == *id));
         regions
             .iter()
@@ -240,13 +189,6 @@ impl ViewHandler for TriangleViews {
                 };
                 // It takes a paste as plain text, which is what a paste asked for it reads.
                 frame.window.pastes = vec![be_sdk::clipboard::formats::TEXT.to_owned()];
-                if let Some(framed) = self.clipboard_keys.get_mut(&region.id()) {
-                    frame.window.clipboard_keys = true;
-                    // Its window says so from this frame on: it tells its host's test once.
-                    if !std::mem::replace(framed, true) {
-                        self.host.request_paste();
-                    }
-                }
                 frame
             })
             .collect()
@@ -301,10 +243,7 @@ impl TriangleViews {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: match self.heard.get(&region).and_then(|heard| heard.tint()) {
-                            Some(tint) => wgpu::LoadOp::Clear(tint),
-                            None => wgpu::LoadOp::Load,
-                        },
+                        load: wgpu::LoadOp::Load,
                         store: wgpu::StoreOp::Store,
                     },
                 })],

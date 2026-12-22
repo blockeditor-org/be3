@@ -3,8 +3,7 @@ use std::{sync::Arc, time::Duration};
 use be_lib_layers::{LayerId, LayerList, Surface};
 use be_wasm_host::{Host, Stored, library_file_name, sandbox::Staged};
 use be_wasm_root_testing::{
-    CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, PAINTED_SURFACE, PAINTER, PAINTER_ENTRY,
-    PAINTER_LAYER, PAINTS, ROOT_LAYER, SPINS,
+    CHILD_LAYER, CHILD_ORIGIN, HANGS_CHILD, HEARD_LAYER, PAINTER_LAYER, PAINTS, ROOT_LAYER, SPINS,
 };
 
 use super::*;
@@ -36,19 +35,23 @@ const BASE_LIBRARY: &[u8] = include_bytes!(env!("BASE_LIBRARY_WASM"));
 
 const ECHO_ENTRY: &str = be_wasm_root_testing::CHILD_ENTRY;
 
-/// The app a `PAINTS` frame spawns, as text.
-const PAINTER_APP: &str = include_str!("tests/painter.wat");
+/// The app the root spawns once told to paint.
+const PAINTER_APP: &[u8] = include_bytes!(env!("PAINTER_APP_WASM"));
 
 /// Finds the staged modules: the echo app's entry point, with the base library staged as
-/// be-tool-package stages them (the library named by its identity), and the painter's, a standalone
-/// app that links no library.
+/// be-tool-package stages them (the library named by its identity), and the painter's, which
+/// links no library.
 fn staged(app_id: &str, module: &str) -> Result<Staged, String> {
-    if app_id == PAINTER && module == PAINTER_ENTRY {
-        let painter = wat::parse_str(PAINTER_APP).map_err(|error| error.to_string())?;
+    if (app_id, module)
+        == (
+            be_wasm_painter_testing::APP_ID,
+            be_wasm_painter_testing::ENTRY,
+        )
+    {
         return Ok(Staged::new(
-            PAINTER_ENTRY.to_owned(),
-            Arc::new(move |name| match name {
-                PAINTER_ENTRY => Ok(Stored::Bytes(painter.clone())),
+            module.to_owned(),
+            Arc::new(|name| match name {
+                be_wasm_painter_testing::ENTRY => Ok(Stored::Bytes(PAINTER_APP.to_vec())),
                 _ => Err(format!("{name} is not staged")),
             }),
         ));

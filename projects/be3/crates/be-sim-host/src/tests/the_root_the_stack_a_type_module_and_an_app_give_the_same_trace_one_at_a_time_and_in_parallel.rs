@@ -43,19 +43,33 @@ fn the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time
         let frames = (1..=FRAMES)
             .find(|_| shows_an_app(&host.frame().expect("the root draws")))
             .expect("the root shows its session's editor");
-        (frames, host.seams().trace())
+        (frames, host.seams().trace(), host.seams().rounds().sent())
     };
-    let (frames, one_at_a_time) = trace(Run::OneAtATime);
+    let (frames, one_at_a_time, sent) = trace(Run::OneAtATime);
     let stepped = |guest: &str| one_at_a_time.iter().any(|stepped| stepped.guest == guest);
     assert!(
         stepped(be_wasm_stack_api::STAGED_APP),
         "the stack's instance stepped in the rounds"
     );
-    assert!(stepped(WORKSPACE), "the workspace app stepped in them too");
+    // The workspace's type module and its editor go by the app's one name, so what each says
+    // tells them apart: the type module answers of its replica, the editor asks of its host.
+    let said = |methods: &[be_wasm_ops::Method]| {
+        methods
+            .iter()
+            .any(|method| sent.contains_key(&(WORKSPACE.to_owned(), Some(method.id))))
+    };
+    assert!(
+        said(be_sdk_type_api::replicas::METHODS),
+        "the workspace's type module stepped in them"
+    );
+    assert!(
+        said(be_sdk_api::host::METHODS),
+        "and the workspace app's editor"
+    );
     for _ in 0..3 {
         assert_eq!(
             trace(Run::Parallel),
-            (frames, one_at_a_time.clone()),
+            (frames, one_at_a_time.clone(), sent.clone()),
             "in parallel, the same frames and trace"
         );
     }

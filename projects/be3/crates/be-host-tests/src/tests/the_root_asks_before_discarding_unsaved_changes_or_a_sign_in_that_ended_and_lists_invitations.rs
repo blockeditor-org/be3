@@ -7,7 +7,8 @@ const EXPIRED: &str = "AlertDialog \"Session expired\"";
 /// The root asks before what would lose changes the device has not saved yet, its storage held
 /// as a slow disk would (drive's `store hold`): switching organizations asks, and Escape keeps
 /// them; closing asks, and Discard and close closes. An administrator's invitations list what is
-/// pending, and a new link shows once, to copy, and is listed revoked once revoked. An account whose sign-in
+/// pending, and a new link shows once, to copy, and is listed revoked once revoked; Share hands it to the platform's share sheet where there is
+/// one. An account whose sign-in
 /// the server ended asks to sign in again, and Not now leaves for the accounts.
 #[test]
 fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations() {
@@ -49,6 +50,10 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     host.click("Button \"Copy link\"");
     let copied = host.run(&["clipboard"]);
     assert!(copied.contains("#"), "the link is copied: {copied}");
+    assert!(
+        !host.shown("#host.invite.share"),
+        "with no share sheet to hand it to, the link has no Share"
+    );
     host.click("Button \"Done\"");
     host.wait("Button \"Revoke\"");
     host.crop(INVITATIONS);
@@ -56,6 +61,23 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     host.click("Button \"Revoke\"");
     host.wait("Label value=\"Revoked · made by Dev");
     host.gone("Button \"Revoke\"");
+    host.key("Escape");
+    host.gone(INVITATIONS);
+
+    // Where the window has a share sheet, a link is shared with it too.
+    host.restart_with_share_sheet();
+    host.click("#file-tree.host-menu");
+    host.click("#host.menu.invitations");
+    host.click("Button \"New invite link\"");
+    host.wait("#host.invite.share");
+    assert_eq!(asked_of_host(&host, "share"), 0, "nothing is shared yet");
+    host.click("#host.invite.share");
+    host.run(&["settle"]);
+    assert!(
+        asked_of_host(&host, "share") > u64::try_from(copied.trim().len()).unwrap_or(0),
+        "the root hands its host the link to share"
+    );
+    host.click("Button \"Done\"");
     host.key("Escape");
     host.gone(INVITATIONS);
 

@@ -104,6 +104,7 @@ PLANS = [
                 "be-host-stack-instance",
                 "be-wasm-guest-webgpu",
                 "be-wasm-guest-paced-gpu",
+                "be-wasm-painter-testing",
                 "be-sdk-worker-echo",
                 {"prefix": "be-worker-"},
                 "be-sdk",

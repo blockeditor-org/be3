@@ -181,6 +181,7 @@ impl InProcess {
             app: app.to_owned(),
             workspace,
             gpu,
+            share_sheet: false,
             others: Arc::clone(&world.hosts),
         };
         let worker = Worker::start(opening)?;
@@ -248,6 +249,11 @@ impl InProcess {
         self.done(Job::PressMemory(pressed))
     }
 
+    /// Gives its window a share sheet from its next start on: the root asks for one as it starts.
+    pub(crate) fn give_share_sheet(&mut self) -> Result<(), String> {
+        self.done(Job::GiveShareSheet)
+    }
+
     /// Asks it to close, and fails unless it does.
     pub(crate) fn close(self) -> Result<(), String> {
         self.done(Job::Close(self.frames))
@@ -305,6 +311,8 @@ struct Opening {
     workspace: Option<be_wasm_root_api::DevWorkspace>,
     /// Whether its window is drawn (`Options::gpu`).
     gpu: bool,
+    /// Whether its window has a share sheet (`InProcess::give_share_sheet`).
+    share_sheet: bool,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
@@ -326,6 +334,7 @@ impl Opening {
             wall: be_sim_host::WALL,
             window: beui::vec2(WINDOW.0, WINDOW.1),
             screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
+            share_sheet: self.share_sheet,
             gpu: self.gpu,
             dev_workspace: self.workspace.clone(),
         })?;
@@ -346,6 +355,8 @@ enum Job {
     Restart(usize),
     /// Takes the system to be short of memory, or not (`be_host::testing::press_memory`).
     PressMemory(bool),
+    /// Opens with a share sheet from its next start on.
+    GiveShareSheet,
     Close(usize),
     Exits(usize),
 }
@@ -417,7 +428,7 @@ impl Drop for Worker {
 }
 
 fn run(
-    opening: Opening,
+    mut opening: Opening,
     jobs: mpsc::Receiver<Job>,
     answers: mpsc::Sender<Answer>,
     started: mpsc::Sender<Result<(), String>>,
@@ -449,6 +460,10 @@ fn run(
             }
             Job::PressMemory(pressed) => {
                 be_host::testing::press_memory(Some(pressed));
+                Answer::Done(Ok(()))
+            }
+            Job::GiveShareSheet => {
+                opening.share_sheet = true;
                 Answer::Done(Ok(()))
             }
             Job::Restart(frames) => Answer::Done(match host.take() {

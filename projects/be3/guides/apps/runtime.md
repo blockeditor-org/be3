@@ -477,10 +477,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `shows_its_onboarding` runs it with no workspace, filling
   be-host's window, and
   `shows_its_signed_in_block_stack` with the dev workspace
-  too, where it paints the session's view, the workspace app's frame, under the root's menu. What a host owes any root (its windows, the cursor
-  it asks for, a tree that is not one) the host tests check on
+  too, where it paints the session's view, the workspace app's frame, under the root's menu. What a host owes any root (its windows, its own
+  surface and its apps' pixels, the cursor it asks for, a tree that is not one) the host tests check on
   be-wasm-root-testing, a root that draws no UI and does what a test asks of it by key (its
-  `KEYS`), staged as an app. be-wasm-root-host's tests run that root natively, and in Chromium
+  `KEYS`), staged as an app; the app it shows is be-wasm-painter-testing. be-wasm-root-host's tests run that root natively, and in Chromium
   `//projects/be3/crates/be-wasm-root-web-testing:web-test` does, which also serves a guest on
   the page the sandbox for modules from bytes. A new op of `be3:root` lands in be-root with its
   test; be-wasm-root-testing grows only what a check of the host needs. That page is the crate's
