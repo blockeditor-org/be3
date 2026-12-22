@@ -2472,6 +2472,10 @@ impl frames::exports::Guest for Root {
                 _ => None,
             };
             root.embedding.borrow_mut().intercept_for(interceptor);
+            let mut own = Vec::new();
+            root.each_surface(&mut |surface| own.push((surface.id(), surface.serial())));
+            let told = root.embedding.borrow_mut().own_surfaces(own);
+            root.heard(&told);
             let drawn = root.embedding.borrow_mut().drew(list);
             // A child asked to take the keyboard that now shows takes it there.
             let given = root.keyboard_into_children(&drawn_layers);

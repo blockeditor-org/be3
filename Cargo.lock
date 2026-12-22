@@ -2614,6 +2614,7 @@ dependencies = [
  "be-wasm-gpu-guest",
  "be-wasm-ops",
  "be-wasm-root-api",
+ "beui",
  "beui-core",
  "beui-font-skrifa",
  "beui-host",
