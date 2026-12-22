@@ -383,9 +383,9 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                 <Part title="It" description={explained}>
                     <SegmentedControl
                         options={view! {
-                            <ChoiceOption value={Does::Send} label="Acts as another key" />
-                            <ChoiceOption value={Does::Tap} label="Taps a key" />
-                            <ChoiceOption value={Does::Steps} label="Plays a sequence" />
+                            <ChoiceItem value={Does::Send} label="Acts as another key" />
+                            <ChoiceItem value={Does::Tap} label="Taps a key" />
+                            <ChoiceItem value={Does::Steps} label="Plays a sequence" />
                         }}
                         selected={Binding::new(does, set_does)}
                         label="What it does"
@@ -488,7 +488,7 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                         </List>
                     </Part>
                 </Show>
-                <Accordion
+                <Disclosure
                     title="More options"
                     detail={more_summary}
                     size=TextSize::Base
@@ -544,7 +544,7 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                             </MoreOption>
                         </Show>
                     </List>
-                </Accordion>
+                </Disclosure>
                 <List direction=Direction::Horizontal spacing=CONTROL_SPACING>
                     <Button
                         label="Duplicate"

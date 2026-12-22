@@ -196,7 +196,7 @@ pub(super) fn ScreenSection(
                             width={Extent::fraction(1.0)}
                             options={view! {
                                 <ForEach value={choices}>|(choice, label): (DisplayUse, String)|
-                                    <ChoiceOption value={choice} label={label} />
+                                    <ChoiceItem value={choice} label={label} />
                                 </ForEach>
                             }}
                             selected={Binding::new(use_selected, move |chosen: Option<DisplayUse>| {
@@ -241,7 +241,7 @@ pub(super) fn ScreenSection(
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={size_list}>|size: Size|
-                                <ChoiceOption value=size label={size_label(size)} />
+                                <ChoiceItem value=size label={size_label(size)} />
                             </ForEach>
                         }}
                         selected={Binding::new(size_selected, move |chosen: Option<Size>| {
@@ -280,7 +280,7 @@ pub(super) fn ScreenSection(
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={rate_list}>|mode: DisplayMode|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value=mode
                                     label={rate_label(mode.refresh_millihertz)}
                                 />
@@ -309,12 +309,12 @@ pub(super) fn ScreenSection(
                     <Select
                         width={Extent::fraction(1.0)}
                         options={view! {
-                            <ChoiceOption value=None label={inherited_scale_label} />
+                            <ChoiceItem value=None label={inherited_scale_label} />
                             <ForEach value={DisplaySettings::SCREEN_SCALES.to_vec()}>|percent: u32|
-                                <ChoiceOption value={Some(percent)} label={format!("{percent}%")} />
+                                <ChoiceItem value={Some(percent)} label={format!("{percent}%")} />
                             </ForEach>
                             <ForEach value={custom_scale}>|percent: u32|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value={Some(percent)}
                                     label={format!("Custom ({percent}%)")}
                                 />

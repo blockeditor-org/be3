@@ -93,11 +93,11 @@ pub use calendar::{
     Calendar, CalendarCell, CalendarCellHandle, CalendarGrid, CalendarHandle, CalendarMode,
     CalendarRow, CalendarWeekday,
 };
-pub use choice::{Choice, ChoiceApi, ChoiceButton, ChoiceButtonHandle, ChoiceKind, ChoiceOption};
+pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, ChoiceOptionHandle};
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
 pub use color_picker::{
-    AlphaSlider, ColorModel, ColorPickerArea, ColorPickerState, HexText, HueSlider, Swatches,
-    alpha_image, hue_image, plane_image, texel_centres,
+    ColorModel, ColorPickerAlpha, ColorPickerArea, ColorPickerHue, ColorPickerState,
+    ColorPickerSwatches, HexText, alpha_image, hue_image, plane_image, texel_centres,
 };
 pub use color_wheel::{
     ColorWheel, ColorWheelApi, ColorWheelHandle, OKLCH_TIP_CHROMA, OklchTriangle, WheelGeometry,
@@ -105,25 +105,26 @@ pub use color_wheel::{
 };
 pub use combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerApi, ComboBoxTriggerHandle};
 pub use command_palette::{
-    CommandPalette, CommandPaletteApi, PaletteItem, PaletteItems, PaletteList, PaletteRow,
-    PaletteRowHandle,
+    CommandPalette, CommandPaletteApi, CommandPaletteItem, CommandPaletteItems, CommandPaletteList,
+    CommandPaletteRow, CommandPaletteRowHandle,
 };
 pub use container::{Container, ContainerSize, container_size, narrower_than, shorter_than};
 pub use context_menu::{
     ContextMenu, ContextMenuApi, MenuToolbar, MenuToolbarItems, MenuToolbarMore,
 };
 pub use date_time_picker::{
-    DateSegmentHandle, DateTimeCalendarHandle, DateTimePage, DateTimeParts, DateTimePicker,
-    DateTimePickerField, DateTimePickerFieldHandle, DateTimePickerPanel, DateTimePickerPanelHandle,
-    DateTimePickerPopup, DateTimePickerSegments, DateTimeTimesHandle,
+    DateTimeParts, DateTimePicker, DateTimePickerCalendarHandle, DateTimePickerContent,
+    DateTimePickerContentHandle, DateTimePickerField, DateTimePickerFieldHandle,
+    DateTimePickerPage, DateTimePickerPopup, DateTimePickerSegmentHandle, DateTimePickerSegments,
+    DateTimePickerTimesHandle, DateTimePickerTrigger,
 };
 pub use dialog::{
-    ActionRole, Dialog, DialogAction, DialogAnchor, DialogDescription, DialogDismissal,
-    DialogHandle, DialogKind, DialogLayout, DialogPanel, DialogPanelHandle, DialogSize,
+    ActionRole, Dialog, DialogAction, DialogAnchor, DialogContent, DialogContentHandle,
+    DialogDescription, DialogDismissal, DialogHandle, DialogKind, DialogLayout, DialogSize,
     DialogTitle, FooterOrder, FrameAnchor, footer_order, provide_frame_anchor, use_frame_anchor,
 };
 pub use disclosure::{
-    Disclosure, DisclosureApi, DisclosureHandle, DisclosurePanel, DisclosureTrigger,
+    Disclosure, DisclosureApi, DisclosureContent, DisclosureTrigger, DisclosureTriggerHandle,
 };
 pub use drag::{Drag, DragEnd};
 pub use drag_board::{Board, drag_board};
@@ -140,43 +141,45 @@ pub use layer_stack::{
 pub use link::{Link, LinkHandle};
 pub use list_row::ListRow;
 pub use menu::{
-    GRID_COLUMNS, MenuBack, MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuItems, MenuMark,
-    MenuNodes, MenuPanel, MenuPanelApi, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles,
+    GRID_COLUMNS, MenuBack, MenuCaption, MenuContent, MenuContentApi, MenuEntry, MenuGrid,
+    MenuItem, MenuItems, MenuMark, MenuNodes, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles,
     SUBMENU_DELAY, SUBMENU_GRACE,
 };
 pub use menu_popup::{Menu, MenuPopup};
 pub use menu_trigger::MenuTrigger;
 pub use modal::Modal;
 pub use number_input::{
-    NumberDrag, NumberInput, NumberInputField, NumberInputFieldHandle, NumberInputValue,
-    NumberInputValueHandle,
+    NumberDrag, NumberInput, NumberInputField, NumberInputFieldHandle, NumberInputScrubber,
+    NumberInputScrubberHandle,
 };
 pub use on_paste::OnPaste;
 pub use pan_zoom::{
     MAX_SCALE, MIN_SCALE, PanZoom, PanZoomApi, PanZoomHandle, PanZoomView, ZOOM_STEP,
 };
-pub use parting::{Parting, PartingGap, PartingItem};
+pub use parting::{Parting, PartingEntry, PartingGap};
 pub use pointer_lock::{PointerLock, PointerLockHandle};
-pub use popover::{Popover, PopoverApi, PopoverPanel, PopoverPopup, PopoverTrigger};
+pub use popover::{Popover, PopoverApi, PopoverContent, PopoverPopup, PopoverTrigger};
 pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
 pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};
 pub use press::Press;
 pub use progress::{Progress, ProgressHandle};
-pub use reorder::{Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove};
+pub use reorder::{Reorder, ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove};
 pub use roving::{
-    CompositeItem, CompositeItemApi, CompositeItemHandle, ItemMenu, ItemMenus, Navigation, Roving,
-    RovingFocus, RovingLayout, RovingOptions,
+    CompositeEntry, CompositeEntryApi, CompositeEntryHandle, ItemMenu, ItemMenus, Navigation,
+    Roving, RovingFocus, RovingLayout, RovingOptions,
 };
 pub use scroll::{
-    OverscrollHandle, Scroll, ScrollApi, ScrollHandle, ScrollMarker, ScrollOverscroll,
+    Scroll, ScrollApi, ScrollHandle, ScrollMarker, ScrollOverscroll, ScrollOverscrollHandle,
     ScrollViewport,
 };
 pub use scrollbar::{
-    SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, ScrollThumb, Scrollbar, ScrollbarHandle,
+    SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, Scrollbar, ScrollbarHandle, ScrollbarThumb,
 };
-pub use search_list::{SearchField, SearchList, SearchListApi, SearchRow, SearchRowHandle};
+pub use search_list::{
+    SearchList, SearchListApi, SearchListField, SearchListRow, SearchListRowHandle,
+};
 pub use select::{
-    Select, SelectApi, SelectOption, SelectOptionHandle, SelectOptions, SelectPopup, SelectTrigger,
+    Select, SelectApi, SelectList, SelectOption, SelectOptionHandle, SelectPopup, SelectTrigger,
     SelectTriggerHandle,
 };
 pub use selectable::{
@@ -184,25 +187,25 @@ pub use selectable::{
 };
 pub use settle::{Settle, provide_settle, use_settle};
 pub use sheet::{
-    ModalSheet, ModalSheetBody, ModalSheetHandle, Sheet, SheetContent, SheetGrip, SheetGripHandle,
-    SheetHandle, SheetPanel, SheetRoom,
+    ModalSheet, ModalSheetContent, ModalSheetHandle, Sheet, SheetContent, SheetGrip,
+    SheetGripHandle, SheetHandle, SheetPanel, SheetRoom,
 };
 pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
 pub use table::{Table, TableCell, TableColumnHeader, TableRow, TableRowHeader};
 pub use text_area::{
     CaretKind, Completion, CompletionMenu, CompletionRowHandle, Cursors, DocumentGeometry,
-    LeafStyle, Margin, MarkerColumn, MarkerKind, Prose, ProseLine, QuoteBar, RemoteTextCursor,
+    Lettering, Margin, MarkerColumn, MarkerKind, Prose, ProseLine, QuoteBar, RemoteTextCursor,
     RowTable, ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry, TextAreaLayout,
-    TextAreaScroll, TextAreaState, TextFold, TextGutter, TextInline, TextInvisible, TextLeaf,
-    TextLine, TextMarker, TextRow, TextRuns, TextSelection, TextTone, TextWidget, WidgetHandle,
-    search_emoji,
+    TextAreaScrollHandle, TextAreaState, TextFold, TextGutterHandle, TextInlineHandle,
+    TextInvisible, TextLeafHandle, TextLineHandle, TextMarkerHandle, TextRowHandle, TextRuns,
+    TextSelection, TextTone, TextWidget, TextWidgetHandle, search_emoji,
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle};
 pub use text_menu::TextContextMenu;
 pub use tile_grid::{TileDragOver, TileDrop, TileGrid, TileGridApi, TileHandle, TileItem};
-pub use time_list::{TimeList, TimeListHandle, TimeOption, TimeOptionHandle};
+pub use time_list::{TimeList, TimeListHandle, TimeListOption, TimeListOptionHandle};
 pub use toast::{
-    TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, ToastItem, ToastLog, Toasts,
+    TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastEntry, ToastHandle, ToastLog, Toasts,
     ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};

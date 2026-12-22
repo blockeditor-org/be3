@@ -10,7 +10,7 @@ use crate::list::List;
 use crate::select::Select;
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_components_unstyled::{
-    Choice, ChoiceApi, ChoiceButton, ChoiceButtonHandle, ChoiceOption, FirstFit,
+    Choice, ChoiceApi, ChoiceItem, ChoiceOption, ChoiceOptionHandle, FirstFit,
 };
 use beui_view::reactive::*;
 
@@ -29,13 +29,13 @@ const SEGMENT_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Xs);
 #[component]
 pub(super) fn ChoiceLine<T>(
     api: ComponentRef<ChoiceApi<T>>,
-    options: Run<ChoiceOption<T>>,
+    options: Run<ChoiceItem<T>>,
     selected: Binding<Option<T>>,
     kind: Kind,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Direction,
     spacing: Space,
-    #[prop(children)] face: RenderFn<ChoiceButtonHandle, NodeId>,
+    #[prop(children)] face: RenderFn<ChoiceOptionHandle, NodeId>,
 ) -> NodeId
 where
     T: Clone + Eq + Hash + 'static,
@@ -51,15 +51,15 @@ where
     let buttons = options.build_keyed(move |option, _| {
         let label = option.label();
         let button = view! {
-            <ChoiceButton
+            <ChoiceOption
                 value={option.value().clone()}
                 label={move || match label.is_alive() {
                     true => label.get(),
                     false => String::new(),
                 }}
-            >|handle: ChoiceButtonHandle| {
+            >|handle: ChoiceOptionHandle| {
                 face.call(handle)
-            }</ChoiceButton>
+            }</ChoiceOption>
         };
         if let Some(test_id) = option.test_id() {
             bind_test_id(button, test_id);
@@ -76,8 +76,8 @@ where
 }
 
 #[component]
-pub(super) fn OptionFace(kind: Kind, handle: ChoiceButtonHandle) -> NodeId {
-    let ChoiceButtonHandle {
+pub(super) fn OptionFace(kind: Kind, handle: ChoiceOptionHandle) -> NodeId {
+    let ChoiceOptionHandle {
         label,
         selected,
         hovered,
@@ -167,7 +167,7 @@ fn background(active: bool, hovered: bool) -> ColorRole {
 }
 
 pub(super) struct Wide<T: 'static> {
-    pub options: Run<ChoiceOption<T>>,
+    pub options: Run<ChoiceItem<T>>,
     pub selected: Binding<Option<T>>,
 }
 
@@ -175,7 +175,7 @@ pub(super) struct Wide<T: 'static> {
 /// bind one value, which is always chosen.
 #[component]
 pub(super) fn Collapsing<T>(
-    options: Children<ChoiceOption<T>>,
+    options: Children<ChoiceItem<T>>,
     #[prop(required)] selected: Binding<T>,
     label: Memo<String>,
     #[prop(children)] wide: Render<Wide<T>, NodeId>,
@@ -204,8 +204,8 @@ where
 }
 
 #[component]
-pub(super) fn SegmentFace(handle: ChoiceButtonHandle) -> NodeId {
-    let ChoiceButtonHandle {
+pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
+    let ChoiceOptionHandle {
         label,
         selected,
         hovered,

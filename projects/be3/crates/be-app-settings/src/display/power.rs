@@ -34,7 +34,7 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={SCREEN_OFF.to_vec()}>|offered: ScreenOff|
-                                <ChoiceOption value=offered label={screen_off_label(offered)} />
+                                <ChoiceItem value=offered label={screen_off_label(offered)} />
                             </ForEach>
                         }}
                         selected={Binding::new(selected, move |chosen: Option<ScreenOff>| {
@@ -60,7 +60,7 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
                         width={Extent::fraction(1.0)}
                         options={view! {
                             <ForEach value={LOCK_AFTER.to_vec()}>|offered: LockAfter|
-                                <ChoiceOption value=offered label={lock_after_label(offered)} />
+                                <ChoiceItem value=offered label={lock_after_label(offered)} />
                             </ForEach>
                         }}
                         selected={Binding::new(locks, move |chosen: Option<LockAfter>| {

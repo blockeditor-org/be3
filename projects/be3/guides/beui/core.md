@@ -85,7 +85,7 @@ body ending in `x.into()` or `Default::default()` names its type
 **Modifiers.** `@test_id` (a one-word `Prop<String>`, carried on the node's
 accessibility node as AccessKit's `author_id`, so it reaches `drive` and tests
 only where the tree shows the node) and `@node_ref`. `@test_id` also names a
-value child that implements `TakesTestId` (`ChoiceOption`, `MenuItem`): its
+value child that implements `TakesTestId` (`ChoiceItem`, `MenuItem`): its
 parent binds the id on the row it builds for it. Any `@path=value` expands to
 `path(built, value)` after the component is built, in source order, and may
 change the output type. A modifier works on the node itself (`NamesNode`); how a parent places
@@ -102,7 +102,7 @@ control flow build any tree (`beui-html`'s DOM, a chat message):
 [Building a tree](#building-a-tree).
 
 **Value components** return a value instead of a node (`unstyled::MenuItem`,
-`ChoiceOption`); they get a scope as long as their builder's, so data items can
+`ChoiceItem`); they get a scope as long as their builder's, so data items can
 hold context, memos and cleanups. Declare the type with `value_child_type!`.
 `ComponentRef::fill`, `component_accessibility` and `component_placed` panic in
 them, as they do outside any component.

@@ -39,7 +39,7 @@ pub fn Popover(
                 </unstyled::PopoverTrigger>
                 <unstyled::PopoverPopup placement>|popup: PopupHandle|
                     <PopupFace popup max_width={max_width}>||
-                        <unstyled::PopoverPanel>{content.call(popup)}</unstyled::PopoverPanel>
+                        <unstyled::PopoverContent>{content.call(popup)}</unstyled::PopoverContent>
                     </PopupFace>
                 </unstyled::PopoverPopup>
             </List>
@@ -67,7 +67,7 @@ pub fn PopoverPopup(
                 open
             >|popup: PopupHandle|
                 <PopupFace popup max_width={max_width}>||
-                    <unstyled::PopoverPanel>{content.call(popup)}</unstyled::PopoverPanel>
+                    <unstyled::PopoverContent>{content.call(popup)}</unstyled::PopoverContent>
                 </PopupFace>
             </Anchored>
         </unstyled::Popover>

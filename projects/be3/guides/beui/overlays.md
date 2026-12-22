@@ -332,7 +332,7 @@ sliding down out of sight.
 A dialog's buttons are data
 ([decision](../../decisions/beui_dialog_actions_are_data_with_roles.md)):
 `actions` is a list of `DialogAction`s with an `ActionRole`, and the dialog
-places, orders, focuses and binds them (`unstyled::DialogPanel`, painted by
+places, orders, focuses and binds them (`unstyled::DialogContent`, painted by
 `styled::DialogBody`). Cancel, Escape, back, the scrim and the close button
 all run the dialog's `on_dismiss`, but a `DialogFrame`
 given `dismiss_on_outside_press=false` stays on a press on its scrim: one showing a
@@ -342,7 +342,7 @@ inside a dialog is an alert of its own opened over it.
 
 An `unstyled::Dialog` holds its `body` and hands its face a `DialogHandle` for each form it
 opens in, as an anchored popup does (`sheet`, `shown`, `close`), which places the body in a card on a
-`Backdrop` or in a `ModalSheet`. The body is a `DialogPanel`, the dialog node, holding the
+`Backdrop` or in a `ModalSheet`. The body is a `DialogContent`, the dialog node, holding the
 actions, with a `DialogTitle` and `DialogDescription`s that name and describe it: say an alert's
 question, and any message about the dialog as a whole, with `styled::DialogMessage`. A `Window` that
 `blocks` shows the scrim of the `Backdrop` around its content over what it covers while it is an

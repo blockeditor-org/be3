@@ -11,7 +11,7 @@ views of one folder. In beui those are two components, `unstyled::Tree` and
 
 ## What they share and where they differ
 
-Both are on the same roving focus (`Roving`, `CompositeItem`, `ItemMenus`), one Tab stop with
+Both are on the same roving focus (`Roving`, `CompositeEntry`, `ItemMenus`), one Tab stop with
 arrow keys inside.
 
 **The same:**

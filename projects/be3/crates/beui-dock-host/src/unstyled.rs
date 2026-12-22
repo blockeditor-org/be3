@@ -24,9 +24,9 @@ use accesskit::{Node, Role};
 use be_lib_motion::Spring;
 use be_lib_motion::rubber_band::Band;
 use beui_components_unstyled::Choice;
-use beui_components_unstyled::ChoiceButton;
-use beui_components_unstyled::ChoiceButtonHandle;
 use beui_components_unstyled::ChoiceKind;
+use beui_components_unstyled::ChoiceOption;
+use beui_components_unstyled::ChoiceOptionHandle;
 use beui_components_unstyled::DragPoint;
 use beui_components_unstyled::PopupHandle;
 use beui_components_unstyled::Window;
@@ -36,7 +36,7 @@ use beui_components_unstyled::drawn_child;
 use beui_components_unstyled::menu::{MenuItem, MenuNodes};
 use beui_components_unstyled::menu_popup::MenuPopup;
 use beui_components_unstyled::{
-    Reorder, ReorderHandle, ReorderItem, ReorderItemHandle, ReorderMove, carrying, drag_board,
+    Reorder, ReorderEntry, ReorderEntryHandle, ReorderHandle, ReorderMove, carrying, drag_board,
     use_drop_site,
 };
 use beui_components_unstyled::{Scroll, ScrollHandle, ScrollViewport};
@@ -3107,11 +3107,11 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                                         false => 0.0,
                                     }}
                                 >
-                                    <ReorderItem reorder item=entry>|_: ReorderItemHandle|
-                                        <ChoiceButton
+                                    <ReorderEntry reorder item=entry>|_: ReorderEntryHandle|
+                                        <ChoiceOption
                                             value=entry
                                             label={move || dock.entry_title(entry)}
-                                        >|handle: ChoiceButtonHandle|
+                                        >|handle: ChoiceOptionHandle|
                                             <DockTabView
                                                 dock
                                                 leaf
@@ -3121,8 +3121,8 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                                                 handle
                                                 vertical
                                             />
-                                        </ChoiceButton>
-                                    </ReorderItem>
+                                        </ChoiceOption>
+                                    </ReorderEntry>
                                 </ListItem>
                             }
                         }</ForEach>
@@ -3167,10 +3167,10 @@ fn DockTabView(
     /// The last entry of its bar.
     last: Selector<Option<Entry>>,
     icons_only: Memo<bool>,
-    handle: ChoiceButtonHandle,
+    handle: ChoiceOptionHandle,
     vertical: bool,
 ) -> NodeId {
-    let ChoiceButtonHandle {
+    let ChoiceOptionHandle {
         selected,
         hovered,
         active,

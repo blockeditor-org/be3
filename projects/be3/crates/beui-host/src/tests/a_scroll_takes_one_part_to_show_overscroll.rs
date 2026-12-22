@@ -9,8 +9,8 @@ fn a_scroll_takes_one_part_to_show_overscroll() {
         view! {
             <unstyled::Scroll>|_: crate::unstyled::ScrollHandle|
                 <unstyled::ScrollViewport>
-                    <unstyled::ScrollOverscroll>|_: OverscrollHandle|
-                        <unstyled::ScrollOverscroll>|_: OverscrollHandle|
+                    <unstyled::ScrollOverscroll>|_: ScrollOverscrollHandle|
+                        <unstyled::ScrollOverscroll>|_: ScrollOverscrollHandle|
                             <Frame height=20.0 />
                         </unstyled::ScrollOverscroll>
                     </unstyled::ScrollOverscroll>

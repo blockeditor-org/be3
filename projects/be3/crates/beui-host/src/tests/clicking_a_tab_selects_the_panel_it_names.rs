@@ -10,8 +10,8 @@ fn clicking_a_tab_selects_the_panel_it_names() {
         [view! {
             <Tabs
                 options={view! {
-                    <unstyled::ChoiceOption value="List" label="List" />
-                    <unstyled::ChoiceOption value="Load" label="Load" />
+                    <unstyled::ChoiceItem value="List" label="List" />
+                    <unstyled::ChoiceItem value="Load" label="Load" />
                 }}
                 selected={reported}
             />

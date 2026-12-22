@@ -157,7 +157,7 @@ pub(super) fn SignIn(state: State) -> NodeId {
                         label="Expires on"
                         description="boat.dev doesn't say when a key expires, so this is when the block reminds you to make a new one."
                     >
-                        <DateTimeField
+                        <DateTimePicker
                             value={expiry}
                             parts=DateTimeParts::Date
                             label="Expires on"

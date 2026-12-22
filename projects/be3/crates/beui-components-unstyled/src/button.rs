@@ -34,7 +34,7 @@ struct State {
 #[component]
 pub fn Button(
     #[prop(default = ComponentRef::new())] api: ComponentRef<ButtonApi>,
-    #[prop(children)] content: Option<Render<ButtonHandle, NodeId>>,
+    #[prop(children)] face: Option<Render<ButtonHandle, NodeId>>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
@@ -105,7 +105,7 @@ pub fn Button(
             Role::Button | Role::DisclosureTriangle | Role::RadioButton | Role::Switch
         ),
         "a Button is a button, a disclosure triangle, a radio button or a switch; other roles \
-         have components of their own (Link, CompositeItem, ComboBoxTrigger)"
+         have components of their own (Link, CompositeEntry, ComboBoxTrigger)"
     );
     let status = create_memo(move || status.get());
     component_accessibility(create_memo(move || {
@@ -143,7 +143,7 @@ pub fn Button(
         node
     }));
 
-    let content_node = content.map(|build| {
+    let content_node = face.map(|build| {
         build.call(ButtonHandle {
             hovered: hovered.read_only(),
             pointed: pointed.read_only(),

@@ -509,7 +509,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                 label="Access to grant"
                                 options={view! {
                                     <ForEach value={grantable}>|level: AccessLevel|
-                                        <ChoiceOption
+                                        <ChoiceItem
                                             value=level
                                             label={move || offered.with(|offered| offered.name(level))}
                                         />
@@ -832,7 +832,7 @@ fn LinksSection(
                         label="Access the link grants"
                         options={view! {
                             <ForEach value={levels}>|level: AccessLevel|
-                                <ChoiceOption
+                                <ChoiceItem
                                     value=level
                                     label={move || offered.with(|offered| offered.name(level))}
                                 />
@@ -849,10 +849,7 @@ fn LinksSection(
                             label="Who can open it"
                             options={view! {
                                 <ForEach value={choices}>|admits: LinkAdmits|
-                                    <ChoiceOption
-                                        value=admits
-                                        label={Share::admits_label(admits)}
-                                    />
+                                    <ChoiceItem value=admits label={Share::admits_label(admits)} />
                                 </ForEach>
                             }}
                         />
@@ -1032,7 +1029,7 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                                 label="Access"
                                 options={view! {
                                     <ForEach value={choices}>|level: AccessLevel|
-                                        <ChoiceOption
+                                        <ChoiceItem
                                             value=level
                                             label={move || offered.with(|offered| offered.name(level))}
                                         />

@@ -3,7 +3,7 @@
 //! the focused item (the selected one, else the first), the focus kept on an item when the one
 //! holding it is taken away, items that are disabled skipped, the arrow keys that walk the
 //! items, typing to jump, each item's node, its menu, and the collection's paste listener
-//! that pastes into the focused item's key. `CompositeItem` is one item.
+//! that pastes into the focused item's key. `CompositeEntry` is one item.
 
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::cell::RefCell;
@@ -21,7 +21,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{ClipItem, CursorIcon, Key, KeyPress, PointerPress, Rect, Vec2};
 
-/// The roving focus of a keyed composite, which each of its `CompositeItem`s takes.
+/// The roving focus of a keyed composite, which each of its `CompositeEntry`s takes.
 pub struct Roving<K: 'static> {
     keys: Memo<Vec<K>>,
     /// The item that has the keyboard, or that it was sent to.
@@ -56,7 +56,7 @@ impl<K> Copy for Roving<K> {}
 /// What a `Roving` does beyond moving the focus.
 pub struct RovingOptions<K: 'static> {
     /// Whether an item is disabled: never the Tab stop, and skipped by the arrow keys and
-    /// typing. Its `CompositeItem` reads as disabled and ignores presses.
+    /// typing. Its `CompositeEntry` reads as disabled and ignores presses.
     pub disabled: Option<Func<K, bool>>,
     /// Whether a disabled item still takes the focus, as a menu's does: the Tab stop, the
     /// arrows and the hand-off reach it, though it still ignores presses and typing skips it.
@@ -546,9 +546,9 @@ fn keep_place<K: Clone + Eq + Hash + 'static>(roving: Roving<K>) {
     });
 }
 
-/// What a `CompositeItem`'s face is drawn from: the same state a `ButtonHandle` gives.
+/// What a `CompositeEntry`'s face is drawn from: the same state a `ButtonHandle` gives.
 #[derive(Clone, Copy)]
-pub struct CompositeItemHandle {
+pub struct CompositeEntryHandle {
     pub hovered: ReadSignal<bool>,
     pub pointed: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
@@ -557,15 +557,15 @@ pub struct CompositeItemHandle {
     pub label: Memo<String>,
 }
 
-/// A `CompositeItem`'s state, as `ButtonApi` gives a button's (`document.api` in tests).
+/// A `CompositeEntry`'s state, as `ButtonApi` gives a button's (`document.api` in tests).
 #[derive(Clone, Copy)]
-pub struct CompositeItemApi {
+pub struct CompositeEntryApi {
     hovered: ReadSignal<bool>,
     active: ReadSignal<bool>,
     focused: ReadSignal<bool>,
 }
 
-impl CompositeItemApi {
+impl CompositeEntryApi {
     pub fn hovered(&self) -> ReadSignal<bool> {
         self.hovered
     }
@@ -589,8 +589,8 @@ impl CompositeItemApi {
 /// The item's node has `role` and the typed state given; one its `Roving` calls disabled
 /// reads as disabled and ignores presses.
 #[component]
-pub fn CompositeItem<K>(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<CompositeItemApi>,
+pub fn CompositeEntry<K>(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<CompositeEntryApi>,
     roving: Roving<K>,
     item_key: K,
     role: Role,
@@ -613,7 +613,7 @@ pub fn CompositeItem<K>(
     on_text: Callback<String>,
     /// Hears the pointer move over the item, as a menu's submenu delay does.
     on_hover_move: Callback<PointerPress>,
-    #[prop(children)] content: Option<Render<CompositeItemHandle, NodeId>>,
+    #[prop(children)] face: Option<Render<CompositeEntryHandle, NodeId>>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -656,8 +656,8 @@ where
         }
         node
     }));
-    let face = content.map(|content| {
-        content.call(CompositeItemHandle {
+    let face = face.map(|face| {
+        face.call(CompositeEntryHandle {
             hovered: hovered.read_only(),
             pointed: pointed.read_only(),
             active: active.read_only(),
@@ -666,7 +666,7 @@ where
             label,
         })
     });
-    api.fill(CompositeItemApi {
+    api.fill(CompositeEntryApi {
         hovered: hovered.read_only(),
         active: active.read_only(),
         focused: has_focus.read_only(),

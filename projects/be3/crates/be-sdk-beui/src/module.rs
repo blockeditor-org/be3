@@ -348,7 +348,7 @@ fn ViewWindow(
             size={size}
             fit={fit}
             placement={views.placement(id)}
-            content
+            face={content}
         />
     }
 }

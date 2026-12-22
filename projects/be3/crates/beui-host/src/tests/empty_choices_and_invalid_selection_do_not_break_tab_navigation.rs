@@ -15,8 +15,8 @@ fn empty_choices_and_invalid_selection_do_not_break_tab_navigation() {
             view! {
                 <Tabs
                     options={view! {
-                        <unstyled::ChoiceOption value="One" label="One" />
-                        <unstyled::ChoiceOption value="Two" label="Two" />
+                        <unstyled::ChoiceItem value="One" label="One" />
+                        <unstyled::ChoiceItem value="Two" label="Two" />
                     }}
                     selected="Missing"
                 />

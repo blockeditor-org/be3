@@ -5,9 +5,9 @@ use beui_types::FontFamily;
 
 const SIDE: u32 = 16;
 
-struct Swatches;
+struct ColorPickerSwatches;
 
-impl FontBackend for Swatches {
+impl FontBackend for ColorPickerSwatches {
     fn shape(
         &mut self,
         text: &str,
@@ -66,7 +66,7 @@ impl FontBackend for Swatches {
 fn a_colour_glyph_paints_its_own_colours_beside_tinted_text() {
     let mut target = Target::new();
     target.draw_in(
-        &Context::new(Swatches),
+        &Context::new(ColorPickerSwatches),
         Color32::BLACK,
         |_| Repaint::Everything,
         |painter| {

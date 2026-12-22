@@ -29,7 +29,7 @@ pub(super) fn palette_chord() -> KeyChord {
 /// One row: what it shows, and what choosing it does.
 #[derive(Clone)]
 struct Row {
-    item: PaletteItem,
+    item: CommandPaletteItem,
     run: Run,
     /// The block of the editor whose action it runs, which names it once the host does.
     block: Option<[u8; 16]>,
@@ -101,7 +101,7 @@ pub(super) struct Palette {
     surface: BeuiSurface,
     rows: Rc<Vec<Row>>,
     /// The rows shown, the palette document's own, once it ran.
-    items: Rc<Cell<Option<Signal<Vec<PaletteItem>>>>>,
+    items: Rc<Cell<Option<Signal<Vec<CommandPaletteItem>>>>>,
     /// The names of the blocks of the editors it lists, once the stack's instance named them
     /// (`stack.block-names`), until its rows are named after them.
     names: Rc<RefCell<Option<Vec<([u8; 16], String)>>>>,
@@ -168,8 +168,8 @@ impl Root {
             PaletteMode::Actions => self.palette_rows(from),
             PaletteMode::Blocks => Vec::new(),
         });
-        let items: Vec<PaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
-        let items_out: Rc<Cell<Option<Signal<Vec<PaletteItem>>>>> = Rc::default();
+        let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
+        let items_out: Rc<Cell<Option<Signal<Vec<CommandPaletteItem>>>>> = Rc::default();
         let shown_out = Rc::clone(&items_out);
         let typed_out = blocks.as_ref().map(|blocks| Rc::clone(&blocks.typed));
         // The rows are named after the blocks of the editors they run on once the host names
@@ -239,12 +239,12 @@ impl Root {
                     <Root clear_color=ColorRole::None>
                         <CommandPalette
                             open
-                            items={PaletteItems::list(items)}
+                            items={CommandPaletteItems::list(items)}
                             query
                             placeholder={placeholder.to_owned()}
                             label={label.to_owned()}
                             id="root.palette"
-                            on_choose={move |key: String| {
+                            on_select={move |key: String| {
                                 *picks.borrow_mut() = Some(key);
                                 wakes.wake();
                             }}
@@ -289,13 +289,13 @@ impl Root {
             waits_for(&core).is_none() && core.stack.showing.is_some()
         };
         let row = |id: &str, title: &str, glyph, enabled: bool, run: Run| Row {
-            item: PaletteItem {
+            item: CommandPaletteItem {
                 key: format!("host/{id}"),
                 title: title.to_owned(),
                 detail: "be-host".to_owned(),
                 glyph: Some(glyph),
                 disabled: !enabled,
-                ..PaletteItem::default()
+                ..CommandPaletteItem::default()
             },
             run,
             block: None,
@@ -374,7 +374,7 @@ impl Root {
                         view,
                         id: action.id.clone(),
                     },
-                    item: PaletteItem {
+                    item: CommandPaletteItem {
                         key: format!("{handle}/{}/{}", view.view.0, action.id),
                         title: action.label,
                         detail: name.clone(),
@@ -385,7 +385,7 @@ impl Root {
                             .unwrap_or_default(),
                         checked: action.checked,
                         disabled: !action.enabled,
-                        ..PaletteItem::default()
+                        ..CommandPaletteItem::default()
                     },
                 });
             }
@@ -493,7 +493,7 @@ impl Root {
                 row
             })
             .collect();
-        let shown: Vec<PaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
+        let shown: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
         palette.rows = Rc::new(rows);
         palette.surface.enter(|| items.set(shown));
     }
@@ -550,7 +550,7 @@ impl Root {
             .into_iter()
             .enumerate()
             .map(|(at, block)| Row {
-                item: PaletteItem {
+                item: CommandPaletteItem {
                     key: block
                         .block
                         .iter()
@@ -561,13 +561,13 @@ impl Root {
                     glyph: Some(beui::icons::ICON_FILE),
                     // In the host's order, which a search answers in.
                     ranked: Some(u32::try_from(count - at).unwrap_or(u32::MAX)),
-                    ..PaletteItem::default()
+                    ..CommandPaletteItem::default()
                 },
                 run: Run::Open(block),
                 block: None,
             })
             .collect();
-        let shown: Vec<PaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
+        let shown: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
         palette.rows = Rc::new(rows);
         palette.surface.enter(|| items.set(shown));
     }

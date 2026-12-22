@@ -1,7 +1,7 @@
 use super::*;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::ChoiceOption;
+use crate::unstyled::ChoiceItem;
 
 #[test]
 fn a_select_following_its_prop_does_not_report_a_change() {
@@ -13,8 +13,8 @@ fn a_select_following_its_prop_does_not_report_a_change() {
         view! {
             <Select
                 options={view! {
-                    <ChoiceOption value="To do" label="To do" />
-                    <ChoiceOption value="Done" label="Done" />
+                    <ChoiceItem value="To do" label="To do" />
+                    <ChoiceItem value="Done" label="Done" />
                 }}
                 selected={Binding::new(selected, move |value| changes.update(|changes| changes.push(value)))}
                 label="Status"

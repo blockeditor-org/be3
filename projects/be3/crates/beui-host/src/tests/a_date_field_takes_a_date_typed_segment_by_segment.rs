@@ -11,7 +11,7 @@ fn a_date_field_takes_a_date_typed_segment_by_segment() {
     let document = build_node(move || {
         view! {
             <Container>|_size|
-                <DateTimeField
+                <DateTimePicker
                     value={Binding::new(None, move |value| reported.update(|reported| reported.push(value)))}
                     parts=DateTimeParts::Date
                     label="Due"

@@ -32,7 +32,7 @@ impl NumberDrag {
     }
 }
 
-pub struct NumberInputValueHandle {
+pub struct NumberInputScrubberHandle {
     pub text: ReadSignal<String>,
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
@@ -102,7 +102,7 @@ impl NumberInputRoot {
     }
 }
 
-/// The root of a number shown as a [`NumberInputValue`] that a horizontal drag scrubs and a
+/// The root of a number shown as a [`NumberInputScrubber`] that a horizontal drag scrubs and a
 /// click or Space/Enter turns into a [`NumberInputField`]; it lays out nothing itself. In the
 /// field, Enter or losing the focus keeps the typed number, clamped to `min` and `max`; Escape
 /// reverts it and returns the focus to the value. A scrub writes `value` on every move and
@@ -178,10 +178,10 @@ pub fn NumberInput(
 /// The number of the [`NumberInput`] it is placed in, while it is not being typed: what a drag
 /// scrubs and a click opens.
 #[component]
-pub fn NumberInputValue(
-    #[prop(children)] face: Render<NumberInputValueHandle, NodeId>,
+pub fn NumberInputScrubber(
+    #[prop(children)] face: Render<NumberInputScrubberHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
-    let root = NumberInputRoot::of("NumberInputValue");
+    let root = NumberInputRoot::of("NumberInputScrubber");
     let NumberInputRoot {
         value,
         drag,
@@ -238,7 +238,7 @@ pub fn NumberInputValue(
     let gesture = crate::Drag::new()
         .on_drag(dragged)
         .press(press.on_pressed_change(press_change).on_cancel(cancelled));
-    let face = face.call(NumberInputValueHandle {
+    let face = face.call(NumberInputScrubberHandle {
         text: root.text.read_only(),
         hovered: hovered.read_only(),
         active: active.read_only(),

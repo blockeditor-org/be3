@@ -1,12 +1,14 @@
 use crate::state_shade::StateShade;
 use accesskit::{Node, Role};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{PaletteItem, PaletteList, PaletteRowHandle, SearchListApi};
+use beui_components_unstyled::{
+    CommandPaletteItem, CommandPaletteList, CommandPaletteRowHandle, SearchListApi,
+};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Overflow, TextAlign, Track};
 
-use crate::command_palette::{PaletteField, PaletteRow};
+use crate::command_palette::{CommandPaletteField, CommandPaletteRow};
 use crate::frame::{ColorRole, Frame, Radius};
 
 use crate::list::{Grid, List};
@@ -25,7 +27,7 @@ const TILE_ICON: Size = Size::Lg;
 #[component]
 pub fn SearchList(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SearchListApi<String>>,
-    items: Prop<Vec<PaletteItem>>,
+    items: Prop<Vec<CommandPaletteItem>>,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
     #[prop(default = create_signal(None))] highlighted: Signal<Option<String>>,
     #[prop(default = 1)] columns: Prop<usize>,
@@ -35,7 +37,7 @@ pub fn SearchList(
     #[prop(default = "Search".to_owned())] placeholder: Prop<String>,
     #[prop(default = "Search".to_owned())] label: Prop<String>,
     #[prop(default = "search-list".to_owned())] id: String,
-    on_choose: Callback<String>,
+    on_select: Callback<String>,
 ) -> NodeId {
     let search_accessibility = create_memo(move || {
         let mut node = Node::new(Role::SearchInput);
@@ -46,7 +48,7 @@ pub fn SearchList(
     let gridded = create_memo(move || columns.get() > 1);
     let list_height = create_memo(move || list_height.get());
     view! {
-        <PaletteList
+        <CommandPaletteList
             api
             items
             query
@@ -54,10 +56,10 @@ pub fn SearchList(
             gridded
             focused
             search_accessibility
-            on_choose
+            on_select
         >|shown: Memo<Vec<String>>|
             <List spacing=SPACING>
-                <PaletteField @test_id={format!("{id}.search")} placeholder />
+                <CommandPaletteField @test_id={format!("{id}.search")} placeholder />
                 <ListItem
                     length={move || fill_height.get().then(|| list_height.get())}
                     max=list_height
@@ -68,7 +70,7 @@ pub fn SearchList(
                     </Scroll>
                 </ListItem>
             </List>
-        </PaletteList>
+        </CommandPaletteList>
     }
 }
 
@@ -83,7 +85,7 @@ fn PaletteRows(shown: Memo<Vec<String>>, columns: Memo<usize>, id: String) -> No
                 value={move || columns.get() > 1}
                 fallback={move || view! {
                     <ForEach value={shown}>|key: String|
-                        <PaletteRow @test_id={row_id(&key)} key={key.clone()} />
+                        <CommandPaletteRow @test_id={row_id(&key)} key={key.clone()} />
                     </ForEach>
                 }}
             >
@@ -104,15 +106,15 @@ fn PaletteRows(shown: Memo<Vec<String>>, columns: Memo<usize>, id: String) -> No
 #[component]
 fn PaletteTile(key: String) -> NodeId {
     view! {
-        <unstyled::PaletteRow key>|handle: PaletteRowHandle|
+        <unstyled::CommandPaletteRow key>|handle: CommandPaletteRowHandle|
             <TileFace handle />
-        </unstyled::PaletteRow>
+        </unstyled::CommandPaletteRow>
     }
 }
 
 #[component]
-fn TileFace(handle: PaletteRowHandle) -> NodeId {
-    let PaletteRowHandle {
+fn TileFace(handle: CommandPaletteRowHandle) -> NodeId {
+    let CommandPaletteRowHandle {
         label,
         glyph,
         image,

@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use crate::anchored::PopupHandle;
-use crate::popover::{Popover, PopoverPanel, PopoverPopup};
+use crate::popover::{Popover, PopoverContent, PopoverPopup, PopoverTrigger};
+use crate::popup_trigger::PopupTriggerHandle;
 use be_lib_datetime::{Date, DateTime, Time};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -11,7 +12,7 @@ use beui_view::types::{CursorIcon, Placement, PointerPress};
 mod segments;
 
 use segments::{DateDraft, DateSegment};
-pub use segments::{DateSegmentHandle, DateTimePickerSegments};
+pub use segments::{DateTimePickerSegmentHandle, DateTimePickerSegments};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum DateTimeParts {
@@ -40,7 +41,7 @@ pub struct DateTimePickerFieldHandle {
 }
 
 #[derive(Clone, Copy)]
-pub struct DateTimeCalendarHandle {
+pub struct DateTimePickerCalendarHandle {
     pub date: Memo<Option<Date>>,
     pub shown: Memo<Option<Date>>,
     pub min: Memo<Option<Date>>,
@@ -50,7 +51,7 @@ pub struct DateTimeCalendarHandle {
 }
 
 #[derive(Clone, Copy)]
-pub struct DateTimeTimesHandle {
+pub struct DateTimePickerTimesHandle {
     pub time: Memo<Option<Time>>,
     pub focused: ReadSignal<bool>,
     pub pick: Callback<Time>,
@@ -58,20 +59,20 @@ pub struct DateTimeTimesHandle {
 
 /// What a date and time panel picks: the date, then the time.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-pub enum DateTimePage {
+pub enum DateTimePickerPage {
     #[default]
     Date,
     Time,
 }
 
 #[derive(Clone, Copy)]
-pub struct DateTimePickerPanelHandle {
+pub struct DateTimePickerContentHandle {
     pub field_width: Memo<f32>,
-    pub calendar: DateTimeCalendarHandle,
-    pub times: DateTimeTimesHandle,
+    pub calendar: DateTimePickerCalendarHandle,
+    pub times: DateTimePickerTimesHandle,
     /// The one of its two pages to show, where there is no room for both: picking a date moves on
     /// to the times.
-    pub page: Binding<DateTimePage>,
+    pub page: Binding<DateTimePickerPage>,
     pub now: Callback<()>,
     pub now_label: &'static str,
     pub clear: Callback<()>,
@@ -79,7 +80,7 @@ pub struct DateTimePickerPanelHandle {
 
 /// What the parts of one `DateTimePicker` share, found through context.
 #[derive(Clone, Copy)]
-struct PickerRoot {
+struct DateTimePickerRoot {
     current: Binding<Option<DateTime>>,
     parts: DateTimeParts,
     label: Memo<String>,
@@ -97,7 +98,7 @@ struct PickerRoot {
     field_width: Signal<f32>,
 }
 
-impl PickerRoot {
+impl DateTimePickerRoot {
     fn of(part: &str) -> Self {
         use_context::<Self>()
             .unwrap_or_else(|| panic!("a `{part}` is placed in a `DateTimePicker`"))
@@ -113,7 +114,7 @@ impl PickerRoot {
 
 /// One field of a picker: the one its popup hangs from, or, within the panel, the panel's.
 #[derive(Clone, Copy)]
-struct FieldRoot {
+struct DateTimePickerFieldRoot {
     node: NodeRef,
     /// The segment asked to take the focus, until one has it.
     requested: Signal<Option<DateSegment>>,
@@ -122,7 +123,7 @@ struct FieldRoot {
     on_open: Callback<DateSegment>,
 }
 
-impl FieldRoot {
+impl DateTimePickerFieldRoot {
     fn of(part: &str) -> Self {
         use_context::<Self>()
             .unwrap_or_else(|| panic!("a `{part}` is placed in a `DateTimePicker`"))
@@ -131,8 +132,8 @@ impl FieldRoot {
 
 /// The root of a date, time or both picked from a popup or typed, which lays out nothing itself.
 /// Among what it builds are a [`DateTimePickerField`] holding [`DateTimePickerSegments`] and a
-/// `PopoverTrigger`, and after it a [`DateTimePickerPopup`] whose face places a
-/// [`DateTimePickerPanel`]. The panel holds a field of its own, which takes the typing while it is
+/// [`DateTimePickerTrigger`], and after it a [`DateTimePickerPopup`] whose face places a
+/// [`DateTimePickerContent`]. The panel holds a field of its own, which takes the typing while it is
 /// open.
 #[component]
 pub fn DateTimePicker(
@@ -160,7 +161,7 @@ pub fn DateTimePicker(
     let last_inner = create_signal(None::<DateSegment>);
     let field_width = create_signal(0.0f32);
     let anchor = NodeRef::new();
-    let mut root = PickerRoot {
+    let mut root = DateTimePickerRoot {
         current,
         parts,
         label,
@@ -191,7 +192,7 @@ pub fn DateTimePicker(
         }
     });
     provide_context(root);
-    provide_context(FieldRoot {
+    provide_context(DateTimePickerFieldRoot {
         node: anchor,
         requested: outer,
         focus: create_signal(None),
@@ -231,19 +232,19 @@ pub fn DateTimePicker(
 }
 
 /// The box of the [`DateTimePickerSegments`] placed in it, for the [`DateTimePicker`] or, in its
-/// panel, the [`DateTimePickerPanel`] it is placed in. A press on the picker's opens its popup
+/// panel, the [`DateTimePickerContent`] it is placed in. A press on the picker's opens its popup
 /// with the focus on the same segment.
 #[component]
 pub fn DateTimePickerField(
     #[prop(children)] face: Render<DateTimePickerFieldHandle, NodeId>,
 ) -> NodeId {
-    let root = PickerRoot::of("DateTimePickerField");
-    let FieldRoot {
+    let root = DateTimePickerRoot::of("DateTimePickerField");
+    let DateTimePickerFieldRoot {
         node,
         focus,
         on_open,
         ..
-    } = FieldRoot::of("DateTimePickerField");
+    } = DateTimePickerFieldRoot::of("DateTimePickerField");
     let hovered = create_signal(false);
     let pressed = create_timer(move || {
         on_open.call(focus.get_untracked().unwrap_or(root.first()));
@@ -269,14 +270,25 @@ pub fn DateTimePickerField(
     }
 }
 
+/// The button of the [`DateTimePicker`] it is placed in: a press opens and closes its popup.
+#[component]
+pub fn DateTimePickerTrigger(
+    #[prop(default = false)] icon_only: Prop<bool>,
+    #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,
+) -> NodeId {
+    view! {
+        <PopoverTrigger icon_only face />
+    }
+}
+
 /// What the [`DateTimePicker`] it is placed in opens, a `PopoverPopup` beside its field. Its face
-/// places a [`DateTimePickerPanel`].
+/// places a [`DateTimePickerContent`].
 #[component]
 pub fn DateTimePickerPopup(
     #[prop(default = Placement::BELOW_START)] placement: Placement,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
-    let anchor = PickerRoot::of("DateTimePickerPopup").anchor;
+    let anchor = DateTimePickerRoot::of("DateTimePickerPopup").anchor;
     view! {
         <PopoverPopup anchor placement face />
     }
@@ -285,10 +297,10 @@ pub fn DateTimePickerPopup(
 /// What a [`DateTimePickerPopup`] holds: among what its face places are a
 /// [`DateTimePickerField`] and what picks from the handle's `calendar` and `times`.
 #[component]
-pub fn DateTimePickerPanel(
-    #[prop(children)] face: Render<DateTimePickerPanelHandle, NodeId>,
+pub fn DateTimePickerContent(
+    #[prop(children)] face: Render<DateTimePickerContentHandle, NodeId>,
 ) -> NodeId {
-    let PickerRoot {
+    let DateTimePickerRoot {
         current,
         parts,
         min,
@@ -299,11 +311,11 @@ pub fn DateTimePickerPanel(
         last_inner,
         field_width,
         ..
-    } = PickerRoot::of("DateTimePickerPanel");
+    } = DateTimePickerRoot::of("DateTimePickerContent");
     let close = Callback::new(move |()| open.set(false));
     let focus = create_signal(None);
     let draft = create_signal(DateDraft::default());
-    provide_context(FieldRoot {
+    provide_context(DateTimePickerFieldRoot {
         node: NodeRef::new(),
         requested,
         focus,
@@ -331,7 +343,7 @@ pub fn DateTimePickerPanel(
             )),
         }
     });
-    let tab = create_signal(DateTimePage::Date);
+    let tab = create_signal(DateTimePickerPage::Date);
     // Whether a date was picked while it is open, after which the times take the focus.
     let picked = create_signal(false);
     create_effect(move || {
@@ -341,8 +353,8 @@ pub fn DateTimePickerPanel(
                 .get_untracked()
                 .is_some_and(|segment| matches!(segment, DateSegment::Hour | DateSegment::Minute));
             tab.set(match timed {
-                true => DateTimePage::Time,
-                false => DateTimePage::Date,
+                true => DateTimePickerPage::Time,
+                false => DateTimePickerPage::Date,
             });
         }
     });
@@ -352,7 +364,7 @@ pub fn DateTimePickerPanel(
     // A signal, as a date picked again, the list shown already, sends the focus to it again.
     let list_focused = create_signal(false);
     create_effect(move || {
-        let timed = !parts.has_date() || tab.get() == DateTimePage::Time;
+        let timed = !parts.has_date() || tab.get() == DateTimePickerPage::Time;
         list_focused.set(open.get() && timed && (picked.get() || !from_field.get()));
     });
     let pick_date = Callback::new(move |date: Date| {
@@ -364,7 +376,7 @@ pub fn DateTimePickerPanel(
             DateTimeParts::Date => close.call(()),
             DateTimeParts::DateTime => {
                 picked.set(true);
-                tab.set(DateTimePage::Time);
+                tab.set(DateTimePickerPage::Time);
                 list_focused.set_unconditionally(true);
             }
             DateTimeParts::Time => {}
@@ -400,9 +412,9 @@ pub fn DateTimePickerPanel(
         DateTimeParts::Time => "Now",
         DateTimeParts::Date | DateTimeParts::DateTime => "Today",
     };
-    let handle = DateTimePickerPanelHandle {
+    let handle = DateTimePickerContentHandle {
         field_width: create_memo(move || field_width.get()),
-        calendar: DateTimeCalendarHandle {
+        calendar: DateTimePickerCalendarHandle {
             date,
             shown,
             min,
@@ -410,7 +422,7 @@ pub fn DateTimePickerPanel(
             focused: calendar_focused,
             pick: pick_date,
         },
-        times: DateTimeTimesHandle {
+        times: DateTimePickerTimesHandle {
             time,
             focused: list_focused.read_only(),
             pick: pick_time,
@@ -421,6 +433,6 @@ pub fn DateTimePickerPanel(
         clear,
     };
     view! {
-        <PopoverPanel>{face.call(handle)}</PopoverPanel>
+        <PopoverContent>{face.call(handle)}</PopoverContent>
     }
 }

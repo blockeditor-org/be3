@@ -31,7 +31,7 @@ impl PopoverRoot {
 
 /// The root of a popover, which lays out nothing itself: among what it builds are a
 /// [`PopoverTrigger`] and, after it, a [`PopoverPopup`] whose face places its content in a
-/// [`PopoverPanel`]. Without a trigger there is no button: the popup hangs from its `anchor`,
+/// [`PopoverContent`]. Without a trigger there is no button: the popup hangs from its `anchor`,
 /// something outside the popover, and opens and closes only through `open`.
 ///
 /// `label` names the trigger and the panel; while `disabled` it is closed.
@@ -66,7 +66,7 @@ pub fn Popover(
 pub fn PopoverTrigger(
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = false)] icon_only: Prop<bool>,
-    #[prop(children)] content: Render<PopupTriggerHandle, NodeId>,
+    #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,
 ) -> NodeId {
     let PopoverRoot {
         open,
@@ -86,7 +86,7 @@ pub fn PopoverTrigger(
             glyph
             icon_only
             disabled={disabled}
-            content
+            face
         />
     }
 }
@@ -94,7 +94,7 @@ pub fn PopoverTrigger(
 /// What the [`Popover`] it is placed in opens, as `Anchored` places it beside `anchor` (the
 /// trigger without one): its face, built each time it opens (a form that keeps what was typed in
 /// it while closed is wrapped in a `Kept`). Its layer traps Tab and gives the focus back on
-/// close; content takes focus by binding `focused` to the handle's `shown`.
+/// close; content takes focus by binding `focused` to the handle's `open`.
 ///
 /// Its layer passes input through (`LayerPolicy::Pass`): a press outside asks it to close and
 /// then lands on what was pressed, except a press on its own trigger, or on the node it hangs
@@ -139,8 +139,8 @@ pub fn PopoverPopup(
 
 /// What a popover holds, a dialog named by its [`Popover`]'s label.
 #[component]
-pub fn PopoverPanel(children: Child) -> NodeId {
-    let label = PopoverRoot::of("PopoverPanel").label;
+pub fn PopoverContent(children: Child) -> NodeId {
+    let label = PopoverRoot::of("PopoverContent").label;
     let modal = use_modal();
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Dialog);

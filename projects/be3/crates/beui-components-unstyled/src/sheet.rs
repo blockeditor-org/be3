@@ -687,7 +687,7 @@ struct ModalSheetRoot {
     on_outside: Callback<()>,
 }
 
-/// A [`Sheet`] over its whole window. Its face is a `Backdrop` around a [`ModalSheetBody`],
+/// A [`Sheet`] over its whole window. Its face is a `Backdrop` around a [`ModalSheetContent`],
 /// built each time it opens.
 #[component]
 pub fn ModalSheet(
@@ -740,7 +740,7 @@ pub fn ModalSheet(
 /// The sheet of a [`ModalSheet`] and the space over it, which a press outside lands on and a
 /// drag in lowers the sheet from.
 #[component]
-pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> NodeId {
+pub fn ModalSheetContent(#[prop(children)] face: Render<SheetHandle, NodeId>) -> NodeId {
     let ModalSheetRoot {
         open,
         presence,
@@ -751,7 +751,7 @@ pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> No
         room,
         on_close,
         on_outside,
-    } = use_context().expect("a `ModalSheetBody` is placed in a `ModalSheet`");
+    } = use_context().expect("a `ModalSheetContent` is placed in a `ModalSheet`");
     let stops = stops.with(Clone::clone);
     let panel = NodeRef::new();
     let gone = create_signal(false);

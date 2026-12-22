@@ -13,9 +13,9 @@ use beui_view::types::{Pos2, Rect, Vec2};
 #[derive(Clone, Copy)]
 pub struct PopupHandle {
     /// Whether this form is a sheet, which the face builds itself (a `ModalSheet` open while
-    /// `shown`, closing through `close`), or what lies beside the popup's anchor.
+    /// `open`, closing through `close`), or what lies beside the popup's anchor.
     pub sheet: bool,
-    pub shown: Memo<bool>,
+    pub open: Memo<bool>,
     pub close: Callback<()>,
     /// What a popup given a `beak` points it from, standing off its anchor, once its face binds a
     /// frame to it.
@@ -27,12 +27,12 @@ impl PopupHandle {
     /// A popup beside `anchor`.
     pub(crate) fn beside(
         anchor: Memo<OverlayAnchor>,
-        shown: Memo<bool>,
+        open: Memo<bool>,
         close: Callback<()>,
     ) -> Self {
         Self {
             sheet: false,
-            shown,
+            open,
             close,
             pointer: Beak::new(),
             anchor,
@@ -79,7 +79,7 @@ pub(crate) fn popup_area() -> Prop<Option<Rect>> {
 /// outside. The dropdown's face is built each time it opens and removed once it has closed, and
 /// the sheet's stays from the first time one opens (what its `ModalSheet` holds comes and goes),
 /// so a caller keeps its state while closed by wrapping it in a `Kept`; bind focus to the
-/// handle's `shown`, not to `open`. `beak` points an arrow at the anchor from the frame the face
+/// handle's `open`, not to its own. `beak` points an arrow at the anchor from the frame the face
 /// binds to `PopupHandle::pointer`, as far as the face says.
 #[component]
 pub fn Anchored(
@@ -147,7 +147,7 @@ pub fn Anchored(
         <List spacing=0.0>
             {dropdown}
             <Show value={sheet_built}>|| {
-                face.call(PopupHandle { sheet: true, shown: raised, ..beside })
+                face.call(PopupHandle { sheet: true, open: raised, ..beside })
             }</Show>
         </List>
     }

@@ -4,5 +4,13 @@ use beui::styled::*;
 
 #[component]
 fn Case(shown: Prop<bool>) -> NodeId {
-    view! { <List spacing=Space::None><ListItem grow=1.0><Show value={shown}><Frame /></Show></ListItem></List> } //~ ERROR give each branch exactly one root (a `Show` its `fallback` too)
+    view! {
+        <List spacing=Space::None>
+            <ListItem grow=1.0>
+                <Show value={shown}>
+                    <Frame />
+                </Show>
+            </ListItem>
+        </List>
+    } //~ ERROR give each branch exactly one root (a `Show` its `fallback` too)
 }

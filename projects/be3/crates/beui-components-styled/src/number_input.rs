@@ -4,11 +4,11 @@ use beui_view::types::Overflow;
 use crate::button::ButtonVariant;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::text::{Text};
+use crate::text::Text;
 use crate::text_input::TextInput;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ValueDrag;
-use beui_components_unstyled::{NumberDrag, NumberInputFieldHandle, NumberInputValueHandle};
+use beui_components_unstyled::{NumberDrag, NumberInputFieldHandle, NumberInputScrubberHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::TextAlign;
@@ -44,9 +44,9 @@ pub fn NumberInput(
             on_scrub
         >||
             <List spacing=Space::None>
-                <unstyled::NumberInputValue>|handle: NumberInputValueHandle|
+                <unstyled::NumberInputScrubber>|handle: NumberInputScrubberHandle|
                     <NumberFace handle />
-                </unstyled::NumberInputValue>
+                </unstyled::NumberInputScrubber>
                 <unstyled::NumberInputField>|handle: NumberInputFieldHandle|
                     <TextInput
                         @test_id="number.field"
@@ -65,8 +65,8 @@ pub fn NumberInput(
 }
 
 #[component]
-fn NumberFace(handle: NumberInputValueHandle) -> NodeId {
-    let NumberInputValueHandle {
+fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
+    let NumberInputScrubberHandle {
         text,
         hovered,
         active,

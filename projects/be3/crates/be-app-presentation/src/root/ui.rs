@@ -611,14 +611,14 @@ fn SlideTile(
     });
 
     view! {
-        <ReorderItem
+        <ReorderEntry
             @node_ref=&tile
             reorder
             item=id
             margin={Padding::all(TILE_INSET)}
             cursor=CursorIcon::PointingHand
             on_click={select}
-        >|_: ReorderItemHandle|
+        >|_: ReorderEntryHandle|
             <Frame
                 fill=ColorRole::Control
                 border={move || match selected.get() {
@@ -672,6 +672,6 @@ fn SlideTile(
                     </List>
                 </List>
             </Frame>
-        </ReorderItem>
+        </ReorderEntry>
     }
 }

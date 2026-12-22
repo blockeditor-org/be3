@@ -65,7 +65,7 @@ pub fn BarChart(
     text: Callback<u64, String>,
     /// The bar under the pointer, as it changes: `None` once the pointer is over none.
     on_hover_change: Callback<Option<u64>>,
-    #[prop(children)] content: Render<BarChartHandle, NodeId>,
+    #[prop(children)] face: Render<BarChartHandle, NodeId>,
 ) -> NodeId {
     let bars = create_memo(move || bars.get());
     let slots = create_memo(move || slots.get());
@@ -144,7 +144,7 @@ pub fn BarChart(
         }
         node
     }));
-    let face = content.call(BarChartHandle {
+    let face = face.call(BarChartHandle {
         bars,
         slots,
         picked,

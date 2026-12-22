@@ -92,7 +92,7 @@ pub fn Window(
     #[prop(default = Callback::default())]
     on_dismiss: Callback<Dismiss>,
     #[prop(default = Callback::default())] on_report: Callback<WindowReport>,
-    #[prop(children)] content: RenderFn<WindowHandle, NodeId>,
+    #[prop(children)] face: RenderFn<WindowHandle, NodeId>,
 ) -> NodeId {
     // An id of its own, made here, is never shown again once this window goes: the document
     // forgets what it kept for it then (`forget_window`). One given is its giver's to forget.
@@ -392,7 +392,7 @@ pub fn Window(
     };
     let provided = move || {
         provide_window(handle);
-        content.call(handle)
+        face.call(handle)
     };
     let inside = move || match may_block {
         true => {

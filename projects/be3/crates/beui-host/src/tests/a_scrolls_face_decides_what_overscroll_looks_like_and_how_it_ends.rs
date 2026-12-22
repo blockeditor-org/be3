@@ -4,7 +4,7 @@ use super::*;
 fn a_scrolls_face_decides_what_overscroll_looks_like_and_how_it_ends() {
     let _root = crate::reactive::RootScope::new();
     let scroll = NodeRef::new();
-    let shown = StoredCell::new(None::<OverscrollHandle>);
+    let shown = StoredCell::new(None::<ScrollOverscrollHandle>);
     let mut harness = pulled_scroll(shown, true, scroll);
     harness.frame(Vec::new());
     let (scroll, overscroll) = (scroll.get(), shown.get().expect("it is placed"));

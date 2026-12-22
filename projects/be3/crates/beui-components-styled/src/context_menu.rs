@@ -140,7 +140,7 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=SHEET_PADDING>||
-                <unstyled::MenuPanel>||
+                <unstyled::MenuContent>||
                     <List spacing=MENU_ROW_SPACING>
                         <unstyled::MenuBack>|handle: MenuRowHandle|
                             <MenuSheetRow handle />
@@ -149,7 +149,7 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
                             <MenuSheetRow handle />
                         </unstyled::MenuItems>
                     </List>
-                </unstyled::MenuPanel>
+                </unstyled::MenuContent>
             </AnchoredSheet>
         },
         false => view! {
@@ -163,7 +163,7 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
 fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
     view! {
         <MenuCard on_scroll>
-            <unstyled::MenuPanel>||
+            <unstyled::MenuContent>||
                 <List spacing=MENU_ROW_SPACING>
                     <unstyled::MenuBack>|handle: MenuRowHandle|
                         <MenuRow handle />
@@ -176,7 +176,7 @@ fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
                         <MenuRow handle />
                     </unstyled::MenuItems>
                 </List>
-            </unstyled::MenuPanel>
+            </unstyled::MenuContent>
         </MenuCard>
     }
 }

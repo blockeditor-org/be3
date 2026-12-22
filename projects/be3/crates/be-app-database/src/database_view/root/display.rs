@@ -443,7 +443,7 @@ pub fn FieldPicker(
     view! {
         <Select
             options={view! {
-                <ChoiceOption value=None label=none />
+                <ChoiceItem value=None label=none />
                 <ForEach
                     value={options}
                     key={|field: &DatabaseField| field.id}
@@ -451,7 +451,7 @@ pub fn FieldPicker(
                     let name = create_memo(move || field.with(|field| field.name.clone()));
                     let id = field.with_untracked(|field| field.id);
                     view! {
-                        <ChoiceOption value={Some(id)} label={name} />
+                        <ChoiceItem value={Some(id)} label={name} />
                     }
                 }</ForEach>
             }}

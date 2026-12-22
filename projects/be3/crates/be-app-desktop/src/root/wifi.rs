@@ -429,9 +429,9 @@ fn HiddenEntry(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) ->
                 @test_id={"desktop.wifi.hidden.security"}
                 label="Security"
                 options={view! {
-                    <ChoiceOption value=WifiSecurity::Password label="Password" />
-                    <ChoiceOption value=WifiSecurity::Wep label="WEP" />
-                    <ChoiceOption value=WifiSecurity::Open label="None" />
+                    <ChoiceItem value=WifiSecurity::Password label="Password" />
+                    <ChoiceItem value=WifiSecurity::Wep label="WEP" />
+                    <ChoiceItem value=WifiSecurity::Open label="None" />
                 }}
                 selected={security}
             />

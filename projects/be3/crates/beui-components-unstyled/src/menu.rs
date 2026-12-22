@@ -10,7 +10,7 @@ use beui_view::types::Placement;
 use beui_view::types::icons::Glyph;
 use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
 
-use crate::roving::{CompositeItem, CompositeItemHandle, Roving, RovingFocus, RovingOptions};
+use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingFocus, RovingOptions};
 use crate::typeahead::Typeahead;
 use beui_view::measure::measure;
 use beui_view::primitives::*;
@@ -320,7 +320,7 @@ struct Intent {
     timer: Option<Timer>,
 }
 
-/// One level of a menu, which the [`MenuPanel`] placed in it lists: a menu's own items, a
+/// One level of a menu, which the [`MenuContent`] placed in it lists: a menu's own items, a
 /// submenu's or a page's.
 #[derive(Clone)]
 pub(crate) struct Level {
@@ -356,15 +356,15 @@ impl Level {
     }
 }
 
-/// `face` with `level` as the level the `MenuPanel` it places lists.
+/// `content` with `level` as the level the `MenuContent` it places lists.
 #[component]
-pub(crate) fn MenuLevel(level: Level, face: Build<NodeId>) -> NodeId {
+pub(crate) fn MenuLevel(level: Level, content: Build<NodeId>) -> NodeId {
     provide_context(level);
-    face.call()
+    content.call()
 }
 
 #[derive(Clone, Copy)]
-struct State {
+struct MenuContentRoot {
     rows: Stored<RefCell<Vec<Row>>>,
     items: Stored<Run<MenuItem>>,
     root: NodeRef,
@@ -385,9 +385,9 @@ struct State {
     typeahead: Stored<RefCell<Typeahead>>,
 }
 
-impl State {
+impl MenuContentRoot {
     fn of(part: &str) -> Self {
-        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `MenuPanel`"))
+        use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `MenuContent`"))
     }
 }
 
@@ -409,9 +409,9 @@ impl State {
 /// open submenu (each move stays inside the triangle from where it was to the
 /// submenu's near edge) the rows it crosses wait for it to rest `SUBMENU_GRACE`.
 #[component]
-pub fn MenuPanel(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<MenuPanelApi>,
-    #[prop(children)] face: BuildFn<NodeId>,
+pub fn MenuContent(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<MenuContentApi>,
+    #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     let Level {
         items,
@@ -421,7 +421,7 @@ pub fn MenuPanel(
         parent,
         on_select,
         list,
-    } = use_context::<Level>().expect("a `MenuPanel` is placed in a `Menu`");
+    } = use_context::<Level>().expect("a `MenuContent` is placed in a `Menu`");
     let titled = title.is_some();
     let (title, title_test_id) = title.unzip();
     let page = create_signal(None::<usize>);
@@ -457,7 +457,7 @@ pub fn MenuPanel(
             ..RovingOptions::default()
         },
     );
-    let state = State {
+    let state = MenuContentRoot {
         rows,
         items: store(items.clone()),
         root: NodeRef::new(),
@@ -486,7 +486,7 @@ pub fn MenuPanel(
         None
     });
     state.intent.value().borrow_mut().timer = Some(timer);
-    api.fill(MenuPanelApi(state));
+    api.fill(MenuContentApi(state));
     let active_focus = active.map(move |active| match active {
         false => Focus::Away,
         true => first_focus(state, focus_first || focus_visible()),
@@ -525,8 +525,8 @@ pub fn MenuPanel(
                 on_key={move |press: KeyPress| key(state, Focus::Root, press)}
                 on_text={move |text: String| typeahead(state, Focus::Root, &text)}
             />
-            <Show value={page} fallback={move || face.call()}>|index: ReadSignal<usize>|
-                <MenuPage state={state} index={index.get_untracked()} face />
+            <Show value={page} fallback={move || content.call()}>|index: ReadSignal<usize>|
+                <MenuPage state={state} index={index.get_untracked()} content />
             </Show>
         </List>
     };
@@ -536,7 +536,7 @@ pub fn MenuPanel(
 
 /// Item `index`'s children in the list's place, until the way back is taken.
 #[component]
-fn MenuPage(state: State, index: usize, face: BuildFn<NodeId>) -> NodeId {
+fn MenuPage(state: MenuContentRoot, index: usize, content: BuildFn<NodeId>) -> NodeId {
     let item = state.rows.value().borrow()[index].item.clone();
     let leave = MenuParent(Some(Callback::new(move |()| {
         state.page.set(None);
@@ -559,20 +559,20 @@ fn MenuPage(state: State, index: usize, face: BuildFn<NodeId>) -> NodeId {
     view! {
         <MenuLevel
             level
-            face={move || view! {
-                <MenuPanel face />
+            content={move || view! {
+                <MenuContent content />
             }}
         />
     }
 }
 
-/// The row that leads back from the page its [`MenuPanel`] shows, named for it; nothing in a
+/// The row that leads back from the page its [`MenuContent`] shows, named for it; nothing in a
 /// list that is no page.
 #[component]
 pub fn MenuBack(
     #[prop(children)] face: RenderFn<MenuRowHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
-    let state = State::of("MenuBack");
+    let state = MenuContentRoot::of("MenuBack");
     view! {
         <Show value={move || state.title}>|title: ReadSignal<Memo<String>>|
             <MenuBackRow state title={title.get_untracked()} face />
@@ -581,10 +581,14 @@ pub fn MenuBack(
 }
 
 #[component]
-fn MenuBackRow(state: State, title: Memo<String>, face: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
+fn MenuBackRow(
+    state: MenuContentRoot,
+    title: Memo<String>,
+    face: RenderFn<MenuRowHandle, NodeId>,
+) -> NodeId {
     let pointed = Pointed::default();
     let watched = pointed.clone();
-    let content = move |handle: CompositeItemHandle| {
+    let entry = move |handle: CompositeEntryHandle| {
         watched.watch(state, Focus::Back, handle.pointed);
         face.call(MenuRowHandle {
             pointed: handle.pointed,
@@ -600,7 +604,7 @@ fn MenuBackRow(state: State, title: Memo<String>, face: RenderFn<MenuRowHandle, 
             roving={state.roving}
             item_key={Focus::Back}
             label={title}
-            content
+            face={entry}
             on_click={move || state.parent.leave()}
             on_hover_move={move |press: PointerPress| pointed.moved(state, Focus::Back, &press)}
             on_key={move |press: KeyPress| key(state, Focus::Back, press)}
@@ -648,7 +652,7 @@ fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
 fn item_handle(
     kind: MenuRowKind,
     item: &Rc<MenuItem>,
-    handle: &CompositeItemHandle,
+    handle: &CompositeEntryHandle,
     marks: Prop<bool>,
 ) -> MenuRowHandle {
     let toggled = item.clone();
@@ -684,16 +688,16 @@ fn item_handle(
     }
 }
 
-/// The items of the [`MenuPanel`] it is placed in, each drawn by `face`: rows, captions, and
+/// The items of the [`MenuContent`] it is placed in, each drawn by `face`: rows, captions, and
 /// grids whose face places their [`MenuTiles`]. `sub` is the face of a row's submenu, opened
-/// beside the row, which places a `MenuPanel` of its own; without one every submenu opens as a
+/// beside the row, which places a `MenuContent` of its own; without one every submenu opens as a
 /// page in the list's place, as in a sheet.
 #[component]
 pub fn MenuItems(
     sub: Option<BuildFn<NodeId>>,
     #[prop(children)] face: RenderFn<MenuRowHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
-    let state = State::of("MenuItems");
+    let state = MenuContentRoot::of("MenuItems");
     state.sub.set(sub);
     state.items.value().build_each(
         state.rows,
@@ -723,7 +727,11 @@ struct GridAt(usize);
 
 /// A caption or a grid, which takes no focus itself.
 #[component]
-fn MenuStill(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
+fn MenuStill(
+    state: MenuContentRoot,
+    index: usize,
+    face: RenderFn<MenuRowHandle, NodeId>,
+) -> NodeId {
     let item = state.rows.value().borrow()[index].item.clone();
     let kind = match item.kind {
         Kind::Grid => MenuRowKind::Grid,
@@ -745,7 +753,7 @@ fn MenuStill(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) 
 pub fn MenuTiles(
     #[prop(children)] face: RenderFn<MenuRowHandle, NodeId>,
 ) -> DynamicSegment<GridCell> {
-    let state = State::of("MenuTiles");
+    let state = MenuContentRoot::of("MenuTiles");
     let GridAt(index) =
         use_context().expect("a `MenuTiles` is placed in the face of a `MenuRowKind::Grid`");
     let (item, tiles) = {
@@ -768,7 +776,7 @@ pub fn MenuTiles(
 
 #[component]
 fn MenuTile(
-    state: State,
+    state: MenuContentRoot,
     index: usize,
     tile: usize,
     face: RenderFn<MenuRowHandle, NodeId>,
@@ -786,7 +794,7 @@ fn MenuTile(
     let shown = item.clone();
     let pointed = Pointed::default();
     let watched = pointed.clone();
-    let content = move |handle: CompositeItemHandle| {
+    let entry = move |handle: CompositeEntryHandle| {
         watched.watch(state, at, handle.pointed);
         let kind = MenuRowKind::Tile;
         face.call(item_handle(kind, &shown, &handle, Prop::Static(false)))
@@ -803,7 +811,7 @@ fn MenuTile(
             radio={item.radio}
             level={item.depth}
             expanded={item.expanded}
-            content
+            face={entry}
             on_click={move || choose(state, &chosen)}
             on_hover_move={move |press: PointerPress| pointed.moved(state, at, &press)}
             on_key={move |press: KeyPress| key(state, at, press)}
@@ -817,7 +825,7 @@ fn MenuTile(
 }
 
 #[component]
-fn MenuRow(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
+fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, NodeId>) -> NodeId {
     let (item, button, open, content_ref) = {
         let rows = state.rows.value();
         let rows = rows.borrow();
@@ -841,7 +849,7 @@ fn MenuRow(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) ->
     let shown = item.clone();
     let pointed = Pointed::default();
     let watched = pointed.clone();
-    let content = move |handle: CompositeItemHandle| {
+    let entry = move |handle: CompositeEntryHandle| {
         watched.watch(state, at, handle.pointed);
         let kind = MenuRowKind::Row;
         face.call(MenuRowHandle {
@@ -863,7 +871,7 @@ fn MenuRow(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) ->
                 radio={item.radio}
                 level={item.depth}
                 expanded={item.expanded}
-                content
+                face={entry}
                 on_click={move || {
                     if chosen.disabled.get_untracked() {
                         return;
@@ -904,7 +912,7 @@ fn MenuRow(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) ->
                         open={open}
                         on_dismiss={move |_: Dismiss| open.set(false)}
                         content={move || view! {
-                            <MenuLevel level={level.clone()} face={move || sub.call()} />
+                            <MenuLevel level={level.clone()} content={move || sub.call()} />
                         }}
                     />
                 }
@@ -917,7 +925,7 @@ fn MenuRow(state: State, index: usize, face: RenderFn<MenuRowHandle, NodeId>) ->
     built
 }
 
-fn choose(state: State, item: &MenuItem) {
+fn choose(state: MenuContentRoot, item: &MenuItem) {
     if item.disabled.get_untracked() {
         return;
     }
@@ -937,7 +945,7 @@ fn choose(state: State, item: &MenuItem) {
 struct Pointed(Rc<Cell<Option<ReadSignal<bool>>>>);
 
 impl Pointed {
-    fn watch(&self, state: State, at: Focus, pointed: ReadSignal<bool>) {
+    fn watch(&self, state: MenuContentRoot, at: Focus, pointed: ReadSignal<bool>) {
         self.0.set(Some(pointed));
         let mut was_pointed = false;
         create_effect(move || {
@@ -949,14 +957,14 @@ impl Pointed {
         });
     }
 
-    fn moved(&self, state: State, at: Focus, press: &PointerPress) {
+    fn moved(&self, state: MenuContentRoot, at: Focus, press: &PointerPress) {
         if !press.touch && self.0.get().is_some_and(|pointed| pointed.get_untracked()) {
             pointer_at(state, at, press);
         }
     }
 }
 
-fn pointer_at(state: State, at: Focus, press: &PointerPress) {
+fn pointer_at(state: MenuContentRoot, at: Focus, press: &PointerPress) {
     let (from, entered, pending) = {
         let intent = state.intent.value();
         let mut intent = intent.borrow_mut();
@@ -1010,7 +1018,7 @@ fn pointer_at(state: State, at: Focus, press: &PointerPress) {
     }
 }
 
-fn settle_intent(state: State) {
+fn settle_intent(state: MenuContentRoot) {
     let ready = {
         let intent = state.intent.value();
         let mut intent = intent.borrow_mut();
@@ -1022,7 +1030,7 @@ fn settle_intent(state: State) {
     }
 }
 
-fn cancel_intent(state: State) {
+fn cancel_intent(state: MenuContentRoot) {
     let intent = state.intent.value();
     let mut intent = intent.borrow_mut();
     intent.pending = None;
@@ -1031,7 +1039,7 @@ fn cancel_intent(state: State) {
     }
 }
 
-fn open_row(state: State) -> Option<usize> {
+fn open_row(state: MenuContentRoot) -> Option<usize> {
     state
         .rows
         .value()
@@ -1040,7 +1048,7 @@ fn open_row(state: State) -> Option<usize> {
         .position(|row| row.submenu.open.get_untracked())
 }
 
-fn cascades(state: State, at: Focus) -> bool {
+fn cascades(state: MenuContentRoot, at: Focus) -> bool {
     let Focus::Row(index) = at else {
         return false;
     };
@@ -1057,7 +1065,7 @@ fn cascades(state: State, at: Focus) -> bool {
 /// across the rows between. A submenu in another window than its row (a layer
 /// escaped into a window of its own) shares no coordinates with it, so the
 /// triangle is off there and only the delays apply.
-fn heading_into(state: State, open: usize, from: Pos2, press: &PointerPress) -> bool {
+fn heading_into(state: MenuContentRoot, open: usize, from: Pos2, press: &PointerPress) -> bool {
     let content = state
         .rows
         .value()
@@ -1085,7 +1093,7 @@ fn heading_into(state: State, open: usize, from: Pos2, press: &PointerPress) -> 
     sides.iter().all(|side| *side >= 0.0) || sides.iter().all(|side| *side <= 0.0)
 }
 
-fn open_submenu(state: State, index: usize) -> bool {
+fn open_submenu(state: MenuContentRoot, index: usize) -> bool {
     let rows = state.rows.value();
     let rows = rows.borrow();
     let Some(row) = rows.get(index) else {
@@ -1109,7 +1117,7 @@ fn open_submenu(state: State, index: usize) -> bool {
     true
 }
 
-fn close_sibling_submenus(state: State, index: Option<usize>) {
+fn close_sibling_submenus(state: MenuContentRoot, index: Option<usize>) {
     let rows = state.rows.value();
     let rows = rows.borrow();
     let closing: Vec<_> = rows
@@ -1124,7 +1132,7 @@ fn close_sibling_submenus(state: State, index: Option<usize>) {
     }
 }
 
-fn hover(state: State, at: Focus) {
+fn hover(state: MenuContentRoot, at: Focus) {
     if let Focus::Row(index) = at
         && cascades(state, at)
     {
@@ -1135,7 +1143,7 @@ fn hover(state: State, at: Focus) {
     focus_on(state, at);
 }
 
-fn leave(state: State, at: Focus) {
+fn leave(state: MenuContentRoot, at: Focus) {
     let waiting = {
         let intent = state.intent.value();
         let mut intent = intent.borrow_mut();
@@ -1162,7 +1170,7 @@ fn leave(state: State, at: Focus) {
     }
 }
 
-fn focus_on(state: State, at: Focus) {
+fn focus_on(state: MenuContentRoot, at: Focus) {
     let index = match at {
         Focus::Row(index) => Some(index),
         _ => None,
@@ -1172,11 +1180,11 @@ fn focus_on(state: State, at: Focus) {
 }
 
 /// Where the keyboard is in the list, read untracked.
-fn focus_of(state: State) -> Focus {
+fn focus_of(state: MenuContentRoot) -> Focus {
     untrack(|| state.roving.focused()).unwrap_or(Focus::Away)
 }
 
-fn set_focus(state: State, at: Focus) {
+fn set_focus(state: MenuContentRoot, at: Focus) {
     state.roving.focus(match at {
         Focus::Away => None,
         at => Some(at),
@@ -1199,7 +1207,7 @@ fn stop_disabled(rows: Stored<RefCell<Vec<Row>>>, at: Focus) -> bool {
     item.is_some_and(|item| item.disabled.get())
 }
 
-/// One item of a menu (a row, a tile, a page's back row): a `CompositeItem` on its list's
+/// One item of a menu (a row, a tile, a page's back row): a `CompositeEntry` on its list's
 /// `Roving`, read as a menu item, a checkbox or a radio item by `checked` and `radio`. It
 /// hears the pointer move over it (`on_hover_move`), for the submenu delay and grace
 /// (`heading_into`), and what is typed (`on_text`), for the menu's typeahead.
@@ -1222,7 +1230,7 @@ pub fn MenuEntry<K>(
     on_key: Callback<KeyPress, bool>,
     on_text: Callback<String>,
     on_hover_move: Callback<PointerPress>,
-    #[prop(children)] content: Option<Render<CompositeItemHandle, NodeId>>,
+    #[prop(children)] face: Option<Render<CompositeEntryHandle, NodeId>>,
 ) -> NodeId
 where
     K: Clone + Eq + std::hash::Hash + 'static,
@@ -1234,7 +1242,7 @@ where
         (true, false) => Role::MenuItemCheckBox,
     };
     view! {
-        <CompositeItem
+        <CompositeEntry
             roving
             item_key
             role
@@ -1248,7 +1256,7 @@ where
             on_key
             on_text
             on_hover_move
-            content
+            face
         />
     }
 }
@@ -1260,7 +1268,7 @@ struct Stops {
 
 impl Stops {
     /// The list's items as its `Roving` keys them, without its own node, and its grids.
-    fn of(state: State) -> Self {
+    fn of(state: MenuContentRoot) -> Self {
         let stops: Vec<Focus> = state
             .roving
             .keys()
@@ -1365,7 +1373,7 @@ impl Stops {
     }
 }
 
-fn first_focus(state: State, focus_first: bool) -> Focus {
+fn first_focus(state: MenuContentRoot, focus_first: bool) -> Focus {
     if !focus_first {
         return Focus::Root;
     }
@@ -1386,7 +1394,7 @@ fn first_focus(state: State, focus_first: bool) -> Focus {
         .unwrap_or(Focus::Root)
 }
 
-fn item_at(state: State, index: usize) -> Option<Rc<MenuItem>> {
+fn item_at(state: MenuContentRoot, index: usize) -> Option<Rc<MenuItem>> {
     state
         .rows
         .value()
@@ -1395,7 +1403,7 @@ fn item_at(state: State, index: usize) -> Option<Rc<MenuItem>> {
         .map(|row| row.item.clone())
 }
 
-fn parent_row(state: State, index: usize, depth: usize) -> Option<usize> {
+fn parent_row(state: MenuContentRoot, index: usize, depth: usize) -> Option<usize> {
     let rows = state.rows.value();
     let rows = rows.borrow();
     (0..index).rev().find(|above| {
@@ -1408,7 +1416,7 @@ fn parent_row(state: State, index: usize, depth: usize) -> Option<usize> {
     })
 }
 
-fn right(state: State, at: Focus, stops: &Stops) -> Option<Focus> {
+fn right(state: MenuContentRoot, at: Focus, stops: &Stops) -> Option<Focus> {
     let Focus::Row(index) = at else {
         return stops.sideways(at, true);
     };
@@ -1432,7 +1440,7 @@ fn right(state: State, at: Focus, stops: &Stops) -> Option<Focus> {
     }
 }
 
-fn left(state: State, at: Focus, stops: &Stops) -> Option<Focus> {
+fn left(state: MenuContentRoot, at: Focus, stops: &Stops) -> Option<Focus> {
     if let Focus::Tile(..) = at {
         return stops.sideways(at, false);
     }
@@ -1452,7 +1460,7 @@ fn left(state: State, at: Focus, stops: &Stops) -> Option<Focus> {
     None
 }
 
-fn turns(state: State, at: Focus, forward: bool) -> bool {
+fn turns(state: MenuContentRoot, at: Focus, forward: bool) -> bool {
     match at {
         Focus::Tile(..) => true,
         Focus::Row(index) => item_at(state, index).is_some_and(|item| match forward {
@@ -1467,7 +1475,7 @@ fn turns(state: State, at: Focus, forward: bool) -> bool {
     }
 }
 
-fn key(state: State, at: Focus, press: KeyPress) -> bool {
+fn key(state: MenuContentRoot, at: Focus, press: KeyPress) -> bool {
     if press.modifiers.ctrl || press.modifiers.alt {
         return false;
     }
@@ -1504,7 +1512,7 @@ fn key(state: State, at: Focus, press: KeyPress) -> bool {
     true
 }
 
-fn typeahead(state: State, at: Focus, text: &str) {
+fn typeahead(state: MenuContentRoot, at: Focus, text: &str) {
     let stops = Stops::of(state);
     let count = stops.stops.len();
     let from = stops.position(at).unwrap_or(count.saturating_sub(1));
@@ -1523,7 +1531,7 @@ fn typeahead(state: State, at: Focus, text: &str) {
 
 /// What typeahead matches an item by: its label, or nothing for a disabled item
 /// or the back row.
-fn stop_label(state: State, stop: Focus) -> String {
+fn stop_label(state: MenuContentRoot, stop: Focus) -> String {
     let item = match stop {
         Focus::Row(index) => item_at(state, index),
         Focus::Tile(index, tile) => {
@@ -1614,9 +1622,9 @@ fn radio_choices(nodes: &[MenuNode]) -> Vec<Prop<bool>> {
 }
 
 #[derive(Clone, Copy)]
-pub struct MenuPanelApi(State);
+pub struct MenuContentApi(MenuContentRoot);
 
-impl MenuPanelApi {
+impl MenuContentApi {
     pub fn row_count(&self) -> usize {
         self.0.rows.value().borrow().len()
     }

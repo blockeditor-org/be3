@@ -8,14 +8,14 @@ use crate::button::{Button, ButtonHandle};
 use crate::floating::{Edge, Floating};
 use crate::menu_popup::{Menu, MenuPopup};
 use crate::menu_trigger::MenuTrigger;
-use crate::parting::{Parting, PartingGap, PartingItem};
+use crate::parting::{Parting, PartingEntry, PartingGap};
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::roving::{
-    CompositeItem, CompositeItemHandle, ItemContextMenu, ItemMenus, Navigation, Roving,
+    CompositeEntry, CompositeEntryHandle, ItemContextMenu, ItemMenus, Navigation, Roving,
     RovingLayout, RovingOptions, WithMenu, menu_of,
 };
 use crate::text_input::{TextInput, TextInputHandle};
-use crate::{TextAreaGeometry, TextRow};
+use crate::{TextAreaGeometry, TextRowHandle};
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
@@ -132,7 +132,7 @@ impl<K> Copy for State<K> {}
 /// drops its click, so a row can be dragged out without being selected.
 /// Choosing a row never expands, collapses or scrolls anything.
 ///
-/// Each row is a `CompositeItem` on the tree's `Roving`: one Tab stop, at the
+/// Each row is a `CompositeEntry` on the tree's `Roving`: one Tab stop, at the
 /// focused row (the selected one, else the first). Up/Down move a visible row,
 /// Home/End to the first and last and PageUp/PageDown a scroll's height of rows,
 /// stopping at the ends. Right expands a collapsed row, then moves into its first child;
@@ -265,7 +265,7 @@ where
                 match parting {
                     None => shown,
                     Some(parting) => view! {
-                        <PartingItem parting item={key}>{shown}</PartingItem>
+                        <PartingEntry parting item={key}>{shown}</PartingEntry>
                     },
                 }
             }</ForEach>
@@ -334,7 +334,7 @@ where
     };
     let menu = menu_of(state.menu, &row_key);
     view! {
-        <CompositeItem
+        <CompositeEntry
             roving={state.keyed}
             item_key={row_key}
             role=Role::TreeItem
@@ -350,7 +350,7 @@ where
             on_activate={activated}
             on_key={move |event: KeyPress| key_press(state, &press_key, event)}
             on_text={move |text: String| typeahead(state, &typed_key, &text)}
-        >|handle: CompositeItemHandle| {
+        >|handle: CompositeEntryHandle| {
             let face = row.call(TreeRowHandle {
                 key: content_key.clone(),
                 item,
@@ -369,7 +369,7 @@ where
             view! {
                 <WithMenu face=face menu={menu.clone()} />
             }
-        }</CompositeItem>
+        }</CompositeEntry>
     }
 }
 
@@ -377,19 +377,13 @@ where
 pub fn TreeRowMenuButton(
     menu: ItemContextMenu,
     #[prop(default = String::from("More actions"))] label: Prop<String>,
-    #[prop(children)] trigger: Render<PopupTriggerHandle, NodeId>,
+    #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,
 ) -> NodeId {
     let ItemContextMenu { items, popup } = menu;
     view! {
         <Menu items={Children::from(items)}>||
             <List spacing=0.0>
-                <MenuTrigger
-                    label
-                    icon_only=true
-                    tab_stop=false
-                    capture_presses=true
-                    content={trigger}
-                />
+                <MenuTrigger label icon_only=true tab_stop=false capture_presses=true face />
                 <MenuPopup face=popup />
             </List>
         </Menu>
@@ -406,7 +400,7 @@ pub fn TreeToggle(
     item: Memo<TreeItem>,
     toggle: Callback<()>,
     #[prop(default = String::new())] button_test_id: String,
-    #[prop(children)] content: RenderFn<TreeToggleHandle, NodeId>,
+    #[prop(children)] face: RenderFn<TreeToggleHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
     let expanded = create_memo(move || item.get().expanded);
     view! {
@@ -423,7 +417,7 @@ pub fn TreeToggle(
                     press_focus=false
                     expanded={expanded}
                     on_click={toggle}
-                    content={move |button: ButtonHandle| content.call(TreeToggleHandle {
+                    face={move |button: ButtonHandle| face.call(TreeToggleHandle {
                         button,
                         expanded,
                     })}
@@ -521,8 +515,8 @@ pub fn TreeRowEditor(
     edit: TreeRowEdit,
     #[prop(default = String::from("Name"))] label: Prop<String>,
     geometry: Prop<TextAreaGeometry>,
-    text: RenderFn<TextRow, NodeId>,
-    #[prop(children)] content: Render<TextInputHandle, NodeId>,
+    text: RenderFn<TextRowHandle, NodeId>,
+    #[prop(children)] face: Render<TextInputHandle, NodeId>,
 ) -> NodeId {
     let TreeRowEdit { item, finish } = edit;
     let initial = item.get_untracked().label;
@@ -569,7 +563,7 @@ pub fn TreeRowEditor(
             select_on_focus=true
             geometry
             text
-            content
+            face
             on_submit={move |text: String| submit(Finish::Commit(text))}
             on_focus_change={move |focused: bool| {
                 if !focused {
@@ -593,7 +587,7 @@ pub fn TreeReveal<K>(
     tree: ComponentRef<TreeApi<K>>,
     viewport: NodeRef,
     on_reveal: Callback<K>,
-    button: RenderFn<TreeRevealHandle, NodeId>,
+    face: RenderFn<TreeRevealHandle, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -649,7 +643,7 @@ where
         pending.set(Some(key));
     });
     let content = RenderFn::new(move |()| {
-        button.call(TreeRevealHandle {
+        face.call(TreeRevealHandle {
             edge,
             label,
             reveal,

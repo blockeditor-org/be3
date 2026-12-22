@@ -11,7 +11,7 @@ disabled) from the handle the part gives its children.
 <Menu items={view! { <MenuItem label="Open…" on_click={open} /> }}>
   <MenuTrigger label="File">|trigger| <Frame fill={fill(trigger)} radius=Radius::Md><Text>"File"</Text></Frame></MenuTrigger>
   <MenuPopup>|popup|
-    <MenuPanel>||
+    <MenuContent>||
       <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>
         <MenuItems>|row|
           <List>
@@ -20,7 +20,7 @@ disabled) from the handle the part gives its children.
           </List>
         </MenuItems>
       </Frame>
-    </MenuPanel>
+    </MenuContent>
   </MenuPopup>
 </Menu>
 ```
@@ -29,7 +29,7 @@ disabled) from the handle the part gives its children.
 - What one component shows in several forms stays data: a menu's items are values, as the same menu
   opens as a dropdown, as a sheet's pages and as a toolbar, and a face draws a row from its handle
   (whether a separator goes before it included).
-- What is not placed is not there: a `Scroll` without a `ScrollThumb` has no thumb. There is
+- What is not placed is not there: a `Scroll` without a `ScrollbarThumb` has no thumb. There is
   nothing to default.
 - What the behaviour must place inside its own layout (a caret, a selection's rectangles, a text
   area's chips and widgets, a tree row's depth) is a part that hands over its geometry, or a value

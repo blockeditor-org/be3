@@ -1,4 +1,4 @@
-# An accordion opens and closes from its title by pointer and keys, and a
+# A disclosure opens and closes from its title by pointer and keys, and a
 # table names its rows, columns and cells.
 clock stop
 wait 'value="About open false"'

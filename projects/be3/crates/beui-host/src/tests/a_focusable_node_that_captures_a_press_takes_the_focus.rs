@@ -12,14 +12,14 @@ fn a_focusable_node_that_captures_a_press_takes_the_focus() {
             <List spacing=8.0>
                 <unstyled::Button
                     @node_ref=&plain
-                    content={move |_: unstyled::ButtonHandle| view! {
+                    face={move |_: unstyled::ButtonHandle| view! {
                         <Text>"plain"</Text>
                     }}
                 />
                 <unstyled::Button
                     @node_ref=&capturing
                     capture_presses=true
-                    content={move |_: unstyled::ButtonHandle| view! {
+                    face={move |_: unstyled::ButtonHandle| view! {
                         <Text>"capturing"</Text>
                     }}
                 />

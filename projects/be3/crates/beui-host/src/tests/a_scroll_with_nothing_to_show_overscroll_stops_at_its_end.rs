@@ -4,7 +4,7 @@ use super::*;
 fn a_scroll_with_nothing_to_show_overscroll_stops_at_its_end() {
     let _root = crate::reactive::RootScope::new();
     let scroll = NodeRef::new();
-    let shown = StoredCell::new(None::<OverscrollHandle>);
+    let shown = StoredCell::new(None::<ScrollOverscrollHandle>);
     let mut harness = pulled_scroll(shown, false, scroll);
     harness.frame(Vec::new());
     let scroll = scroll.get();

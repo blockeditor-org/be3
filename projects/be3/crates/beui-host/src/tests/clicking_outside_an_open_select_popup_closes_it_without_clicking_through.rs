@@ -10,8 +10,8 @@ fn clicking_outside_an_open_select_popup_closes_it_without_clicking_through() {
     let (select, other) = (NodeRef::new(), NodeRef::new());
     let document = build_node(move || {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
         };
         view! {
             <List direction=Direction::Horizontal spacing=20.0>

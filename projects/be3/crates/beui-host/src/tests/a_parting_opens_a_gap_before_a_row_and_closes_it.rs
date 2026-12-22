@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{Parting, PartingGap, PartingItem};
+use crate::unstyled::{Parting, PartingEntry, PartingGap};
 
 #[test]
 fn a_parting_opens_a_gap_before_a_row_and_closes_it() {
@@ -16,9 +16,9 @@ fn a_parting_opens_a_gap_before_a_row_and_closes_it() {
         view! {
             <List spacing=0.0>
                 <ForEach value={keys} handle={parting.rows}>|key: u32|
-                    <PartingItem parting item=key>
+                    <PartingEntry parting item=key>
                         <Frame @test_id={format!("row.{key}")} height=REORDER_ROW />
-                    </PartingItem>
+                    </PartingEntry>
                 </ForEach>
             </List>
         }

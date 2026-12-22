@@ -390,7 +390,7 @@ fn EnumValue(
                         })
                     });
                     view! {
-                        <ChoiceOption value=id label={label} />
+                        <ChoiceItem value=id label={label} />
                     }
                 }</ForEach>
             }}
@@ -490,7 +490,7 @@ fn DatetimeValue(
         });
     };
     view! {
-        <DateTimeField value={Binding::new(moment, edited)} label disabled @test_id={id} />
+        <DateTimePicker value={Binding::new(moment, edited)} label disabled @test_id={id} />
     }
 }
 
@@ -599,7 +599,7 @@ fn RelationValue(
                             })
                         });
                         view! {
-                            <ChoiceOption value=link label={label} />
+                            <ChoiceItem value=link label={label} />
                         }
                     }</ForEach>
                 }}
@@ -711,7 +711,7 @@ fn LinksValue(
                             })
                         });
                         view! {
-                            <ChoiceOption value=link label={label} />
+                            <ChoiceItem value=link label={label} />
                         }
                     }</ForEach>
                 }}

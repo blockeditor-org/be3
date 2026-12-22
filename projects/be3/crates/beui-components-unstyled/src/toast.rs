@@ -66,7 +66,7 @@ impl Hash for Toast {
     }
 }
 
-/// What a [`Toasts`] stack tells its face, which lays out a [`ToastItem`] for each toast shown
+/// What a [`Toasts`] stack tells its face, which lays out a [`ToastEntry`] for each toast shown
 /// in a [`ToastLog`].
 #[derive(Clone, Copy)]
 pub struct ToastsHandle {
@@ -79,7 +79,7 @@ pub struct ToastsHandle {
 
 /// What the parts of a stack share, found through context.
 #[derive(Clone, Copy)]
-struct Stack {
+struct ToastsRoot {
     toasts: Memo<Vec<Toast>>,
     shown: Signal<Vec<Toast>>,
     off: Stored<RefCell<Vec<u64>>>,
@@ -90,7 +90,7 @@ struct Stack {
     on_activate: Callback<u64>,
 }
 
-impl Stack {
+impl ToastsRoot {
     fn of(part: &str) -> Self {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in `Toasts`"))
     }
@@ -169,7 +169,7 @@ pub fn Toasts(
         Edge::TopStart | Edge::BottomStart => -1.0,
         Edge::Top | Edge::TopEnd | Edge::Bottom | Edge::BottomEnd => 1.0,
     });
-    provide_context(Stack {
+    provide_context(ToastsRoot {
         toasts,
         shown,
         off,
@@ -226,7 +226,7 @@ fn keep_leaving(shown: &[Toast], wanted: Vec<Toast>, off: &mut Vec<u64>) -> Vec<
 /// The live region a stack's toasts are read from as they come, around the list of them.
 #[component]
 pub fn ToastLog(children: Child) -> NodeId {
-    let label = Stack::of("ToastLog").label;
+    let label = ToastsRoot::of("ToastLog").label;
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Log);
         node.set_label(label.get());
@@ -514,11 +514,11 @@ impl Motion {
 
 /// One toast of the stack: it slides in and off, is swiped, and goes when its time is up.
 #[component]
-pub fn ToastItem(
+pub fn ToastEntry(
     toast: ReadSignal<Toast>,
     #[prop(children)] face: Render<ToastHandle, NodeId>,
 ) -> NodeId {
-    let Stack {
+    let ToastsRoot {
         toasts,
         shown,
         off,
@@ -527,7 +527,7 @@ pub fn ToastItem(
         on_action,
         on_activate,
         ..
-    } = Stack::of("ToastItem");
+    } = ToastsRoot::of("ToastEntry");
     let id = toast.with_untracked(|toast| toast.id);
     // Whether its owner took it away, which sends it off.
     let taken =

@@ -27,7 +27,7 @@ use beui_view::types::{
 };
 
 use crate::glide::{GlideApi, GlideHold};
-use crate::parting::{Parting, PartingGap, PartingItem};
+use crate::parting::{Parting, PartingEntry, PartingGap};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReorderMove<K, P> {
@@ -38,7 +38,7 @@ pub struct ReorderMove<K, P> {
 }
 
 #[derive(Clone, Copy)]
-pub struct ReorderItemHandle {
+pub struct ReorderEntryHandle {
     /// Whether this row is carried: it stays in the list, at the place chosen, and the
     /// `preview` floats while it is over none.
     pub lifted: Memo<bool>,
@@ -420,7 +420,7 @@ pub fn Reorder<K, P>(
     /// Heard when a carried row is let go outside every window (a dock floats a tab there).
     on_outside: Callback<(P, DragPoint)>,
     preview: RenderFn<P, NodeId>,
-    #[prop(children)] content: Render<ReorderHandle<K, P>, NodeId>,
+    #[prop(children)] face: Render<ReorderHandle<K, P>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -556,7 +556,7 @@ where
         visited: create_memo(move || visited.get()),
         direction,
     };
-    let face = content.call(handle);
+    let face = face.call(handle);
     // A carry from elsewhere is drawn in the gap it opens, from this list's own `preview`;
     // this list's own row, floating off it, is drawn here too, under the pointer: the row
     // itself is collapsed then, and what a collapsed row holds is not shown.
@@ -630,14 +630,14 @@ fn ReorderStatus(announcement: ReadSignal<String>) -> NodeId {
 }
 
 /// One row of a `Reorder`, which a pointer or the keyboard (Alt and an arrow) carries: a
-/// `PartingItem` of the list's parting, so it parts and glides as the list's rows do.
+/// `PartingEntry` of the list's parting, so it parts and glides as the list's rows do.
 #[component]
-pub fn ReorderItem<K, P>(
+pub fn ReorderEntry<K, P>(
     reorder: ReorderHandle<K, P>,
     item: Prop<K>,
     #[prop(default = CursorIcon::Default)] cursor: Prop<CursorIcon>,
     on_click: Callback<()>,
-    #[prop(children)] content: Render<ReorderItemHandle, NodeId>,
+    #[prop(children)] face: Render<ReorderEntryHandle, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -688,7 +688,7 @@ where
             from.set(Some(at));
         }
     });
-    let face = content.call(ReorderItemHandle {
+    let face = face.call(ReorderEntryHandle {
         lifted,
         raised,
         draggable,
@@ -806,7 +806,7 @@ where
         </Frame>
     };
     let glide = view! {
-        <PartingItem parting item={key} api from={from} raised={raised}>{shown}</PartingItem>
+        <PartingEntry parting item={key} api from={from} raised={raised}>{shown}</PartingEntry>
     };
     row.fill(glide);
     on_key(

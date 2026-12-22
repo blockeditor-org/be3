@@ -30,7 +30,7 @@ pub fn Link(
     #[prop(default = None)] href: Prop<Option<String>>,
     #[prop(default = false)] disabled: Prop<bool>,
     on_click: Callback<()>,
-    #[prop(children)] content: Render<LinkHandle, NodeId>,
+    #[prop(children)] face: Render<LinkHandle, NodeId>,
 ) -> NodeId {
     let hovered = create_signal(false);
     let active = create_signal(false);
@@ -55,7 +55,7 @@ pub fn Link(
         }
         node
     }));
-    let face = content.call(LinkHandle {
+    let face = face.call(LinkHandle {
         hovered: hovered.read_only(),
         active: active.read_only(),
         focused: focused.read_only(),

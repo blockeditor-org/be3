@@ -2,12 +2,12 @@ use super::*;
 use crate::reactive::*;
 use crate::styled::*;
 
-fn item(key: &str, title: &str, terms: &[&str]) -> PaletteItem {
-    PaletteItem {
+fn item(key: &str, title: &str, terms: &[&str]) -> CommandPaletteItem {
+    CommandPaletteItem {
         key: key.to_owned(),
         title: title.to_owned(),
         terms: terms.iter().map(|term| (*term).to_owned()).collect(),
-        ..PaletteItem::default()
+        ..CommandPaletteItem::default()
     }
 }
 
@@ -25,9 +25,9 @@ fn a_fuzzy_command_palette_filters_as_it_is_typed_and_chooses_with_enter() {
         view! {
             <CommandPalette
                 open
-                items={PaletteItems::list(items)}
+                items={CommandPaletteItems::list(items)}
                 id="programs"
-                on_choose={move |key: String| heard.update(|heard| heard.push(format!("choose {key}")))}
+                on_select={move |key: String| heard.update(|heard| heard.push(format!("choose {key}")))}
             />
         }
     });

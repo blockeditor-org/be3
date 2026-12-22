@@ -128,7 +128,7 @@ fn FrameSection(state: CanvasState) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={shown}>
-                <Accordion title="Frame" open={open}>
+                <Disclosure title="Frame" open={open}>
                     <List spacing=Space::Sm>
                         <TextInput
                             label="Name"
@@ -143,7 +143,7 @@ fn FrameSection(state: CanvasState) -> NodeId {
                         </Show>
                         <FrameBackground frame={frame} locked={locked} state={state} />
                     </List>
-                </Accordion>
+                </Disclosure>
             </Show>
         </List>
     }
@@ -277,7 +277,7 @@ fn TransformSection(state: CanvasState) -> NodeId {
     let open = create_signal(true);
     let single = create_memo(move || state.selected_entities().len() == 1);
     view! {
-        <Accordion title="Transform" open={open}>
+        <Disclosure title="Transform" open={open}>
             <List spacing=Space::Sm>
                 <Show
                     value={single}
@@ -290,7 +290,7 @@ fn TransformSection(state: CanvasState) -> NodeId {
                     <TransformFields state={state} />
                 </Show>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -444,7 +444,7 @@ fn BlockSection(state: CanvasState) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={shown}>
-                <Accordion title="Block" open={open}>
+                <Disclosure title="Block" open={open}>
                     <List spacing=Space::Sm>
                         <Button
                             label={move || match direct.get() {
@@ -460,7 +460,7 @@ fn BlockSection(state: CanvasState) -> NodeId {
                             <EditorScale state={state} />
                         </Show>
                     </List>
-                </Accordion>
+                </Disclosure>
             </Show>
         </List>
     }
@@ -536,7 +536,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
     let lock = move || state.run(CanvasCommand::Lock);
     let unlock = move || state.run(CanvasCommand::Unlock);
     view! {
-        <Accordion title="Arrange" open={open}>
+        <Disclosure title="Arrange" open={open}>
             <List spacing=Space::Sm>
                 <List
                     direction=Direction::Horizontal
@@ -636,7 +636,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                     />
                 </List>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -644,7 +644,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
 fn AppearanceSection(state: CanvasState) -> NodeId {
     let open = create_signal(true);
     view! {
-        <Accordion title="Appearance" open={open}>
+        <Disclosure title="Appearance" open={open}>
             <List spacing=SPACING>
                 <ForegroundRow state={state} />
                 <LineWidthRow state={state} />
@@ -653,7 +653,7 @@ fn AppearanceSection(state: CanvasState) -> NodeId {
                 <TextOptions state={state} />
                 <OpacityRow state={state} />
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 
@@ -1257,7 +1257,7 @@ pub(crate) fn ShortcutsSection(#[prop(default = false)] raster: bool) -> NodeId 
     };
     let count = tools.len();
     view! {
-        <Accordion title="Shortcuts" open={open}>
+        <Disclosure title="Shortcuts" open={open}>
             <List spacing=Space::Xs>
                 <ForEach value={(0..count).collect::<Vec<usize>>()}>|index: usize| {
                     let action = tools[index].clone();
@@ -1278,7 +1278,7 @@ pub(crate) fn ShortcutsSection(#[prop(default = false)] raster: bool) -> NodeId 
                     }
                 }</ForEach>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 

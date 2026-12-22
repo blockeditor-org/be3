@@ -430,7 +430,7 @@ fn SeatPicker(game: Stored<Rc<dyn GameModel>>, seat: Memo<Seat>) -> NodeId {
                                 names.with(|names| names.get(seat).cloned().unwrap_or_default())
                             });
                             view! {
-                                <ChoiceOption value=seat label />
+                                <ChoiceItem value=seat label />
                             }
                         }</ForEach>
                     }}

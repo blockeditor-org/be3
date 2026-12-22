@@ -10,7 +10,7 @@ use crate::text_input::{FieldFace, field_geometry};
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CommandPaletteApi, PaletteItems, PaletteRowHandle, TextInputHandle, TextRow,
+    CommandPaletteApi, CommandPaletteItems, CommandPaletteRowHandle, TextInputHandle, TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -30,13 +30,13 @@ const ROW_SPACING: Space = Space::Lg;
 pub fn CommandPalette(
     #[prop(default = ComponentRef::new())] api: ComponentRef<CommandPaletteApi>,
     open: Binding<bool>,
-    #[prop(default = PaletteItems::Actions)] items: PaletteItems,
+    #[prop(default = CommandPaletteItems::Actions)] items: CommandPaletteItems,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
     #[prop(default = "Run a command".to_owned())] placeholder: Prop<String>,
     #[prop(default = "Command palette".to_owned())] label: Prop<String>,
     #[prop(default = "command-palette".to_owned())] id: String,
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
-    on_choose: Callback<String>,
+    on_select: Callback<String>,
 ) -> NodeId {
     let id = store(id);
     view! {
@@ -47,21 +47,21 @@ pub fn CommandPalette(
             query
             label
             shown_in
-            on_choose={move |key: String| on_choose.call(key)}
+            on_select={move |key: String| on_select.call(key)}
         >|shown: Memo<Vec<String>>| {
             let placeholder = placeholder.clone();
             view! {
                 <Backdrop scrim=Scrim::Soft>
                     <PalettePanel @test_id={id.with(String::clone)}>
                         <List spacing=PADDING>
-                            <PaletteField
+                            <CommandPaletteField
                                 @test_id={id.with(|id| format!("{id}.search"))}
                                 placeholder
                             />
                             <ListItem max=LIST_HEIGHT shrink=1.0>
                                 <Scroll fit=true>
                                     <ForEach value={shown}>|key: String|
-                                        <PaletteRow
+                                        <CommandPaletteRow
                                             @test_id={id.with(|id| format!("{id}.item.{key}"))}
                                             key={key.clone()}
                                         />
@@ -94,12 +94,12 @@ fn PalettePanel(children: Child) -> NodeId {
 }
 
 #[component]
-pub(crate) fn PaletteField(placeholder: Prop<String>) -> NodeId {
+pub(crate) fn CommandPaletteField(placeholder: Prop<String>) -> NodeId {
     view! {
-        <unstyled::SearchField
+        <unstyled::SearchListField
             placeholder
             geometry={field_geometry()}
-            text={|row: TextRow| view! {
+            text={|row: TextRowHandle| view! {
                 <FieldText row />
             }}
         >|handle: TextInputHandle|
@@ -121,14 +121,14 @@ pub(crate) fn PaletteField(placeholder: Prop<String>) -> NodeId {
                     </List>
                 </Frame>
             </FieldFace>
-        </unstyled::SearchField>
+        </unstyled::SearchListField>
     }
 }
 
 #[component]
-pub(crate) fn PaletteRow(key: String) -> NodeId {
+pub(crate) fn CommandPaletteRow(key: String) -> NodeId {
     view! {
-        <unstyled::PaletteRow key>|row: PaletteRowHandle| {
+        <unstyled::CommandPaletteRow key>|row: CommandPaletteRowHandle| {
             let checked = row.checked;
             let trailing = create_memo(move || match checked.get() {
                 Some(true) => RowTrailing::Check,
@@ -149,6 +149,6 @@ pub(crate) fn PaletteRow(key: String) -> NodeId {
                     trailing
                 />
             }
-        }</unstyled::PaletteRow>
+        }</unstyled::CommandPaletteRow>
     }
 }

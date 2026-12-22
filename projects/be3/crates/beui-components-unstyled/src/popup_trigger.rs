@@ -16,7 +16,7 @@ pub struct PopupTriggerHandle {
 pub fn PopupTrigger(
     open: Binding<bool>,
     popup: HasPopup,
-    content: Render<PopupTriggerHandle, NodeId>,
+    face: Render<PopupTriggerHandle, NodeId>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = false)] icon_only: Prop<bool>,
@@ -44,8 +44,8 @@ pub fn PopupTrigger(
                 true => open.update(|open| *open = !*open),
                 false => on_click.call(()),
             }}
-            content={Render::new(move |button: ButtonHandle| {
-                content.call(PopupTriggerHandle { open, button })
+            face={Render::new(move |button: ButtonHandle| {
+                face.call(PopupTriggerHandle { open, button })
             })}
         />
     }

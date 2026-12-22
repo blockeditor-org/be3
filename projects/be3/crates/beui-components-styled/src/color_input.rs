@@ -43,9 +43,9 @@ pub fn ColorInput(
                     </unstyled::PopoverTrigger>
                     <unstyled::PopoverPopup>|popup: PopupHandle|
                         <PopupFace popup>||
-                            <unstyled::PopoverPanel>
-                                <ColorPicker value alpha focused={popup.shown} on_drag_change />
-                            </unstyled::PopoverPanel>
+                            <unstyled::PopoverContent>
+                                <ColorPicker value alpha focused={popup.open} on_drag_change />
+                            </unstyled::PopoverContent>
                         </PopupFace>
                     </unstyled::PopoverPopup>
                 </List>

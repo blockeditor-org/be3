@@ -9,9 +9,9 @@ use crate::text_input::TextInput;
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled::ValueDrag;
 use beui_components_unstyled::{
-    AlphaSlider, ChoiceButton, ChoiceButtonHandle, ColorAreaHandle, ColorPickerArea,
-    ColorPickerState, HexText, HueSlider, SliderHandle, Swatches, alpha_image, hue_image,
-    plane_image, texel_centres,
+    ChoiceOption, ChoiceOptionHandle, ColorAreaHandle, ColorPickerAlpha, ColorPickerArea,
+    ColorPickerHue, ColorPickerState, ColorPickerSwatches, HexText, SliderHandle, alpha_image,
+    hue_image, plane_image, texel_centres,
 };
 use beui_view::primitives::Drawing;
 use beui_view::reactive::NodeId;
@@ -80,19 +80,19 @@ pub fn ColorPicker(
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <ListItem grow=1.0>
                         <List spacing=FIELD_SPACING>
-                            <HueSlider
+                            <ColorPickerHue
                                 picker={picker}
                                 thumb={SLIDER_HEIGHT.px()}
                             >|handle: SliderHandle|
                                 <StripFace handle strip=Strip::Hue />
-                            </HueSlider>
+                            </ColorPickerHue>
                             {alpha.then(|| view! {
-                                <AlphaSlider
+                                <ColorPickerAlpha
                                     picker={picker}
                                     thumb={SLIDER_HEIGHT.px()}
                                 >|handle: SliderHandle|
                                     <StripFace handle strip={Strip::Alpha(color)} />
-                                </AlphaSlider>
+                                </ColorPickerAlpha>
                             })}
                         </List>
                     </ListItem>
@@ -100,22 +100,22 @@ pub fn ColorPicker(
                 </List>
                 <ColorFields picker={picker} alpha />
                 {has_swatches.then(|| view! {
-                    <Swatches picker={picker} swatches={swatches.clone()}>
+                    <ColorPickerSwatches picker={picker} swatches={swatches.clone()}>
                         <List
                             direction=Direction::Horizontal
                             wrap=true
                             spacing={crate::choice::OPTION_SPACING}
                         >
                             <ForEach value={swatches}>|color: Color32|
-                                <ChoiceButton
+                                <ChoiceOption
                                     value=color
                                     label={format_hex(color, false)}
-                                >|handle: ChoiceButtonHandle|
+                                >|handle: ChoiceOptionHandle|
                                     <SwatchFace color handle />
-                                </ChoiceButton>
+                                </ChoiceOption>
                             </ForEach>
                         </List>
-                    </Swatches>
+                    </ColorPickerSwatches>
                 })}
             </List>
         </Frame>
@@ -342,8 +342,8 @@ pub fn ColorSwatch(color: Prop<Color32>, width: Size, height: Size) -> NodeId {
 }
 
 #[component]
-fn SwatchFace(color: Color32, handle: ChoiceButtonHandle) -> NodeId {
-    let ChoiceButtonHandle {
+fn SwatchFace(color: Color32, handle: ChoiceOptionHandle) -> NodeId {
+    let ChoiceOptionHandle {
         selected, focused, ..
     } = handle;
     let ring = create_memo(move || {

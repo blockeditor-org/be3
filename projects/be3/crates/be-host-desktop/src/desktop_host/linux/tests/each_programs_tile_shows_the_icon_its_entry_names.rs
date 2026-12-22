@@ -69,15 +69,15 @@ fn each_programs_tile_shows_the_icon_its_entry_names() {
         icon("blank.desktop").is_none(),
         "an icon that draws nothing is no icon, so its tile shows the plain glyph"
     );
-    let items: Vec<PaletteItem> = source
+    let items: Vec<CommandPaletteItem> = source
         .programs()
         .into_iter()
-        .map(|program| PaletteItem {
+        .map(|program| CommandPaletteItem {
             image: icon(&program.id),
             key: program.id,
             title: program.name,
             glyph: Some(beui::icons::ICON_LAYOUT_GRID),
-            ..PaletteItem::default()
+            ..CommandPaletteItem::default()
         })
         .collect();
     let _ = std::fs::remove_dir_all(&root);
@@ -86,7 +86,7 @@ fn each_programs_tile_shows_the_icon_its_entry_names() {
         let items = items.clone();
         view! {
             <Root>
-                <SearchList items columns=3 list_height=120.0 on_choose={Callback::new(|_| {})} />
+                <SearchList items columns=3 list_height=120.0 on_select={Callback::new(|_| {})} />
             </Root>
         }
     });

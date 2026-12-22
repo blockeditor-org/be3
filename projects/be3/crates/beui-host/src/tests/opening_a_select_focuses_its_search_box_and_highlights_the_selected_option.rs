@@ -6,9 +6,9 @@ use crate::styled::*;
 fn opening_a_select_focuses_its_search_box_and_highlights_the_selected_option() {
     let (document, [select]) = toolbar_of(|| {
         let options = view! {
-            <unstyled::ChoiceOption value="Apple" label="Apple" />
-            <unstyled::ChoiceOption value="Banana" label="Banana" />
-            <unstyled::ChoiceOption value="Cherry" label="Cherry" />
+            <unstyled::ChoiceItem value="Apple" label="Apple" />
+            <unstyled::ChoiceItem value="Banana" label="Banana" />
+            <unstyled::ChoiceItem value="Cherry" label="Cherry" />
         };
         [view! {
             <Select options selected=Some("Banana") />

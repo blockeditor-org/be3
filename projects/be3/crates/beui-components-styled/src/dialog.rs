@@ -11,8 +11,8 @@ use crate::sheet::{ModalSheet, SHEET_STOPS};
 use crate::text::{Text, TextColor, TextStyle};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ActionRole, DialogAction, DialogAnchor, DialogHandle, DialogKind, DialogLayout,
-    DialogPanelHandle, DialogSize,
+    ActionRole, DialogAction, DialogAnchor, DialogContentHandle, DialogHandle, DialogKind,
+    DialogLayout, DialogSize,
 };
 use beui_view::primitives::{KeepAlive, Kept, Spacer};
 use beui_view::reactive::NodeId;
@@ -91,7 +91,7 @@ pub fn DialogFrame(
             on_dismiss={on_dismiss}
             body={content}
         >|dialog: DialogHandle| {
-            let DialogHandle { sheet, shown, close, outside, pointer, room, body } = dialog;
+            let DialogHandle { sheet, open, close, outside, pointer, room, body } = dialog;
             let large = size == DialogSize::Large;
             let (rest, stops) = match large {
                 true => (1.0, vec![1.0]),
@@ -100,7 +100,7 @@ pub fn DialogFrame(
             match sheet {
                 true => view! {
                     <ModalSheet
-                        open={shown}
+                        open
                         rest
                         stops
                         fit={!large}
@@ -160,14 +160,14 @@ pub fn DialogBody(
     let narrow = create_memo(move || layout.is_some_and(|layout| layout.narrow.get()));
     let inset = create_memo(move || layout.map_or(0.0, |layout| layout.bottom_inset.get()));
     view! {
-        <unstyled::DialogPanel
+        <unstyled::DialogContent
             kind
             actions
             narrow
             on_dismiss={on_dismiss}
-        >|handle: DialogPanelHandle|
+        >|handle: DialogContentHandle|
             <DialogBodyFace handle title id scrolls inset>{content.call()}</DialogBodyFace>
-        </unstyled::DialogPanel>
+        </unstyled::DialogContent>
     }
 }
 
@@ -180,7 +180,7 @@ fn named(id: Memo<String>, name: &'static str) -> Memo<String> {
 
 #[component]
 fn DialogBodyFace(
-    handle: DialogPanelHandle,
+    handle: DialogContentHandle,
     title: Prop<Phrase>,
     id: Memo<String>,
     scrolls: bool,
@@ -248,7 +248,7 @@ fn DialogBodyFace(
 }
 
 #[component]
-fn DialogFooter(handle: DialogPanelHandle, id: Memo<String>) -> NodeId {
+fn DialogFooter(handle: DialogContentHandle, id: Memo<String>) -> NodeId {
     let footer = handle.footer;
     let narrow = handle.narrow;
     let start = create_memo(move || footer.get().start);
@@ -296,7 +296,7 @@ fn variant(role: ActionRole) -> ButtonVariant {
 }
 
 #[component]
-fn ActionButton(handle: DialogPanelHandle, index: usize, id: Memo<String>) -> NodeId {
+fn ActionButton(handle: DialogContentHandle, index: usize, id: Memo<String>) -> NodeId {
     let action = handle.action(index);
     let focus = handle.focus;
     let focused = create_memo(move || focus.get() == Some(index));

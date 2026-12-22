@@ -5,7 +5,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{CursorIcon, Direction, Vec2};
 
-use beui_components_unstyled::{ReorderHandle, ReorderItemHandle, ReorderMove};
+use beui_components_unstyled::{ReorderEntryHandle, ReorderHandle, ReorderMove};
 
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::tokens::{Movement, Padding, Space, Stroke};
@@ -53,26 +53,26 @@ where
 }
 
 #[component]
-pub fn ReorderItem<K, P>(
+pub fn ReorderEntry<K, P>(
     reorder: ReorderHandle<K, P>,
     item: Prop<K>,
     #[prop(default = Radius::Md)] radius: Prop<Radius>,
     #[prop(default = Padding::ZERO)] margin: Prop<Padding>,
     #[prop(default = CursorIcon::Default)] cursor: Prop<CursorIcon>,
     on_click: Callback<()>,
-    #[prop(children)] content: Render<ReorderItemHandle, NodeId>,
+    #[prop(children)] content: Render<ReorderEntryHandle, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
     P: Clone + PartialEq + 'static,
 {
     view! {
-        <beui_components_unstyled::ReorderItem
+        <beui_components_unstyled::ReorderEntry
             reorder
             item
             cursor
             on_click
-        >|handle: ReorderItemHandle| {
+        >|handle: ReorderEntryHandle| {
             let lifted = handle.lifted;
             let face = content.call(handle);
             let shadow = create_memo(move || match lifted.get() {
@@ -100,6 +100,6 @@ where
                     </Layers>
                 </Frame>
             }
-        }</beui_components_unstyled::ReorderItem>
+        }</beui_components_unstyled::ReorderEntry>
     }
 }

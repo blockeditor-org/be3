@@ -155,7 +155,7 @@ pub fn PanZoom(
     #[prop(default = MIN_SCALE)] min_scale: Prop<f32>,
     #[prop(default = MAX_SCALE)] max_scale: Prop<f32>,
     accessibility: Option<Prop<Node>>,
-    #[prop(children)] content: Render<PanZoomHandle, NodeId>,
+    #[prop(children)] face: Render<PanZoomHandle, NodeId>,
 ) -> NodeId {
     let rect = create_signal(Rect::ZERO);
     let current = view;
@@ -183,7 +183,7 @@ pub fn PanZoom(
             CursorIcon::Default
         }
     });
-    let content_node = content.call(PanZoomHandle {
+    let content_node = face.call(PanZoomHandle {
         view: create_memo(move || {
             let size = rect.get().size();
             Some(current.get().canvas(Rect::from_min_size(Pos2::ZERO, size)))

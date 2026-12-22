@@ -33,7 +33,7 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
     let add_button = NodeRef::new();
     let add = move || state.open_component_picker(add_button);
     view! {
-        <Accordion title="Components" open={open}>
+        <Disclosure title="Components" open={open}>
             <List spacing=SPACING>
                 <ForEach value={schemas}>|schema_id: Uuid|
                     <ComponentRow state schema_id />
@@ -49,7 +49,7 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
                     <Spacer />
                 </List>
             </List>
-        </Accordion>
+        </Disclosure>
     }
 }
 

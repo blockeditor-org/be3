@@ -61,8 +61,8 @@ impl MenuRoot {
 }
 
 /// The root of a menu of `items`, which lays out nothing itself. Among what it builds are a
-/// `MenuTrigger` and a [`MenuPopup`], whose face places a `MenuPanel`; or, for a menu laid out in
-/// place, the `MenuPanel` itself, which has the keyboard while `open`.
+/// `MenuTrigger` and a [`MenuPopup`], whose face places a `MenuContent`; or, for a menu laid out in
+/// place, the `MenuContent` itself, which has the keyboard while `open`.
 ///
 /// Opened `at` a point, the popup lies there rather than beside the trigger. Choosing an item
 /// closes every level (unless its `MenuThen` says otherwise), as a press outside does.
@@ -80,7 +80,7 @@ pub fn Menu(
 }
 
 /// What the menu it is placed in opens, as `Anchored` places it beside `anchor` (without one, the
-/// trigger, or what a context menu opens over). Its face frames a `MenuPanel`, in a sheet where
+/// trigger, or what a context menu opens over). Its face frames a `MenuContent`, in a sheet where
 /// the handle says so. It is built when the menu opens and dropped once its close has finished
 /// leaving, so a closed menu costs nothing.
 #[component]
@@ -141,10 +141,10 @@ pub fn MenuPopup(
                         false => on_cleanup(move || gone.call(())),
                     }
                     let mut level =
-                        root.level(Prop::dynamic(move || popup.shown.get() && focusing.get()));
+                        root.level(Prop::dynamic(move || popup.open.get() && focusing.get()));
                     level.list = root.list;
                     view! {
-                        <MenuLevel level face={move || face.call(popup)} />
+                        <MenuLevel level content={move || face.call(popup)} />
                     }
                 }</Anchored>
             }

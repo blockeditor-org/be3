@@ -4,10 +4,18 @@ use beui::styled::*;
 
 #[component]
 fn Case() -> NodeId {
-    view! { <List spacing=Space::None>|| { view! { <Spacer /> } }</List> } //~ ERROR this component takes its children already built
+    view! {
+        <List spacing=Space::None>||
+            <Spacer />
+        </List>
+    } //~ ERROR this component takes its children already built
 }
 
 #[component]
 fn Named() -> NodeId {
-    view! { <List spacing=Space::None>|item| { view! { <Spacer /> } }</List> } //~ ERROR this component takes its children already built
+    view! {
+        <List spacing=Space::None>|item|
+            <Spacer />
+        </List>
+    } //~ ERROR this component takes its children already built
 }

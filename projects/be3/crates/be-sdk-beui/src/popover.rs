@@ -187,9 +187,9 @@ fn AnchoredPopover(
                     let pointer = popup.pointer;
                     view! {
                         <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Lg>
-                            <unstyled::PopoverPanel>
+                            <unstyled::PopoverContent>
                                 <Frame width height>{child}</Frame>
-                            </unstyled::PopoverPanel>
+                            </unstyled::PopoverContent>
                         </Frame>
                     }
                 }</unstyled::PopoverPopup>

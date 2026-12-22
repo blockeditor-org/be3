@@ -4,7 +4,7 @@ use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled;
 use crate::unstyled::{
-    CompositeItem, CompositeItemHandle, Navigation, Roving, RovingLayout, RovingOptions,
+    CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
 use accesskit::Role;
 
@@ -49,7 +49,7 @@ fn a_composite_pages_by_its_scroll_and_its_arrows_skip_disabled_items() {
                     <styled::Scroll direction=Direction::Horizontal>
                         <List spacing=0.0>
                             <ForEach value={items}>|key: usize|
-                                <CompositeItem
+                                <CompositeEntry
                                     roving={column}
                                     item_key=key
                                     role=Role::ListBoxOption
@@ -61,9 +61,9 @@ fn a_composite_pages_by_its_scroll_and_its_arrows_skip_disabled_items() {
                                             Navigation::new(RovingLayout::Column),
                                         )
                                     }}
-                                >|_: CompositeItemHandle|
+                                >|_: CompositeEntryHandle|
                                     <Frame width=400.0 height=ROW />
-                                </CompositeItem>
+                                </CompositeEntry>
                             </ForEach>
                         </List>
                     </styled::Scroll>
