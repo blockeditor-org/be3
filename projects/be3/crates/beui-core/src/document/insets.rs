@@ -50,12 +50,6 @@ impl Document {
         }
     }
 
-    /// Works out again what the frames that take insets take, though nothing's layout changed: a
-    /// frame became a surface, or is one no more.
-    pub(crate) fn forget_insets(&mut self) {
-        self.insets.worked_out = None;
-    }
-
     /// Works out what each frame takes until nothing hearing of it changes any.
     pub(super) fn settle_insets(&mut self) {
         for _ in 0..LAYOUTS_PER_FRAME {

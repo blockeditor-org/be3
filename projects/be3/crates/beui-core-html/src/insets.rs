@@ -26,6 +26,7 @@ pub enum Role {
     Frame {
         padding: Sides,
         takes: InsetSides,
+        surface: bool,
     },
     List(Direction),
     /// A list's rows, scrolled to: only the cross direction's reach them.
@@ -154,11 +155,15 @@ impl InsetTree for Page {
         match shared.borrow().insets {
             Role::Stops => {}
             Role::Passes => children.for_each(|child| offer(child, offered)),
-            Role::Frame { padding, takes } => {
+            Role::Frame {
+                padding,
+                takes,
+                surface,
+            } => {
                 let insets = FrameInsets {
                     padding,
                     takes,
-                    surface: shared.borrow().is_surface(),
+                    surface,
                 };
                 let passed = insets.passed(offered);
                 children.for_each(|child| offer(child, passed));

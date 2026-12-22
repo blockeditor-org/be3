@@ -58,6 +58,12 @@ pub fn Frame(
     on_insets: Callback<Sides>,
     children: Option<Child>,
 ) -> NodeId {
+    // By what it is given, not by how it looks now, so nothing within moves as it is filled under
+    // the pointer.
+    let surface = given(&fill, Color::TRANSPARENT)
+        || given(&radius, Corners::ZERO)
+        || given(&outline, None)
+        || given(&fade_edges, Sides::ZERO);
     Active::frame(FrameProps {
         width,
         height,
@@ -76,8 +82,14 @@ pub fn Frame(
         accessibility_hidden,
         takes_insets,
         on_insets,
+        surface,
         children,
     })
+}
+
+/// Whether `prop` is given anything but `none`, or may be.
+fn given<T: PartialEq>(prop: &Prop<T>, none: T) -> bool {
+    !matches!(prop, Prop::Static(value) if *value == none)
 }
 
 /// What a core is handed to build a [`Frame`], one field per prop.
@@ -99,5 +111,7 @@ pub(crate) struct FrameProps {
     pub(crate) accessibility_hidden: Prop<bool>,
     pub(crate) takes_insets: Prop<InsetSides>,
     pub(crate) on_insets: Callback<Sides>,
+    /// Whether it is a surface, which passes on no insets from outside it (`FrameInsets::surface`).
+    pub(crate) surface: bool,
     pub(crate) children: Option<Child>,
 }

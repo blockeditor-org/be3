@@ -37,9 +37,6 @@ struct Slot {
     style: Vec<(&'static str, String)>,
 }
 
-/// The styles that make a frame a surface (`FrameInsets::surface`), as each is set only then.
-const SURFACE: [&str; 4] = ["background-color", "border-radius", "outline", "mask-image"];
-
 impl Shared {
     fn styled(&self, property: &str) -> Option<&str> {
         let held = self.style.iter().find(|(name, _)| *name == property)?;
@@ -49,12 +46,6 @@ impl Shared {
     /// Whether it is left out of the layout altogether, as a collapsed frame is.
     pub(crate) fn collapsed(&self) -> bool {
         self.styled("display") == Some("none")
-    }
-
-    pub(crate) fn is_surface(&self) -> bool {
-        SURFACE
-            .iter()
-            .any(|property| self.styled(property).is_some())
     }
 }
 
@@ -438,16 +429,13 @@ fn restyle(node: NodeId, change: impl FnOnce(&mut Shared) -> bool) {
 }
 
 pub fn set_style(node: NodeId, property: &'static str, value: Option<String>) {
-    let mut insets = false;
+    let mut changed = false;
     restyle(node, |entry| {
-        let set = entry.styled(property).is_some();
-        let changed = write(&mut entry.style, property, value);
-        insets = changed
-            && (property == "display"
-                || SURFACE.contains(&property) && set != entry.styled(property).is_some());
+        changed = write(&mut entry.style, property, value);
         changed
     });
-    if insets {
+    // One collapsed is no child to a list it is in.
+    if changed && property == "display" {
         crate::insets::changed();
     }
 }

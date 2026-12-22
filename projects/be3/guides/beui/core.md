@@ -304,12 +304,15 @@ callback the caller fills with a signal of its own, since a `Frame`'s children a
 What reaches a frame depends on where it sits:
 
 - A `List` offers the insets across it to every child, the one at its start to the first shown and
-  the one at its end to the last. A wrapping list offers none.
+  the one at its end to the last. A wrapping list offers none. Order along the list decides, not
+  position: in a card taller than its list, the last child still reaches down by the card's bottom
+  padding, short of its edge.
 - A `Grid` offers each side's to the cells at that side, `Layers` all of them to every child, an
   `Interactive` all to its child, and a `VirtualList` the ones across it to its rows.
 - A `Frame` adds its padding to what it was offered and has not taken, so a picture in a padded
-  section reaches the card's edge. One with a fill, a radius, an outline or faded edges is a
-  surface: it offers its own padding and nothing from outside it.
+  section reaches the card's edge. One given a fill, a radius, an outline or faded edges is a
+  surface: it offers its own padding and nothing from outside it. What it is given decides, not how
+  it looks: a row filled only under the pointer is a surface always, so nothing in it moves.
 - Everything else (an `Offset`, so any scroll, a `Canvas`, a `Portal`, an overlay) offers none.
 
 A frame that takes insets measures as what is left of it without them, so its parent lays out as
