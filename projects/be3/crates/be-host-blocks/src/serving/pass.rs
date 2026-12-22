@@ -13,7 +13,7 @@ use super::{
 
 impl Serving {
     /// One pass over the app's instances: what to send the app, in order. What a host channel
-    /// carried waits in the stack, which bounds it, until the instance `listens` for more.
+    /// carried waits in the stack, until the instance `listens` for more.
     pub fn pass(
         &mut self,
         host: &impl ServingHost,
