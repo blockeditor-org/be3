@@ -41,7 +41,9 @@ pub trait Program: std::any::Any {
     /// (`Context::want_every_sample`). What it takes no document hears, though the intake still
     /// follows the pointer, its buttons and the modifiers through it. A program that routes its windows'
     /// input itself (be-host's root) takes all of it: IME composition, touches and pens as the
-    /// platform reported them, and every window's.
+    /// platform reported them, and every window's. A pointer on the on-screen keyboard is never
+    /// offered, nor one pressed there until it is let go: the program hears `PointerLeft` (a pen's
+    /// `Gone`) as it goes there (`SoftwareKeyboard::route`).
     ///
     /// A program that takes only part of a stream leaves its document's view of it
     /// inconsistent: under touch emulation, a press the document heard whose release or

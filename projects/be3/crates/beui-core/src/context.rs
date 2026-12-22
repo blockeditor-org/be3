@@ -1296,6 +1296,20 @@ impl SoftwareKeyboard<'_> {
         self.context.inner.keyboard.borrow().rect()
     }
 
+    /// Who hears `input`, one of the platform's in `window`'s points, by where the keyboard shows:
+    /// asked once of each, in order, before a program may take it (`Program::input`).
+    pub fn route(
+        &self,
+        window: WindowId,
+        input: &beui_types::Input,
+    ) -> crate::software_keyboard::Route {
+        self.context
+            .inner
+            .keyboard
+            .borrow_mut()
+            .route(window, input)
+    }
+
     /// Types `events` as the keyboard's keys do, asking for a frame.
     pub fn type_events(&self, events: impl IntoIterator<Item = beui_types::Input>) {
         self.context.inner.keyboard.borrow_mut().type_events(events);
