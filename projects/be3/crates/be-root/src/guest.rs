@@ -46,7 +46,7 @@ use beui::{
 };
 
 use crate::{
-    ADD_ACCOUNT_TITLE, AGENTS_TITLE, CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE,
+    ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE,
     DISCARD_UNSENT_TITLE, FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE,
     MENU_BUTTON, MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE,
     ORGANIZATIONS_TITLE, PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE,
@@ -56,6 +56,7 @@ use crate::{
     lock_surface,
 };
 
+mod carried;
 mod dialogs;
 mod displays;
 mod lock;
@@ -222,6 +223,8 @@ struct Root {
     palette: Rc<RefCell<Option<Palette>>>,
     /// The action of the palette's row picked in this frame (`settle_palette`).
     picked: Rc<RefCell<Option<Picked>>>,
+    /// What an app's editor drags out of itself, while the root shows it.
+    carried: Rc<RefCell<Option<carried::Item>>>,
     /// Whether Ctrl+Shift+P asked to open or close its palette, done with the next frame.
     palette_asked: Rc<Cell<bool>>,
     /// Whether F6 (`false`) or Shift+F6 (`true`) was pressed since the last frame, which moves
@@ -549,6 +552,7 @@ impl Root {
             own_toasts: Rc::default(),
             palette: Rc::default(),
             picked: Rc::default(),
+            carried: Rc::default(),
             palette_asked: Rc::default(),
             cycle_asked: Rc::default(),
             presented: Rc::default(),
@@ -2516,6 +2520,7 @@ impl frames::exports::Guest for Root {
                 root.cycle_focus(back);
             }
             root.palette_frame();
+            root.settle_carried();
             if let Some(toasts) = &mut *root.toasts.borrow_mut() {
                 toasts.frame().expect("the root draws its toasts with beui");
             }
@@ -2601,6 +2606,8 @@ impl frames::exports::Guest for Root {
             }
             // While its palette is open, over everything else, filling the window.
             layers.extend(root.palette_layer());
+            // What an app's editor drags out of itself, over whatever it is dragged over.
+            layers.extend(root.carried_layer());
             // While the session is locked, its lock screen over everything, taking every press,
             // with no toast over it: it shows nothing it would not show a stranger. The host's
             // window's, beneath the other windows', captures for them all: a press beside one of
@@ -2733,6 +2740,7 @@ impl frames::exports::Guest for Root {
                 .chain(documents)
                 .chain(dialog)
                 .chain(root.palette_next())
+                .chain(root.carried_next(&embedding))
                 .chain(lock)
                 .chain(accounts)
                 .min();
@@ -2955,6 +2963,7 @@ impl Root {
             }
         }
         self.palette_surface(each);
+        self.carried_surface(each);
         self.each_panel_surface(each);
     }
 
@@ -3053,6 +3062,7 @@ impl paintings::exports::Guest for Root {
             .chain(accounts)
             .chain(dialog)
             .chain(self.palette_painted())
+            .chain(self.carried_painted())
             .chain(toasts)
             .chain(lock)
             .collect();

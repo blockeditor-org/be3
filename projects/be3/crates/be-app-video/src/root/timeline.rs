@@ -8,7 +8,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     CursorIcon, NodeId, PointerId, PointerPress, Pos2, Rect, ScrollGesture, Vec2, accesskit, drag,
 };
-use be_sdk_beui::{ChildBlock, ChildMode, Drag};
+use be_sdk_beui::{Arrival, ChildBlock, ChildMode};
 use uuid::Uuid;
 
 use crate::timeline::{
@@ -192,24 +192,31 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
         }),
     );
 
-    let target_drag = state.drag;
-    let host_drag = state.editor().drag();
-    let target = create_memo(move || {
-        if target_drag.with(Option::is_some) {
-            return site.over.get();
-        }
-        edit.with(|video| {
-            let rows: Vec<ClipRow> = timeline::lane_rows(video);
-            let content = content.get();
-            let scale = pixels_per_frame.get();
-            let dragged = host_drag
-                .get()
-                .filter(|drag| drag.block_id != state.block_id())?;
-            let at =
-                dragged.position - placed.get_untracked().min.to_vec2() + offset.get_untracked();
-            timeline::drop_target_at(video, &rows, content, scale, at, None)
-        })
-    });
+    let arriving = use_drop_site(
+        Func::new(move |arrival: Arrival| {
+            let blocks = arrival.blocks();
+            blocks.is_some_and(|blocks| blocks.iter().all(|block| block.id != state.block_id()))
+        }),
+        Func::new(move |_: Arrival| {
+            let rows: Vec<ClipRow> = untrack(|| edit.with(timeline::lane_rows));
+            drag::custom(area, move |at: Pos2, _| {
+                untrack(|| {
+                    edit.with(|video| {
+                        let at = at + offset.get();
+                        let scale = pixels_per_frame.get();
+                        timeline::drop_target_at(video, &rows, content.get(), scale, at, None)
+                    })
+                })
+            })
+        }),
+        Callback::new(move |(arrival, target): (Arrival, TimelineDropTarget)| {
+            for block in arrival.blocks().into_iter().flatten() {
+                land(state, target, block.id);
+            }
+        }),
+    );
+
+    let target = create_memo(move || site.over.get().or(arriving.over.get()));
 
     // A keyboard carry is followed: the timeline pans to show the place it is over, and the
     // board aims it again at the stop it stepped to, now drawn elsewhere.
@@ -236,12 +243,6 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                 beui::styled::drag_board().retrack();
             }
         });
-    });
-
-    let landing_drag = state.editor().drag();
-    create_effect(move || {
-        let dragged = landing_drag.get();
-        untrack(|| land(state, target, dragged));
     });
 
     let on_press = move |press: PointerPress| {
@@ -637,24 +638,13 @@ fn TrimHandle(state: VideoState, id: Uuid, scale: ReadSignal<f32>) -> NodeId {
     }
 }
 
-fn land(landing: VideoState, target: Memo<Option<TimelineDropTarget>>, dragged: Option<Drag>) {
-    let Some(dragged) = dragged.filter(|drag| drag.block_id != landing.block_id()) else {
-        return;
+/// Puts the block `id`, dropped at `target`, on the timeline.
+fn land(state: VideoState, target: TimelineDropTarget, id: Uuid) {
+    let (parent, start, index) = match target {
+        TimelineDropTarget::Attach { parent, start, .. } => (Some(parent), start, 0),
+        TimelineDropTarget::Base { index, .. } => (None, 0, index),
+        TimelineDropTarget::Offset { .. } => return,
     };
-    let target = target.get_untracked();
-    landing.editor().accept_drag(target.is_some());
-    if !dragged.dropped {
-        return;
-    }
-    match target {
-        Some(TimelineDropTarget::Attach { parent, start, .. }) => {
-            landing.adopt(dragged.block_id);
-            landing.insert_clip(dragged.block_id, Some(parent), start, Some(0));
-        }
-        Some(TimelineDropTarget::Base { index, .. }) => {
-            landing.adopt(dragged.block_id);
-            landing.insert_clip(dragged.block_id, None, 0, Some(index));
-        }
-        Some(TimelineDropTarget::Offset { .. }) | None => {}
-    }
+    state.adopt(id);
+    state.insert_clip(id, parent, start, Some(index));
 }

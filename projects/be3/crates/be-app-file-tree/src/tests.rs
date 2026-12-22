@@ -179,14 +179,22 @@ impl Fixture {
         self.settle();
     }
 
-    fn carry(&mut self, block: Uuid, block_type: Uuid, to: Pos2) -> bool {
-        self.test.drag_block(to, block, block_type, false);
+    /// Carries the row lifted to `to`: whether it can go there.
+    fn carry(&mut self, to: Pos2) -> bool {
+        self.test.drag_own(to, false);
         self.test.run();
         self.test.said().accepts_drag
     }
 
-    fn put_down(&mut self, block: Uuid, block_type: Uuid, at: Pos2) {
-        self.test.drag_block(at, block, block_type, true);
+    /// Carries a block over the files from elsewhere: whether it can go where it is.
+    fn arrive(&mut self, block: Uuid, to: Pos2) -> bool {
+        self.test.drag_block(to, block, PLAIN, false);
+        self.test.run();
+        self.test.said().accepts_drag
+    }
+
+    fn put_down(&mut self, at: Pos2) {
+        self.test.drag_own(at, true);
         self.test.run();
         self.test.up(at, PointerButton::Primary);
         self.settle();

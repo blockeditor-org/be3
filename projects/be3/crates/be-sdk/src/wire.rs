@@ -25,7 +25,6 @@ use be_sdk_api::ops::guest::oneshot;
 use be_sdk_api::ops::guest::spawn;
 use be_sdk_api::ops::guest::with_parent;
 use be_sdk_api::shell::guest as shell;
-use be_sdk_api::shell_types::DragOver;
 
 use crate::asked::follow;
 use crate::editor_session::EditorSession;
@@ -340,10 +339,12 @@ impl OpenEditor {
                 wire.heard(instance, move |session| session.child_focused(child));
             }
             EditorEvent::Drag(drag) => {
-                let dragged = drag.map(|drag| (drag.view, dragged(&drag)));
                 wire.heard(instance, move |session| {
-                    session.set_drag(dragged.and_then(|(view, dragged)| dragged.map(|d| (view, d))))
+                    session.drag_heard(crate::DragHeard::Over(drag));
                 });
+            }
+            EditorEvent::DragEnded => {
+                wire.heard(instance, |session| session.drag_heard(crate::DragHeard::Ended));
             }
             EditorEvent::ShowDialog(DialogRequest { block, dialog }) => {
                 let block = uuid::Uuid::from_bytes(block);
@@ -359,39 +360,6 @@ impl OpenEditor {
                 wire.heard(instance, move |session| session.channel(event));
             }
         }
-    }
-}
-
-/// What a drag over the editor carries: a block, or files.
-fn dragged(drag: &DragOver) -> Option<crate::host::Dragged> {
-    use be_sdk_api::clipboard::{Blocks, StoredFiles};
-    let blocks = drag.items.iter().find_map(|item| item.decode::<Blocks>());
-    let files = drag
-        .items
-        .iter()
-        .find_map(|item| item.decode::<StoredFiles>());
-    match (
-        blocks.and_then(|blocks| blocks.blocks.into_iter().next()),
-        files,
-    ) {
-        (Some(block), _) => Some(crate::host::Dragged::Block(crate::host::BlockDrag {
-            position: drag.pos,
-            block_id: block.id,
-            block_type: block.block_type,
-            dropped: drag.dropped,
-            action: drag.action,
-        })),
-        (None, Some(files)) => Some(crate::host::Dragged::Files(crate::host::FileDrop {
-            position: drag.pos,
-            files: files
-                .files
-                .into_iter()
-                // A file whose part does not decode is no file the host stored.
-                .filter_map(crate::StoredFile::of)
-                .collect(),
-            dropped: drag.dropped,
-        })),
-        (None, None) => None,
     }
 }
 

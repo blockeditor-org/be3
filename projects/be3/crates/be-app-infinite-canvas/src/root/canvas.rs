@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::geometry::*;
 
+use super::arrival::ArrivingCard;
 use super::grid::{GridLook, GridTile, GridTileItem};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameBackdrop, Hint, Live, Overlay, PathGrips};
@@ -114,6 +115,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
                             <EntityEmbed state id />
                         </ForEach>
                         {(!previewing).then(|| view! {
+                            <ArrivingCard state={state} />
                             <CanvasHint state={state} camera={camera} stage={seen} />
                             <CanvasOverlay state={state} camera={camera} />
                             <LiveOverlay state={state} camera={camera} stage={seen} />

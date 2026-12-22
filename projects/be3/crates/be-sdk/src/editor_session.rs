@@ -23,7 +23,7 @@ use uuid::Uuid;
 #[cfg(target_arch = "wasm32")]
 use crate::app::PaintTarget;
 use crate::app::{Frame, Instance, ShownView};
-use crate::{EditorHost, Module, Waker, host::Dragged};
+use crate::{EditorHost, Module, Waker};
 use be_sdk_api::ViewRef;
 
 pub type Open = fn(EditorHost) -> Box<dyn Instance>;
@@ -42,7 +42,6 @@ pub struct EditorSession {
     own_block: Option<Uuid>,
     /// Opened as a host component: given no frames, so `outbound` passes it instead.
     hosting: bool,
-    dragged: Option<(ViewId, Dragged)>,
     artifact: Option<ArtifactState>,
     /// What the host last said of it.
     context: EditorContext,
@@ -171,7 +170,6 @@ impl EditorSession {
             host,
             own_block: None,
             hosting: false,
-            dragged: None,
             artifact: None,
             context: EditorContext::default(),
             sent: EditorState::default(),
@@ -381,11 +379,8 @@ impl EditorSession {
             .render_clip(serial, format, Box::new(move |data| rendered.send(data)));
     }
 
-    pub(crate) fn set_drag(&mut self, dragged: Option<(ViewId, Dragged)>) {
-        if dragged.is_none() {
-            self.host.accept_drag(false);
-        }
-        self.dragged = dragged;
+    pub(crate) fn drag_heard(&self, heard: crate::DragHeard) {
+        self.host.drag_heard(heard);
     }
 
     pub fn connect(&mut self, block_id: Uuid, block_type: Uuid) {
@@ -910,11 +905,6 @@ impl EditorSession {
         if view.is_main() {
             self.host.set_placed_content(context.spec.content);
         }
-        let dragged = self
-            .dragged
-            .as_ref()
-            .and_then(|(over, dragged)| (*over == view).then(|| dragged.clone()));
-        self.host.set_drag(view, dragged);
         if view == ViewId::ARTIFACT_SETTINGS {
             let draft = self.artifact.as_ref().map(|artifact| crate::SettingsDraft {
                 saved: artifact.data.clone(),
@@ -931,10 +921,6 @@ impl EditorSession {
             ViewId::ARTIFACT_SETTINGS => self.host.close_settings_draft(),
             _ => None,
         };
-        let delivered_drop = self
-            .dragged
-            .as_ref()
-            .is_some_and(|(over, dragged)| *over == view && dragged.dropped());
         if let Some(state) = self.views.get_mut(&view)
             && state.stopped.is_none()
         {
@@ -958,10 +944,6 @@ impl EditorSession {
             for occluder in &mut occluders {
                 occluder.rect = occluder.rect.translate(-from);
             }
-        }
-        self.host.set_drag(view, None);
-        if delivered_drop {
-            self.set_drag(None);
         }
         let screen = self.placement(view).map(|placement| placement.screen);
         let content = frame.content.unwrap_or(host);
