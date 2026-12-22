@@ -1,4 +1,4 @@
-use crate::anchored::{Anchored, PopupHandle, SheetWhen};
+use crate::anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
 use crate::menu::{Level, MenuItem, MenuLevel, MenuThen};
 use crate::registered::Placed;
 use crate::sheet::SheetGone;
@@ -7,7 +7,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Placement;
-use beui_view::types::{Pos2, Rect};
+use beui_view::types::Pos2;
 
 /// What the parts of one menu share, found through context: its root is a [`Menu`] or a
 /// `ContextMenu`.
@@ -86,11 +86,8 @@ pub fn Menu(
 #[component]
 pub fn MenuPopup(
     anchor: Option<Prop<OverlayAnchor>>,
-    /// `Placement::BELOW_START` for a menu that must keep clear of what it opened from, such as a
-    /// bar or its grip.
-    #[prop(default = Placement::Menu)]
-    placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
+    /// Over what it opened from, unless given: in a `PopupArea` (a bar's) clear of it instead.
+    placement: Option<Prop<Placement>>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
     /// Filled with the popup's overlay while the menu is built.
     overlay: Option<NodeRef>,
@@ -107,6 +104,12 @@ pub fn MenuPopup(
     let overlay = overlay.unwrap_or(root.overlay);
     let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(root.anchor)));
     let trigger = create_memo(move || triggered.any().then_some(root.anchor));
+    let placement = placement.unwrap_or_else(|| {
+        Prop::Static(match use_context::<PopupArea>() {
+            Some(_) => Placement::BELOW_START,
+            None => Placement::Menu,
+        })
+    });
     let built = create_signal(false);
     create_effect(move || {
         if open.get() {
@@ -121,14 +124,12 @@ pub fn MenuPopup(
     view! {
         <Show value={built}>|| {
             let (root, anchor) = (root.clone(), anchor.clone());
-            let (placement, bounds, sheet) = (placement.clone(), bounds.clone(), sheet.clone());
-            let level_bounds = bounds.clone();
+            let (placement, sheet) = (placement.clone(), sheet.clone());
             view! {
                 <Anchored
                     anchor={anchor}
                     at
                     placement
-                    bounds
                     open
                     sheet
                     contains_focus={focusing}
@@ -141,7 +142,6 @@ pub fn MenuPopup(
                     }
                     let mut level =
                         root.level(Prop::dynamic(move || popup.shown.get() && focusing.get()));
-                    level.bounds = level_bounds.clone();
                     level.list = root.list;
                     view! {
                         <MenuLevel level face={move || face.call(popup)} />

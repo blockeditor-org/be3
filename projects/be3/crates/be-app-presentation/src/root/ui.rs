@@ -229,17 +229,24 @@ fn Stage(
 #[component]
 fn SlideStatus(state: ReadSignal<ChildState>) -> NodeId {
     let hidden = create_memo(move || state.with(|state| !state.available || state.error.is_some()));
-    let message = create_memo(move || {
+    let problem = create_memo(move || {
         state.with(|state| match &state.error {
-            Some(error) => error.clone(),
-            None if state.placed => "Loading this slide…".to_owned(),
-            None => "This slide's block could not be found.".to_owned(),
+            Some(error) => Some(error.clone()),
+            None if state.placed => None,
+            None => Some("This slide's block could not be found.".to_owned()),
         })
     });
     view! {
         <Layers>
             <Show value={hidden}>
-                <Text size=TextSize::Sm color=TextColor::Muted>{message}</Text>
+                <Show
+                    value={problem}
+                    fallback={|| view! {
+                        <LoadingState label="Loading this slide" />
+                    }}
+                >|problem: ReadSignal<String>|
+                    <EmptyState title={problem} />
+                </Show>
             </Show>
         </Layers>
     }

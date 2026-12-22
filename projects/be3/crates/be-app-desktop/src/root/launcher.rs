@@ -154,10 +154,10 @@ pub(super) fn ProgramSearch(
                 }}
             />
             <Show value={waiting}>
-                <Text style=TextStyle::CAPTION>"Loading programs…"</Text>
+                <LoadingState label="Loading programs" />
             </Show>
             <Show value={none}>
-                <Text style=TextStyle::CAPTION>"No programs found."</Text>
+                <EmptyState title="No programs found." />
             </Show>
         </List>
     }

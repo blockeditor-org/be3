@@ -113,9 +113,7 @@ pub fn ListView(data: Data) -> NodeId {
                         <Frame padding={Padding::ZERO.bottom(Space::Xl3)}>
                             <List spacing=Space::None>
                                 <Show value={empty}>
-                                    <Frame padding={Padding::symmetric(Space::Xl, Space::Lg)}>
-                                        <Text style=TextStyle::CAPTION>{blank}</Text>
-                                    </Frame>
+                                    <EmptyState title={blank} />
                                 </Show>
                                 <VirtualList
                                     value={reorder.order}

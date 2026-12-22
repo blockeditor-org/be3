@@ -59,7 +59,7 @@ pub(crate) fn NotificationList(
                     />
                 }}
             >
-                <Text style=TextStyle::CAPTION>"Nothing new."</Text>
+                <EmptyState title="Nothing new." />
             </Show>
         </List>
     }

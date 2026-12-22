@@ -11,7 +11,6 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Placement;
-use beui_view::types::Rect;
 
 /// What the parts of one `Popover` share, found through context.
 #[derive(Clone, Copy)]
@@ -104,7 +103,6 @@ pub fn PopoverTrigger(
 pub fn PopoverPopup(
     anchor: Option<Prop<OverlayAnchor>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
     #[prop(default = false)] beak: Prop<bool>,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
@@ -129,7 +127,6 @@ pub fn PopoverPopup(
         <Anchored
             anchor
             placement
-            bounds
             beak
             sheet
             policy=LayerPolicy::Pass

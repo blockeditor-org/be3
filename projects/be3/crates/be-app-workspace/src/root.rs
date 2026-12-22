@@ -22,7 +22,7 @@ use be_sdk_shell::{
     BlockTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog,
     Workspace, WorkspaceDialogs,
 };
-use beui::{Align, Key};
+use beui::Key;
 use uuid::Uuid;
 
 use crate::phone::{DetailsSheet, PhoneSheet};
@@ -40,8 +40,6 @@ impl ViewStateKind for FilesView {
     const ID: Uuid = Uuid::from_u128(0x776f_726b_7370_6163_652d_6669_6c65_0001);
 }
 pub(crate) const FILES_WIDTH: f32 = 260.0;
-const PANEL_PADDING: Space = Space::Lg;
-const PANEL_SPACING: Space = Space::Sm;
 
 pub struct WorkspaceUiRoot;
 
@@ -297,7 +295,7 @@ fn FilesPanel(workspace: Workspace, files: Signal<Option<Uuid>>) -> NodeId {
         })
     });
     view! {
-        <SidePanel workspace target loading="Files are loading…" id="workspace.files" />
+        <SidePanel workspace target loading="Loading the files" id="workspace.files" />
     }
 }
 
@@ -309,7 +307,7 @@ fn SettingsPanel(workspace: Workspace) -> NodeId {
         Some(ChildTarget::new(settings, SettingsContent::CONTENT_TYPE))
     });
     view! {
-        <SidePanel workspace target loading="Settings are loading…" id="workspace.settings" />
+        <SidePanel workspace target loading="Loading the settings" id="workspace.settings" />
     }
 }
 
@@ -342,13 +340,9 @@ fn SidePanel(
 #[component]
 fn EmptyPanel() -> NodeId {
     view! {
-        <Frame padding=PANEL_PADDING>
-            <List spacing=PANEL_SPACING align=Align::Center>
-                <Text style=TextStyle::HEADING>"No file open"</Text>
-                <Text style=TextStyle::CAPTION>
-                    "Open or create a file from Files to get started."
-                </Text>
-            </List>
-        </Frame>
+        <EmptyState
+            title="No file open"
+            message="Open or create a file from Files to get started."
+        />
     }
 }

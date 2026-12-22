@@ -197,7 +197,6 @@ impl TextStyle {
     pub const TITLE: TextStyle = TextStyle::new().size(TextSize::Xl).heading(1);
     pub const DISPLAY: TextStyle = TextStyle::new().size(TextSize::Xl5);
     pub const CODE: TextStyle = TextStyle::new().size(TextSize::Sm).family(Family::Mono);
-    pub const PARAGRAPH: TextStyle = TextStyle::new().color(TextColor::Muted);
 
     pub const fn new() -> Self {
         Self {

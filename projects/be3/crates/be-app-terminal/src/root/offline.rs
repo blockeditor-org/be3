@@ -28,7 +28,7 @@ pub(crate) fn SetupSteps(editor: Editor) -> NodeId {
     let copied = command.clone();
     view! {
         <List spacing=Space::Xl>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "A terminal block's shell runs on a machine you choose, which stays connected through the server. Nothing is running it now. To start one:"
             </Text>
             <List spacing=Space::Md>

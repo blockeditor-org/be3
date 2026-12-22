@@ -1,7 +1,7 @@
 use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::{ContentProjection, Editor};
 use be_type_checklist::{Checklist as ChecklistModel, ChecklistContent, ChecklistItem};
 use beui::{Align, Direction};
@@ -142,11 +142,7 @@ pub fn Checklist(editor: Editor) -> NodeId {
                         value={visible}
                         view={rows}
                         fallback={|| view! {
-                            <Frame padding={Padding::vertical(Space::Xl2)}>
-                                <Text color=TextColor::Muted align=TextAlign::Center>
-                                    "No tasks match this view."
-                                </Text>
-                            </Frame>
+                            <EmptyState title="No tasks match this view." />
                         }}
                     />
                 </List>

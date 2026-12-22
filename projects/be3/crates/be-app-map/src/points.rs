@@ -15,7 +15,6 @@ const HIT_RADIUS: f32 = 14.0;
 const DEFAULT_COLOR: Color32 = Color32::from_rgb(224, 49, 49);
 const LABEL_BACKGROUND: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 190);
 const LABEL_COLOR: Color32 = Color32::from_gray(30);
-const SELECTION_COLOR: Color32 = Color32::from_rgb(66, 153, 225);
 
 pub(crate) const MARKER_HEIGHT: f32 = RING_SIZE + LABEL_HEIGHT;
 
@@ -50,7 +49,7 @@ pub(crate) fn Marker(
                     width={Size::Custom(RING_SIZE)}
                     height={Size::Custom(RING_SIZE)}
                     radius=Radius::Full
-                    border={move || selected.get().then_some(Border::new(ColorRole::Custom(SELECTION_COLOR.into())).width(Stroke::Focus))}
+                    border={move || selected.get().then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))}
                 >
                     <Text
                         size=MARKER_SIZE

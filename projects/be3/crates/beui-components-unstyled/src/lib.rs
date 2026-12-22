@@ -84,7 +84,7 @@ pub use actions::{
     action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,
     active_actions_from, add_to_menu, menu_action, menu_scope, tidy_menu,
 };
-pub use anchored::{Anchored, PopupContent, PopupHandle, SheetWhen};
+pub use anchored::{Anchored, PopupArea, PopupContent, PopupHandle, SheetWhen};
 pub use back_slide::BackSlide;
 pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};

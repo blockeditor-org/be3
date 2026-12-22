@@ -157,10 +157,10 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
             <Frame height={Length::Size(LIST_HEIGHT)}>
                 <Scroll bleed={Bleed::POPOVER.top(false)}>
                     <Show value={move || !enabled.get()}>
-                        <Text style=TextStyle::CAPTION>"Wi-Fi is off."</Text>
+                        <EmptyState title="Wi-Fi is off." />
                     </Show>
                     <Show value={none}>
-                        <Text style=TextStyle::CAPTION>"No networks found."</Text>
+                        <EmptyState title="No networks found." />
                     </Show>
                     <ForEach value={ssids}>|ssid: String|
                         <NetworkRow editor={editor} status={status} ssid asking={asking} />

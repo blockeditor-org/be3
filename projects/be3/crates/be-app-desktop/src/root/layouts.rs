@@ -6,8 +6,6 @@ use be_sdk_beui::desktop;
 use be_sdk_beui::{Editor, KeyboardLayouts, KeyboardLayoutsWatch};
 use beui::KeyAt;
 
-use super::bar::bar_bounds;
-
 #[derive(Clone, Copy)]
 pub(crate) struct Layouts {
     editor: Editor,
@@ -75,7 +73,6 @@ pub(crate) fn LayoutButton(layouts: Layouts) -> NodeId {
             size=ButtonSize::Compact
             arrow=false
             label
-            bounds={bar_bounds()}
             @test_id={"desktop.layout"}
             items={view! {
                 <LayoutItems layouts />

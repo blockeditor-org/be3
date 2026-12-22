@@ -3028,6 +3028,8 @@ pub mod shell_types {
         /// whose chrome is drawn there, whose menu the placer may show: the
         /// child's own, or that of the innermost child taking the frame in turn.
         pub frame: ViewState,
+        /// Whether it is shown. While it is not, `error` says why; without one its editor is
+        /// still opening.
         pub available: bool,
         pub active: bool,
         pub interaction: InteractionMode,

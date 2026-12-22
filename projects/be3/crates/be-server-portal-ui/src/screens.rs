@@ -168,7 +168,7 @@ fn Heading(
             })}
             <Text style=TextStyle::TITLE weight=Weight::Bold>{title}</Text>
             {has_lead.then(|| view! {
-                <Text style=TextStyle::PARAGRAPH>{lead}</Text>
+                <Text color=TextColor::Muted>{lead}</Text>
             })}
         </List>
     }
@@ -305,7 +305,7 @@ fn Body(page: Shown) -> Children<ListItem> {
                             title="Check your email"
                             lead="Follow the verification link to continue."
                         />
-                        <Text style=TextStyle::PARAGRAPH>
+                        <Text color=TextColor::Muted>
                             "Email delivery is currently recorded in the server log; ask your server operator for the message. If the link expires, submit the form again to request another."
                         </Text>
                         <PageLink label="Request another verification link" href="/auth/settings" />
@@ -539,7 +539,7 @@ fn CodeEntry(csrf: String, code: Signal<String>, lead: String) -> NodeId {
                     </Text>
                     <Text style=TextStyle::HEADING>"Have a sign-in code?"</Text>
                 </List>
-                <Text style=TextStyle::PARAGRAPH>{lead.clone()}</Text>
+                <Text color=TextColor::Muted>{lead.clone()}</Text>
                 <PortalForm action="/auth/code" csrf={csrf.clone()}>
                     <Field
                         kind=InputKind::Text

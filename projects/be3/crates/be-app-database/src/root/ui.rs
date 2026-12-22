@@ -27,10 +27,6 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
         editor.set_intrinsic_size(Some(Vec2::new(INTRINSIC_WIDTH, height)));
     });
 
-    let about = create_memo(move || match rows.with(Vec::is_empty) {
-        true => "This database has no views yet.".to_owned(),
-        false => String::new(),
-    });
     let read_only = editor.read_only();
     let block_id = editor.block_id();
     let new_view = move || {
@@ -68,7 +64,7 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
             <DockSplit>
                 <DockPane stage=true>
                     <DockTab>
-                        <Page @node_ref={&content} title="Views" description={about}>
+                        <Page @node_ref={&content} title="Views">
                             <ListItem sticky=true gap={Some(Space::Lg.px())}>
                                 <Frame
                                     fill=ColorRole::Background
@@ -101,24 +97,27 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
 }
 
 #[component]
-fn ViewLinks(editor: Editor, rows: Memo<Vec<BlockInfo>>) -> DynamicSegment<ListItem> {
+fn ViewLinks(editor: Editor, rows: Memo<Vec<BlockInfo>>) -> NodeId {
     let keys =
         create_memo(move || rows.with(|rows| rows.iter().map(|row| row.id).collect::<Vec<Uuid>>()));
     view! {
-        <Show value={move || !keys.with(Vec::is_empty)}>
-            <List spacing=Space::Xs>
-                <ForEach value={keys}>|id: Uuid| {
-                    let target = Some(ChildTarget::new(id, DatabaseViewContent::CONTENT_TYPE));
-                    view! {
-                        <BlockLink
-                            editor={editor}
-                            block={target}
-                            @test_id={format!("database.view.{id}")}
-                        />
-                    }
-                }</ForEach>
-            </List>
-        </Show>
+        <List spacing=Space::Xs>
+            <ForEach
+                value={keys}
+                fallback={|| view! {
+                    <EmptyState title="This database has no views yet." />
+                }}
+            >|id: Uuid| {
+                let target = Some(ChildTarget::new(id, DatabaseViewContent::CONTENT_TYPE));
+                view! {
+                    <BlockLink
+                        editor={editor}
+                        block={target}
+                        @test_id={format!("database.view.{id}")}
+                    />
+                }
+            }</ForEach>
+        </List>
     }
 }
 

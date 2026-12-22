@@ -124,7 +124,7 @@ pub(crate) fn MoveTable(table: Memo<Table>, shown: Memo<usize>, steps: Steps) ->
                 <ForEach
                     value={rows}
                     fallback={move || view! {
-                        <Text style=TextStyle::CAPTION>"No moves yet"</Text>
+                        <EmptyState title="No moves yet" />
                     }}
                 >|row: Row, index: ReadSignal<usize>|
                     <MoveRow row index shown={shown} steps={steps} />

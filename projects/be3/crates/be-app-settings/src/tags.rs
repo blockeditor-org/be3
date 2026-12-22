@@ -76,7 +76,7 @@ pub fn TagsView(editor: Editor) -> NodeId {
                 <ForEach
                     value={ids}
                     fallback={|| view! {
-                        <SettingsRow label="No tags yet." compact=true />
+                        <EmptyState title="No tags yet." />
                     }}
                 >|tag: Uuid|
                     <TagRow editor={editor} tag={tag} />

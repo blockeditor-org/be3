@@ -195,7 +195,7 @@ pub const PANEL_SURFACES: u32 = 64;
 pub const FIRST_PANEL_LAYER: u64 = 1 << 32;
 
 /// What the session's notice says while its editor's app starts.
-pub const LOADING_APP: &str = "Loading app…";
+pub const LOADING_APP: &str = "Loading the app";
 
 /// What the session's notice says when its host names no app for its block.
 pub const NOT_OPENED_TITLE: &str = "This block could not be opened";

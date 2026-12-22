@@ -162,15 +162,15 @@ pub(super) fn RecoveryCard(
     view! {
         <Page narrow=true title={title}>
             <Show value={replacing}>
-                <Text style=TextStyle::PARAGRAPH>
+                <Text color=TextColor::Muted>
                     "Once you save this phrase, your old one stops working. Every key sealed to the old phrase is sealed to this one instead, and your other devices will ask to be unlocked again."
                 </Text>
             </Show>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "Your notes are encrypted with a key the server never sees. These twelve words are the only way to open them on a new device when no other device of yours is at hand. Write them down and keep them somewhere safe: nobody can recover them for you."
             </Text>
             <Card>
-                <Text style=TextStyle::PARAGRAPH>{words}</Text>
+                <Text color=TextColor::Muted>{words}</Text>
             </Card>
             <Section title="Check that you saved them">
                 <Form on_submit={confirm}>
@@ -246,7 +246,7 @@ pub(super) fn UnlockCard(
     };
     view! {
         <Page narrow=true title={title}>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "This device does not have this account's key yet, so it cannot open anything the account keeps."
             </Text>
             <Section title="With your recovery phrase">
@@ -272,7 +272,7 @@ pub(super) fn UnlockCard(
                     fallback={move || view! {
                         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <ListItem grow=1.0>
-                                <Text style=TextStyle::PARAGRAPH>
+                                <Text color=TextColor::Muted>
                                     "Open any organization of this account on a device that is unlocked, and it will ask for a code."
                                 </Text>
                             </ListItem>
@@ -286,9 +286,7 @@ pub(super) fn UnlockCard(
                     }}
                 >|code: ReadSignal<String>|
                     <List spacing=Space::Md>
-                        <Text style=TextStyle::PARAGRAPH>
-                            "Type this code on the other device:"
-                        </Text>
+                        <Text color=TextColor::Muted>"Type this code on the other device:"</Text>
                         <Text size=TextSize::Xl>{code}</Text>
                         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <Progress width=INLINE_PROGRESS_WIDTH />
@@ -376,7 +374,7 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
                     "To delete what be3 keeps on this device, clear this site's data in the browser."
                 </Text>
             </Show>
-            <Text style=TextStyle::PARAGRAPH>{message}</Text>
+            <Text color=TextColor::Muted>{message}</Text>
             <Dialog
                 open={asking}
                 kind=DialogKind::Alert
@@ -522,9 +520,7 @@ fn OrganizationsPlaceholder(listed: Memo<OrganizationsListed>) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={none}>
-                <Text style=TextStyle::CAPTION>
-                    "You do not have any organizations yet. Create one below."
-                </Text>
+                <EmptyState title="No organizations yet" message="Create one below." />
             </Show>
             <Show value={failed}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
@@ -537,10 +533,7 @@ fn OrganizationsPlaceholder(listed: Memo<OrganizationsListed>) -> NodeId {
                 </List>
             </Show>
             <Show value={loading}>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <Progress width=INLINE_PROGRESS_WIDTH />
-                    <Text style=TextStyle::CAPTION>"Loading organizations…"</Text>
-                </List>
+                <LoadingState label="Loading organizations" />
             </Show>
         </List>
     }
@@ -748,10 +741,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
     view! {
         <Page narrow=true title={title}>
             <Show value={loading}>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <Progress width=INLINE_PROGRESS_WIDTH />
-                    <Text style=TextStyle::CAPTION>"Loading sessions and profiles…"</Text>
-                </List>
+                <LoadingState label="Loading sessions and profiles" />
             </Show>
             <Section
                 title="Settings profile"
@@ -1122,9 +1112,7 @@ pub(super) fn AddAccountDialog(
                 <List spacing=Space::Xl2>
                     <Show value={choosing}>
                         <List spacing=Space::Lg>
-                            <Text style=TextStyle::PARAGRAPH>
-                                "Choose where to keep your account."
-                            </Text>
+                            <Text color=TextColor::Muted>"Choose where to keep your account."</Text>
                             <Frame
                                 fill=ColorRole::Surface
                                 border={Border::DEFAULT}
@@ -1163,7 +1151,7 @@ pub(super) fn AddAccountDialog(
                         <Form on_submit={submit}>
                             <Show value={local}>
                                 <List spacing=Space::Xl>
-                                    <Text style=TextStyle::PARAGRAPH>{kept}</Text>
+                                    <Text color=TextColor::Muted>{kept}</Text>
                                     <Field label="Display name">
                                         <TextInput
                                             value={name}
@@ -1209,7 +1197,7 @@ pub(super) fn AddAccountDialog(
                     </Show>
                     <Show value={waiting}>
                         <List spacing=Space::Xl>
-                            <Text style=TextStyle::PARAGRAPH>
+                            <Text color=TextColor::Muted>
                                 "Sign in and approve this code in your browser. You can also use a browser on another device. This is checked every few seconds; once you have approved it, choose Check now."
                             </Text>
                             <Card>
@@ -1273,7 +1261,7 @@ pub(super) fn AddAccountDialog(
                         </List>
                     </Show>
                     <Show value={connecting}>
-                        <Text style=TextStyle::PARAGRAPH>"Connecting to the server…"</Text>
+                        <Text color=TextColor::Muted>"Connecting to the server…"</Text>
                     </Show>
                     <Show value={move || error.with(Option::is_some)}>
                         <be_root_accounts_ui::ErrorText text={error} />

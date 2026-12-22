@@ -18,6 +18,7 @@ use beui::text::Phrase;
 use beui::{Align, CanvasView, Extent};
 use beui_components_styled::state_shade::StateShade;
 
+const RECIPES_HEIGHT: Size = Size::Custom(160.0);
 const COLUMN_SPACING: Space = Space::Xl2;
 const COLUMNS_BREAKPOINT: f32 = 460.0;
 const NARROW_CHOICE_WIDTH: Size = Size::Custom(180.0);
@@ -118,13 +119,13 @@ pub(crate) fn DockingPage() -> NodeId {
         <ScrollPage>
             <Sample title="The dock around this page" code={vec![DemoShell::SOURCE]}>
                 <List spacing=SECTION_SPACING>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Drag a tab by its label. Drop it over a tab bar to land between the tabs \
                          there, or over the edge of a pane to split it. With a finger, pull the tab down out of its bar first: sliding \
                          along the bar scrolls it. The arrow keys walk a tab bar, and Ctrl+Tab and \
                          Ctrl+Shift+Tab walk the tabs of whichever pane you are in."
                     </Text>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Drag the bar between two panes to resize them, or focus it with Tab \
                          and use the arrow keys. Drag the grip at the start of a pane's bar to move \
                          the whole pane, or right-click it to move the tabs into a sidebar and back, \
@@ -132,17 +133,17 @@ pub(crate) fn DockingPage() -> NodeId {
                          narrowest shows only icons too, and any drag back the other way shows \
                          the titles again."
                     </Text>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Hold Alt while dragging a tab, or right-click one and pop it out, to \
                          float it in a window. A window moves by the grip at the left of its bar and \
                          resizes from any edge."
                     </Text>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Drop a tab over the middle of a pane to group it with the tab the pane \
                          shows: the group becomes one tab, and choosing it shows a second tab bar holding the tabs \
                          inside. A group ungroups from its own right-click menu."
                     </Text>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "A page picked in Components takes the place of the page shown, in \
                          the same tab. Hold Ctrl (Cmd on a Mac) while picking one to open it in a \
                          tab of its own instead. The Components pane is locked: its tab stays \
@@ -155,7 +156,7 @@ pub(crate) fn DockingPage() -> NodeId {
                 </List>
             </Sample>
             <Sample title="Switching tabs" code={vec![switch_tabs_with_alt_q::SOURCE]}>
-                <Text style=TextStyle::PARAGRAPH>
+                <Text color=TextColor::Muted>
                     "Hold Alt and press Q to switch between the tabs you looked at last, \
                      in every pane and window: each Q moves one further back, Shift+Q one \
                      forward, letting go of Alt shows the one chosen, and Escape with Alt still \
@@ -567,7 +568,7 @@ fn TypeScale() -> NodeId {
             <Text style=TextStyle::HEADING>"Heading"</Text>
             <Text>"Body text for labels and values."</Text>
             <Text style=TextStyle::CAPTION>"Caption text, muted, for secondary details."</Text>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "A paragraph wraps to the width it is given, so it reads well \
                  in a narrow pane as well as a wide one."
             </Text>
@@ -773,7 +774,7 @@ fn Links() -> NodeId {
 fn SelectableParagraph() -> NodeId {
     view! {
         <SelectableText child_grow=1.0>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 <Icon glyph=ICON_INFO />
                 "Drag across this paragraph to select it, or long-press a word with a finger. \
                  Right-click it for Copy and Select All. The icon is not part of the text, so a \
@@ -2029,7 +2030,7 @@ fn EditorActions() -> NodeId {
     ];
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "An action bar shows the actions pinned to it and offers the rest under More. \
                  A bar of icons shows a labelled action by its icon, and one with no icon \
                  (Publish) in the menu. Where there is no room for labels, the actions pinned \
@@ -2074,7 +2075,7 @@ fn GlobalActions() -> NodeId {
     let locked = create_memo(move || format!("Locked {} times", locks.get()));
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "A global action answers its chord wherever the focus is, even in a text \
                  field or under an open menu; Super chords count like Ctrl and Alt. While a \
                  program's window or an editor has the focus, its keys are its own, unless \
@@ -2167,7 +2168,7 @@ fn ActionMenu() -> NodeId {
                 }}
             >
                 <Card @test_id="demo.actions">
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "One description of actions, separators and submenus fills this menu, a \
                          app's frame menu and the command palette. Each row shows its action's \
                          shortcut. A checkable action shows its tick where its icon would be, and a \
@@ -2252,7 +2253,7 @@ fn CardMenu() -> NodeId {
                 <Card @test_id="demo.menu.card">
                     <List spacing=Space::Xs>
                         <Text style=TextStyle::CAPTION>"Right-click or long-press this card"</Text>
-                        <Text style=TextStyle::PARAGRAPH>
+                        <Text color=TextColor::Muted>
                             "A mouse opens the menu at the pointer and a finger opens \
                              it as a sheet. Paste stays disabled until Copy is chosen. Share \
                              and Export open a submenu once the pointer stays on them or on \
@@ -2865,6 +2866,35 @@ fn FailedImport() -> NodeId {
     }
 }
 
+/// What a list shows while it loads and while it is empty.
+#[sample]
+#[component]
+fn RecipeList() -> NodeId {
+    let loading = create_signal(false);
+    view! {
+        <Frame fill=ColorRole::Surface radius=Radius::Lg height=RECIPES_HEIGHT>
+            <Show
+                value={loading}
+                fallback={move || view! {
+                    <EmptyState
+                        title="No recipes yet"
+                        message="Recipes you save are kept here."
+                        action={view! {
+                            <Button
+                                label="Import recipes"
+                                @test_id="demo.empty.import"
+                                on_click={move || loading.set(true)}
+                            />
+                        }}
+                    />
+                }}
+            >
+                <LoadingState label="Importing recipes" />
+            </Show>
+        </Frame>
+    }
+}
+
 /// Its panel is kept, so the choices made in it are still there when it opens again.
 #[sample]
 #[component]
@@ -3046,7 +3076,7 @@ fn OnceDialog() -> NodeId {
                     actions={vec![DialogAction::cancel("Done")]}
                     on_dismiss={move || dialog.set(false)}
                 >
-                    <Text style=TextStyle::PARAGRAPH @test_id={"demo.once.code"}>
+                    <Text color=TextColor::Muted @test_id={"demo.once.code"}>
                         "4512-8830-1197. It is shown only once: a press outside leaves it open."
                     </Text>
                 </DialogBody>
@@ -3452,7 +3482,7 @@ fn FullscreenBody(on_close: Callback<()>) -> NodeId {
                     </ListItem>
                     <Button label="Close" variant=ButtonVariant::Secondary on_click={on_close} />
                 </List>
-                <Text style=TextStyle::PARAGRAPH>
+                <Text color=TextColor::Muted>
                     "This covers the whole window. Escape closes it too."
                 </Text>
             </List>
@@ -3490,6 +3520,9 @@ pub(crate) fn RowsPage() -> NodeId {
                 code={vec![ProgramGrid::SOURCE, programs::SOURCE, program::SOURCE]}
             >
                 <ProgramGrid />
+            </Sample>
+            <Sample title="Nothing here yet" code={vec![RecipeList::SOURCE]}>
+                <RecipeList />
             </Sample>
         </ScrollPage>
     }
@@ -4592,7 +4625,7 @@ fn Accordions() -> NodeId {
         <Card>
             <List spacing=ROW_SPACING>
                 <Accordion title="About" open=true>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "beui keeps a retained tree of nodes. Base nodes carry \
                          behaviour only, unstyled components compose them, and the \
                          styled components paint them."
@@ -4600,7 +4633,7 @@ fn Accordions() -> NodeId {
                 </Accordion>
                 <Separator />
                 <Accordion title="Layout" open=false>
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "Layout is linear in the number of nodes, and only the \
                          parts of the tree whose inputs changed are laid out again."
                     </Text>
@@ -4612,7 +4645,7 @@ fn Accordions() -> NodeId {
                     size=TextSize::Base
                     open=false
                 >
-                    <Text style=TextStyle::PARAGRAPH>
+                    <Text color=TextColor::Muted>
                         "A smaller one tucks options away inside a form, and says \
                          what is set while it is closed."
                     </Text>
@@ -4658,7 +4691,7 @@ fn ProfilePage() -> NodeId {
                     </Form>
                 </Section>
                 <Section title="Devices" @test_id="demo.page.devices">
-                    <Text style=TextStyle::PARAGRAPH>"Only this one."</Text>
+                    <Text color=TextColor::Muted>"Only this one."</Text>
                 </Section>
             </Page>
         </Frame>
@@ -5089,7 +5122,7 @@ pub(crate) fn ThemesPage() -> NodeId {
 fn ThemedSamples() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "Theme, in the toolbar, changes the theme of the whole document. \
                  A theme provider restyles only what it holds, as the samples below show."
             </Text>
@@ -5127,7 +5160,7 @@ fn WindowSample() -> NodeId {
     let window = use_context::<DemoWindow>().expect("the demo provides its window");
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::PARAGRAPH>
+            <Text color=TextColor::Muted>
                 "The Root at the top of the document sets the window's title and the \
                  colour it is cleared to, which shows wherever nothing paints over it."
             </Text>
@@ -5480,7 +5513,7 @@ fn NestedNote(text: &'static str) -> NodeId {
     view! {
         <Scroll>
             <Frame padding=PAGE_PADDING>
-                <Text style=TextStyle::PARAGRAPH>{text}</Text>
+                <Text color=TextColor::Muted>{text}</Text>
             </Frame>
         </Scroll>
     }
@@ -5513,7 +5546,7 @@ fn LayersSide() -> NodeId {
                             width=Length::FILL
                             @test_id="bars.blend"
                         />
-                        <Text style=TextStyle::PARAGRAPH>
+                        <Text color=TextColor::Muted>
                             "The three status bars belong to this page's dock rather than to a tab, so they show whichever tab is shown. They share one band, at its start, its centre and its end. A dock standing alone gives that band the whole length of the dock, out of every pane; joined into the demo's dock, as here, the page's tab holds them, and they sit beside the first pane. The blend mode's list is as wide as its select and keeps within this pane."
                         </Text>
                     </List>
@@ -5586,7 +5619,7 @@ fn BarsStage(layout: DockingLayout<u64>) -> NodeId {
             <Scroll>
                 <Frame padding=PAGE_PADDING align=Align::Center>
                     <List spacing=SECTION_SPACING>
-                        <Text style=TextStyle::PARAGRAPH color=TextColor::Muted>
+                        <Text color=TextColor::Muted>
                             "This page is a Docking of its own with a bare stage with two tool bars, a side \
                      pane, three status bars of the whole dock and a history bar floating over the \
                      whole dock's right edge. A bar follows its grip as it is dragged: near an edge \
@@ -5737,7 +5770,7 @@ pub(crate) fn WindowManagerPage() -> NodeId {
                             <MenuNodes nodes test_prefix="wm.menu" />
                         }}
                     />
-                    <Text style=TextStyle::PARAGRAPH color=TextColor::Muted>
+                    <Text color=TextColor::Muted>
                         "Below is a Docking with a DockHost of its own, so it joins no dock around it, split into \
                          two areas side by side the way a desktop's dock spans two displays. The \
                          Window menu holds the dock's window actions, which act on the focused \
