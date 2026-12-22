@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use be_lib_ui_types::DisplayConfig;
+use be_lib_ui_types::{DisplayConfig, DisplayMode};
 use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::epaper::Epaper;
 use be_sdk_api::{HostDisplay, ScreenInputState, ScreenRegionState, ScreenSide, ScreenWallState};
@@ -18,6 +18,7 @@ thread_local! {
 
 pub(crate) fn start(setup: &be_lib_window_system::app::Setup) {
     let control = setup.get::<DisplayControl>().cloned();
+    CONTROL.with(|slot| slot.borrow_mut().clone_from(&control));
     if let Some(control) = &control {
         control.on_monitors(|monitors| {
             MONITORS.with(|held| *held.borrow_mut() = monitors.to_vec());
@@ -36,7 +37,6 @@ pub(crate) fn start(setup: &be_lib_window_system::app::Setup) {
         follow();
         displays.watch(follow);
     }
-    CONTROL.with(|slot| *slot.borrow_mut() = control);
     let epaper = setup.get::<Epaper>().cloned();
     if epaper.is_some() {
         be_host_base::watches::publish::<be_sdk_api::EpaperWatch>(&true);
@@ -167,7 +167,14 @@ fn screen(monitor: &Monitor) -> Screen {
     }
 }
 
+/// Lists the monitors, or the displays of a platform that drives none (headless).
 fn publish() {
+    if CONTROL.with(|control| control.borrow().is_none()) {
+        let displays =
+            DISPLAYS.with(|shown| shown.borrow().iter().map(simulated).collect::<Vec<_>>());
+        be_host_base::watches::publish::<be_sdk_api::DisplaysWatch>(&displays);
+        return;
+    }
     let displays = MONITORS.with(|monitors| {
         DISPLAYS.with(|shown| {
             let shown = shown.borrow();
@@ -184,6 +191,27 @@ fn publish() {
         })
     });
     be_host_base::watches::publish::<be_sdk_api::DisplaysWatch>(&displays);
+}
+
+fn simulated(display: &Display) -> HostDisplay {
+    let pixels = display.size * display.scale;
+    let mode = DisplayMode {
+        width: pixels.x.round() as u32,
+        height: pixels.y.round() as u32,
+        refresh_millihertz: 60_000,
+    };
+    HostDisplay {
+        id: display.id.clone(),
+        name: display.name.clone(),
+        connector: display.id.clone(),
+        modes: vec![mode],
+        default: mode,
+        current: mode,
+        rotation: Default::default(),
+        rect: display.rect(),
+        scale: display.scale,
+        default_scale: display.scale,
+    }
 }
 
 fn host_display(monitor: &Monitor, shown: Option<&Display>) -> HostDisplay {
