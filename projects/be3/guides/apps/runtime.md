@@ -401,12 +401,19 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   its document, drawing that window's layers (`src/root/window.rs`), so beui hosts it as it
   hosts windows on the platform: a window of its own where the platform opens them, an overlay
   in the host's window under winit. It closes again at once, reporting `Closed`, a window asked
-  open by the host's own id or by one open already, and on the page every one. A window opened
+  open by the host's own id or by one open already, and on the page every one.
+  Where the platform shows windows on displays, `frame-request.displays` lists them, the host's
+  own window's first, each with its place on the desktop, its size and scale, and the
+  `HostPlacement` that opens a window filling it. be-root opens one on each display but the first
+  and lays all of them out as one space
+  (projects/be3/decisions/the_displays_are_one_space_with_one_router.md); files dragged from
+  outside name the window they are over. A window opened
   `WindowPlacement::Offscreen` is shown nowhere: be-host draws its layers into a texture on the
   window's device (`Offscreen`, again only when they changed what it shows, or its size did),
   which a layer of another of the root's windows shows by naming it (be-lib-layers'
   `Surface::Offscreen`), at its size in pixels at its pixels per point. Without a GPU renderer it
-  shows nothing. It takes no input yet.
+  shows nothing. Input on a layer showing it is the root's to route on in it, as be-sdk-root
+  does (`Embedding::show_offscreen`).
   A root, single-threaded as every guest is, starts no threads, and nothing
   it runs waits: it runs on the host's frame thread. The root's
   `paintings` export answers what its surfaces painted, in

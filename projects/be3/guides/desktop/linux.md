@@ -47,7 +47,8 @@ The parts:
 In a login session `beui-platform-drm` shows one window per display (projects/be3/guides/beui/platforms.md,
 Displays under beui-platform-drm), which be-host reads from the platform's `Displays` handle
 (`display/linux.rs`). Test ids repeat across display windows, so drive them with
-`drive click ID in WINDOW`. In a window or headless there is one display, be-host's window.
+`drive click ID in WINDOW`. In a window there is one display, be-host's window; headless too, unless
+`BEUI_HEADLESS_DISPLAYS` gives several (projects/be3/guides/running/drive.md).
 
 **Scale.** Each display's scale is the one chosen in Settings > Display
 (`DisplaySettings::screen_scale_percents`, keyed by `HostDisplay::id` like its mode and rotation, handed to

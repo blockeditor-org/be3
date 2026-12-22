@@ -37,7 +37,11 @@ pub enum Incoming {
         /// When it happened, as `Input`'s.
         at: Option<Instant>,
     },
-    FileDrag(FileDrag),
+    /// Files dragged over `window` from outside the windows.
+    FileDrag {
+        window: WindowId,
+        drag: FileDrag,
+    },
     Window(WindowReport),
     Controller(be_lib_window_system::controller::Controller),
 }
@@ -146,7 +150,7 @@ impl From<be_lib_window_system::event::Event> for Incoming {
                 },
                 at: Some(at),
             },
-            Event::FileDrag(drag) => Self::FileDrag(drag),
+            Event::FileDrag { window, drag } => Self::FileDrag { window, drag },
             Event::Window(report) => Self::Window(report),
             Event::Controller(controller) => Self::Controller(controller),
         }
@@ -162,12 +166,6 @@ impl From<WindowReport> for Incoming {
 impl From<be_lib_window_system::controller::Controller> for Incoming {
     fn from(controller: be_lib_window_system::controller::Controller) -> Self {
         Self::Controller(controller)
-    }
-}
-
-impl From<FileDrag> for Incoming {
-    fn from(drag: FileDrag) -> Self {
-        Self::FileDrag(drag)
     }
 }
 
@@ -223,8 +221,8 @@ pub(crate) enum Taken<'a> {
     /// An input in `window`, in physical pixels at the scale after it (physical pixels per
     /// point), with when it was sampled (`Program::input`).
     Input(WindowId, &'a Input, f32, Option<Instant>),
-    /// Files dragged over the windows from outside them (`Program::file_drag`).
-    Files(&'a FileDrag),
+    /// Files dragged over a window from outside it (`Program::file_drag`).
+    Files(WindowId, &'a FileDrag),
 }
 
 /// Offers the program `input`, in `window`'s points, as the window's physical pixels at their
@@ -251,8 +249,8 @@ impl Intake {
         let mut queue = Vec::new();
         for incoming in std::mem::take(&mut self.incoming) {
             match incoming {
-                Incoming::FileDrag(drag) => queue.push(Queued {
-                    entry: Entry::FileDrag(drag),
+                Incoming::FileDrag { window, drag } => queue.push(Queued {
+                    entry: Entry::FileDrag { window, drag },
                     time: None,
                 }),
                 Incoming::Window(report) => self.reports.push(report),
@@ -296,8 +294,8 @@ impl Intake {
         for Queued { entry, time } in queue {
             let before = events.len();
             match entry {
-                Entry::FileDrag(drag) => {
-                    if (drain.take)(Taken::Files(&drag)) {
+                Entry::FileDrag { window, drag } => {
+                    if (drain.take)(Taken::Files(window, &drag)) {
                         continue;
                     }
                     events.push(match drag {
@@ -584,21 +582,24 @@ enum Entry {
         window: WindowId,
         input: Input,
     },
-    FileDrag(FileDrag),
+    FileDrag {
+        window: WindowId,
+        drag: FileDrag,
+    },
 }
 
 impl beui_types::input::Queued for Queued {
     fn input(&self) -> Option<&Input> {
         match &self.entry {
             Entry::Input { input, .. } | Entry::Layer { input, .. } => Some(input),
-            Entry::FileDrag(_) => None,
+            Entry::FileDrag { .. } => None,
         }
     }
 
     fn input_mut(&mut self) -> Option<&mut Input> {
         match &mut self.entry {
             Entry::Input { input, .. } | Entry::Layer { input, .. } => Some(input),
-            Entry::FileDrag(_) => None,
+            Entry::FileDrag { .. } => None,
         }
     }
 
@@ -626,7 +627,7 @@ impl beui_types::input::Queued for Queued {
 pub(crate) fn ends_something(incoming: &Incoming) -> bool {
     match incoming {
         Incoming::Input { input, .. } | Incoming::Layer { input, .. } => input_ends(input),
-        Incoming::FileDrag(drag) => !matches!(drag, FileDrag::Hovered),
+        Incoming::FileDrag { drag, .. } => !matches!(drag, FileDrag::Hovered),
         Incoming::Window(_) => true,
         Incoming::Controller(_) => false,
     }

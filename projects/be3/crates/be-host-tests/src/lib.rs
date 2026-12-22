@@ -52,6 +52,8 @@ pub struct HostTest {
     recorded: Option<Snapshot>,
     overflows: Vec<String>,
     crop: Option<String>,
+    /// The window `snapshot` paints, as `windows` numbers it, where not the main one.
+    window: Option<String>,
     started: Instant,
     reported: Cell<bool>,
     /// Whether it runs the desktop (`--desktop`).
@@ -76,6 +78,10 @@ pub struct Options {
     /// a program window's picture), or loses the device. A preview's texture paints without it,
     /// as the same shape. It costs a test about a tenth more CPU.
     pub gpu: bool,
+    /// The displays it shows windows on, as `BEUI_HEADLESS_DISPLAYS` takes them
+    /// (projects/be3/guides/running/drive.md), in place of its one window: with
+    /// [`Options::desktop`], which shows each display's view.
+    pub displays: Option<&'static str>,
 }
 
 /// What a host joined to a test's [`Server`] keeps: its account. Its own network to the
@@ -179,7 +185,7 @@ impl HostTest {
     /// Starts the host with the dev workspace open, as `options` says.
     pub fn start(options: Options) -> Self {
         match options.desktop {
-            true => Self::desktop(options.gpu, "Pane \"Desktop\""),
+            true => Self::desktop(options.gpu, "Pane \"Desktop\"", options.displays),
             false => Self::in_process(options.gpu),
         }
     }
@@ -365,7 +371,7 @@ impl HostTest {
 
     /// Starts be-host as the desktop with the dev workspace open and waits for `ready`: in a
     /// process of its own, since it is a Wayland compositor, which other programs connect to.
-    fn desktop(gpu: bool, ready: &str) -> Self {
+    fn desktop(gpu: bool, ready: &str, displays: Option<&str>) -> Self {
         let started = Instant::now();
         let host = Driven::start(be_tool_drive::Start {
             program: std::env::var("BE_HOST")
@@ -374,6 +380,10 @@ impl HostTest {
             size: SIZE.to_owned(),
             libraries: std::env::var("HOST_LIBRARIES").ok(),
             render: gpu,
+            environment: displays
+                .map(|displays| ("BEUI_HEADLESS_DISPLAYS".to_owned(), displays.to_owned()))
+                .into_iter()
+                .collect(),
             ..be_tool_drive::Start::default()
         })
         .unwrap_or_else(|error| panic!("be-host did not start: {error}{}", log_named(&error)));
@@ -402,6 +412,7 @@ impl HostTest {
             recorded: None,
             overflows: Vec::new(),
             crop: None,
+            window: None,
             started,
             reported: Cell::new(false),
             desktop,
@@ -632,6 +643,12 @@ impl HostTest {
         }
     }
 
+    /// Paints the window `drive windows` numbers `window` from now on, such as a further
+    /// display's, in place of the main one.
+    pub fn paint_window(&mut self, window: &str) {
+        self.window = Some(window.to_owned());
+    }
+
     /// Paints only that target's area from here on. Block ids are random, so a painting that
     /// shows one, or the file tree's order by id, differs every run: crop to `#workspace.block`.
     pub fn crop(&mut self, target: &str) {
@@ -792,6 +809,9 @@ impl HostTest {
             words.insert(0, "--no-settle");
         }
         words.extend(self.crop.as_deref());
+        if let Some(window) = &self.window {
+            words.extend(["in", window]);
+        }
         // A replay writes the painting to the temporary directory, never where it is run from.
         let replayed = std::env::temp_dir().join("painted.paint");
         self.steps.push(line(&words).replacen(

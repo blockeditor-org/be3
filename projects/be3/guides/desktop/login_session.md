@@ -97,7 +97,7 @@ Under `--desktop` the screen locks on Super+L, the power row's Lock, after the d
 (`src/login_session/sleep.rs`). `lock.rs` is the state machine and `ScreenLock` runs it.
 The root draws the lock screen and asks the host through `be3:root`'s lock calls
 (`src/root/platform.rs`): be-root locks on Super+L and the palette's Lock with `host.lock-session`. A
-frame that drew the lock screen says so (`frame-done.locked`): while the session is locked the host
+frame that drew the lock screen in every window it has open, each at its display's size, says so (`frame-done.locked`): while the session is locked the host
 shows only such frames, so after a lock request or a resume the window shows nothing new until one
 comes, and the login session counts them as the lock drawn.
 logind's `Unlock` is not obeyed; only a password unlocks.

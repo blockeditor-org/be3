@@ -5,7 +5,7 @@ fn a_fullscreen_window_is_left_over_the_bars_its_opener_keeps_others_clear_of() 
     // On a desktop whose bar along the bottom insets its work area, a fullscreen window (a dock
     // tab shown full screen) covers the whole display, bar and all, while a normal window opened
     // the same is fitted to the work area.
-    set_window_room(WindowRoom::Displays);
+    set_window_room(WindowRoom::Displays(vec![BARRED]));
     let mut windows = Vec::new();
     let _ = hear(
         &mut windows,
@@ -29,11 +29,7 @@ fn a_fullscreen_window_is_left_over_the_bars_its_opener_keeps_others_clear_of() 
         None,
         Pos2::ZERO,
     );
-    let work = Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 560.0)));
-    let areas: Vec<_> = windows
-        .iter()
-        .map(|window| areas_of(window, work))
-        .collect();
+    let areas: Vec<_> = windows.iter().map(|window| areas_of(window)).collect();
     keep_in_work_areas(&mut windows, None, &areas);
     let rect = |view| {
         windows

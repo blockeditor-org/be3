@@ -13,6 +13,7 @@ mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
 mod a_root_draws_its_own_surface_on_the_hosts_device;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
 mod a_root_locks_from_its_palette_while_its_host_can;
+mod a_root_opens_a_window_on_each_further_display_and_locks_them_all;
 mod a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy;
 mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are;
@@ -146,30 +147,41 @@ fn fonts() -> Vec<u8> {
     })
 }
 
+/// A frame asked for `time` in the host's one window, which is on no display.
+fn request(time: u64) -> FrameRequest {
+    FrameRequest {
+        time,
+        wall_clock: 0,
+        utc_offset: 0,
+        preferences: Default::default(),
+        windows: vec![be_wasm_root_api::ShownWindow {
+            window: None,
+            size: window(),
+        }],
+        reports: Vec::new(),
+        describe: false,
+        held: None,
+        presents_late: false,
+        clock_stopped: false,
+        host_popups: Vec::new(),
+        displays: Vec::new(),
+    }
+}
+
 /// What the root painted of each of its own surfaces, by id, asked with a frame for `time`, the
 /// time of the last.
 fn own_paintings(root: &mut Root, time: u64) -> Vec<(u64, beui_paint_format::Painting)> {
+    own_paintings_of(root, request(time))
+}
+
+/// `own_paintings`, asked with the frame `request`.
+fn own_paintings_of(
+    root: &mut Root,
+    request: FrameRequest,
+) -> Vec<(u64, beui_paint_format::Painting)> {
     root.ask_paintings().expect("the root runs");
-    root.frame(
-        FrameRequest {
-            time,
-            wall_clock: 0,
-            utc_offset: 0,
-            preferences: Default::default(),
-            windows: vec![be_wasm_root_api::ShownWindow {
-                window: None,
-                size: window(),
-            }],
-            reports: Vec::new(),
-            describe: false,
-            held: None,
-            presents_late: false,
-            clock_stopped: false,
-            host_popups: Vec::new(),
-        },
-        Instant::now() + PATIENT,
-    )
-    .expect("the root draws");
+    root.frame(request, Instant::now() + PATIENT)
+        .expect("the root draws");
     let painted = root
         .take_paintings()
         .expect("the root answered with the frame it stepped through");
@@ -208,26 +220,8 @@ fn shown(done: &FrameDone) -> Vec<LayerId> {
 
 /// Draws a frame of the root for the frame clock's `time`.
 fn step(root: &mut Root, time: u64) -> FrameDone {
-    root.frame(
-        FrameRequest {
-            time,
-            wall_clock: 0,
-            utc_offset: 0,
-            preferences: Default::default(),
-            windows: vec![be_wasm_root_api::ShownWindow {
-                window: None,
-                size: window(),
-            }],
-            reports: Vec::new(),
-            describe: false,
-            held: None,
-            presents_late: false,
-            clock_stopped: false,
-            host_popups: Vec::new(),
-        },
-        Instant::now() + PATIENT,
-    )
-    .expect("the root draws")
+    root.frame(request(time), Instant::now() + PATIENT)
+        .expect("the root draws")
 }
 
 /// The layer `id` of a frame's one window, if it shows.

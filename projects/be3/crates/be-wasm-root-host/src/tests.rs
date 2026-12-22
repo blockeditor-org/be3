@@ -165,6 +165,7 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
             presents_late: false,
             clock_stopped: false,
             host_popups: Vec::new(),
+            displays: Vec::new(),
         },
         Instant::now() + PATIENT,
     )

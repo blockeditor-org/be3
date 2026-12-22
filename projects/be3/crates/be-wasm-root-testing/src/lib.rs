@@ -37,7 +37,7 @@ use std::{
 use be_lib_geometry::{Pos2, Rect, pos2, vec2};
 use be_lib_layers::{Affine, Layer, LayerId, LayerInput, LayerList, Surface, WindowLayers};
 use be_lib_ui_types::{
-    CursorIcon, Key, KeyChord, Modifiers, WindowId,
+    CursorIcon, Key, KeyChord, Modifiers, WindowId, WindowPlacement,
     clipboard::formats,
     input::{self as ui_input, Input, Timed},
 };
@@ -422,13 +422,17 @@ impl Frames {
         match key {
             OPENS_WINDOW if modifiers.shift => match opened.is_open(offscreen) {
                 true => opened.close(offscreen),
-                false => opened.open_offscreen(offscreen, size(OFFSCREEN_SIZE)),
+                false => opened.open(offscreen, WindowPlacement::Offscreen, size(OFFSCREEN_SIZE)),
             },
             OPENS_WINDOW => match opened.is_open(second) {
                 true => opened.close(second),
-                false => opened.open(second, size(SECOND_SIZE)),
+                false => opened.open(second, WindowPlacement::AtPointer, size(SECOND_SIZE)),
             },
-            OPENS_MAIN_WINDOW => opened.open(WindowId::MAIN, size(SECOND_SIZE)),
+            OPENS_MAIN_WINDOW => opened.open(
+                WindowId::MAIN,
+                WindowPlacement::AtPointer,
+                size(SECOND_SIZE),
+            ),
             DESCRIBES_AN_INVALID_TREE => self.invalid_tree.set(true),
             PASTES => be_wasm_ops::guest::spawn(async {
                 let _ = host::paste(vec![formats::TEXT.to_owned()]).await;

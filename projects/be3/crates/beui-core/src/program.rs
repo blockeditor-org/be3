@@ -58,11 +58,15 @@ pub trait Program: std::any::Any {
         false
     }
 
-    /// Files dragged over its windows from outside them, as the platform said: a program that
+    /// Files dragged over its window `window` from outside it, as the platform said: a program that
     /// routes its windows' input itself (be-host's root) takes them, and its document hears
     /// none (`Event::FileHovered`, `FileHoverCancelled`, `FileDropped`). Answers whether it took
     /// `drag`.
-    fn file_drag(&mut self, _drag: &be_lib_window_system::event::FileDrag) -> bool {
+    fn file_drag(
+        &mut self,
+        _window: WindowId,
+        _drag: &be_lib_window_system::event::FileDrag,
+    ) -> bool {
         false
     }
 

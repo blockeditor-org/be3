@@ -3,7 +3,8 @@
 //! `frame-request` tells it of. It shows what `be3:root` carries of the host:
 //! - its notices as toasts (`TOAST_LAYER`), with the slow save's toast while changes stay unsaved
 //!   (`stack.saving`);
-//! - the session's lock screen while locked (`LOCK_LAYER`, `host.lock`), over everything;
+//! - the session's lock screen while locked (`LOCK_LAYER`, `host.lock`), over everything in
+//!   every window;
 //! - what the block stack waits for before an organization's blocks open, on its onboarding
 //!   (`ONBOARDING_LAYER`, `host.core`'s `waits-for`): the accounts, the organizations, the
 //!   sessions, the recovery phrase, unlocking, and a failure;
@@ -22,7 +23,9 @@
 //! - the session's view (core-view's `showing`): its block's editor, which its host opens and
 //!   serves, filling the window under everything else, with a notice over it
 //!   (`SESSION_NOTICE_LAYER`) while its app loads or after it stopped; one that stopped once it
-//!   ran asks for the session picker. Its children are be-sdk-root's (`children`).
+//!   ran asks for the session picker. Its children are be-sdk-root's (`children`). A desktop's
+//!   view of each further display shows in a window the root opens there
+//!   (`frame-request.displays`).
 //!
 //! Only the guest (`guest`, wasm32 alone) needs more than the constants below, which the tests
 //! that run it read natively.
@@ -33,7 +36,8 @@ use be_lib_layers::LayerId;
 pub const ROOT_LAYER: LayerId = LayerId(0);
 
 /// The id of the root's own surface, which `ROOT_LAYER` shows. It and every other surface of
-/// the root's but the statistics panel's fill the host's window (`frame-request`'s `window`),
+/// the root's but the statistics panel's and the other displays' lock screens fill the host's
+/// window (`frame-request`'s `window`),
 /// at its pixels per point, and follow it as it resizes.
 pub const ROOT_SURFACE: u32 = 0;
 
@@ -76,6 +80,17 @@ pub const LOCK_LAYER: LayerId = LayerId(7);
 
 /// A surface of the root's own the size of the window that beui draws its lock screen on.
 pub const LOCK_SURFACE: u32 = 8;
+
+/// The surface of the lock screen in `window`, by the root's id for it: the host's own is none,
+/// whose is `LOCK_SURFACE`.
+pub fn lock_surface(window: Option<u64>) -> u32 {
+    window.map_or(LOCK_SURFACE, |window| (1 << 31) + window as u32)
+}
+
+/// The layer showing `lock_surface(window)`: `LOCK_LAYER` in the host's own window.
+pub fn lock_layer(window: Option<u64>) -> LayerId {
+    window.map_or(LOCK_LAYER, |window| LayerId((1 << 33) + window))
+}
 
 /// How long its host's changes stay unsaved, by the host's frame clock, before the root shows
 /// the slow save's toast.

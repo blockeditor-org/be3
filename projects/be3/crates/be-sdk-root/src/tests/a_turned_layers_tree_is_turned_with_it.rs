@@ -29,16 +29,13 @@ fn a_turned_layers_tree_is_turned_with_it() {
         focus: NodeId(2),
     };
     set_describing(true);
+    embedding.own_described(vec![OwnTree {
+        surface: 7,
+        serial: 1,
+        update: Some(update),
+    }]);
     let tree = embedding
-        .describe(
-            None,
-            vec2(100.0, 100.0),
-            vec![OwnTree {
-                surface: 7,
-                serial: 1,
-                update: Some(update),
-            }],
-        )
+        .describe(None, vec2(100.0, 100.0))
         .expect("a tree while the host asks for one");
     set_describing(false);
     let (_, root_node) = tree

@@ -268,7 +268,10 @@ fn push_at(input: Input, at: Instant) {
 }
 
 fn push_drag(drag: FileDrag) {
-    push_event(drag.into());
+    push_event(Event::FileDrag {
+        window: be_lib_ui_types::WindowId::MAIN,
+        drag,
+    });
 }
 
 fn push_sample(input: Input, sample: &web_sys::Event) {

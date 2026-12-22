@@ -31,6 +31,12 @@ enum DeviceClass
   3 Tablet
   4 EpaperTablet
 
+struct Display
+  1 placement
+  2 x
+  3 y
+  4 size
+
 struct DisplayQuestion
   1 round
   2 revert_at
@@ -82,6 +88,7 @@ struct FrameRequest
   11 host_popups
   12 windows
   13 reports
+  14 displays
 
 struct FramesFrameArgs
   1 request

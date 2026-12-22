@@ -53,7 +53,7 @@ use it.
   is not planned. The simulator (Space in one ordinary window, with a mouse for a head) runs the
   same guest.
 - **Pixels.** For each window the compositor opens, Space opens an offscreen window of the
-  host's (projects/be3/plans/host_as_platform_adapter.md step 23 builds them: the host composites an offscreen
+  host's (projects/be3/guides/apps/runtime.md, `WindowPlacement::Offscreen`: the host composites an offscreen
   window's layer list into its texture and hands it back by handle) and answers the compositor
   with that window's id, so the ids the compositor uses are the host's own. The compositor
   returns its layer list for that window to the host, as for any window, since the host ran its
@@ -88,15 +88,15 @@ tested headless through the simulator and a fake XR session on Linux.
 ## Steps
 
 1. **Space as a root guest, in the simulator.** Space's guest serves the window interface of
-   projects/be3/plans/host_as_platform_adapter.md step 23 (the root opening OS and offscreen windows) to the
+   be3:root (the root opening OS and offscreen windows, projects/be3/guides/apps/runtime.md) to the
    compositor (be-root) as its own provider, drives the compositor's frame as described above,
    places each of the compositor's windows as a panel from its offscreen window, and routes
    input with the router over a ray test. `render.rs` draws on be3:gpu, which reaches all it uses
    but what "What render.rs needs of the gpu" below lists. Done when: be-host runs Space over be-root in
    the simulator again (`BEUI_LAYERS=space` or its successor), with host tests in place of the
-   Space host tests removed with be-host's own UI, and projects/be3/guides/beui/space.md says how. Depends
-   on: projects/be3/plans/host_as_platform_adapter.md step 23. Its few async gpu calls (adapter and
-   device requests, async pipelines) go through `be3:gpu/tickets` until
+   Space host tests removed with be-host's own UI, and projects/be3/guides/beui/space.md says how.
+   Its few async gpu calls (adapter and device requests, async pipelines) go through
+   `be3:gpu/tickets` until
    projects/be3/plans/deferred/wasi_webgpu_async.md. Crates: a new Space guest crate, be-host,
    be-wasm-root-host.
 

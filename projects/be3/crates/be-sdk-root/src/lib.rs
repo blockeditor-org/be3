@@ -62,9 +62,11 @@
 
 mod camera;
 mod children;
+mod desktop;
+pub use desktop::DisplayWindow;
 mod embedded;
 mod floating;
-pub use floating::{WindowRoom, set_window_room};
+pub use floating::{DisplayRoom, WindowRoom};
 mod handoff;
 pub mod headless;
 mod intercept;
@@ -76,10 +78,10 @@ mod windows;
 
 pub use children::{
     ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, PanelPlace,
-    PanelReport, Spawning, apps_in_use, child_screen, embed_pooled, framing_screen, let_go_of_apps,
-    main_screen, preview_screen, preview_screen_of, release_pooled, set_host_popups,
-    set_memory_pressure, set_passes_pictures, set_window, settle_pictures, stop_idle_apps,
-    warm_app,
+    PanelReport, Spawning, apps_in_use, child_screen, display_screen, embed_pooled, framing_screen,
+    let_go_of_apps, main_screen, preview_screen, preview_screen_of, release_pooled,
+    set_host_popups, set_memory_pressure, set_passes_pictures, set_window, settle_pictures,
+    stop_idle_apps, warm_app,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants, describing,
@@ -146,6 +148,11 @@ pub struct Embedding {
     /// The press that promotes a child, replayed in it (`handoff`).
     handoff: handoff::Handoff,
     windows: Windows,
+    /// The windows showing parts of the one space the root lays out as its host's own window's
+    /// (`show_in`).
+    desktop: desktop::Desktop,
+    /// The offscreen windows the root has open, with their pixels per point (`show_offscreen`).
+    offscreen: Vec<(u64, f32)>,
     /// The block an app's editor drags out of itself, carried over the screens under the
     /// pointer until it is dropped (`Embedding::carry`).
     carried: Option<Carried>,
@@ -285,6 +292,8 @@ impl Embedding {
             cameras: camera::Cameras::default(),
             handoff: handoff::Handoff::default(),
             windows: Windows::new(compositor),
+            desktop: desktop::Desktop::default(),
+            offscreen: Vec::new(),
             carried: None,
             files: None,
             dropped: Vec::new(),
@@ -306,6 +315,24 @@ impl Embedding {
     /// reaches (`Embedded::paste_shortcut`).
     pub fn set_paste_shortcut(&mut self, delivers: bool) {
         self.paste_shortcut = delivers;
+    }
+
+    /// Has `windows` each show the part of one space, the desktop, its area covers, the host's
+    /// own first: what the root draws, routes and focuses as its host's own window's (none) is
+    /// then the desktop's, in its points, and shows in each window it is in the area of. Until
+    /// this is called the host's own window is the only one, and its points the space's.
+    pub fn show_in(&mut self, windows: Vec<DisplayWindow>) {
+        self.desktop.show_in(windows);
+    }
+
+    /// Where the windows its apps open are kept from now on, which moves those it keeps out of
+    /// where they were wanted, or lets them back.
+    pub fn set_window_room(&mut self, room: WindowRoom) {
+        if floating::set_window_room(room) {
+            for app in &self.apps {
+                app.keep_windows();
+            }
+        }
     }
 
     /// Embeds `app`: input routed to its screens reaches it.
@@ -473,7 +500,8 @@ impl Embedding {
     /// physical pixels at `scale` to a point, as `be3:root`'s `input.deliver` carries it), read in
     /// points, over the layers drawn last: what lands on an app's screen goes
     /// to the app, at the time it was sampled; what lands on the root's own surfaces is
-    /// answered, for the root to take in.
+    /// answered, for the root to take in. A window showing part of the desktop (`show_in`) is
+    /// routed as the desktop.
     pub fn input(
         &mut self,
         window: Option<u64>,
@@ -486,7 +514,19 @@ impl Embedding {
                 event.input = event.input.clone().scaled(1.0 / scale);
             }
         }
-        // Where the pointer is in the main window, where a window an app opens at the pointer
+        if self.desktop.shows(window) {
+            events.retain(|event| self.desktop.hears(window, &event.input));
+            for event in &mut events {
+                event.input = event.input.clone().translated(self.origin(window));
+            }
+        }
+        Ok(self.route(self.space(window), events))
+    }
+
+    /// Routes `events`, in the points of `window`, whose layers are its own (`space`), as `input`
+    /// says.
+    fn route(&mut self, window: Option<u64>, mut events: Vec<input::Timed>) -> Routed {
+        // Where the pointer is on the desktop, where a window an app opens at the pointer
         // opens and a move or resize of one follows it; the moves that move or resize one the
         // root takes itself (`Embedded::follow_held`).
         if window.is_none() {
@@ -561,19 +601,31 @@ impl Embedding {
         routed.splice(0..0, lifted);
         self.carry();
         self.follow_files(window, &routed);
-        let pressed = routed
-            .iter()
-            .filter_map(|delivery| {
-                Some(Pressed {
-                    layer: delivery.target,
-                    escape: presses(&delivery.input)?,
-                })
-            })
-            .collect();
-        Ok(Routed {
-            own: self.forward(routed),
-            pressed,
-        })
+        self.forward(routed)
+    }
+
+    /// Routes `delivery`, to a layer showing an offscreen window, in that window: its position
+    /// in the window's pixels, as its layer names them.
+    fn into_offscreen(&mut self, delivery: Delivery) -> Routed {
+        let Surface::Offscreen(window) = delivery.surface else {
+            return Routed::default();
+        };
+        // One the root did not say it shows has no points to route in.
+        let Some((_, scale)) = self.offscreen.iter().find(|(shown, _)| *shown == window) else {
+            return Routed::default();
+        };
+        let event = input::Timed {
+            input: delivery.input.scaled(1.0 / scale),
+            time: delivery.time,
+        };
+        self.route(Some(window), vec![event])
+    }
+
+    /// The offscreen windows the root has open (`Surface::Offscreen`), each with the pixels its
+    /// host draws a point of it at: what lands on a layer showing one is routed over the layers
+    /// the root draws in it.
+    pub fn show_offscreen(&mut self, windows: Vec<(u64, f32)>) {
+        self.offscreen = windows;
     }
 
     /// Hands the system's back (`Input::Back`), which the router gives the root's own layer, to
@@ -985,6 +1037,7 @@ impl Embedding {
     /// a copy once its root stored them (`take_dropped`); put down or gone, it hears them leave.
     pub fn drag_files(&mut self, window: Option<u64>, drag: be_wasm_root_api::input::FileDrag) {
         use be_wasm_root_api::input::FileDrag;
+        let window = self.space(window);
         match drag {
             FileDrag::Hovered => {
                 if self
@@ -1218,7 +1271,13 @@ impl Embedding {
     /// The layer a mouse press at `at` in `window` would reach now, as the window's router
     /// would route it, changing nothing (`Windows::reaches`): what drive's `hit` asks.
     pub fn reaches(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<LayerId> {
-        self.windows.reaches(window, at)
+        let origin = self.origin(window);
+        self.windows.reaches(self.space(window), at + origin)
+    }
+
+    /// The window whose routing `window` shares: the host's own for each showing the desktop.
+    fn space(&self, window: Option<u64>) -> Option<u64> {
+        window.filter(|_| !self.desktop.shows(window))
     }
 
     /// What was routed to the surfaces the host owns since the last call (`Surface::Host`
@@ -1258,7 +1317,7 @@ impl Embedding {
     /// the root's own surfaces hear of it is answered.
     pub fn focus(&mut self, window: Option<u64>, target: Option<LayerId>) -> Vec<Delivery> {
         let told = self.windows.focus(window, target);
-        self.forward(told)
+        self.forward(told).own
     }
 
     /// Moves the keyboard in `window` to the next app's screen that takes it, in the order the
@@ -1351,34 +1410,15 @@ impl Embedding {
         (told, own)
     }
 
-    /// What changed of the root's accessibility tree for `window`, `size` points large, in its
-    /// points, while the root's host asks for it (`set_describing`): a window node whose
-    /// children are what each layer drawn last shows, in z-order, each grafted in a document of
-    /// its own (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the
-    /// first time it is sent. The trees are the root's own surfaces', `own`, every surface it
-    /// has now with what its frames changed (`BeuiSurface::take_description`), each kept
-    /// whether its layer shows or not, and those of the screens its apps described. Its focus
-    /// is the node an app's screen with the keyboard says is focused (one in a view it anchored
-    /// over the focused layer's), else the focused layer's. What the root hands its host (`frame-done.accessibility`) for
-    /// drive and screen readers. None while the host asks for none, when every graft is let
-    /// go, so the next tree asked for is whole.
-    pub fn describe(
-        &mut self,
-        window: Option<u64>,
-        size: Vec2,
-        own: Vec<OwnTree>,
-    ) -> Option<be_sdk_api::accesskit::TreeUpdate> {
-        use be_sdk_api::accesskit::{
-            Node, NodeId, Rect as AccessRect, Role, Tree, TreeId, TreeUpdate,
-        };
-        use be_sdk_app_host::accessibility::{Graft, Placing};
+    /// Takes in the trees of the root's own surfaces, `own`: every surface it has now with what
+    /// its frames changed (`BeuiSurface::take_description`), each kept whether its layer shows or
+    /// not, for `describe` to graft in the windows showing them.
+    pub fn own_described(&mut self, own: Vec<OwnTree>) {
+        use be_sdk_app_host::accessibility::Graft;
         if !describing() {
             self.own_trees.clear();
-            self.grafted.clear();
-            return None;
+            return;
         }
-        let before = self.grafted.remove(&window).unwrap_or_default();
-        let mut grafted_now = be_lib_stable_hash::HashSet::default();
         // A surface that went lets its tree go; one made in place of another under its id is a
         // new tree.
         self.own_trees.retain(|surface, (serial, _)| {
@@ -1400,8 +1440,50 @@ impl Embedding {
                 );
             }
         }
-        let focused = self.focused(window).map(|layer| layer.id);
-        let layers = self.windows.layers(window).to_vec();
+    }
+
+    /// What changed of the root's accessibility tree for `window`, `size` points large, in its
+    /// points, while the root's host asks for it (`set_describing`): a window node whose
+    /// children are what each layer drawn last shows, in z-order, each grafted in a document of
+    /// its own (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the
+    /// first time it is sent. The trees are the root's own surfaces' (`own_described`) and those
+    /// of the screens its apps described. A layer of the desktop is in the tree of the window it
+    /// shows most in alone. Its focus
+    /// is the node an app's screen with the keyboard says is focused (one in a view it anchored
+    /// over the focused layer's), else the focused layer's. What the root hands its host (`frame-done.accessibility`) for
+    /// drive and screen readers. None while the host asks for none, when every graft is let
+    /// go, so the next tree asked for is whole.
+    pub fn describe(
+        &mut self,
+        window: Option<u64>,
+        size: Vec2,
+    ) -> Option<be_sdk_api::accesskit::TreeUpdate> {
+        use be_sdk_api::accesskit::{
+            Node, NodeId, Rect as AccessRect, Role, Tree, TreeId, TreeUpdate,
+        };
+        use be_sdk_app_host::accessibility::Placing;
+        if !describing() {
+            self.grafted.clear();
+            return None;
+        }
+        let before = self.grafted.remove(&window).unwrap_or_default();
+        let mut grafted_now = be_lib_stable_hash::HashSet::default();
+        let space = self.space(window);
+        let focused = self.focused(space).map(|layer| layer.id);
+        // Of the desktop, the layers this window shows most of, in its points.
+        let origin = self.origin(window);
+        let layers: Vec<Layer> = self
+            .windows
+            .layers(space)
+            .iter()
+            .filter(|layer| !self.desktop.shows(window) || self.desktop.describes(window, layer))
+            .cloned()
+            .map(|mut layer| {
+                layer.transform.x -= origin.x;
+                layer.transform.y -= origin.y;
+                layer
+            })
+            .collect();
         let mut nodes = Vec::new();
         let mut children = Vec::new();
         let mut focus = None;
@@ -1483,6 +1565,7 @@ impl Embedding {
         request: be_sdk_api::accesskit::ActionRequest,
     ) -> Acted {
         use be_sdk_api::accesskit::Action;
+        let window = self.space(window);
         let focuses = matches!(
             request.action,
             Action::Focus | Action::Click | Action::SetValue | Action::ReplaceSelectedText
@@ -1543,9 +1626,7 @@ impl Embedding {
     /// while the root's own surface has the focus, or the focused app edits no text.
     pub fn ime(&self, window: Option<u64>) -> Option<ImeArea> {
         let layer = self.windows.focused(window)?;
-        let Some((instance, surface)) = app_surface(layer.surface) else {
-            return None;
-        };
+        let (instance, surface) = app_surface(layer.surface)?;
         let app = self.apps.iter().find(|app| app.instance() == instance)?;
         let (area, raster) = app.ime(surface)?;
         Some(ime_in_window(area, raster, layer))
@@ -1641,8 +1722,14 @@ impl Embedding {
         }));
         Drawn {
             layers,
-            own: self.forward(told),
+            own: self.forward(told).own,
         }
+    }
+
+    /// Where the points of `window` start on the desktop (`show_in`), which its input method's
+    /// area is moved by: at none for a window that shows none of it.
+    pub fn origin(&self, window: Option<u64>) -> Vec2 {
+        self.desktop.origin(window).unwrap_or(Vec2::ZERO)
     }
 
     /// `list` as `frame-done` carries it, naming besides, not shown, the last frame each app keeps
@@ -1665,7 +1752,7 @@ impl Embedding {
             .filter(|layer| !named.contains(&layer.id))
             .collect();
         if kept.is_empty() {
-            return list.encode();
+            return self.desktop.spread(list).encode();
         }
         let named_main = list
             .windows
@@ -1680,7 +1767,7 @@ impl Embedding {
         });
         let shown = list.windows[main].layers.len();
         list.windows[main].layers.extend(kept);
-        let encoded = list.encode();
+        let encoded = self.desktop.spread(list).encode();
         list.windows[main].layers.truncate(shown);
         // A main window the list did not name goes again.
         if named_main.is_none() {
@@ -1690,11 +1777,24 @@ impl Embedding {
     }
 
     /// Sends each app what is for its screens, and answers the rest.
-    fn forward(&mut self, deliveries: Vec<Delivery>) -> Vec<Delivery> {
+    fn forward(&mut self, deliveries: Vec<Delivery>) -> Routed {
         let mut own = Vec::new();
+        let mut pressed = Vec::new();
         for delivery in deliveries {
+            if let Some(escape) = presses(&delivery.input) {
+                pressed.push(Pressed {
+                    layer: delivery.target,
+                    escape,
+                });
+            }
             if let Surface::Host(_) = delivery.surface {
                 self.host_input.push(delivery);
+                continue;
+            }
+            if let Surface::Offscreen(_) = delivery.surface {
+                let within = self.into_offscreen(delivery);
+                own.extend(within.own);
+                pressed.extend(within.pressed);
                 continue;
             }
             let Some((instance, surface)) = app_surface(delivery.surface) else {
@@ -1729,7 +1829,7 @@ impl Embedding {
                 }
             }
         }
-        own
+        Routed { own, pressed }
     }
 }
 
