@@ -322,11 +322,12 @@ impl Placed {
 
 /// What an editor the root embeds told the shell (`tell-shell`), relayed to `forwarded`: the
 /// block the shell says has the focus is the host's, whether a block's editor presents, what
-/// any editor copied, and what an artifact's exporter (a headless editor) says it makes or why
-/// making it failed go on, and a dialog's placer hears the rest, which its status says. For a
-/// dialog that told its placer more, answers what it committed (`commit-child`) last, if
-/// anything, as a commit told later replaces one told before, so the host makes a creation's
-/// block or applies an artifact's settings; none otherwise.
+/// any editor copied, the failures it reports to the person, and what an artifact's exporter (a
+/// headless editor) says it makes or why making it failed go on, and a dialog's placer hears
+/// the rest, which its status says. For a dialog that told its placer more, answers what it
+/// committed (`commit-child`) last, if anything, as a commit told later replaces one told
+/// before, so the host makes a creation's block or applies an artifact's settings; none
+/// otherwise.
 pub fn relay_shell_tell<H: ServingHost + Default>(
     forwarded: &mut Forwarded<H>,
     editor: EditorInstanceId,
@@ -344,6 +345,7 @@ pub fn relay_shell_tell<H: ServingHost + Default>(
                     | ShellMessage::Copy(_)
                     | ShellMessage::ArtifactDescribed(_)
                     | ShellMessage::ArtifactFailed(_)
+                    | ShellMessage::ReportFailure(_)
             )
         })
         .cloned()
@@ -354,10 +356,15 @@ pub fn relay_shell_tell<H: ServingHost + Default>(
     if !dialog {
         return None;
     }
-    // What it copied went on above.
+    // What it copied and the failures it reported went on above.
     let messages: Vec<ShellMessage> = messages
         .into_iter()
-        .filter(|message| !matches!(message, ShellMessage::Copy(_)))
+        .filter(|message| {
+            !matches!(
+                message,
+                ShellMessage::Copy(_) | ShellMessage::ReportFailure(_)
+            )
+        })
         .collect();
     if messages.is_empty() {
         return None;

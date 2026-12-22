@@ -886,7 +886,8 @@ fn can_view(block: Uuid) -> bool {
 
 impl Serving {
     fn replica_frame(&mut self, instance: EditorInstanceId, block: Uuid, frame: Vec<u8>) -> bool {
-        let editable = editable(block);
+        // An editor of a revision preview only reads the blocks it names, by whatever ids.
+        let editable = editable(block) && !self.previewing(instance);
         let viewable = be_host_stack::may_load(block);
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;
