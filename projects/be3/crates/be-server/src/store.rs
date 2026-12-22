@@ -1391,17 +1391,14 @@ pub(crate) fn uploaded(
 fn load_object_refs(connection: &Connection) -> Result<ObjectRefs, ServerError> {
     let mut statement = connection.prepare("SELECT hash, count FROM object_refs")?;
     let rows = statement.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
     })?;
-    let mut refs = ObjectRefs::new();
-    for row in rows {
+    rows.map(|row| {
         let (hash, count) = row?;
         let hash = Hash::from_hex(&hash).ok_or(ServerError::Corrupt)?;
-        for _ in 0..count.max(0) {
-            refs.retain(&[hash]);
-        }
-    }
-    Ok(refs)
+        Ok((hash, count))
+    })
+    .collect()
 }
 
 pub fn normalize_email(email: &str) -> Result<String, ServerError> {

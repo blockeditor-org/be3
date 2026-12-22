@@ -3,7 +3,10 @@
 //! kept incrementally where objects are held, released, uploaded and collected, so nothing here
 //! walks an organization.
 
-use std::{collections::BTreeSet, time::Duration};
+use std::{
+    collections::{BTreeSet, HashSet},
+    time::Duration,
+};
 
 use be_block_commit::CommitId;
 use be_block_graph::{BlockGraph, BlockParent};
@@ -73,6 +76,8 @@ pub(crate) struct Holding {
 }
 
 impl ServerStore {
+    /// `kept` are objects the block's head holds already, new to neither the block nor the
+    /// organization.
     pub(crate) fn before_holding(
         &self,
         connection: &Connection,
@@ -80,6 +85,7 @@ impl ServerStore {
         identity: Identity,
         block: Uuid,
         hashes: &[Hash],
+        kept: &[Hash],
     ) -> Result<Holding, ServerError> {
         let organization = identity.organization;
         if !graph.contains(block) {
@@ -92,7 +98,8 @@ impl ServerStore {
             new_to_block: Vec::new(),
             new_to_organization: Vec::new(),
         };
-        for hash in &holding.hashes {
+        let kept: HashSet<&Hash> = kept.iter().collect();
+        for hash in holding.hashes.iter().filter(|hash| !kept.contains(hash)) {
             if !held_by_block(connection, organization, block, *hash)? {
                 holding.new_to_block.push(*hash);
             }
@@ -685,7 +692,26 @@ impl ServerStore {
         identity: Identity,
         hashes: &[Hash],
     ) -> Result<(), ServerError> {
-        for hash in hashes {
+        // A commit of many objects has few uploaded for it, so those are asked for at once.
+        let uploads: HashSet<String> = connection
+            .prepare_cached(
+                "SELECT hash FROM object_uploads
+                 WHERE organization_id = ?1 AND account_id = ?2 LIMIT ?3",
+            )?
+            .query_map(
+                params![
+                    identity.organization.to_string(),
+                    identity.account.to_string(),
+                    to_sql(hashes.len() as u64)
+                ],
+                |row| row.get(0),
+            )?
+            .collect::<Result<_, _>>()?;
+        let all_seen = uploads.len() < hashes.len();
+        for hash in hashes
+            .iter()
+            .filter(|hash| !all_seen || uploads.contains(&hash.to_hex()))
+        {
             let payer: Option<String> = connection
                 .prepare_cached(
                     "DELETE FROM object_uploads

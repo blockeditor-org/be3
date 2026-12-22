@@ -90,7 +90,9 @@ deleting a block is an edit to its parent's content that drops it
 block whose parent is `Detached` or no longer lists it is in the trash with its
 subtree, and keeps its parent. Any other reference is a link: navigation and
 access, never liveness. Each block has one parent, so liveness is one walk up
-and reclamation is reference counting (`ObjectRefs`).
+and reclamation is reference counting (`ObjectRefs`). A job writes each count it
+changed once, before it commits (`persist_refs`), so an object held by both a
+publish's commit and the one it replaces is written nowhere.
 
 Every content type therefore lists its children among its references, and
 whatever makes a child under a parent also adds it to the parent's content.

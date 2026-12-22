@@ -1229,6 +1229,18 @@ fn shifted(value: u64, bytes: u64, adding: bool) -> u64 {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ObjectRefs {
     counts: BTreeMap<Hash, u32>,
+    /// What the count of each object retained or released since `take_changed` was at it.
+    before: BTreeMap<Hash, u32>,
+}
+
+/// The counts as they were written.
+impl FromIterator<(Hash, u32)> for ObjectRefs {
+    fn from_iter<I: IntoIterator<Item = (Hash, u32)>>(counts: I) -> Self {
+        Self {
+            counts: counts.into_iter().collect(),
+            before: BTreeMap::new(),
+        }
+    }
 }
 
 impl ObjectRefs {
@@ -1255,9 +1267,21 @@ impl ObjectRefs {
             if *count == 0 {
                 fresh.push(*hash);
             }
+            self.before.entry(*hash).or_insert(*count);
             *count += 1;
         }
         fresh
+    }
+
+    /// The objects whose counts differ from what they were at the last call, each with its count
+    /// now: what to write of them. One retained and released as often is none of them.
+    pub fn take_changed(&mut self) -> Vec<(Hash, u32)> {
+        std::mem::take(&mut self.before)
+            .into_iter()
+            .map(|(hash, before)| (hash, before, self.count(hash)))
+            .filter(|(_, before, count)| before != count)
+            .map(|(hash, _, count)| (hash, count))
+            .collect()
     }
 
     pub fn release(&mut self, hashes: &[Hash]) -> Vec<Hash> {
@@ -1266,6 +1290,7 @@ impl ObjectRefs {
             let Some(count) = self.counts.get_mut(hash) else {
                 continue;
             };
+            self.before.entry(*hash).or_insert(*count);
             *count = count.saturating_sub(1);
             if *count == 0 {
                 self.counts.remove(hash);
