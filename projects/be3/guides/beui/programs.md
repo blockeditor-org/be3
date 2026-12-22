@@ -115,11 +115,12 @@ is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/run
   put somewhere durable, without blocking.
 - `input(window, &Input)` takes the platform's input before beui makes the
   document's events of it: each `Input` in order, once, in its window's
-  points, after the layers' (`Layer::input`) and drive's. What it takes (it
+  physical pixels, after the layers' (`Layer::input`) and drive's. What it takes (it
   answers true) no document hears, not even beui's own chords (the
   inspector's). It is for a program that routes its windows' input itself:
   be-host's root takes all of it, IME composition, raw touches and
-  pens included. A layer rewrites input for whatever is above it; this hook
+  pens included. beui's on-screen keyboard keeps its own: a pointer over it, or
+  pressed on it, is not offered (`SoftwareKeyboard::route`). A layer rewrites input for whatever is above it; this hook
   only takes it for the program. `file_drag(&FileDrag)` is its like for files
   dragged over the windows from outside them, which the root takes too.
 - `busy`, `drawing` and `environment` are read only by a driver (below).

@@ -1809,7 +1809,8 @@ impl beui::native::Program for RootShell {
     }
 
     /// The root takes all of its windows' input, which it routes to its surfaces itself; beui's
-    /// document, which only shows what the root drew, hears none of it.
+    /// document, which only shows what the root drew, hears none of it. What lands on beui's
+    /// on-screen keyboard, over the root's window, is not offered here.
     fn input(
         &mut self,
         window: WindowId,

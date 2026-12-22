@@ -9,10 +9,12 @@ use beui_types::{Input, Key, KeyPress, Keystroke, Modifiers, PointerButton, Touc
 use beui_types::{Pos2, Vec2};
 use beui_types::{WindowId, WindowReport};
 
+use beui_core::software_keyboard::Route;
+
 use be_lib_ui_types::input::scrolled;
 
-/// The units an `Incoming` input is in. Logical input is converted with the zoom the frame
-/// lays out at; physical with the frame's whole scale.
+/// The units an `Incoming` input is in. Logical input is converted by how much a simulated
+/// screen's density scales the window's; physical with the frame's whole scale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Units {
     Physical,
@@ -214,6 +216,8 @@ pub(crate) struct Drain<'a> {
     /// Whether the program takes an input itself (`Program::input`), in its window's physical
     /// pixels at the scale it is handed with, with when the platform sampled it, if it said.
     pub take: &'a mut dyn FnMut(Taken<'_>) -> bool,
+    /// Who hears an input in a window's points (`SoftwareKeyboard::route`).
+    pub route: &'a dyn Fn(WindowId, &Input) -> Route,
 }
 
 /// What the intake offers the program to take itself (`Drain::take`).
@@ -228,13 +232,26 @@ pub(crate) enum Taken<'a> {
 /// Offers the program `input`, in `window`'s points, as the window's physical pixels at their
 /// scale: what a program that routes input itself takes is in the window contract's terms
 /// (be_lib_window_system::event::Event::Input), whether the platform or a layer made it.
+///
+/// What lands on the on-screen keyboard is the keyboard's, which shows over the program.
 fn take(drain: &mut Drain<'_>, window: WindowId, input: &Input, time: Option<Instant>) -> bool {
+    let route = (drain.route)(window, input);
+    let input = match (route, input) {
+        (Route::Keyboard, _) => return false,
+        (Route::Entered, Input::Pen { pos, pen, .. }) => Input::Pen {
+            phase: PenPhase::Gone,
+            pos: *pos,
+            pen: *pen,
+        },
+        (Route::Entered, _) => Input::PointerLeft,
+        (Route::Program | Route::Both, input) => input.clone(),
+    };
     let scale = drain.pixels_per_point;
     let physical = match scale {
-        1.0 => input.clone(),
-        scale => input.clone().scaled(scale),
+        1.0 => input,
+        scale => input.scaled(scale),
     };
-    (drain.take)(Taken::Input(window, &physical, scale, time))
+    (drain.take)(Taken::Input(window, &physical, scale, time)) && route == Route::Program
 }
 
 impl Intake {
