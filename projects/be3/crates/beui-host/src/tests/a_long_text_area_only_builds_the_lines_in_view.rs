@@ -2,7 +2,7 @@ use super::*;
 use crate::native::Document;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::{EditorCommand, TextBuffer};
 use std::sync::Arc;
 
@@ -35,13 +35,7 @@ fn a_long_text_area_only_builds_the_lines_in_view() {
         held.update(|held| *held = Some(state));
         view! {
             <Frame @node_ref=&area width=500.0 height=300.0>
-                <TextArea
-                    colors={area_colors()}
-                    look={area_look()}
-                    font_size=AREA_FONT_SIZE
-                    padding=AREA_PADDING
-                    state={state}
-                />
+                <Area state={state} />
             </Frame>
         }
     });

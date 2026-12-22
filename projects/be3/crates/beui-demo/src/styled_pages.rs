@@ -1149,11 +1149,6 @@ fn NameInput() -> NodeId {
                 "Click to place the caret, drag to select, and Ctrl+Z to undo."
             </Text>
             <TextInput
-                value=String::new()
-                placeholder="A note, over several lines"
-                multiline=true
-            />
-            <TextInput
                 value="https://blocks.example/invite/3f9c"
                 label="Invite link"
                 copyable=true
