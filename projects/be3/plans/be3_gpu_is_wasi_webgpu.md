@@ -18,8 +18,7 @@ it:
 
 - the WIT that imports or uses it: be-wasm-gpu-abi's `wit/world.wit` and `wit/host.wit`;
 - the generator's `local` list in be-wasm-gpu-abi's `src/lib.rs`, until step 1 replaces it;
-- the raw apps, which are wat: be-wasm-host's `src/tests/standalone.wat` and
-  be-wasm-root-host's `src/tests/painter.wat`.
+- the raw app, which is wat: be-wasm-host's `src/tests/standalone.wat`.
 
 The file is not in the repository. To read it, build its target and open the path buck2
 prints (projects/be3/guides/app_libraries.md, "The gpu", says the same):
