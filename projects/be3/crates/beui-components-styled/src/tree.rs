@@ -7,11 +7,13 @@ use crate::list::List;
 use crate::list::Spacer;
 use crate::scroll::{Bleed, Scroll};
 use crate::text::{Icon, Text, TextColor, TextSize};
-use crate::text_input::text_input_style;
+use crate::text_area::{FieldText, text_area_geometry};
+use crate::text_input::FieldFace;
 use crate::theme::{Density, use_density};
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
+use beui_components_unstyled::TextRow;
 use beui_components_unstyled::{
     ButtonHandle, Edge, ItemMenu, PopupHandle, PopupTriggerHandle, TextInputHandle, TreeItem,
     TreeRevealHandle, TreeRowEdit, TreeRowHandle, TreeToggleHandle,
@@ -352,25 +354,31 @@ where
 #[component]
 fn RowEditField(edit: TreeRowEdit, sized: Memo<Metrics>) -> NodeId {
     let height = create_memo(move || Size::Custom(sized.get().row - 2.0 * OUTLINE_WIDTH.px()));
-    let style = unstyled::TextInputStyle {
-        padding_horizontal: Prop::Static(PADDING_HORIZONTAL.px() - OUTLINE_WIDTH.px()),
-        ..text_input_style()
-    };
+    let padding = Space::Custom(PADDING_HORIZONTAL.px() - OUTLINE_WIDTH.px());
     view! {
         <unstyled::TreeRowEditor
             edit
-            style
+            geometry={text_area_geometry(TextSize::Base, Padding::horizontal(padding))}
+            text={|row: TextRow| view! {
+                <FieldText row />
+            }}
             content={move |handle: TextInputHandle| view! {
-                <Frame
-                    height={height}
-                    fill=ColorRole::Control
-                    border={Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)}
-                    radius=Radius::Sm
-                >
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                        <ListItem grow=1.0>{handle.field}</ListItem>
-                    </List>
-                </Frame>
+                <FieldFace handle>
+                    <Frame
+                        height={height}
+                        fill=ColorRole::Control
+                        border={Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)}
+                        radius=Radius::Sm
+                    >
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=Space::None
+                        >
+                            <ListItem grow=1.0>{handle.field}</ListItem>
+                        </List>
+                    </Frame>
+                </FieldFace>
             }}
         />
     }

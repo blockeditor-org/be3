@@ -75,6 +75,7 @@ pub use banner::Banner;
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
 pub use beui_components_unstyled::NumberDrag;
+pub use beui_components_unstyled::search_emoji;
 pub use beui_components_unstyled::{
     Action, ActionBuilder, ActionScope, Chord, MenuNode, Pin, Submenu, action_checked,
     action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,
@@ -91,9 +92,8 @@ pub use beui_components_unstyled::{
 pub use beui_components_unstyled::{
     ChoiceOption, Container, DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes,
     MenuThen, PanZoom, PanZoomHandle, PanZoomView, PointerLock, PointerLockHandle, Prose,
-    ProseLine, RemoteTextCursor, ScrollAnchor, SliderScale, SyntaxColors, TextAreaColors,
-    TextAreaState, TextWidget, TileDragOver, TileDrop, TreeDragOver, TreeDrop, TreeItem,
-    container_size, narrower_than,
+    ProseLine, RemoteTextCursor, ScrollAnchor, SliderScale, TextAreaState, TextWidget,
+    TileDragOver, TileDrop, TreeDragOver, TreeDrop, TreeItem, container_size, narrower_than,
 };
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
 pub use beui_components_unstyled::{
@@ -109,7 +109,6 @@ pub use beui_components_unstyled::{
 };
 pub use beui_components_unstyled::{SheetRoom, Window};
 pub use beui_components_unstyled::{TREEMAP_MOST_TILES, TreemapItem, TreemapTile, TreemapTileKey};
-pub use beui_components_unstyled::{emoji_completer, search_emoji};
 pub use beui_view::primitives::{
     Break, Canvas, CanvasItem, Drawing, GridCell, Interactive, KeepAlive, Kept, Layer, Layers,
     ListItem, Offset, Portal, TextChild, TextItem, VirtualList,
@@ -168,13 +167,13 @@ pub use text::{
 pub use text_area::emoji::emoji_menu;
 pub use text_area::format_bar::FormatBar;
 pub use text_area::{
-    DocumentLeaf, DocumentLine, DocumentMarker, TextArea, TextAreaSurfaceApi, text_area_colors,
-    text_area_geometry, text_area_look,
+    CARET_WIDTH, DocumentGutter, DocumentLine, DocumentMarker, DocumentScroll, DocumentText,
+    FieldText, TextArea, TextAreaSurfaceApi, document_geometry, text_area_geometry,
 };
 pub use text_input::TextInput;
 pub use theme::{
-    Density, Theme, ThemeKind, ThemeProvider, ThemeStore, ThemeTokens, ThemedDefinitions,
-    define_themed_colors, provide_density, use_density, use_theme,
+    Density, SyntaxColors, Theme, ThemeKind, ThemeProvider, ThemeStore, ThemeTokens,
+    ThemedDefinitions, define_themed_colors, provide_density, use_density, use_theme,
 };
 pub use tile_button::TileButton;
 pub use tile_grid::{TileFace, TileGrid};

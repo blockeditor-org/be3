@@ -5,11 +5,12 @@ use crate::list::List;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor};
-use crate::text_input::text_input_style;
+use crate::text_area::FieldText;
+use crate::text_input::{FieldFace, field_geometry};
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CommandPaletteApi, CommandRowHandle, PaletteItems, TextInputHandle,
+    CommandPaletteApi, CommandRowHandle, PaletteItems, TextInputHandle, TextRow,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -54,7 +55,10 @@ pub fn CommandPalette(
             search_content={move |handle| view! {
                 <PaletteSearch @test_id={search_id.clone()} handle />
             }}
-            search_style={text_input_style()}
+            search_geometry={field_geometry()}
+            search_text={|row: TextRow| view! {
+                <FieldText row />
+            }}
             scroll={|rows: NodeId| view! {
                 <Scroll fit=true>{rows}</Scroll>
             }}
@@ -96,22 +100,24 @@ fn PalettePanel(children: Child) -> NodeId {
 pub(crate) fn PaletteSearch(handle: TextInputHandle) -> NodeId {
     let TextInputHandle { field, .. } = handle;
     view! {
-        <Frame
-            height=SEARCH_HEIGHT
-            fill=ColorRole::Surface
-            border={Border::new(ColorRole::Accent)}
-            radius=Radius::Md
-            padding={Padding::horizontal(PADDING_HORIZONTAL)}
-        >
-            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Text color=TextColor::Muted align=TextAlign::Center>
-                    <Icon glyph=ICON_SEARCH />
-                </Text>
-                <ListItem grow=1.0>
-                    <Frame>{field}</Frame>
-                </ListItem>
-            </List>
-        </Frame>
+        <FieldFace handle>
+            <Frame
+                height=SEARCH_HEIGHT
+                fill=ColorRole::Surface
+                border={Border::new(ColorRole::Accent)}
+                radius=Radius::Md
+                padding={Padding::horizontal(PADDING_HORIZONTAL)}
+            >
+                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                    <Text color=TextColor::Muted align=TextAlign::Center>
+                        <Icon glyph=ICON_SEARCH />
+                    </Text>
+                    <ListItem grow=1.0>
+                        <Frame>{field}</Frame>
+                    </ListItem>
+                </List>
+            </Frame>
+        </FieldFace>
     }
 }
 

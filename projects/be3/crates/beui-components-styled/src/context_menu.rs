@@ -73,13 +73,13 @@ pub fn ContextMenu(
     }
 }
 
-/// `field`, a text with a selection, growing by `grow`, with the popup and toolbar of the menu it
+/// A text with a selection, growing by `grow`, with the popup and toolbar of the menu it
 /// is placed in: the menu never opens as a sheet, which would cover the text.
 #[component]
-pub(crate) fn TextMenuParts(field: NodeId, grow: Prop<f32>) -> NodeId {
+pub(crate) fn TextMenuParts(grow: Prop<f32>, children: Child) -> NodeId {
     view! {
         <List spacing=Space::None>
-            <ListItem grow>{field}</ListItem>
+            <ListItem grow>{children}</ListItem>
             <unstyled::MenuPopup sheet=SheetWhen::Never>|popup: PopupHandle|
                 <MenuFace popup />
             </unstyled::MenuPopup>

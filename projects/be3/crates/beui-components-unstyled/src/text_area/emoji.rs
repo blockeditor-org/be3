@@ -1,13 +1,9 @@
-use super::completion::{Completer, Completion};
+use super::completion::Completion;
 
 const RESULTS: usize = 8;
 const POPULAR: [&str; RESULTS] = [
     "smile", "joy", "heart", "+1", "tada", "fire", "eyes", "rocket",
 ];
-
-pub fn emoji_completer() -> Completer {
-    Completer::new(':', search_emoji)
-}
 
 pub fn search_emoji(query: &str) -> Vec<Completion> {
     let query = query.to_ascii_lowercase();
