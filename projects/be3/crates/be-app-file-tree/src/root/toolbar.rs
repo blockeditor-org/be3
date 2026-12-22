@@ -92,6 +92,7 @@ fn FilterField(zoom: Zoom, query: Signal<String>) -> NodeId {
                 None => "Filter files".to_owned(),
             }}
             label="Filter files"
+            keyboard_on_focus=false
             glyph=ICON_SEARCH
             clearable=true
             @test_id={"file-tree.filter"}

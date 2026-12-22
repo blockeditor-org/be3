@@ -259,7 +259,6 @@ pub fn SelectList(
                 root.close();
             }}
             focused={move || open.get() && root.searching.get()}
-            keyboard_on_focus=false
             on_focus_change={move |has_focus: bool| {
                 if !has_focus {
                     root.searching.set(false);
