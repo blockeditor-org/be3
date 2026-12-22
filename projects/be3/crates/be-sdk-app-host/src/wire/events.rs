@@ -8,27 +8,28 @@ use be_sdk_api::shell_types::EditorEvent;
 use crate::calls::EditorAnswer;
 
 /// What an editor is asked to do as an event of its own, answered with a call (`EditorAnswer`).
-#[derive(Clone, Copy, PartialEq)]
+#[derive(PartialEq)]
 pub(super) enum Ask {
     Creation,
-    Artifact,
+    /// To make its artifact again with these settings.
+    Artifact(Vec<u8>),
 }
 
 impl Ask {
     fn of(event: &EditorEvent) -> Option<Self> {
         match event {
             EditorEvent::CommitCreation => Some(Self::Creation),
-            EditorEvent::RegenerateArtifact(_) => Some(Self::Artifact),
+            EditorEvent::RegenerateArtifact(settings) => Some(Self::Artifact(settings.clone())),
             _ => None,
         }
     }
 
-    /// The answer of an editor that will not answer it.
+    /// The answer of an editor that ended before it did.
     pub(super) fn refused(self) -> EditorAnswer {
         let failure = be_sdk_api::Failure::Unavailable;
         match self {
             Self::Creation => EditorAnswer::Created(Err(failure)),
-            Self::Artifact => EditorAnswer::Regenerated(Err(failure)),
+            Self::Artifact(_) => EditorAnswer::Regenerated(Err(failure)),
         }
     }
 }
@@ -37,10 +38,9 @@ impl Ask {
 #[derive(Default)]
 pub(super) struct Events {
     watch: Watch<Vec<EditorEvent>>,
-    /// Asked in what the watch holds.
-    held: Option<Ask>,
-    /// Asked in what the editor took last.
-    taken: Option<Ask>,
+    /// What it was asked last and has yet to answer: newer settings of an artifact take the
+    /// place of older ones, whose answer no longer counts.
+    asked: Option<Ask>,
 }
 
 impl Events {
@@ -58,12 +58,9 @@ impl Events {
     }
 
     pub(super) fn push(&mut self, connection: &mut Connection, event: EditorEvent) {
-        let ask = Ask::of(&event);
-        let asked = match self.watch.waiting() {
-            true => &mut self.taken,
-            false => &mut self.held,
-        };
-        *asked = ask.or(*asked);
+        if let Some(ask) = Ask::of(&event) {
+            self.asked = Some(ask);
+        }
         self.watch.change(connection, |held| {
             let mut events = held.unwrap_or_default();
             EditorEvent::queue(&mut events, event);
@@ -71,26 +68,23 @@ impl Events {
         });
     }
 
-    /// The editor asks for what happened next: what it was asked before and did not answer, unless
-    /// it takes the same ask again now, whose answer stands for both.
+    /// The editor asks for what happened next.
     pub(super) fn next(
         &mut self,
         connection: &mut Connection,
         reply: Reply<Vec<EditorEvent>, wire::Schema>,
-    ) -> Option<Ask> {
+    ) {
         self.watch.next(connection, reply);
-        let asked = self.held.take();
-        std::mem::replace(&mut self.taken, asked).filter(|left| asked != Some(*left))
     }
 
     /// The editor answers `ask`: false when it was not asked it, answered already, or was asked
-    /// again since (an artifact's settings changed as it was made), whose answer is still to come.
-    pub(super) fn answered(&mut self, ask: Ask) -> bool {
-        self.taken.take_if(|taken| *taken == ask).is_some() && self.held != Some(ask)
+    /// for something else since.
+    pub(super) fn answered(&mut self, ask: &Ask) -> bool {
+        self.asked.take_if(|asked| asked == ask).is_some()
     }
 
     /// Its editor reads it no more: what it was asked and did not answer.
     pub(super) fn ended(self) -> Option<Ask> {
-        self.taken.or(self.held)
+        self.asked
     }
 }

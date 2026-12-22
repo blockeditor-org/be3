@@ -156,8 +156,19 @@ guarantees:
   The app may show which account hosts, since it is checked as one
   (projects/be3/decisions/share_links_are_an_out_of_band_start.md).
 - **A Join editor that falls behind loses the channel, not a message.** One that
-  leaves `EVENTS_KEPT` events untaken hears `closed` after them, and its device
-  joins again once it took them (`projects/be3/crates/be-host-stack/src/joining.rs`).
+  leaves `EVENTS_KEPT` events untaken hears `closed` after them and nothing
+  more, while the device's other editors of the block go on
+  (`projects/be3/crates/be-host-blocks/src/serving/channel.rs`). Once it took them the channel
+  opens for it as for an editor that comes late, below.
+- **`joined` means "send this member your state"**, and a host component can hear
+  it more than once of one member, so it must not count players by it. It hears
+  it as the member is admitted, and again as the member sends an empty message on
+  its channel, with no `left` between. be-host alone sends that one, for an
+  editor that comes while its device's channel is open; an app's own empty
+  `tell-host` is refused. The state goes to the device: every editor of the block
+  on it hears it, as `said`, so an app takes it in place of what it had. An
+  editor may hear what the host said before it got to the ask first, so an app
+  whose host sends changes must cope with changes that arrive before the state.
 
 ### Who hosts
 

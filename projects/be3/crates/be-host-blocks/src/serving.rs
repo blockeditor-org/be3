@@ -29,6 +29,7 @@ fn roles_changed() {
 }
 
 mod blocks;
+mod channel;
 mod children;
 mod instance;
 mod lifecycle;
@@ -137,6 +138,7 @@ pub struct InstanceBlocks {
     /// only the block's host channel: one whose access crosses between Join and View is closed
     /// at the app and opened again as the other kind.
     pub joined: bool,
+    channel: channel::ChannelNews,
     pub heads: Heads,
     members: Members,
     revision_previews: HashMap<be_sdk_api::ops::OpId, services::RevisionPreview>,
@@ -207,8 +209,10 @@ pub type FileSaver =
 pub trait ServingHost {
     /// Something `instance` did that the host acts on.
     fn emit(&self, app_id: &str, instance: EditorInstanceId, event: ServedEvent);
-    /// It copied `items` (`shell-message.copy`).
-    fn copy(&self, app_id: &str, instance: EditorInstanceId, items: Vec<be_sdk_api::ClipItem>);
+    /// It started its copy `copy` (`shell-message.copying`).
+    fn copying(&self, instance: EditorInstanceId, copy: u64);
+    /// What a copy of its holds (`shell-message.copy`).
+    fn copy(&self, instance: EditorInstanceId, copied: be_sdk_api::shell_types::CopiedItems);
     /// It reported a failure for the person to see.
     fn report_failure(&self, message: String);
     /// Asks the person to pick a file, for the editor `instance`.
@@ -420,6 +424,7 @@ impl InstanceBlocks {
         self.shows.clear();
         self.blocks_due = true;
         self.version_sent = None;
+        self.channel = channel::ChannelNews::default();
         self.state.size = None;
         for link in self.content.iter_mut().chain(self.watched.values_mut()) {
             link.delivered = false;
@@ -460,6 +465,7 @@ impl InstanceBlocks {
             state: InstanceState::default(),
             made: HashSet::default(),
             joined: false,
+            channel: channel::ChannelNews::default(),
             heads: Heads::default(),
             members: Members::default(),
             revision_previews: HashMap::default(),

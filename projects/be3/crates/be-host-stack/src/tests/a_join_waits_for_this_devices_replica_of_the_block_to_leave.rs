@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::testing::next_hosted;
+
 /// An editor here that joins a hosted block as a Join member while this device's replica of the
 /// block is open waits for the replica to close and leave before it joins: the server knows one
 /// member per connection, so a join beside the replica would take it out of the session, and
@@ -23,7 +25,7 @@ fn a_join_waits_for_this_devices_replica_of_the_block_to_leave() {
     set_access(block, host.account(), be_block_graph::Access::Edit, |_| {});
     flush_and_send();
     assert_eq!(status().error, None);
-    let mut events = join_as_editor(&host, block, true);
+    let mut events = host.join_as_editor(block, true);
 
     open(block, CounterContent::CONTENT_TYPE);
     wait_until("the replica is in the session", |shared| {
@@ -48,7 +50,7 @@ fn a_join_waits_for_this_devices_replica_of_the_block_to_leave() {
     );
 
     close(block);
-    let (member, mut admitted) = admit(&host, &mut events, block);
+    let (member, mut admitted) = host.admit(&mut events, block);
     wait_until("the channel is open", |shared| {
         shared.channel_hosts.get(&block) == Some(&host.account())
     });

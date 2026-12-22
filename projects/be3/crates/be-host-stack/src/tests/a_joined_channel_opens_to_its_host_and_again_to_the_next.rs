@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::testing::next_hosted;
+
 use be_sdk_api::blocks::ChannelEvent;
 
 /// An editor here that joins a hosted block as a Join member (`want_channel`;
@@ -32,11 +34,11 @@ fn a_joined_channel_opens_to_its_host_and_again_to_the_next() {
 
     // The first claims the lease and hosts, and the second stands by: a device hosts only by a
     // claim, as its host component starts (projects/be3/guides/blocks/hosted.md, "Who hosts").
-    let mut first_events = join_as_editor(&first, block, true);
-    let mut second_events = join_as_editor(&second, block, false);
+    let mut first_events = first.join_as_editor(block, true);
+    let mut second_events = second.join_as_editor(block, false);
     let joiner = Owner::Editor(1);
     want_channel(joiner, Some(block));
-    let (member, mut admitted) = admit(&first, &mut first_events, block);
+    let (member, mut admitted) = first.admit(&mut first_events, block);
     first.runtime.block_on(async {
         first
             .peer
@@ -155,7 +157,7 @@ fn a_joined_channel_opens_to_its_host_and_again_to_the_next() {
             .await
             .expect("the second host claims the lease");
     });
-    admit(&second, &mut second_events, block);
+    second.admit(&mut second_events, block);
     let heard = channel_until("heard the second host", block, |count| count >= 1);
     assert_eq!(
         heard,

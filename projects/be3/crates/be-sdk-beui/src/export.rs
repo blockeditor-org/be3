@@ -393,8 +393,11 @@ impl ArtifactRun {
             });
             (settings, (again, waiting))
         });
+        let earlier = Rc::clone(&outcome);
         artifacts.on_regenerate(move |data| {
             let (again, waiting) = asked;
+            // How it went with settings before these is no longer asked.
+            earlier.take();
             waiting.set(true);
             applied.set(data.to_vec());
             again.notify();
