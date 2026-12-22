@@ -1492,7 +1492,6 @@ impl RootShell {
             self.core.desktop,
             root,
             list,
-            context.pixels_per_point(),
             &mut self.document,
         );
         #[cfg(target_arch = "wasm32")]
