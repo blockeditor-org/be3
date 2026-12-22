@@ -16,7 +16,7 @@ use super::screen::{Damage, Frame, Screen};
 use be_lib_dmabuf::{Usage, Vulkan};
 
 use crate::density::natural_scale;
-use crate::display::{DisplayConfig, DisplayMode, DisplayUse, Monitor};
+use crate::display::{DisplayConfig, DisplayMode, DisplayUse, Monitor, chosen_scale};
 use crate::gpu::{Gpu, Submitted};
 use crate::modes::{
     Candidate, Timing, choose, default_mode, identity, listed, monitor_id, monitor_name,
@@ -178,7 +178,8 @@ impl Output {
         let id = monitor_id(identity.as_ref(), &connector_name);
         let modes = info.modes().to_vec();
         let candidates: Vec<Candidate> = modes.iter().map(candidate).collect();
-        let chosen = choose(&candidates, config.mode(&id)).ok_or("the connector has no modes")?;
+        let setup = config.display(&id);
+        let chosen = choose(&candidates, setup.mode).ok_or("the connector has no modes")?;
         let mode = modes[chosen];
         let fd = drm.device_fd();
         let resources = fd
@@ -217,7 +218,7 @@ impl Output {
             )?,
         };
         let fencing = syncobj && !buffers.imported && !swapchain.is_legacy();
-        let mut screen = Screen::new(gpu, size_of(&mode), config.rotation(&id));
+        let mut screen = Screen::new(gpu, size_of(&mode), setup.rotation);
         let held = matches!(
             info.interface(),
             connector::Interface::DSI | connector::Interface::DPI
@@ -225,7 +226,7 @@ impl Output {
         let millimetres = info
             .size()
             .filter(|(width, height)| *width > 0 && *height > 0);
-        screen.scale = config.scale(&id).unwrap_or_else(|| {
+        screen.scale = chosen_scale(&setup).unwrap_or_else(|| {
             forced_scale.unwrap_or_else(|| natural_scale(size_of(&mode), millimetres, held))
         });
         Ok(Self {

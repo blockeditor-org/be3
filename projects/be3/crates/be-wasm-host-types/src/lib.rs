@@ -159,15 +159,18 @@ pub struct ViewSize {
     pub height: f32,
 }
 
-/// The input remaps the host runs (be-block-input's `InputRemapper`, the block the
-/// account's input settings name): the staged app `app`'s worker `module`, with its
-/// configuration.
+/// A change the host's platform made to how its displays are set up, which the account's settings
+/// take in: a change the person did not keep put back, or a mode this device showed kept.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
-pub struct RemapRun {
-    pub app: String,
-    pub module: String,
-    pub config: Vec<u8>,
+pub struct DisplayChange {
+    /// How they were set up, and are now: be-lib-ui-types' `DisplayConfig` in its encoding
+    /// (`DisplayConfig::encode`).
+    pub from: Vec<u8>,
+    pub to: Vec<u8>,
+    /// The displays, by id, whose mode set for them this device showed and nobody kept, so it
+    /// shows another: what every other device shows there stays as it is.
+    pub fallen_back: Vec<String>,
 }
 
 /// The size in pixels of a picture the host offered an app.

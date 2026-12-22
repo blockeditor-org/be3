@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_picture_larger_than_a_thumbnail_is_not_decoded() {
-    let side = be_block::THUMBNAIL_PIXELS;
+    let side = be_wasm_sandbox_host::MAX_PICTURE_SIDE;
     let png = |width: u32, height: u32| {
         png_of(&vec![200; (width * height * 4) as usize], width, height).unwrap()
     };

@@ -269,21 +269,28 @@ struct Core<G> {
     host_commands: Vec<be_wasm_root_api::HostCommand>,
     /// The pages the root asked to open (`host.open-page`), until the host takes them.
     pages: Vec<String>,
-    /// The settings the root asked the host to apply (`host.apply-settings`), each with its
-    /// kind, until the host takes them.
-    applied_settings: Vec<(
-        be_wasm_stack_api::SettingsKind,
-        be_wasm_stack_api::LayerSettings,
-    )>,
-    /// The remaps the root last asked the host to run (`host.apply-remap`), until the host
-    /// takes them: only the latest counts.
-    applied_remap: Option<Option<be_wasm_host_types::RemapRun>>,
-    /// The host's writes to its settings the root has not heard yet (`host.settings-writes`),
-    /// each kind's in order.
-    settings_writes: Vec<be_wasm_root_api::KindWrites>,
-    /// The root's `host.settings-writes` call waiting for writes, while one does.
-    settings_writes_watcher:
-        Option<Reply<Vec<be_wasm_root_api::KindWrites>, be_wasm_ops::wire::Schema>>,
+    /// How the root last asked the displays to be set up (`host.configure-displays`), and its
+    /// calls the host has yet to answer whether it does.
+    #[cfg(not(target_arch = "wasm32"))]
+    displays_configured: Configuring,
+    /// How the root last asked the input devices to be read (`host.configure-input`), as
+    /// `displays_configured`.
+    #[cfg(not(target_arch = "wasm32"))]
+    input_configured: Configuring,
+    /// The host's changes to the displays' setup the root has not heard yet
+    /// (`host.display-changes`), oldest first.
+    display_changes: Vec<be_wasm_host_types::DisplayChange>,
+    /// The root's `host.display-changes` call waiting for some, while one does.
+    display_changes_watcher:
+        Option<Reply<Vec<be_wasm_host_types::DisplayChange>, be_wasm_ops::wire::Schema>>,
+    /// The root's `host.idle` calls waiting for the session to idle.
+    idling: Vec<Idling>,
+    /// Whether the root asked for the displays off (`host.displays-off`), until the host takes it.
+    displays_off: bool,
+    /// What the host kept for the root (`host.kept`).
+    kept: Vec<u8>,
+    /// What the root asked the host to keep for it (`host.keep`), until the host takes it.
+    keep: Option<Vec<u8>>,
     /// The file dialogs the root asked for that the host has not taken yet.
     file_asks: Vec<FileAsk>,
     /// The root's file dialog calls the host has yet to answer, by the id it answers them by:
@@ -419,6 +426,46 @@ impl ThumbnailReply {
     }
 }
 
+/// A configuration the root asks for, and its calls until the host answers whether the platform
+/// takes it.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct Configuring {
+    config: Vec<u8>,
+    replies: Vec<Reply<bool, be_wasm_ops::wire::Schema>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Configuring {
+    /// Only the latest configuration counts: the calls before it are answered with it.
+    fn ask(&mut self, config: Vec<u8>, reply: Reply<bool, be_wasm_ops::wire::Schema>) {
+        self.config = config;
+        self.replies.push(reply);
+    }
+
+    fn answer(&mut self, connection: &mut Connection, apply: impl FnOnce(&[u8]) -> bool) {
+        if self.replies.is_empty() {
+            return;
+        }
+        let taken = apply(&std::mem::take(&mut self.config));
+        for reply in self.replies.drain(..) {
+            reply.send(connection, &taken);
+        }
+    }
+}
+
+/// A `host.idle` call waiting for the session to idle.
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(dead_code, reason = "a page cannot tell, so none is answered")
+)]
+struct Idling {
+    after: Duration,
+    /// When the host first heard it, on the host's clock.
+    from: Option<Duration>,
+    reply: Reply<(), be_wasm_ops::wire::Schema>,
+}
+
 impl<G: Inline> Core<G> {
     /// Takes over `guest`, the root, which has started, and what it sent while it started; the
     /// root and its apps draw if `draws`, as they have a display.
@@ -515,10 +562,16 @@ impl<G: Inline> Core<G> {
             core_watchers: Vec::new(),
             host_commands: Vec::new(),
             pages: Vec::new(),
-            applied_settings: Vec::new(),
-            applied_remap: None,
-            settings_writes: Vec::new(),
-            settings_writes_watcher: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            displays_configured: Configuring::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            input_configured: Configuring::default(),
+            display_changes: Vec::new(),
+            display_changes_watcher: None,
+            idling: Vec::new(),
+            displays_off: false,
+            kept: Vec::new(),
+            keep: None,
             file_asks: Vec::new(),
             file_replies: std::collections::BTreeMap::new(),
             pick_replies: std::collections::BTreeMap::new(),
@@ -894,45 +947,67 @@ impl<G: Inline> Core<G> {
         std::mem::take(&mut self.pages)
     }
 
-    /// The settings the root asked the host to apply since the last call, oldest first.
-    fn take_applied_settings(
-        &mut self,
-    ) -> Vec<(
-        be_wasm_stack_api::SettingsKind,
-        be_wasm_stack_api::LayerSettings,
-    )> {
-        std::mem::take(&mut self.applied_settings)
+    /// Sets the displays up as the root last asked, if it asked since the last call, telling it
+    /// whether `apply` does.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn configure_displays(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+        self.displays_configured.answer(&mut self.connection, apply);
     }
 
-    /// The remaps the root last asked the host to run, if it asked since the last call.
-    fn take_applied_remap(&mut self) -> Option<Option<be_wasm_host_types::RemapRun>> {
-        self.applied_remap.take()
+    /// Reads the input devices as the root last asked, as `configure_displays` does.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn configure_input(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+        self.input_configured.answer(&mut self.connection, apply);
     }
 
-    /// Hands the root the host's `writes` to its settings of `kind`, after those it has not
-    /// heard yet (`host.settings-writes`). Answers whether a root's call waited for them.
-    fn write_settings(
-        &mut self,
-        kind: be_wasm_stack_api::SettingsKind,
-        writes: Vec<be_wasm_stack_api::SettingsWrite>,
-    ) -> bool {
-        if writes.is_empty() {
-            return false;
-        }
-        match self.settings_writes.last_mut() {
-            Some(last) if last.kind == kind => last.writes.extend(writes),
-            Some(_) | None => self
-                .settings_writes
-                .push(be_wasm_root_api::KindWrites { kind, writes }),
-        }
-        let Some(reply) = self.settings_writes_watcher.take() else {
+    /// Hands the root the host's `change` to the displays' setup, after those it has not heard
+    /// yet (`host.display-changes`). Answers whether a root's call waited for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn change_displays(&mut self, change: be_wasm_host_types::DisplayChange) -> bool {
+        self.display_changes.push(change);
+        let Some(reply) = self.display_changes_watcher.take() else {
             return false;
         };
         reply.send(
             &mut self.connection,
-            &std::mem::take(&mut self.settings_writes),
+            &std::mem::take(&mut self.display_changes),
         );
         true
+    }
+
+    /// Answers the root's `host.idle` calls that are due at `now`, nobody having used the
+    /// session for `idle`. Answers whether any was, and how long until the next is.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn show_idle(&mut self, now: Duration, idle: Duration) -> (bool, Option<Duration>) {
+        let used = now.saturating_sub(idle);
+        let mut next: Option<Duration> = None;
+        let mut answered = false;
+        for mut idling in std::mem::take(&mut self.idling) {
+            let from = *idling.from.get_or_insert(now);
+            let due = from.max(used).saturating_add(idling.after);
+            match due.checked_sub(now).filter(|left| !left.is_zero()) {
+                Some(left) => {
+                    next = Some(next.map_or(left, |next| next.min(left)));
+                    self.idling.push(idling);
+                }
+                None => {
+                    answered = true;
+                    idling.reply.send(&mut self.connection, &());
+                }
+            }
+        }
+        (answered, next)
+    }
+
+    /// Whether the root asked for the displays off since the last call.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_displays_off(&mut self) -> bool {
+        std::mem::take(&mut self.displays_off)
+    }
+
+    /// What the root last asked the host to keep for it, if it asked since the last call.
+    fn take_kept(&mut self) -> Option<Vec<u8>> {
+        self.keep.take()
     }
 
     /// Keeps a file dialog the root asked for, for the host to take (`take_file_asks`): the app
@@ -1455,6 +1530,15 @@ impl<G: Inline> Core<G> {
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
+                        .idling
+                        .iter()
+                        .position(|idling| idling.reply.op() == op)
+                    {
+                        self.idling
+                            .remove(at)
+                            .reply
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
                         .close_watchers
                         .iter()
                         .position(|reply| reply.op() == op)
@@ -1616,23 +1700,43 @@ impl<G: Inline> Core<G> {
                 self.pages.push(url);
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::ApplySettings { kind, held, reply } => {
-                self.applied_settings.push((kind, held));
-                reply.send(&mut self.connection, &());
+            #[cfg(not(target_arch = "wasm32"))]
+            host::embed::Call::ConfigureDisplays { config, reply } => {
+                self.displays_configured.ask(config, reply);
             }
-            host::embed::Call::ApplyRemap { run, reply } => {
-                self.applied_remap = Some(run);
-                reply.send(&mut self.connection, &());
+            #[cfg(not(target_arch = "wasm32"))]
+            host::embed::Call::ConfigureInput { config, reply } => {
+                self.input_configured.ask(config, reply);
+            }
+            // A page sets up neither.
+            #[cfg(target_arch = "wasm32")]
+            host::embed::Call::ConfigureDisplays { reply, .. }
+            | host::embed::Call::ConfigureInput { reply, .. } => {
+                reply.send(&mut self.connection, &false);
             }
             // One call waits at a time: a later one takes the place of the one before, which
             // the root gave up on.
-            host::embed::Call::SettingsWrites { reply } => match self.settings_writes.is_empty() {
-                true => self.settings_writes_watcher = Some(reply),
+            host::embed::Call::DisplayChanges { reply } => match self.display_changes.is_empty() {
+                true => self.display_changes_watcher = Some(reply),
                 false => reply.send(
                     &mut self.connection,
-                    &std::mem::take(&mut self.settings_writes),
+                    &std::mem::take(&mut self.display_changes),
                 ),
             },
+            host::embed::Call::Idle { after, reply } => self.idling.push(Idling {
+                after: Duration::from_secs(after),
+                from: None,
+                reply,
+            }),
+            host::embed::Call::DisplaysOff { reply } => {
+                self.displays_off = true;
+                reply.send(&mut self.connection, &());
+            }
+            host::embed::Call::Kept { reply } => reply.send(&mut self.connection, &self.kept),
+            host::embed::Call::Keep { kept, reply } => {
+                self.keep = Some(kept);
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::PickFile {
                 instance,
                 filter,
@@ -1714,7 +1818,7 @@ impl<G: Inline> Core<G> {
                 self.push_syncs.push(sync);
                 reply.send(&mut self.connection, &());
             }
-            // One call waits at a time, as `settings-writes`.
+            // One call waits at a time, as `display-changes`.
             host::embed::Call::Lifecycle { reply } => match self.lifecycle.is_empty() {
                 true => self.lifecycle_watcher = Some(reply),
                 false => reply.send(&mut self.connection, &std::mem::take(&mut self.lifecycle)),

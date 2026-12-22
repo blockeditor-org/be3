@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use beui::{Input, Key, Keystroke, Modifiers};
 use smithay::input::keyboard::{keysyms, xkb};
 
-use super::input::InputConfig;
+use super::input::KeyboardConfig;
 use super::keys::{key, virtual_terminal};
 
 #[derive(Default, Debug, PartialEq)]
@@ -40,7 +40,7 @@ pub fn seat_edge(pressed: bool, count: u32) -> bool {
 }
 
 impl Keyboard {
-    pub fn new(config: &InputConfig) -> Option<Self> {
+    pub fn new(config: &KeyboardConfig) -> Option<Self> {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let keymap = xkb::Keymap::new_from_names(
             &context,
@@ -51,14 +51,12 @@ impl Keyboard {
             Some(config.options.clone()).filter(|options| !options.is_empty()),
             xkb::KEYMAP_COMPILE_NO_FLAGS,
         )?;
-        let mut keyboard = Self {
+        Some(Self {
             state: xkb::State::new(&keymap),
             modifiers: Modifiers::NONE,
             held: BTreeSet::new(),
             kept: BTreeSet::new(),
-        };
-        keyboard.set_layout(config.active_layout);
-        Some(keyboard)
+        })
     }
 
     pub fn set_layout(&mut self, index: u32) {

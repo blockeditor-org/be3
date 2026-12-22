@@ -1,23 +1,20 @@
 use super::*;
 
-use crate::display_settings::{Arrangement, ScreenPlace, ScreenUse};
+use crate::display_settings::{Arrangement, DisplayUse, ScreenPlace};
 
 #[test]
 fn a_screen_turned_off_and_the_arrangement_are_kept_apart_from_its_mode() {
     let laptop = "BOE|0x0A1B|0";
     let monitor = "DEL|U2723QE|1234";
     let settings = DisplaySettingsContent::default();
-    assert_eq!(settings.root().used(monitor), ScreenUse::Desktop);
+    assert_eq!(settings.root().used(monitor), DisplayUse::Desktop);
     assert_eq!(settings.root().main_screen(), None);
 
     let settings = edited(
         &settings,
-        [settings.root().set_used(
-            laptop,
-            Some(ScreenUse::Mirror {
-                of: monitor.to_owned(),
-            }),
-        )],
+        [settings
+            .root()
+            .set_used(laptop, Some(DisplayUse::Mirror(monitor.to_owned())))],
     );
     let arrangement = Arrangement {
         main: Some(monitor.to_owned()),
@@ -40,11 +37,9 @@ fn a_screen_turned_off_and_the_arrangement_are_kept_apart_from_its_mode() {
     );
     assert_eq!(
         settings.root().used(laptop),
-        ScreenUse::Mirror {
-            of: monitor.to_owned()
-        }
+        DisplayUse::Mirror(monitor.to_owned())
     );
-    assert_eq!(settings.root().used(monitor), ScreenUse::Desktop);
+    assert_eq!(settings.root().used(monitor), DisplayUse::Desktop);
     assert_eq!(settings.root().main_screen().as_deref(), Some(monitor));
     assert_eq!(
         settings.root().arrangement().place(laptop),

@@ -10,6 +10,11 @@ pub mod types {
     pub use be_lib_ui_keys::types::Key;
     pub use be_lib_ui_keys::types::KeyChord;
     pub use be_lib_ui_keys::types::Modifiers;
+    pub use be_lib_ui_preferences::types::DisplayMode;
+    pub use be_lib_ui_preferences::types::DisplayUse;
+    pub use be_lib_ui_preferences::types::InputDevice;
+    pub use be_lib_ui_preferences::types::PointerSettings;
+    pub use be_lib_ui_preferences::types::Rotation;
     use be_wasm_schema::Schema;
 
     /// One representation of content on the clipboard or dragged: a format
@@ -627,6 +632,107 @@ pub mod types {
         },
     }
 
+    /// How a display shows its part of the desktop: the platform's own choice wherever none is
+    /// made.
+    #[derive(
+        Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
+    #[schema(unfrozen)]
+    pub struct DisplaySetup {
+        /// The display, by the id its platform lists it by.
+        pub id: String,
+        pub mode: Option<DisplayMode>,
+        pub rotation: Rotation,
+        /// Its physical pixels per point.
+        pub scale: Option<f32>,
+        pub used: DisplayUse,
+        /// Where its top left corner is on the desktop, in points.
+        pub position: Option<be_lib_geometry::Pos2>,
+    }
+
+    /// How the platform's displays are set up. One it does not name is set up as `DisplaySetup`'s
+    /// default, and one it names that is not connected waits to be.
+    #[derive(
+        Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
+    #[schema(unfrozen)]
+    pub struct DisplayConfig {
+        pub displays: Vec<DisplaySetup>,
+        /// The main display, which new windows and the desktop's own bar go to.
+        pub main: Option<String>,
+    }
+
+    /// A pointing device of the platform's.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct PointerDevice {
+        pub device: InputDevice,
+        /// What the device does before the user changes it.
+        pub defaults: PointerSettings,
+        /// Set for a touchscreen or a pen, whose touches land on a display.
+        pub pointing: Option<Pointing>,
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Pointing {
+        /// The id of the display the device lands on until the user chooses one;
+        /// none while it spans every display, as a tablet with no screen does.
+        pub automatic: Option<String>,
+    }
+
+    /// How the platform reads its keyboards: the keymap by its xkb names, each empty for the
+    /// platform's own, and how a held key repeats.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct KeyboardConfig {
+        pub layout: String,
+        pub variant: String,
+        pub options: String,
+        /// How long a key is held before it repeats, in milliseconds.
+        pub repeat_delay: u32,
+        /// How many times a second it repeats then.
+        pub repeat_rate: u32,
+    }
+
+    /// A pointing device's own settings, over every device's.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct PointerSetup {
+        pub device: InputDevice,
+        pub settings: PointerSettings,
+        /// The id of the display its touches land on, if one was chosen.
+        pub display: Option<String>,
+    }
+
+    /// The module the platform hands every key, button and wheel turn before anything else sees
+    /// it, which answers what they become (be-lib-remap's protocol).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct InputRemap {
+        /// The staged app it ships with, and its path there.
+        pub app: String,
+        pub module: String,
+        /// What it is configured with, in its own encoding.
+        pub config: Vec<u8>,
+    }
+
+    /// How the platform reads its input devices.
+    #[derive(
+        Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
+    #[schema(unfrozen)]
+    pub struct InputConfig {
+        pub keyboard: KeyboardConfig,
+        /// Every pointing device's settings.
+        pub every_pointer: PointerSettings,
+        pub pointers: Vec<PointerSetup>,
+        /// Whether a middle click pastes the text selected last, where the platform's programs
+        /// do that.
+        pub middle_click_paste: bool,
+        pub remap: Option<InputRemap>,
+    }
+
     /// What a font face is for.
     #[derive(
         Clone,
@@ -671,15 +777,20 @@ pub mod types {
 }
 
 pub mod clipboard;
+pub mod devices;
 pub mod files;
 pub mod input;
 pub mod window;
 
 pub use be_lib_ui_preferences::{
-    CanvasTouch, DisplayMode, InputDevice, Motion, PointerSetting, PointerSettings, PointerSpeed,
-    PreferenceLayer, Preferences, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, DisplayUse, InputDevice, Motion, PointerSetting, PointerSettings,
+    PointerSpeed, PreferenceLayer, Preferences, Rotation, ThemeKind,
 };
 pub use clipboard::ClipItem;
+pub use devices::{
+    DisplayConfig, DisplaySetup, InputConfig, InputRemap, KeyboardConfig, PointerDevice,
+    PointerSetup, Pointing,
+};
 pub use files::{
     DroppedFile, FileFilter, FilePick, FileSave, KeptFile, PickedFile, SavedFile, StoredFile,
     StoredPick,

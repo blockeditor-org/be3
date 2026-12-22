@@ -2,7 +2,8 @@ use super::*;
 
 #[test]
 fn a_press_whose_release_was_lost_is_let_go_by_the_next_press_and_release() {
-    let mut keyboard = Keyboard::new(&InputConfig::default()).expect("the default keymap compiles");
+    let mut keyboard =
+        Keyboard::new(&KeyboardConfig::default()).expect("the default keymap compiles");
     let held = keyboard.key(CONTROL, true);
     assert!(held.inputs.contains(&Input::Modifiers(Modifiers::CTRL)));
 

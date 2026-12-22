@@ -40,8 +40,8 @@ fn changed(block: Uuid) -> be_host_stack::Changes {
     }
 }
 
-fn run(app: &str, module: &str, config: &[u8]) -> RemapRun {
-    RemapRun {
+fn run(app: &str, module: &str, config: &[u8]) -> InputRemap {
+    InputRemap {
         app: app.to_owned(),
         module: module.to_owned(),
         config: config.to_vec(),

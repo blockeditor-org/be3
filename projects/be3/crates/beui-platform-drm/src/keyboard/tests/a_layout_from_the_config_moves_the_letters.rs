@@ -2,9 +2,9 @@ use super::*;
 
 #[test]
 fn a_layout_from_the_config_moves_the_letters() {
-    let german = InputConfig {
+    let german = KeyboardConfig {
         layout: "de".to_owned(),
-        ..InputConfig::default()
+        ..KeyboardConfig::default()
     };
     let mut keyboard = Keyboard::new(&german).expect("the German keymap compiles");
 

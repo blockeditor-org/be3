@@ -19,7 +19,7 @@ fn another_change_while_asking_asks_again_with_the_full_time() {
 
     guard.revert();
     assert_eq!(
-        guard.applied().mode(MONITOR),
+        guard.applied().display(MONITOR).mode,
         Some(slow()),
         "reverting goes back to the mode before either change"
     );

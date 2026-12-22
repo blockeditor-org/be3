@@ -4,7 +4,8 @@ use beui::Key;
 
 #[test]
 fn a_shifted_letter_types_its_capital() {
-    let mut keyboard = Keyboard::new(&InputConfig::default()).expect("the default keymap compiles");
+    let mut keyboard =
+        Keyboard::new(&KeyboardConfig::default()).expect("the default keymap compiles");
     keyboard.key(SHIFT, true);
     let pressed = keyboard.key(KEY_A, true);
 
