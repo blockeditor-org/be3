@@ -717,9 +717,6 @@ pub mod types {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ThumbnailRead {
-        /// An editor of it is open in the stack, so its preview is drawn live:
-        /// what that shows may be ahead of any picture kept.
-        Live,
         /// It has no thumbnail this account may read: the content its head
         /// holds now (a thumbnail's `source`), empty for a block with none.
         None(Vec<u8>),
