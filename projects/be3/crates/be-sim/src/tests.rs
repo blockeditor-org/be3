@@ -142,3 +142,54 @@ fn teller(name: &str) -> Worker<Threaded<Infallible>> {
     .expect("the guest's thread starts");
     Worker::new(channel, waiting)
 }
+
+/// A guest that spawns a guest of its own as it starts, on its own thread, and hands it every
+/// frame it is handed, answering with what that guest answered, a step later.
+struct Spawner {
+    child: Option<Worker<Threaded<Infallible>>>,
+}
+
+impl Runnable for Spawner {
+    type Presented = Infallible;
+
+    fn start(&mut self) -> Result<Produced<Infallible>, String> {
+        self.child = Some(teller("child"));
+        Ok(Produced::sent(Vec::new(), StepTime::default()))
+    }
+
+    fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<Infallible>, String> {
+        let child = self.child.as_mut().expect("it started");
+        if let Some(failure) = child.poll() {
+            return Err(failure);
+        }
+        let answered = child.take_received();
+        if let Some(failure) = child.queue(frames) {
+            return Err(failure);
+        }
+        Ok(Produced::sent(answered, StepTime::default()))
+    }
+
+    fn take_wake(&mut self) -> bool {
+        false
+    }
+
+    fn on_wake(&self, _wake: Wake) {}
+
+    fn stop(&mut self) {}
+}
+
+/// A spawner spawned under whatever paces this thread, by `name`.
+fn spawner(name: &str) -> Worker<Threaded<Infallible>> {
+    let waiting = Arc::new(AtomicBool::new(false));
+    let channel = spawn(
+        Spawn {
+            name: name.to_owned(),
+            wake: Arc::new(|| {}),
+            waiting: Arc::clone(&waiting),
+            interrupt: Box::new(|| {}),
+        },
+        || Ok(Spawner { child: None }),
+    )
+    .expect("the guest's thread starts");
+    Worker::new(channel, waiting)
+}

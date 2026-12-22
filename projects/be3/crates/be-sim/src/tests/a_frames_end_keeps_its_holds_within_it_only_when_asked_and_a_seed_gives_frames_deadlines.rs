@@ -1,8 +1,9 @@
 use super::*;
 
 /// Whether a caller held back three rounds is heard once its spawner's frame ends after one
-/// round, with its holds kept within the frame or not.
-fn heard_at_frames_end(within: bool) -> bool {
+/// round, with its holds kept within the frame or not, and with another guest left ready to step
+/// (one the round's step spawned) or not.
+fn heard_at_frames_end(within: bool, ready: bool) -> bool {
     let rounds = Rounds::new(Run::OneAtATime);
     let pacer: Arc<dyn Pacer> = Arc::new(rounds.clone());
     pacer
@@ -16,7 +17,9 @@ fn heard_at_frames_end(within: bool) -> bool {
     pacer
         .hold_within_frame(within)
         .expect("the rounds keep holds within the frame when asked");
-    let mut a = paced(Arc::clone(&pacer), || caller("a"));
+    let (mut a, _parent) = paced(Arc::clone(&pacer), || {
+        (caller("a"), ready.then(|| spawner("parent")))
+    });
     assert_eq!(
         pacer.frame_rounds(),
         None,
@@ -25,10 +28,16 @@ fn heard_at_frames_end(within: bool) -> bool {
     rounds.round().expect("the round runs");
     assert_eq!(
         rounds.holding(),
-        !within,
+        !within || ready,
         "its start's call is held, unless kept within the frame, where no other guest is ready"
     );
+    let steps = rounds.trace().len();
     pacer.frame_done().expect("the frame ends");
+    assert_eq!(
+        rounds.trace().len(),
+        steps,
+        "the frame's end steps no guest"
+    );
     assert_eq!(a.poll(), None, "a runs");
     let heard = !a.take_received().is_empty();
     assert_eq!(
@@ -46,8 +55,16 @@ fn heard_at_frames_end(within: bool) -> bool {
 /// none while holds are kept within the frame.
 #[test]
 fn a_frames_end_keeps_its_holds_within_it_only_when_asked_and_a_seed_gives_frames_deadlines() {
-    assert!(heard_at_frames_end(true), "kept within the frame, it lands");
-    assert!(!heard_at_frames_end(false), "else it lands after the frame");
+    for ready in [false, true] {
+        assert!(
+            heard_at_frames_end(true, ready),
+            "kept within the frame, it lands, another guest ready: {ready}"
+        );
+        assert!(
+            !heard_at_frames_end(false, ready),
+            "else it lands after the frame, another guest ready: {ready}"
+        );
+    }
 
     let deadlines = |within: bool| -> Vec<Option<usize>> {
         let rounds = Rounds::scheduled(Run::OneAtATime, Schedule::Seeded(7));
