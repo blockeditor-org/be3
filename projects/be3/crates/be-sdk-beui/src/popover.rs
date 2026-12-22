@@ -183,15 +183,10 @@ fn AnchoredPopover(
     view! {
         <unstyled::Popover open>||
             <List spacing=Space::None>
-                <unstyled::PopoverPopup
-                    anchor={at}
-                    placement
-                    beak
-                    sheet=SheetWhen::Never
-                >|popup: PopupHandle| {
+                <unstyled::PopoverPopup anchor={at} placement beak>|popup: PopupHandle| {
                     let pointer = popup.pointer;
                     view! {
-                        <Frame @node_ref=&pointer fill border radius=Radius::Lg>
+                        <Frame @node_ref={&pointer.frame(BEAK)} fill border radius=Radius::Lg>
                             <unstyled::PopoverPanel>
                                 <Frame width height>{child}</Frame>
                             </unstyled::PopoverPanel>

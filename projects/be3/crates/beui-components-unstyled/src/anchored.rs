@@ -1,5 +1,5 @@
 use crate::layer_policy::LayerPolicy;
-use crate::layer_stack::Overlay;
+use crate::layer_stack::{Beak, Overlay};
 use beui_view::measure::measure;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -17,9 +17,9 @@ pub struct PopupHandle {
     pub sheet: bool,
     pub shown: Memo<bool>,
     pub close: Callback<()>,
-    /// The frame a popup given a `beak` stands off its anchor and points the beak from, once
-    /// its face binds one to it.
-    pub pointer: NodeRef,
+    /// What a popup given a `beak` points it from, standing off its anchor, once its face binds a
+    /// frame to it.
+    pub pointer: Beak,
     anchor: Memo<OverlayAnchor>,
 }
 
@@ -34,7 +34,7 @@ impl PopupHandle {
             sheet: false,
             shown,
             close,
-            pointer: NodeRef::new(),
+            pointer: Beak::new(),
             anchor,
         }
     }
@@ -79,7 +79,7 @@ pub enum SheetWhen {
 /// the sheet's stays from the first time one opens (what its `ModalSheet` holds comes and goes),
 /// so a caller keeps its state while closed by wrapping it in a `Kept`; bind focus to the
 /// handle's `shown`, not to `open`. `beak` points an arrow at the anchor from the frame the face
-/// binds to `PopupHandle::pointer`.
+/// binds to `PopupHandle::pointer`, as far as the face says.
 #[component]
 pub fn Anchored(
     anchor: Prop<OverlayAnchor>,

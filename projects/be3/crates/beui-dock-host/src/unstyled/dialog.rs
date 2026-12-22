@@ -1,3 +1,4 @@
+use beui_components_unstyled::Beak;
 use beui_view::types::icons::Glyph;
 use std::time::Duration;
 
@@ -45,7 +46,7 @@ pub struct DockDialogHandle {
     pub close: Callback<()>,
     pub grab: Callback<Pos2>,
     pub drag: Callback<Pos2>,
-    pub card: NodeRef,
+    pub card: Beak,
     pub header: NodeRef,
     pub body: NodeId,
 }
@@ -267,7 +268,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
     dock.dialog_frames.value().borrow_mut().insert(tab, frame);
     let inside = NodeRef::new();
     dock.dialog_bodies.value().borrow_mut().insert(tab, inside);
-    let card = NodeRef::new();
+    let card = Beak::new();
     let header = NodeRef::new();
     let handles = dock.handles;
     on_cleanup(move || {

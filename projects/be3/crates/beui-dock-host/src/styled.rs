@@ -22,6 +22,7 @@ use beui_components_styled::action_bar::{ActionBar, ActionLabels};
 use beui_components_styled::back_slide::SLIDE_CURVES;
 use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, ButtonSize, ButtonVariant};
+use beui_components_styled::card::BEAK;
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
 use beui_components_styled::sheet::ModalSheet;
@@ -597,7 +598,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
             }}
         >
             <Frame
-                @node_ref=&card
+                @node_ref={&card.frame(BEAK)}
                 width=width
                 fill=ColorRole::Surface
                 border={dialog_outline(focused, create_memo(move || attention.get()))}

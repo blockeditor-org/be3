@@ -12,7 +12,7 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
             <List spacing=0.0>
                 <Frame @node_ref=&button width=40.0 height=20.0 />
                 <Show value={shown}>|| {
-                    let pointer = NodeRef::new();
+                    let pointer = unstyled::Beak::new();
                     let placement = create_memo(move || if carded.get() { Placement::CARD } else { Placement::BELOW_START });
                     let inner = view! {
                         <beui::unstyled::Overlay
@@ -25,7 +25,11 @@ fn a_popovers_beak_survives_its_reach_going_away_and_back() {
                             open=true
                             on_dismiss={|_: Dismiss| {}}
                         >
-                            <Frame @node_ref=&pointer width=50.0 height=50.0 />
+                            <Frame
+                                @node_ref={&pointer.frame(styled::card::BEAK)}
+                                width=50.0
+                                height=50.0
+                            />
                         </beui::unstyled::Overlay>
                     };
                     view! {

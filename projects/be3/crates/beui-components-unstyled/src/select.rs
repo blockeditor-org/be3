@@ -154,7 +154,7 @@ where
     let rank = move |query: String| {
         let options = state.options.value().items();
         be_lib_rank::rank(&options, &query, |option, query| {
-            be_lib_rank::substring_score(&option.label().get(), query)
+            be_lib_rank::fuzzy_score(&option.label().get(), &[], "", query)
         })
         .into_iter()
         .map(|index| option_key(&options[index]))

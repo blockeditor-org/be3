@@ -17,7 +17,6 @@ fn opened(harness: &mut Harness) -> Vec<(WindowId, WindowLevel)> {
 fn a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow() {
     let _root = crate::reactive::RootScope::new();
     let open = create_signal(false);
-    let narrow = create_signal(false);
     let session = create_signal(false);
     let level = create_memo(move || match session.get() {
         true => LayerLevel::Raised,
@@ -27,12 +26,7 @@ fn a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow() {
         view! {
             <List spacing=0.0>
                 <Frame width=600.0 height=400.0 />
-                <DialogFrame
-                    open={open}
-                    narrow={narrow}
-                    level={level}
-                    on_dismiss={move || open.set(false)}
-                >||
+                <DialogFrame open={open} level={level} on_dismiss={move || open.set(false)}>||
                     <Text color=Color32::WHITE>"Body"</Text>
                 </DialogFrame>
             </List>
@@ -68,7 +62,9 @@ fn a_hosted_dialog_is_a_window_of_its_own_a_sheet_when_narrow() {
     harness.frame(Vec::new());
     harness.take_window_requests();
 
-    narrow.set(true);
+    harness.resize(vec2(360.0, 600.0));
+    harness.frame(Vec::new());
+    harness.take_window_requests();
     open.set(true);
     harness.frame(Vec::new());
     harness.frame(Vec::new());

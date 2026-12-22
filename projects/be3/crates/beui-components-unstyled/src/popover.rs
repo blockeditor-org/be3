@@ -106,7 +106,6 @@ pub fn PopoverPopup(
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     #[prop(default = None)] bounds: Prop<Option<Rect>>,
     #[prop(default = false)] beak: Prop<bool>,
-    #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let PopoverRoot {
@@ -120,6 +119,11 @@ pub fn PopoverPopup(
     let pressed = create_memo(move || match triggered.any() {
         true => Some(trigger),
         false => held.get().node(),
+    });
+    // Hanging from something outside the popover it stays there, as its button's popup would not.
+    let sheet = create_memo(move || match triggered.any() {
+        true => SheetWhen::Touched,
+        false => SheetWhen::Never,
     });
     view! {
         <Anchored

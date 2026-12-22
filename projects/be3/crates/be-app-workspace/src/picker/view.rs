@@ -25,7 +25,6 @@ use super::picking::Picker;
 use beui::{Align, Direction};
 
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
-const DIALOG_HEIGHT: Size = Size::Custom(460.0);
 const SIDE_BLEED: Bleed = Bleed::DIALOG.top(false).bottom(false);
 const HEADER_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Md;
@@ -161,7 +160,7 @@ fn PickerCard(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
     let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
     if picker.sheet {
         return view! {
-            <CentredSurface picker held />
+            <SheetSurface picker held />
         };
     }
     view! {
@@ -456,36 +455,31 @@ fn PlaceItem(
     }
 }
 
+/// The picker's page on a phone, a sheet over the whole of its frame however wide that is.
 #[component]
-fn CentredSurface(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
+fn SheetSurface(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
     let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
-    let close = move || close_surface(picker);
+    let creating = create_memo(move || {
+        held.with(|held| held.as_ref().is_some_and(|held| held.creating.is_some()))
+    });
+    let room = SheetRoom::new();
+    let sheeted = create_memo(|| true);
+    provide_context(DialogLayout {
+        narrow: sheeted,
+        sheet: sheeted,
+        bottom_inset: create_memo(|| 0.0),
+    });
     view! {
-        <DialogFrame
-            open={open}
-            width={Size::Custom(SURFACE_SIZE.x)}
-            narrow=true
-            size=DialogSize::Large
-            on_dismiss={close}
-        >|| {
-            let layout = use_context::<DialogLayout>();
-            let creating = create_memo(move || held.with(|held| held.as_ref().is_some_and(|held| held.creating.is_some())));
-            let room = use_context::<SheetRoom>();
-            let sheet = move || layout.is_some_and(|layout| layout.sheet.get());
-            view! {
-                <Frame
-                    height={move || match (creating.get(), sheet()) {
-                        (true, _) => Length::INTRINSIC,
-                        (false, true) => Length::Size(Size::Custom(
-                            room.map_or(0.0, |room| room.at(SHEET_STOPS[2])),
-                        )),
-                        (false, false) => Length::Size(DIALOG_HEIGHT),
-                    }}
-                >
-                    <PickerSurface picker />
-                </Frame>
-            }
-        }</DialogFrame>
+        <ModalSheet open rest=1.0 stops={vec![1.0]} room on_close={move || close_surface(picker)}>||
+            <Frame
+                height={move || match creating.get() {
+                    true => Length::INTRINSIC,
+                    false => Length::Size(Size::Custom(room.at(SHEET_STOPS[2]))),
+                }}
+            >
+                <PickerSurface picker />
+            </Frame>
+        </ModalSheet>
     }
 }
 
@@ -916,6 +910,8 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
     let open = move || error.with(Option::is_some);
     let title = create_memo(move || error.get().map(|error| error.title).unwrap_or_default());
     let text = create_memo(move || error.get().map(|error| error.message).unwrap_or_default());
+    let failed =
+        create_memo(move || error.with(|error| error.as_ref().is_some_and(|error| error.failed)));
     if picker.sheet {
         return view! {
             <Dialog
@@ -926,7 +922,7 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
                 actions={vec![DialogAction::cancel("Dismiss")]}
                 on_dismiss={move || act.call(PickAction::DismissError)}
             >
-                <DialogMessage text={text} />
+                <DialogMessage text={text} failed />
             </Dialog>
         };
     }
@@ -955,7 +951,7 @@ fn PickerError(picker: Picker, error: Memo<Option<PickError>>, act: Act, node: N
                     actions={vec![DialogAction::cancel("Dismiss")]}
                     on_dismiss={move || act.call(PickAction::DismissError)}
                 >
-                    <DialogMessage text={text} />
+                    <DialogMessage text={text} failed />
                 </DialogBody>
             </Frame>
         </beui::styled::Overlay>
