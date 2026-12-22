@@ -19,6 +19,11 @@ Fixed items are removed as they land.
 
 ## 57. The outbox
 
+- **Content over the metadata limit is found out only by its seal.** The server refuses a commit
+  whose metadata is over `be_server::limits::MAX_METADATA_BYTES`, such as a database whose
+  prefix is 70 KB, and the block is saved no more until an edit makes it pass. Clients do not
+  know that limit, and metadata derived from content is known only once an edit is applied.
+  Done when: such an edit is refused where it is made, before the order numbers it.
 - **An edit the server took may show as not sent.** When a drain sends one commit of a block and
   has another refused, the open replica hears only the refusal: `drain_outbox` (be-host-stack's
   worker.rs) passes over a published commit of a block it counts among the refused, and

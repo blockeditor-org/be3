@@ -4686,11 +4686,11 @@ impl<H: Host> Replicas<H> {
         let delivered = self.modules.generation(module) == generation;
         if delivered {
             let answer = result.clone().map(|outcome| Publication {
-                outcome,
                 saved: match outcome {
                     PublishOutcome::Published(_) | PublishOutcome::Kept(_) => publishing.saved(),
-                    PublishOutcome::Rejected(_) => Vec::new(),
+                    PublishOutcome::Rejected(_) | PublishOutcome::Refused(_) => Vec::new(),
                 },
+                outcome,
             });
             self.modules
                 .call(module, |connection| reply.send(connection, &answer));
@@ -4707,7 +4707,10 @@ impl<H: Host> Replicas<H> {
         if open.epoch != epoch {
             return;
         }
-        open.publish_error = result.as_ref().err().cloned();
+        open.publish_error = match &result {
+            Err(why) | Ok(PublishOutcome::Refused(why)) => Some(why.clone()),
+            Ok(_) => None,
+        };
         if delivered
             && let Ok(PublishOutcome::Published(head) | PublishOutcome::Kept(head)) = result
             && open.status.head != Some(head)
@@ -7886,6 +7889,15 @@ impl<H: Host> Replicas<H> {
                         Some(Ok(Saved::Rejected { head })) => {
                             (Ok(PublishOutcome::Rejected(head)), None)
                         }
+                        // Nothing was kept of it (`Peer::take_back_refused`).
+                        Some(Err(ClientError::Refused(code, why)))
+                            if !kept && peer.never_taken(code) =>
+                        {
+                            let why = format!(
+                                "the server does not take this block as it is ({why}). Your edits are kept here, and saved once an edit makes it pass"
+                            );
+                            (Ok(PublishOutcome::Refused(why)), None)
+                        }
                         Some(Err(error)) => (Err(error.to_string()), None),
                     };
                     let _ = io.send(Io::Published {
@@ -8224,6 +8236,13 @@ async fn commit<H: Host>(
     let saved = peer.publish_sealed(block, commit).await;
     if !publishing.settle() {
         return Ok(Saved::Kept(commit));
+    }
+    if peer.take_back_refused(block, commit, &saved)? {
+        // One that was not sent goes on a commit set aside, which its replica is leaving
+        // (`leave_refused`).
+        return saved.map(|_| Saved::Rejected {
+            head: peer.known_remote_head(block),
+        });
     }
     match saved {
         Ok(Saved::Rejected { head }) => {

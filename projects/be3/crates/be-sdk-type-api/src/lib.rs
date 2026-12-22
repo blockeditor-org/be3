@@ -365,12 +365,15 @@ pub mod host {
         async fn finish(&self) -> Result<be_lib_parts::PartRef, String>;
     }
 
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PublishOutcome {
         Published(be_block_commit::CommitId),
         Kept(be_block_commit::CommitId),
         Rejected(Option<be_block_commit::CommitId>),
+        /// The server will never take this content, and says why. Nothing was kept of it: the
+        /// session's order holds every edit in it.
+        Refused(String),
     }
 
     /// A publish's answer: its outcome, and what each part of `content` was saved as for one

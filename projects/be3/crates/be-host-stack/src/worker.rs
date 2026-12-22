@@ -2656,6 +2656,7 @@ async fn drain_outbox(
                 .filter_map(|outcome| match outcome {
                     be_block_client::Drained::Refused { block, .. }
                     | be_block_client::Drained::SetAside { block, .. }
+                    | be_block_client::Drained::TakenBack { block, .. }
                     | be_block_client::Drained::Unsent { block } => Some(*block),
                     _ => None,
                 })
@@ -2723,6 +2724,9 @@ async fn drain_outbox(
                                 .forget(*block),
                             None => shown_as_refused(peer, shared, *block),
                         }
+                    }
+                    be_block_client::Drained::TakenBack { block, .. } => {
+                        shown_as_refused(peer, shared, *block);
                     }
                     _ => {}
                 }
@@ -2802,6 +2806,22 @@ async fn drain_outbox(
                             .sync_error = Some(format!(
                             "An edit to {named} could not be locked again, as the server did not show who may see {named} now, so it was not sent. It waits among the unsent edits{along}: restore it later to send it."
                         ));
+                    }
+                    // An open replica seals it again, and tells what the server says of that.
+                    be_block_client::Drained::TakenBack { block, why } => {
+                        let named = named_block(peer, block);
+                        let because = match why {
+                            be_block_client::Aside::Refused(code) => {
+                                format!(": {}", crate::refusal(code))
+                            }
+                            _ => String::new(),
+                        };
+                        let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                        if !shared.blocks.contains_key(&block) {
+                            shared.sync_error = Some(format!(
+                                "The server does not take {named} as it is{because}. Its edits are kept, and saved once an edit makes it pass."
+                            ));
+                        }
                     }
                     be_block_client::Drained::Refused { block, code, .. } => {
                         let named = named_block(peer, block);

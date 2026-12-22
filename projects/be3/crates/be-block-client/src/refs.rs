@@ -871,6 +871,9 @@ struct State {
     /// (`may_edit_again`). Forgetting a block keeps its mark: its replica may still be open,
     /// and a block forgotten comes back marked.
     dropped: HashSet<Uuid>,
+    /// The seals taken out of the outbox as the server refused them for good
+    /// (`withdraw_numbered`), and why: what goes on one is refused too.
+    withdrawn: HashMap<CommitId, Aside>,
     logs: HashMap<Uuid, KeptLog>,
     log_heads: HashMap<Uuid, KeptLogHead>,
     /// The entries of each block's signed log this device read, by place, payloads sealed.
@@ -3961,10 +3964,18 @@ impl Refs {
         self.state.lock().unwrap().unsent.contains_key(&block)
     }
 
-    /// Why the edit `pending` goes on was set aside, when it was refused or outdated: it goes
-    /// aside with it (`set_edit_aside`).
+    /// Why the edit `pending` goes on was set aside, when it was refused or outdated, or
+    /// withdrawn (`withdraw_numbered`): it goes aside with it (`set_edit_aside`).
     pub fn goes_on_refused(&self, pending: &Pending) -> Option<Aside> {
         let state = self.state.lock().unwrap();
+        let withdrawn = pending
+            .expected
+            .iter()
+            .chain(&pending.parents)
+            .find_map(|commit| state.withdrawn.get(commit));
+        if let Some(why) = withdrawn {
+            return Some(*why);
+        }
         let unsent = state.unsent.get(&pending.block)?;
         unsent
             .refused
@@ -3983,15 +3994,68 @@ impl Refs {
         })
     }
 
-    /// Whether `commit` was set aside from `block`, and is not the block's head on this device
-    /// any more (`set_edit_aside`).
+    /// Takes `commit`, a seal of `block`'s order as the server numbered it, out of the outbox
+    /// again with the seals that go on it, as the server refused it for good (`why`), answering
+    /// whether it did: the server's journal holds every edit in them. With anything else on it,
+    /// whose edits may be on this device alone, all stay, to be set aside together.
+    pub fn withdraw_numbered(
+        &self,
+        block: Uuid,
+        commit: CommitId,
+        why: Aside,
+    ) -> Result<bool, StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let mut commits = HashSet::from([commit]);
+            let mut taken = Vec::new();
+            for (sequence, op) in state.outbox.of(block) {
+                let Op::Publish(pending) = op else {
+                    continue;
+                };
+                if pending.commit != commit && !pending.goes_on(&commits) {
+                    continue;
+                }
+                if pending.journal.is_none() {
+                    return Ok(false);
+                }
+                commits.insert(pending.commit);
+                taken.push(*sequence);
+            }
+            // Taken back already, by whichever of its own publish and the drain heard first.
+            if taken.is_empty() {
+                return Ok(state.withdrawn.contains_key(&commit));
+            }
+            for sequence in taken {
+                state.outbox.remove(&sequence);
+                rows.push(Row {
+                    table: Table::Outbox,
+                    key: sequence.to_be_bytes().to_vec(),
+                    value: None,
+                });
+            }
+            state
+                .withdrawn
+                .extend(commits.iter().map(|commit| (*commit, why)));
+            let head = state.heads.get(&block);
+            if head.is_some_and(|head| commits.contains(head)) {
+                Self::head_falls_back(&mut state, block, &mut rows);
+            }
+        }
+        self.write(rows)?;
+        Ok(true)
+    }
+
+    /// Whether `commit` was set aside from `block` (`set_edit_aside`) or taken back
+    /// (`withdraw_numbered`), and is not the block's head on this device any more.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
         let state = self.state.lock().unwrap();
         state.heads.get(&block) != Some(&commit)
-            && state
-                .unsent
-                .get(&block)
-                .is_some_and(|unsent| unsent.commits().contains(&commit))
+            && (state.withdrawn.contains_key(&commit)
+                || state
+                    .unsent
+                    .get(&block)
+                    .is_some_and(|unsent| unsent.commits().contains(&commit)))
     }
 
     /// Whether the entries of `block`'s log wait: the server does not have it, or this account

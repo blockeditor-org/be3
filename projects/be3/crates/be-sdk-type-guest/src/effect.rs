@@ -157,6 +157,10 @@ pub(crate) enum HeadEvent {
         token: Token,
         head: Option<CommitId>,
     },
+    Refused {
+        token: Token,
+        why: String,
+    },
     Stashed {
         token: Token,
         commit: CommitId,

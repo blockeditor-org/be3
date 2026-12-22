@@ -215,6 +215,7 @@ enum PublishOutcome
   1 Published
   2 Kept
   3 Rejected
+  4 Refused
 
 enum Recipients
   1 One

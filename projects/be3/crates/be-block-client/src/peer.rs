@@ -358,6 +358,12 @@ pub enum Drained {
         block: Uuid,
         why: crate::refs::Aside,
     },
+    /// The server will never take a seal of its own order: it is dropped, as the server's journal
+    /// holds its edits, and a replica that opens on that seals again once they may pass.
+    TakenBack {
+        block: Uuid,
+        why: crate::refs::Aside,
+    },
     /// What this device sealed of the block offline was sealed again, in its place in the
     /// outbox (`Peer::resealed_as` names what it replaced), and sent on: under a new epoch, as
     /// it was under a key its log shows outdated and this account may still write it, or with

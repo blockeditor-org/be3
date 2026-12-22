@@ -149,6 +149,7 @@ mod a_seal_counted_in_another_run_of_the_order_is_merged_not_taken_as_news;
 mod a_seal_mid_drag_leaves_the_drag_out_of_the_commit;
 mod a_seal_rejected_after_edits_journaled_during_it_merges_and_publishes_them_once;
 mod a_seal_that_failed_is_tried_again_on_a_timer_and_owes_nothing_meanwhile;
+mod a_seal_the_server_refuses_for_good_waits_for_the_next_edit_and_is_told_once;
 mod a_seal_waiting_on_its_state_part_lets_a_reload_land_first;
 mod a_seal_whose_journal_did_not_reach_the_server_opens_as_the_seal;
 mod a_second_undo_before_the_drags_editor_hears_undoes_the_step_before;
@@ -729,6 +730,9 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// is not on it; and how many were.
     fail_publishes: usize,
     failed_publishes: usize,
+    /// Every publish is answered as one the server will never take, counted among those that
+    /// failed.
+    refuse_publishes: bool,
     largest_written: usize,
     written: u64,
     journal: Option<Journal>,
@@ -822,6 +826,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             not_yet_loads: 0,
             fail_publishes: 0,
             failed_publishes: 0,
+            refuse_publishes: false,
             largest_written: 0,
             written: 0,
             journal: None,
@@ -1654,6 +1659,14 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     self.failed_publishes += 1;
                     return self.to(device, |host| {
                         reply.send(host, &Err("a journal's base is too large".to_owned()))
+                    });
+                }
+                if self.refuse_publishes {
+                    self.failed_publishes += 1;
+                    return self.to(device, |host| {
+                        let outcome = PublishOutcome::Refused("too large".to_owned());
+                        let saved = Vec::new();
+                        reply.send(host, &Ok(Publication { outcome, saved }))
                     });
                 }
                 if self.fail_publishes > 0 {

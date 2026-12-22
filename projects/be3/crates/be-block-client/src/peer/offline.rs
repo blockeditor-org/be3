@@ -54,6 +54,34 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.more_went_aside(block)
     }
 
+    /// Takes back `commit`, a seal of `block`'s order, if this device made it in the server's
+    /// session and `published` says the server will never take it, or that it goes on a commit
+    /// set aside: the server's journal holds every edit in it, so set aside it would keep them
+    /// twice. The seal's replica makes another once its content may pass.
+    pub fn take_back_refused(
+        &self,
+        block: Uuid,
+        commit: CommitId,
+        published: &Result<super::Saved, ClientError>,
+    ) -> Result<bool, ClientError> {
+        let why = match published {
+            // Stamped too far ahead, it is stamped again as the outbox drains.
+            Err(ClientError::Refused(code, _))
+                if self.never_taken(*code) && *code != ErrorCode::CommitAhead =>
+            {
+                Some(crate::refs::Aside::Refused(*code))
+            }
+            Ok(super::Saved::Kept(_)) => self
+                .pending_publish(block, commit)
+                .and_then(|(_, pending)| self.refs.goes_on_refused(&pending)),
+            _ => None,
+        };
+        match why {
+            Some(why) => Ok(self.refs.withdraw_numbered(block, commit, why)?),
+            None => Ok(false),
+        }
+    }
+
     /// Whether what this device made of the block is set aside (`unsent`).
     pub fn is_unsent(&self, block: Uuid) -> bool {
         self.refs.is_unsent(block)
@@ -753,7 +781,7 @@ impl<S: ObjectStore> Peer<S> {
             if let Op::Publish(pending) = &op
                 && let Some(why) = self.refs.goes_on_refused(pending)
             {
-                outcomes.push(self.set_edit_aside(sequence, block, why).await?);
+                outcomes.push(self.drop_refused(sequence, pending, why).await?);
                 continue;
             }
             let sent = match op {
@@ -814,6 +842,7 @@ impl<S: ObjectStore> Peer<S> {
                 | Drained::Refused { .. }
                 | Drained::SetAside { .. }
                 | Drained::Resealed { .. }
+                | Drained::TakenBack { .. }
                 | Drained::Failed { .. } => {}
             }
             outcomes.push(outcome);
@@ -1214,10 +1243,10 @@ impl<S: ObjectStore> Peer<S> {
             }
             // The server will never take this commit as it is: what this device made of the
             // block is set aside with the reason, to be restored or discarded, rather than
-            // sent again every round.
+            // sent again every round, or taken back.
             Err(ClientError::Refused(code, _)) if self.never_taken(code) => {
-                self.set_edit_aside(sequence, block, crate::refs::Aside::Refused(code))
-                    .await
+                let why = crate::refs::Aside::Refused(code);
+                self.drop_refused(sequence, &pending, why).await
             }
             // Sealed offline under a key the log now shows outdated (`send_pending`): the edit
             // is this account's and only its key may be held by someone who lost access, so it
@@ -1256,11 +1285,27 @@ impl<S: ObjectStore> Peer<S> {
     /// a quota, a missing key or the store may come right by the next try. So may the time while
     /// this device's clock is what is wrong (`clock_ahead_of_server`): the edit waits, and is
     /// stamped again (`restamp`) once the clock is set right.
-    fn never_taken(&self, code: ErrorCode) -> bool {
+    pub fn never_taken(&self, code: ErrorCode) -> bool {
         match code {
             ErrorCode::InvalidRequest | ErrorCode::ObjectTooLarge => true,
             ErrorCode::CommitAhead => self.clock_ahead_of_server().is_none(),
             _ => false,
+        }
+    }
+
+    /// Takes back a seal of the server's order the server refused, or that goes on one it did
+    /// (`Drained::TakenBack`), as the server's journal holds its edits; anything else is set
+    /// aside.
+    async fn drop_refused(
+        &self,
+        sequence: u64,
+        pending: &Pending,
+        why: crate::refs::Aside,
+    ) -> Result<Drained, ClientError> {
+        let block = pending.block;
+        match self.refs.withdraw_numbered(block, pending.commit, why)? {
+            true => Ok(Drained::TakenBack { block, why }),
+            false => self.set_edit_aside(sequence, block, why).await,
         }
     }
 

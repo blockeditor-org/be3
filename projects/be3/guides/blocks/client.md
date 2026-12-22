@@ -844,7 +844,11 @@ sends it. `Peer::write` does both.
   (`Refs::set_edit_aside`), a commit sealed on it before its maker heard so included
   (`Refs::goes_on_refused`): the local head goes back to the newest commit still waiting, or
   the server's, and a move or an edit made beside it is sent. An open replica on such a
-  commit rejoins on the server's head (`Replicas::leave_refused`). `CommitAhead` first stamps the block's waiting commits again
+  commit rejoins on the server's head (`Replicas::leave_refused`). A seal of the server's
+  order is taken back instead, in the drain (`Drained::TakenBack`) or as it is published
+  (`Peer::take_back_refused`): the server's journal holds its edits, so a copy set aside
+  would keep them twice. The replica makes no other seal until the order goes past it
+  (`PublishOutcome::Refused`), as its next edit may make the content pass. `CommitAhead` first stamps the block's waiting commits again
   by the server's clock as measured now (`Peer::restamp`): those too late move back by
   as much as the newest must to be the latest the server takes, keeping order, spacing
   and change ids, through the same rewrite a reseal makes (`Drained::Resealed`,

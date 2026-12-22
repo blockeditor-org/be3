@@ -921,6 +921,11 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// When a holder whose seals failed seals again, and how many failed in a row.
     seal_retry_at: Option<u64>,
     seal_failures: u8,
+    /// The order's last number in a seal the server refused for good: no other is made until
+    /// the order goes past it, as it would hold the same.
+    seal_refused_at: Option<u64>,
+    /// Whether the person was told that seals are refused, since the last one that was taken.
+    told_refused: bool,
     /// The bytes of the order since the last seal.
     ordered_bytes: usize,
     restarted_at: Option<CommitId>,
@@ -1103,6 +1108,7 @@ where
             Input::Head(
                 event @ (HeadEvent::Published { .. }
                 | HeadEvent::Rejected { .. }
+                | HeadEvent::Refused { .. }
                 | HeadEvent::Stashed { .. }
                 | HeadEvent::Failed { .. }),
             ) => self.answer_head(event),
@@ -1395,6 +1401,8 @@ where
             leases: 0,
             seal_retry_at: None,
             seal_failures: 0,
+            seal_refused_at: None,
+            told_refused: false,
             ordered_bytes: 0,
             restarted_at: None,
             lost_edits: opened.lost_edits,
@@ -1690,7 +1698,8 @@ where
     fn commit_at(&self) -> Option<u64> {
         // No due seal while a merge cannot read its parts: it would publish on the old base and be
         // rejected at each tick until the merge's timer fires. The work stays in the journal.
-        if self.merge_failures > 0 {
+        // Nor one the server refused as it stands (`seal_refused`).
+        if self.merge_failures > 0 || self.seal_refused_at == Some(self.applied) {
             return None;
         }
         let since = self.owes_since?;
@@ -2434,6 +2443,7 @@ where
                 if self.merge_retry_at.take().is_some() {
                     self.jobs.push_back(Job::Reconcile);
                 }
+                self.seal_refused_at = None;
                 self.flush();
             }
             Input::Sealed {
@@ -3269,6 +3279,7 @@ where
             (
                 HeadEvent::Published { token, .. }
                 | HeadEvent::Rejected { token, .. }
+                | HeadEvent::Refused { token, .. }
                 | HeadEvent::Failed { token, .. },
                 Some(Wait::Publish { token: waiting, .. }),
             )
@@ -3303,6 +3314,9 @@ where
             }
             (Some(Wait::Stash { then, .. }), HeadEvent::Stashed { commit, .. }) => {
                 self.stashed(then, commit);
+            }
+            (Some(Wait::Publish { then, .. }), HeadEvent::Refused { why, .. }) => {
+                self.refused(then, why);
             }
             (waiting, HeadEvent::Failed { error, .. }) => {
                 let reply = match waiting {
@@ -3343,6 +3357,8 @@ where
                 self.sealing = rest.is_some();
                 self.seal_failures = 0;
                 self.seal_retry_at = None;
+                self.seal_refused_at = None;
+                self.told_refused = false;
                 if let Some(kept) = kept {
                     self.keep.retain(|commit| *commit != kept);
                 }
@@ -3384,6 +3400,29 @@ where
             .map(|(_, through)| *through)
             .max()
             .unwrap_or(0)
+    }
+
+    /// The server will never take what was published. The order holds every edit in it, so
+    /// nothing is lost, and the person is told once: a seal is made again when the order holds
+    /// more, which may make the content one the server takes.
+    fn refused(&mut self, then: AfterPublish, why: String) {
+        if let AfterPublish::Seal {
+            rest,
+            reply,
+            through,
+            ..
+        } = then
+        {
+            self.sealing = false;
+            // A boundary's seal would be made again from any number the order is at.
+            self.seal_refused_at = Some(rest.map_or(through, |_| self.applied));
+            if let Some(id) = reply {
+                self.reply(id, Answer::Sealed);
+            }
+        }
+        if !std::mem::replace(&mut self.told_refused, true) {
+            self.error(why);
+        }
     }
 
     fn rejected(&mut self, then: AfterPublish, _head: Option<CommitId>) {
@@ -4283,6 +4322,7 @@ where
             && self.reloading.is_empty()
             && self.reloads_putting.is_empty()
             && self.seal_retry_at.is_none_or(|at| self.now >= at)
+            && self.seal_refused_at != Some(self.applied)
     }
 
     fn has_unsealed_work(&self) -> bool {
@@ -6009,7 +6049,9 @@ where
 
     fn seal(&mut self, sealing: Sealing, reply: Option<RequestId>) {
         let skip = match sealing {
-            Sealing::Due => !self.is_holder() || !self.owes(),
+            Sealing::Due => {
+                !self.is_holder() || !self.owes() || self.seal_refused_at == Some(self.applied)
+            }
             Sealing::Rekey => !self.is_holder() || self.diverged,
             Sealing::Once => !self.is_holder(),
         };

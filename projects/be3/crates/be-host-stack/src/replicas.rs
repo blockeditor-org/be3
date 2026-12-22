@@ -142,7 +142,10 @@ impl be_block_type_host::Host for Shared {
                     held.search.sealed(block);
                 }
                 held.touch(block);
-                if let Some((from, message)) = held.module_error.take() {
+                // A replica that opens on nothing saved has saved nothing: what it said stands.
+                if status.head.is_some()
+                    && let Some((from, message)) = held.module_error.take()
+                {
                     match from == block && held.error.as_ref() == Some(&message) {
                         true => held.error = None,
                         false => held.module_error = Some((from, message)),
