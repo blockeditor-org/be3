@@ -1006,7 +1006,7 @@ pub fn crate_directories(root: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
         }
         for entry in fs::read_dir(&directory)? {
             let entry = entry?;
-            if entry.file_type()?.is_dir() && !skipped(&entry.file_name()) {
+            if entry.file_type()?.is_dir() && !skipped(&entry.path()) {
                 pending.push(entry.path());
             }
         }
@@ -1015,12 +1015,16 @@ pub fn crate_directories(root: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
     Ok(directories)
 }
 
-fn skipped(name: &std::ffi::OsStr) -> bool {
-    let name = name.to_str().unwrap_or_default();
-    name.starts_with('.') || name == "target"
+/// Whether `directory` holds no source of ours to fix: a hidden one, build output, the cases of a
+/// `compile_fail` (their errors are matched by line), or the files laid over third-party crates.
+fn skipped(directory: &Path) -> bool {
+    let name = directory.file_name().and_then(|name| name.to_str());
+    name.is_some_and(|name| {
+        name.starts_with('.') || matches!(name, "target" | "buck-out" | "compile_fail")
+    }) || directory.ends_with("third-party/rust/overlays")
 }
 
-/// Every Rust file under `directory`, but in hidden directories and `target`.
+/// Every Rust file under `directory`, but in the directories `skipped`.
 pub fn collect_rust_files(
     directory: &Path,
     paths: &mut Vec<PathBuf>,
@@ -1030,7 +1034,7 @@ pub fn collect_rust_files(
         let path = entry.path();
         let file_type = entry.file_type()?;
         if file_type.is_dir() {
-            if skipped(&entry.file_name()) {
+            if skipped(&path) {
                 continue;
             }
             collect_rust_files(&path, paths)?;
