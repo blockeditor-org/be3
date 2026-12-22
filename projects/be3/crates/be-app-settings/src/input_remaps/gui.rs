@@ -253,18 +253,18 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Show value={move || message.with(|message| !message.is_empty())}>
-                <SettingsSection>
+                <Section grouped=true>
                     <SettingsRow label="Problem">
                         <Text style={TextStyle::CAPTION.color(TextColor::Danger)}>{message}</Text>
                     </SettingsRow>
-                </SettingsSection>
+                </Section>
             </Show>
             <Show
                 value={move || {
                     !blocked.get() && outline.with(|outline| !outline.iter().any(everywhere))
                 }}
             >
-                <SettingsSection title=EVERYWHERE description="In every program.">
+                <Section grouped=true title=EVERYWHERE description="In every program.">
                     <SettingsRow
                         label="No remaps yet"
                         description="Add one, then pick the key you want to change."
@@ -282,12 +282,12 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
                             }}
                         />
                     </SettingsRow>
-                </SettingsSection>
+                </Section>
             </Show>
             <ForEach value={groups}>|group: usize|
                 <GroupSection edits={edits} group={group} />
             </ForEach>
-            <SettingsSection>
+            <Section grouped=true>
                 <SettingsRow
                     label="Programs"
                     description="Remaps that apply only while a program's window has the keyboard."
@@ -301,7 +301,7 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
                         on_click={move || scoping.set(Some(Scoping::Add))}
                     />
                 </SettingsRow>
-            </SettingsSection>
+            </Section>
             <KeyPicker editor={editor} picking={picking} opener={opener} choose={choose} />
             <ProgramDialog editor={editor} scoping={scoping} current={current} apply={apply} />
         </List>
@@ -342,7 +342,7 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
     });
     let add = NodeRef::new();
     view! {
-        <SettingsSection title={title} description={scope}>
+        <Section grouped=true title={title} description={scope}>
             <ForEach
                 value={rules}
                 fallback={|| view! {
@@ -384,6 +384,6 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
                     on_click={move || edits.change.call(Change::RemoveGroup(group))}
                 />
             </SettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }

@@ -2,8 +2,8 @@
 //! sandbox with its start or stop.
 
 use be_sdk_beui::beui::icons::{
-    ICON_CIRCLE_PLAY, ICON_CIRCLE_STOP, ICON_CLOUD_OFF, ICON_REFRESH_CW, ICON_SAILBOAT,
-    ICON_SQUARE_TERMINAL, ICON_TRIANGLE_ALERT, ICON_UNPLUG,
+    ICON_CIRCLE_PLAY, ICON_CIRCLE_STOP, ICON_CLOUD_OFF, ICON_REFRESH_CW, ICON_SQUARE_TERMINAL,
+    ICON_TRIANGLE_ALERT, ICON_UNPLUG,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -11,7 +11,7 @@ use be_sdk_beui::beui::{Align, Direction, NodeId, Overflow};
 
 use super::state::{KeyStanding, State};
 use super::terminals::TerminalStatus;
-use super::ui::{SECTION_SPACING, SPACING};
+use super::ui::SPACING;
 use crate::api::{self, Action, BoatError, Phase, Sandbox};
 use crate::time;
 
@@ -80,19 +80,11 @@ pub(super) fn Sandboxes(state: State) -> NodeId {
         }
     };
     view! {
-        <List spacing=SECTION_SPACING @test_id="boat.list">
-            <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <ListItem grow=1.0>
-                    <List spacing=Space::Xs>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <Text style=TextStyle::HEADING>
-                                <Icon glyph=ICON_SAILBOAT />
-                            </Text>
-                            <Text style=TextStyle::HEADING>"boat.dev"</Text>
-                        </List>
-                        <Text style=TextStyle::CAPTION @test_id="boat.account">{whose}</Text>
-                    </List>
-                </ListItem>
+        <Page
+            title="boat.dev"
+            description={whose}
+            @test_id="boat.list"
+            actions={view! {
                 <Show value={offline}>
                     <Text color=TextColor::Muted>
                         <Icon glyph=ICON_CLOUD_OFF />
@@ -106,7 +98,8 @@ pub(super) fn Sandboxes(state: State) -> NodeId {
                     @test_id="boat.refresh"
                     on_click={move || state.refresh()}
                 />
-            </List>
+            }}
+        >
             <KeyNotice state />
             <Filters state />
             <Show value={empty}>
@@ -121,14 +114,14 @@ pub(super) fn Sandboxes(state: State) -> NodeId {
                 <ForEach value={ids} view={rows} />
             </List>
             <GoneTerminals state />
-        </List>
+        </Page>
     }
 }
 
 /// The viewer's terminals whose sandbox the list no longer shows, each offering to remove it,
 /// which removes its agent too.
 #[component]
-fn GoneTerminals(state: State) -> NodeId {
+fn GoneTerminals(state: State) -> DynamicSegment<ListItem> {
     let gone = create_memo(move || state.gone_terminals());
     let shown = create_memo(move || gone.with(|gone| !gone.is_empty()));
     let blocks = create_memo(move || {
@@ -167,13 +160,11 @@ fn GoneTerminals(state: State) -> NodeId {
         }
     };
     view! {
-        <List spacing=Space::None>
-            <Show value={shown}>
-                <List spacing=SPACING @test_id="boat.gone">
-                    <ForEach value={blocks} view={rows} />
-                </List>
-            </Show>
-        </List>
+        <Show value={shown}>
+            <List spacing=SPACING @test_id="boat.gone">
+                <ForEach value={blocks} view={rows} />
+            </List>
+        </Show>
     }
 }
 
@@ -294,7 +285,7 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
 
 /// Warns before the key expires, and offers Reconnect once boat no longer takes it.
 #[component]
-fn KeyNotice(state: State) -> NodeId {
+fn KeyNotice(state: State) -> DynamicSegment<ListItem> {
     let standing = create_memo(move || state.standing());
     let shown = create_memo(move || {
         standing.with(|standing| !matches!(standing, None | Some(KeyStanding::Good)))
@@ -322,26 +313,24 @@ fn KeyNotice(state: State) -> NodeId {
         false => TextColor::Danger,
     };
     view! {
-        <List spacing=Space::None>
-            <Show value={shown}>
-                <Card>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <Text color={color}>
-                            <Icon glyph=ICON_TRIANGLE_ALERT />
-                        </Text>
-                        <ListItem grow=1.0>
-                            <Text @test_id="boat.key-notice">{message}</Text>
-                        </ListItem>
-                        <Button
-                            label="Reconnect"
-                            variant=ButtonVariant::Primary
-                            @test_id="boat.reconnect"
-                            on_click={move || state.reconnecting.set(true)}
-                        />
-                    </List>
-                </Card>
-            </Show>
-        </List>
+        <Show value={shown}>
+            <Card>
+                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                    <Text color={color}>
+                        <Icon glyph=ICON_TRIANGLE_ALERT />
+                    </Text>
+                    <ListItem grow=1.0>
+                        <Text @test_id="boat.key-notice">{message}</Text>
+                    </ListItem>
+                    <Button
+                        label="Reconnect"
+                        variant=ButtonVariant::Primary
+                        @test_id="boat.reconnect"
+                        on_click={move || state.reconnecting.set(true)}
+                    />
+                </List>
+            </Card>
+        </Show>
     }
 }
 

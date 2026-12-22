@@ -6,9 +6,6 @@ use be_sdk_beui::{ContentProjection, Editor};
 use be_type_checklist::{Checklist as ChecklistModel, ChecklistContent, ChecklistItem};
 use beui::{Align, Direction};
 
-const PAGE_PADDING: Space = Space::Xl3;
-const SECTION_SPACING: Space = Space::Xl;
-
 type List = ContentProjection<ChecklistContent>;
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -68,103 +65,87 @@ pub fn Checklist(editor: Editor) -> NodeId {
     };
 
     view! {
-        <Frame padding=PAGE_PADDING>
-            <List spacing=SECTION_SPACING>
-                <List spacing=Space::Sm>
-                    <Text style=TextStyle::HEADING>"Checklist"</Text>
-                    <Text style=TextStyle::CAPTION>{summary}</Text>
-                    <Progress
-                        value={move || match total.get() {
-                            0 => Some(0.0),
-                            total => Some(done_count.get() as f32 / total as f32),
+        <Page title="Checklist" description={summary}>
+            <Progress
+                value={move || match total.get() {
+                    0 => Some(0.0),
+                    total => Some(done_count.get() as f32 / total as f32),
+                }}
+                label="Checklist completion"
+            />
+            <Card>
+                <List spacing=Space::Lg>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                        <ListItem grow=1.0>
+                            <TextInput
+                                value={draft}
+                                placeholder="What needs doing?"
+                                label="New checklist item"
+                                @test_id={"checklist.draft"}
+                                on_submit={move |value| {
+                                    add_item(&checklist, draft, value);
+                                }}
+                            />
+                        </ListItem>
+                        <Button
+                            label="Add task"
+                            variant=ButtonVariant::Primary
+                            @test_id={"checklist.add"}
+                            on_click={move || {
+                                add_item(&checklist, draft, draft.get());
+                            }}
+                        />
+                    </List>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                        <ListItem grow=1.0>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Sm
+                            >
+                                <ToggleButton
+                                    label="All"
+                                    pressed={Binding::new(selected_filter.memo(Filter::All), move |_| filter.set(Filter::All))}
+                                    @test_id={"checklist.filter.all"}
+                                />
+                                <ToggleButton
+                                    label="Open"
+                                    pressed={Binding::new(selected_filter.memo(Filter::Open), move |_| filter.set(Filter::Open))}
+                                    @test_id={"checklist.filter.open"}
+                                />
+                                <ToggleButton
+                                    label="Done"
+                                    pressed={Binding::new(selected_filter.memo(Filter::Done), move |_| filter.set(Filter::Done))}
+                                    @test_id={"checklist.filter.done"}
+                                />
+                            </List>
+                        </ListItem>
+                        <Button
+                            label="Clear completed"
+                            variant=ButtonVariant::Secondary
+                            disabled={move || done_count.get() == 0}
+                            @test_id={"checklist.clear-done"}
+                            on_click={move || {
+                                if let Ok(edit) = checklist.read(|content| content.root().clear_done()) {
+                                    checklist.operate(edit);
+                                }
+                            }}
+                        />
+                    </List>
+                </List>
+            </Card>
+            <Card>
+                <List spacing=Space::Md>
+                    <ForEach
+                        value={visible}
+                        view={rows}
+                        fallback={|| view! {
+                            <Text align=TextAlign::Center>"No tasks match this view."</Text>
                         }}
-                        label="Checklist completion"
                     />
                 </List>
-                <Card>
-                    <List spacing=Space::Lg>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <ListItem grow=1.0>
-                                <TextInput
-                                    value={draft}
-                                    placeholder="What needs doing?"
-                                    label="New checklist item"
-                                    @test_id={"checklist.draft"}
-                                    on_submit={move |value| {
-                                        add_item(&checklist, draft, value);
-                                    }}
-                                />
-                            </ListItem>
-                            <Button
-                                label="Add task"
-                                variant=ButtonVariant::Primary
-                                @test_id={"checklist.add"}
-                                on_click={move || {
-                                    add_item(&checklist, draft, draft.get());
-                                }}
-                            />
-                        </List>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <ListItem grow=1.0>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Sm
-                                >
-                                    <ToggleButton
-                                        label="All"
-                                        pressed={Binding::new(selected_filter.memo(Filter::All), move |_| filter.set(Filter::All))}
-                                        @test_id={"checklist.filter.all"}
-                                    />
-                                    <ToggleButton
-                                        label="Open"
-                                        pressed={Binding::new(selected_filter.memo(Filter::Open), move |_| filter.set(Filter::Open))}
-                                        @test_id={"checklist.filter.open"}
-                                    />
-                                    <ToggleButton
-                                        label="Done"
-                                        pressed={Binding::new(selected_filter.memo(Filter::Done), move |_| filter.set(Filter::Done))}
-                                        @test_id={"checklist.filter.done"}
-                                    />
-                                </List>
-                            </ListItem>
-                            <Button
-                                label="Clear completed"
-                                variant=ButtonVariant::Secondary
-                                disabled={move || done_count.get() == 0}
-                                @test_id={"checklist.clear-done"}
-                                on_click={move || {
-                                    if let Ok(edit) = checklist.read(|content| content.root().clear_done()) {
-                                        checklist.operate(edit);
-                                    }
-                                }}
-                            />
-                        </List>
-                    </List>
-                </Card>
-                <ListItem grow=1.0>
-                    <Card>
-                        <List spacing=Space::Md>
-                            <ListItem grow=1.0>
-                                <Scroll>
-                                    <List spacing=Space::Md>
-                                        <ForEach
-                                            value={visible}
-                                            view={rows}
-                                            fallback={|| view! {
-                                                <Text align=TextAlign::Center>
-                                                    "No tasks match this view."
-                                                </Text>
-                                            }}
-                                        />
-                                    </List>
-                                </Scroll>
-                            </ListItem>
-                        </List>
-                    </Card>
-                </ListItem>
-            </List>
-        </Frame>
+            </Card>
+        </Page>
     }
 }
 

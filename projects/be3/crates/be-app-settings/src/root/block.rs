@@ -99,8 +99,8 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
         })
     });
     view! {
-        <SettingsPage>
-            <SettingsSection title={move || name_of(editor, owner)} description={description}>
+        <Page>
+            <Section grouped=true title={move || name_of(editor, owner)} description={description}>
                 <ForEach
                     value={here}
                     key={|(kind, _): &(Uuid, Uuid)| *kind}
@@ -118,9 +118,10 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
                         <KindHere editor={editor} kind={kind} block={block} manages={changes} />
                     }
                 }</ForEach>
-            </SettingsSection>
+            </Section>
             <Show value={move || !above.with(Vec::is_empty)}>
-                <SettingsSection
+                <Section
+                    grouped=true
                     title="From above"
                     description="Set on a folder or workspace this is inside. What is set here replaces it."
                 >
@@ -134,9 +135,9 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
                             <KindAbove editor={editor} kind={kind} set={set} />
                         }
                     }</ForEach>
-                </SettingsSection>
+                </Section>
             </Show>
-        </SettingsPage>
+        </Page>
     }
 }
 

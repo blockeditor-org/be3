@@ -71,8 +71,8 @@ pub fn TagsView(editor: Editor) -> NodeId {
         name.set(String::new());
     };
     view! {
-        <SettingsPage>
-            <SettingsSection title="Tags" description={description}>
+        <Page>
+            <Section grouped=true title="Tags" description={description}>
                 <ForEach
                     value={ids}
                     fallback={|| view! {
@@ -99,8 +99,8 @@ pub fn TagsView(editor: Editor) -> NodeId {
                         />
                     </List>
                 </SettingsRow>
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }
 

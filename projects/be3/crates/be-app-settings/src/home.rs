@@ -44,8 +44,9 @@ fn HomeView(editor: Editor) -> NodeId {
     let pinned = home.project(|home| home.root().pinned());
     let templates = home.project(|home| home.root().templates());
     view! {
-        <SettingsPage>
-            <SettingsSection
+        <Page>
+            <Section
+                grouped=true
                 title="Landing page"
                 description="Opens first when someone opens the workspace. Make one from a block's menu in Files."
             >
@@ -57,8 +58,9 @@ fn HomeView(editor: Editor) -> NodeId {
                 >|block: Uuid|
                     <Placed editor={editor} block={block} place=Place::Landing />
                 </ForEach>
-            </SettingsSection>
-            <SettingsSection
+            </Section>
+            <Section
+                grouped=true
                 title="Pinned"
                 description="Shown first in the workspace in Files. Pin one from a block's menu."
             >
@@ -70,8 +72,9 @@ fn HomeView(editor: Editor) -> NodeId {
                 >|block: Uuid|
                     <Placed editor={editor} block={block} place=Place::Pinned />
                 </ForEach>
-            </SettingsSection>
-            <SettingsSection
+            </Section>
+            <Section
+                grouped=true
                 title="Templates"
                 description="New from template, in the new-block menu, copies one of these with what is inside it."
             >
@@ -83,8 +86,8 @@ fn HomeView(editor: Editor) -> NodeId {
                 >|block: Uuid|
                     <Placed editor={editor} block={block} place=Place::Template />
                 </ForEach>
-            </SettingsSection>
-        </SettingsPage>
+            </Section>
+        </Page>
     }
 }
 

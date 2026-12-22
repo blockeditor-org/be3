@@ -161,9 +161,8 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
         })
     });
     view! {
-        <Frame padding=Space::Lg>
-            <Scroll>
-                <Text style=TextStyle::HEADING>{running}</Text>
+        <Page>
+            <Section title={running}>
                 <ForEach
                     value={ids}
                     fallback={|| view! {
@@ -194,47 +193,42 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
                     let kill_id = format!("debug.apps.kill.{id}");
                     let crash_id = format!("debug.apps.crash.{id}");
                     view! {
-                        <Frame padding={Padding::vertical(Space::Sm)}>
-                            <List direction=Direction::Vertical spacing=Space::Xs>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Md
-                                >
-                                    <Text size=TextSize::Lg>{id}</Text>
-                                    <ListItem grow=1.0>
-                                        <Text style=TextStyle::CAPTION>{state}</Text>
-                                    </ListItem>
-                                    <Button
-                                        label="Kill"
-                                        variant=ButtonVariant::Secondary
-                                        @test_id={kill_id}
-                                        on_click={move || stop.call((kill.clone(), false))}
-                                    />
-                                    <Button
-                                        label="Crash"
-                                        variant=ButtonVariant::Secondary
-                                        @test_id={crash_id}
-                                        on_click={move || stop.call((crash.clone(), true))}
-                                    />
-                                </List>
-                                <ForEach value={screens}>|line: String|
-                                    <Text style=TextStyle::CAPTION>{line}</Text>
-                                </ForEach>
+                        <List direction=Direction::Vertical spacing=Space::Xs>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <Text size=TextSize::Lg>{id}</Text>
+                                <ListItem grow=1.0>
+                                    <Text style=TextStyle::CAPTION>{state}</Text>
+                                </ListItem>
+                                <Button
+                                    label="Kill"
+                                    variant=ButtonVariant::Secondary
+                                    @test_id={kill_id}
+                                    on_click={move || stop.call((kill.clone(), false))}
+                                />
+                                <Button
+                                    label="Crash"
+                                    variant=ButtonVariant::Secondary
+                                    @test_id={crash_id}
+                                    on_click={move || stop.call((crash.clone(), true))}
+                                />
                             </List>
-                        </Frame>
+                            <ForEach value={screens}>|line: String|
+                                <Text style=TextStyle::CAPTION>{line}</Text>
+                            </ForEach>
+                        </List>
                     }
                 }</ForEach>
-                <Frame padding={Padding::all(Space::None).top(Space::Lg)}>
-                    <Text style=TextStyle::HEADING>{staged_heading}</Text>
-                </Frame>
+            </Section>
+            <Section title={staged_heading}>
                 <ForEach value={staged_rows}>|row: String|
-                    <Frame padding={Padding::vertical(Space::Xs)}>
-                        <Text>{row}</Text>
-                    </Frame>
+                    <Text>{row}</Text>
                 </ForEach>
-            </Scroll>
-        </Frame>
+            </Section>
+        </Page>
     }
 }
 

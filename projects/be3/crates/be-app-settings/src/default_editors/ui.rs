@@ -38,8 +38,9 @@ pub fn DefaultEditorsView(editor: Editor, settings: LayeredSettings<EditorSettin
     });
     let page = NodeRef::new();
     view! {
-        <SettingsPage @node_ref=&page>
-            <SettingsSection
+        <Page @node_ref=&page>
+            <Section
+                grouped=true
                 title="Default editors"
                 description="The editor a block of each type opens in. Open with, in Files, opens one in another."
             >
@@ -56,9 +57,9 @@ pub fn DefaultEditorsView(editor: Editor, settings: LayeredSettings<EditorSettin
                         separated={move || index.get() != 0}
                     />
                 </ForEach>
-            </SettingsSection>
+            </Section>
             <ChangesToast changes={settings.changes()} anchor={page} />
-        </SettingsPage>
+        </Page>
     }
 }
 

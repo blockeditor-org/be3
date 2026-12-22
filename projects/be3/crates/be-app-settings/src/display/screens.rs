@@ -182,7 +182,7 @@ pub(super) fn ScreenSection(
     let fastest = create_memo(move || rate_list.with(|rates| rates.first().copied()));
     let slower = create_memo(move || chosen.get().is_some() && chosen.get() != fastest.get());
     view! {
-        <SettingsSection title={name} description={showing}>
+        <Section grouped=true title={name} description={showing}>
             <Show value={several}>
                 <LayeredSettingsRow
                     setting={used_row}
@@ -347,6 +347,6 @@ pub(super) fn ScreenSection(
                     on_pick={pick}
                 />
             </LayeredSettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }

@@ -13,11 +13,9 @@ use uuid::Uuid;
 const CELL_PADDING_HORIZONTAL: Space = Space::Xl;
 const CELL_PADDING_VERTICAL: Space = Space::Md;
 const ACTION_SPACING: Space = Space::Md;
-const HEADER_INSET: Space = Space::Xl3;
-const HEADER_SPACING: Space = Space::Xs;
 
-const SET_UP: &str = "Set up this device";
-const SET_UP_CAPTION: &str = "This device starts with settings that suit its kind. Keep them here, or use the settings your other devices use.";
+pub(super) const SET_UP: &str = "Set up this device";
+pub(super) const SET_UP_CAPTION: &str = "This device starts with settings that suit its kind. Keep them here, or use the settings your other devices use.";
 
 #[derive(Clone, Copy)]
 pub(super) struct DeviceSetup {
@@ -163,18 +161,6 @@ struct DeviceSetupCell<'a> {
 }
 
 #[component]
-pub(super) fn SetUpHeading() -> NodeId {
-    view! {
-        <Frame padding={Padding::horizontal(HEADER_INSET)}>
-            <List spacing=HEADER_SPACING>
-                <Text style=TextStyle::HEADING>{SET_UP}</Text>
-                <Text style=TextStyle::CAPTION>{SET_UP_CAPTION}</Text>
-            </List>
-        </Frame>
-    }
-}
-
-#[component]
 pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     let editor = setup.editor;
     let block = editor.block_id();
@@ -189,7 +175,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     });
     let class = setup.class;
     view! {
-        <SettingsSection title="Device">
+        <Section grouped=true title="Device">
             <SettingsRow label="Name" locked={blocked}>
                 <ListItem grow=1.0>
                     <TextInput
@@ -230,7 +216,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
                     />
                 </ListItem>
             </SettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }
 
@@ -238,7 +224,8 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
 pub(super) fn DifferencesSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     let rows = setup.rows;
     view! {
-        <SettingsSection
+        <Section
+            grouped=true
             title="Where this device differs"
             description="Everything else follows your other devices."
         >
@@ -273,22 +260,20 @@ pub(super) fn DifferencesSection(setup: DeviceSetup, blocked: Memo<bool>) -> Nod
                     />
                 </List>
             </Frame>
-        </SettingsSection>
+        </Section>
     }
 }
 
 #[component]
 pub(super) fn SetUpDone(on_done: Callback<()>) -> NodeId {
     view! {
-        <Frame padding={Padding::horizontal(HEADER_INSET)}>
-            <List direction=Direction::Horizontal justify=Justify::End spacing=ACTION_SPACING>
-                <Button
-                    label="Done"
-                    variant=ButtonVariant::Primary
-                    @test_id={"setup.done"}
-                    on_click={on_done}
-                />
-            </List>
-        </Frame>
+        <List direction=Direction::Horizontal justify=Justify::End spacing=ACTION_SPACING>
+            <Button
+                label="Done"
+                variant=ButtonVariant::Primary
+                @test_id={"setup.done"}
+                on_click={on_done}
+            />
+        </List>
     }
 }

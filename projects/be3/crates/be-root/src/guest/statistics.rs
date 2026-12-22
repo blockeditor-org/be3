@@ -27,30 +27,27 @@ pub(super) fn StatisticsPanel(
         })
     });
     view! {
-        <Scroll>
-            <Frame padding=Space::Md>
-                <List spacing=Space::Xs>
-                    <Text style=TextStyle::TITLE>{STATISTICS_TITLE}</Text>
-                    <MemoryGraph history={history} />
-                    <StatisticLine
-                        row={create_memo(|| Some(StatisticRow {
-                            heading: true,
-                            name: "Measurement".to_owned(),
-                            current: "Latest".to_owned(),
-                            average: "Average".to_owned(),
-                            peak: "Peak".to_owned(),
-                        }))}
-                    />
-                    <ForEach value={keys}>|index: usize| {
-                        let row = create_memo(move || rows.with(|rows| rows.get(index).cloned()));
-                        view! {
-                            <StatisticLine row />
-                        }
-                    }</ForEach>
-                    <Text size=TextSize::Xs color=TextColor::Muted>{file}</Text>
-                </List>
-            </Frame>
-        </Scroll>
+        <Page title=STATISTICS_TITLE>
+            <List spacing=Space::Xs>
+                <MemoryGraph history={history} />
+                <StatisticLine
+                    row={create_memo(|| Some(StatisticRow {
+                        heading: true,
+                        name: "Measurement".to_owned(),
+                        current: "Latest".to_owned(),
+                        average: "Average".to_owned(),
+                        peak: "Peak".to_owned(),
+                    }))}
+                />
+                <ForEach value={keys}>|index: usize| {
+                    let row = create_memo(move || rows.with(|rows| rows.get(index).cloned()));
+                    view! {
+                        <StatisticLine row />
+                    }
+                }</ForEach>
+                <Text size=TextSize::Xs color=TextColor::Muted>{file}</Text>
+            </List>
+        </Page>
     }
 }
 

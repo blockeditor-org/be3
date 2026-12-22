@@ -61,7 +61,7 @@ pub(super) fn AppearanceSection(
     let keyboard_row = settings.row(&keyboard);
     let set_keyboard = settings.setter(&keyboard);
     view! {
-        <SettingsSection title="Appearance">
+        <Section grouped=true title="Appearance">
             <LayeredSettingsRow
                 setting={theme_row}
                 label="Theme"
@@ -169,7 +169,7 @@ pub(super) fn AppearanceSection(
                     />
                 </ListItem>
             </LayeredSettingsRow>
-        </SettingsSection>
+        </Section>
     }
 }
 
