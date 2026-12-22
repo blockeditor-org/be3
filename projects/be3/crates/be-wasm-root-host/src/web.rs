@@ -31,7 +31,7 @@ use js_sys::{Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;
 
-use crate::{Core, FileReply, Inline, Password, Progress};
+use crate::{Core, FileReply, Inline, Password, Progress, WindowScale};
 
 /// What hears a drawn frame, or why the root drew none.
 type Drawn = Box<dyn FnOnce(Result<FrameDone, String>)>;
@@ -494,6 +494,12 @@ impl Root {
     /// which the host opens with its own capability.
     pub fn take_pages(&self) -> Vec<String> {
         self.shared.core.borrow_mut().take_pages()
+    }
+
+    /// How large the root last asked the host's windows and its on-screen keyboard drawn, if it
+    /// asked since the last call (`host.scale-windows`).
+    pub fn take_window_scale(&self) -> Option<WindowScale> {
+        self.shared.core.borrow_mut().take_window_scale()
     }
 
     /// What the root last asked the host to keep on the device for it, if it asked since the

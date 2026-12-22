@@ -1,7 +1,7 @@
 //! The settings for the device itself (projects/be3/guides/blocks/workspaces.md, "Settings for the
 //! device itself"), as the stack's instance the root reaches resolves them
-//! (`Stack::device_settings`): the root has its host set the displays and the input devices up,
-//! and does the rest itself, the person's preferences and when the session's displays turn off
+//! (`Stack::device_settings`): the root has its host set the displays and the input devices up and
+//! draw at the scale chosen, and does the rest itself, the person's preferences and when the session's displays turn off
 //! and it locks. It has the host keep those on the device (`host.keep`), so they hold before it
 //! reaches a stack or anyone signs in.
 
@@ -146,6 +146,14 @@ pub async fn cycle_theme() -> Result<(), String> {
 }
 
 fn go_by(settings: SessionSettings) {
+    let drawn = |settings: &SessionSettings| (settings.scale, settings.keyboard_height);
+    let now = drawn(&settings);
+    if SESSION.with_borrow(|held| drawn(&held.settings)) != now {
+        let share = |percent: u32| percent as f32 / 100.0;
+        be_wasm_ops::guest::spawn(async move {
+            let _ = host::scale_windows(share(now.0), share(now.1)).await;
+        });
+    }
     let waiting = SESSION.with_borrow_mut(|held| {
         held.settings = settings;
         std::mem::take(&mut held.waiting)
