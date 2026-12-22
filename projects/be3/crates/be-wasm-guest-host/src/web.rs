@@ -44,11 +44,11 @@ pub enum Code<'a> {
     /// The one at this URL, which the worker fetches and compiles, so the browser keeps its
     /// compiled code beside what it fetched.
     Url(&'a str),
-    /// One compiled already (be-wasm-sandbox-host's `compile`), and the memory the worker makes it
-    /// if it imports one: its pages, initial and maximum.
+    /// One compiled already (be-wasm-sandbox-host's `compile`), and the pages, initial and
+    /// maximum, of the memory it imports, if it does.
     Compiled {
         module: &'a js_sys::WebAssembly::Module,
-        memory: Option<(u64, u64)>,
+        memory: Option<(u64, Option<u64>)>,
     },
 }
 
@@ -115,7 +115,9 @@ impl<P: Pictures> WebGuest<P> {
                 if let Some((initial, maximum)) = memory {
                     let pages = js_sys::Object::new();
                     set(&pages, "initial", &(initial as f64).into());
-                    set(&pages, "maximum", &(maximum as f64).into());
+                    if let Some(maximum) = maximum {
+                        set(&pages, "maximum", &(maximum as f64).into());
+                    }
                     set(&message, "memory", &pages);
                 }
             }
