@@ -1411,8 +1411,8 @@ pub fn follow<T: 'static>(
 /// Does what the editors of the stack the root reaches asked to close (`Stack::editor_asks`), for
 /// the root's life: `session` each time the session's editor closed itself, which closes the
 /// host as the root's own Close does, and `let_go` for each editor the shell or a placer closed,
-/// whose place the root lets go of. It stops each app that broke the app protocol. It starts afresh as the root reaches another stack, whose
-/// count of the session's closes starts where it is.
+/// whose place the root lets go of. It stops each app that broke the app protocol. It starts afresh
+/// as the root reaches another stack, whose count of the session's closes starts where it is.
 pub fn relay_editor_asks(session: impl Fn() + 'static, let_go: impl Fn(u64, u64) + 'static) {
     let mut session_closes = None;
     follow(
