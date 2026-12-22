@@ -993,27 +993,33 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   device that holds an account's secret, told by a remote server that the
   account has no key, makes no new phrase, which would replace the secret it
   keeps, and says so (`KeyState::loaded`, `SERVER_LOST_KEY`).
-- **A key sealed as its reader takes a new phrase.** Each wrap sealed to an account names the
-  key it was sealed to (`WrappedKey::sealed_to`), and only one sealed to the account's key now
-  counts (`to_current_key` in be-server's keys.rs): key work lists the key for the account until
-  there is one, whether the stale wrap was stored before the move or after it, and a move tells
-  every member of the account's organizations that key work changed. A stale wrap is stored only
-  where there is none, and gives way to a current one from its own sender or from an editor of
-  the key's block, who could rotate the key away as well. Who opens a stale wrap depends on its
-  sender:
-  - **A contact's** opens with the retired secret while the contact may not have followed
-    (`OwnContact::holds`), and the device seals it again to the new key (`PutKeys::Reseal`).
-    The escrow key and the settings' data keys are sealed only between contacts, so an
-    administrator's new phrase always reads those.
-  - **Anyone else's** opens with nothing. They seal by the key a log names, which the move's
-    retirement changed in the same write, so their next `tend` seals to the new key. One whose
-    server withholds the retirement seals to the old key again, which changes nothing and tells
-    no one, until its log names the new one.
+- **A key sealed as its reader or its sender takes a new phrase.** Each wrap sealed to an
+  account names the keys it was sealed with, the sender's (`WrappedKey::sealed_by`) and the
+  account's (`sealed_to`), and only one that opens by the keys the two hold now counts (`opens`
+  in be-server's keys.rs): key work lists the key for the account until there is one, whether
+  the wrap was stored before the move or after it, and a move tells every member of the
+  account's organizations that key work changed. Another wrap is stored only where there is none,
+  and gives way to one that counts from its own sender or from an editor of the key's block, who
+  could rotate the key away as well. What opens a wrap depends on its sender:
+  - **A contact's** opens with the reader's retired secret while the contact may not have followed
+    the reader's move (`OwnContact::holds`), and by the contact's old key until the reader follows
+    the contact's; the reader's device seals it again to its own new key (`PutKeys::Reseal`), so
+    one the contact sealed with a key it replaced still counts. The escrow key and the settings'
+    data keys are sealed only between contacts, so an administrator's new phrase always reads
+    those.
+  - **Anyone else's** opens with neither: a retired secret would open what whoever took the old
+    phrase made up. Strangers seal, and open each other's seals, by the keys a log names, which a
+    move's retirement changes in the same write, so the next `tend` of anyone who may seal does
+    it with the new ones. One whose server withholds the retirement seals to the old key again,
+    which changes nothing and tells no one, until its log names the new one.
 
-  `sealed_to` is the sender's word, and gains a false one nothing: calling a stale or made-up
-  wrap current leaves the reader without the key as sealing garbage would, and calling a current
-  one stale only has it sealed again. The reader's device never reads the field: what opens a
-  wrap, and whether its sender may hand the key over, it judges as for any other.
+  Both keys are the sender's word, and a false one gains nothing. Calling a wrap that does not
+  open current leaves the reader without the key until the scope rotates or, as the reader takes
+  a new phrase, it is listed again; sealing garbage does that too, with no claim, and no server
+  can tell. Only those who may store a wrap can: an editor of the block, or, for a kind open to
+  anyone inside, a viewer of it who is the reader's contact, before anyone else seals it the key.
+  Calling one that opens stale only has it sealed again. The reader's device never reads either:
+  what opens a wrap, and whether its sender may hand the key over, it judges as for any other.
 - **A new phrase** (`contacts::set_recovery_key`) must reseal every row the
   account sealed for itself, which the server checks, so only a device with the
   old secret can make one; it reseals too every row a contact sealed to it that its

@@ -417,8 +417,8 @@ impl ServerStore {
             {
                 transaction.execute(
                     "INSERT OR REPLACE INTO wrapped_keys
-                        (organization_id, key_id, wrapped_by, sender, sealed, sealed_to)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                        (organization_id, key_id, wrapped_by, sender, sealed, sealed_by, sealed_to)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
                     params![
                         organization.to_string(),
                         key.to_string(),

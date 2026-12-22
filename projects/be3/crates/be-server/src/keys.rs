@@ -116,7 +116,7 @@ pub(crate) fn wraps_of(
     key: Uuid,
 ) -> Result<Vec<WrappedKey>, ServerError> {
     let mut statement = connection.prepare_cached(
-        "SELECT wrapped_by, sender, sealed, sealed_to FROM wrapped_keys
+        "SELECT wrapped_by, sender, sealed, sealed_by, sealed_to FROM wrapped_keys
          WHERE organization_id = ?1 AND key_id = ?2",
     )?;
     let rows = statement.query_map(params![organization.to_string(), key.to_string()], |row| {
@@ -125,14 +125,16 @@ pub(crate) fn wraps_of(
             row.get::<_, String>(1)?,
             row.get::<_, Vec<u8>>(2)?,
             row.get::<_, Option<[u8; 32]>>(3)?,
+            row.get::<_, Option<[u8; 32]>>(4)?,
         ))
     })?;
     let mut wraps = Vec::new();
     for row in rows {
-        let (wrapped_by, sender, sealed, sealed_to) = row?;
+        let (wrapped_by, sender, sealed, sealed_by, sealed_to) = row?;
         wraps.push(WrappedKey {
             key,
             wrapped_by: decode_wrapped_by(&wrapped_by)?,
+            sealed_by,
             sealed_to,
             sender: parse_uuid(&sender)?,
             sealed,
@@ -141,20 +143,26 @@ pub(crate) fn wraps_of(
     Ok(wraps)
 }
 
-/// Whether `wrap` is sealed to the key the account it is for holds now, by what its sender says
-/// it sealed it to: one sealed as the account took a new phrase, stored before the move or after,
-/// is not. A wrap under a key always is.
-fn to_current_key(connection: &Connection, wrap: &WrappedKey) -> Result<bool, ServerError> {
-    Ok(match wrap.wrapped_by {
-        WrappedBy::Key(_) => true,
-        WrappedBy::Account(account) => {
-            wrap.sealed_to.is_some() && wrap.sealed_to == recovery_key_of(connection, account)?
-        }
-    })
+/// Whether `wrap`, sealed by `sender`, opens for the account it is for, by the keys its sender
+/// says it sealed it with: not once the account took a new phrase, nor, from anyone but a
+/// contact, once the sender did. The account opens a stranger's by the key the logs name now,
+/// and a contact's by the one it verified, whose devices seal it again as they follow the
+/// contact. Either phrase may be taken before the wrap is stored or after. A wrap under a key
+/// always does.
+fn opens(connection: &Connection, sender: Uuid, wrap: &WrappedKey) -> Result<bool, ServerError> {
+    let WrappedBy::Account(account) = wrap.wrapped_by else {
+        return Ok(true);
+    };
+    let current = |key: Option<[u8; 32]>, of: Uuid| {
+        Ok::<_, ServerError>(key.is_some() && key == recovery_key_of(connection, of)?)
+    };
+    Ok(current(wrap.sealed_to, account)?
+        && (current(wrap.sealed_by, sender)?
+            || crate::contacts::is_contact(connection, account, sender)?))
 }
 
-/// Whether one of `wraps`, all of one key, is sealed to the key `account` holds now, by anyone
-/// but the server: otherwise key work lists the key for `account`.
+/// Whether one of `wraps`, all of one key, opens for `account` (`opens`), from anyone but the
+/// server: otherwise key work lists the key for `account`.
 fn sealed_now(
     connection: &Connection,
     server: Uuid,
@@ -164,7 +172,7 @@ fn sealed_now(
     for wrap in wraps {
         if wrap.wrapped_by == WrappedBy::Account(account)
             && wrap.sender != server
-            && to_current_key(connection, wrap)?
+            && opens(connection, wrap.sender, wrap)?
         {
             return Ok(true);
         }
@@ -452,19 +460,19 @@ pub(crate) fn store_keys(
     }
     for wrap in &set.wrapped {
         let row = known(wrap.key)?;
-        // A wrap gives way only to one sealed to its account's key now: one of the server's to
-        // anyone's, and one sealed to a key its account replaced to its own sender's or an
-        // editor's, who could rotate the key away as well. A wrap sealed to a replaced key is
-        // kept where there is none, as a contact's still opens with the retired secret.
+        // A wrap gives way only to one that opens (`opens`): one of the server's to anyone's, and
+        // one that does not open to its own sender's or an editor's, who could rotate the key
+        // away as well. One that does not is kept where there is none, as a contact's to a
+        // replaced key still opens with the retired secret.
         let gives_way = match wraps_of(connection, organization, wrap.key)?
             .into_iter()
             .find(|held| held.wrapped_by == wrap.wrapped_by)
         {
             None => true,
             Some(held) => {
-                to_current_key(connection, wrap)?
+                opens(connection, caller, wrap)?
                     && (held.sender == server
-                        || (!to_current_key(connection, &held)?
+                        || (!opens(connection, held.sender, &held)?
                             && (held.sender == caller
                                 || row.is_some_and(|row| allowed(graph, &row)))))
             }
@@ -472,14 +480,15 @@ pub(crate) fn store_keys(
         if gives_way {
             connection.execute(
                 "INSERT OR REPLACE INTO wrapped_keys
-                    (organization_id, key_id, wrapped_by, sender, sealed, sealed_to)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    (organization_id, key_id, wrapped_by, sender, sealed, sealed_by, sealed_to)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     organization.to_string(),
                     wrap.key.to_string(),
                     encode_wrapped_by(wrap.wrapped_by),
                     caller.to_string(),
                     wrap.sealed,
+                    wrap.sealed_by,
                     wrap.sealed_to
                 ],
             )?;
@@ -1840,7 +1849,8 @@ impl ServerStore {
                     false => account,
                 };
                 transaction.execute(
-                    "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6
+                    "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6,
+                        sealed_by = CASE WHEN ?5 = ?7 THEN ?6 ELSE sealed_by END
                      WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3",
                     params![
                         organization.to_string(),
@@ -1848,7 +1858,8 @@ impl ServerStore {
                         by,
                         key.sealed,
                         sender.to_string(),
-                        public
+                        public,
+                        account.to_string()
                     ],
                 )?;
             }
@@ -1878,7 +1889,8 @@ impl ServerStore {
                 // Sealed again as from its sender, a contact's stays the contact's
                 // (`RecoverySecret::seal_as_from`); as from the account, it is its own.
                 let updated = transaction.execute(
-                    "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6
+                    "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6,
+                        sealed_by = CASE WHEN ?5 = ?7 THEN ?6 ELSE sealed_by END
                      WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3
                         AND (sender = ?5 OR ?5 = ?7)",
                     params![

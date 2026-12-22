@@ -473,6 +473,7 @@ const SCHEMA: &str = "
         key_id          TEXT NOT NULL,
         wrapped_by      TEXT NOT NULL,
         sender          TEXT NOT NULL,
+        sealed_by       BLOB,
         sealed_to       BLOB,
         sealed          BLOB NOT NULL,
         PRIMARY KEY (organization_id, key_id, wrapped_by)
