@@ -12,6 +12,7 @@ be-host-base = { path = "../be-host-base" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
+be-sdk-descriptors = { path = "../be-sdk-descriptors" }
 be-wasm-capabilities-host = { path = "../be-wasm-capabilities-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 

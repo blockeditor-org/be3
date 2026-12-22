@@ -12,6 +12,7 @@ use std::sync::{
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{Encoded, Watch};
+use be_sdk_descriptors::extension_of;
 use be_wasm_capabilities_host::{Interface, MakeInterface};
 use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started, wire};
 
@@ -148,8 +149,7 @@ fn offers_any(host: u64, extension: &str) -> bool {
 
 /// Whether `interface` is one of `extension`'s that the be-host `host` offers.
 fn offered(host: u64, extension: &str, interface: &str) -> bool {
-    crate::published::extension_of(interface) == Some(extension)
-        && crate::published::offered_by(host, interface)
+    extension_of(interface) == Some(extension) && crate::published::offered_by(host, interface)
 }
 
 /// The most watches an instance holds open of one extension at once: one more is refused.
