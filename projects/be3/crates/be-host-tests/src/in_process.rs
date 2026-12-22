@@ -140,7 +140,7 @@ impl InProcess {
     }
 
     /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
-    /// root the module `app` (`--root=MODULE`), drawn when `gpu`.
+    /// root the module `app`, drawn when `gpu`.
     pub(crate) fn root(app: &str, gpu: bool) -> Result<Self, String> {
         let world = World::new()?;
         let net = world.seams.net().clone();
@@ -295,7 +295,7 @@ struct Opening {
     net: be_lib_net::Native,
     pacer: Arc<dyn be_wasm_guest_host::thread::Pacer>,
     advance: Arc<Mutex<Box<dyn FnMut(Duration) + Send>>>,
-    /// The module the root is (`--root=MODULE`).
+    /// The module the root is.
     app: String,
     /// The dev workspace it opens; none for no account.
     workspace: Option<be_wasm_root_api::DevWorkspace>,

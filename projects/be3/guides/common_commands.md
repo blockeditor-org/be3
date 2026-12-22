@@ -59,8 +59,7 @@ source ~/.cache/be3/dev/env
 # the desktop shell headless
 ./scripts/buck run //projects/be3/crates/be-host:dev -- --desktop
 
-# be-host in a window: it runs be-root, the root guest (`--root=MODULE` runs another of the
-# modules shipped with it); with --dev-workspace the root shows the dev workspace's session
+# be-host in a window: it runs be-root, the root guest; with --dev-workspace the root shows the dev workspace's session
 ./scripts/buck run //projects/be3/crates/be-host:native -- --dev-workspace
 
 # the VR simulator headless, with drive taps under space and the demo: `drive --into=space ...`

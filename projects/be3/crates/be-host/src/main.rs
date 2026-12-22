@@ -173,7 +173,7 @@ async fn run_host(
     if arguments.desktop {
         core.run_as_desktop();
     }
-    root::run(arguments.root, core, dev_workspace, None, native_options()).await
+    root::run(core, dev_workspace, None, native_options()).await
 }
 
 /// How be-host opens its window natively: on the displays themselves too (`BEUI_PLATFORM=drm`),
@@ -330,8 +330,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         }),
         false => None,
     };
-    let root = root::BE_ROOT.to_owned();
-    root::run(root, platform, dev_workspace, opened_link, options).await
+    root::run(platform, dev_workspace, opened_link, options).await
 }
 
 // unsafe(ffi)
@@ -363,7 +362,6 @@ fn android_main(android: beui_host_window::AndroidApp) {
         .and_then(|core| {
             // Android has no dev workspace for the stack's instance to open.
             beui_host_window::block_on(root::run(
-                root::BE_ROOT.to_owned(),
                 core,
                 None,
                 None,
