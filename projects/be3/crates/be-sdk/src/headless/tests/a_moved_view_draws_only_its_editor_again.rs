@@ -63,11 +63,14 @@ fn opening(instance: EditorInstanceId) -> Opening {
         organization_id: [4; 16],
         client_id: [5; 16],
         offers_share: true,
+        context: be_sdk_api::EditorContext {
+            editable: true,
+            ..Default::default()
+        },
         kind: OpeningKind::Block(OpenBlock {
             block_id: [instance.0 as u8; 16],
             block_type: [2; 16],
             view_block: None,
-            editable: true,
             page_origin: String::new(),
             host_palette: false,
         }),

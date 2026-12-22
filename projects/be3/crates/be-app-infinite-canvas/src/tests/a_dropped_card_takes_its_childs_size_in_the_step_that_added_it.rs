@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::Pos2;
-use be_sdk_beui::{ChildStatus, EditorCapabilities, InteractionMode, ResizeMode, Vec2, ViewId};
+use be_sdk_beui::{InteractionMode, ResizeMode, Vec2};
 
 pub(super) fn report(editor: &mut BeuiTest<CanvasRoot>, size: Option<Vec2>) {
     report_as(editor, size, ResizeMode::Both);
@@ -9,32 +9,10 @@ pub(super) fn report(editor: &mut BeuiTest<CanvasRoot>, size: Option<Vec2>) {
 
 /// Reports every child placed with `size` and `resize`.
 pub(super) fn report_as(editor: &mut BeuiTest<CanvasRoot>, size: Option<Vec2>, resize: ResizeMode) {
-    editor.report_children(|placement| ChildStatus {
-        instance: be_sdk_beui::EditorInstanceId(0),
-        view: ViewId::MAIN,
-        child: placement.child,
-        available: true,
-        intrinsic: size,
-        active: false,
-        interaction: InteractionMode::Live,
-        capabilities: EditorCapabilities::default(),
-        resize,
-        error: None,
-        menu: Vec::new(),
-        creation: None,
-        preview: Default::default(),
-        dialog: Default::default(),
-        picked: None,
-        card: false,
-        title: None,
-        icon: None,
-        group: None,
-        raised: 0,
-        rung: 0,
-        minimized: 0,
-        fullscreen: false,
-        notice: None,
-        menu_asked: None,
+    editor.report_children(|_, status| {
+        status.state.intrinsic = size;
+        status.interaction = InteractionMode::Live;
+        status.resize = resize;
     });
     editor.run();
 }
