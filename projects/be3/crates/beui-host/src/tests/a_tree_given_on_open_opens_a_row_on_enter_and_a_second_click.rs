@@ -24,7 +24,7 @@ fn a_tree_given_on_open_opens_a_row_on_enter_and_a_second_click() {
                 row_test_id={|key: usize| format!("tree.{key}")}
                 on_select={move |key: usize| chosen.update(|chosen| chosen.push(key))}
                 on_open={move |key: usize| opened.update(|opened| opened.push(key))}
-            >|row: TreeRowFace<usize>|
+            >|row: TreeRow<usize>|
                 <Text>{format!("row {}", row.key)}</Text>
             </Tree>
         }

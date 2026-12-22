@@ -777,8 +777,8 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                         }
                     }}
                     on_expand={move |(key, open): (TreeKey, bool)| act.call(PickAction::Unfold(key, open))}
-                >|face: TreeRowFace<TreeKey>| {
-                    let key = face.key.clone();
+                >|item: beui::styled::TreeRow<TreeKey>| {
+                    let key = item.key.clone();
                     let row = create_memo({ let key = key.clone(); move || rows.with(|rows| rows.iter().find(|row| row.key == key).cloned()) });
                     view! {
                         <LinkRowFace tree_key={key} row />
