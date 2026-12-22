@@ -130,6 +130,12 @@ impl<S: ObjectStore> Peer<S> {
                 .sealing_target(unsealed.key, unsealed.account, organization.as_ref())
                 .await
             {
+                // A device still on a phrase its account replaced leaves the account's own seals
+                // to others: the new phrase's devices open a wrap by its sender's key now, which
+                // for one of the account's is the new one, not this device's.
+                Target::Seal(public)
+                    if unsealed.account == self.account
+                        && public != self.keys.identity().public() => {}
                 Target::Seal(public) => {
                     keys.wrapped
                         .push(self.keys.seal_to(unsealed.key, unsealed.account, &public)?)
@@ -590,7 +596,10 @@ impl<S: ObjectStore> Peer<S> {
         let _ = be_block_protocol::write::<(), _>(
             &self.connection(),
             None,
-            be_block_protocol::Op::PutKeys(be_block_protocol::PutKeys::Reseal(keys)),
+            be_block_protocol::Op::PutKeys(be_block_protocol::PutKeys::Reseal {
+                to: self.keys.identity().public().0,
+                keys,
+            }),
         )
         .await;
     }

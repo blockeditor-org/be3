@@ -173,6 +173,7 @@ mod a_key_a_contact_sealed_between_two_of_its_new_phrases_opens_once_both_are_fo
 mod a_key_a_contact_sealed_to_a_replaced_phrase_before_its_own_new_one_opens_with_the_new_one;
 mod a_key_a_contact_sealed_to_a_replaced_phrase_opens_after_the_two_link_again;
 mod a_key_a_contact_seals_after_their_revocation_is_not_taken;
+mod a_key_a_stranger_sealed_as_its_reader_took_a_new_phrase_reaches_the_new_one;
 mod a_key_change_reaches_a_contact_offline_and_is_read_from_its_mailbox;
 mod a_key_of_a_block_closed_to_the_reader_outlasts_its_new_phrase;
 mod a_key_opened_from_escrow_arrives_and_unlocks_its_block;
@@ -323,6 +324,7 @@ mod an_entry_appended_offline_with_no_key_here_is_sealed_only_once_its_key_comes
 mod an_entry_signed_with_a_replaced_key_after_its_replacement_answers_replaced;
 mod an_entry_the_server_refuses_is_kept_until_it_is_let_go;
 mod an_escrow_key_a_demoted_administrator_makes_is_refused;
+mod an_escrow_key_sealed_as_an_administrator_took_a_new_phrase_opens_with_the_new_one;
 mod an_escrow_key_the_server_puts_in_place_is_refused;
 mod an_escrow_secret_is_held_apart_from_content_keys;
 mod an_escrow_wrap_from_a_revoked_editor_waits_on_a_log_short_of_what_was_kept;
@@ -1026,14 +1028,15 @@ fn plant_wrap(harness: &Harness, organization: Uuid, wrap: &be_block_protocol::W
         .database()
         .execute(
             "INSERT OR REPLACE INTO wrapped_keys
-                (organization_id, key_id, wrapped_by, sender, sealed)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+                (organization_id, key_id, wrapped_by, sender, sealed, sealed_to)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             rusqlite::params![
                 organization.to_string(),
                 wrap.key.to_string(),
                 format!("account:{to}"),
                 wrap.sender.to_string(),
-                wrap.sealed
+                wrap.sealed,
+                wrap.sealed_to
             ],
         )
         .unwrap();
@@ -1053,6 +1056,7 @@ fn served_wrap(
         wrapped: vec![be_block_protocol::WrappedKey {
             key,
             wrapped_by: be_block_protocol::WrappedBy::Account(account),
+            sealed_to: None,
             sender,
             sealed,
         }],

@@ -753,6 +753,10 @@ struct PutKeys#Escrow
   1 escrow
   2 keys
 
+struct PutKeys#Reseal
+  1 to
+  2 keys
+
 struct PutKeys#Rotate
   1 roots
   2 keys
@@ -1034,6 +1038,7 @@ struct WrappedKey
   2 wrapped_by
   3 sender
   4 sealed
+  5 sealed_to
 
 struct WriteError
   1 index
