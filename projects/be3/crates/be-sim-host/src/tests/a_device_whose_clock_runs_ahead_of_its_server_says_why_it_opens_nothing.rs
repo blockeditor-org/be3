@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn a_device_whose_clock_runs_ahead_of_its_server_says_why_it_opens_nothing() {
     let ahead = WALL + Duration::from_secs(8 * 30 * 24 * 60 * 60);
-    let mut running = in_host_at(Setup::default(), true, None, ahead);
+    let mut running = in_host_at(Setup::default(), true, None, ahead, false);
     let host = &mut running.host;
     host.drive(&["settle"]);
     let tree = host.drive(&["tree"]);

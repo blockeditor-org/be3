@@ -131,23 +131,23 @@ pub(crate) struct InProcess {
 
 impl InProcess {
     /// Starts be-host's root path with the dev workspace open, as `--dev-workspace` with no
-    /// server's address does, in a world of its own.
-    pub(crate) fn start() -> Result<Self, String> {
+    /// server's address does, in a world of its own, drawn when `gpu`.
+    pub(crate) fn start(gpu: bool) -> Result<Self, String> {
         let world = World::new()?;
         let workspace = be_wasm_root_api::DevWorkspace {
             server: None,
             token: None,
         };
         let net = world.seams.net().clone();
-        Self::open(world, net, None, ROOT, Some(workspace))
+        Self::open(world, net, None, ROOT, Some(workspace), gpu)
     }
 
     /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
-    /// root the staged app `app` (`--root=APP`).
-    pub(crate) fn root(app: &str) -> Result<Self, String> {
+    /// root the staged app `app` (`--root=APP`), drawn when `gpu`.
+    pub(crate) fn root(app: &str, gpu: bool) -> Result<Self, String> {
         let world = World::new()?;
         let net = world.seams.net().clone();
-        Self::open(world, net, None, app, None)
+        Self::open(world, net, None, app, None, gpu)
     }
 
     /// Starts a device of `account` on its server, in the server's world, signed in with a
@@ -161,7 +161,7 @@ impl InProcess {
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
-        Self::open(world, net, Some(link), ROOT, Some(workspace))
+        Self::open(world, net, Some(link), ROOT, Some(workspace), false)
     }
 
     fn open(
@@ -170,6 +170,7 @@ impl InProcess {
         link: Option<Arc<be_host_server::testing::Link>>,
         app: &str,
         workspace: Option<be_wasm_root_api::DevWorkspace>,
+        gpu: bool,
     ) -> Result<Self, String> {
         let data_dir = world.directory();
         let opening = Opening {
@@ -179,6 +180,7 @@ impl InProcess {
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
             app: app.to_owned(),
             workspace,
+            gpu,
             others: Arc::clone(&world.hosts),
         };
         let worker = Worker::start(opening)?;
@@ -301,6 +303,8 @@ struct Opening {
     app: String,
     /// The dev workspace it opens; none for no account.
     workspace: Option<be_wasm_root_api::DevWorkspace>,
+    /// Whether its window is drawn (`Options::gpu`).
+    gpu: bool,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
@@ -322,6 +326,7 @@ impl Opening {
             wall: be_sim_host::WALL,
             window: beui::vec2(WINDOW.0, WINDOW.1),
             screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
+            gpu: self.gpu,
             dev_workspace: self.workspace.clone(),
         })?;
         // While a command runs on it, every other host runs the frames it wants beside it.
