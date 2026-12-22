@@ -29,7 +29,7 @@ and every other frame goes to the spawner, which steps it.
   directly or behind another call of theirs. Claiming an app's own direct calls from the frames
   the root forwards was set aside: the instance needs the platform behind its own calls too (an
   export saved, an import picked, a copy only it can have rendered), so that claim would leave a
-  second path beside this one. It returns with the editor as a grant, below.
+  second path beside this one. It does not return with the editor as a grant (below).
 - **Identity is the channel.** A grant is installed on one child's channel, so its server knows
   the caller, and the editor by the call's parent op, without the child vouching for anything.
   Which instance is the shell is the root's to say: it grants the shell only to the instance the
@@ -102,23 +102,58 @@ answered as before it.
   content a preview shows.
 - **Not per editor.** Checking each call's editor against grants of its own would add
   bookkeeping to the sandbox, the host and every grant's server without guaranteeing anything,
-  since the app chooses which editor a call comes from.
+  since the app chooses which editor a call comes from. Revisit this if we keep making bugs where
+  a permission is used in the wrong context and tests miss them because the app was open in both
+  contexts: a preview playing sound, say, which works only while a tab of the same app is open.
 
-## Under study: the editor as a grant
+## The editor as a grant
 
-Not built. The app protocol itself could be granted: an editor's frames, its rendering and its
-input, handed to an app by the root, which embeds every editor. It is a question of what kind of
-editor something is, not of permissions, which the union above settles.
+Decided, not built yet: projects/be3/plans/host_as_platform_adapter.md, steps 41 to 43.
 
-- A headless editor (an artifact's exporter, a hosted block's component) would be an editor
-  without the surface grant.
-- The root is what embeds every editor. An app that shows a child block's editor asks the root
-  to place one there, and the root opens it, hands it its surface (its region, its frames and
-  the input that falls in it) and any other grants, and takes them back when it closes. No
-  app hands another app's editor anything directly.
-- What it would change: who serves the editor-facing calls (the embedder, by delegation) and when
-  they are granted. What it would not change: textures stay on the GPU and are named by handle,
-  and the protocol stays independent of any GUI framework.
+An editor is a grant. When the block stack's instance opens an editor in an app, the root grants
+the app an `editor`: one resource per editor, the handle every per-editor call is made under
+(projects/be3/plans/a_smaller_app_protocol.md, step 1). It says which editor a call is for, and
+carries two interfaces, each served by whoever has what it gives:
+
+- **Its content** (block calls, host services, the published interfaces the stack serves), served
+  by the block stack's instance, which opened the editor and holds every per-app rule
+  (projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md). It is
+  delegated: the host routes its frames between the app's channel and the instance's, and the root
+  relays none.
+- **Its surface** (its screens, its frames and presents, the input that falls in it), served by
+  the root, which composites. A headless editor (an artifact's exporter, a hosted block's
+  component) is an editor granted no surface, not a mode the protocol names.
+
+Closing the editor revokes its grant: everything made under it ends with `denied`, which is the
+protocol's one way to close an editor. An app that shows a child block's editor asks the root to
+place one; the root opens it, grants it, and takes it back as it closes. No app hands another
+app's editor anything.
+
+Both interfaces follow from the one sandbox every guest gets (step 40), with no rule that names
+the root or the stack:
+
+- **An interface a sibling serves.** Any spawner may hand one instance it spawned an interface
+  another instance it spawned serves, or one it holds itself. The spawner holds what its children
+  serve it, so it still grants only what it holds, and revoking works as for any delegated grant.
+  The root does this with the stack's instance; an app may with two of its own.
+- **A surface is held, narrowed and handed on.** An app that spawns an instance which draws grants
+  it a surface within its own: a region of the app's view, which the app places as it places a
+  child block's editor. The root serves the narrower surface directly, as any delegated grant is
+  served, so it paces the child, routes it the input that falls in the region, and names its
+  textures in the layer list; no frame of it crosses the app. Taking the app's surface back takes
+  the child's. The host composites handles the root names, whoever spawned the instance that
+  drew them. `be3:root` takes no part, as it is only how the host and its root run a frame.
+
+What an editor needs from the platform (sound, an extension, the shell's part of one) is not under
+its handle. Those stay the instance's, as the union above. So do what the instance holds from its
+spawn (net, timers, files, its randomness, the sandbox) and its hello and lifecycle on its
+spawner's channel. Textures stay on the GPU, named by handle, and nothing here names a GUI
+framework.
+
+Claiming an app's direct calls does not come back. The platform services the stack needs stay
+`be3:stack`'s `services`, which the root serves the instance, and an app's own platform calls are
+extension grants the host serves. With the editor's content served by the stack, nothing in an
+editor's frames is left for the root to claim.
 
 ## Rejected
 
@@ -129,3 +164,8 @@ editor something is, not of permissions, which the union above settles.
 - **A broker that reads calls' arguments** to decide what to forward: routing reads only a frame's
   head (kind, op, method), as `Serving::ours` does. A broker that decodes arguments copies every
   large frame and puts policy in the transport.
+- **Relaying an editor's content through the root** (`stack.forward`, `stack.forwarded`, as built
+  until step 42): every block call takes one hop more through the root's one thread, and it is an
+  exception to "delegated, not relayed".
+- **An editor's surface as part of the spawner's protocol**: headless stays a mode both the root
+  and the app know, and an instance an app spawned has no way to draw but through the app.

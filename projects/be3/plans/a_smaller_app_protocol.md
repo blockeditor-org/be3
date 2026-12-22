@@ -32,6 +32,9 @@ change that replaces a decision there.
 
 ### 1. One handle per editor
 
+Depends on: projects/be3/plans/host_as_platform_adapter.md step 42, whose editor grant is the
+handle.
+
 Today an editor is named three ways: an explicit `EditorInstanceId` argument (`shell.tell`,
 `ChildStatusesWatch::new`, `DockWatch::new`,
 `ScreenRequest.instance`, `ScreenPlacement.instance`, `ChildStatus.instance`), the parent op of a
@@ -114,8 +117,7 @@ Done when one type describes a command and one call runs it.
 
 ### 5. A core every app gets, and grants for the rest
 
-Depends on: projects/be3/plans/host_as_platform_adapter.md, granting and revoking while an instance runs, and
-its design note on the editor as a grant.
+Depends on: projects/be3/plans/host_as_platform_adapter.md step 43 (an editor's surface).
 
 `editor_app::Call` dispatches every interface to every app except `be3:desktop`, which is
 already a grant an app's manifest names (be-sdk-manifest's `extensions`). `be3:debug` and parts
@@ -127,9 +129,9 @@ Change: the core is what an ordinary editor needs (a checklist, a canvas, a brow
 else is a grant, as projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md defines one:
 an interface an app's manifest asks for and its spawner hands it, refused otherwise. An instance
 holds the union of the grants of the editors it has open, which the root keeps current as
-editors open and close; each way of opening an editor brings its own set. Whether the editor
-protocol itself becomes a grant is that plan's design note, which this step follows rather than
-decides.
+editors open and close; each way of opening an editor brings its own set. The editor itself is
+a grant (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, The editor as a
+grant), which this step follows rather than decides.
 
 This step owns the design of what each kind of guest imports and exports: the core, and each
 grant as one named package. That is what projects/be3/plans/unified_serialization.md calls worlds, and the
