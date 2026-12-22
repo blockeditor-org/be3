@@ -510,11 +510,12 @@ fn carrying(
         let id = mine.get()?;
         beui_view::drag::driver()?.frame(id)
     });
-    let floating = create_memo(move || frame.get().is_some_and(|frame| frame.floating));
+    let drawn = create_memo(move || frame.get().filter(|frame| !frame.drawn_elsewhere));
+    let floating = create_memo(move || drawn.get().is_some_and(|frame| frame.floating));
     // The source's own face is drawn where the frame says while it is carried, floating under
     // the pointer or on the place chosen (where a site that shows it there, a list in its new
     // order, lays it out), in a top layer where nothing clips it.
-    let replicated = create_memo(move || frame.get().is_some() && !previewed.get());
+    let replicated = create_memo(move || drawn.get().is_some() && !previewed.get());
     let size = create_memo(move || {
         measured
             .get()
