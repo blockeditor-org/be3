@@ -344,8 +344,11 @@ Each step lands on its own.
     `stack.open-editor`, `stack.forward`, `stack.forwarded`, be-host-blocks' `Forwarded` and
     be-wasm-ops' `RELAYED_BIT` go, and
     projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md is
-    rewritten. Done when: no frame of an editor's content reaches the root, and closing an editor
-    revokes its grant and ends what was open under it, with a test. Touches be-wasm-root-host,
+    rewritten. On the web nothing sees the frames between two workers, so `settled` and `drive` do
+    not wait for a block call that crosses there, which the root's relay counts today.
+    Done when: no frame of an editor's content reaches the root, closing an editor revokes its
+    grant and ends what was open under it, with a test, and `drive` on the web waits for the
+    editors' block calls as natively. Touches be-wasm-root-host,
     be-sdk-root, be-root, be-host-stack-instance, be-host-blocks, be-sdk-app-host and be-sdk.
 
 43. **The surface as a grant.** Depends on step 42. The root grants an editor its surface (screens,

@@ -271,6 +271,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         Some(directory) => host.with_files(directory.clone()),
         None => host,
     };
+    let pure = config.pure.is_some();
     let clock = config.clock;
     let host = host.with_clock(clock.clone());
     let granted = Granted::default();
@@ -284,6 +285,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
             let guest = source.load(host, &shipped)?;
             Ok(Capable::new(
                 Presenting(guest),
+                pure,
                 grants,
                 clock,
                 interfaces,

@@ -689,7 +689,7 @@ impl Embedded {
                 // One refused is one the host cannot change while the app runs.
                 let _ = match given {
                     true => instance.grant(grant).await,
-                    false => instance.revoke(grant).await,
+                    false => instance.revoke(grant.name()).await,
                 };
             });
         }

@@ -47,10 +47,15 @@
 //! - `read NAME`: reads `/data/NAME` and reports `read TEXT`;
 //! - `serve NAME`: serves the shelf (be-wasm-interface-test) by NAME to another instance
 //!   (`Grant::Sibling`): it answers what a book's cover is with its title and leaves every
-//!   `restocked` waiting, until the grant ends, when it reports `served, COUNT waiting: WHY`;
+//!   `restocked` and `shelve` waiting, until the grant ends, when it reports
+//!   `served, COUNT waiting: WHY`; its books have one page each, and it closes one read past it;
 //! - `cover NAME TITLE`: asks what it holds as NAME, which it then keeps, for the cover of TITLE,
 //!   and reports `covers TITLE`;
 //! - `restock NAME`: waits for the shelf it holds as NAME to be restocked;
+//! - `shelve NAME`: puts a book on it, and waits for the answer;
+//! - `pages NAME`: hears a book's pages from it as a stream, and reports `heard COUNT pages`;
+//! - `read-book NAME AT`: reads the page AT of the one book of it that it opened and keeps, and
+//!   reports `read it`, or `no page`;
 //! - `nap NAME`: sleeps under what it holds as NAME, which its own host answers, and reports
 //!   `slept`;
 //! - `let-go-of NAME`: drops what it holds as NAME, or serves by it, and reports `let go`;
@@ -113,6 +118,9 @@ thread_local! {
     static HELD: RefCell<Option<Rc<net::Socket>>> = const { RefCell::new(None) };
     /// What it holds of other instances, by name, which `cover` keeps.
     static SHELVES: RefCell<BTreeMap<String, Rc<Held>>> = const { RefCell::new(BTreeMap::new()) };
+    /// The book of each `read-book` keeps open.
+    static BOOKS: RefCell<BTreeMap<String, Rc<shelf::guest::Book>>> =
+        const { RefCell::new(BTreeMap::new()) };
     /// The file `open` keeps open.
     static OPEN: RefCell<Option<std::fs::File>> = const { RefCell::new(None) };
 }
@@ -456,6 +464,34 @@ async fn run(command: &str) -> Result<String, String> {
             let count = asked.await.map_err(|error| format!("{error:?}"))?;
             Ok(format!("restocked to {count}"))
         }
+        ["shelve", name] => {
+            let asked = under(name, || shelf::guest::shelve(0, 0, 1));
+            let fit = asked.await.map_err(|error| format!("{error:?}"))?;
+            Ok(format!("shelved {fit}"))
+        }
+        ["pages", name] => {
+            let mut pages = under(name, || shelf::guest::pages(String::new()));
+            let mut heard = 0;
+            while pages.recv().await.is_some() {
+                heard += 1;
+            }
+            match pages.failed() {
+                Some(error) => Err(format!("{error:?}")),
+                None => Ok(format!("heard {heard} pages")),
+            }
+        }
+        ["read-book", name, at] => {
+            let at = at.parse().map_err(|_| "not a number")?;
+            let kept = BOOKS.with_borrow(|books| books.get(*name).cloned());
+            let book = kept.unwrap_or_else(|| {
+                let book = under(name, || shelf::guest::Book::new(String::new()));
+                let book = Rc::new(book);
+                BOOKS.with_borrow_mut(|books| books.insert(name.to_string(), Rc::clone(&book)));
+                book
+            });
+            let page = book.read(at).await.map_err(|error| format!("{error:?}"))?;
+            Ok(page.unwrap_or_else(|| "no page".to_owned()))
+        }
         ["nap", name] => {
             let slept = under(name, || timers::sleep_until(0)).await;
             slept.map_err(|error| format!("{error:?}"))?;
@@ -463,6 +499,7 @@ async fn run(command: &str) -> Result<String, String> {
         }
         ["let-go-of", name] => {
             shelf::stop(name);
+            BOOKS.with_borrow_mut(|books| books.remove(*name));
             SHELVES.with_borrow_mut(|shelves| shelves.remove(*name));
             Ok("let go".to_owned())
         }

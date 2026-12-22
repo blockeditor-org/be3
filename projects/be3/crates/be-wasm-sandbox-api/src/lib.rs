@@ -76,6 +76,35 @@ pub mod sandbox {
         Sibling(SiblingGrant),
     }
 
+    /// Which of an instance's grants: its kind, and the name of one it may hold several of.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum GrantName {
+        Net,
+        Timers,
+        Audio,
+        Display,
+        Files,
+        Sandbox,
+        Extension(String),
+        Sibling(String),
+    }
+
+    impl Grant {
+        pub fn name(&self) -> GrantName {
+            match self {
+                Self::Net => GrantName::Net,
+                Self::Timers => GrantName::Timers,
+                Self::Audio => GrantName::Audio,
+                Self::Display => GrantName::Display,
+                Self::Files(_) => GrantName::Files,
+                Self::Sandbox(_) => GrantName::Sandbox,
+                Self::Extension(extension) => GrantName::Extension(extension.name.clone()),
+                Self::Sibling(sibling) => GrantName::Sibling(sibling.name.clone()),
+            }
+        }
+    }
+
     /// What an instance granted `sandbox` may spawn beside what it compiles.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -108,8 +137,7 @@ pub mod sandbox {
     pub struct SiblingGrant {
         /// Its name at both instances: neither holds nor serves another by it.
         pub name: String,
-        /// The op of the instance that serves it (its `Instance` resource's). Taking the grant
-        /// back reads only its name.
+        /// The op of the instance that serves it (its `Instance` resource's).
         pub server: u64,
     }
 
@@ -179,12 +207,11 @@ pub mod sandbox {
         /// Granting one of a kind it holds (and name, for an extension) replaces it, as a
         /// narrowing changed (`ExtensionGrant::shell`).
         async fn grant(&self, grant: Grant) -> Result<(), String>;
-        /// Takes back the grant of `grant`'s kind (and name, for an extension): what it holds open
-        /// of it ends — its pending and standing calls answer `Denied`, the resources it made of it
+        /// Takes back the grant `grant` names: what it holds open of it ends — its pending and standing calls answer `Denied`, the resources it made of it
         /// (sockets, sound streams, instances it spawned) go — and its calls of it from then on
         /// are refused as not granted. Answered once that is done, or why it cannot be: timers,
         /// files and the display stay with it. Taking back one it does not hold does nothing.
-        async fn revoke(&self, grant: Grant) -> Result<(), String>;
+        async fn revoke(&self, grant: GrantName) -> Result<(), String>;
     }
 }
 
