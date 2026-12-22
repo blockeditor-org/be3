@@ -47,10 +47,11 @@ use it.
 - **Windows.** Space serves the compositor the same window interface the host serves the root,
   one contract with two providers, and the same contract as projects/be3/plans/beui_platforms_stand_alone.md,
   so a change to it reaches the host, Space and the native platforms at once. Each window the
-  compositor opens becomes a panel, and a dock tab popped out becomes a panel rather than an OS
-  window. Menus and popovers are windows of their own already (roles `Popup` and `Keyboard`,
-  projects/be3/guides/beui/space.md), so they are panels of their own; drawing a window's layers apart in 3D
-  is not planned. The simulator (Space in one ordinary window, with a mouse for a head) runs the
+  compositor opens becomes a panel. Over a desktop of displays the compositor opens only one
+  window a display: a dock window popped out, a menu and a popover are layers it places over them
+  (projects/be3/decisions/the_displays_are_one_space_with_one_router.md). Space asks it for windows of
+  their own instead (step 1), so that each is a panel; drawing a window's layers apart in 3D is not
+  planned. The simulator (Space in one ordinary window, with a mouse for a head) runs the
   same guest.
 - **Pixels.** For each window the compositor opens, Space opens an offscreen window of the
   host's (projects/be3/guides/apps/runtime.md, `WindowPlacement::Offscreen`: the host composites an offscreen
@@ -89,7 +90,9 @@ tested headless through the simulator and a fake XR session on Linux.
 
 1. **Space as a root guest, in the simulator.** Space's guest serves the window interface of
    be3:root (the root opening OS and offscreen windows, projects/be3/guides/apps/runtime.md) to the
-   compositor (be-root) as its own provider, drives the compositor's frame as described above,
+   compositor (be-root) as its own provider. be3:root gains a way for the root's host to ask for it,
+   and while Space does, be-root opens each dock window popped out, menu and popover as a window
+   (`WindowRole::Normal` and `Popup`) rather than a layer over its displays. It drives the compositor's frame as described above,
    places each of the compositor's windows as a panel from its offscreen window, and routes
    input with the router over a ray test. `render.rs` draws on be3:gpu, which reaches all it uses
    but what "What render.rs needs of the gpu" below lists. Done when: be-host runs Space over be-root in
