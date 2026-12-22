@@ -204,12 +204,20 @@ impl Tree {
             | Change::Put { object, .. }
             | Change::PutIf { object, .. }
             | Change::Paint { object, .. }
-            | Change::Reshape { object, .. }
             | Change::Stamp { object, .. }
             | Change::Text { object, .. }
             | Change::Mark { object, .. }
             | Change::Unmark { object, .. }
             | Change::Series { object, .. } => !locked(object),
+            Change::Reshape {
+                object,
+                field,
+                bounds,
+                ..
+            } => {
+                !locked(object)
+                    && matches!(self.value(*object, *field), Some(Value::Grid(held)) if held.takes(*bounds))
+            }
             Change::Insert { place, objects, .. } => {
                 !locked(&place.object)
                     && self.listed(root, *place).is_some_and(|kind| {
@@ -390,9 +398,54 @@ impl Tree {
     }
 
     pub(crate) fn apply(&mut self, root: fn() -> Kind, change: &Change) -> bool {
-        if !self.permits(root, change) {
+        if !self.permits(root, change) || !self.make(change) {
             return false;
         }
+        // What loading would not read is held at once as loading holds it, so a replica that
+        // made the change and one that loaded it since lock the same objects.
+        match change {
+            Change::Set { object, field, .. } | Change::SetIf { object, field, .. } => {
+                if let Some(kind) = self.kind_of(root, *object)
+                    && let Some(held) = self.objects.get_mut(object)
+                {
+                    stored::keep_unread(held, usize::from(*field), &kind);
+                }
+            }
+            Change::Insert { place, objects, .. } => {
+                if let (Some(kind), Some((top, _))) = (self.listed(root, *place), objects.first()) {
+                    self.keep_unread_under(*top, kind);
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// Holds what loading would not read of `top`, a `kind`, and all it holds as loading does.
+    fn keep_unread_under(&mut self, top: ObjectId, kind: fn() -> Kind) {
+        let mut pending = vec![(vec![top], kind)];
+        while let Some((ids, kind)) = pending.pop() {
+            let kind = kind();
+            for id in ids {
+                let Some(object) = self.objects.get_mut(&id) else {
+                    continue;
+                };
+                for index in 0..object.fields.len() {
+                    stored::keep_unread(object, index, &kind);
+                }
+                for (value, property) in object.fields.iter().zip(&kind.properties) {
+                    if let (Value::List(items), Shape::List(child)) = (value, &property.shape)
+                        && !items.is_empty()
+                    {
+                        pending.push((items.ids(), *child));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Makes `change`, which is permitted.
+    fn make(&mut self, change: &Change) -> bool {
         match change {
             Change::Set {
                 object,
@@ -912,6 +965,12 @@ impl Tree {
                 (self.value_mut(object, field), from.value(object, field))
         {
             held.clone_from(source);
+            if let (Some(held), Some(source)) =
+                (self.objects.get_mut(&object), from.objects.get(&object))
+                && held.kept != source.kept
+            {
+                held.kept.clone_from(&source.kept);
+            }
             return;
         }
         match from.objects.get(&object) {
