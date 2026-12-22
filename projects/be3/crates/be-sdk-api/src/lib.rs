@@ -3087,23 +3087,28 @@ pub mod shell_types {
     }
 
     /// Something dragged over the editor, where, and whether it was dropped
-    /// there. What is dragged is a clip like a paste's, richest first: what the
-    /// editor it comes from gave (`drag-start.items`), or `be3/files` for files
-    /// from outside the host, whose data comes only with the drop.
+    /// there.
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
     pub struct DragOver {
         pub view: crate::ViewId,
         pub pos: be_lib_geometry::Pos2,
-        pub items: Vec<ClipItem>,
+        /// What is dragged, as a clip like a paste's, richest first: what the
+        /// editor it comes from gave (`drag-start.items`), or `be3/files` for
+        /// files from outside the host, which are named only with the drop. Said
+        /// as it comes over the view and when it changes; none while it is what
+        /// was said last.
+        pub items: Option<Vec<ClipItem>>,
         /// What the drop does, as the keys held pick. The editor that takes it
         /// does all of it: it asks the host to move a block out of where it is,
-        /// and the editor it comes from removes nothing, so a move lands whole
-        /// even when that editor is gone.
+        /// or writes an editor's own items in its block and then removes them
+        /// from theirs, and the editor they come from removes nothing. So a
+        /// move lands whole even when that editor is gone, and one cut short
+        /// leaves a copy, never nothing.
         pub action: DropAction,
         pub dropped: bool,
         /// Whether the editor started the drag itself, which needs no clip to
-        /// know what it is: `items` is empty. It answers the drop all the same.
+        /// know what it is: `items` is none. It answers the drop all the same.
         pub own: bool,
     }
 

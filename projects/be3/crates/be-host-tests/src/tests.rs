@@ -81,6 +81,7 @@ mod a_server_slow_to_answer_keeps_the_host_busy_until_it_does;
 mod a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions;
 mod a_setting_opens_from_the_settings_tab_beside_the_files;
 mod a_settings_page_and_the_settings_list_show_the_same_block_side_by_side;
+mod a_shape_dragged_onto_another_canvas_moves_there_and_with_ctrl_is_copied;
 mod a_slides_canvas_bar_shares_the_top_band_with_the_presentation_toolbar;
 mod a_slides_preview_catches_up_with_quick_changes_after_a_pause;
 mod a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved;
@@ -371,16 +372,23 @@ fn cards(host: &mut HostTest) -> Vec<(String, [f32; 4])> {
         .lines()
         .filter_map(|line| {
             let id = line.split('#').nth(1)?.split(' ').next()?;
-            if !id.starts_with("infinite-canvas.entity.") {
-                return None;
-            }
-            let (at, size) = line.split(" at ").nth(1)?.split_once(" size ")?;
-            let (x, y) = at.split_once(',')?;
-            let (width, height) = size.split_whitespace().next()?.split_once('x')?;
-            let place = [x, y, width, height].map(|number| number.parse().unwrap_or(f32::NAN));
-            Some((id.to_owned(), place))
+            let card = id.starts_with("infinite-canvas.entity.");
+            Some((id.to_owned(), card.then(|| place_in(line))??))
         })
         .collect()
+}
+
+/// Where a line of the tree says its node is, as `x, y, width, height`.
+fn place_in(line: &str) -> Option<[f32; 4]> {
+    let (at, size) = line.split(" at ").nth(1)?.split_once(" size ")?;
+    let (x, y) = at.split_once(',')?;
+    let (width, height) = size.split_whitespace().next()?.split_once('x')?;
+    Some([x, y, width, height].map(|number| number.parse().unwrap_or(f32::NAN)))
+}
+
+/// The middle of `place`.
+fn middle([x, y, width, height]: [f32; 4]) -> (f32, f32) {
+    (x + width / 2.0, y + height / 2.0)
 }
 
 fn drag_bar(host: &mut HostTest, grip: &str, to: (f32, f32)) {

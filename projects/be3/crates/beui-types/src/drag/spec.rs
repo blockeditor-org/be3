@@ -681,8 +681,8 @@ pub struct DragFrame {
     pub floating: bool,
     /// Entered a chaining `snap_radius`: ask for the places again.
     pub chain: bool,
-    /// What carries it outside this program draws it (`Board::on_leave`): its source and its
-    /// preview draw nothing for it.
+    /// It is outside this program (`WindowId::NOWHERE`), where what carries it there draws it
+    /// (`Board::on_leave`): its source and its preview draw nothing for it.
     pub drawn_elsewhere: bool,
 }
 
