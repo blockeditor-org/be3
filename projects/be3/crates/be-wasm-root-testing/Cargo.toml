@@ -23,6 +23,8 @@ postcard = { workspace = true, features = ["use-std"] }
 
 [features]
 module = []
+# Draws a surface of its own when told to paint, which imports the gpu.
+paints = []
 
 [lints]
 workspace = true
