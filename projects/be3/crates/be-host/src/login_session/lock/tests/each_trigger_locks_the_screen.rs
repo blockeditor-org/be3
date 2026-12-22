@@ -7,7 +7,6 @@ fn each_trigger_locks_the_screen() {
         Trigger::Root,
         Trigger::Logind,
         Trigger::Sleep,
-        Trigger::Idle,
     ] {
         let mut lock = Lock::default();
         assert!(!lock.locked());

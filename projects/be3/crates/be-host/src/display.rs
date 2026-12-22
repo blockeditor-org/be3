@@ -1,16 +1,13 @@
 use std::cell::RefCell;
 use std::time::Duration;
 
-use be_block::DisplaySettings;
-use be_block::display_settings::DisplayMode;
-use be_block_content::SettingsLayer;
-
-use crate::local_settings::{Landing, LayerWrite, LocalSettings};
-use be_host_base::host_state::{HostStateError, HostStateStore};
+use be_host_base::host_state::{HostStateStore, Kept};
+use be_lib_ui_types::{DisplayConfig, DisplayMode};
+use be_wasm_host_types::DisplayChange;
 
 mod guard;
 
-use guard::{Change, Guard, written};
+use guard::Guard;
 pub(crate) use guard::{Prompt, Screen};
 
 #[cfg(target_os = "linux")]
@@ -31,8 +28,11 @@ pub(crate) fn epaper() -> bool {
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn stop() {}
 
+/// No other platform sets up its displays.
 #[cfg(not(target_os = "linux"))]
-fn apply(_settings: &DisplaySettings) {}
+fn apply(_config: &DisplayConfig) -> bool {
+    false
+}
 
 thread_local! {
     static GUARD: RefCell<Guard> = RefCell::new(Guard::default());
@@ -43,15 +43,11 @@ pub(crate) fn set_screens(screens: Vec<Screen>) {
     GUARD.with(|guard| guard.borrow_mut().set_screens(screens));
 }
 
-#[cfg(test)]
-pub(crate) fn asking() -> bool {
-    GUARD.with(|guard| guard.borrow().asking())
-}
-
 pub(crate) fn prompt(now: Duration) -> Prompt {
     GUARD.with(|guard| guard.borrow_mut().prompt(now))
 }
 
+/// Sets the displays up as this device last kept.
 pub(crate) fn boot(store: &HostStateStore) {
     let tried = match store.tried_display_modes() {
         Ok(Some(text)) => serde_json::from_str::<Vec<(String, DisplayMode)>>(&text)
@@ -64,33 +60,61 @@ pub(crate) fn boot(store: &HostStateStore) {
         }
     };
     GUARD.with(|guard| guard.borrow_mut().remember(tried));
+    let config = store
+        .kept(Kept::Displays)
+        .map(|kept| DisplayConfig::decode(&kept))
+        .transpose()
+        .unwrap_or_else(|error| {
+            eprintln!("be-host: {error}");
+            None
+        })
+        .unwrap_or_default();
+    GUARD.with(|guard| guard.borrow_mut().take(config.clone()));
+    apply(&config);
 }
 
-pub(crate) fn keep(
-    store: &HostStateStore,
-    landing: Landing<DisplaySettings>,
-) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
-    settle(store, landing, Guard::keep)
+/// Sets the displays up as `config`, encoded, says, and keeps it on the device once nothing in
+/// it waits for the person to keep. Answers whether the platform sets up displays.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn configure(store: &HostStateStore, config: &[u8]) -> bool {
+    let config = match DisplayConfig::decode(config) {
+        Ok(config) => config,
+        Err(error) => {
+            be_host_base::notices::report(error);
+            return false;
+        }
+    };
+    if !apply(&config) {
+        return false;
+    }
+    if GUARD.with(|guard| guard.borrow_mut().take(config.clone())) {
+        save(store, &config);
+    }
+    true
 }
 
-pub(crate) fn revert(
-    store: &HostStateStore,
-    landing: Landing<DisplaySettings>,
-) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
-    settle(store, landing, Guard::revert)
+/// Keeps what the displays show, answering what of their setup that changed.
+pub(crate) fn keep(store: &HostStateStore) -> Option<DisplayChange> {
+    settle(store, Guard::keep)
+}
+
+/// Puts the displays back as they were before what waits to be kept, answering what of their
+/// setup that changed.
+pub(crate) fn revert(store: &HostStateStore) -> Option<DisplayChange> {
+    settle(store, Guard::revert)
 }
 
 fn settle(
     store: &HostStateStore,
-    landing: Landing<DisplaySettings>,
-    answer: impl FnOnce(&mut Guard) -> Vec<Change>,
-) -> Vec<(SettingsLayer, LayerWrite<DisplaySettings>)> {
-    let (changes, applied, tried) = GUARD.with(|guard| {
+    answer: impl FnOnce(&mut Guard) -> Option<DisplayChange>,
+) -> Option<DisplayChange> {
+    let (change, applied, tried) = GUARD.with(|guard| {
         let mut guard = guard.borrow_mut();
-        let changes = answer(&mut guard);
-        (changes, guard.applied().clone(), guard.tried().clone())
+        let change = answer(&mut guard);
+        (change, guard.applied().clone(), guard.tried().clone())
     });
     apply(&applied);
+    save(store, &applied);
     let tried: Vec<(String, DisplayMode)> = tried.into_iter().collect();
     match serde_json::to_string(&tried) {
         Ok(text) => {
@@ -100,21 +124,11 @@ fn settle(
         }
         Err(error) => eprintln!("be-host: the display modes tried here were not saved: {error}"),
     }
-    written(landing, &changes)
+    change
 }
 
-impl LocalSettings for DisplaySettings {
-    fn load(store: &HostStateStore) -> Result<Option<Vec<u8>>, HostStateError> {
-        store.display_settings()
-    }
-
-    fn save(store: &HostStateStore, content: &[u8]) -> Result<(), HostStateError> {
-        store.set_display_settings(content)
-    }
-
-    fn apply(&self) -> bool {
-        let settled = GUARD.with(|guard| guard.borrow_mut().take(self.clone()));
-        apply(self);
-        settled
+fn save(store: &HostStateStore, config: &DisplayConfig) {
+    if let Err(error) = store.keep(Kept::Displays, config.encode()) {
+        eprintln!("be-host: the displays' setup was not kept on this device: {error}");
     }
 }

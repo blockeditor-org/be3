@@ -226,12 +226,14 @@ impl Surfaces {
     /// apps it spawns are found (`start::staged_app`), waking the host once it has. It
     /// may grant the instances it spawns what it may natively: the network, timers, the sandbox
     /// for the staged apps' type modules and each app's workers, and a directory of its own each under `granted`
-    /// in the origin private file system, apart from be-host's own files.
+    /// in the origin private file system, apart from be-host's own files. It starts from what
+    /// it had this browser keep for it (`kept`).
     pub(super) fn load(
         &mut self,
         app: &str,
         granted: std::path::PathBuf,
         dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+        kept: Vec<u8>,
         waker: be_lib_window_system::app::Waker,
     ) -> Result<(), String> {
         let manifest = super::start::root_manifest(app)?;
@@ -254,6 +256,7 @@ impl Surfaces {
                             workers: super::start::staged_workers(),
                         })
                         .with_stack_start(stack_start)
+                        .with_kept(kept)
                 });
             if let Ok(root) = &root {
                 let waker = waker.clone();

@@ -11,7 +11,7 @@ fn a_changed_mode_waits_to_be_kept() {
     );
     assert!(guard.asking());
 
-    assert_eq!(guard.keep(), Vec::new(), "keeping needs no further edit");
+    assert_eq!(guard.keep(), None, "keeping changes nothing further");
     assert!(!guard.asking());
-    assert_eq!(guard.applied().mode(MONITOR), Some(small()));
+    assert_eq!(guard.applied().display(MONITOR).mode, Some(small()));
 }

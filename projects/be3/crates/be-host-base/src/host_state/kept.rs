@@ -5,7 +5,7 @@
 
 use std::{collections::BTreeMap, path::Path};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use uuid::Uuid;
 
 use super::{HostStateError, store::Held};
@@ -15,27 +15,37 @@ const SCHEMA: &str = "
         key   TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );
-    CREATE TABLE input_settings (
-        id      INTEGER PRIMARY KEY CHECK (id = 0),
-        content BLOB NOT NULL
-    );
-    CREATE TABLE display_settings (
-        id      INTEGER PRIMARY KEY CHECK (id = 0),
-        content BLOB NOT NULL
-    );
-    CREATE TABLE remapper (
-        id      INTEGER PRIMARY KEY CHECK (id = 0),
+    CREATE TABLE kept (
+        name    TEXT PRIMARY KEY,
         content BLOB NOT NULL
     );
 ";
+
+/// What the host keeps on the device for the root, as the root handed it over (`be3:root`): how
+/// the displays (`configure-displays`) and the input devices (`configure-input`) are set up, and
+/// what is the root's own (`keep`).
+#[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize)]
+pub enum Kept {
+    Displays,
+    Input,
+    Root,
+}
+
+impl Kept {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Displays => "displays",
+            Self::Input => "input",
+            Self::Root => "root",
+        }
+    }
+}
 
 /// A change to the host's state, made to the store's copy at once and kept by its `Keeper`.
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub enum Write {
     SetSetting(String, String),
-    SetInputSettings(Vec<u8>),
-    SetDisplaySettings(Vec<u8>),
-    SetRemapper(Option<Vec<u8>>),
+    Keep(Kept, Vec<u8>),
 }
 
 impl Write {
@@ -150,30 +160,16 @@ impl Keeper {
     pub fn read(&self) -> Result<Held, HostStateError> {
         Ok(Held {
             settings: settings(&self.connection, "host_settings")?,
-            input_settings: self.content("input_settings")?,
-            display_settings: self.content("display_settings")?,
-            remapper: self.content("remapper")?,
+            kept: self.kept()?,
         })
     }
 
-    fn content(&self, table: &str) -> Result<Option<Vec<u8>>, HostStateError> {
-        Ok(self
-            .connection
-            .query_row(&format!("SELECT content FROM {table}"), [], |row| {
-                row.get(0)
-            })
-            .optional()?)
-    }
-
-    fn set_content(&self, table: &str, content: &[u8]) -> Result<(), HostStateError> {
-        self.connection.execute(
-            &format!(
-                "INSERT INTO {table} (id, content) VALUES (0, ?1)
-                 ON CONFLICT(id) DO UPDATE SET content = excluded.content"
-            ),
-            params![content],
-        )?;
-        Ok(())
+    fn kept(&self) -> Result<BTreeMap<String, Vec<u8>>, HostStateError> {
+        let mut rows = self.connection.prepare("SELECT name, content FROM kept")?;
+        let kept = rows
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        Ok(kept)
     }
 
     pub fn keep(&self, write: &Write) -> Result<(), HostStateError> {
@@ -185,11 +181,12 @@ impl Keeper {
                     params![key, value],
                 )?;
             }
-            Write::SetInputSettings(content) => self.set_content("input_settings", content)?,
-            Write::SetDisplaySettings(content) => self.set_content("display_settings", content)?,
-            Write::SetRemapper(Some(content)) => self.set_content("remapper", content)?,
-            Write::SetRemapper(None) => {
-                self.connection.execute("DELETE FROM remapper", [])?;
+            Write::Keep(kept, content) => {
+                self.connection.execute(
+                    "INSERT INTO kept (name, content) VALUES (?1, ?2)
+                     ON CONFLICT(name) DO UPDATE SET content = excluded.content",
+                    params![kept.name(), content],
+                )?;
             }
         }
         Ok(())

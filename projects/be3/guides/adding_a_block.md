@@ -247,7 +247,7 @@ Two registrations trip agents up:
 
 ## Types in be-block
 
-`projects/be3/crates/be-block` holds only the types the host applies itself (settings,
+`projects/be3/crates/be-block` holds only the types the block stack reads itself (settings,
 profiles, organizations, version control, the search index), and
 `projects/be3/crates/be-block-content` the traits and libraries every type builds on, which
 is all a types crate depends on (projects/be3/guides/type_modules.md). A frozen type would keep its `frozen_*.rs`

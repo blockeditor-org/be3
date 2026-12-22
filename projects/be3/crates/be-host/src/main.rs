@@ -14,7 +14,6 @@ mod host_worker;
 mod input;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod instance;
-mod local_settings;
 #[cfg(target_os = "linux")]
 mod login_session;
 #[cfg(target_os = "linux")]
@@ -37,7 +36,6 @@ pub use root::start::{RootStart, start_root};
 
 use std::{error::Error, path::PathBuf};
 
-use be_block::DisplaySettings;
 use be_host_base::panic_guard;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -381,12 +379,6 @@ fn android_main(android: beui_host_window::AndroidApp) {
 
     std::process::exit(exit_code);
 }
-
-/// Writes to the display settings, each to a layer.
-type DisplayWrites = Vec<(
-    be_block_content::SettingsLayer,
-    be_host_settings::LayerWrite<DisplaySettings>,
-)>;
 
 /// This device's class, which a new device profile takes (`RootSettings::ensure_profile`): an
 /// e-paper display's, a phone's, or a computer's.

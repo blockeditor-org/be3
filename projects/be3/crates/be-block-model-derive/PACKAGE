@@ -86,18 +86,6 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
-        "wasi": {
-            "binaries": {},
-            "deps": [
-                "//third-party/rust:proc-macro2-1.0.106",
-                "//third-party/rust:quote-1.0.45",
-                "//third-party/rust:syn-2.0.117",
-            ],
-            "examples": {},
-            "features": [],
-            "test_deps": [],
-            "test_features": [],
-        },
         "wasi-guest": {
             "binaries": {},
             "deps": [

@@ -2,7 +2,8 @@ use super::*;
 
 #[test]
 fn super_is_its_own_modifier() {
-    let mut keyboard = Keyboard::new(&InputConfig::default()).expect("the default keymap compiles");
+    let mut keyboard =
+        Keyboard::new(&KeyboardConfig::default()).expect("the default keymap compiles");
     let held = keyboard.key(LEFT_SUPER, true);
     assert!(held.inputs.contains(&Input::Modifiers(Modifiers::LOGO)));
     assert_eq!(held.repeat, None, "holding a modifier does not repeat it");

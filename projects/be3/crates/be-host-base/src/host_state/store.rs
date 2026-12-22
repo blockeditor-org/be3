@@ -9,17 +9,15 @@ use std::{cell::RefCell, collections::BTreeMap, path::Path};
 
 use super::{
     HostStateError,
-    kept::{Keeper, Write},
+    kept::{Keeper, Kept, Write},
 };
 
 /// What `host.sqlite3` holds that the host reads: its settings (the apps in use, the display
-/// modes tried) and the input, display and remapper settings.
+/// modes tried) and what it keeps for the root (`Kept`).
 #[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
 pub struct Held {
     pub(super) settings: BTreeMap<String, String>,
-    pub(super) input_settings: Option<Vec<u8>>,
-    pub(super) display_settings: Option<Vec<u8>>,
-    pub(super) remapper: Option<Vec<u8>>,
+    pub(super) kept: BTreeMap<String, Vec<u8>>,
 }
 
 impl Held {
@@ -28,9 +26,9 @@ impl Held {
             Write::SetSetting(key, value) => {
                 self.settings.insert(key.clone(), value.clone());
             }
-            Write::SetInputSettings(content) => self.input_settings = Some(content.clone()),
-            Write::SetDisplaySettings(content) => self.display_settings = Some(content.clone()),
-            Write::SetRemapper(content) => self.remapper.clone_from(content),
+            Write::Keep(kept, content) => {
+                self.kept.insert(kept.name().to_owned(), content.clone());
+            }
         }
     }
 }
@@ -106,28 +104,12 @@ impl HostStateStore {
         self.set_setting("warm_apps", &apps.join("\n"))
     }
 
-    pub fn input_settings(&self) -> Result<Option<Vec<u8>>, HostStateError> {
-        Ok(self.held.borrow().input_settings.clone())
+    pub fn kept(&self, kept: Kept) -> Option<Vec<u8>> {
+        self.held.borrow().kept.get(kept.name()).cloned()
     }
 
-    pub fn set_input_settings(&self, content: &[u8]) -> Result<(), HostStateError> {
-        self.write(Write::SetInputSettings(content.to_vec()))
-    }
-
-    pub fn remapper(&self) -> Result<Option<Vec<u8>>, HostStateError> {
-        Ok(self.held.borrow().remapper.clone())
-    }
-
-    pub fn set_remapper(&self, content: Option<&[u8]>) -> Result<(), HostStateError> {
-        self.write(Write::SetRemapper(content.map(<[u8]>::to_vec)))
-    }
-
-    pub fn display_settings(&self) -> Result<Option<Vec<u8>>, HostStateError> {
-        Ok(self.held.borrow().display_settings.clone())
-    }
-
-    pub fn set_display_settings(&self, content: &[u8]) -> Result<(), HostStateError> {
-        self.write(Write::SetDisplaySettings(content.to_vec()))
+    pub fn keep(&self, kept: Kept, content: Vec<u8>) -> Result<(), HostStateError> {
+        self.write(Write::Keep(kept, content))
     }
 
     pub fn tried_display_modes(&self) -> Result<Option<String>, HostStateError> {

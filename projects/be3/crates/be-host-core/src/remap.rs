@@ -1,11 +1,11 @@
-//! The input remaps the stack's instance holds (`be3:stack`'s `remap-run`): the remapper block
+//! The input remaps the device runs (be-lib-ui-types' `InputRemap`): the remapper block
 //! the input settings name (be-block-input's `InputRemapper`), read as it changes, and what it
 //! runs.
 
 use be_block_content::be_block_model::Document;
 use be_block_content::{BlockContent, Root};
 use be_block_input::InputRemapper;
-use be_wasm_host_types::RemapRun;
+use be_lib_ui_types::InputRemap;
 use uuid::Uuid;
 
 use crate::held_settings::LayerBlocks;
@@ -18,7 +18,7 @@ pub struct Remap {
     due: bool,
     /// Whether the input settings, and the block they name, were read since they last changed.
     read: bool,
-    run: Option<RemapRun>,
+    run: Option<InputRemap>,
 }
 
 impl Remap {
@@ -28,7 +28,7 @@ impl Remap {
     }
 
     /// What the remapper block runs: none while the settings name none, or it names nothing.
-    pub fn run(&self) -> Option<&RemapRun> {
+    pub fn run(&self) -> Option<&InputRemap> {
         self.run.as_ref()
     }
 
@@ -44,7 +44,7 @@ impl Remap {
             return;
         };
         if chosen != self.block {
-            // Another block: unread until it is, so the host keeps what it runs meanwhile.
+            // Another block: unread until it is, so the device keeps what it runs meanwhile.
             self.block = chosen;
             self.read = false;
             self.due = true;
@@ -67,18 +67,44 @@ impl Remap {
             return;
         };
         self.read = true;
-        self.run = Document::<InputRemapper>::decode(content.bytes())
+        let run = Document::<InputRemapper>::decode(content.bytes())
             .ok()
             .and_then(|document| {
                 let remapper = document.root();
                 let (app, module, config) = remapper.runs()?;
-                Some(RemapRun {
+                Some(InputRemap {
                     app: app.to_owned(),
                     module: module.to_owned(),
                     config: config.to_vec(),
                 })
             });
+        if let Some(run) = &run
+            && !offers_remapper(&run.app)
+        {
+            be_host_base::notices::report(format!(
+                "The input remaps name {}, which is not an app that remaps input here.",
+                run.app
+            ));
+            self.run = None;
+            return;
+        }
+        self.run = run;
     }
+}
+
+/// Whether `app` is staged here and edits remapper blocks: no other app's module is handed what
+/// the person types.
+fn offers_remapper(app: &str) -> bool {
+    let remapper = *InputRemapper::CONTENT_TYPE.as_bytes();
+    be_host_staged::discovery::manifests()
+        .iter()
+        .any(|manifest| {
+            manifest.identity.id == app
+                && manifest
+                    .editors
+                    .iter()
+                    .any(|editor| editor.edits == be_sdk_api::Edits::Type(remapper))
+        })
 }
 
 #[cfg(test)]

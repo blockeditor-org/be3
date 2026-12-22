@@ -41,14 +41,8 @@ exported = true
 [dependencies]
 be-lib-net = { path = "../be-lib-net" }
 be-lib-window-system = { path = "../be-lib-window-system" }
-be-host-settings = { path = "../be-host-settings" }
 be-host-grants = { path = "../be-host-grants" }
 be-wasm-panic = { path = "../be-wasm-panic" }
-be-block-input = { path = "../be-block-input" }
-# The settings the host applies itself (src/display*, src/input*, src/local_settings.rs), as
-# block content until plan step 32 hands it plain values.
-be-block = { path = "../be-block" }
-be-block-content = { path = "../be-block-content" }
 beui = { path = "../beui" }
 be-host-base = { path = "../be-host-base" }
 # The sound output the root grants its apps (`be3:capabilities`' `audio`), natively.
@@ -85,7 +79,6 @@ be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-wasm-root-api = { path = "../be-wasm-root-api" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
-be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -98,14 +91,6 @@ be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 wgpu = { workspace = true, features = ["noop"] }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-be-block-store = { path = "../be-block-store" }
-# The block stack with the apps' type modules in process.
-be-host-testing = { path = "../be-host-testing" }
-be-sdk-test = { path = "../be-sdk-test" }
-be-type-text = { path = "../be-type-text" }
-be-type-workspace = { path = "../be-type-workspace" }
 
 # Linux runs the app as a Wayland compositor, and BEUI_PLATFORM=drm runs it on the
 # displays and input devices themselves rather than in a window.

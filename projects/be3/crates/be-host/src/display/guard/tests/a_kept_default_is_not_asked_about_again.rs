@@ -2,11 +2,11 @@ use super::*;
 
 #[test]
 fn a_kept_default_is_not_asked_about_again() {
-    let mut guard = showing(gaming_monitor(), DisplaySettings::default());
+    let mut guard = showing(gaming_monitor(), DisplayConfig::default());
     assert!(guard.asking());
     assert_eq!(
         guard.keep(),
-        vec![change(Some(fast()))],
+        change(&DisplayConfig::default(), &saved(Some(fast()))),
         "keeping the default saves it as the monitor's mode"
     );
     assert!(!guard.asking());

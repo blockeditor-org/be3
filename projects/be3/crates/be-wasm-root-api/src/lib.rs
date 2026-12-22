@@ -14,17 +14,14 @@ pub use be_wasm_ops as ops;
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
+    use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PictureSize;
     use be_wasm_host_types::PushEndpoint;
     use be_wasm_host_types::ReceivedPush;
-    use be_wasm_host_types::RemapRun;
     use be_wasm_host_types::ShownNotices;
     use be_wasm_host_types::WindowState;
     use be_wasm_schema::Schema;
-    use be_wasm_stack_api::types::LayerSettings;
-    use be_wasm_stack_api::types::SettingsKind;
-    use be_wasm_stack_api::types::SettingsWrite;
 
     use super::input::DroppedFile;
 
@@ -283,9 +280,6 @@ pub mod host {
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostCommand {
-        /// Switch the host's theme to the next of following the system's, light and
-        /// dark, on this device.
-        CycleTheme,
         /// Start the block stack again after it failed.
         Restart,
         /// Delete this device's copy of the blocks, losing the changes not
@@ -419,14 +413,6 @@ pub mod host {
         Subscribe,
         /// Drops the subscription.
         Unsubscribe,
-    }
-
-    /// The host's writes to a kind of its settings, in order (`settings-writes`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct KindWrites {
-        pub kind: SettingsKind,
-        pub writes: Vec<SettingsWrite>,
     }
 
     /// A rectangle in a view's points.
@@ -627,24 +613,36 @@ pub mod host {
         /// the browser blocked it offers in a notice of its own, and why it could not open one
         /// it says in a notice. It answers at once.
         async fn open_page(url: String);
-        /// Applies `kind` as the stack's instance holds it (`be3:stack`'s
-        /// `held-settings`, which a root that reaches the stack through its
-        /// instance watches and hands on): the host layers each layer's
-        /// settings, applies them and keeps them on the device. It answers at
-        /// once.
-        async fn apply_settings(kind: SettingsKind, held: LayerSettings);
-        /// Runs the input remaps the stack's instance holds (`be3:stack`'s
-        /// `remap-run`, which a root that reaches the stack through its
-        /// instance watches and hands on once it read them), or none. It
-        /// answers at once.
-        async fn apply_remap(run: Option<RemapRun>);
-        /// The host's writes to the settings it applies itself since this was
-        /// last answered (keeping or reverting a display mode, cycling the
-        /// theme), each kind's in order, once there are some, which a root that
-        /// reaches the stack through its instance sends on (`be3:stack`'s
-        /// `write-settings`).
+        /// Sets up the platform's displays as `config` says, be-lib-ui-types' `DisplayConfig` in
+        /// its encoding (`DisplayConfig::encode`), and keeps it on the device, which has them so
+        /// before the root next runs. One that changes what a display shows or is used for the
+        /// person is asked to keep (`displays`), and is kept on the device once they do. Answers
+        /// whether the platform sets up displays.
+        async fn configure_displays(config: Vec<u8>) -> bool;
+        /// The changes the host made to the displays' setup itself since this was last answered
+        /// (one the person did not keep put back, a mode this device showed kept), oldest first,
+        /// once there are some: the setup the root configured last changed so.
         #[standing]
-        async fn settings_writes() -> Vec<KindWrites>;
+        async fn display_changes() -> Vec<DisplayChange>;
+        /// Reads the platform's input devices as `config` says, be-lib-ui-types' `InputConfig`
+        /// in its encoding (`InputConfig::encode`), and keeps it on the device, which reads them
+        /// so before the root next runs. Answers whether the platform takes any of it.
+        async fn configure_input(config: Vec<u8>) -> bool;
+        /// Answered once nobody has used the session, and nothing it shows kept it awake (a
+        /// video playing), for `after` seconds, counted from this call at the earliest. Never
+        /// where the platform cannot tell.
+        #[standing]
+        async fn idle(after: u64);
+        /// Turns the platform's displays off until somebody uses the session or something it
+        /// shows keeps it awake. A platform that cannot changes nothing. It answers at once.
+        async fn displays_off();
+        /// What the root last had the host keep on this device for it (`keep`), as it was when
+        /// the root started: empty for nothing.
+        async fn kept() -> Vec<u8>;
+        /// Keeps `kept` on this device in place of what it kept, for the root to read as it next
+        /// starts, before it reaches the block stack: the host never reads it. It answers at
+        /// once.
+        async fn keep(kept: Vec<u8>);
         /// What happened to the app since this was last answered, in order, as the platform told
         /// the host (`Lifecycle`: backgrounded, back in the foreground or the network changed, a
         /// hurried frame), once there is some, a change the same as the one before it told once:
@@ -834,11 +832,11 @@ pub mod frames {
         /// The host's time zone at `wall-clock`: seconds east of UTC, which a
         /// root adds to it to show the person's local time.
         pub utc_offset: i32,
-        /// The person's preferences as the host resolves them (its display
-        /// settings, the theme among them, over the system's), which the root
-        /// draws in and tells the apps it embeds: be-sdk-api's `Preferences`
-        /// in be-wasm-ops' encoding (`be_wasm_ops::encode`), as `host.fonts`
-        /// answers its record; the defaults for empty.
+        /// The preferences the platform has, which the person's go over, and
+        /// those the host's inspector sets over them: be-sdk-api's
+        /// `HostPreferenceSources` in be-wasm-ops' encoding
+        /// (`be_wasm_ops::encode`), as `host.fonts` answers its record; none
+        /// of either for empty.
         pub preferences: Vec<u8>,
         /// Each window as it is drawn this frame, which the root lays its
         /// surfaces out in: the host's own (`window` none) first, then each the
@@ -1169,8 +1167,8 @@ impl FrameDone {
 }
 pub use host::{
     AboutHost, CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
-    HostStatistics, HostView, KeptPicture, KindWrites, LockState, MemoryMinutes, MemoryPoint,
-    MemoryPressure, PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind,
-    PushSync, ShownNotification, StackStart, StagedApp, StatisticRow, ViewRect, WarmApp,
+    HostStatistics, HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure,
+    PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
+    ShownNotification, StackStart, StagedApp, StatisticRow, ViewRect, WarmApp,
 };
 pub use stack_state::StackInStep;

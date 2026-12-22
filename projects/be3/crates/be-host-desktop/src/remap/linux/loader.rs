@@ -1,9 +1,4 @@
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Wanted {
-    pub(super) app: String,
-    pub(super) module: String,
-    pub(super) config: Vec<u8>,
-}
+use be_lib_ui_types::InputRemap;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Step {
@@ -17,19 +12,21 @@ pub(super) enum Step {
 pub(super) struct Loader {
     loaded: Option<(String, String)>,
     fetching: Option<(String, String)>,
-    wanted: Option<Wanted>,
+    wanted: Option<InputRemap>,
 }
 
 impl Loader {
     /// The module compiled and runs what is wanted now.
-    pub(super) fn installed(&mut self, wanted: Wanted) {
+    pub(super) fn installed(&mut self, wanted: InputRemap) {
         self.loaded = Some((wanted.app.clone(), wanted.module.clone()));
         self.fetching = None;
         self.wanted = Some(wanted);
     }
 
-    pub(super) fn want(&mut self, wanted: Option<Wanted>) -> Step {
-        if self.wanted == wanted {
+    pub(super) fn want(&mut self, wanted: Option<InputRemap>) -> Step {
+        // One that failed neither runs nor is on its way.
+        let failed = wanted.is_some() && self.loaded.is_none() && self.fetching.is_none();
+        if self.wanted == wanted && !failed {
             return Step::Nothing;
         }
         self.wanted.clone_from(&wanted);
@@ -54,19 +51,12 @@ impl Loader {
 
     /// The module arrived: what is wanted of it, if it is still the one wanted. It stays on its
     /// way while it compiles, until `installed` or `failed`.
-    pub(super) fn fetched(&mut self, app: &str, module: &str) -> Option<Wanted> {
+    pub(super) fn fetched(&mut self, app: &str, module: &str) -> Option<InputRemap> {
         let wanted = self.wanted.clone()?;
         if wanted.app != app || wanted.module != module {
             return None;
         }
         Some(wanted)
-    }
-
-    /// A module this device kept from its last session is compiling: wanted, and on its way
-    /// until `installed` or `failed`.
-    pub(super) fn compiling(&mut self, wanted: Wanted) {
-        self.fetching = Some((wanted.app.clone(), wanted.module.clone()));
-        self.wanted = Some(wanted);
     }
 
     /// Whether `app`'s `module` is the one wanted now.
@@ -85,14 +75,14 @@ impl Loader {
             })
     }
 
-    /// The module could not be fetched or loaded: it is neither running nor on its way, so
-    /// the next change to the remaps fetches it again instead of reconfiguring nothing.
+    /// The module could not be fetched or loaded: it is neither running nor on its way, so it is
+    /// fetched again the next time it is wanted.
     pub(super) fn failed(&mut self) {
         self.loaded = None;
         self.fetching = None;
     }
 
-    pub(super) fn wanted(&self) -> Option<&Wanted> {
+    pub(super) fn wanted(&self) -> Option<&InputRemap> {
         self.wanted.as_ref()
     }
 }

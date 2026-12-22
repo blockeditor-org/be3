@@ -290,6 +290,13 @@ impl Root {
         self
     }
 
+    /// What the root last had the host keep on the device for it (`Root::take_kept`), which it
+    /// starts from (`host.kept`): nothing unless set.
+    pub fn with_kept(mut self, kept: Vec<u8>) -> Self {
+        self.core.kept = kept;
+        self
+    }
+
     /// The apps the root starts ahead of their first use (`host.warm-apps`): none unless set.
     pub fn with_warm_apps(mut self, apps: Vec<be_wasm_root_api::WarmApp>) -> Self {
         self.core.warm_apps = apps;
@@ -438,35 +445,49 @@ impl Root {
         self.core.take_pages()
     }
 
-    /// The settings the root asked the host to apply since the last call
-    /// (`host.apply-settings`), oldest first, each with its kind: each layer's settings as the
-    /// stack's instance holds them, which the host layers, applies and keeps on the device.
-    pub fn take_applied_settings(
-        &mut self,
-    ) -> Vec<(
-        be_wasm_stack_api::SettingsKind,
-        be_wasm_stack_api::LayerSettings,
-    )> {
-        self.core.take_applied_settings()
+    /// Sets the platform's displays up as the root last asked, if it asked since the last call
+    /// (`host.configure-displays`): `apply` takes be-lib-ui-types' `DisplayConfig`, encoded, and
+    /// answers whether the platform sets up displays.
+    pub fn configure_displays(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+        self.core.configure_displays(apply);
     }
 
-    /// The input remaps the root last asked the host to run (`host.apply-remap`), if it asked
-    /// since the last call: as the stack's instance holds them.
-    pub fn take_applied_remap(&mut self) -> Option<Option<be_wasm_host_types::RemapRun>> {
-        self.core.take_applied_remap()
+    /// Reads the platform's input devices as the root last asked, if it asked since the last
+    /// call (`host.configure-input`): `apply` takes be-lib-ui-types' `InputConfig`, encoded, and
+    /// answers whether the platform takes any of it.
+    pub fn configure_input(&mut self, apply: impl FnOnce(&[u8]) -> bool) {
+        self.core.configure_input(apply);
     }
 
-    /// Hands the root the host's `writes` to its settings of `kind` (`host.settings-writes`),
-    /// which it sends to the stack's instance. If the root waits on them, it is stepped for
-    /// them.
-    pub fn write_settings(
-        &mut self,
-        kind: be_wasm_stack_api::SettingsKind,
-        writes: Vec<be_wasm_stack_api::SettingsWrite>,
-    ) {
-        if self.core.write_settings(kind, writes) {
+    /// Hands the root the host's `change` to the displays' setup (`host.display-changes`). If
+    /// the root waits on it, it is stepped for it.
+    pub fn change_displays(&mut self, change: be_wasm_host_types::DisplayChange) {
+        if self.core.change_displays(change) {
             self.bell.ring();
         }
+    }
+
+    /// Tells the root nobody has used the session, or been shown what keeps it awake, for `idle`
+    /// at `now` on the host's clock, which answers its `host.idle` calls that are due. Answers
+    /// how long until the next is, when the host tells it again. A host that cannot tell never
+    /// calls it.
+    pub fn show_idle(&mut self, now: Duration, idle: Duration) -> Option<Duration> {
+        let (answered, next) = self.core.show_idle(now, idle);
+        if answered {
+            self.bell.ring();
+        }
+        next
+    }
+
+    /// Whether the root asked for the displays off since the last call (`host.displays-off`).
+    pub fn take_displays_off(&mut self) -> bool {
+        self.core.take_displays_off()
+    }
+
+    /// What the root last asked the host to keep on the device for it, if it asked since the
+    /// last call (`host.keep`), which a host starts it with again (`with_kept`).
+    pub fn take_kept(&mut self) -> Option<Vec<u8>> {
+        self.core.take_kept()
     }
 
     /// The file dialogs the root asked for an editor since the last call (`host.pick-file`,

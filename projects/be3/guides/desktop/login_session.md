@@ -53,8 +53,9 @@ back instead of a frozen screen.
 
 ## Screens turning off
 
-After the display settings' "Turn off screens after", `Windows::idle()` turns true and be-host
-hands it to `DisplayControl::set_blanked`, which turns the CRTCs off. The compositor counts idle
+After the display settings' "Turn off screens after", for which the root waits (`host.idle`), it
+has the host turn the displays off (`host.displays-off`), which turns the CRTCs off
+(`DisplayControl::set_blanked`) until somebody uses the session. The compositor counts idle
 time on the frame clock from frames that carried input (`Document::input().frames()`), held back by a
 shown window's `zwp_idle_inhibitor_v1`, and answers `ext_idle_notifier_v1` the same way.
 
@@ -91,8 +92,8 @@ the console) and the seat, in that order.
 
 ## The lock screen
 
-Under `--desktop` the screen locks on Super+L, the power row's Lock, after the display settings'
-"Lock the screen after", and in a login session on logind's `Lock` and before every suspend:
+Under `--desktop` the screen locks on Super+L, the power row's Lock, once the session was idle
+for the display settings' "Lock the screen after" (the root's `host.lock-session`), and in a login session on logind's `Lock` and before every suspend:
 `LoginSession` holds a logind `delay` inhibitor and releases it once the lock has been drawn twice
 (`src/login_session/sleep.rs`). `lock.rs` is the state machine and `ScreenLock` runs it.
 The root draws the lock screen and asks the host through `be3:root`'s lock calls
@@ -171,16 +172,17 @@ by a *remapper*: a WebAssembly module an app ships as data, given a config the a
   make of it. The release of a key the remapper never saw go down (it was installed, or the session
   came back to its terminal, while the key was held) passes through as it is.
 - **Which runs.** The stack's instance reads the remapper block the input settings it holds
-  name (be-host-core's `remap::Remap`) and answers what it runs, app, module and config, through
-  `be3:stack`'s `remap-run`; the root hands it on (`host.apply-remap`, be-sdk-root's
-  `stack::relay_settings`) and the host runs it (`remap::apply`). Until the instance has read the
-  settings and the block they name, it answers them unread and the host keeps running what it ran.
+  name (be-host-core's `remap::Remap`) and answers what it runs, app, module and config, in the
+  input configuration (be-lib-ui-types' `InputConfig::remap`), which the root hands the host
+  (projects/be3/guides/blocks/workspaces.md, "Settings for the device itself"). Until the instance
+  has read the settings and the block they name, it answers no input configuration and the host
+  keeps running what it ran.
 - **In the host.** be-host-desktop's `remap/linux.rs` fetches the module (only from an app with an
   `InputRemapper` editor), compiles it off the session's thread and installs it in the frame the
   compile wakes (the loader keeps it on its way until then, so a config or module change meanwhile
   waits for it or drops it), reconfigures it when only the config changes (the next input runs
-  the new rules), fetches it again with the next change if it could not be fetched or loaded, and caches the last module
-  and config in its database so remapping works from the first input. The DRM platform passes input
+  the new rules), fetches it again with the next change if it could not be fetched or loaded, and the input
+  configuration the host keeps names the last module and config, so remapping works from the first input. The DRM platform passes input
   through the `InputFilter` on `InputControl` after the `WakeGate`, delivers its output as if
   libinput had sent it, and `InputControl::inject` carries changes made outside input (releases on
   focus or lock). `Compositor::keyboard_window` names the focused window; its executable is the last
