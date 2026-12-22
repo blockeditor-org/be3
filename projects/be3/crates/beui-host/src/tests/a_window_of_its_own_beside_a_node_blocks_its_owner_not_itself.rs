@@ -31,15 +31,16 @@ fn a_window_of_its_own_beside_a_node_blocks_its_owner_not_itself() {
                     owner={owned}
                     anchor={Some(WindowAnchor::Node(control))}
                     blocks=true
-                    scrim={SCRIM}
                 >|_: WindowHandle|
-                    <Interactive
-                        @node_ref=&inside
-                        presses={press_2.presses()}
-                        on_pointer={press_2.on_pointer()}
-                    >
-                        <Frame />
-                    </Interactive>
+                    <WindowBackdrop face={dimmed()}>
+                        <Interactive
+                            @node_ref=&inside
+                            presses={press_2.presses()}
+                            on_pointer={press_2.on_pointer()}
+                        >
+                            <Frame />
+                        </Interactive>
+                    </WindowBackdrop>
                 </Window>
             </List>
         }

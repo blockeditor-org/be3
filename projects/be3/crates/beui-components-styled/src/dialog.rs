@@ -11,11 +11,12 @@ use crate::text::{Text, TextStyle};
 use crate::theme::{POINTER_REACH, use_theme};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ActionRole, DialogAction, DialogAnchor, DialogBodyHandle, DialogCardHandle, DialogKind,
-    DialogLayout, DialogSheetHandle, DialogSize,
+    ActionRole, DialogAction, DialogAnchor, DialogForm, DialogHandle, DialogKind, DialogLayout,
+    DialogPanelHandle, DialogSize, WindowBackdropHandle,
 };
-use beui_view::primitives::{KeepAlive, Kept, Spacer};
+use beui_view::primitives::{Backdrop, KeepAlive, Kept, Spacer};
 use beui_view::reactive::NodeId;
+use beui_view::types::Color;
 
 use crate::list::List;
 use crate::tokens::{Padding, Size, Space};
@@ -37,6 +38,18 @@ pub enum Scrim {
     Opaque,
 }
 
+impl Scrim {
+    fn color(self) -> Memo<Color> {
+        let theme = use_theme();
+        create_memo(move || match self {
+            Scrim::Soft => theme.scrim_soft.get(),
+            Scrim::Dim => theme.scrim.get(),
+            Scrim::Strong => theme.scrim_strong.get(),
+            Scrim::Opaque => theme.background.get(),
+        })
+    }
+}
+
 #[component]
 pub fn Modal(
     open: Prop<bool>,
@@ -45,17 +58,11 @@ pub fn Modal(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    let theme = use_theme();
-    let color = create_memo(move || match scrim {
-        Scrim::Soft => theme.scrim_soft.get(),
-        Scrim::Dim => theme.scrim.get(),
-        Scrim::Strong => theme.scrim_strong.get(),
-        Scrim::Opaque => theme.background.get(),
-    });
+    let color = scrim.color();
     view! {
-        <unstyled::Modal open scrim={color} level on_dismiss={on_dismiss}>|| {
-            content.call()
-        }</unstyled::Modal>
+        <unstyled::Modal open level on_dismiss={on_dismiss}>||
+            <Backdrop color>{content.call()}</Backdrop>
+        </unstyled::Modal>
     }
 }
 
@@ -126,13 +133,10 @@ pub fn DialogFrame(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    let theme = use_theme();
-    let scrim = create_memo(move || theme.scrim.get());
     view! {
         <unstyled::Dialog
             open
             kind
-            scrim={scrim}
             sheet_below=SHEET_BELOW
             narrow
             size
@@ -141,36 +145,65 @@ pub fn DialogFrame(
             dismiss_on_outside_press
             level
             on_dismiss={on_dismiss}
-            card={move |handle: DialogCardHandle| view! {
-                <Frame padding=MARGIN>
-                    <Card padding=Space::None max_width={width.map(Some)} pointer={handle.pointer}>
-                        {handle.body}
-                    </Card>
-                </Frame>
+            body={content}
+        >|dialog: DialogHandle| {
+            let DialogHandle { form, open, close, outside, pointer, room, body } = dialog;
+            match form {
+                DialogForm::Card => view! {
+                    <unstyled::DialogBackdrop
+                        face={|backdrop: WindowBackdropHandle| view! {
+                            <Scrimmed backdrop />
+                        }}
+                    >
+                        <Frame padding=MARGIN>
+                            <Card padding=Space::None max_width={width.clone().map(Some)} pointer>
+                                {body.call()}
+                            </Card>
+                        </Frame>
+                    </unstyled::DialogBackdrop>
+                },
+                DialogForm::Sheet { tall: true } => view! {
+                    <ModalSheet
+                        open
+                        rest=1.0
+                        stops={vec![1.0]}
+                        room
+                        on_close={close}
+                        on_outside={outside}
+                    >|| {
+                        body.call()
+                    }</ModalSheet>
+                },
+                DialogForm::Sheet { tall: false } => view! {
+                    <ModalSheet open fit=true room on_close={close} on_outside={outside}>|| {
+                        body.call()
+                    }</ModalSheet>
+                },
+            }
+        }</unstyled::Dialog>
+    }
+}
+
+/// The theme's scrim over what a window blocks: what a `WindowBackdrop` or a `DialogBackdrop`
+/// is given as its face.
+#[component]
+pub fn Scrimmed(
+    backdrop: WindowBackdropHandle,
+    #[prop(default = Scrim::Dim)] scrim: Scrim,
+    #[prop(default = 0.0)] radius: Prop<f32>,
+) -> NodeId {
+    let WindowBackdropHandle { content, dims } = backdrop;
+    let color = scrim.color();
+    view! {
+        <Backdrop
+            color={move || match dims.get() {
+                true => color.get(),
+                false => Color::TRANSPARENT,
             }}
-            sheet={|handle: DialogSheetHandle| {
-                let DialogSheetHandle { open, close, outside, tall, body } = handle;
-                match tall {
-                    true => view! {
-                        <ModalSheet
-                            open
-                            rest=1.0
-                            stops={vec![1.0]}
-                            on_close={close}
-                            on_outside={outside}
-                        >|| {
-                            body.call()
-                        }</ModalSheet>
-                    },
-                    false => view! {
-                        <ModalSheet open fit=true on_close={close} on_outside={outside}>|| {
-                            body.call()
-                        }</ModalSheet>
-                    },
-                }
-            }}
-            body={move |_: DialogLayout| content.call()}
-        />
+            radius
+        >
+            {content}
+        </Backdrop>
     }
 }
 
@@ -190,17 +223,15 @@ pub fn DialogBody(
     let narrow = create_memo(move || layout.is_some_and(|layout| layout.narrow.get()));
     let inset = create_memo(move || layout.map_or(0.0, |layout| layout.bottom_inset.get()));
     view! {
-        <unstyled::DialogBody
+        <unstyled::DialogPanel
             kind
-            title
             actions
             narrow
             focuses
             on_dismiss={on_dismiss}
-            face={move |handle: DialogBodyHandle| view! {
-                <DialogBodyFace handle id scrolls inset>{content.call()}</DialogBodyFace>
-            }}
-        />
+        >|handle: DialogPanelHandle|
+            <DialogBodyFace handle title id scrolls inset>{content.call()}</DialogBodyFace>
+        </unstyled::DialogPanel>
     }
 }
 
@@ -213,13 +244,14 @@ fn named(id: Memo<String>, name: &'static str) -> Memo<String> {
 
 #[component]
 fn DialogBodyFace(
-    handle: DialogBodyHandle,
+    handle: DialogPanelHandle,
+    title: Prop<Phrase>,
     id: Memo<String>,
     scrolls: bool,
     inset: Memo<f32>,
     children: Children<ListItem>,
 ) -> NodeId {
-    let title = handle.title;
+    let title = create_memo(move || title.get());
     let closable = handle.kind == DialogKind::Dialog;
     let titled = create_memo(move || !title.with(Phrase::is_empty));
     let footer = handle.footer;
@@ -248,7 +280,9 @@ fn DialogBodyFace(
                     <Show value={titled}>
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                             <ListItem grow=1.0>
-                                <Text style=TextStyle::TITLE>{title}</Text>
+                                <unstyled::DialogTitle text={title}>|title: Memo<Phrase>|
+                                    <Text style=TextStyle::TITLE>{title}</Text>
+                                </unstyled::DialogTitle>
                             </ListItem>
                             {closable.then(|| view! {
                                 <Button
@@ -278,7 +312,7 @@ fn DialogBodyFace(
 }
 
 #[component]
-fn DialogFooter(handle: DialogBodyHandle, id: Memo<String>) -> NodeId {
+fn DialogFooter(handle: DialogPanelHandle, id: Memo<String>) -> NodeId {
     let footer = handle.footer;
     let narrow = handle.narrow;
     let start = create_memo(move || footer.get().start);
@@ -326,7 +360,7 @@ fn variant(role: ActionRole) -> ButtonVariant {
 }
 
 #[component]
-fn ActionButton(handle: DialogBodyHandle, index: usize, id: Memo<String>) -> NodeId {
+fn ActionButton(handle: DialogPanelHandle, index: usize, id: Memo<String>) -> NodeId {
     let action = handle.action(index);
     let focus = handle.focus;
     let focused = create_memo(move || focus.get() == Some(index));

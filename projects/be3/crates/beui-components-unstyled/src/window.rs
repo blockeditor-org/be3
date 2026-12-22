@@ -5,16 +5,16 @@
 use beui_view::components::frame::Frame;
 use beui_view::components::layers::Layers;
 use beui_view::measure::measure;
-use beui_view::primitives::{Backdrop, Overlay, WindowLayer};
+use beui_view::primitives::{Overlay, WindowLayer};
 use beui_view::reactive::{
-    Callback, Get, NodeId, NodeRef, OverlayAnchor, Prop, RenderFn, Set, component, create_effect,
-    create_memo, create_signal, node_ref, on_cleanup, untrack, use_context, use_viewport_size,
-    view,
+    Callback, Child, Get, Memo, NodeId, NodeRef, OverlayAnchor, Prop, RenderFn, Set, Signal,
+    component, create_effect, create_memo, create_signal, node_ref, on_cleanup, provide_context,
+    untrack, use_context, use_viewport_size, view,
 };
 use beui_view::types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRole, WindowSpec,
 };
-use beui_view::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Vec2};
+use beui_view::types::{Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Vec2};
 use beui_view::window::{
     WindowHandle, clear_window, forget_window, locked as window_locked, opens_windows,
     placed_windows, provide_window, use_window, window_origin,
@@ -69,12 +69,10 @@ pub fn Window(
     beak: Prop<f32>,
     pointer: Option<NodeRef>,
     /// Blocks its owner (with no owner, its whole window) while open: no presses reach it,
-    /// `scrim` covers it, focus is trapped in the window, and a press there is reported as a
-    /// press outside the window (`on_press_outside`).
+    /// its `WindowBackdrop` covers it, focus is trapped in the window, and a press there is
+    /// reported as a press outside the window (`on_press_outside`).
     #[prop(default = false)]
     blocks: Prop<bool>,
-    #[prop(default = Color::TRANSPARENT)] scrim: Prop<Color>,
-    #[prop(default = 0.0)] scrim_radius: Prop<f32>,
     /// Whether a host that opens windows opens this one as a window of its own; when false it
     /// is always an overlay in its window, sized to its content (`size` unused).
     #[prop(default = true)]
@@ -234,11 +232,10 @@ pub fn Window(
         layer,
     );
     let blocking = blocks;
-    let dimming = scrim;
-    let dims = create_memo(move || match blocking.get() && !hosted.get() {
-        true => dimming.get(),
-        false => Color::TRANSPARENT,
-    });
+    let root = WindowRoot {
+        dims: create_memo(move || blocking.get() && !hosted.get()),
+        backdrop: create_signal(None),
+    };
     let blocking = blocks;
     let traps = create_memo(move || blocking.get());
     // A window of its own opens over the window its owner is in (else the one it is built in),
@@ -340,7 +337,8 @@ pub fn Window(
         }
     });
     // A window of its own that blocks covers its owner (its parent window, with no owner) in
-    // the owner's window, as an overlay that takes the presses there and draws the scrim.
+    // the owner's window, as an overlay that takes the presses there, under the backdrop its
+    // content placed.
     let covering = create_memo(move || shows.get() && hosted.get() && blocks.get());
     let cover_anchor = create_memo(move || match owner.get() {
         Some(_) => OverlayAnchor::Node(hangs_from),
@@ -387,15 +385,23 @@ pub fn Window(
                 contains_focus=false
                 open={covering}
                 on_press_outside={on_press_outside}
-            >
-                <Backdrop color={scrim} radius={scrim_radius.clone()}>
+            >|| {
+                let content = view! {
                     <Frame />
-                </Backdrop>
-            </Overlay>
+                };
+                match root.backdrop.get_untracked() {
+                    Some(backdrop) => backdrop.call(WindowBackdropHandle {
+                        content,
+                        dims: create_memo(|| true),
+                    }),
+                    None => content,
+                }
+            }</Overlay>
         }
     };
     let provided = move || {
         provide_window(handle);
+        provide_context(root);
         content.call(handle)
     };
     let inside = move || match may_block {
@@ -437,13 +443,39 @@ pub fn Window(
             content={move || {
                 presence.provide();
                 view! {
-                    <Backdrop color={dims} radius={scrim_radius.clone()}>
-                        <Frame width=width height=height>{inside()}</Frame>
-                    </Backdrop>
+                    <Frame width=width height=height>{inside()}</Frame>
                 }
             }}
         />
     }
+}
+
+#[derive(Clone, Copy)]
+struct WindowRoot {
+    dims: Memo<bool>,
+    backdrop: Signal<Option<RenderFn<WindowBackdropHandle, NodeId>>>,
+}
+
+/// What a `Backdrop` goes around, and whether it shows.
+#[derive(Clone, Copy)]
+pub struct WindowBackdropHandle {
+    pub content: NodeId,
+    pub dims: Memo<bool>,
+}
+
+/// The scrim over what a [`Window`] that `blocks` keeps presses off, placed around what the
+/// window holds. Its face puts a `Backdrop` around the content it is handed, showing while
+/// `dims`: around the window's own content while it is an overlay, and again over its owner, in
+/// the owner's window, while it is a window of its own.
+#[component]
+pub fn WindowBackdrop(face: RenderFn<WindowBackdropHandle, NodeId>, children: Child) -> NodeId {
+    let WindowRoot { dims, backdrop } =
+        use_context().expect("a `WindowBackdrop` is placed in a `Window`");
+    backdrop.set_unconditionally(Some(face));
+    face.call(WindowBackdropHandle {
+        content: children,
+        dims,
+    })
 }
 
 /// Where a window of its own may go relative to a window this document does not know the size

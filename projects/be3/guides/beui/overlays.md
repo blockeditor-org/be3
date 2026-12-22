@@ -170,8 +170,8 @@ content over what the layer makes inert (the window, or the node it hangs
 from), counts it in the layer's covers for presses and embeds, makes the layer
 modal to assistive technology while it dims, and hands it to a host that paints
 scrims itself across other apps (`Context::windows().hosts_scrims()`) as a colour and a
-radius. `Modal`, `Dialog`, `ModalSheet`, `Window` and the command palette place
-one from their `scrim` colour.
+radius. No component draws one of its own: the face of a `Modal`, `Dialog`,
+`ModalSheet` or `Window` places it (Modals and dialogs).
 
 Components name a layer by its role with unstyled's `LayerPolicy`, which
 `unstyled::Overlay` maps onto those mechanisms and which the layer stack uses
@@ -330,7 +330,7 @@ points at its anchor or is centred on its frame and blocks it (a window of its
 own where a host opens windows, with no beak), or a
 `ModalSheet` on a phone, an overlay on the bottom edge whose scrim fades as it
 rises. `unstyled::Modal` is only what is not a window and must never move or be
-covered: an overlay over its whole window on a scrim, which be-host's lock
+covered: an overlay over its whole window, on the scrim its content places, which be-host's lock
 screen (at `LayerLevel::Lock`) and `Fullscreen` use. be-host's other host-level
 dialogs (reauthentication, onboarding, adding a device) are centred `Dialog`s,
 windows that block the host window and are never moved. Escape, back and
@@ -342,13 +342,21 @@ sliding down out of sight.
 A dialog's buttons are data
 ([decision](../../decisions/beui_dialog_actions_are_data_with_roles.md)):
 `actions` is a list of `DialogAction`s with an `ActionRole`, and the dialog
-places, orders, focuses and binds them (`unstyled::DialogBody`, painted by
+places, orders, focuses and binds them (`unstyled::DialogPanel`, painted by
 `styled::DialogBody`). Cancel, Escape, back, the scrim and the close button
 all run the dialog's `on_dismiss`, but a dialog given
 `dismiss_on_outside_press=false` stays on a press on its scrim: one showing a
 secret it cannot show again (an agent's credentials, a contact link) sets it
 while the secret shows, so a stray press does not lose it. A confirmation
 inside a dialog is an alert of its own opened over it.
+
+An `unstyled::Dialog` holds its `body` and hands its face a `DialogHandle` for each form it
+opens in (`DialogForm::Card` in its window, or `Sheet`), which places the body in a card on a
+`DialogBackdrop` or in a `ModalSheet`. The body is a `DialogPanel`, the dialog node, holding the
+actions, with a `DialogTitle` and a `DialogDescription` that name and describe it. A `Window` that
+`blocks` shows its scrim where its content places a `WindowBackdrop`, whose face puts a base
+`Backdrop` around what it is handed: the window's content while it is an overlay, and a cover over
+its owner while it is a window of its own (`styled::Scrimmed` is that face).
 
 `styled::Dialog` is `DialogFrame` (outer part) plus `DialogBody` (title row,
 scrolling content, pinned footer); `DialogFrame` alone presents a body of the
