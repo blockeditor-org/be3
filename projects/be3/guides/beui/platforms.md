@@ -75,7 +75,9 @@ scale and place (`Dummy::displays`, `BEUI_HEADLESS_DISPLAYS`, `Stepped::on_displ
 runner draws each window to its own surface, at its own scale and with its own damage, through a
 renderer it makes on the main window's device (`Renderer::beside`) once the platform has the
 surface; a lost device is replaced by the main window's renderer and the others are made again.
-A driver's shots, the refresh interval and accessibility are the main window's.
+The fastest
+display's refresh paces the frames, which draw them all, and a driver shoots any of them
+(`drive shot FILE in WINDOW`). Accessibility is published for the main window alone.
 
 **Reports.** Each window reports `resized` (physical pixels), `scaled`, `moved` and
 `fullscreen` through its `WindowReports`, which a platform may clone and keep. A window drawn at another raster (a DRM display's, an app

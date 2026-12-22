@@ -137,7 +137,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   Drawing each frame makes frames slower than a person would see them, so record a release
   build (`-m release`) and repeat a gesture once its apps' code is warm.
 - `actions [all]` lists the command palette's actions where focus is (projects/be3/guides/beui_keyboard.md).
-- `shot FILE.png [TARGET]` is a PNG of what the platform shows (under space, the 3D view).
+- `shot FILE.png [TARGET] [in WINDOW]` is a PNG of what the platform shows (under space, the 3D
+  view), of the main window or the one another display shows.
 - `paint FILE.paint [TARGET] [in WINDOW]` is a paint snapshot (projects/be3/guides/testing_a_gui.md, 4) with
   every app's painting where the host composites it, which compares exactly where a PNG would
   not; `paint FILE.png` draws it flat. What an app draws through its own `Drawing`
@@ -160,7 +161,7 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - text in one line of the tree: `'"Send invitation"'`, `'Button "Create"'`. A match inside
   another match is the same target; unrelated matches are an error that lists them.
 
-Targets are found in the main window; `in WINDOW` at the end of an input command picks another
+Targets are found in the main window; `in WINDOW` at the end of an input command or `shot` picks another
 from `drive windows` (each display's window in a login session, say).
 
 A command that presses, points or types at a target first scrolls it into view when a scroll

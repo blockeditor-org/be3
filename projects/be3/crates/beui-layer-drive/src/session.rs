@@ -17,6 +17,7 @@ use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::FrameTimes;
 use beui_core::program::accessibility_dump::{ACTIONS, AccessibilityDump, Line, Rendered};
+use beui_core::window::WindowHosting;
 use beui_runner::Units;
 use beui_runner::renderer::Capture;
 use beui_runner::{Above, Incoming, Layer, LayerFrame, Shown};
@@ -126,7 +127,8 @@ Reading the program:
   memory                    the memory the program holds, NAME BYTES per line: be-host's resident
                             memory, then each wasm guest's linear memory
 The platform's side:
-  shot FILE.png [TARGET]    a screenshot of what the platform shows, of TARGET only when given
+  shot FILE.png [TARGET] [in WINDOW]   a screenshot of what the platform shows, of TARGET only
+                            when given (the main window unless in WINDOW names another display's)
   resize WIDTHxHEIGHT[@SCALE]   resize the headless window, and its scale when given
   resize screen WIDTHxHEIGHT    the screen a fullscreen headless window fills
   focus / blur              the window gains or loses focus; blur cancels the pointers and lets go of held keys
@@ -333,12 +335,12 @@ impl Layer for Drive {
         self.bottom() && self.session.borrow().wants_sight()
     }
 
-    fn wants_capture(&self) -> bool {
-        self.bottom() && self.session.borrow().wants_capture()
+    fn wants_capture(&self, window: WindowId) -> bool {
+        self.bottom() && self.session.borrow().wants_capture(window)
     }
 
-    fn captured(&mut self, capture: Option<Capture>) {
-        self.session.borrow_mut().captured(capture);
+    fn captured(&mut self, window: WindowId, capture: Option<Capture>) {
+        self.session.borrow_mut().captured(window, capture);
     }
 
     fn take_device_loss(&mut self) -> bool {
@@ -503,6 +505,7 @@ enum Phase {
         before: Rc<Rendered>,
     },
     Capturing {
+        window: WindowId,
         target: Option<String>,
         crop: Option<Rect>,
         drawn: bool,
@@ -559,6 +562,17 @@ struct Window {
     nodes: Rc<be_lib_stable_hash::HashSet<accesskit::NodeId>>,
     state: WindowState,
     size: Vec2,
+    scale: f32,
+}
+
+impl Window {
+    fn lines(&self, rendered: &Rendered) -> Vec<Rc<Line>> {
+        let lines = rendered.lines().iter();
+        lines
+            .filter(|line| self.nodes.contains(&line.id))
+            .cloned()
+            .collect()
+    }
 }
 
 /// One drive session, shared by every tap of a stack.
@@ -935,6 +949,7 @@ impl Session {
                         nodes: Rc::new(tree.nodes.into_iter().map(|(id, _)| id).collect()),
                         state: window.window.clone(),
                         size: window.size,
+                        scale: window.pixels_per_point,
                     }
                 })
                 .collect(),
@@ -1069,13 +1084,15 @@ impl Session {
         let immediate = active.immediate;
         match &mut active.phase {
             Phase::Capturing {
+                window,
                 target,
                 crop,
                 drawn,
             } => {
                 *drawn = !settled.drawing;
                 if *drawn && let Some(target) = target {
-                    match shown_at(target, self.taps[0].as_deref(), view, above) {
+                    let shown = self.windows.iter().find(|shown| shown.id == *window);
+                    match shown_at(target, shown, self.taps[0].as_deref(), view, above) {
                         Ok(rect) => *crop = Some(rect),
                         Err(error) => failed = Some(error),
                     }
@@ -1094,7 +1111,7 @@ impl Session {
                 *ready = (quiet || immediate) && !settled.painting;
                 if *ready && let Some(target) = target {
                     let placed = match *window {
-                        PLATFORM => shown_at(target, self.taps[0].as_deref(), view, above),
+                        PLATFORM => shown_at(target, None, self.taps[0].as_deref(), view, above),
                         _ => shown_part(target, view.rendered().lines()),
                     };
                     match placed {
@@ -1277,14 +1294,14 @@ impl Session {
             )
     }
 
-    fn wants_capture(&self) -> bool {
-        self.recording.is_some()
+    fn wants_capture(&self, window: WindowId) -> bool {
+        self.recording.is_some() && window.is_main()
             || matches!(
                 self.active,
                 Some(Active {
-                    phase: Phase::Capturing { drawn: true, .. },
+                    phase: Phase::Capturing { drawn: true, window: wanted, .. },
                     ..
-                })
+                }) if wanted == window
             )
     }
 
@@ -1386,19 +1403,29 @@ impl Session {
         }
     }
 
-    fn captured(&mut self, capture: Option<Capture>) {
-        if let Some(recording) = &mut self.recording
+    fn captured(&mut self, window: WindowId, capture: Option<Capture>) {
+        if window.is_main()
+            && let Some(recording) = &mut self.recording
             && let Some(capture) = &capture
         {
             recording.captured(capture);
         }
         let Some(Active {
-            phase: Phase::Capturing { crop, .. },
+            phase:
+                Phase::Capturing {
+                    crop,
+                    window: wanted,
+                    drawn: true,
+                    ..
+                },
             ..
         }) = &self.active
         else {
             return;
         };
+        if *wanted != window {
+            return;
+        }
         let reply = match capture {
             Some(capture) => cropped(capture, *crop),
             None => Reply::Error(
@@ -1682,14 +1709,7 @@ impl Session {
                 .ok_or_else(|| format!("{command} needs more arguments\n{USAGE}"))
         };
         let rendered = view.rendered();
-        let within = window.as_ref().map(|window| {
-            rendered
-                .lines()
-                .iter()
-                .filter(|line| window.nodes.contains(&line.id))
-                .cloned()
-                .collect::<Vec<_>>()
-        });
+        let within = window.as_ref().map(|window| window.lines(&rendered));
         let lines = within.as_deref().unwrap_or(rendered.lines());
         let shown_in = window.as_ref().map(|window| window.id);
         let scale = view.pixels_per_point;
@@ -2034,15 +2054,24 @@ impl Session {
                 input(vec![Vec::new()])
             }
             "shot" => {
+                let shown = shown_in.unwrap_or(WindowId::MAIN);
+                let hosting = frame.context.windows().window_hosting();
+                if !shown.is_main() && hosting != WindowHosting::Placed {
+                    return Err(
+                        "the platform shows one window; `paint` takes the others".to_owned()
+                    );
+                }
                 let target = arguments.first().cloned();
                 let crop = match &target {
                     Some(target) => {
-                        reveal_first(target, rendered.lines())?;
-                        Some(shown_at(target, under.as_deref(), view, above)?)
+                        reveal_first(target, lines)?;
+                        let under = under.as_deref();
+                        Some(shown_at(target, window.as_ref(), under, view, above)?)
                     }
                     None => None,
                 };
                 Ok(Started::Phase(Phase::Capturing {
+                    window: shown,
                     target,
                     crop,
                     drawn: false,
@@ -2252,7 +2281,7 @@ impl Session {
 /// Whether `command` may end with `in WINDOW`: what goes in through a window (`state`, which reads
 /// what goes in, too).
 fn takes_window(command: &str) -> bool {
-    kind(command) == Some(Kind::Input) || matches!(command, "grab" | "drop" | "ungrab")
+    kind(command) == Some(Kind::Input) || matches!(command, "grab" | "drop" | "ungrab" | "shot")
 }
 
 /// Files dragged over the main window, whose pointer drive moves.
@@ -2477,12 +2506,21 @@ fn points(frames: Frames) -> Vec<Vec<Incoming>> {
         .collect()
 }
 
+/// Where `target` shows in `window`, one the program has beside others, or what its one shows, in
+/// the pixels of a shot of it.
 fn shown_at(
     target: &str,
+    window: Option<&Window>,
     under: Option<&str>,
     view: &View<'_>,
     above: &Above<'_>,
 ) -> Result<Rect, String> {
+    if let Some(window) = window.filter(|window| !window.id.is_main()) {
+        let shown = shown_part(target, &window.lines(&view.rendered()))?;
+        let [left, top, right, bottom] =
+            in_points(shown, view.pixels_per_point).map(|at| at * window.scale);
+        return Ok(Rect::from_min_max(pos2(left, top), pos2(right, bottom)));
+    }
     let Some(under) = under else {
         return shown_part(target, view.rendered().lines());
     };
