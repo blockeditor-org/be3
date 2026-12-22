@@ -12,6 +12,10 @@ use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules};
 /// with the host (projects/be3/crates/be-root/BUCK).
 pub const BE_ROOT: &str = "be_root.wasm";
 
+/// The root that shows be-root's windows in space over it, under `BEUI_LAYERS=space`
+/// (projects/be3/crates/be-space).
+pub const BE_SPACE: &str = "be_space.wasm";
+
 /// The directory under a host's data directory that holds the directories the root grants the
 /// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
 /// the web it is a directory of the origin private file system beside be-host's own files.

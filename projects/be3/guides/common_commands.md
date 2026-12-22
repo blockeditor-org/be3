@@ -15,9 +15,9 @@ reaches the program.
 # the desktop shell in a window
 ./scripts/buck run //projects/be3/crates/be-host:native -- --desktop
 
-# beui's demo in the VR simulator: its windows as panels in a 3D scene, in a window; be-host
-# offers no Space until the root does (projects/be3/plans/host_as_platform_adapter.md, step 30)
-BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/beui-demo:native
+# the host in the VR simulator: its windows as panels in a 3D scene, in a window; beui-demo's
+# `:native` takes it too
+BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/be-host:native
 
 # beui's demo on an OpenXR headset (SteamVR or Monado running); the window is the headset's
 # mirror
@@ -62,7 +62,10 @@ source ~/.cache/be3/dev/env
 # be-host in a window: it runs be-root, the root guest; with --dev-workspace the root shows the dev workspace's session
 ./scripts/buck run //projects/be3/crates/be-host:native -- --dev-workspace
 
-# the VR simulator headless, with drive taps under space and the demo: `drive --into=space ...`
+# the host in the VR simulator, headless
+BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/be-host:dev
+
+# beui's demo there, with drive taps under space and the demo: `drive --into=space ...`
 # walks and clicks through space, `drive xr left|right ...` works a headset's controllers
 BEUI_LAYERS=space ./scripts/buck run //projects/be3/crates/beui-demo:dev
 

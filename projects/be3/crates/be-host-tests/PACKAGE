@@ -48,6 +48,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-space-testing:be-space-testing",
                 "//projects/be3/crates/be-wasm-painter-testing:be-wasm-painter-testing",
                 "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
@@ -87,6 +88,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-space-testing:be-space-testing",
                 "//projects/be3/crates/be-wasm-painter-testing:be-wasm-painter-testing",
                 "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
@@ -126,6 +128,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-space-testing:be-space-testing",
                 "//projects/be3/crates/be-wasm-painter-testing:be-wasm-painter-testing",
                 "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
@@ -165,6 +168,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-space-testing:be-space-testing",
                 "//projects/be3/crates/be-wasm-painter-testing:be-wasm-painter-testing",
                 "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
@@ -204,6 +208,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-space-testing:be-space-testing",
                 "//projects/be3/crates/be-wasm-painter-testing:be-wasm-painter-testing",
                 "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
@@ -243,6 +248,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-space-testing:be-space-testing",
                 "//projects/be3/crates/be-wasm-painter-testing:be-wasm-painter-testing",
                 "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],
@@ -282,6 +288,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-space-testing:be-space-testing",
                 "//projects/be3/crates/be-wasm-painter-testing:be-wasm-painter-testing",
                 "//projects/be3/crates/be-wasm-root-testing:be-wasm-root-testing",
             ],

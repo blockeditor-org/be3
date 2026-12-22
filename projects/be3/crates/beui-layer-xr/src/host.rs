@@ -314,7 +314,7 @@ impl XrSpace {
                                 .zip(fill.texture.map(|texture| texture.format())),
                         })
                         .collect();
-                    space.draw(commands, &targets, &layers);
+                    space.draw(commands, &[], &targets, &layers);
                 },
             );
         }
