@@ -7,6 +7,9 @@
 
 use std::{cell::RefCell, collections::BTreeMap, path::Path};
 
+use be_lib_ui_preferences::DisplayMode;
+use be_wasm_schema::{Decode, Encode};
+
 use super::{
     HostStateError,
     kept::{Keeper, Write},
@@ -16,7 +19,7 @@ use super::{
 /// modes tried) and the input, display and remapper settings.
 #[derive(Clone, Debug, Default, serde::Deserialize, serde::Serialize)]
 pub struct Held {
-    pub(super) settings: BTreeMap<String, String>,
+    pub(super) settings: BTreeMap<String, Vec<u8>>,
     pub(super) input_settings: Option<Vec<u8>>,
     pub(super) display_settings: Option<Vec<u8>>,
     pub(super) remapper: Option<Vec<u8>>,
@@ -82,28 +85,25 @@ impl HostStateStore {
         }
     }
 
-    fn setting(&self, key: &str) -> Option<String> {
-        self.held.borrow().settings.get(key).cloned()
+    /// A setting, at its default while nothing set it.
+    fn setting<T: for<'de> Decode<'de> + Default>(&self, key: &str) -> Result<T, HostStateError> {
+        match self.held.borrow().settings.get(key) {
+            Some(value) => Ok(be_wasm_schema::decode(value)?),
+            None => Ok(T::default()),
+        }
     }
 
-    fn set_setting(&self, key: &str, value: &str) -> Result<(), HostStateError> {
-        self.write(Write::SetSetting(key.to_owned(), value.to_owned()))
+    fn set_setting<T: Encode + ?Sized>(&self, key: &str, value: &T) -> Result<(), HostStateError> {
+        let value = be_wasm_schema::encode(value)?;
+        self.write(Write::SetSetting(key.to_owned(), value))
     }
 
     pub fn warm_apps(&self) -> Result<Vec<String>, HostStateError> {
-        Ok(self
-            .setting("warm_apps")
-            .map(|apps| {
-                apps.split('\n')
-                    .filter(|app| !app.is_empty())
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default())
+        self.setting("warm_apps")
     }
 
     pub fn set_warm_apps(&self, apps: &[String]) -> Result<(), HostStateError> {
-        self.set_setting("warm_apps", &apps.join("\n"))
+        self.set_setting("warm_apps", apps)
     }
 
     pub fn input_settings(&self) -> Result<Option<Vec<u8>>, HostStateError> {
@@ -130,11 +130,15 @@ impl HostStateStore {
         self.write(Write::SetDisplaySettings(content.to_vec()))
     }
 
-    pub fn tried_display_modes(&self) -> Result<Option<String>, HostStateError> {
-        Ok(self.setting("tried_display_modes"))
+    /// The mode each display showed that the person kept, by the display's id.
+    pub fn tried_display_modes(&self) -> Result<BTreeMap<String, DisplayMode>, HostStateError> {
+        self.setting("tried_display_modes")
     }
 
-    pub fn set_tried_display_modes(&self, modes: &str) -> Result<(), HostStateError> {
+    pub fn set_tried_display_modes(
+        &self,
+        modes: &BTreeMap<String, DisplayMode>,
+    ) -> Result<(), HostStateError> {
         self.set_setting("tried_display_modes", modes)
     }
 }
