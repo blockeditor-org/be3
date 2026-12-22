@@ -453,18 +453,14 @@ calendar and the treemap keep their own arrows: a calendar steps through dates
 (paging months), and a treemap moves to the nearest of the rectangles it lays out
 itself, neither of which is a list of keys that wraps.
 
-Given `reorder`, rows part to show where a dragged row would land. The tree
-does not carry the drag: whoever follows it (the tree's own `on_drag_move` and
-`on_drop`, or a host's block drag an app only hears as positions) hands each
-window point to `TreeApi::drag_over(Some(point), allow)`, which answers a
-`TreeDrop` (`Into(row)`, or `Among { parent, after }`, the shape of
-be-block-model's `Anchor`) and opens a gap for `Among`; `drag_end(settle)`
-closes it, or keeps it until the keys change. The file tree drags rows this way.
-`TileGrid` takes drags the same way: `on_drag_start` (a press that travels the drag
-threshold, which then clicks nothing), `reorder`, styled `outline`, and
-`TileGridApi::drag_over` and `drag_end`, which answer a `TileDrop` (`Into(tile)`, or
-`Among { after }`: the grid shows one container's children, so no parent), from a
-tile's middle or its left or right side, and part the tiles along their rows.
+Both drag on the board (projects/be3/guides/beui/components.md, "Drag and drop"). `drag` gives
+what a row lifts, a `Carry`, floating as the row itself. `drops` lists what lands in it, a
+`RowDrops::new(allows, commit)` for each type of payload: an item goes into a row
+(`RowDrop::Into`) over its middle, which outlines it, or beside it (`RowDrop::Among { parent,
+after }`, the shape of be-block-model's `Anchor`; `parent` is always `None` in a grid, which
+shows one container's children) near its start and end, or up to its middle where the row takes
+no drop into it. The rows part where it would go among them, and `commit` moves it there at
+once, so the gap closes with it in it. `allows` turns down a place that would change nothing.
 
 ## Claiming presses
 

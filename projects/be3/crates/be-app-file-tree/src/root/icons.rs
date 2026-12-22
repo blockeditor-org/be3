@@ -2,7 +2,7 @@
 //! `TileGrid`, one Tab stop with the arrows inside it, each tile with its row's menu and
 //! taking pastes and drags as its row does: a tile carried onto a folder's tile moves there,
 //! among its siblings it is reordered, and a block carried in from elsewhere drops onto a
-//! folder's tile (`arrival` in `ui.rs` asks the grid's `drag_over`).
+//! folder's tile (`row_drops`).
 
 use std::collections::HashSet;
 
@@ -20,7 +20,7 @@ use beui::{Align, Justify, Overflow};
 use super::arrange::Display;
 use super::menu::{RowMenu, RowTools, paste_into};
 use super::rows::{Row, RowKey};
-use super::ui::{PADDING, row_kind, row_test_id};
+use super::ui::{PADDING, row_drops, row_kind, row_test_id};
 use super::zoom::{Focus, zooms};
 
 const TILE_SPACING: Space = Space::Sm;
@@ -63,9 +63,8 @@ pub(crate) fn IconGrid(
     focus: Memo<Option<Focus>>,
     shown: Memo<Vec<RowKey>>,
     selected: Memo<Option<RowKey>>,
-    outline: Func<RowKey, Option<ColorRole>>,
+    drag: RowDrag<RowKey>,
     on_open: Callback<RowKey>,
-    on_drag_start: Callback<RowKey>,
 ) -> NodeId {
     let shape = Shape::of(display);
     // The rows' places, and the one row a note shows: another row's change runs neither.
@@ -114,6 +113,9 @@ pub(crate) fn IconGrid(
         }
     };
     let editing = renaming.editing();
+    let drops = row_drops(editor, tree, move || {
+        focus.with_untracked(|focus| focus.as_ref().map(|focus| focus.row.key.clone()))
+    });
     view! {
         <List spacing=Space::None>
             <Show value={note}>|note: ReadSignal<String>|
@@ -130,8 +132,8 @@ pub(crate) fn IconGrid(
                     spacing=TILE_SPACING
                     padding=PADDING
                     tile_test_id={move |key: RowKey| format!("{}.row", row_test_id(&key))}
-                    outline={outline}
-                    reorder=true
+                    drag={drag}
+                    drops={drops}
                     menu={move |key: RowKey| view! {
                         <RowMenu tools key />
                     }}
@@ -146,7 +148,6 @@ pub(crate) fn IconGrid(
                     }}
                     on_select={on_open}
                     on_edit={move |key: RowKey| renaming.start(key)}
-                    on_drag_start={on_drag_start}
                 >|key: RowKey| {
                     let row = tools.tree.row(key.clone());
                     let renamed = {

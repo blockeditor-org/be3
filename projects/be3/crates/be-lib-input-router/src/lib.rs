@@ -250,6 +250,14 @@ impl<T: Copy + Eq + Debug> Router<T> {
         self.carry.is_some()
     }
 
+    /// Puts down what is carried between surfaces, as Escape does: what carried it lets go of
+    /// it (it is gone where it came from), and the surface it was over hears it left.
+    pub fn put_down(&mut self) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        self.end_carry(&mut out);
+        out
+    }
+
     /// Whether `pointer` carries something between surfaces.
     fn carries(&self, pointer: Pointer) -> bool {
         self.carry.is_some_and(|carry| carry.pointer == pointer)

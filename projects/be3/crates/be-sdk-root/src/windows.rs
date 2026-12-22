@@ -294,32 +294,34 @@ impl Windows {
         routing.layers.layer(routing.layers.hit(at)?)
     }
 
-    /// Starts carrying something from the layer showing a screen of the app `instance` that
-    /// holds the mouse's press, in whichever window it is held (be-lib-input-router's
-    /// `start_drag`): its press ends cancelled, and from then on the layer under the pointer
-    /// hears the carry, until the release drops it there or Escape puts it down
-    /// (`take_dragged`). Nothing when no layer of the app holds a press. Answers what the layer
-    /// that held the press hears.
-    pub fn start_drag(&mut self, instance: u64) -> Vec<Delivery> {
-        let Some(routing) = self.windows.iter_mut().find(|routing| {
-            routing.router.pressed().is_some_and(|pressed| {
-                routing.layers.layer(pressed).is_some_and(|layer| {
-                    matches!(layer.surface, Surface::Screen { instance: held, .. } if held == instance)
-                })
-            })
-        }) else {
-            return Vec::new();
-        };
-        let Some(from) = routing.router.pressed() else {
-            return Vec::new();
-        };
-        let routed = routing
-            .router
-            .start_drag(&routing.layers, from, Pointer::Mouse);
-        let modifiers = routing.router.modifiers();
-        let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
-        self.dragged.extend(dragged);
-        deliveries
+    /// Starts carrying something from the layer showing `surface`, whose press `pointer` holds, in
+    /// whichever window it is held (be-lib-input-router's `start_drag`): its press ends
+    /// cancelled, and from then on the layer under the pointer hears the carry, until the release
+    /// drops it there or Escape puts it down (`take_dragged`). Nothing when no layer showing it
+    /// holds a press of `pointer`. Answers what the layer that held the press hears.
+    pub fn start_drag(&mut self, surface: Surface, pointer: Pointer) -> Option<Vec<Delivery>> {
+        for routing in &mut self.windows {
+            let Some(from) = routing.router.held(pointer) else {
+                continue;
+            };
+            if routing.layers.layer(from).is_none_or(|layer| layer.surface != surface) {
+                continue;
+            }
+            let routed = routing.router.start_drag(&routing.layers, from, pointer);
+            let modifiers = routing.router.modifiers();
+            let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            self.dragged.extend(dragged);
+            return Some(deliveries);
+        }
+        None
+    }
+
+    /// The layer showing `surface`, in whichever window.
+    pub fn showing(&self, surface: Surface) -> Option<&Layer> {
+        self.windows
+            .iter()
+            .flat_map(|routing| &routing.layers.layers)
+            .find(|layer| layer.surface == surface)
     }
 
     /// Hands the press `pointer` holds in `window` to the layer `to` (`Router::hand_down`): a child its
@@ -351,6 +353,23 @@ impl Windows {
     /// or put down.
     pub fn carrying(&self) -> bool {
         self.windows.iter().any(|routing| routing.router.carrying())
+    }
+
+    /// Where the pointer that carries something between surfaces is, in its window's points.
+    pub fn carried_at(&self) -> Option<be_lib_geometry::Pos2> {
+        self.windows
+            .iter()
+            .find_map(|routing| routing.router.carried_at())
+    }
+
+    /// Puts down what is carried between surfaces, over nothing (`take_dragged`).
+    pub fn put_down(&mut self) {
+        for routing in &mut self.windows {
+            let routed = routing.router.put_down();
+            let modifiers = routing.router.modifiers();
+            let (_, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            self.dragged.extend(dragged);
+        }
     }
 
     /// What carries between surfaces did since the last call, in order.

@@ -37,6 +37,7 @@ mod a_phrase_hit_marks_and_opens_at_its_words_in_a_row;
 mod a_pinned_block_is_listed_first_in_its_workspace;
 mod a_rename_ends_as_left_once_the_keyboard_goes_to_another_block;
 mod a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop;
+mod a_row_dragged_out_is_a_block_elsewhere_and_is_taken_back_once_its_row_is_gone;
 mod a_row_dropped_between_the_rows_of_another_folder_moves_there_in_that_place;
 mod a_row_in_a_folder_is_reordered_among_its_siblings;
 mod a_row_whose_access_or_settings_are_its_own_opens_them_from_an_icon;
@@ -179,14 +180,22 @@ impl Fixture {
         self.settle();
     }
 
-    fn carry(&mut self, block: Uuid, block_type: Uuid, to: Pos2) -> bool {
-        self.test.drag_block(to, block, block_type, false);
+    /// Carries the row lifted to `to`: whether it can go there.
+    fn carry(&mut self, to: Pos2) -> bool {
+        self.test.drag_own(to, false);
         self.test.run();
         self.test.said().accepts_drag
     }
 
-    fn put_down(&mut self, block: Uuid, block_type: Uuid, at: Pos2) {
-        self.test.drag_block(at, block, block_type, true);
+    /// Carries a block over the files from elsewhere: whether it can go where it is.
+    fn arrive(&mut self, block: Uuid, to: Pos2) -> bool {
+        self.test.drag_block(to, block, PLAIN, false);
+        self.test.run();
+        self.test.said().accepts_drag
+    }
+
+    fn put_down(&mut self, at: Pos2) {
+        self.test.drag_own(at, true);
         self.test.run();
         self.test.up(at, PointerButton::Primary);
         self.settle();

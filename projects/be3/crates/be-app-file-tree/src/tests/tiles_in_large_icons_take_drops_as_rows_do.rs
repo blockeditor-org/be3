@@ -40,11 +40,11 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     fixture.lift(todo.id);
     let into_inbox = fixture.row(inbox.id).center();
     assert!(
-        fixture.carry(todo.id, PLAIN, into_inbox),
+        fixture.carry(into_inbox),
         "the middle of a folder's tile takes the tile into it"
     );
     fixture.test.snapshot("a_tile_carried_onto_a_folder_s_tile");
-    fixture.put_down(todo.id, PLAIN, into_inbox);
+    fixture.put_down(into_inbox);
     assert_eq!(
         fixture.test.take_block_commands(),
         vec![(
@@ -59,10 +59,10 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         "dropped on the folder's tile, Todo moves into it"
     );
     assert!(
-        !fixture.carry(todo.id, PLAIN, fixture.row(note.id).center()),
+        !fixture.carry(fixture.row(note.id).center()),
         "the middle of a tile that holds nothing takes no drop"
     );
-    fixture.put_down(todo.id, PLAIN, fixture.row(note.id).center());
+    fixture.put_down(fixture.row(note.id).center());
     fixture.test.take_block_commands();
 
     // Beside a sibling: reordered there, the tiles parting for it.
@@ -70,7 +70,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     fixture.lift(todo.id);
     let before_plans = along(resting, 0.1);
     assert!(
-        fixture.carry(todo.id, PLAIN, before_plans),
+        fixture.carry(before_plans),
         "the left side of a tile takes the tile before it"
     );
     fixture.test.record();
@@ -88,7 +88,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     fixture
         .test
         .snapshot("a_tile_carried_among_its_siblings_parts_them");
-    fixture.put_down(todo.id, PLAIN, before_plans);
+    fixture.put_down(before_plans);
     assert_eq!(
         fixture.test.take_block_commands(),
         vec![(
@@ -114,12 +114,12 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     // From elsewhere: only onto a folder's tile.
     let carried = Uuid::from_u128(9);
     assert!(
-        !fixture.carry(carried, PLAIN, along(fixture.row(note.id), 0.1)),
+        !fixture.arrive(carried, along(fixture.row(note.id), 0.1)),
         "a block carried in from elsewhere is never put among the tiles"
     );
     let into_inbox = fixture.row(inbox.id).center();
     assert!(
-        fixture.carry(carried, PLAIN, into_inbox),
+        fixture.arrive(carried, into_inbox),
         "a folder's tile takes it"
     );
     fixture.test.drag_block(into_inbox, carried, PLAIN, true);
@@ -144,9 +144,9 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     fixture.settle();
     fixture.lift(plans.id);
     assert!(
-        !fixture.carry(plans.id, PLAIN, along(fixture.row(note.id), 0.1)),
+        !fixture.carry(along(fixture.row(note.id), 0.1)),
         "a sorted folder takes no tile between its children"
     );
-    fixture.put_down(plans.id, PLAIN, along(fixture.row(note.id), 0.1));
+    fixture.put_down(along(fixture.row(note.id), 0.1));
     assert_eq!(fixture.test.take_block_commands(), Vec::new());
 }

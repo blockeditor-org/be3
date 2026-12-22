@@ -50,10 +50,10 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
     fixture.lift(roadmap.id);
     let above_budget = across(fixture.row(budget.id), 0.1);
     assert!(
-        !fixture.carry(roadmap.id, PLAIN, above_budget),
+        !fixture.carry(above_budget),
         "a sorted folder takes no row between its children"
     );
-    fixture.put_down(roadmap.id, PLAIN, above_budget);
+    fixture.put_down(above_budget);
 
     fixture.open_menu(folder);
     fixture.click_item("View");
@@ -87,10 +87,10 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
         ids,
         "and the folder's order comes back"
     );
-    fixture.lift(roadmap.id);
+    fixture.lift(notes.id);
     let above_budget = across(fixture.row(budget.id), 0.1);
     assert!(
-        fixture.carry(roadmap.id, PLAIN, above_budget),
+        fixture.carry(above_budget),
         "with it, rows reorder again"
     );
 }
