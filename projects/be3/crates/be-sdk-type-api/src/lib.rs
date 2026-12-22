@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-pub use be_block_commit::CommitId;
+pub use be_block_commit::{CommitId, Run};
 pub use be_block_protocol::{ClientId, Participant, SessionState};
 pub use be_block_session::Resume;
 pub use be_wasm_ops::{self as ops, OpError, OpId, Outlets, Reply, Ticket};
@@ -91,6 +91,18 @@ pub mod types {
         pub parts: Vec<WrittenPart>,
         pub references: Vec<uuid::Uuid>,
         pub derived: crate::Entries,
+    }
+
+    /// What a block's journal starts from: the base, the run of the order it counts
+    /// (the server is told its number, `journal-seal.run`), and the parts this replica put
+    /// (`part-writer`) that the state names, which the server keeps while the journal's base
+    /// names them.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct JournalStart {
+        pub base: be_block_protocol::JournalBase,
+        pub run: be_block_commit::Run,
+        pub parts: Vec<be_lib_parts::PartRef>,
     }
 
     /// A publish that merges: `ours` becomes the second parent.
@@ -330,6 +342,7 @@ pub mod host {
     use super::types::KeptSubmission;
     use super::types::LoadError;
     use super::types::Loaded;
+    use super::types::JournalStart;
     use super::types::Merging;
     use super::types::Recipients;
     use super::types::Status;
@@ -463,35 +476,37 @@ pub mod host {
         /// unchanged save answers `published` with the same head; one sealed on
         /// this device alone, offline or behind others in its outbox, answers
         /// `kept`, and the replica hears `drained` once it reaches the server.
-        /// `sealed-through`, for a seal of the lease holder, is the last sequence number of the
-        /// session's order the content holds: kept with the commit, so what the order numbered
-        /// past it while the commit was on its way replays on top of it when the journal is still
-        /// on the commit's parent.
-        /// `journal-state`, with it, is the session state as of that number: the server's
-        /// journal starts from the commit with it only if the publish wins the head, and every
-        /// replica hears `replica.sealed`. The host keeps this device's journal likewise.
-        /// `journal-parts` are the parts this replica put (`part-writer`) that the state names: the
-        /// server keeps them while the journal's base names them.
+        /// `journal` is what the block's journal starts from with the commit (its `commit`,
+        /// this one, left out): the server's only if the publish wins the head, and every
+        /// replica hears `replica.sealed`. The host keeps this device's journal likewise. In an
+        /// order this device numbered the end of, `numbered` is what the server's starts from
+        /// instead: a stash that holds just what the server numbered.
+        /// `counts` marks the commit as holding what `journal`'s order made through its base's
+        /// number, and nothing else, so a journal still on an earlier commit replays only what
+        /// comes after. A merge is not marked: it holds a head no entry of the order brought in.
+        /// Rejected with the head `expected` was: the order numbered a barrier past what the
+        /// publish holds, which is on its way here and goes before it.
         /// `epoch` is the opening that asked it (`opening.epoch`): one an earlier
-        /// opening asked is still published, but answers that opening alone.
+        /// opening asked is still published, but answers that opening alone; one it asked in a
+        /// session the host made up, heard only once a join opened the replica again, is let go.
         async fn publish(
             epoch: u64,
             expected: Option<be_block_commit::CommitId>,
             merging: Option<Merging>,
             content: Written,
-            sealed_through: Option<u64>,
-            journal_state: Option<Vec<u8>>,
-            journal_parts: Vec<be_lib_parts::PartRef>,
-            restarts: u64,
+            journal: JournalStart,
+            numbered: Option<JournalStart>,
+            counts: bool,
         ) -> Result<Publication, String>;
         /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
-        /// past its head as it merges another in, is as `publish`'s, in the run `restarts`: the
-        /// merge goes over it, and the journal holds its entries until the merge's reload lands.
+        /// past its head as it merges another in, marks it as `publish`'s `counts` does, in
+        /// `run`: the merge goes over it, and the server's journal holds its entries until the
+        /// merge lands.
         async fn stash(
             parent: Option<be_block_commit::CommitId>,
             content: Written,
             sealed_through: Option<u64>,
-            restarts: u64,
+            run: be_block_commit::Run,
         ) -> Result<be_block_commit::CommitId, String>;
         /// Appends `bytes` to the block's signed log (a type with `type-info.log`):
         /// the host signs them as this app's, for the person, so a module can neither
@@ -511,15 +526,15 @@ pub mod host {
         /// against the head the device holds; reading follows the log, so what is
         /// appended after reaches the replica through `replica.logged`.
         async fn read_log(from: u64, limit: u32) -> Result<be_block_content::LogPage, String>;
-        /// How `local`, which holds the order through `sealed` in the run after `restarts`
-        /// restarts, relates to the block's head: the host fetches both histories and runs
-        /// `be_block_session::resume`. It is `on`, the commit the replica is on, or a stash made
-        /// on it.
+        /// How `local`, which holds the order through `sealed` in its run `run`, relates to `remote`, or to the block's newest head for none: the host
+        /// fetches both histories and runs `be_block_session::resume`. It is `on`, the commit
+        /// the replica is on, or a stash made on it.
         async fn resume_session(
             local: Option<be_block_commit::CommitId>,
             on: Option<be_block_commit::CommitId>,
             sealed: u64,
-            restarts: u64,
+            run: be_block_commit::Run,
+            remote: Option<be_block_commit::CommitId>,
         ) -> Result<be_block_session::Resume, String>;
         /// Claims the lease, as a terminal host does: the server writes the claim
         /// into the session's order, and this replica holds the lease from it.
@@ -541,16 +556,12 @@ pub mod host {
         /// that carried them (`opening.epoch`): one an earlier opening sent is let go,
         /// as the opening after it carries what it holds itself.
         async fn keep_carried(epoch: u64, restarts: u64, submissions: Vec<KeptSubmission>);
-        /// The journal starts from `base` with no new commit: the last one out
-        /// restarting it, or a new build starting it over. `restarts` is the run
-        /// of the order it is in (`status.restarts`). The server takes it only
+        /// The journal starts from `journal` with no new commit: the last one out
+        /// restarting it, or a new build starting it over. The server takes it only
         /// from the lease holder while `base.commit` is the head; this device's
-        /// journal takes it either way. `parts` are as `publish`'s `journal-parts`.
-        async fn rebase_journal(
-            base: be_block_protocol::JournalBase,
-            restarts: u64,
-            parts: Vec<be_lib_parts::PartRef>,
-        );
+        /// journal takes it either way. `epoch` is the opening that asked it, as `publish`'s: one
+        /// an earlier opening asked is let go.
+        async fn rebase_journal(epoch: u64, journal: JournalStart);
         /// Opaque bytes for a peer, every peer, an editor or the host.
         async fn send(to: Recipients, bytes: Vec<u8>);
         async fn report_status(status: Status);
@@ -727,12 +738,21 @@ pub mod replicas {
         async fn head_moved(&self, head: be_block_commit::CommitId);
         /// The session's membership changed: the lease follows from it.
         async fn lease(&self, session: be_block_protocol::SessionState);
-        /// The server took a seal: `commit` holds the order through
-        /// `through` in the run `restarts` (`status.restarts`), and the
-        /// server's journal starts from it. A replica that does not hold the
-        /// lease takes it as its base once it applied that far in that run; the
-        /// head still reaches it as the block's too (`head-moved`).
-        async fn sealed(&self, commit: be_block_commit::CommitId, through: u64, restarts: u64);
+        /// The server took a seal: `commit`, published over `on`, holds the
+        /// order through `through` in the run numbered `run` (`journal-start.run`),
+        /// and the server's journal starts from it, with `state` when it did
+        /// not start from `on` before. A replica on `on` takes `commit` as its
+        /// base once it applied that far in that run; any other reads its
+        /// content, which holds a head it never had. The head still reaches it
+        /// as the block's too (`head-moved`).
+        async fn sealed(
+            &self,
+            commit: be_block_commit::CommitId,
+            on: Option<be_block_commit::CommitId>,
+            through: u64,
+            run: u64,
+            state: Option<Vec<u8>>,
+        );
         /// The order numbered these submissions, in order, this replica's own
         /// among them: the host hands on every one it hears, and reopens the
         /// replica when it missed some.

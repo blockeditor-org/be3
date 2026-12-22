@@ -42,6 +42,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 public: [4; 32],
             }),
             server_offset: some.then_some(-17),
+            database: some.then(Uuid::new_v4),
         });
         let pending = Pending {
             block,

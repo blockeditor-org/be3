@@ -33,15 +33,16 @@ mod a_host_crash_with_a_held_drag_saves_nothing;
 mod a_join_answered_after_its_replica_went_keeps_the_session_for_the_one_opening;
 mod a_join_answered_after_this_device_numbered_offline_joins_once_its_seal_is_sent;
 mod a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the_seal;
-mod a_journal_that_does_not_open_is_kept_and_opened_once_it_does;
 mod a_journal_on_a_commit_gone_everywhere_opens_on_the_head;
+mod a_journal_that_does_not_open_is_kept_and_opened_once_it_does;
 mod a_key_searched_for_in_vain_is_searched_for_again_after_reconnecting;
 mod a_large_paste_waiting_behind_an_edit_in_flight_over_a_restart_lands_after_a_crash;
 mod a_made_up_session_whose_rejoin_failed_takes_only_its_own_order;
 mod a_made_up_session_whose_rejoin_was_let_go_takes_only_its_own_order;
+mod a_merge_of_a_made_up_session_heard_after_it_joined_leaves_the_servers_journal;
 mod a_merge_over_parts_reads_only_the_parts_each_side_changed;
 mod a_merge_the_server_refuses_for_good_is_set_aside_with_what_it_merges;
-mod a_merge_whose_reload_was_lost_in_a_crash_counts_each_edit_once;
+mod a_merge_whose_answer_was_lost_in_a_crash_counts_each_edit_once;
 mod a_module_restart_mid_drag_keeps_the_drag;
 mod a_module_that_keeps_stopping_stops_for_good_and_says_so;
 mod a_modules_answer_is_seen_after_the_host_task_spent_its_budget;
@@ -94,7 +95,7 @@ mod an_edit_ordered_after_a_seal_is_given_once_to_a_restarted_replica;
 mod an_edit_sealed_beside_a_commit_waiting_in_the_outbox_is_merged_with_it;
 mod an_edit_sent_after_its_replica_made_a_clean_status_is_given_again_on_joining;
 mod an_edit_submitted_before_its_edits_were_kept_by_an_idle_pass_is_known_after_a_crash;
-mod an_edit_typed_while_a_reload_of_the_replicas_own_is_on_its_way_reaches_the_server_once;
+mod an_edit_typed_while_a_device_with_offline_edits_joins_reaches_the_server_once;
 mod an_editor_attached_when_its_replica_reopens_is_sent_the_content_again;
 mod an_editor_of_a_replica_that_cannot_open_again_is_told_it_failed_and_the_block_released;
 mod an_editor_reads_no_part_of_another_block_its_replica_was_not_handed;
@@ -107,10 +108,9 @@ mod an_entry_parked_through_a_rejoin_is_in_this_devices_order_after_it;
 mod an_entry_sealed_with_a_key_not_yet_here_reaches_the_replica_once_it_arrives;
 mod an_export_of_a_block_whose_parents_lead_back_to_it_is_refused;
 mod an_offline_merge_whose_journal_was_not_trimmed_in_a_crash_counts_each_edit_once;
-mod an_offline_merge_whose_reload_was_lost_in_a_crash_counts_each_edit_once;
 mod edits_kept_again_after_the_device_let_go_of_them_open_whole_after_a_crash;
+mod edits_typed_offline_beside_a_commit_kept_here_reach_the_server_with_it;
 mod edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_replica_diverges;
-mod edits_typed_offline_while_a_reload_of_the_replicas_own_is_on_its_way_reach_the_server;
 mod edits_typed_offline_whose_seal_before_joining_fails_reach_the_server;
 mod news_of_a_block_whose_head_stayed_moves_no_replica;
 mod only_the_types_own_app_writes_in_its_blocks_log;
@@ -668,6 +668,15 @@ thread_local! {
 
 /// The modules of the test types and the text and counter types, on `clock`.
 async fn test_modules(clock: be_block_client::Clock) -> crate::Modules {
+    test_modules_of(clock, None).await
+}
+
+/// The test's modules, the counter's as the build `build` names it: another writes journals
+/// this one does not read.
+async fn test_modules_of(
+    clock: be_block_client::Clock,
+    build: Option<&'static str>,
+) -> crate::Modules {
     let counter = match COUNTER_IN_WASM.get() {
         true => crate::modules::wasm(
             "be3.counter",
@@ -675,6 +684,15 @@ async fn test_modules(clock: be_block_client::Clock) -> crate::Modules {
             |host| host.load_bytes(COUNTER_TYPES),
         ),
         false => in_process::<be_type_example_counter::BlockTypes>("be3.counter"),
+    };
+    let counter = crate::modules::Source {
+        start: Box::new(move |wake, waiting| {
+            let (channel, tag) = (counter.start)(wake, waiting)?;
+            let tag = build.map_or(tag, |build| crate::modules::tag_of(build.as_bytes()));
+            Ok((channel, tag))
+        }),
+        name: "be3.counter".to_owned(),
+        declared: None,
     };
     started(
         vec![
@@ -1669,6 +1687,25 @@ async fn opened_early_after_a_crash(
     replicas
 }
 
+/// Runs what is out until `block`'s replica is on another head than `before` and this device's
+/// journal starts from it.
+async fn journal_moved_on(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+    before: CommitId,
+) {
+    pump_until(peer, shared, replicas, "merged the rename", |replicas| {
+        let head = replicas.status(block).and_then(|status| status.head);
+        let based = peer
+            .sealed_journal(block)
+            .is_some_and(|journal| journal.base.commit == head);
+        based && head != Some(before)
+    })
+    .await;
+}
+
 /// Steps until the counter `block` shows `expected` and the order holds every edit made of it.
 async fn journaled_counting(
     peer: &Arc<Peer<MemoryStore>>,
@@ -1792,50 +1829,6 @@ fn written_with_no_replica_open_after_a_crash(sealed: bool) {
                 .await
                 .expect("the device is connected again");
             rejoined_counting(&peer, &shared, &mut replicas, block, 31).await;
-        },
-    );
-}
-
-/// Renames a counter offline over an edit no seal holds, and stops as in a crash once its
-/// replica sealed the merge of the two and its call of kind `lost`, the first after it, is on its
-/// way. Opened again, it takes the next edit, and each counts once here and on the server.
-fn crashed_after_an_offline_merge(lost: crate::replicas::HeldCall) {
-    with_test_types_on(
-        be_block_client::Clock::manual(),
-        |peer, shared, mut replicas| async move {
-            let block = counter_with_an_edit_past_its_seal(&peer, &shared, &mut replicas).await;
-            let (connection, token) = (peer.connection(), peer.token());
-            peer.detach();
-            replicas.disconnected();
-            add_to_counter(&mut replicas, block, 7, 4);
-            journaled_through(&peer, &shared, &mut replicas, block, 3).await;
-            // The rename goes on the seal.
-            sealed_as_it_dropped(&peer, &shared, &mut replicas, block).await;
-            replicas.hold_calls(lost, 1);
-            peer.define(block, |held| {
-                held.defined
-                    .extend(be_block_content::BlockMetadata::named("Renamed").defined);
-            })
-            .await
-            .expect("the counter is renamed offline");
-            let renamed = peer.local_head(block).expect("the rename is a commit");
-            replicas.moved_here(block, renamed);
-            pump_until(
-                &peer,
-                &shared,
-                &mut replicas,
-                "made the call the crash loses",
-                |replicas| replicas.held_calls() == 1,
-            )
-            .await;
-
-            let mut replicas = opened_after_a_crash(&peer, &shared, replicas, block).await;
-            add_to_counter(&mut replicas, block, 7, 8);
-            journaled_counting(&peer, &shared, &mut replicas, block, 15).await;
-            peer.attach(connection, token)
-                .await
-                .expect("the device is connected again");
-            rejoined_counting(&peer, &shared, &mut replicas, block, 15).await;
         },
     );
 }

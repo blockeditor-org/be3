@@ -957,7 +957,7 @@ impl<S: ObjectStore> Peer<S> {
                     None => Reconciled::Done,
                 });
             };
-            match self.send_pending(pending).await? {
+            match self.send_waiting(pending).await? {
                 PublishOutcome::Published(head) => {
                     self.settle(block, head)?;
                     remote = Some(head);
@@ -1228,6 +1228,28 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
+    /// Sends a publish that waited in the outbox. One that seals a journal the server's will not
+    /// start from, though its head is the server's (the order numbered a replacement meanwhile,
+    /// say), or whose journal seal may be what the server never takes (a base's state too large,
+    /// or naming a part's object it does not hold), goes without the seal: no replica is there to make it again on what the order holds
+    /// since. Whoever opens the block next counts what it holds of the journal by its mark.
+    async fn send_waiting(&self, pending: &Pending) -> Result<PublishOutcome, ClientError> {
+        let sent = self.send_pending(pending).await;
+        let refused = match &sent {
+            Ok(PublishOutcome::Rejected(head)) => *head == pending.expected,
+            Err(ClientError::Refused(code, _)) => self.never_taken(*code),
+            _ => false,
+        };
+        if pending.journal.is_none() || !refused {
+            return sent;
+        }
+        let unsealing = Pending {
+            journal: None,
+            ..pending.clone()
+        };
+        self.send_pending(&unsealing).await
+    }
+
     /// Sends a commit waiting in the outbox. With `reseal`, one sealed offline under a key the
     /// logs now show outdated is sealed again under a new epoch (`Drained::Resealed`), to be
     /// sent as it then stands; otherwise, or when it cannot be, it is set aside.
@@ -1238,7 +1260,7 @@ impl<S: ObjectStore> Peer<S> {
         reseal: bool,
     ) -> Result<Drained, ClientError> {
         let block = pending.block;
-        match self.send_pending(&pending).await {
+        match self.send_waiting(&pending).await {
             Ok(PublishOutcome::Published(head)) => {
                 self.settle(block, head)?;
                 Ok(Drained::Published { block, head })

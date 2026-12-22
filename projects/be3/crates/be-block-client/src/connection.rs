@@ -118,13 +118,17 @@ pub enum Event {
         block: Uuid,
         entry: MembershipEntry,
     },
-    /// A seal moved a block's head to `commit`, holding its session's order through `through`
-    /// in its `run` (`SessionEvent::Sealed`).
+    /// A block's journal starts from `commit` now, under its head `head`, sealed on `on` and holding
+    /// its session's order through `through` in its `run`, with its base's sealed `state` when that
+    /// is news to whoever is on `on` (`SessionEvent::Sealed`).
     Sealed {
         block: Uuid,
         commit: CommitId,
         through: u64,
         run: u64,
+        head: CommitId,
+        on: Option<CommitId>,
+        state: Option<Vec<u8>>,
     },
     Relayed {
         block: Uuid,
@@ -552,11 +556,17 @@ impl Connection {
                         commit,
                         through,
                         run,
+                        head,
+                        on,
+                        state,
                     } => Event::Sealed {
                         block,
                         commit,
                         through,
                         run,
+                        head,
+                        on,
+                        state,
                     },
                     SessionEvent::Relayed {
                         from,

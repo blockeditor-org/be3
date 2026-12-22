@@ -3,10 +3,12 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct BaseState
-  1 content
-  2 part
-  3 origins
-  4 restarts
+  1 order
+  2 content
+  3 part
+  4 origins
+  5 restarts
+  6 merges
 
 newtype Caret
 
@@ -34,10 +36,8 @@ struct Entry#Keep
 
 struct Entry#Reload
   1 commit
-  2 head
-  3 replace
-  4 restart
-  5 state
+  2 restart
+  3 state
 
 struct Folder
   1 entries

@@ -35,15 +35,20 @@ pub enum SessionEvent {
     /// The order numbered a submission, this connection's own included: every participant hears
     /// each one, in order.
     Sequenced(JournalEntry),
-    /// A seal moved the head and trimmed the journal.
-    ///
-    /// A publish with a journal seal moved the head to `commit`, which holds the order through
-    /// `through` in its `run` (`JournalSeal::run`): the journal starts from it. A trim with no new
-    /// commit is not told.
+    /// The journal starts from `commit` now, which holds the order through `through` in its `run`
+    /// (`JournalSeal::run`): a seal moved the head there, or trimmed the journal to the head it
+    /// was, or a merge that moved the head brought it in.
     Sealed {
         commit: CommitId,
         through: u64,
         run: u64,
+        /// The block's head now.
+        head: CommitId,
+        /// The head before; `commit` itself where the head did not move to it.
+        on: Option<CommitId>,
+        /// The journal's base state, unless the journal started from `on`: whoever is on `on` as
+        /// the journal had it holds what `commit` does.
+        state: Option<Vec<u8>>,
     },
     /// A message on the host channel (`SessionSend::Host`): from the lease holder to this member,
     /// or to the holder from a member.

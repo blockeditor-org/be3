@@ -2,7 +2,7 @@ use be_type_text::{TextBlock, TextContent};
 
 use super::*;
 
-/// As `an_edit_typed_while_a_reload_of_the_replicas_own_is_on_its_way_reaches_the_server_once`,
+/// As `an_edit_typed_while_a_device_with_offline_edits_joins_reaches_the_server_once`,
 /// then this device types on and so does another: the replica joined on the server's order, not
 /// on the numbers only this device gave, so it passes over nothing the server numbers next, and
 /// the server's head holds all of it once.
@@ -22,19 +22,7 @@ fn what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_
                 .await
                 .expect("the device is connected again");
             replicas.reconnect((&peer, &shared));
-            step_until_replicas(
-                &peer,
-                &shared,
-                &mut replicas,
-                "owed no seal with the edits unsealed while joining",
-                |replicas, _| {
-                    replicas.joining()
-                        && replicas.status(block).is_some_and(|status| {
-                            status.journaled_taken > status.sealed_taken && !status.owes_seal
-                        })
-                },
-            )
-            .await;
+            assert!(replicas.joining(), "the device joins");
             receive_frames(&shared, &mut replicas, block, 7, &mut mirror);
             type_at_start(&mut replicas, block, 7, &mut mirror, "d");
             listen(&peer);
@@ -73,11 +61,14 @@ fn what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_
             )
             .await;
             EVENTS.set(events);
-            step_until_replicas(&peer, &shared, &mut replicas, "heard the laptop", |_, _| {
-                heard_entries_of(&peer, block) >= 2
-            })
-            .await;
-            receive_frames(&shared, &mut replicas, block, 7, &mut mirror);
+            // Both editors type as one client, so this one goes on from what the laptop typed.
+            let shown = |mirror: &be_sdk_type_guest::editor::EditorMirror<TextContent>| {
+                mirror.content().map(TextBlock::text).unwrap_or_default()
+            };
+            while !shown(&mirror).contains('y') {
+                step(&peer, &shared, &mut replicas).await;
+                receive_frames(&shared, &mut replicas, block, 7, &mut mirror);
+            }
             type_at_start(&mut replicas, block, 7, &mut mirror, "e");
             step_until_replicas(
                 &peer,

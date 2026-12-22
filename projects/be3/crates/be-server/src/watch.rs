@@ -38,12 +38,16 @@ pub enum Push {
         block: Place,
         entry: std::sync::Arc<be_block_protocol::MembershipEntry>,
     },
-    /// A seal moved a session's block's head to `commit`, holding its order through `through`.
+    /// The journal of a session's block starts from `commit` now, its head, which holds its
+    /// order through `through` (`session-event.sealed`).
     Sealed {
         block: Place,
         commit: be_block_commit::CommitId,
         through: u64,
         run: u64,
+        head: be_block_commit::CommitId,
+        on: Option<be_block_commit::CommitId>,
+        state: Option<Vec<u8>>,
     },
     Relayed {
         block: Place,

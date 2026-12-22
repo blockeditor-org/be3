@@ -305,6 +305,7 @@ struct Session
   4 pinned
   5 server
   6 server_offset
+  7 database
 
 struct SetAside
   1 id

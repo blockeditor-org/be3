@@ -10,8 +10,6 @@ fn replay_outside_a_session_refuses_a_journal_holding_a_restart() {
         through: 0,
         entry: crate::wire::Entry::Reload {
             commit: CommitId::from_hash(Hash::of(b"the seal")),
-            head: true,
-            replace: false,
             restart: true,
             state: be_block_session::Payload::Inline(Vec::new()),
         },

@@ -505,14 +505,14 @@ impl SessionRegistry {
     }
 
     /// A seal trimmed `block`'s journal, and the order goes on from `trimmed.sequence`; with
-    /// `told`, it moved the head to `commit`, holding the order through that number in that
-    /// run, which every participant hears.
+    /// `told`, it starts from that commit, holding the order through that number in that run,
+    /// which every participant hears with the block's `head`.
     pub async fn sealed(
         &self,
         block: Place,
-        commit: CommitId,
-        told: Option<(u64, u64)>,
-        trimmed: &crate::journal::Trimmed,
+        head: CommitId,
+        told: Option<(CommitId, u64, u64)>,
+        trimmed: crate::journal::Trimmed,
     ) {
         let mut sessions = self.sessions.lock().await;
         let Some(session) = sessions.sessions.get_mut(&block) else {
@@ -523,7 +523,7 @@ impl SessionRegistry {
             true => trimmed.sequence,
             false => session.tip.max(trimmed.sequence),
         };
-        let Some((through, run)) = told else {
+        let Some((commit, through, run)) = told else {
             return;
         };
         let participants = session.state.clients();
@@ -535,6 +535,9 @@ impl SessionRegistry {
                     commit,
                     through,
                     run,
+                    head,
+                    on: trimmed.on,
+                    state: trimmed.state,
                 },
             )
             .await;

@@ -4,10 +4,10 @@ use super::*;
 
 /// Sequence numbers are reused once the order starts over, so a seal of an earlier run, which
 /// a device drains after the last one out restarted the order and a new run was numbered,
-/// names other entries: its publish goes through on its compare-and-swap, and the journal stays
-/// as it was, whether the stale seal reaches past the new run's last number or not.
+/// names other entries: its publish is refused, so no head holds entries the journal still has,
+/// whether the stale seal reaches past the new run's last number or not.
 #[tokio::test]
-async fn a_stale_seal_from_an_earlier_run_publishes_and_trims_nothing() {
+async fn a_stale_seal_from_an_earlier_run_is_refused_and_trims_nothing() {
     let harness = Harness::start().await;
     let mut phone = harness.member("phone@example.com").await;
     let account = phone.id();
@@ -91,8 +91,8 @@ async fn a_stale_seal_from_an_earlier_run_publishes_and_trims_nothing() {
             )
             .await;
         assert!(
-            matches!(answered, Ok(be_block_protocol::PublishOutcome::Published(at)) if at == stale.0),
-            "a stale seal still publishes: {answered:?}"
+            matches!(answered, Ok(be_block_protocol::PublishOutcome::Rejected(at)) if at == Some(head)),
+            "a stale seal is refused: {answered:?}"
         );
         assert_eq!(
             numbered(phone.journal_of(block).await),

@@ -144,6 +144,7 @@ mod a_reserved_object_counts_only_once_its_bytes_arrive;
 mod a_rotation_gives_every_block_below_it_a_new_key_or_nothing;
 mod a_rotation_missing_one_blocks_key_is_refused_whole;
 mod a_seal_by_the_old_build_after_a_new_build_started_over_trims_nothing;
+mod a_seal_short_of_what_the_order_had_as_a_merge_landed_is_refused;
 mod a_search_index_is_capped_by_the_bytes_its_commit_holds;
 mod a_search_index_takes_exactly_the_access_of_the_block_it_indexes;
 mod a_secret_derived_from_the_servers_own_is_hkdf_of_it;
@@ -157,7 +158,7 @@ mod a_silent_connection_is_given_up_once_no_live_client_is_that_silent;
 mod a_slow_store_call_does_not_delay_another_connections_ping;
 mod a_stale_proof_and_another_sessions_revocation_without_one_are_refused;
 mod a_stale_publish_is_rejected_with_the_current_head;
-mod a_stale_seal_from_an_earlier_run_publishes_and_trims_nothing;
+mod a_stale_seal_from_an_earlier_run_is_refused_and_trims_nothing;
 mod a_stored_key_is_told_only_to_who_may_open_it;
 mod a_stored_log_is_checked_from_its_stored_head_without_loading_it;
 mod a_stranger_cannot_read_a_block_in_an_organization_it_is_not_in;
@@ -433,6 +434,8 @@ enum Notice {
         block: Uuid,
         commit: CommitId,
         through: u64,
+        on: Option<CommitId>,
+        state: Option<Vec<u8>>,
     },
     Relayed {
         block: Uuid,
@@ -503,11 +506,17 @@ impl Notice {
             Event::Session { block, event, .. } => match event {
                 SessionEvent::Membership(entry) => Notice::Membership { block, entry },
                 SessionEvent::Sealed {
-                    commit, through, ..
+                    commit,
+                    through,
+                    on,
+                    state,
+                    ..
                 } => Notice::Sealed {
                     block,
                     commit,
                     through,
+                    on,
+                    state,
                 },
                 SessionEvent::Relayed {
                     from,

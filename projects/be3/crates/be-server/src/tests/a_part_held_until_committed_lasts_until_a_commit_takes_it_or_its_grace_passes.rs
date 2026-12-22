@@ -204,6 +204,7 @@ async fn a_part_held_until_committed_lasts_until_a_commit_takes_it_or_its_grace_
                         state: Vec::new(),
                         parts,
                     },
+                    on: None,
                     new_commit: false,
                 },
             )?;

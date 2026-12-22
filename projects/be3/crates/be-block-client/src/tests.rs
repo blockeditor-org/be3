@@ -290,6 +290,7 @@ mod a_save_keeps_defined_metadata_it_does_not_know_and_drops_stale_derived_metad
 mod a_save_under_an_epoch_the_log_outdates_rotates_first;
 mod a_saved_record_that_does_not_decode_leaves_the_rest_readable;
 mod a_seal_replaced_as_a_new_phrase_is_taken_is_never_put_back;
+mod a_seal_whose_journal_base_the_server_never_takes_goes_without_it;
 mod a_sealer_seals_again_once_the_reader_ends_a_broken_chain_by_a_link_of_its_own;
 mod a_second_administrator_edits_the_organizations_settings;
 mod a_server_that_serves_a_contacts_older_name_card_takes_back_no_rename;
@@ -425,6 +426,7 @@ mod relayed_messages_reach_one_peer_or_all_of_them_sealed;
 mod removing_a_member_rotates_a_workspaces_search_index_with_it;
 mod removing_a_member_rotates_the_organizations_settings;
 mod removing_a_member_shuts_them_out_and_rotates_what_they_could_read;
+mod seals_made_offline_the_journal_cannot_start_from_go_without_it;
 mod summaries_naming_a_block_twice_keep_its_newer_head;
 mod swapping_ids_replaces_every_written_form_of_each;
 mod the_account_block_shares_a_bounded_set_of_heads;
@@ -1803,6 +1805,7 @@ fn sealing<C: BlockContent>(
 ) -> Write<'_> {
     Write::encoded(C::CONTENT_TYPE, content.parts(), Some(expected)).seals_journal(Some(
         SealsJournal {
+            commit: None,
             tag: BUILD,
             run: 0,
             through,

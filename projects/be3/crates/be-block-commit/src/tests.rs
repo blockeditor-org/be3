@@ -12,6 +12,8 @@ mod a_fast_clock_stamps_commits_the_server_takes;
 mod a_history_says_what_it_holds_of_the_order_though_its_seals_were_thinned;
 mod a_merge_base_walk_stops_at_its_depth;
 mod a_merge_starts_from_the_most_of_the_order_both_sides_hold;
+mod a_run_goes_on_from_the_merge_that_starts_it;
+mod a_seal_of_an_order_started_over_holds_none_of_the_one_before;
 mod a_seal_that_keeps_a_stash_is_held_only_as_far_as_its_order_is;
 mod a_slow_clock_believes_what_others_stamped_honestly;
 mod a_snapshot_that_resolved_a_merge_is_held_by_no_other_merge_of_the_same;
@@ -74,7 +76,18 @@ fn sealed_by(
     offline: Option<u64>,
     parents: &[CommitId],
 ) -> CommitId {
-    let text = format!("the order through {sequence}, {offline:?}");
+    sealed_in(store, Run::FIRST, sequence, offline, parents)
+}
+
+/// `sealed_by`, in the run `run`.
+fn sealed_in(
+    store: &CommitStore<MemoryStore>,
+    run: Run,
+    sequence: u64,
+    offline: Option<u64>,
+    parents: &[CommitId],
+) -> CommitId {
+    let text = format!("the order through {sequence}, {offline:?} of {run:?}");
     let manifest = store
         .vault()
         .write(KEY, CONTENT, be_lib_parts::Part::from(text.as_bytes()))
@@ -83,7 +96,7 @@ fn sealed_by(
         Commit::new(manifest, AUTHOR, 1_000).with_sealed_through(Some(SealedThrough {
             sequence,
             offline,
-            restarts: 0,
+            run,
         }));
     if parents.len() > 1 {
         commit = commit.with_kind(CommitKind::Merge);

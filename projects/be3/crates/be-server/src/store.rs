@@ -1878,6 +1878,16 @@ impl ServerStore {
         self.server.described()
     }
 
+    /// The database's name, made with it and anew by a restore (`backup::restore`).
+    pub async fn database(&self) -> Result<Uuid, ServerError> {
+        self.with_database(|_, database| {
+            let instance: Vec<u8> =
+                database.query_row("SELECT id FROM database_instance", [], |row| row.get(0))?;
+            Uuid::from_slice(&instance).map_err(|_| ServerError::Corrupt)
+        })
+        .await
+    }
+
     pub(crate) fn policy_cache(
         &self,
     ) -> &std::sync::Mutex<HashMap<Uuid, crate::organization::HeldPolicies>> {

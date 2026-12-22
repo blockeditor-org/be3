@@ -521,12 +521,10 @@ hears early waits in `ahead`. Peers also exchange `SessionMessage`s outside the
 order: presence, channel messages and held layers. The rules an agent most needs:
 
 - **Entries** (`wire::Entry`): `Operation`, an operation's bytes or the part they
-  were put as; `Reload`, the content becomes a commit at that place (`head`: the
-  holder merged a head moved from elsewhere; otherwise a stash every replica
-  remembers in `keep` until the holder seals it as a second parent), with the
-  operations numbered after the entry's base applied again on top unless it
-  `replace`s the content (a barrier) or `restart`s the session; `Keep`, a stash
-  to keep in history. Each entry carries a `floor`, the last barrier, and every
+  were put as; `Reload`, a barrier at which the content becomes a commit: a
+  replacement's stash, or the seal the session `restart`s from; `Keep`, a stash
+  to keep in history. Every replica remembers a stash in `keep` until the holder
+  seals it as a second parent. Each entry carries a `floor`, the last barrier, and every
   replica passes over an entry based below it, and one it cannot decode, alike,
   so their copies agree.
 - **Own edits.** A replica applies its edit to `visible` at once and submits it
@@ -621,13 +619,13 @@ order: presence, channel messages and held layers. The rules an agent most needs
   the order since the last seal passes `JOURNAL_BYTES` (1 MiB, an operation's
   part counted), at once when a stash is to be kept, and when it closes. It
   publishes `confirmed` on the head it last sealed, with the first stash in
-  `keep` as a second parent; `publish`'s `sealed-through` names the last sequence
-  it holds, which the host keeps with the commit (`Commit::sealed_through`), and
-  `journal-state` the session state as of it: the journal's base, which the host
-  hands the server with the publish (`Write::seals_journal`). A state past
+  `keep` as a second parent; `publish`'s `journal` is what the journal starts from with it:
+  the last sequence it holds, the session state as of it and the run of the order, which
+  the host hands the server with the publish (`Write::seals_journal`), and keeps with the
+  commit (`Commit::sealed_through`). A state past
   `LARGEST_RELAYED_OPERATION` goes by the part the replica puts it as first
   (`journal_state`; the seal waits for the put), which the base names
-  (`BaseState::part`, and `journal-parts`, whose objects the server keeps while
+  (`BaseState::part`, and `journal-start.parts`, whose objects the server keeps while
   the base names them); a replica opening on the base reads it before it
   replays. The server trims
   its journal as the seal wins the head and tells every replica
@@ -642,13 +640,18 @@ order: presence, channel messages and held layers. The rules an agent most needs
   fast-forward too: loaded as it is, the head would hold none of the
   identities the edits on their way name), stashes its side first when it holds
   entries no seal does: the server's by themselves, marked with the last sequence it holds
-  (`stash_ordered`), and those only this device numbered on that (`stash_ours`). It publishes the result and submits it as a head `Reload` carrying
-  the merge's session state (inline, or past `LARGEST_RELAYED_OPERATION` by
-  the part it is put as, which every replica reads first), so every replica
-  takes those identities and what the order numbers after the merge lands on
-  it, edits not yet submitted included: they rely on it, and need no carrying
-  of their own. It seals nothing while that reload is on its way; one the
-  server refuses is let go, and the merge made again on its timer. A
+  (`stash_ordered`), and those only this device numbered on that (`stash_ours`). It publishes the result as a
+  seal through what it applied, unmarked (`publish`'s `counts` is false: it holds a head no
+  entry says). It takes the content once the merge landed, and every replica that hears of a
+  seal it does not hold (`take_heard_seal`) reads its content under the session state it
+  carries, so what the order numbers after the merge lands on those identities, edits not
+  yet submitted included. What it hears of the order meanwhile waits
+  (`awaits_heard_seal`). A merge the server cannot take is made again on its
+  timer, on the newest head. A merge starts a new run (`wire::BaseState::run`:
+  restarts and merges), so of two seals the later run's, or in one run the later number's,
+  holds all the other does (projects/be3/decisions/a_merge_is_a_seal.md). A merge
+  made offline over what the server numbered and what this device did starts the server's
+  journal from the stash of the first (`publish`'s `numbered`). A
   fast-forward merges too, a pass over the content, unless nothing could name
   what the replica holds (no editor, nothing on its way, alone in the session). A replica made
   holder carries on from the last seal's head: nothing moves with the lease.
@@ -659,8 +662,8 @@ order: presence, channel messages and held layers. The rules an agent most needs
   view by what is on its way, which at worst has two replicas seal at once, and
   the server's compare-and-swap takes one. There is nothing to renew, and a
   replica whose holder left holds it from that entry with no claim of its own.
-  Each seal names the replica's `restarts` as its run of the order, so the
-  server passes over a stale one. `claim` (a
+  Each seal names its run of the order, so the server refuses a stale one, and the holder
+  makes it again from what it hears. `claim` (a
   terminal host's) asks the server to write a claim, which takes the lease at
   once. A trim with no new commit (`rebase-journal`: the last one out restarting
   the session, a new build starting the journal over) reaches the server only
@@ -668,11 +671,12 @@ order: presence, channel messages and held layers. The rules an agent most needs
 - **Opening.** A replica opens on the journal's base (`opening.journal`) and
   applies its entries, or, with `opening.sealed-head`, applies them on the commit
   the seal was made on and takes the seal as its head once it reached the seal's
-  sequence. `replay` does the same for a reader outside the session. A journal
+  sequence. It reads the commits the journal's reloads name first (`journal_reload_commits`),
+  and replays a restart as applying it does. `replay` does the same for a reader outside the session. A journal
   by another build is handed over without its entries, at its last number, and
   `lost` (`Journal::lost`, the one place a replica learns it), and the replica
   reports them lost (`status.undo.lost-edits`); its holder starts the journal
-  over. It reads the parts the journal names first, again on a timer while reads
+  over (`start_over`), under a new name (projects/be3/guides/blocks/client.md, "Runs"). It reads the parts the journal names first, again on a timer while reads
   fail, its editors showing it loading meanwhile; one it could not read in
   `JOURNAL_PART_TRIES` (about a minute) is given up, and a journal needing a
   part it gave up (its base's state, an operation's, a restart's state) opens
@@ -722,7 +726,8 @@ order: presence, channel messages and held layers. The rules an agent most needs
 - **Replacements.** A whole-content replacement (`Replace`, `FromFile`) wins
   outright: the replica stashes what it shows, stashes the replacement on top and
   submits a barrier `Reload` of it, so the holder's next seal has it as second
-  parent and both stay in history. A replica whose edits the barrier drops (not
+  parent and both stay in history. One numbered after a merge landed replaces what the merge
+  brought in too; before, the merge that lacks it is refused and made again with it. A replica whose edits the barrier drops (not
   yet numbered, or numbered after the replacement's base) stashes what it showed
   and submits a `Keep`. Every editor is sent a new snapshot. The change is
   answered once the server holds the reload, not when the order brings it back:

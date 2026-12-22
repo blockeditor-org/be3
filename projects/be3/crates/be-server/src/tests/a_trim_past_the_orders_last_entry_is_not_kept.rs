@@ -2,8 +2,8 @@ use be_block_protocol::JournalBase;
 
 use super::*;
 
-/// A seal holds only what the order numbered: a trim onto a base past its last entry is not
-/// kept, though its publish goes through, and the order goes on numbering after what it holds.
+/// A seal holds only what the order numbered: a trim onto a base past its last entry is
+/// refused, and the order goes on numbering after what it holds.
 #[tokio::test]
 async fn a_trim_past_the_orders_last_entry_is_not_kept() {
     let harness = Harness::start().await;
@@ -29,7 +29,10 @@ async fn a_trim_past_the_orders_last_entry_is_not_kept() {
         parts: Vec::new(),
     };
     let answered = phone.trim(&author, block, first, of_build(past)).await;
-    assert!(answered.is_ok(), "{answered:?}");
+    assert!(
+        matches!(answered, Ok(be_block_protocol::PublishOutcome::Rejected(_))),
+        "{answered:?}"
+    );
 
     phone
         .submit(block, 7, 2, 1, b"another".to_vec())

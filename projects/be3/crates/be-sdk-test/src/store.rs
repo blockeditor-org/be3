@@ -651,10 +651,17 @@ impl Inner {
                     &Err("commits here have no parts".to_owned()),
                 );
             }
-            Call::ResumeSession { reply, local, .. } => {
-                let head = block
+            Call::ResumeSession {
+                reply,
+                local,
+                remote,
+                ..
+            } => {
+                let head = remote.or_else(|| {
+                    block
                     .and_then(|block| self.blocks.get(&block))
-                    .and_then(|held| held.head);
+                        .and_then(|held| held.head)
+                });
                 let resume = match (local, head) {
                     (None, None) => Resume::Empty,
                     (Some(local), Some(head)) if local == head => Resume::UpToDate,

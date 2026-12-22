@@ -144,7 +144,7 @@ How the model works:
   Texts, rich texts and series merge into ours: ours is spliced where the
   merge differs from it (be-block-model's `spliced`), so what both share keeps
   its identities in ours and an edit made on ours still lands on the merge,
-  which a replica's reload of a merge relies on (projects/be3/guides/type_modules.md). What
+  which a session relies on as its holder merges (projects/be3/guides/type_modules.md). What
   the merge inserts it names under a client derived from its sides, so two
   merges made apart name theirs apart.
 - **Undo** (`Document::step`) records an undo and redo change per change, taken

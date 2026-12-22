@@ -16,11 +16,11 @@ fn seals_of_one_number_on_different_commits_hold_different_content() {
 
     assert_eq!(meet(None), MergeBase::Base(theirs));
     assert_eq!(
-        store.sealed_on(theirs, Some(beside), 0, |_| true).unwrap(),
+        store.sealed_on(theirs, Some(beside), Run::FIRST, |_| true).unwrap(),
         None
     );
     assert_eq!(
-        store.sealed_on(theirs, Some(base), 0, |_| true).unwrap(),
+        store.sealed_on(theirs, Some(base), Run::FIRST, |_| true).unwrap(),
         Some((theirs, 1))
     );
 

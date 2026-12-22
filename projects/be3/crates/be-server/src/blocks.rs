@@ -1080,7 +1080,7 @@ impl ServerStore {
             }
             // A trim with no new commit: the head is the base's commit already. Only the
             // lease holder trims so, held as the holder while the trim is written; anyone
-            // else's publish goes through and trims nothing.
+                // else's is refused, as a seal the journal does not take is.
             if current == Some(commit) {
                 let trimmed = match trim {
                     // A trim with no new commit rests on the head itself.
@@ -1102,6 +1102,7 @@ impl ServerStore {
                                     tag: asked.tag,
                                     run: asked.run,
                                     base: asked.base,
+                                        on: expected,
                                     new_commit: false,
                                 },
                             )?;
@@ -1110,10 +1111,22 @@ impl ServerStore {
                         }
                         None => None,
                     },
-                    None => None,
+                        None => return Ok(PublishOutcome::Published(commit, Vec::new(), None)),
                 };
+                    let Some(trimmed) = trimmed else {
+                        return Ok(PublishOutcome::Rejected(current));
+                    };
+                    let trimmed = Some(trimmed);
                 return Ok(PublishOutcome::Published(commit, Vec::new(), trimmed));
             }
+                // A merge that trims the journal to a commit it brought in goes through whatever
+                // the journal takes of it.
+                if let Some(asked) = &trim
+                    && asked.base.commit == Some(commit)
+                    && crate::journal::refuses(database, identity.organization, block, asked)?
+                {
+                    return Ok(PublishOutcome::Rejected(current));
+                }
             require_descends(expected, &parents)?;
             let organization = identity.organization.to_string();
             let base = match expected {
@@ -1301,6 +1314,11 @@ impl ServerStore {
                     &crate::journal::Seal {
                         tag: asked.tag,
                         run: asked.run,
+                            // One a merge brings in goes on a commit only it names.
+                            on: match asked.base.commit == Some(commit) {
+                                true => expected,
+                                false => asked.base.commit,
+                            },
                         base: asked.base,
                         new_commit: true,
                     },

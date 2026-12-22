@@ -350,12 +350,15 @@ arrives.
   holds, keeping what came after. The server's is trimmed by the seal's publish
   itself (`Write::seals_journal`, kept with the commit in the outbox
   (`Pending::journal`, with the build that sealed it) so a drained seal trims too), only as it wins the
-  head; `Peer::rebase_journal` trims this device's, and with `trim` the
-  server's with no new commit (a publish of the head on itself, which the server
-  takes only from the holder; none for a base with no commit, which stays on this
-  device). A seal names its build and its run of the order (the replica's
-  `restarts`), so the server passes over a stale one (projects/be3/guides/blocks/server.md,
-  "Membership"). A base that goes back while nothing after the
+  head; `Peer::rebase_journal` trims this device's, and
+  `Peer::trim_journal` the server's with no new commit (a publish of the head on
+  itself, which the server takes only from the holder; none for a base with no
+  commit, which stays on this device). A seal names its build and its run of the order (`BaseState::run`), and the
+  server refuses one its journal cannot start from, whose holder merges the newest head or
+  tries again (projects/be3/guides/blocks/server.md, "Membership"); a drain sends one the server
+  refuses on its own head, or refuses for good as it may do for the trim alone (a session state
+  too large), again without its trim (`send_waiting`), as nothing would make it
+  anew. A merge is a seal too (projects/be3/decisions/a_merge_is_a_seal.md). A base that goes back while nothing after the
   journal's own base was numbered (the last one out, sequence zero) starts the
   order afresh. Entries of another build are dropped, and the journal marked
   `lost` until it moves to another commit, so every device opening the block
@@ -406,8 +409,8 @@ arrives.
   or a merge over it, wins the head
   (`every_seal_of_the_order_made_on_the_journals_base_trims_it`).
 - **A head past the journal's base.** A replica can open on a journal whose entries the head
-  holds already: the seals wait in the outbox when it joins, or the crash came before a
-  merge's reload trimmed the journal. Merged in from the journal's base, the head would count
+  holds already: the seals wait in the outbox when it joins, or the crash came before
+  this device's journal moved to a seal or a merge. Merged in from the journal's base, the head would count
   them twice. So the replica first settles at the newest seal in the head's history of the
   order it is in, from the commit it is on (`CommitStore::sealed_on`), if it holds one it can
   reach, and merges the head from there.
@@ -446,9 +449,19 @@ arrives.
   the seal was made on: a replica opening on the
   seal replays the journal there and takes the seal as its head when the journal
   reaches the seal's last entry (`journal_for`), and is answered as
-  the replica's news (`Resume::Sealed`) only when the seal counts the same restarts
-  as the journal's base (`SealedThrough::restarts`): a seal of another run of the
+  the replica's news (`Resume::Sealed`) only when the seal counts the same run
+  as the journal's base (`SealedThrough::run`): a seal of another run of the
   order is merged as a head.
+- **Runs.** A `Run` is an order's name, which says whose entries its numbers count, and a
+  number, which says how far along that order it is: a later run of one order holds everything
+  the earlier ones numbered. An order started over without what one before it numbered has a
+  name of its own, so a seal made in the one before is merged, never taken for held by its
+  number. Both are learnt only from the journal's base (`wire::BaseState`), and an order whose
+  name is not known holds nothing by number. The name a commit keeps is the journal's with the
+  server's database mixed in (`Peer::run_named`): a journal is never dropped while its block
+  lives, so an order under the first name (0) begins once in a database, and a server restored
+  from a backup, which numbers again what a device away may hold a seal of, is another database
+  (`ServerInfo::database`).
 - **Which edits the order holds.** The journal's base names, per origin, the last
   counter the order numbered (`wire::BaseState`), and a device keeps one origin per
   block (`refs::OpenEdits`), so edits it gives again after the trim that dropped

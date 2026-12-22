@@ -39,7 +39,7 @@ async fn seal(
         Some(SealedThrough {
             sequence: through,
             offline: Some(9),
-            restarts: 0,
+            run: be_block_commit::Run::FIRST,
         }),
     );
     match peer.seal(block, write).await.expect("the seal is kept") {
@@ -62,7 +62,7 @@ fn a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the
             state: Vec::new(),
             parts: Vec::new(),
         };
-        peer.rebase_journal(block, tag(), 0, base.clone(), false)
+        peer.rebase_journal(block, tag(), base.clone())
             .await
             .expect("the journal starts on the head");
         numbered(&peer, block, 4).await;
@@ -98,7 +98,7 @@ fn a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the
             sequence: 4,
             ..base
         };
-        peer.rebase_journal(block, tag(), 0, past, false)
+        peer.rebase_journal(block, tag(), past)
             .await
             .expect("the journal starts past what it numbered");
         let empty = seal(&peer, block, parent, "empty", 5).await;

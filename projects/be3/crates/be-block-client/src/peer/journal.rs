@@ -55,28 +55,45 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Seals `base`'s state and starts this device's journal from it, keeping what came after
-    /// it. With `trim`, the server's too, with no new commit: a publish of `base`'s commit on
-    /// itself, which the server takes only from the session's lease holder while that commit is
-    /// the head (a seal that publishes a commit carries its base with it instead,
-    /// `Write::seals_journal`).
+    /// it.
     pub async fn rebase_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        base: JournalBase,
+    ) -> Result<(), ClientError> {
+        let base = self.sealed_base(block, base).await?;
+        Ok(self.refs.rebase_journal(block, tag, base)?)
+    }
+
+    async fn sealed_base(
+        &self,
+        block: Uuid,
+        base: JournalBase,
+    ) -> Result<JournalBase, ClientError> {
+        let key = self.sealing_key(block).await?;
+        Ok(JournalBase {
+            state: self.commits.vault().seal(key, &base.state)?,
+            ..base
+        })
+    }
+
+    /// Starts the server's journal from `base` with no new commit: a publish of its commit on
+    /// itself (a seal that publishes a commit carries its base with it instead,
+    /// `Write::seals_journal`). False when the server takes none, and the journal stays as it
+    /// was: the head moved, the order holds what `base` lacks, or this device does not hold the
+    /// session's lease by the server's derivation.
+    pub async fn trim_journal(
         &self,
         block: Uuid,
         tag: Hash,
         run: u64,
         base: JournalBase,
-        trim: bool,
-    ) -> Result<Option<Answer<()>>, ClientError> {
-        let key = self.sealing_key(block).await?;
-        let sealed = JournalBase {
-            state: self.commits.vault().seal(key, &base.state)?,
-            ..base
+    ) -> Result<bool, ClientError> {
+        let Some(head) = base.commit else {
+            return Ok(false);
         };
-        let commit = sealed.commit;
-        self.refs.rebase_journal(block, tag, sealed.clone())?;
-        let Some(head) = commit.filter(|_| trim) else {
-            return Ok(None);
-        };
+        let base = self.sealed_base(block, base).await?;
         let connection = self.connection();
         let trimmed = be_block_protocol::write::<be_block_protocol::PublishOutcome, _>(
             &connection,
@@ -95,21 +112,17 @@ impl<S: ObjectStore> Peer<S> {
                 }),
                 references: Default::default(),
                 metadata: Vec::new(),
-                journal: Some(be_block_protocol::JournalSeal {
-                    tag,
-                    run,
-                    base: sealed,
-                }),
+                journal: Some(be_block_protocol::JournalSeal { tag, run, base }),
             },
         );
-        // Best effort: a trim the server refuses (from a replica that no longer holds the lease
-        // by the server's derivation) leaves the journal to the next seal.
-        Ok(Some(Box::pin(async move {
-            match crate::ask(trimmed).await {
-                Ok(_) | Err(ClientError::Refused(..)) => Ok(()),
-                Err(error) => Err(error),
-            }
-        })))
+        match crate::ask(trimmed).await {
+            Ok(outcome) => Ok(matches!(
+                outcome,
+                be_block_protocol::PublishOutcome::Published(_)
+            )),
+            Err(ClientError::Refused(..)) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// Makes this device's journal of `block` the server's `journal`, sealed as joining answered

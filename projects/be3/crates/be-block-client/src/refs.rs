@@ -437,6 +437,8 @@ pub(crate) struct Session {
     /// The server's clock less this device's, as last measured (`Peer::server_now`), for
     /// stamping commits offline after a restart.
     pub server_offset: Option<i64>,
+    /// The server's database (`ServerInfo::database`).
+    pub database: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]

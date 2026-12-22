@@ -5,7 +5,7 @@ use be_block_store::{ObjectStore, StoreError, Vault};
 use be_lib_parts::Part;
 use uuid::Uuid;
 
-use crate::{Commit, CommitId, CommitKind, Ordered, SealedThrough};
+use crate::{Commit, CommitId, CommitKind, Ordered, Run, SealedThrough};
 
 /// Walks the commit DAG tolerating pruned history: a missing commit truncates a chain instead
 /// of breaking it, so `first_parent_chain`, `ancestry` and `common_ancestor` keep working after
@@ -93,15 +93,16 @@ impl<S: ObjectStore> CommitStore<S> {
     fn ordered_by(&self, commit: &Commit) -> Result<Option<Ordered>, StoreError> {
         if let Some(sealed) = commit.sealed_through
             && sealed.offline.is_none()
+            && sealed.run.order.is_some()
         {
             let on = commit.parents.first().copied();
             let from = match (commit.ordered, on.map(|on| self.known(on)).transpose()?) {
                 // Stored again, and its parent gone since.
                 (Some(before), Some(None)) => before.from,
-                _ => self.order_goes_on_from(on, sealed.restarts)?,
+                _ => self.order_goes_on_from(on, sealed.run)?,
             };
             return Ok(Some(Ordered {
-                restarts: sealed.restarts,
+                run: sealed.run,
                 sequence: sealed.sequence,
                 from,
             }));
@@ -126,17 +127,17 @@ impl<S: ObjectStore> CommitStore<S> {
     }
 
     /// Where the server's order goes on from (`Ordered::from`) for a seal made on `on` in the run
-    /// after `restarts` restarts.
+    /// `run`.
     fn order_goes_on_from(
         &self,
         on: Option<CommitId>,
-        restarts: u64,
+        run: Run,
     ) -> Result<Option<CommitId>, StoreError> {
         let Some(commit) = on else {
             return Ok(None);
         };
         let sealed = self.known(commit)?.and_then(|commit| commit.sealed());
-        Ok(match sealed.filter(|sealed| sealed.restarts == restarts) {
+        Ok(match sealed.filter(|sealed| sealed.run == run) {
             Some(sealed) => sealed.from,
             None => on,
         })
@@ -266,22 +267,22 @@ impl<S: ObjectStore> CommitStore<S> {
         })
     }
 
-    /// The seal in `head`'s history that holds the most of the server's order, in the run after
-    /// `restarts` restarts, of those that go on from `on` or from what it goes on from: each is
+    /// The seal in `head`'s history that holds the most of the server's order, in its run
+    /// `run`, of those that go on from `on` or from what it goes on from: each is
     /// what a replica on `on` holds once it applied the order through the seal's number. One that
     /// goes on from another commit holds what no entry says. `wanted` takes its number.
     pub fn sealed_on(
         &self,
         head: CommitId,
         on: Option<CommitId>,
-        restarts: u64,
+        run: Run,
         wanted: impl Fn(u64) -> bool,
     ) -> Result<Option<(CommitId, u64)>, StoreError> {
-        let from = self.order_goes_on_from(on, restarts)?;
+        let from = self.order_goes_on_from(on, run)?;
         let mut found: Option<(CommitId, u64)> = None;
         for id in self.ancestry(head)? {
             if let Some(sealed) = self.try_get(id)?.and_then(|commit| commit.sealed())
-                && sealed.restarts == restarts
+                && sealed.run == run
                 && sealed.from == from
                 && wanted(sealed.sequence)
                 // Of two that hold as much, either: the same one each time.
@@ -332,7 +333,7 @@ impl<S: ObjectStore> CommitStore<S> {
     /// none and a side passed a commit the store lacks.
     ///
     /// One side holds all that a commit of the other holds when it has that commit in its own
-    /// history; or, for a seal of the server's order, when it holds as much of that order and what
+    /// history; or, for a seal of an order the server numbered, when it holds as much of that order and what
     /// the seal goes on from (`Commit::ordered`); or, for a merge, when it holds all it merged. So
     /// two devices that sealed one order, or merged one head into it, meet though neither has the
     /// other's commits, and so do histories the server thinned. Only a merge a session made
@@ -356,7 +357,9 @@ impl<S: ObjectStore> CommitStore<S> {
         let mut theirs = self.history(theirs)?;
         if let Some(left) = left.filter(|left| theirs.cut && ours.commits.contains_key(left)) {
             let below = self.history(left)?;
-            theirs.order = theirs.order.max(below.order);
+            for (order, count) in below.orders {
+                theirs.holds_through(order, count);
+            }
             theirs.below.extend(below.below);
             theirs.below.extend(below.commits.into_keys());
         }
@@ -393,7 +396,11 @@ impl<S: ObjectStore> CommitStore<S> {
             });
             let parents = commit.map(|commit| commit.parents).unwrap_or_default();
             let order = ordered.map(|ordered| ordered.count());
-            history.order = history.order.max(order);
+            if let Some(ordered) = ordered
+                && let Some(name) = ordered.run.order
+            {
+                history.holds_through(name, ordered.count());
+            }
             history
                 .below
                 .extend(ordered.and_then(|ordered| ordered.from));
@@ -417,8 +424,8 @@ impl<S: ObjectStore> CommitStore<S> {
 #[derive(Default)]
 struct History {
     commits: HashMap<CommitId, Reached>,
-    /// The most it holds of the server's order (`Ordered::count`).
-    order: Option<(u64, u64)>,
+    /// The most it holds of each order the server numbered (`Ordered::count`), by its name.
+    orders: HashMap<u64, (u64, u64)>,
     /// More that it goes on from, thinned away or not: what its commits' orders do
     /// (`Ordered::from`).
     below: HashSet<CommitId>,
@@ -440,6 +447,17 @@ struct Reached {
 }
 
 impl History {
+    fn holds_through(&mut self, order: u64, count: (u64, u64)) {
+        let held = self.orders.entry(order).or_insert(count);
+        *held = count.max(*held);
+    }
+
+    /// Whether it holds as much of the order `sealed` counts as `sealed` does.
+    fn reaches(&self, sealed: &Ordered) -> bool {
+        let held = sealed.run.order.and_then(|order| self.orders.get(&order));
+        held.is_some_and(|held| sealed.count() <= *held)
+    }
+
     fn holds(&self, commit: CommitId) -> bool {
         self.commits.contains_key(&commit) || self.below.contains(&commit)
     }
@@ -453,7 +471,7 @@ impl History {
             .filter(|(id, reached)| {
                 other.holds(**id)
                     || reached.sealed.is_some_and(|sealed| {
-                        Some(sealed.count()) <= other.order
+                        other.reaches(&sealed)
                             && sealed.from.is_none_or(|from| other.holds(from))
                     })
             })

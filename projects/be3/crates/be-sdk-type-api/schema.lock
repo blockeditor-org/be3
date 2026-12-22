@@ -98,9 +98,8 @@ struct HostReadPartArgs
   2 range
 
 struct HostRebaseJournalArgs
-  1 base
-  2 restarts
-  3 parts
+  1 epoch
+  2 journal
 
 struct HostReportStatusArgs
   1 status

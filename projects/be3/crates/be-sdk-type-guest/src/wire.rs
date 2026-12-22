@@ -1,4 +1,4 @@
-use be_block_commit::CommitId;
+use be_block_commit::{CommitId, Run};
 use be_block_session::{Payload, SessionMessage};
 use be_wasm_schema::Schema;
 
@@ -21,6 +21,10 @@ pub struct Submitted {
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct BaseState {
+    /// The order's name (`Run::order`): given by the replica that started it over without what
+    /// the one before numbered, and none in a journal opened without that, until one does.
+    #[schema(default = Run::FIRST.order)]
+    pub order: Option<u64>,
     /// The type's own, or nothing when it goes by `part`.
     pub content: Vec<u8>,
     /// The part the type's own goes by when it is too large to carry inline
@@ -30,9 +34,23 @@ pub struct BaseState {
     pub origins: Vec<(u64, u64, u64)>,
     /// How many times the session started over before this state.
     pub restarts: u64,
+    /// How many heads the session merged in before this state, and how many times its order was
+    /// started over (`run`).
+    pub merges: u64,
 }
 
 impl BaseState {
+    /// The run of the order the state is in. A new one starts as the session starts over, which
+    /// may use its numbers again, and as it merges in a head, which no number brings in: of two
+    /// seals, the one of the later run, or of one run the one of the later number, holds all the
+    /// other does.
+    pub fn run(&self) -> Run {
+        Run {
+            order: self.order,
+            number: self.restarts + self.merges,
+        }
+    }
+
     /// How many origins it keeps, the most recently numbered.
     pub const KEPT_ORIGINS: usize = 64;
 
@@ -40,7 +58,8 @@ impl BaseState {
         be_wasm_schema::encode(self).unwrap_or_default()
     }
 
-    /// None reads as no state; bytes that do not decode as none.
+    /// None is what a journal the server began has: no state, in the order's first run. Bytes
+    /// that do not decode read as none.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         be_wasm_schema::decode(bytes).ok()
     }
@@ -52,20 +71,16 @@ impl BaseState {
 pub enum Entry {
     /// An operation, applied by every replica at its place.
     Operation(Payload),
-    /// The content becomes `commit` (with `state` adopted when there is one) at this place:
-    /// without `replace` every replica then applies again the operations numbered after the
-    /// entry's base, which the commit lacks; with it, none, and it is a barrier. With `head`
-    /// the commit is the block's head (the lease holder merged a head moved from elsewhere);
-    /// otherwise it is a stash every replica remembers until the holder seals it as a second
-    /// parent, so its history stays. With `restart` the session starts over from the commit
-    /// loaded afresh: every replica moves what it has not had numbered onto it
-    /// (`LiveEdit::carry_over`) and undo stops there.
+    /// The content becomes `commit` at this place, which is a barrier. A replacement's is a
+    /// stash, taken with `state` adopted, that every replica remembers until the holder seals
+    /// it as a second parent, so its history stays. With `restart` it is the seal the journal
+    /// starts from, and the session starts over from it loaded afresh: every replica moves what
+    /// was numbered after it, and what it has not had numbered, onto it
+    /// (`LiveEdit::carry_over`), and undo stops there.
     /// Its `state` (a `BaseState`) goes inline, or past `LARGEST_RELAYED_OPERATION` by the
     /// part it was put as, which every replica reads before it applies the reload.
     Reload {
         commit: CommitId,
-        head: bool,
-        replace: bool,
         restart: bool,
         state: Payload,
     },

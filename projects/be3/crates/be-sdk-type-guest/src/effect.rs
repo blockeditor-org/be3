@@ -1,7 +1,5 @@
-use be_block_commit::CommitId;
-use be_block_protocol::JournalBase;
-use be_lib_parts::PartRef;
-use be_sdk_type_api::{Description, Merging, Recipients, ReplicaId, Status, Written};
+use be_block_commit::{CommitId, Run};
+use be_sdk_type_api::{Description, JournalStart, Merging, Recipients, ReplicaId, Status, Written};
 
 pub(crate) type Token = u64;
 
@@ -21,22 +19,21 @@ pub(crate) enum Effect {
         expected: Option<CommitId>,
         merging: Option<Merging>,
         content: Written,
-        /// The last sequence of the order a seal holds, and the run of the order it is in.
-        sealed_through: Option<u64>,
-        /// With `sealed_through`, the session state the journal starts from with the commit.
-        journal_state: Option<Vec<u8>>,
-        /// The parts `journal_state` names, put by this replica.
-        journal_parts: Vec<PartRef>,
-        restarts: u64,
+        /// What the journal starts from with the commit, which its base leaves unnamed.
+        journal: JournalStart,
+        /// What the server's starts from instead, when this device numbered some of `journal`.
+        numbered: Option<JournalStart>,
+        /// The commit is marked as holding just what `journal`'s order does.
+        counts: bool,
     },
     Stash {
         replica: ReplicaId,
         token: Token,
         parent: Option<CommitId>,
         content: Written,
-        /// As a publish's.
+        /// How far through its order's `run` it is marked as holding.
         sealed_through: Option<u64>,
-        restarts: u64,
+        run: Run,
     },
     Load {
         replica: ReplicaId,
@@ -76,7 +73,9 @@ pub(crate) enum Effect {
         on: Option<CommitId>,
         /// The last number `local` holds of the order.
         sealed: u64,
-        restarts: u64,
+        run: Run,
+        /// The head to compare it with: the block's newest for none.
+        remote: Option<CommitId>,
     },
     Claim {
         replica: ReplicaId,
@@ -102,11 +101,9 @@ pub(crate) enum Effect {
     },
     Rebase {
         replica: ReplicaId,
-        base: JournalBase,
-        /// The run of the order it is in (`status.restarts`).
-        restarts: u64,
-        /// The parts `base.state` names, put by this replica.
-        parts: Vec<PartRef>,
+        /// The opening that asked it (`Opened::epoch`).
+        epoch: u64,
+        journal: JournalStart,
     },
     Release {
         replica: ReplicaId,

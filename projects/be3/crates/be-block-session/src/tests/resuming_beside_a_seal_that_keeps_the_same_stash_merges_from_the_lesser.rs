@@ -19,7 +19,7 @@ fn resuming_beside_a_seal_that_keeps_the_same_stash_merges_from_the_lesser() {
             .with_sealed_through(Some(SealedThrough {
                 sequence,
                 offline: None,
-                restarts: 0,
+                run: be_block_commit::Run::FIRST,
             }));
         commits.put(KEY, &commit).unwrap()
     };

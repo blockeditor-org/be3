@@ -7,7 +7,10 @@ use super::*;
 /// in, or one below it with seals made offline above it, uploaded with the merge. Refused: a
 /// base the publish does not hold, the head the merge goes on, the parent of a commit that
 /// merges nothing or content it holds, and a trim with no new commit resting on anything but
-/// the head. Taken: the merged seal below the parent, which the journal then rests on.
+/// the head. Taken: the merged seal below the parent, which the journal then rests on, and every
+/// participant is told it does: a holder that had not sealed those entries yet would otherwise
+/// count them again over the merge. The merge itself is not told as a seal, since a participant
+/// that took it so would leave out what it merged.
 #[tokio::test]
 async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block_holds() {
     let harness = Harness::start().await;
@@ -158,6 +161,21 @@ async fn a_journal_base_off_the_commit_published_is_only_a_merged_seal_the_block
         .submit(block, 7, 2, 1, b"another".to_vec())
         .await
         .unwrap();
+    let mut told = Vec::new();
+    loop {
+        match phone.notification().await {
+            Notice::Sealed {
+                commit,
+                through,
+                on,
+                state,
+                ..
+            } => told.push((commit, through, on, state.is_some())),
+            Notice::Sequenced { entry, .. } if entry.counter == 2 => break,
+            _ => {}
+        }
+    }
+    assert_eq!(told, [(sealed.0, 1, Some(sealed.0), true)]);
     let journal = phone
         .journal_of(block)
         .await

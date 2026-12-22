@@ -1,11 +1,11 @@
 use super::*;
 
-/// The holder's edit waits behind one on its way when the head moves and the holder submits a
-/// reload of it. It crashes before the edit goes out, and the server numbers what it had
-/// submitted. Opened again and given its edits again, it finds the reload of its own origin in
-/// the order, which does not count the edit that was still unsent, so the edit is sent and lands.
+/// The holder's edit waits behind one on its way when the head moves and the holder merges it.
+/// It crashes before the edit goes out, and the server numbers the one it had submitted. Opened
+/// again on the merge and given its edits again, it finds that one in the order, and sends the
+/// other: each lands once.
 #[test]
-fn an_edit_still_unsent_when_its_replicas_reload_went_out_lands_after_a_crash() {
+fn an_edit_still_unsent_when_its_replicas_merge_landed_lands_after_a_crash() {
     let mut sim = Sim::<CounterContent>::new(1, counter_module);
     sim.open(0);
     sim.attach(0, 1, true);
@@ -21,11 +21,8 @@ fn an_edit_still_unsent_when_its_replicas_reload_went_out_lands_after_a_crash() 
 
     sim.crash(0);
     let held = std::mem::take(&mut sim.held);
-    assert_eq!(
-        held.len(),
-        2,
-        "the first edit and the reload were submitted"
-    );
+    assert_eq!(held.len(), 1, "the first edit was submitted");
+    assert_eq!(sim.devices[0].status.head, sim.head, "the merge landed");
     for (device, call) in held {
         let Call::Submit { submission, .. } = call else {
             panic!("only submissions are held");

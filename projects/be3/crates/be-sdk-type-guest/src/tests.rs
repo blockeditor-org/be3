@@ -77,12 +77,16 @@ mod a_log_longer_than_a_page_is_folded_whole;
 mod a_long_drag_is_told_whole_every_few_frames;
 mod a_merge_a_replica_is_reloaded_from_counts_as_holding_its_edits;
 mod a_merge_by_parts_waits_for_the_parts_it_reads_and_never_resolves_without_them;
+mod a_merge_lost_with_its_connection_is_made_again_at_once_in_the_devices_own_session;
 mod a_merge_that_cannot_read_its_parts_is_reported_once_and_tried_again_on_a_timer;
 mod a_merge_that_could_not_be_sent_is_tried_again_on_a_timer;
 mod a_merge_that_failed_is_not_retried_by_a_replica_that_stopped_owning_the_session;
 mod a_merge_that_waits_for_something_other_than_a_part_is_reported_not_waited_for;
+mod a_merge_the_server_cannot_take_is_made_again_on_its_newest_head;
 mod a_merge_the_server_refuses_for_good_waits_for_the_next_edit;
-mod a_merge_whose_state_is_too_large_to_go_inline_reloads_by_a_part;
+mod a_merge_whose_state_is_too_large_to_go_inline_goes_by_a_part;
+mod a_merge_whose_state_part_was_not_put_before_a_rejoin_counts_each_edit_once;
+mod a_merge_with_nothing_unsealed_is_not_taken_for_a_seal_of_the_head_it_goes_over;
 mod a_missed_frame_of_a_second_drag_keeps_the_first_committing_beneath_it;
 mod a_module_answers_stateless_requests;
 mod a_new_holder_recovers_edits_from_the_journal_of_one_that_crashed;
@@ -124,9 +128,8 @@ mod a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_par
 mod a_readers_held_layer_is_dropped_by_its_peers;
 mod a_refusal_that_leaves_the_commit_in_the_outbox_fails_the_edit_instead_of_settling_it;
 mod a_rejected_seal_merges_the_newer_head_and_publishes_again;
-mod a_reload_lost_with_its_connection_is_made_again_at_once_in_the_devices_own_session;
-mod a_reload_the_server_refuses_is_made_again_and_seals_go_on;
 mod a_replaced_file_takes_none_of_the_old_files_header;
+mod a_replacement_after_a_merge_wins_outright_and_one_before_it_is_merged;
 mod a_replacement_keeps_a_peers_unconfirmed_edits_in_history;
 mod a_replacement_made_while_the_holder_is_gone_reaches_every_peer;
 mod a_replacement_made_while_the_holder_is_gone_reaches_the_holder_that_takes_the_lease;
@@ -141,6 +144,7 @@ mod a_replica_that_loads_only_the_header_reads_the_payload_on_demand;
 mod a_replica_whose_content_does_not_decode_tells_its_editors_it_failed;
 mod a_replica_whose_opening_is_not_yet_to_be_had_runs_nothing_on_default_content;
 mod a_replica_whose_opening_is_not_yet_to_be_had_says_the_order_lacks_its_edits;
+mod a_restart_in_flight_as_a_head_moves_leaves_every_replica_in_the_same_run;
 mod a_restart_keeps_a_peers_pending_edit_and_the_peers_cursors;
 mod a_restart_on_a_seal_the_order_moved_past_keeps_what_came_after;
 mod a_restart_replayed_on_a_journal_from_an_earlier_seal_carries_alike;
@@ -176,7 +180,7 @@ mod an_edit_kept_across_a_stop_made_before_a_restart_since_is_told_not_sent;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_another_seals_it;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
 mod an_edit_refused_as_this_account_may_not_edit_fails_and_stops_showing;
-mod an_edit_still_unsent_when_its_replicas_reload_went_out_lands_after_a_crash;
+mod an_edit_still_unsent_when_its_replicas_merge_landed_lands_after_a_crash;
 mod an_edit_this_build_does_not_know_locks_the_block_and_stays_in_the_journal;
 mod an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash;
 mod an_edit_whose_origin_aged_out_of_the_base_fails_as_possibly_sent;
@@ -515,6 +519,11 @@ fn count(content: &CounterContent) -> i64 {
     content.root().count.get()
 }
 
+/// The run of the order a journal on `base` is in.
+fn run_of(base: &JournalBase) -> u64 {
+    crate::wire::BaseState::decode(&base.state).map_or(0, |state| state.run().number)
+}
+
 /// Whether a journal holds exactly what a seal holds: its base is at or before the seal's
 /// sequence, and it reaches the seal's last entry. `entries` are each entry's sequence, in
 /// order. A journal with no entry through the seal holds nothing of it, unless its base is the
@@ -528,7 +537,7 @@ struct Stored {
     parents: Vec<CommitId>,
     bytes: Vec<u8>,
     manifest: be_block_store::Manifest,
-    /// How far the order reaches, and how many restarts it holds, where a replica sealed it.
+    /// How far the order reaches, and its run, where a replica sealed it.
     sealed_through: Option<(u64, u64)>,
     /// Whether the order it was sealed through was numbered on its device alone.
     sealed_offline: bool,
@@ -746,6 +755,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// the journal stays on an earlier seal.
     lose_rebases: bool,
     journal_tag: SessionTag,
+    /// The order's last number as the run it is in began, below which no seal of it is taken.
+    run_starts: u64,
     /// The block's signed log, as the server numbers and stamps it: each device's client is its
     /// author, and every entry verified.
     log: Vec<be_block_content::LogItem>,
@@ -839,6 +850,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             journal: None,
             lose_rebases: false,
             journal_tag: TAG,
+            run_starts: 0,
             log: Vec::new(),
             make,
         }
@@ -904,11 +916,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             Some((commit, parent, stored.sealed_through?))
         });
         match (journal, sealed) {
-            (Some(journal), Some((commit, parent, (through, restarts))))
+            (Some(journal), Some((commit, parent, (through, run))))
                 if journal.base.commit == parent
-                    && crate::wire::BaseState::decode(&journal.base.state)
-                        .map_or(0, |state| state.restarts)
-                        == restarts
+                    && run_of(&journal.base) == run
                     && reaches_seal(
                         journal.base.sequence,
                         journal.entries.iter().map(|entry| entry.sequence),
@@ -977,7 +987,15 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         .entries
                         .last()
                         .map_or(journal.base.sequence, |entry| entry.sequence),
-                    state: Vec::new(),
+                    state: crate::wire::BaseState::decode(&journal.base.state)
+                        .map(|state| crate::wire::BaseState {
+                            order: state.order.filter(|_| journal.entries.is_empty()),
+                            content: Vec::new(),
+                            part: None,
+                            ..state
+                        })
+                        .unwrap_or_default()
+                        .encode(),
                     parts: Vec::new(),
                 },
                 lost: journal.lost || !journal.entries.is_empty(),
@@ -1344,25 +1362,28 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         }
     }
 
-    /// The journal starts from `base`, which `device` sealed, as the server trims it; the
-    /// other participants hear of a seal that names a commit (`replica.sealed`).
-    fn trim(&mut self, device: usize, base: JournalBase, new_commit: bool) {
-        let base_run = |base: &JournalBase| {
-            crate::wire::BaseState::decode(&base.state).map_or(0, |state| state.restarts)
-        };
+    /// The journal starts from `base`, which `device` sealed over `on`, as the server trims it;
+    /// every participant hears of it (`replica.sealed`).
+    fn trim(&mut self, device: usize, base: JournalBase, on: Option<CommitId>) {
         let sealed = base.commit.map(|commit| (commit, base.sequence));
-        let run = base_run(&base);
+        let run = run_of(&base);
+        let known = self.journal.as_ref().is_some_and(|journal| {
+            run_of(&journal.base) == run
+                && journal.base.commit == on
+                && !journal.base.state.is_empty()
+        });
+        let state = (!known).then(|| base.state.clone());
         if !self.lose_rebases {
             self.rebase(device, base);
         }
-        // As the server, which tells only a seal that moved the head.
-        let Some((commit, through)) = sealed.filter(|_| new_commit) else {
+        let Some((commit, through)) = sealed else {
             return;
         };
         for to in self.open_devices() {
-            if to != device && !self.deaf.contains(&to) {
+            if !self.deaf.contains(&to) {
+                let state = state.clone();
                 self.with_replica(to, |replica, host| {
-                    replica.sealed(host, commit, through, run)
+                    replica.sealed(host, commit, on, through, run, state)
                 });
             }
         }
@@ -1372,6 +1393,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     fn rebase(&mut self, device: usize, base: JournalBase) {
         // Another build's entries go: the holder could not have applied them.
         let other = self.journal_tag != self.devices[device].tag;
+        let before = self.journal.as_ref().map(|journal| run_of(&journal.base));
         let entries: Vec<_> = self
             .journal
             .take()
@@ -1383,6 +1405,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         if other || (entries.is_empty() && base.sequence < self.order.sequence) {
             self.order = Sequencer::starting(base.sequence);
         }
+        self.run_starts = match before {
+            Some(before) if before == run_of(&base) => self.run_starts.min(self.order.sequence),
+            _ => self.order.sequence,
+        };
         self.journal = Some(Journal {
             tag: Hash::from_bytes(self.devices[device].tag.0),
             base,
@@ -1488,8 +1514,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     /// The run and number a seal of the server's order holds it through.
     fn sealed(&self, commit: CommitId) -> Option<(u64, u64)> {
         let stored = &self.commits[&commit];
-        let (through, restarts) = stored.sealed_through?;
-        (!stored.sealed_offline).then_some((restarts, through))
+        let (through, run) = stored.sealed_through?;
+        (!stored.sealed_offline).then_some((run, through))
     }
 
     /// The commit under the seals of the server's order `on` is the last of, or `on`
@@ -1504,9 +1530,6 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         at
     }
 
-    /// As the host answers it (`be_block_session::resume`, then its `sealed_here`): the replica
-    /// on `on` asks of `local`, that commit or a stash on it, which holds its order through
-    /// `sealed`, in the run after `restarts` restarts.
     /// How far the entries a device holds are the server's.
     fn reach(&self) -> u64 {
         if self.offline_order.is_none() || self.end_unnoted {
@@ -1522,12 +1545,16 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         })
     }
 
+    /// As the host answers it (`be_block_session::resume`, then its `sealed_here`): the replica
+    /// on `on` asks of `local`, that commit or a stash on it, which holds its order through
+    /// `sealed` in its run. A replica that names the head it asks of (`counted` is none) is
+    /// never answered with a seal.
     fn resume(
         &self,
         local: Option<CommitId>,
         on: Option<CommitId>,
         remote: Option<CommitId>,
-        (sealed, restarts): (u64, u64),
+        counted: Option<(u64, u64)>,
     ) -> Resume {
         let (local, remote) = match (local, remote) {
             (None, None) => return Resume::Empty,
@@ -1539,15 +1566,16 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         }
         let theirs = self.ancestors(remote);
         let Some(local) = local.filter(|local| !theirs.contains(local)) else {
+            let Some((sealed, run)) = counted else {
+                return Resume::FastForward { to: remote };
+            };
             let reach = self.reach();
             let from = self.goes_on_from(on);
             let seal = theirs
                 .into_iter()
                 .filter(|commit| self.goes_on_from(Some(*commit)) == from)
                 .filter_map(|commit| Some((self.sealed(commit)?, commit)))
-                .filter(|((run, through), _)| {
-                    *run == restarts && *through > sealed && *through <= reach
-                })
+                .filter(|((of, through), _)| *of == run && *through > sealed && *through <= reach)
                 .max();
             return match seal {
                 Some(((_, through), commit)) => Resume::Sealed {
@@ -1653,16 +1681,12 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 expected,
                 merging,
                 content,
-                sealed_through,
-                journal_state,
-                journal_parts,
-                restarts,
+                journal: start,
+                counts,
                 ..
             } if !self.stalled => {
-                if journal_state
-                    .as_ref()
-                    .is_some_and(|state| state.len() > self.largest_base_state)
-                {
+                let (journal, run) = (start.base, start.run);
+                if journal.state.len() > self.largest_base_state {
                     self.failed_publishes += 1;
                     return self.to(device, |host| {
                         reply.send(host, &Err("a journal's base is too large".to_owned()))
@@ -1675,7 +1699,15 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         reply.send(host, &Err("the connection is gone".to_owned()))
                     });
                 }
-                if expected != self.head {
+                // As the server, which takes no seal from before a barrier its order holds, of an
+                // earlier run, or short of what the order held as its run began.
+                let kept_run = self.journal.as_ref().map_or(0, |kept| run_of(&kept.base));
+                let behind = self.offline_order.is_none()
+                    && self.journal_tag == self.devices[device].tag
+                    && (journal.sequence < self.order.barrier
+                        || run.number < kept_run
+                        || (run.number == kept_run && journal.sequence < self.run_starts));
+                if expected != self.head || behind {
                     self.rejections += 1;
                     let head = self.head;
                     return self.to(device, |host| {
@@ -1707,25 +1739,17 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .unwrap_or_default();
                 // As the server takes a seal's base as it wins the head, and as the host trims
                 // with no new commit when there is nothing to commit.
-                let base = |commit| {
-                    sealed_through
-                        .zip(journal_state.clone())
-                        .map(|(sequence, state)| JournalBase {
-                            commit: Some(commit),
-                            sequence,
-                            state,
-                            parts: Vec::new(),
-                        })
+                let base = |commit| JournalBase {
+                    commit: Some(commit),
+                    ..journal.clone()
                 };
                 if let Some(head) = expected
                     && merging.is_none()
                     && self.commits[&head].manifest == manifest
                 {
-                    if let Some(base) = base(head)
-                        && self.lease.is_holder(client)
-                    {
-                        self.base_parts = journal_parts.clone();
-                        self.trim(device, base, false);
+                    if self.lease.is_holder(client) {
+                        self.base_parts = start.parts.clone();
+                        self.trim(device, base(head), Some(head));
                     }
                     let kept = self.kept_publishes;
                     return self.to(device, |host| {
@@ -1742,17 +1766,15 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     .collect();
                 let head = self.commit(manifest, parents);
                 if let Some(stored) = self.commits.get_mut(&head) {
-                    stored.sealed_through = sealed_through.map(|through| (through, restarts));
+                    stored.sealed_through = counts.then_some((journal.sequence, run.number));
                     stored.sealed_offline = self.offline_order.is_some();
                 }
                 self.head = Some(head);
                 self.publishes += 1;
-                if let Some(base) = base(head) {
-                    if !self.lose_rebases {
-                        self.base_parts = journal_parts;
-                    }
-                    self.trim(device, base, true);
+                if !self.lose_rebases {
+                    self.base_parts = start.parts;
                 }
+                self.trim(device, base(head), expected);
                 let kept = self.kept_publishes;
                 self.to(device, |host| {
                     let outcome = match kept {
@@ -1771,14 +1793,14 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 parent,
                 content,
                 sealed_through,
-                restarts,
+                run,
             } => {
                 let parts = be_lib_parts::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
                 let commit = self.commit(manifest, parent.into_iter().collect());
                 let offline = sealed_through.is_some_and(|through| through > self.reach());
                 if let Some(stored) = self.commits.get_mut(&commit) {
-                    stored.sealed_through = sealed_through.map(|through| (through, restarts));
+                    stored.sealed_through = sealed_through.map(|through| (through, run.number));
                     stored.sealed_offline = offline;
                 }
                 self.to(device, |host| reply.send(host, &Ok(commit)));
@@ -1917,7 +1939,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 local,
                 on,
                 sealed,
-                restarts,
+                run,
+                remote: named,
             } => {
                 self.resumed[device] += 1;
                 if self.fail_resumes > 0 {
@@ -1926,7 +1949,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         Err("the server is unreachable".to_owned());
                     return self.to(device, |host| reply.send(host, &result));
                 }
-                let resume = self.resume(local, on, self.head, (sealed, restarts));
+                let remote = named.or(self.head);
+                let counted = named.is_none().then_some((sealed, run.number));
+                let resume = self.resume(local, on, remote, counted);
                 self.end_unnoted = false;
                 match self.stalled_resumes {
                     true => self.held_resumes.push((device, reply, resume)),
@@ -1997,16 +2022,14 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     reply.send(host, &be_sdk_type_api::host::Submitted::Held)
                 });
             }
-            Call::RebaseJournal {
-                reply, base, parts, ..
-            } => {
+            Call::RebaseJournal { reply, journal, .. } => {
                 self.to(device, |host| reply.send(host, &()));
-                if self.lease.is_holder(client) && base.commit == self.head {
-                    self.base_parts = parts;
-                }
+                let base = journal.base;
                 // As the server: a trim with no new commit is the holder's, on the head.
                 if self.lease.is_holder(client) && base.commit == self.head {
-                    self.trim(device, base, false);
+                    self.base_parts = journal.parts;
+                    let head = base.commit;
+                    self.trim(device, base, head);
                 }
             }
             Call::ReportStatus { reply, status } => {

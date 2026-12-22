@@ -3,7 +3,7 @@ use super::*;
 /// The holder's base goes by a part. A replica opening on it reads the part again while reads
 /// fail, and opens as the participants hold the block once one lands. When the part never reads,
 /// it gives the part up: the journal's edits were made on that state, so it opens on the
-/// commit with them lost, and says so. So it does for an operation's part or a restart's state
+/// commit with them lost, and says so, until the holder seals them. So it does for an operation's part or a restart's state
 /// part that never reads: it would otherwise replay into other content than the participants'.
 #[test]
 fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_lost() {
@@ -45,8 +45,8 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
     }
     assert_eq!(
         prose(&sim.content(3)),
-        "b start\n",
-        "it opens on the commit"
+        "c b start\n",
+        "it opened on the commit, and took the holder's next seal, which holds what it lacked"
     );
     assert!(sim.devices[3].undo.lost_edits, "and says edits were lost");
 
@@ -69,7 +69,11 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
     for _ in 0..20 {
         sim.advance(60_000);
     }
-    assert_eq!(prose(&sim.content(2)), "start\n", "it opens on the commit");
+    assert_eq!(
+        prose(&sim.content(2)),
+        format!("{large}start\n"),
+        "it opened on the commit, and took the next seal"
+    );
     assert!(sim.devices[2].undo.lost_edits, "and says edits were lost");
     // Only a holder starts the journal over (the server keeps a trim from the holder alone,
     // be-server's `a_trim_from_other_than_the_holder_is_not_kept`): the participants keep what

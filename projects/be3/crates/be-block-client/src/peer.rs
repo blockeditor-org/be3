@@ -216,6 +216,10 @@ pub struct Write<'a> {
 pub struct SealsJournal {
     pub tag: Hash,
     pub run: u64,
+    /// The commit the journal starts from, when it is one this write goes over rather than the
+    /// one it makes: a merge made offline holds entries this device numbered itself, and the
+    /// server's order numbers others there.
+    pub commit: Option<CommitId>,
     pub through: u64,
     pub state: Vec<u8>,
     /// The objects of the parts `state` names, which the server keeps while the journal's base
@@ -516,6 +520,8 @@ pub struct Peer<S: ObjectStore> {
     /// The server's clock as measured when the session opened, which commits are stamped by
     /// (`commit_time`, `server_now`).
     server_clock: Mutex<ServerClock>,
+    /// The server's database (`ServerInfo::database`), as last attached or kept.
+    database: Mutex<Option<Uuid>>,
     /// A local account's peer (`Peer::local`), which has no server: what it makes is final as
     /// it is made.
     local: bool,
@@ -808,6 +814,7 @@ impl<S: ObjectStore> Peer<S> {
                 pinned: crate::contacts::Pinned::default(),
                 server: None,
                 server_offset: None,
+                database: None,
             })?;
         }
         *peer.session.lock().unwrap() = (OrganizationRole::Editor, OrganizationKind::Personal);
@@ -941,6 +948,7 @@ impl<S: ObjectStore> Peer<S> {
             draining: std::sync::atomic::AtomicUsize::new(0),
             whole: Mutex::new(HashSet::new()),
             forged: Mutex::new(authorship::Forged::default()),
+            database: Mutex::new(session.as_ref().and_then(|session| session.database)),
             server_clock: Mutex::new(ServerClock {
                 anchor: None,
                 offset: session.as_ref().and_then(|session| session.server_offset),
@@ -1160,7 +1168,13 @@ impl<S: ObjectStore> Peer<S> {
         >(
             &connection, None, be_block_protocol::Query::Organizations
         ));
-        let be_block_protocol::ServerInfo { server, time, .. } = info.await?;
+        let be_block_protocol::ServerInfo {
+            server,
+            time,
+            database,
+            ..
+        } = info.await?;
+        *self.database.lock().unwrap() = Some(database);
         let be_block_protocol::Organization {
             role,
             kind,
@@ -1344,6 +1358,16 @@ impl<S: ObjectStore> Peer<S> {
             .unwrap_or_default())
     }
 
+    /// `run` with its order named among those of every database the server had: a server put
+    /// back from a backup numbers again what a device away may hold a seal of.
+    pub fn run_named(&self, run: be_block_commit::Run) -> be_block_commit::Run {
+        let database = self.database.lock().unwrap().unwrap_or_default();
+        be_block_commit::Run {
+            order: run.order.map(|order| order ^ database.as_u64_pair().0),
+            ..run
+        }
+    }
+
     fn persist_session(&self) -> Result<(), ClientError> {
         let (role, kind) = *self.session.lock().unwrap();
         Ok(self.refs.set_session(Session {
@@ -1353,6 +1377,7 @@ impl<S: ObjectStore> Peer<S> {
             pinned: self.keys.pins(),
             server: self.server(),
             server_offset: self.server_clock.lock().unwrap().offset,
+            database: *self.database.lock().unwrap(),
         })?)
     }
 
@@ -2745,6 +2770,11 @@ impl<S: ObjectStore> Peer<S> {
 
     pub fn known_remote_head(&self, block: Uuid) -> Option<CommitId> {
         self.refs.remote(block)
+    }
+
+    /// Notes that the server's head of `block` moved to `head`, as its session told.
+    pub fn heard_head(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
+        Ok(self.refs.set_remote(block, head, self.behind())?)
     }
 
     pub fn remember(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
@@ -4759,7 +4789,14 @@ impl<S: ObjectStore> Peer<S> {
             // What it holds besides itself, and below every parent but the one it goes on, as
             // the parents stand now: one sealed again holds other objects.
             let mut chunks = self.objects_of(&made.manifest).await?;
-            let trimmed = trims.as_ref().and_then(|seal| seal.base.commit);
+            let numbered = journal
+                .as_ref()
+                .and_then(|seal| seal.commit)
+                .map(|commit| self.refs.replaced(commit));
+            let trimmed = trims
+                .as_ref()
+                .and_then(|seal| seal.base.commit)
+                .or(numbered);
             chunks.extend(self.brought_in(expected, &parents, trimmed).await?);
             let commit = made.clone().with_parents(parents.clone());
             let id = self.commits.put(key, &commit)?;
@@ -4770,7 +4807,7 @@ impl<S: ObjectStore> Peer<S> {
                         tag: seal.tag,
                         run: seal.run,
                         base: JournalBase {
-                            commit: Some(id),
+                            commit: Some(numbered.unwrap_or(id)),
                             sequence: seal.through,
                             state: self.commits.vault().seal(key, &seal.state)?,
                             parts: seal.parts.clone(),
@@ -4829,7 +4866,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What a commit holds of the commits it brings in besides the one it goes on, `expected`:
     /// each other parent, and `trimmed`, the seal a merge trims the journal to
-    /// (`Write::trims_journal_to`), a parent or one below it (seals made offline above it), so
+    /// (`Write::trims_journal_to`, `SealsJournal::commit`), a parent or one below it (seals made offline above it), so
     /// the server keeps it, and the journal's base, as long as the merge. Each with its
     /// objects.
     pub(crate) async fn brought_in(

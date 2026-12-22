@@ -37,7 +37,8 @@ stale when its replica could not read it (`Status::unreadable`) or its stamp is
 another schema's; no stamp is not stale. A stale block's frame shows
 `StaleNotice` (`surfaces::StaleBlock`) with Reset (`be_host_stack::reset`, the
 type's default content), Delete, and Try anyway (`try_anyway`, for the
-session). A block the host holds itself is reset without asking, with a notice.
+session). A block the host holds itself is reset without asking, with a notice, but never for
+a commit gone for good (below).
 Only content that was had and does not read is unreadable (`load-error.unreadable`). A load
 whose objects are not to be had now answers `load-error.not-yet`: the commit is a head another
 device replaced, which the server drops at once (it keeps no history the organization did not
@@ -46,8 +47,9 @@ replica is opened again (`Replicas::not_yet`): at once when what it loaded is no
 head, once the head moves on or its join answers when it loaded the head it knew while joining,
 and once the connection comes back for a lost one. The same commit missing again after it opened,
 once a join has answered (or after a few openings while it still joins), is unreadable
-(`Replicas::retried`), so the wait is bounded, and nothing is reset for a head another device
-replaced. A replica that waits stays unopened rather than loading: it runs its jobs on no content, as an unreadable one does, so one asked to close
+(`Replicas::retried`), so the wait is bounded, and nothing is reset for it (`Replicas::gone`):
+a journal that rests on that commit, or names it, is opened without its entries on the head,
+and the replica tells its edits were lost (`openable`). A replica that waits stays unopened rather than loading: it runs its jobs on no content, as an unreadable one does, so one asked to close
 closes.
 
 The host keeps `be-objects/` and the refs database across builds.
@@ -255,7 +257,7 @@ or answered and not yet reported, since its head is moving past the reported
 one, and while a submission of it is unanswered (`Open::submitting`), and
 when, after a seal was asked of it (by `reconnect` as the join began, or once
 by the join itself), the order holds journaled edits no seal holds and no seal
-would take them (`rejoin_held`: a reload of its own is on its way, its seal
+would take them (`rejoin_held`: a restart of its own is on its way, its seal
 failed and backs off, or a merge cannot read its parts), until a status says
 one would. A block closed or reopened
 meanwhile lets go of that join instead (`Replicas::let_go_if_held`): its
@@ -288,9 +290,7 @@ the connection a stopping stack closed.
   further down the head's seals: every seal of the server's order made on the
   journal's base trims it as it, or a merge over it, wins the head
   (projects/be3/guides/blocks/client.md, "The journal"), so above the base are only seals
-  made offline, which count the device's own order and are merged in (a seal
-  whose rebase is stale, of an earlier run or another holder's tag, wins the
-  head untrimmed: `journal::rebase` leaves the journal as it was);
+  made offline, which count the device's own order and are merged in;
   offline, on this device's journal when
   it is on the head, entries included, `journal-kept` when this device numbered
   them. This device's journal keeps the server's as joining answered it. A

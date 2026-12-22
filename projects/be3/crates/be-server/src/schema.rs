@@ -586,6 +586,7 @@ const SCHEMA: &str = "
         barrier         INTEGER NOT NULL,
         lost            INTEGER NOT NULL DEFAULT 0,
         run             INTEGER NOT NULL DEFAULT 0,
+        run_starts      INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (organization_id, block_id)
     );
 

@@ -32,11 +32,15 @@ struct LogThrough
   3 signature
 
 struct Ordered
-  1 restarts
+  1 run
   2 sequence
   3 from
+
+struct Run
+  1 order
+  2 number
 
 struct SealedThrough
   1 sequence
   2 offline
-  3 restarts
+  3 run

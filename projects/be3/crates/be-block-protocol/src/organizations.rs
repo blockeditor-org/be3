@@ -1,6 +1,7 @@
 //! An account's organizations; invitations into them are links (`contacts`).
 
 use be_wasm_schema::Schema;
+use uuid::Uuid;
 
 use crate::{AccountId, EscrowKey, OrganizationId, OrganizationKind, OrganizationRole, PublicKey};
 
@@ -35,4 +36,7 @@ pub struct ServerInfo {
     pub push_key: Vec<u8>,
     pub offers_fcm: bool,
     pub time: i64,
+    /// The server's database, which a restore from a backup names anew: it numbers on from an
+    /// older place, so what numbers count under one name says nothing under another.
+    pub database: Uuid,
 }

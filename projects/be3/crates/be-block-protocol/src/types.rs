@@ -347,9 +347,11 @@ pub struct JournalBase {
 }
 
 /// A seal of a block's live session, which a publish carries: the base the journal starts from, the
-/// build of the block's type that sealed it, and the run of the order it seals (how many times the
-/// session had started over, which reuses sequence numbers). The server trims only with a seal of
-/// the journal's build and run or a later run, at or past its base.
+/// build of the block's type that sealed it, and the run of the order it seals: a new one starts each
+/// time the session starts over, which reuses sequence numbers, and each time it merges in a head,
+/// which no sequence number brings in. The server trims only with a seal of the journal's build and
+/// run or a later run, at or past its base, and in a run only with what holds all the order had
+/// numbered as the run started.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JournalSeal {

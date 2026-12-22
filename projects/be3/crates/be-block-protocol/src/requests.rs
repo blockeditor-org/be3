@@ -377,8 +377,9 @@ pub enum Op {
     /// either is `PublishOutcome::Rejected` with the head when it is not `expected`. `references`
     /// is a change from what `expected` holds (with none, the whole list), so a commit that changes
     /// little sends little. With `journal`, a seal of the block's live session, which needs a
-    /// commit: its base names `commit`, and the journal starts from it only if this publish moves
-    /// the head, which every participant hears as `SessionEvent::Sealed`. A trim with no new commit
+    /// commit: its base names `commit`, or a seal that one merges, and the journal starts from it
+    /// only if this publish moves the head, which every participant hears as
+    /// `SessionEvent::Sealed`. A trim with no new commit
     /// (a commit that is `expected` and the head) needs the caller to be in the session and its
     /// lease holder at the order's tip.
     Publish {

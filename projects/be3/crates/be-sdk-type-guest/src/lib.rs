@@ -842,22 +842,19 @@ impl Module {
                 expected,
                 merging,
                 content,
-                sealed_through,
-                journal_state,
-                journal_parts,
-                restarts,
+                journal,
+                numbered,
+                counts,
             } => {
-                let journal_parts = journal_parts.into_iter().collect();
                 let pending = ops::with_parent(replica, || {
                     host::publish(
                         epoch,
                         expected,
                         merging,
                         content,
-                        sealed_through,
-                        journal_state,
-                        journal_parts,
-                        restarts,
+                        journal,
+                        numbered,
+                        counts,
                     )
                 });
                 self.answer_later(replica, pending, move |result| {
@@ -898,10 +895,10 @@ impl Module {
                 parent,
                 content,
                 sealed_through,
-                restarts,
+                run,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::stash(parent, content, sealed_through, restarts)
+                    host::stash(parent, content, sealed_through, run)
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|stashed| stashed) {
@@ -1007,10 +1004,11 @@ impl Module {
                 local,
                 on,
                 sealed,
-                restarts,
+                run,
+                remote,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::resume_session(local, on, sealed, restarts)
+                    host::resume_session(local, on, sealed, run, remote)
                 });
                 self.answer_later(replica, pending, move |result| Input::Resumed {
                     token,
@@ -1059,13 +1057,9 @@ impl Module {
                 .detach(),
             Effect::Rebase {
                 replica,
-                base,
-                restarts,
-                parts,
-            } => {
-                let parts = parts.into_iter().collect();
-                ops::with_parent(replica, || host::rebase_journal(base, restarts, parts)).detach()
-            }
+                epoch,
+                journal,
+            } => ops::with_parent(replica, || host::rebase_journal(epoch, journal)).detach(),
             Effect::Release { replica } => {
                 let closing = self.shared.state.borrow_mut().closing.remove(&replica);
                 ops::end(replica);
@@ -1422,14 +1416,23 @@ impl replicas::GuestReplica for OpenReplica {
         Box::pin(ready(()))
     }
 
-    fn sealed(&self, commit: CommitId, through: u64, restarts: u64) -> LocalFuture<()> {
+    fn sealed(
+        &self,
+        commit: CommitId,
+        on: Option<CommitId>,
+        through: u64,
+        run: u64,
+        state: Option<Vec<u8>>,
+    ) -> LocalFuture<()> {
         self.module.input(
             self.id,
-            Input::Sealed {
+            Input::Sealed(replica::HeardSeal {
                 head: commit,
                 through,
-                restarts,
-            },
+                run,
+                on,
+                state,
+            }),
         );
         Box::pin(ready(()))
     }

@@ -554,7 +554,7 @@ enum After {
     Sealed {
         place: Place,
         head: be_block_commit::CommitId,
-        told: Option<(u64, u64)>,
+        told: Option<(be_block_commit::CommitId, u64, u64)>,
         trimmed: crate::journal::Trimmed,
     },
     Moved {
@@ -858,6 +858,9 @@ impl Client {
                 commit,
                 through,
                 run,
+                head,
+                on,
+                state,
             } => match self.following.sessions.contains_key(&block) {
                 true => session(
                     block,
@@ -865,6 +868,9 @@ impl Client {
                         commit,
                         through,
                         run,
+                        head,
+                        on,
+                        state,
                     },
                 ),
                 false => return Ok(()),
@@ -1769,6 +1775,7 @@ impl Client {
                 push_key: connection.pusher.public_key(),
                 offers_fcm: connection.pusher.offers_fcm(),
                 time: store.outside().commit_milliseconds(),
+                database: store.database().await?,
             }),
             Query::Mutes => Page::Mutes(store.mutes(admitted.identity()?).await?),
             Query::Session { .. } => {
@@ -2058,12 +2065,11 @@ impl Client {
                 // A seal trims as it wins the head, from whichever connection sends it (an
                 // outbox drains before its replica joins again); a trim with no new commit
                 // only while the caller holds the lease, which the store checks with the
-                // registry held. Told only when the head moved: a trim with no new commit is no
-                // news of which head holds which number.
-                let told = journal
-                    .as_ref()
-                    .filter(|_| expected != Some(commit))
-                    .map(|seal| (seal.base.sequence, seal.run));
+                // registry held. Told as the commit the journal starts from, which a merge may
+                // have brought in: what else that holds is news as the head moves.
+                let told = journal.as_ref().and_then(|seal| {
+                    Some((seal.base.commit?, seal.base.sequence, seal.run))
+                });
                 let trim = journal.map(|seal| {
                     let (registry, client) = (Arc::clone(&connection.registry), connection.client);
                     crate::journal::Asked {
@@ -3078,7 +3084,7 @@ impl Connection {
                 head,
                 told,
                 trimmed,
-            } => self.registry.sealed(place, head, told, &trimmed).await,
+            } => self.registry.sealed(place, head, told, trimmed).await,
             After::Moved {
                 organization,
                 block,

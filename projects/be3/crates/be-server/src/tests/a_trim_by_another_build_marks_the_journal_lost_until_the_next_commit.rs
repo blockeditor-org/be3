@@ -4,8 +4,8 @@ use be_block_session::Membership;
 use super::*;
 
 /// A build's entries the holder of another build cannot read are dropped when it starts the
-/// journal over, and every reader is told edits were lost until the journal moves to another
-/// commit.
+/// journal over, and every reader is told edits were lost until the
+/// journal moves to another commit.
 #[tokio::test]
 async fn a_trim_by_another_build_marks_the_journal_lost_until_the_next_commit() {
     let harness = Harness::start().await;
@@ -28,6 +28,9 @@ async fn a_trim_by_another_build_marks_the_journal_lost_until_the_next_commit() 
     };
 
     phone.try_join_as(block, old_build).await.unwrap();
+    let later = in_run(base(first.0, 0), old_build, 0);
+    let trimmed = phone.trim(&author, block, first.clone(), later).await;
+    assert!(trimmed.is_ok(), "{trimmed:?}");
     phone
         .submit(block, 7, 1, 0, b"an edit".to_vec())
         .await
@@ -49,6 +52,10 @@ async fn a_trim_by_another_build_marks_the_journal_lost_until_the_next_commit() 
         journal.is_some_and(|journal| journal.lost && journal.entries.is_empty()),
         "another build's entries were dropped and the block says so"
     );
+    laptop
+        .submit(block, 8, 1, 0, b"an edit of the new build".to_vec())
+        .await
+        .unwrap();
 
     let second = author.compose(b"saved again\n", 2_000, Some(first.0));
     let sealed = laptop
@@ -59,7 +66,7 @@ async fn a_trim_by_another_build_marks_the_journal_lost_until_the_next_commit() 
             second.1,
             Some(first.0),
             2_000,
-            Some(of_build(base(second.0, 0))),
+            Some(of_build(base(second.0, 1))),
         )
         .await;
     assert!(

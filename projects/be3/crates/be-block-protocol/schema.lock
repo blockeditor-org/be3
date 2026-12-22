@@ -904,6 +904,7 @@ struct ServerInfo
   2 push_key
   3 offers_fcm
   4 time
+  5 database
 
 struct ServerPingArgs
 
@@ -948,6 +949,9 @@ struct SessionEvent#Sealed
   1 commit
   2 through
   3 run
+  4 on
+  5 state
+  6 head
 
 struct SessionHost
   1 client
