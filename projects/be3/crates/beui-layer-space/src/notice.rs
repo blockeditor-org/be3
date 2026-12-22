@@ -14,10 +14,7 @@ pub fn NoticeCard(notice: ReadSignal<Notice>) -> NodeId {
     let title = create_memo(move || notice.with(|notice| notice.title.clone()));
     let detail = create_memo(move || notice.with(|notice| notice.detail.clone()));
     view! {
-        <Frame
-            padding={Padding::all(Space::Xl2)}
-            align={Align2::new(Align::Center, Align::Start)}
-        >
+        <Frame padding={Padding::all(Space::Xl2)} align={Align2::new(Align::Center, Align::Start)}>
             <Card max_width={Some(Size::Dialog)}>
                 <List spacing=Space::Sm>
                     <Text style=TextStyle::HEADING>{title}</Text>

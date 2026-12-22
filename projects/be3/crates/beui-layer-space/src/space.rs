@@ -2221,7 +2221,9 @@ impl Space {
             let known = shown.iter().position(|(on, _)| *on == window);
             let at = known.unwrap_or_else(|| {
                 let sheet = Sheet::new(window, &context, look.clone(), |look| {
-                    view! { <Bars look /> }
+                    view! {
+                        <Bars look />
+                    }
                 });
                 shown.push((window, sheet));
                 shown.len() - 1
@@ -2244,7 +2246,9 @@ impl Space {
         };
         let window = self.sprite_window;
         let sprite = self.sprite.get_or_insert_with(|| {
-            Sheet::new(window, context, look, |look| view! { <Cursor look /> })
+            Sheet::new(window, context, look, |look| view! {
+                <Cursor look />
+            })
         });
         if sprite.draw(look, cursor::SIZE, pixels_per_point)
             && let Some(compositor) = &self.compositor
@@ -2260,7 +2264,9 @@ impl Space {
         };
         let shown = self.notice_shown.get_or_insert_with(|| {
             Sheet::new(WindowId::MAIN, context, notice.clone(), |notice| {
-                view! { <NoticeCard notice /> }
+                view! {
+                    <NoticeCard notice />
+                }
             })
         });
         shown.draw(

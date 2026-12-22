@@ -14,6 +14,22 @@ struct AskedOfWindow
   9 accessibility
   10 background
 
+struct CompositorDeliverArgs
+  1 window
+  2 scale
+  3 events
+
+struct CompositorDragFilesArgs
+  1 window
+  2 drag
+
+struct CompositorPicturesArgs
+  1 seen
+
+struct CompositorSetWindowsArgs
+  1 windows
+  2 reports
+
 struct CoreFailure
   1 message
   2 retired unsaved
@@ -52,6 +68,14 @@ enum FileDrag
   1 Hovered
   2 Cancelled
   3 Dropped
+
+struct Fit
+  1 xx
+  2 xy
+  3 yx
+  4 yy
+  5 dx
+  6 dy
 
 struct FrameDone
   1 layers
@@ -376,6 +400,25 @@ struct PaintingsHitArgs
 
 struct PaintingsPaintingsArgs
 
+struct Picture
+  1 window
+  2 image
+  3 drawn
+  4 cursor
+  5 pointer_locked
+  6 every_sample
+
+struct Pictures
+  1 generation
+  2 windows
+  3 requests
+
+struct PlacedWindow
+  1 window
+  2 size
+  3 focused
+  4 fit
+
 enum PowerAction
   1 Suspend
   2 Restart
@@ -457,6 +500,12 @@ struct WindowSize
   1 width
   2 height
   3 pixels_per_point
+
+interface compositor
+  1 set_windows
+  2 deliver
+  3 drag_files
+  4 pictures
 
 interface frames
   1 frame

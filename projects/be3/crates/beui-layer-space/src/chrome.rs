@@ -717,7 +717,9 @@ fn Bar(rect: Prop<Rect>, fill: Prop<ColorRole>, children: Option<Child>) -> Canv
         ColorRole::Knob => Some(Border::new(ColorRole::KnobOutline)),
         _ => None,
     };
-    let content = children.unwrap_or_else(|| view! { <Frame /> }.into());
+    let content = children.unwrap_or_else(|| view! {
+        <Frame />
+    }.into());
     view! {
         <CanvasItem
             x={move || rect.get().min.x}
@@ -774,9 +776,7 @@ fn Label(rect: Prop<Rect>, title: Prop<Title>, hot: Prop<bool>) -> CanvasItem {
     view! {
         <Bar rect fill>
             <Frame padding={Padding::horizontal(Space::Custom(TITLE_PADDING * DENSITY / 2.0))}>
-                <Text size=TITLE color overflow=Overflow::Ellipsis>
-                    {text}
-                </Text>
+                <Text size=TITLE color overflow=Overflow::Ellipsis>{text}</Text>
             </Frame>
         </Bar>
     }

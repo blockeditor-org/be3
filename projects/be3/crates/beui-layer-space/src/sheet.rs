@@ -34,7 +34,9 @@ impl<P: Clone + PartialEq + 'static> Sheet<P> {
         let document = native_api::build(|| {
             let props = create_signal(props);
             signal = Some(props);
-            view! { <Clear content={content(props.read_only())} /> }
+            view! {
+                <Clear content={content(props.read_only())} />
+            }
         });
         let mut output = context.run(|_| {}).windows.swap_remove(0);
         output.id = window;
@@ -87,5 +89,7 @@ impl<P: Clone + PartialEq + 'static> Sheet<P> {
 
 #[component]
 fn Clear(content: NodeId) -> Root {
-    view! { <Root clear_color=Color::TRANSPARENT>{content}</Root> }
+    view! {
+        <Root clear_color=Color::TRANSPARENT>{content}</Root>
+    }
 }

@@ -13,7 +13,9 @@ fn the_cursor_draws_its_icon_around_its_hotspot() {
         window,
         &context,
         Look::Icon(CursorIcon::Text),
-        |look| view! { <Cursor look /> },
+        |look| view! {
+            <Cursor look />
+        },
     );
     assert!(cursor.draw(Look::Icon(CursorIcon::Text), SIZE, 1.0));
     assert!(!cursor.draw(Look::Icon(CursorIcon::Text), SIZE, 1.0));
