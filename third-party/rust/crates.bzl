@@ -14672,28 +14672,34 @@ third_party = {
         "platforms": {
             "android-arm64": {
                 "deps": [
+                    ":pkcs8-0.10.2",
                     ":signature-2.2.0",
                 ],
                 "features": [
                     "alloc",
+                    "pkcs8",
                     "std",
                 ],
             },
             "linux-arm64": {
                 "deps": [
+                    ":pkcs8-0.10.2",
                     ":signature-2.2.0",
                 ],
                 "features": [
                     "alloc",
+                    "pkcs8",
                     "std",
                 ],
             },
             "linux-x86_64": {
                 "deps": [
+                    ":pkcs8-0.10.2",
                     ":signature-2.2.0",
                 ],
                 "features": [
                     "alloc",
+                    "pkcs8",
                     "std",
                 ],
             },
@@ -14708,19 +14714,23 @@ third_party = {
             },
             "macos-arm64": {
                 "deps": [
+                    ":pkcs8-0.10.2",
                     ":signature-2.2.0",
                 ],
                 "features": [
                     "alloc",
+                    "pkcs8",
                     "std",
                 ],
             },
             "macos-x86_64": {
                 "deps": [
+                    ":pkcs8-0.10.2",
                     ":signature-2.2.0",
                 ],
                 "features": [
                     "alloc",
+                    "pkcs8",
                     "std",
                 ],
             },
@@ -14735,19 +14745,23 @@ third_party = {
             },
             "windows-arm64": {
                 "deps": [
+                    ":pkcs8-0.10.2",
                     ":signature-2.2.0",
                 ],
                 "features": [
                     "alloc",
+                    "pkcs8",
                     "std",
                 ],
             },
             "windows-x86_64": {
                 "deps": [
+                    ":pkcs8-0.10.2",
                     ":signature-2.2.0",
                 ],
                 "features": [
                     "alloc",
+                    "pkcs8",
                     "std",
                 ],
             },
@@ -14901,6 +14915,7 @@ third_party = {
                     "alloc",
                     "default",
                     "fast",
+                    "pkcs8",
                     "std",
                     "zeroize",
                 ],
@@ -14917,6 +14932,7 @@ third_party = {
                     "alloc",
                     "default",
                     "fast",
+                    "pkcs8",
                     "std",
                     "zeroize",
                 ],
@@ -14933,6 +14949,7 @@ third_party = {
                     "alloc",
                     "default",
                     "fast",
+                    "pkcs8",
                     "std",
                     "zeroize",
                 ],
@@ -14965,6 +14982,7 @@ third_party = {
                     "alloc",
                     "default",
                     "fast",
+                    "pkcs8",
                     "std",
                     "zeroize",
                 ],
@@ -14981,6 +14999,7 @@ third_party = {
                     "alloc",
                     "default",
                     "fast",
+                    "pkcs8",
                     "std",
                     "zeroize",
                 ],
@@ -15013,6 +15032,7 @@ third_party = {
                     "alloc",
                     "default",
                     "fast",
+                    "pkcs8",
                     "std",
                     "zeroize",
                 ],
@@ -15029,6 +15049,7 @@ third_party = {
                     "alloc",
                     "default",
                     "fast",
+                    "pkcs8",
                     "std",
                     "zeroize",
                 ],
