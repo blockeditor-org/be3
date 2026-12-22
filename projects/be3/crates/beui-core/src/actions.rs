@@ -100,8 +100,11 @@ impl DocumentActions {
         }
     }
 
-    pub(crate) fn detach(&self) {
-        self.published.context.replace(None);
+    /// As the document goes: its context forgets its groups, and hears of no more.
+    pub(crate) fn detach(&self, document: u32) {
+        if let Some(context) = self.published.context.take() {
+            context.actions().forget_document(document);
+        }
     }
 
     /// Hands `ctx` the groups published before the document had a context.
