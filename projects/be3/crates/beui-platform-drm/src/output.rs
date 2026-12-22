@@ -96,6 +96,7 @@ impl Output {
         plugged: Plugged,
         taken: &[crtc::Handle],
         config: &DisplayConfig,
+        zoom: f32,
         generation: u64,
     ) -> Result<Self, String> {
         let id = monitor_id(plugged.identity.as_ref(), &plugged.name);
@@ -124,7 +125,8 @@ impl Output {
             darken_failed: false,
             fresh: false,
         };
-        output.screen.scale = chosen_scale(&setup).unwrap_or_else(|| output.default_scale(chosen));
+        output.screen.scale =
+            zoom * chosen_scale(&setup).unwrap_or_else(|| output.default_scale(chosen));
         Ok(output)
     }
 
@@ -183,11 +185,12 @@ impl Output {
         wanted: Option<DisplayMode>,
         rotation: Rotation,
         scale: Option<f32>,
+        zoom: f32,
     ) -> bool {
         let Some(chosen) = choose(&self.plugged.modes, wanted) else {
             return false;
         };
-        let scale = scale.unwrap_or_else(|| self.default_scale(chosen));
+        let scale = zoom * scale.unwrap_or_else(|| self.default_scale(chosen));
         if self.drawing() {
             return false;
         }

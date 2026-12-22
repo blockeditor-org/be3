@@ -152,7 +152,7 @@ layers them or knows their blocks:
   follows the system, projects/be3/guides/beui/components.md, "Preferences"), and it waits
   for the session to be idle (`host.idle`) to turn the displays off (`host.displays-off`)
   and lock. It asks for the scale and the keyboard's height with `host.scale-windows`, which
-  the host sets as its window's zoom and its on-screen keyboard's share. It has the host
+  the host sets as its displays' or its window's zoom and its on-screen keyboard's share. It has the host
   keep `SessionSettings` on the device as bytes the host does not read (`host.keep`,
   `host.kept`), and with none kept and no stack goes by its `Default`, which is what
   settings that say nothing resolve to.

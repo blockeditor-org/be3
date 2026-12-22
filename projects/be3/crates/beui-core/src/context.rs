@@ -1041,8 +1041,9 @@ impl Context {
         result
     }
 
-    /// Draws every window `zoom` times the size its display draws it at, so each holds as many
-    /// fewer points.
+    /// Draws the window `zoom` times the size its display draws it at, so it holds as many fewer
+    /// points. For a platform of one window: one with displays of its own scales those
+    /// (beui-platform-drm's `DisplayControl::set_zoom`), and a window on another display with them.
     pub fn set_zoom_factor(&self, zoom: f32) {
         if self.inner.scale.set_zoom(zoom) {
             self.request_repaint();
