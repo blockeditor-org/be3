@@ -15,5 +15,5 @@ cargo_test(
         "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
         "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
     },
-    **WIT
+    **WIT,
 )

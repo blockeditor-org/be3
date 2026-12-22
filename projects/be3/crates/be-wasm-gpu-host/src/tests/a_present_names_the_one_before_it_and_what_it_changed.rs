@@ -30,7 +30,15 @@ fn a_present_names_the_one_before_it_and_what_it_changed() {
     );
     let changed = second.changed.as_deref().unwrap();
     assert!(
-        matches!(changed, [CanvasRect { x: 10, y: 20, width: 2, height: 16 }]),
+        matches!(
+            changed,
+            [CanvasRect {
+                x: 10,
+                y: 20,
+                width: 2,
+                height: 16
+            }]
+        ),
         "{changed:?}"
     );
     let second = second.serial;

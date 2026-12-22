@@ -235,7 +235,9 @@ pub fn present_surface(surface: u32, changed: Option<&[[u32; 4]]>) {
             })
             .collect::<Vec<_>>()
     });
-    with_surface(surface, |context| host::present(context, changed.as_deref()));
+    with_surface(surface, |context| {
+        host::present(context, changed.as_deref())
+    });
 }
 
 /// Lets the host forget `surface`.

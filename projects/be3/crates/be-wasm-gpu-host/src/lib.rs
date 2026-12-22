@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use tables::{HashMap, HashSet};
 
-use settling::Settling;
 use canonical::webgpu::{self as web, names};
+use settling::Settling;
 use tables::Table;
 
 pub use settling::Wake;

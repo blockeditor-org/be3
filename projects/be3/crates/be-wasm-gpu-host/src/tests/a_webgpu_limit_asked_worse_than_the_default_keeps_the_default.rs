@@ -43,7 +43,13 @@ fn a_webgpu_limit_asked_worse_than_the_default_keeps_the_default() {
     );
 
     let refused = asking(&mut gpu, &[("minStorageBufferOffsetAlignment", 300)]);
-    assert!(matches!(refused.map_err(|error| error.kind), Err(RequestDeviceErrorKind::OperationError)), "an alignment is a power of two");
+    assert!(
+        matches!(
+            refused.map_err(|error| error.kind),
+            Err(RequestDeviceErrorKind::OperationError)
+        ),
+        "an alignment is a power of two"
+    );
 
     gpu.gpu_device_push_error_scope(device, GpuErrorFilter::Validation);
     let _layers = gpu.gpu_device_create_texture(

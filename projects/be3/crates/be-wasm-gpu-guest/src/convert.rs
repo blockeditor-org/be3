@@ -106,9 +106,9 @@ pub(crate) fn binding_resource<'a>(
         wgpu::BindingResource::Sampler(sampler) => {
             web::GpuBindingResource::GpuSampler(&custom::<Sampler>(sampler.as_custom()).0)
         }
-        wgpu::BindingResource::TextureView(view) => web::GpuBindingResource::GpuTextureView(
-            &custom::<TextureView>(view.as_custom()).0,
-        ),
+        wgpu::BindingResource::TextureView(view) => {
+            web::GpuBindingResource::GpuTextureView(&custom::<TextureView>(view.as_custom()).0)
+        }
         other => unsupported("binding resource", &other),
     }
 }
@@ -217,7 +217,9 @@ pub(crate) fn query_set(value: &wgpu::QuerySet) -> &web::GpuQuerySet {
 
 pub(crate) fn layout(value: Option<&wgpu::PipelineLayout>) -> web::GpuLayoutMode<'_> {
     match value {
-        Some(layout) => web::GpuLayoutMode::Specific(&custom::<PipelineLayout>(layout.as_custom()).0),
+        Some(layout) => {
+            web::GpuLayoutMode::Specific(&custom::<PipelineLayout>(layout.as_custom()).0)
+        }
         None => web::GpuLayoutMode::Auto,
     }
 }

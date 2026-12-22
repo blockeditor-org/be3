@@ -273,22 +273,21 @@ async fn draws(device: &web::GpuDevice, queue: &web::GpuQueue) {
     queue
         .write_buffer_with_copy(&tint, 256, &color, None, None)
         .expect("the tint is written");
-    let group_layout =
-        device.create_bind_group_layout(&web::GpuBindGroupLayoutDescriptor {
-            entries: vec![web::GpuBindGroupLayoutEntry {
-                binding: 0,
-                visibility: web::GpuShaderStage::FRAGMENT,
-                buffer: Some(web::GpuBufferBindingLayout {
-                    type_: Some(web::GpuBufferBindingType::Uniform),
-                    has_dynamic_offset: Some(true),
-                    min_binding_size: Some(16),
-                }),
-                sampler: None,
-                texture: None,
-                storage_texture: None,
-            }],
-            label: None,
-        });
+    let group_layout = device.create_bind_group_layout(&web::GpuBindGroupLayoutDescriptor {
+        entries: vec![web::GpuBindGroupLayoutEntry {
+            binding: 0,
+            visibility: web::GpuShaderStage::FRAGMENT,
+            buffer: Some(web::GpuBufferBindingLayout {
+                type_: Some(web::GpuBufferBindingType::Uniform),
+                has_dynamic_offset: Some(true),
+                min_binding_size: Some(16),
+            }),
+            sampler: None,
+            texture: None,
+            storage_texture: None,
+        }],
+        label: None,
+    });
     let group = device.create_bind_group(&web::GpuBindGroupDescriptor {
         layout: &group_layout,
         entries: vec![web::GpuBindGroupEntry {

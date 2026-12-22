@@ -231,9 +231,7 @@ type Answer = Result<Made, (web::GpuPipelineErrorReason, String)>;
 /// What an async pipeline's ticket settles with: its handle, or why it was not made.
 fn settled(kind: Kind, made: Result<u32, web::CreatePipelineError>) -> tickets::Answer {
     match kind {
-        Kind::RenderPipeline => {
-            tickets::Answer::RenderPipeline(made.map(web::GpuRenderPipeline))
-        }
+        Kind::RenderPipeline => tickets::Answer::RenderPipeline(made.map(web::GpuRenderPipeline)),
         _ => tickets::Answer::ComputePipeline(made.map(web::GpuComputePipeline)),
     }
 }

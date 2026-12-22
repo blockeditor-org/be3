@@ -42,13 +42,7 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
             label: None,
         },
     );
-    let map = |gpu: &mut Gpu| {
-        gpu.map_async(
-            GpuBuffer(buffer.0),
-            GpuMapMode::READ,
-            None,
-            None)
-    };
+    let map = |gpu: &mut Gpu| gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
     let state = |gpu: &mut Gpu| gpu.gpu_buffer_map_state(GpuBuffer(buffer.0));
 
     let first = map(&mut gpu);

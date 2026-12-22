@@ -23,7 +23,11 @@ fn webgpu_maps_and_work_settle_through_the_poll() {
     let mapped: Result<(), MapAsyncError> = settled(&mut gpu, mapping);
     assert!(mapped.is_ok());
     assert_eq!(gpu.gpu_buffer_map_state(buffer), GpuBufferMapState::Mapped);
-    assert_eq!(gpu.gpu_buffer_get_mapped_range_get_with_copy(buffer, Some(0), Some(4)).ok(), Some(vec![1, 2, 3, 4]));
+    assert_eq!(
+        gpu.gpu_buffer_get_mapped_range_get_with_copy(buffer, Some(0), Some(4))
+            .ok(),
+        Some(vec![1, 2, 3, 4])
+    );
     gpu.gpu_buffer_unmap(buffer).unwrap();
     assert_eq!(
         gpu.gpu_buffer_map_state(buffer),

@@ -22,7 +22,8 @@ fn a_paced_gpu_delivers_what_it_promised_at_the_next_poll() {
                 },
                 layout: GpuLayoutMode::Auto,
                 label: None,
-            });
+            },
+        );
         assert_eq!(gpu.outstanding(), 1, "the pipeline is owed until delivered");
         let settled = gpu.poll(false, &[]);
         assert!(

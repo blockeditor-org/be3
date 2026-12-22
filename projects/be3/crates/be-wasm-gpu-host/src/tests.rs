@@ -151,9 +151,7 @@ mod web {
             default_queue: None,
             label: Some("app".into()),
         };
-        let asked = gpu.request_device(
-            adapter.expect("the host has an adapter"),
-            Some(descriptor));
+        let asked = gpu.request_device(adapter.expect("the host has an adapter"), Some(descriptor));
         settled(gpu, asked)
     }
 

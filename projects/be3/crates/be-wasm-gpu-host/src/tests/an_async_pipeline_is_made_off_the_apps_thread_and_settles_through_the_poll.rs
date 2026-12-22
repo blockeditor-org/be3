@@ -22,9 +22,7 @@ fn an_async_pipeline_is_made_off_the_apps_thread_and_settles_through_the_poll() 
     let module = module(&mut gpu, device, "@compute @workgroup_size(1) fn main() {}");
     // Only the pipeline's wake may answer the wait below, not one from asking for the device.
     while wakes.try_recv().is_ok() {}
-    let making = gpu.create_compute_pipeline_async(
-        device,
-        compute(module, "main"));
+    let making = gpu.create_compute_pipeline_async(device, compute(module, "main"));
     wakes
         .recv_timeout(std::time::Duration::from_secs(30))
         .expect("the made pipeline woke the app");
@@ -34,12 +32,8 @@ fn an_async_pipeline_is_made_off_the_apps_thread_and_settles_through_the_poll() 
     gpu.gpu_compute_pipeline_get_bind_group_layout(made, 0);
 
     // Two at once, one refused, settle in whichever order they are made.
-    let refusing = gpu.create_compute_pipeline_async(
-        device,
-        compute(module, "missing"));
-    let making_another = gpu.create_compute_pipeline_async(
-        device,
-        compute(module, "main"));
+    let refusing = gpu.create_compute_pipeline_async(device, compute(module, "missing"));
+    let making_another = gpu.create_compute_pipeline_async(device, compute(module, "main"));
     let mut answers = Vec::new();
     while answers.len() < 2 {
         answers.extend(gpu.poll(true, &[]));

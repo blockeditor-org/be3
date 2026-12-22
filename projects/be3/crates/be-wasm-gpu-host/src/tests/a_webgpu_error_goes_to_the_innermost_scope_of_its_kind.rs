@@ -12,13 +12,25 @@ fn a_webgpu_error_goes_to_the_innermost_scope_of_its_kind() {
         device,
         buffer(GpuBufferUsage::MAP_READ | GpuBufferUsage::MAP_WRITE),
     );
-    assert!(matches!(pop(&mut gpu, device), Ok(None)), "an out-of-memory scope does not catch it");
+    assert!(
+        matches!(pop(&mut gpu, device), Ok(None)),
+        "an out-of-memory scope does not catch it"
+    );
     let caught = pop(&mut gpu, device)
         .expect("a scope was open")
         .expect("the validation scope caught the error");
-    assert!(matches!(gpu.gpu_error_kind(caught), GpuErrorKind::ValidationError));
+    assert!(matches!(
+        gpu.gpu_error_kind(caught),
+        GpuErrorKind::ValidationError
+    ));
     assert!(!gpu.gpu_error_message(caught).is_empty());
-    assert!(matches!(pop(&mut gpu, device).map_err(|error| error.kind), Err(PopErrorScopeErrorKind::OperationError)), "a pop with no scope open is refused");
+    assert!(
+        matches!(
+            pop(&mut gpu, device).map_err(|error| error.kind),
+            Err(PopErrorScopeErrorKind::OperationError)
+        ),
+        "a pop with no scope open is refused"
+    );
     assert!(gpu.take_logged().is_empty());
     assert_eq!(
         gpu.take_error(),

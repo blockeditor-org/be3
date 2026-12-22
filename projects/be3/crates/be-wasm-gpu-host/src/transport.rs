@@ -12,11 +12,7 @@ pub trait Transported: Guest {
     fn transport(&mut self) -> &mut Transport;
 }
 
-pub fn host_send(
-    guest: &mut impl Transported,
-    pointer: u32,
-    length: u32,
-) -> Result<(), String> {
+pub fn host_send(guest: &mut impl Transported, pointer: u32, length: u32) -> Result<(), String> {
     let frame = be_wasm_canonical::list(guest, pointer, length, 1, 1)?;
     guest.transport().outbox.push(frame);
     Ok(())

@@ -26,8 +26,8 @@ fn an_imported_texture_is_only_read() {
         view_formats: &[],
     });
     gpu.imports().lock().unwrap().insert(9, shared);
-    let texture = crate::canonical::host::Host::import_texture(&mut gpu, 9)
-        .expect("the image is shared");
+    let texture =
+        crate::canonical::host::Host::import_texture(&mut gpu, 9).expect("the image is shared");
     assert_eq!(
         gpu.gpu_texture_usage(GpuTexture(texture.0)),
         GpuTextureUsage::TEXTURE_BINDING

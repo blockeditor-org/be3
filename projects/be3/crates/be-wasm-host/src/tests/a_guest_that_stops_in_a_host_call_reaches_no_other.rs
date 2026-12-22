@@ -20,7 +20,10 @@ fn stopped(call: &str, realloc: &str) -> String {
 #[test]
 fn a_guest_that_stops_in_a_host_call_reaches_no_other() {
     // A trap in the call itself, a fast one that cannot throw.
-    let failure = stopped("(drop (call $ask_adapter (i32.const 16000000) (i32.const 4)))", "unreachable");
+    let failure = stopped(
+        "(drop (call $ask_adapter (i32.const 16000000) (i32.const 4)))",
+        "unreachable",
+    );
     assert!(failure.contains("run past the guest's memory"), "{failure}");
 
     // The answer's list is written into the guest, which its cabi_realloc finds room for.

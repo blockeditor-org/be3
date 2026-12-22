@@ -2701,7 +2701,11 @@ impl Host for Gpu {
 }
 
 impl tickets::Host for Gpu {
-    fn request_adapter(&mut self, _this: web::Gpu, _options: Option<web::GpuRequestAdapterOptions>) -> u32 {
+    fn request_adapter(
+        &mut self,
+        _this: web::Gpu,
+        _options: Option<web::GpuRequestAdapterOptions>,
+    ) -> u32 {
         let ticket = self.web.ticket();
         // The host's one adapter, whatever was asked: the power preference and a fallback are
         // hints, and every device it makes is core, which a compatibility request may get.
@@ -2711,7 +2715,11 @@ impl tickets::Host for Gpu {
         ticket
     }
 
-    fn request_device(&mut self, _this: web::GpuAdapter, descriptor: Option<web::GpuDeviceDescriptor>) -> u32 {
+    fn request_device(
+        &mut self,
+        _this: web::GpuAdapter,
+        descriptor: Option<web::GpuDeviceDescriptor>,
+    ) -> u32 {
         let ticket = self.web.ticket();
         let device = self.new_device(descriptor);
         self.web.settle(ticket, Answer::Device(device));
@@ -2719,7 +2727,13 @@ impl tickets::Host for Gpu {
         ticket
     }
 
-    fn map_async(&mut self, this: web::GpuBuffer, mode: web::GpuMapMode, offset: Option<u64>, size: Option<u64>) -> u32 {
+    fn map_async(
+        &mut self,
+        this: web::GpuBuffer,
+        mode: web::GpuMapMode,
+        offset: Option<u64>,
+        size: Option<u64>,
+    ) -> u32 {
         let ticket = self.web.ticket();
         let device = self.device_of(Kind::Buffer, this.0);
         let refused = |message| {
@@ -2777,35 +2791,31 @@ impl tickets::Host for Gpu {
         ticket
     }
 
-    fn create_compute_pipeline_async(&mut self, this: web::GpuDevice, descriptor: web::GpuComputePipelineDescriptor) -> u32 {
+    fn create_compute_pipeline_async(
+        &mut self,
+        this: web::GpuDevice,
+        descriptor: web::GpuComputePipelineDescriptor,
+    ) -> u32 {
         let ticket = self.web.ticket();
         let job = self
             .compute_parts(&descriptor)
             .map(|parts| Job::Compute(Box::new(parts)));
         self.web.drop_constants([descriptor.compute.constants]);
-        self.compile(
-            this.0,
-            Kind::ComputePipeline,
-            descriptor.label,
-            job,
-            ticket,
-        );
+        self.compile(this.0, Kind::ComputePipeline, descriptor.label, job, ticket);
         ticket
     }
 
-    fn create_render_pipeline_async(&mut self, this: web::GpuDevice, descriptor: web::GpuRenderPipelineDescriptor) -> u32 {
+    fn create_render_pipeline_async(
+        &mut self,
+        this: web::GpuDevice,
+        descriptor: web::GpuRenderPipelineDescriptor,
+    ) -> u32 {
         let ticket = self.web.ticket();
         let job = self
             .render_parts(this.0, &descriptor)
             .map(|parts| Job::Render(Box::new(parts)));
         self.web.drop_constants(render_constants(&descriptor));
-        self.compile(
-            this.0,
-            Kind::RenderPipeline,
-            descriptor.label,
-            job,
-            ticket,
-        );
+        self.compile(this.0, Kind::RenderPipeline, descriptor.label, job, ticket);
         ticket
     }
 

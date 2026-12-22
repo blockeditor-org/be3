@@ -1,9 +1,4 @@
-use core::{
-    fmt,
-    future::Future,
-    ops::Range,
-    pin::Pin,
-};
+use core::{fmt, future::Future, ops::Range, pin::Pin};
 use std::{
     cell::RefCell,
     sync::{
@@ -31,7 +26,10 @@ struct Waiting {
     )>,
     work: Vec<(Ticket<()>, BoxSubmittedWorkDoneCallback)>,
     lost: Option<(Ticket<web::GpuDeviceLostInfo>, BoxDeviceLostCallback)>,
-    uncaptured: Option<(Ticket<Option<web::GpuError>>, Arc<dyn wgpu::UncapturedErrorHandler>)>,
+    uncaptured: Option<(
+        Ticket<Option<web::GpuError>>,
+        Arc<dyn wgpu::UncapturedErrorHandler>,
+    )>,
     handler: Option<Arc<dyn wgpu::UncapturedErrorHandler>>,
     /// The app's open error scopes, as the host has them, each with an error the guest raised
     /// itself (where WebGPU throws and wgpu reports a validation error instead).
@@ -636,8 +634,10 @@ impl DeviceInterface for Device {
         desc: &wgpu::ComputePipelineDescriptor<'_>,
     ) -> DispatchComputePipeline {
         let made = PREPARED.with_borrow_mut(|prepared| prepared.compute.take());
-        let pipeline =
-            made.unwrap_or_else(|| self.device.create_compute_pipeline(compute_descriptor(desc)));
+        let pipeline = made.unwrap_or_else(|| {
+            self.device
+                .create_compute_pipeline(compute_descriptor(desc))
+        });
         DispatchComputePipeline::custom(ComputePipeline(pipeline))
     }
 
@@ -940,7 +940,12 @@ impl QueueInterface for Queue {
         let Some(pieces) = pieces else {
             return write(texture, data, data_layout, size);
         };
-        for Rows { rows, layer, data: at } in pieces {
+        for Rows {
+            rows,
+            layer,
+            data: at,
+        } in pieces
+        {
             let mut texture = texture.clone();
             texture.origin.y += rows.start;
             texture.origin.z += layer;

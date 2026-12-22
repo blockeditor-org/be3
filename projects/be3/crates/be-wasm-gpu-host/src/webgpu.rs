@@ -889,8 +889,8 @@ impl Gpu {
         let host = self.device.limits();
         let mut limits = floor(&host);
         if let Some(asked) = record {
-            let asked = asked
-                .map_err(|message| refuse(web::RequestDeviceErrorKind::TypeError, message))?;
+            let asked =
+                asked.map_err(|message| refuse(web::RequestDeviceErrorKind::TypeError, message))?;
             for (name, value) in asked {
                 let Some(value) = value else {
                     continue;

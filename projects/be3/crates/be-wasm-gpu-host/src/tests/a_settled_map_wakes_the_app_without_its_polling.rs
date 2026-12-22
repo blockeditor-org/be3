@@ -14,22 +14,18 @@ fn a_settled_map_wakes_the_app_without_its_polling() {
             label: None,
         },
     );
-    let mapping = gpu.map_async(
-        GpuBuffer(buffer.0),
-        GpuMapMode::READ,
-        None,
-        None);
+    let mapping = gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
     wakes
         .recv_timeout(std::time::Duration::from_secs(30))
         .expect("the settled map woke the app");
     let mapped: Result<(), MapAsyncError> = web::settled_now(&mut gpu, mapping);
     assert!(mapped.is_ok());
-    assert_eq!(gpu.gpu_buffer_get_mapped_range_get_with_copy(GpuBuffer(buffer.0), None, None).ok(), Some(vec![0; 8]));
-    let mapping_again = gpu.map_async(
-        GpuBuffer(buffer.0),
-        GpuMapMode::READ,
-        None,
-        None);
+    assert_eq!(
+        gpu.gpu_buffer_get_mapped_range_get_with_copy(GpuBuffer(buffer.0), None, None)
+            .ok(),
+        Some(vec![0; 8])
+    );
+    let mapping_again = gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
     let again: Result<(), MapAsyncError> = settled(&mut gpu, mapping_again);
     assert!(
         again.is_err(),

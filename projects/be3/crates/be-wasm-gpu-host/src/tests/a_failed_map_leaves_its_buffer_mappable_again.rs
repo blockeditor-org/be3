@@ -17,13 +17,7 @@ fn a_failed_map_leaves_its_buffer_mappable_again() {
             label: None,
         },
     );
-    let map = |gpu: &mut Gpu, mode| {
-        gpu.map_async(
-            GpuBuffer(buffer.0),
-            mode,
-            None,
-            None)
-    };
+    let map = |gpu: &mut Gpu, mode| gpu.map_async(GpuBuffer(buffer.0), mode, None, None);
     let reading = map(&mut gpu, GpuMapMode::READ);
     let read: Result<(), MapAsyncError> = settled(&mut gpu, reading);
     assert!(

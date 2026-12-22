@@ -23,7 +23,11 @@ fn a_device_refused_and_an_answer_never_heard_leave_nothing_held() {
     };
     let refused = gpu.new_device(Some(descriptor));
     assert!(refused.is_err(), "{refused:?}");
-    assert_eq!(gpu.objects_held(), held, "the limits asked for are let go of");
+    assert_eq!(
+        gpu.objects_held(),
+        held,
+        "the limits asked for are let go of"
+    );
 
     let instance = gpu.get_gpu();
     let adapter = gpu.request_adapter(instance, None);

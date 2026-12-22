@@ -25,5 +25,9 @@ fn a_mapped_range_is_read_only_while_mapped() {
     assert_eq!(read(&mut gpu, 8, 4), Some(vec![9, 10, 11, 12]));
     assert_eq!(read(&mut gpu, 2, 4), None, "a misaligned read is refused");
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
-    assert_eq!(read(&mut gpu, 0, 8), None, "a read of an unmapped buffer is refused");
+    assert_eq!(
+        read(&mut gpu, 0, 8),
+        None,
+        "a read of an unmapped buffer is refused"
+    );
 }
