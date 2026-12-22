@@ -75,10 +75,18 @@ pub struct Said {
 
 impl Said {
     /// What the author of an entry that says this signs as the app `app`'s
-    /// (`be_block_protocol::log_signed`): the hash of the salt, then the bytes framed by the
-    /// app's id (`by_app`).
+    /// (`be_block_protocol::log_signed`): the hash of `SAID`, so what an importer signs
+    /// (`ExportedEntry::sealed`) never reads as something it said, then the salt, then the bytes
+    /// framed by the app's id (`by_app`).
     pub fn hash(&self, app: &str) -> Hash {
-        Hash::of(&[&self.salt[..], &super::by_app(app, &self.bytes)].concat())
+        Hash::of(
+            &[
+                &[SAID][..],
+                &self.salt[..],
+                &super::by_app(app, &self.bytes),
+            ]
+            .concat(),
+        )
     }
 
     /// What an entry's payload seals: `SAID`, the salt, then the bytes.

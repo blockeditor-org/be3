@@ -53,20 +53,6 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
   administrator setting a new phrase can be sealed under the key being replaced. Done when: the race
   shown by a test and closed, or shown harmless with the reason written in projects/be3/guides/blocks/keys.md.
 
-## 59. Audits
-
-- **An import's signature can pass for something its importer said.** An author signs an entry's
-  id and a hash (`be_block_protocol::log_signed`): for what they say, of the salt, the app's id
-  and the payload (`Said::hash`); for history they import, of `IMPORTED`, its place, the history's
-  length and the entry (`ExportedEntry::sealed`). Only the second hash covers which of the two it
-  is, so bytes signed as one can be read as the other. The first 32 bytes of an import's are then
-  the salt, and the app's id and its length fall in the exported entry's id, which whoever made
-  the file chose. So someone who gives an account an export to import, holds the new block's key
-  and has the server's help could show that import's entry as a message the importer wrote. Done
-  when: `Said::hash` covers `SAID` first, as what it seals does, a test shows an import's
-  signature verifies as nothing said, and projects/be3/guides/blocks/keys.md ("Signing what a
-  person writes") says so. Depends on: the user's word, since it changes what is signed.
-
 ## 60. Flaky host tests
 
 Each fails a whole `./scripts/verify` when it flakes.

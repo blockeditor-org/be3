@@ -575,8 +575,9 @@ pub const MAX_LOG_ENTRY_BYTES: usize = 64 * 1024;
 pub const MAX_LOG_REDACTIONS_ASKED: usize = 256;
 
 /// What an entry's author signs (`sign_authored`, which binds it to its block): the entry's id
-/// and `said`, the hash of a random salt sealed with the payload, then the payload as the app
-/// wrote it framed by the app's id (`be_block_client::Said::hash`), not the sealed bytes: so it
+/// and `said`, the hash of a byte that says it wrote this rather than imported it, a random salt
+/// sealed with the payload, then the payload as the app wrote it framed by the app's id
+/// (`be_block_client::Said::hash`), not the sealed bytes: so it
 /// verifies wherever its plaintext and salt go (an export), only in the app that wrote it, and
 /// the server can neither move it to another id nor replay it under a new one (an id the log
 /// holds is answered, not appended again). The salt keeps a signature from confirming a guessed
