@@ -437,25 +437,16 @@ fn Stage(review: Review) -> NodeId {
                         <Frame align=Align::Center padding=Space::Xl3>
                             <List spacing=Space::None>
                                 <Show value={loading}>
-                                    <List
-                                        align=Align::Center
-                                        spacing=SPACING
+                                    <LoadingState
+                                        label="Loading the image"
                                         @test_id={"paint_review.image.loading"}
-                                    >
-                                        <Progress
-                                            width=INLINE_PROGRESS_WIDTH
-                                            label="Loading the image"
-                                        />
-                                        <Text style=TextStyle::CAPTION>"Loading the image"</Text>
-                                    </List>
+                                    />
                                 </Show>
                                 <Show value={move || !notice.with(String::is_empty)}>
-                                    <Text
-                                        style=TextStyle::HEADING
+                                    <EmptyState
+                                        title={notice}
                                         @test_id={"paint_review.image.none"}
-                                    >
-                                        {notice}
-                                    </Text>
+                                    />
                                 </Show>
                                 <Show value={failure}>|reason: ReadSignal<String>|
                                     <Text

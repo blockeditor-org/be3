@@ -61,9 +61,9 @@ content in that room, and content can size itself to it before it opens.
 `Placement::Menu`, which menus (`MenuPopup`, context menus) use,
 instead covers its anchor when neither side has room, as low as the window
 allows, and shrinks only when it is taller than the window
-(`layer::resolve_rect`). A `MenuButton` given `bounds`, those of what is around
-its bar, opens `BELOW_START` instead: a dock bar's grip and the desktop bar's own
-menus, which must not hide the bar. The HTML core places a `Menu` and a `Beside` from its
+(`layer::resolve_rect`). In a `PopupArea` a menu opens
+`BELOW_START` instead: a dock bar's grip and the desktop bar's own menus, which must not hide the
+bar. The HTML core places a `Menu` and a `Beside` from its
 measured size through `layer::resolve_rect`, as the native core does: CSS
 anchor positioning cannot cover an anchor, and its fallbacks re-align a box
 instead of shifting it and ignore the margin. So an open one there moves only
@@ -73,8 +73,9 @@ cores agree near the window's corner. Something placed at a point rather than
 beside anything (the dock's drop marker) is `At`.
 
 `bounds` (window coordinates) narrows the room an overlay is placed, flipped,
-shifted and shrunk in; a menu passes it to its submenus, and a panel that must
-not cover a dock's bands takes the dock's area. The HTML core ignores it, and
+shifted and shrunk in. No popup component takes it: a part of the window whose popups must stay
+in some area (a desktop's bar, on its own display and clear of itself) provides that area once,
+as a `PopupArea` context. The HTML core ignores it, and
 caps menus and `Beside` overlays with a `max-width` and `max-height` from
 `layer::room`.
 

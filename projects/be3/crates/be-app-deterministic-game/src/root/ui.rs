@@ -244,7 +244,7 @@ fn GameError(snapshot: ReadSignal<GameSnapshot>) -> NodeId {
         <Card>
             <List spacing=Space::Md>
                 <Text style=TextStyle::HEADING>"Game unavailable"</Text>
-                <Text style=TextStyle::PARAGRAPH @test_id={"game.error"}>{error}</Text>
+                <Text color=TextColor::Muted @test_id={"game.error"}>{error}</Text>
             </List>
         </Card>
     }

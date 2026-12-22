@@ -63,7 +63,7 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                     }}
                 >
                     <Show value={none}>
-                        <SettingsRow label="No screen is connected to this session." />
+                        <EmptyState title="No screen is connected to this session." />
                     </Show>
                     <Show value={arranged}>
                         <ArrangementRow

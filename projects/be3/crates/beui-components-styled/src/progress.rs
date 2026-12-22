@@ -9,7 +9,7 @@ use crate::tokens::{Length, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::Direction;
 
-const HEIGHT: Size = Size::Track;
+pub(crate) const HEIGHT: Size = Size::Track;
 const SEGMENT: f32 = 0.35;
 const SLIVER: f32 = 0.00001;
 

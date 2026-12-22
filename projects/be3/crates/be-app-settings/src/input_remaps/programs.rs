@@ -271,7 +271,7 @@ pub(super) fn ProgramDialog(
             on_dismiss={move || scoping.set(None)}
         >
             <Form>
-                <Text style=TextStyle::PARAGRAPH>
+                <Text color=TextColor::Muted>
                     "They apply only while that program's window has the keyboard."
                 </Text>
                 <Show value={listing}>
@@ -306,7 +306,7 @@ pub(super) fn ProgramDialog(
                             <Text style=TextStyle::CAPTION>"Search to find more programs."</Text>
                         </Show>
                         <Show value={none}>
-                            <Text style=TextStyle::CAPTION>"No program matches."</Text>
+                            <EmptyState title="No program matches." />
                         </Show>
                     </List>
                 </Show>

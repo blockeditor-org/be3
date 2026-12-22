@@ -343,7 +343,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
     // listing arrives it says so here.
     let fallback = move |pending: Pending| match pending {
         Pending::Loading => view! {
-            <Text style=TextStyle::CAPTION>"Loading revisions…"</Text>
+            <LoadingState label="Loading revisions" />
         },
         Pending::Failed(error) => view! {
             <ListingFailed history error />
@@ -354,7 +354,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
             <Section>
                 <Loading fallback>||
                     <Show value={move || history.listing.pending() && elsewhere.get()}>
-                        <Text style=TextStyle::CAPTION>"Loading revisions…"</Text>
+                        <LoadingState label="Loading revisions" />
                     </Show>
                     <Show value={history.busy}>
                         <Text style=TextStyle::CAPTION>"Working…"</Text>
@@ -367,7 +367,7 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                                 && none_listed.get()
                         }}
                     >
-                        <Text style=TextStyle::CAPTION>"No saved revisions yet."</Text>
+                        <EmptyState title="No saved revisions yet." />
                     </Show>
                     <Show value={error}>|error: ReadSignal<String>|
                         <ListingFailed history error />

@@ -100,12 +100,11 @@ pub(super) fn Sandboxes(state: State) -> NodeId {
             <KeyNotice state />
             <Filters state />
             <Show value={empty}>
-                <List spacing=SPACING @test_id="boat.empty">
-                    <Text>"No sandboxes"</Text>
-                    <Text style=TextStyle::CAPTION>
-                        "Sandboxes made with boat's command line or its dashboard show up here."
-                    </Text>
-                </List>
+                <EmptyState
+                    title="No sandboxes"
+                    message="Sandboxes made with boat's command line or its dashboard show up here."
+                    @test_id="boat.empty"
+                />
             </Show>
             <List spacing=SPACING>
                 <ForEach value={ids} view={rows} />

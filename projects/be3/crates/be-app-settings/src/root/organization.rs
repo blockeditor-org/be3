@@ -287,7 +287,7 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
                 <ForEach
                     value={workspaces}
                     fallback={|| view! {
-                        <SettingsRow label="No workspaces yet" compact=true />
+                        <EmptyState title="No workspaces yet" />
                     }}
                 >|workspace: Uuid, index: ReadSignal<usize>| {
                     let setting = keep_setting(workspace);

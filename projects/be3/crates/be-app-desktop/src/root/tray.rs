@@ -6,7 +6,6 @@ use be_sdk_beui::beui::{Image, NodeId, Pos2, ScrollGesture, window_origin};
 use be_sdk_beui::desktop;
 use beui::{Align, Direction};
 
-use super::bar::bar_bounds;
 use be_sdk_beui::{
     Editor, HostImage, HostTrayItem, TrayClick, TrayMenuEntry, TrayRequest, TrayStatus, TrayToggle,
     TrayWatch,
@@ -160,7 +159,6 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
             glyph=ICON_BLOCKS
             click_opens={move || item_is_menu.get() && has_menu.get()}
             secondary_opens={has_menu}
-            bounds={bar_bounds()}
             @test_id={prefix.clone()}
             items={view! {
                 <TrayEntries entries chosen prefix={prefix.clone()} />

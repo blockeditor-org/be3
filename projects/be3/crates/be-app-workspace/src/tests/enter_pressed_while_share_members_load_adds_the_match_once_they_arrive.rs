@@ -23,14 +23,14 @@ fn enter_pressed_while_share_members_load_adds_the_match_once_they_arrive() {
             _ => None,
         })
         .expect("opening the share dialog asks who can open the block");
-    assert!(fixture.says("Loading members…"));
+    assert!(fixture.test.shown("share.loading"));
 
     fixture.test.click("share.query");
     fixture.settle();
     fixture.test.type_text("fri");
     fixture.test.key(Key::Enter, Modifiers::NONE);
     fixture.settle();
-    assert!(fixture.says("Loading members…"));
+    assert!(fixture.test.shown("share.loading"));
 
     let grant = |account: Uuid, name: &str, granted: Option<AccessLevel>| AccessGrant {
         account: account.into_bytes(),

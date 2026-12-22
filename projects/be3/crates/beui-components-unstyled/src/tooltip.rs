@@ -8,7 +8,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Key, KeyPhase, PointerPress};
-use beui_view::types::{Placement, Pos2, Rect};
+use beui_view::types::{Placement, Pos2};
 
 pub const TOOLTIP_DELAY: Duration = Duration::from_millis(450);
 
@@ -73,7 +73,6 @@ pub fn Tooltip(
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    #[prop(default = None)] bounds: Prop<Option<Rect>>,
     children: Child,
     content: RenderFn<TooltipHandle, NodeId>,
 ) -> NodeId {
@@ -198,7 +197,6 @@ pub fn Tooltip(
                     anchor=anchor
                     at
                     placement
-                    bounds
                     sheet=SheetWhen::Never
                     policy=LayerPolicy::Inert
                     contains_focus=false

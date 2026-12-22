@@ -211,16 +211,13 @@ fn Sidebar(model: Model) -> NodeId {
                         </ListItem>
                     </List>
                     <Show value={loading}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <Progress width=Size::Sm label="Loading pull requests" />
-                            <Text style=TextStyle::CAPTION>"Loading pull requests"</Text>
-                        </List>
+                        <LoadingState label="Loading pull requests" />
                     </Show>
                     <Show value={failed}>
                         <Text color=TextColor::Danger>{error}</Text>
                     </Show>
                     <Show value={empty}>
-                        <Text style=TextStyle::CAPTION>{empty_text}</Text>
+                        <EmptyState title={empty_text} />
                     </Show>
                 </List>
             </Frame>

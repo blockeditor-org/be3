@@ -1,4 +1,4 @@
-use beui_components_styled::{Card, Frame, List, Padding, Size, Space, Text, TextStyle};
+use beui_components_styled::{Card, Frame, List, Padding, Size, Space, Text, TextColor, TextStyle};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2};
 
@@ -21,7 +21,7 @@ pub fn NoticeCard(notice: ReadSignal<Notice>) -> NodeId {
             <Card max_width={Some(Size::Dialog)}>
                 <List spacing=Space::Sm>
                     <Text style=TextStyle::HEADING>{title}</Text>
-                    <Text style=TextStyle::PARAGRAPH>{detail}</Text>
+                    <Text color=TextColor::Muted>{detail}</Text>
                 </List>
             </Card>
         </Frame>

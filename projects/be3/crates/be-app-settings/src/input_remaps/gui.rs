@@ -265,23 +265,23 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
                 }}
             >
                 <Section grouped=true title=EVERYWHERE description="In every program.">
-                    <SettingsRow
-                        label="No remaps yet"
-                        description="Add one, then pick the key you want to change."
-                        compact=true
-                    >
-                        <Button
-                            label="Add remap"
-                            glyph={Some(ICON_PLUS)}
-                            disabled={adding_off}
-                            @node_ref={&add_first}
-                            @test_id={"input-remaps.add-rule"}
-                            on_click={move || {
-                                opener.fill(add_first.get());
-                                change.call(Change::AddRule(None));
-                            }}
-                        />
-                    </SettingsRow>
+                    <EmptyState
+                        title="No remaps yet"
+                        message="Add one, then pick the key you want to change."
+                        action={view! {
+                            <Button
+                                label="Add remap"
+                                glyph={Some(ICON_PLUS)}
+                                disabled={adding_off}
+                                @node_ref={&add_first}
+                                @test_id={"input-remaps.add-rule"}
+                                on_click={move || {
+                                    opener.fill(add_first.get());
+                                    change.call(Change::AddRule(None));
+                                }}
+                            />
+                        }}
+                    />
                 </Section>
             </Show>
             <ForEach value={groups}>|group: usize|
@@ -346,9 +346,9 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
             <ForEach
                 value={rules}
                 fallback={|| view! {
-                    <SettingsRow
-                        label="No remaps here yet"
-                        description="Add one, then pick the key you want to change."
+                    <EmptyState
+                        title="No remaps here yet"
+                        message="Add one, then pick the key you want to change."
                     />
                 }}
             >|rule: usize|

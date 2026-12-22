@@ -20,7 +20,7 @@ pub fn ErrorText(text: Memo<Option<String>>) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Show value={text}>|text: ReadSignal<String>|
-                <Text style=TextStyle::PARAGRAPH color=TextColor::Danger>{text}</Text>
+                <Text color=TextColor::Danger>{text}</Text>
             </Show>
         </List>
     }
@@ -48,11 +48,7 @@ pub fn AccountsScreen(
                 <ForEach
                     value={keys}
                     fallback={|| view! {
-                        <Card>
-                            <Text style=TextStyle::CAPTION>
-                                "No accounts yet. Add one to get started."
-                            </Text>
-                        </Card>
+                        <EmptyState title="No accounts yet" message="Add one to get started." />
                     }}
                 >|key: String| {
                     let account = create_memo(move || {
