@@ -2804,6 +2804,9 @@ pub(crate) fn OverlaysPage() -> NodeId {
             <Sample title="Popover" code={vec![FiltersButton::SOURCE, FilterPopover::SOURCE]}>
                 <FiltersButton />
             </Sample>
+            <Sample title="Popover without a button" code={vec![HeldPopover::SOURCE]}>
+                <HeldPopover />
+            </Sample>
             <Sample title="Dialog" code={vec![DiscardDialog::SOURCE]}>
                 <DiscardDialog />
             </Sample>
@@ -2880,6 +2883,34 @@ fn FiltersButton() -> NodeId {
                 </Popover>
             </KeepAlive>
         </List>
+    }
+}
+
+/// Shown while a signal says so, over the middle of the node it is given.
+#[sample]
+#[component]
+fn HeldPopover() -> NodeId {
+    let open = create_signal(false);
+    let place = NodeRef::new();
+    view! {
+        <Frame
+            @node_ref=&place
+            border={Border::DEFAULT}
+            radius=Radius::Lg
+            padding={Padding::all(Space::Xl3)}
+            align=Align::Center
+        >
+            <List align=Align::Center spacing=Space::None>
+                <Button
+                    label="Show it here"
+                    @test_id="demo.held-popover"
+                    on_click={move || open.set(true)}
+                />
+                <PopoverPopup over=place open>|_popup: PopupHandle|
+                    <Text>"Escape or a press outside closes this."</Text>
+                </PopoverPopup>
+            </List>
+        </Frame>
     }
 }
 

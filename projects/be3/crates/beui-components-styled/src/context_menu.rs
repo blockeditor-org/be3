@@ -142,7 +142,8 @@ pub fn MenuRows(
     }
 }
 
-/// The face of an `unstyled::MenuPopup`: a panel of the menu's rows, or a sheet of them.
+/// The face of an `unstyled::MenuPopup`: a panel of the menu's rows, or a sheet of them. Public
+/// for beui-dock-host, the dock's style; `beui::styled` does not offer it.
 #[component]
 pub fn MenuFace(popup: PopupHandle) -> NodeId {
     match popup.sheet {

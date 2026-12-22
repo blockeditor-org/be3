@@ -18,14 +18,15 @@ const PADDING_VERTICAL: Space = Space::Xl2;
 const PAGE_SPACING: Space = Space::Xl3;
 const SECTION_SPACING: Space = Space::Md;
 const CONTENT_SPACING: Space = Space::Lg;
-const HEADING_SPACING: Space = Space::Xs2;
+const HEADING_SPACING: Space = Space::Sm;
 const GROUPED_HEADING_INSET: Padding = Padding::horizontal(Space::Xs);
 const SECTION_TITLE: TextStyle = TextStyle::HEADING.bold();
 
 /// A page of an app: its title and description over its sections, inset from the edges, no
 /// wider than reads well and scrolling as a whole. A `ListItem sticky=true` in it, filled so what
 /// passes under it is hidden, stays in view above a long list. `narrow` is for a page that asks
-/// one thing, such as signing in or choosing an account. What is inside asks the page's width with `narrower_than`.
+/// one thing, such as signing in or choosing an account. What is inside asks the page's width
+/// with `narrower_than`.
 #[component]
 pub fn Page(
     #[prop(default = String::new())] title: Prop<String>,

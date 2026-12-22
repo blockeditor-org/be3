@@ -39,7 +39,7 @@ pub(super) fn SignIn(state: State) -> NodeId {
     let whose = create_memo(move || {
         match organization.get() {
         organization if organization.is_empty() => {
-            "Make the key in your own boat.dev account, or name an organization below to show its sandboxes instead.".to_owned()
+            "Make the key in your own boat.dev account, or in an organization you name below, to show its sandboxes instead.".to_owned()
         }
         organization => format!("Make the key in the {organization} organization: an organization's key sees only that organization."),
     }
@@ -114,7 +114,21 @@ pub(super) fn SignIn(state: State) -> NodeId {
                         on_click={move || open_keys()}
                     />
                 </List>
-                <Form>
+            </Section>
+            <Section title="2. Make a key with these actions">
+                <Text style=TextStyle::CODE @test_id="boat.sign-in.actions">{actions}</Text>
+                <Text style=TextStyle::CAPTION>
+                    {format!("Set it to expire in {KEY_DAYS} days, the longest boat.dev allows. Or make it with boat's command line:")}
+                </Text>
+                <TextInput
+                    value={create_signal(command)}
+                    label="Command"
+                    copyable=true
+                    @test_id="boat.sign-in.command"
+                />
+            </Section>
+            <Section title="3. Connect with it">
+                <Form on_submit={move |()| connect()}>
                     <Field label="Organization" description="By name or id">
                         <TextInput
                             value={organization_draft}
@@ -130,22 +144,6 @@ pub(super) fn SignIn(state: State) -> NodeId {
                             }}
                         />
                     </Field>
-                </Form>
-            </Section>
-            <Section title="2. Make a key with these actions">
-                <Text style=TextStyle::CODE @test_id="boat.sign-in.actions">{actions}</Text>
-                <Text style=TextStyle::CAPTION>
-                    {format!("Set it to expire in {KEY_DAYS} days, the longest boat.dev allows. Or make it with boat's command line:")}
-                </Text>
-                <TextInput
-                    value={create_signal(command)}
-                    label="Command"
-                    copyable=true
-                    @test_id="boat.sign-in.command"
-                />
-            </Section>
-            <Section title="3. Paste it here">
-                <Form on_submit={move |()| connect()}>
                     <Field label="API key">
                         <TextInput
                             value={secret}
@@ -167,28 +165,30 @@ pub(super) fn SignIn(state: State) -> NodeId {
                             today={Some(today)}
                         />
                     </Field>
+                    <Show value={problem}>|problem: ReadSignal<String>|
+                        <Text color=TextColor::Danger @test_id="boat.sign-in.problem">
+                            {problem}
+                        </Text>
+                    </Show>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                        <Button
+                            label="Connect"
+                            variant=ButtonVariant::Primary
+                            disabled={unchecked}
+                            busy={checking}
+                            @test_id="boat.sign-in.connect"
+                            on_click={move || connect()}
+                        />
+                        <Show value={replacing}>
+                            <Button
+                                label="Cancel"
+                                @test_id="boat.sign-in.cancel"
+                                on_click={move || reconnecting.set(false)}
+                            />
+                        </Show>
+                    </List>
                 </Form>
             </Section>
-            <Show value={problem}>|problem: ReadSignal<String>|
-                <Text color=TextColor::Danger @test_id="boat.sign-in.problem">{problem}</Text>
-            </Show>
-            <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <Button
-                    label="Connect"
-                    variant=ButtonVariant::Primary
-                    disabled={unchecked}
-                    busy={checking}
-                    @test_id="boat.sign-in.connect"
-                    on_click={move || connect()}
-                />
-                <Show value={replacing}>
-                    <Button
-                        label="Cancel"
-                        @test_id="boat.sign-in.cancel"
-                        on_click={move || reconnecting.set(false)}
-                    />
-                </Show>
-            </List>
         </Page>
     }
 }
