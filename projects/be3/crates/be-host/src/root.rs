@@ -279,7 +279,7 @@ pub struct RootShell {
     push: PushRelay,
     /// What the host keeps (the plan's What the host keeps): the platform, and on the page its
     /// own block stack, which it steps each frame and the root shows.
-    core: Platform,
+    pub(crate) core: Platform,
     document: beui::native::Document,
     /// What the window shows of the root's frames.
     surfaces: Surfaces,
@@ -1377,9 +1377,6 @@ impl RootShell {
         // What the root asked of the block stack the stack's instance serves it all, and the
         // host shows only its own part of the view.
         root.show_core(host_view(&self.core));
-        // While the session is locked, only a frame that drew the lock screen shows: until one
-        // comes, after a lock request or a resume, the window shows nothing new.
-        let held = platform::locked(&self.core) && !done.locked;
         // The screen lock and the displays' keep changes, what the host keeps of the platform.
         self.platform.serve(&mut self.core, root, time, done.locked);
         #[cfg(not(target_arch = "wasm32"))]
@@ -1447,7 +1444,7 @@ impl RootShell {
         self.pastes = focused.pastes;
         // be-wasm-root-host fills in what the root left out as its last frame's.
         Some(RootWindow {
-            held,
+            drew_lock: done.locked,
             ime: match focused.ime {
                 be_wasm_root_api::ImeShown::At(area) => Some(area),
                 be_wasm_root_api::ImeShown::Hidden | be_wasm_root_api::ImeShown::Unchanged => None,
@@ -1463,7 +1460,10 @@ impl RootShell {
         let Some(root) = &mut self.root else {
             return;
         };
-        if window.held {
+        // While the session is locked, only a frame that drew the lock screen shows: until one
+        // comes, after a lock request or a resume, the window shows nothing new. The frame that
+        // asked for the lock is already none.
+        if platform::locked(&self.core) && !window.drew_lock {
             return;
         }
         let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
@@ -1505,8 +1505,8 @@ impl RootShell {
 /// What a root's frame asks of the window (`frame-done`'s `ime` and `layers`), shown after its
 /// host frame's last pass.
 struct RootWindow {
-    /// Whether the frame is held back, as it does not show the lock screen of a locked session.
-    held: bool,
+    /// Whether the frame drew the lock screen (`frame-done.locked`).
+    drew_lock: bool,
     /// The input method's area, in the window holding the keyboard, and where that window's top
     /// left is in the host's.
     ime: Option<Vec<u8>>,
