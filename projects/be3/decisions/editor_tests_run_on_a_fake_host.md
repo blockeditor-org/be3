@@ -35,3 +35,6 @@ about what `BeuiTest` does.
 
 - Both harnesses, with some editor tests moved over: two ways to write one test. What needs the
   real host is a host test (projects/be3/guides/testing_a_gui.md).
+- Checks run against both `ContentStore` and the block stack, to keep the two in step: every
+  difference found was in the thin layer that answers the replica's calls, and each is fixed and
+  has a test in be-sdk-test.
