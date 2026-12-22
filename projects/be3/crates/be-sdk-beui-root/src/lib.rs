@@ -433,6 +433,9 @@ impl BeuiSurface {
         runner.windows()[0]
             .reports
             .system_preferences(root.0.preferences.get().into());
+        // It has the keyboard only once the root's router gives it (`Input::Focus`): two of the
+        // root's surfaces may each have a field focused, as the lock screens of two displays do.
+        runner.push(Incoming::points(be_lib_ui_types::Input::Focus(false)));
         let woken = Arc::new(AtomicBool::new(false));
         let waking = Arc::clone(&woken);
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);

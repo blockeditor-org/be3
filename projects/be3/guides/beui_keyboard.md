@@ -268,7 +268,8 @@ never hears the presses that made them held: Ctrl held, then a click on an unfoc
 gives that view `Focus(true)`, `Modifiers(ctrl)`, then the click. Input made before a
 screen is announced is dropped (`Instances::gate`), and forgets what the app heard, so what
 it held is sent with the next input that gets through.
-An app's document starts without the keyboard (`use_document_keyboard()` false) and
+An app's document, and each of a root's own surfaces (`BeuiSurface`), starts without the
+keyboard (`use_document_keyboard()` false; a field draws neither its ring nor its caret) and
 has it while any of its views does; a focused view that closes takes it away.
 A view can be given the keyboard before the app has matched it a window (a joined dock tab's
 view, built again each time its group is shown, is given it at once): its `Focus(true)` has no
