@@ -390,7 +390,7 @@ pub(super) enum Command {
         name: String,
         reply: BlockAgentReply,
     },
-    /// An app's `Op::RotateAgentToken` or `remove-agent`, refused for anything but a block's agent
+    /// An app's `rotate-agent-token` or `remove-agent`, refused for anything but a block's agent
     /// the person made.
     BlockAgent {
         agent: Uuid,
@@ -3922,7 +3922,7 @@ async fn create_agent(
             name: agent.name,
             server: config.server_url.clone(),
             organization,
-            token,
+            token: token.0,
             phrase: phrase.to_string(),
         },
     ))
@@ -3955,12 +3955,13 @@ async fn change_block_agent(peer: &Peer<Store>, agent: Uuid, change: AgentChange
     }
     match change {
         AgentChange::Rotate(reply) => reply.send(
-            ask(be_block_protocol::write::<String, _>(
+            ask(be_block_protocol::write::<be_block_protocol::Secret, _>(
                 &connection,
                 Some(organization),
                 be_block_protocol::Op::RotateAgentToken(agent),
             ))
             .await
+            .map(|token| token.0)
             .map_err(|error| error.to_string()),
         ),
         // An agent not listed (removed, or collected with its block) is as removed as asked, and is

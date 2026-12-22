@@ -10,7 +10,11 @@ async fn an_agent_takes_no_new_recovery_key() {
     let personal = creator.personal().await;
     creator.open(personal).await;
     let response = creator.agent(personal, "Helper").await;
-    let Ok(be_block_protocol::CreatedAgent { token, .. }) = response else {
+    let Ok(be_block_protocol::CreatedAgent {
+        token: be_block_protocol::Secret(token),
+        ..
+    }) = response
+    else {
         panic!("creating an agent failed: {response:?}");
     };
     let mut agent = harness.second_connection(&token, personal).await;

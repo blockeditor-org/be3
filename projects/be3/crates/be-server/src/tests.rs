@@ -792,7 +792,7 @@ impl TestClient {
         );
         let Authenticated {
             account,
-            token,
+            token: be_block_protocol::Secret(token),
             client,
             ..
         } = hello
@@ -2006,7 +2006,7 @@ fn token_hello(token: &str) -> Vec<u8> {
     hello(
         BUILD,
         &be_block_protocol::Greeting {
-            token: Some(token.to_owned()),
+            token: Some(be_block_protocol::Secret(token.to_owned())),
         },
     )
 }
@@ -2033,7 +2033,7 @@ async fn greet(url: &str, build: &str, token: Option<&str>) -> Socket {
 /// Greets the server over `socket` as `greet` does.
 async fn greet_over(mut socket: Socket, build: &str, token: Option<&str>) -> Socket {
     let greeting = be_block_protocol::Greeting {
-        token: token.map(str::to_owned),
+        token: token.map(|token| be_block_protocol::Secret(token.to_owned())),
     };
     socket
         .send(WsMessage::Binary(hello(build, &greeting)))
@@ -2347,7 +2347,7 @@ impl TestClient {
         .await
         .map(|created| {
             remember_secret(created.agent.account, secret);
-            (created.agent.account, created.token)
+            (created.agent.account, created.token.0)
         })
     }
 
@@ -2888,7 +2888,7 @@ async fn begin_session(harness: &Harness) -> (String, String) {
     let DeviceLoginAnswer::Begun(begun) = begun else {
         panic!("beginning a sign-in answered {begun:?}");
     };
-    (begun.code, begun.secret)
+    (begun.code, begun.secret.0)
 }
 
 /// Polls a browser sign-in once, as a one-shot call.
@@ -2910,7 +2910,10 @@ async fn poll_login(
     code: &str,
     secret: &str,
 ) -> Result<be_block_protocol::BrowserLoginState, Error> {
-    let (code, secret) = (code.to_owned(), secret.to_owned());
+    let (code, secret) = (
+        code.to_owned(),
+        be_block_protocol::Secret(secret.to_owned()),
+    );
     let polled = harness
         .once(|peer| server::client::device_login(peer, DeviceLoginStep::Poll { code, secret }))
         .await?;

@@ -430,7 +430,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
     };
     let be_block_protocol::CreatedAgent {
         agent,
-        token: agent_token,
+        token: be_block_protocol::Secret(agent_token),
     } = ask(
         be_block_protocol::write::<be_block_protocol::CreatedAgent, _>(
             &owner.connection(),

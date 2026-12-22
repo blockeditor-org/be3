@@ -466,7 +466,7 @@ const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 /// The share of a `Query::Blocks` answer its objects take at most; its journals take half that,
 /// and its summaries `SUMMARY_BYTES` (`contents_room`).
 const CONTENTS_BYTES: usize = MAX_FRAME_BYTES / 2;
-/// The summaries of one `Query::Blocks` or `Query::Blocks` answer: hundreds of blocks as they
+/// The summaries of one `Query::Blocks` answer: hundreds of blocks as they
 /// usually are, and a few with metadata near `limits::MAX_METADATA_BYTES`. The client asks again
 /// for those left out.
 const SUMMARY_BYTES: usize = MAX_FRAME_BYTES / 16;
