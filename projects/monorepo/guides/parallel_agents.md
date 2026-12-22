@@ -14,6 +14,10 @@ different numbers or rules for a run; where it does, it wins over this guide.
 - **Reviewers**: subagents on the coordinator's VM (the Agent tool), one per branch. They read
   code and run no builds, so they don't count against the builder limit.
 
+Subagents that do build on the coordinator's VM each need a worktree, whose buck2 daemon and
+relay hold 2 to 3 GB until `./scripts/buck kill`: run no more than two beside a verify. Worktrees
+share one stash, so none of them uses `git stash`.
+
 The limit on builders is what the build server can take; agents that don't build can run
 in larger numbers.
 

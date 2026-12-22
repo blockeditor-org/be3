@@ -17,6 +17,8 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -29,12 +31,15 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//third-party/rust:pollster-0.4.0",
+                "//third-party/rust:wit-parser-0.264.0",
             ],
             "test_features": [],
         },
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -47,12 +52,15 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//third-party/rust:pollster-0.4.0",
+                "//third-party/rust:wit-parser-0.264.0",
             ],
             "test_features": [],
         },
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -65,12 +73,15 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//third-party/rust:pollster-0.4.0",
+                "//third-party/rust:wit-parser-0.264.0",
             ],
             "test_features": [],
         },
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -83,12 +94,15 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//third-party/rust:pollster-0.4.0",
+                "//third-party/rust:wit-parser-0.264.0",
             ],
             "test_features": [],
         },
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -101,12 +115,15 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//third-party/rust:pollster-0.4.0",
+                "//third-party/rust:wit-parser-0.264.0",
             ],
             "test_features": [],
         },
         "wasm32-bindgen": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -123,6 +140,8 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -135,12 +154,15 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//third-party/rust:pollster-0.4.0",
+                "//third-party/rust:wit-parser-0.264.0",
             ],
             "test_features": [],
         },
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical-bindgen:be-wasm-canonical-bindgen",
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-gpu-convert:be-wasm-gpu-convert",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -153,6 +175,7 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//third-party/rust:pollster-0.4.0",
+                "//third-party/rust:wit-parser-0.264.0",
             ],
             "test_features": [],
         },

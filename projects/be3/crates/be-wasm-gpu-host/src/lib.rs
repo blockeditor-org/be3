@@ -1,4 +1,5 @@
 mod bundles;
+pub mod canonical;
 mod looks;
 mod queries;
 mod settling;
@@ -15,12 +16,12 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 use tables::{HashMap, HashSet};
 
+use canonical::webgpu::{self as web, names};
 use settling::Settling;
 use tables::Table;
 
 pub use settling::Wake;
 
-pub use be_wasm_gpu_abi;
 pub use wgpu;
 
 /// What an app's surface textures are made for: drawn on, shown by the host, read and copied
@@ -31,7 +32,7 @@ const SURFACE_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMEN
     .union(wgpu::TextureUsages::COPY_DST);
 
 /// A part of a canvas, in its pixels from its top left (be3:gpu's `canvas-rect`).
-pub use be_wasm_gpu_abi::host::CanvasRect;
+pub use canonical::host::CanvasRect;
 
 /// What a surface showed when it was last presented.
 #[derive(Clone, Debug)]
@@ -209,19 +210,30 @@ impl Surface {
 /// example-gpu-calls); their time counts in the step's. Ending a pass and finishing a bundle are
 /// timed: that is where wgpu validates and encodes everything recorded.
 pub fn only_records(function: &str) -> bool {
-    [
-        "[method]gpu-render-pass-encoder.",
-        "[method]gpu-compute-pass-encoder.",
-        "[method]gpu-render-bundle-encoder.",
-    ]
-    .iter()
-    .find_map(|pass| function.strip_prefix(pass))
-    .is_some_and(|method| !matches!(method, "end" | "finish"))
+    let recorded = function.strip_prefix("[method]").is_some_and(|method| {
+        [
+            web::GpuRenderPassEncoder::NAME,
+            web::GpuComputePassEncoder::NAME,
+            web::GpuRenderBundleEncoder::NAME,
+        ]
+        .iter()
+        .any(|pass| {
+            let method = method.strip_prefix(pass);
+            method.is_some_and(|method| method.starts_with('.'))
+        })
+    });
+    recorded
+        && !matches!(
+            function,
+            names::GPU_RENDER_PASS_ENCODER_END
+                | names::GPU_COMPUTE_PASS_ENCODER_END
+                | names::GPU_RENDER_BUNDLE_ENCODER_FINISH
+        )
 }
 
 /// Whether a gpu import submits work to the queue, which a host times apart.
 pub fn submits(function: &str) -> bool {
-    function == "[method]gpu-queue.submit"
+    function == names::GPU_QUEUE_SUBMIT
 }
 
 impl Gpu {
@@ -449,12 +461,12 @@ impl Gpu {
     }
 
     pub fn report(&mut self, message: String) {
-        if self.error.is_none() && !self.lost() {
+        if self.error.is_none() && !self.is_lost() {
             self.error = Some(message);
         }
     }
 
-    fn lost(&self) -> bool {
+    fn is_lost(&self) -> bool {
         self.settling.is_lost()
     }
 }

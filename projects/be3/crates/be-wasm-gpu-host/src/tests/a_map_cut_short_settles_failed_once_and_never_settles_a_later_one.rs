@@ -14,53 +14,40 @@ fn a_map_cut_short_settles_failed_once_and_never_settles_a_later_one() {
             label: None,
         },
     );
-    let map = |gpu: &mut Gpu, ticket| {
-        gpu.gpu_buffer_map_async(
-            GpuBuffer(buffer.0),
-            GpuMapMode::READ,
-            None,
-            None,
-            be_wasm_ops::local::Promise::new(ticket),
-        )
-    };
-    map(&mut gpu, 1);
+    let map = |gpu: &mut Gpu| gpu.map_async(GpuBuffer(buffer.0), GpuMapMode::READ, None, None);
+    let cut_short = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
-    let first: Result<(), MapAsyncError> = settled(&mut gpu, 1);
-    assert_eq!(
-        first.map_err(|error| error.kind),
-        Err(MapAsyncErrorKind::AbortError),
+    let first: Result<(), MapAsyncError> = settled(&mut gpu, cut_short);
+    assert!(
+        matches!(
+            first.map_err(|error| error.kind),
+            Err(MapAsyncErrorKind::AbortError)
+        ),
         "a map unmapped before it settled fails"
     );
 
-    map(&mut gpu, 2);
-    let second: Result<(), MapAsyncError> = settled(&mut gpu, 2);
+    let mapping = map(&mut gpu);
+    let second: Result<(), MapAsyncError> = settled(&mut gpu, mapping);
     assert!(
         second.is_ok(),
         "the first map's late callback settles nothing of the second"
     );
     assert!(
-        gpu.settle(false, &[]).is_empty(),
+        gpu.poll(false, &[]).is_empty(),
         "each ticket is answered once"
     );
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
 
-    map(&mut gpu, 3);
-    gpu.gpu_device_lost(device, be_wasm_ops::local::Promise::new(4));
+    let pending = map(&mut gpu);
+    let losing = gpu.lost(device);
     gpu.gpu_device_destroy(device);
-    let settled = gpu.settle(true, &[]);
-    let value = |ticket: u32| {
-        settled
-            .iter()
-            .find(|settled| settled.ticket == ticket)
-            .and_then(|settled| settled.value.clone())
-            .unwrap_or_else(|| panic!("ticket {ticket} did not settle"))
-    };
-    let third: Result<(), MapAsyncError> = be_wasm_ops::decode(&value(3)).unwrap();
+    let settled = gpu.poll(true, &[]);
+    let third: Result<(), MapAsyncError> = answer(&settled, pending);
     assert!(
         third.is_err(),
         "destroying the device fails its pending map"
     );
-    let lost: GpuDeviceLostInfo = be_wasm_ops::decode(&value(4)).unwrap();
+    let lost: GpuDeviceLostInfo = answer(&settled, losing);
     assert_eq!(
         gpu.gpu_device_lost_info_reason(lost),
         GpuDeviceLostReason::Destroyed

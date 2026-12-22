@@ -1,5 +1,3 @@
-use be_wasm_ops::local::Promise;
-
 use super::web::*;
 use super::*;
 
@@ -18,17 +16,17 @@ fn webgpu_maps_and_work_settle_through_the_poll() {
     );
     gpu.gpu_queue_write_buffer_with_copy(queue, buffer, 0, &[1, 2, 3, 4], None, None)
         .expect("the data covers what was asked");
-    gpu.gpu_queue_on_submitted_work_done(queue, Promise::new(3));
-    let () = settled(&mut gpu, 3);
+    let working = gpu.on_submitted_work_done(queue);
+    let () = settled(&mut gpu, working);
 
-    gpu.gpu_buffer_map_async(buffer, GpuMapMode::READ, None, Some(4), Promise::new(4));
-    let mapped: Result<(), MapAsyncError> = settled(&mut gpu, 4);
-    assert_eq!(mapped.map_err(|error| error.kind), Ok(()));
+    let mapping = gpu.map_async(buffer, GpuMapMode::READ, None, Some(4));
+    let mapped: Result<(), MapAsyncError> = settled(&mut gpu, mapping);
+    assert!(mapped.is_ok());
     assert_eq!(gpu.gpu_buffer_map_state(buffer), GpuBufferMapState::Mapped);
     assert_eq!(
         gpu.gpu_buffer_get_mapped_range_get_with_copy(buffer, Some(0), Some(4))
-            .map_err(|error| error.kind),
-        Ok(vec![1, 2, 3, 4])
+            .ok(),
+        Some(vec![1, 2, 3, 4])
     );
     gpu.gpu_buffer_unmap(buffer).unwrap();
     assert_eq!(

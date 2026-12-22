@@ -23,7 +23,6 @@ struct Options {
     encodings: BTreeMap<String, syn::Type>,
     copy: BTreeSet<String>,
     deps: Vec<String>,
-    local: BTreeSet<String>,
     standing: BTreeSet<String>,
     network: bool,
 }
@@ -57,7 +56,7 @@ impl Parse for Options {
                         }
                     }
                 }
-                "copy" | "deps" | "local" | "standing" => {
+                "copy" | "deps" | "standing" => {
                     let names;
                     bracketed!(names in content);
                     let names: Punctuated<LitStr, Token![,]> =
@@ -66,7 +65,6 @@ impl Parse for Options {
                     let set = || listed.iter().cloned().collect();
                     match key.to_string().as_str() {
                         "deps" => options.deps = listed.clone(),
-                        "local" => options.local = set(),
                         "standing" => options.standing = set(),
                         _ => options.copy = set(),
                     }
@@ -85,8 +83,6 @@ impl Parse for Options {
         Ok(options)
     }
 }
-
-mod local;
 
 #[cfg(test)]
 mod tests;
@@ -108,8 +104,6 @@ mod tests;
 ///   `next` are standing without being listed, and listing one is refused, as is a name that is
 ///   no function of the world's; every other function's ops are awaited. `METHODS` gives each
 ///   function's kind.
-/// - `local`: interfaces answered synchronously on the guest's own thread (the GPU);
-///   only these may have plain `func`s.
 /// - `network: true`: a client and server over a socket instead of a guest and host.
 #[proc_macro]
 pub fn generate(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
@@ -261,23 +255,6 @@ impl Generator {
         };
         let imports = interfaces(&world.imports);
         let exports = interfaces(&world.exports);
-        for name in &generator.options.local {
-            let imported = imports
-                .iter()
-                .any(|interface| generator.resolve.id_of(*interface).as_ref() == Some(name));
-            if !imported {
-                return Err(format!("{name} is local but the world does not import it"));
-            }
-        }
-        if let Some(exported) = exports
-            .iter()
-            .find(|interface| generator.is_local(**interface))
-        {
-            return Err(format!(
-                "{}: a local interface is answered by the host, so it cannot be exported",
-                generator.resolve.id_of(*exported).unwrap_or_default()
-            ));
-        }
         let functions: BTreeSet<String> = imports
             .iter()
             .chain(&exports)
@@ -332,26 +309,14 @@ impl Generator {
         let mut embed_imports = Modules::default();
         let mut watches = Vec::new();
         let mut named = Vec::new();
-        let dollar = proc_macro2::Punct::new('$', proc_macro2::Spacing::Alone);
         let callable = |interface: &&InterfaceId| {
             !generator.resolve.interfaces[**interface]
                 .functions
                 .is_empty()
         };
-        let mut local_guest = TokenStream::new();
-        let mut local_embed = TokenStream::new();
-        let mut local_entries = Vec::new();
         let mut served = Vec::new();
         for interface in imports.iter().filter(callable) {
             let module = generator.module_name(*interface);
-            if generator.is_local(*interface) {
-                let local = generator.local(*interface)?;
-                let (guest, embed) = (local.guest, local.embed);
-                local_guest.extend(quote! { pub mod #module { #guest } });
-                local_embed.extend(quote! { pub mod #module { #embed } });
-                local_entries.extend(local.entries);
-                continue;
-            }
             let methods = generator.methods(*interface)?;
             args.extend(generator.args(&module, &methods));
             watches.extend(generator.watches(&methods)?);
@@ -393,39 +358,8 @@ impl Generator {
             });
         }
         let (guest_exports, embed_exports) = (guest_exports.finish(), embed_exports.finish());
-        let lister = format_ident!("{}_local_imports", generator.options.world.to_snake_case());
-        let listing = match local_entries.is_empty() {
-            true => TokenStream::new(),
-            false => quote! {
-                #[macro_export]
-                macro_rules! #lister {
-                    (#dollar callback:ident) => {
-                        #dollar callback! { #(#local_entries)* }
-                    };
-                }
-
-                pub mod guest {
-                    #local_guest
-                }
-
-                pub mod embed {
-                    #local_embed
-                }
-            },
-        };
         if bounds.is_empty() && args.is_empty() {
-            return Ok(quote! {
-                #types
-
-                #listing
-            });
-        }
-        if !local_entries.is_empty() {
-            return Err(
-                "a world that imports a local interface imports nothing else of its own; \
-                 take it from its own crate with `uses`"
-                    .to_owned(),
-            );
+            return Ok(types);
         }
         Ok(quote! {
             #types
@@ -461,7 +395,7 @@ impl Generator {
                 pub const METHODS: &[::be_wasm_ops::Method] = &[#(#named),*];
 
                 /// The interfaces the world imports that a host relays to the guest over its
-                /// channel, by `package/interface@version`: every one but its local ones. Each
+                /// channel, by `package/interface@version`. Each
                 /// method of theirs is in `METHODS`.
                 pub const INTERFACES: &[&str] = &[#(#relayed),*];
 
@@ -494,9 +428,6 @@ impl Generator {
                  client calls them",
                 self.resolve.id_of(*exported).unwrap_or_default()
             ));
-        }
-        if !self.options.local.is_empty() {
-            return Err("a network world has no local interfaces".to_owned());
         }
         let mut args = TokenStream::new();
         let mut embed = Modules::default();
@@ -780,34 +711,10 @@ impl Generator {
                             .collect::<Result<Vec<_>, _>>()?;
                         quote!((#(#types,)*))
                     }
-                    TypeDefKind::Handle(
-                        wit_parser::Handle::Own(resource) | wit_parser::Handle::Borrow(resource),
-                    ) => {
-                        let resource = self.target(*resource);
-                        let def = &self.resolve.types[resource];
-                        match (&def.name, def.owner) {
-                            (Some(name), TypeOwner::Interface(owner)) if self.is_local(owner) => {
-                                let name = camel(name);
-                                let module = self.module_path(owner);
-                                quote!(crate::#module::#name)
-                            }
-                            _ => {
-                                return Err(format!(
-                                    "{def:?}: a handle is a value only in a local interface"
-                                ));
-                            }
-                        }
-                    }
                     other => return Err(format!("{other:?} is not supported here")),
                 }
             }
         })
-    }
-
-    fn is_local(&self, interface: InterfaceId) -> bool {
-        self.resolve
-            .id_of(interface)
-            .is_some_and(|id| self.options.local.contains(&id))
     }
 
     fn optional(&self, ty: Option<&Type>) -> Result<TokenStream, String> {
@@ -1013,10 +920,6 @@ impl Generator {
             .collect()
     }
 
-    fn type_name(&self, id: TypeId) -> Option<String> {
-        self.resolve.types[id].name.clone()
-    }
-
     fn types_of(
         &self,
         interface: InterfaceId,
@@ -1113,14 +1016,6 @@ impl Generator {
                         }
                     }
                 }
-                TypeDefKind::Resource if self.is_local(interface) => quote! {
-                    #[derive(
-                        Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
-                        ::serde::Serialize, ::serde::Deserialize,
-                    )]
-                    #[serde(transparent)]
-                    pub struct #ident(pub u32);
-                },
                 TypeDefKind::Resource => TokenStream::new(),
                 TypeDefKind::Type(_)
                 | TypeDefKind::Option(_)
@@ -1228,17 +1123,21 @@ impl Generator {
                 }
                 (None, false, _) => {
                     return Err(format!(
-                        "{full}: a func is answered on the caller's thread, which only a local \
-                         interface does; make it an async func"
+                        "{full}: a func is answered on the caller's thread, which no op is; \
+                         make it an async func"
                     ));
                 }
             };
-            if matches!(
+            if !matches!(
                 function.kind,
-                FunctionKind::Static(_) | FunctionKind::AsyncStatic(_)
+                FunctionKind::AsyncFreestanding
+                    | FunctionKind::AsyncMethod(_)
+                    | FunctionKind::Constructor(_)
+                    | FunctionKind::Freestanding
+                    | FunctionKind::Method(_)
             ) {
                 return Err(format!(
-                    "{full}: static resource functions are not supported"
+                    "{full}: static resource functions, getters and setters are not supported"
                 ));
             }
             let local = function.item_name().to_owned();
@@ -1850,7 +1749,7 @@ impl Generator {
                         }
                     }));
                 }
-                FunctionKind::Static(_) | FunctionKind::AsyncStatic(_) => {
+                _ => {
                     return Err(format!(
                         "{}: static functions are not supported",
                         method.name
@@ -1974,7 +1873,7 @@ impl Generator {
                         }
                     });
                 }
-                FunctionKind::Static(_) | FunctionKind::AsyncStatic(_) => {
+                _ => {
                     return Err(format!(
                         "{}: static functions are not supported",
                         method.name

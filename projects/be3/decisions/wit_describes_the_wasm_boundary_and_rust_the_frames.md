@@ -1,6 +1,7 @@
 # WIT describes the wasm boundary, and Rust what travels inside it
 
-Not built yet: projects/be3/plans/a_component_model_boundary.md and projects/be3/plans/unified_serialization.md do it.
+The gpu is built so (projects/be3/decisions/be3_gpu_is_wasi_webgpu.md). What is left:
+projects/be3/plans/a_component_model_boundary.md and projects/be3/plans/unified_serialization.md.
 
 Two layers, each described one way:
 

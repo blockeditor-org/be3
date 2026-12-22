@@ -19,7 +19,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],
@@ -31,7 +30,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],
@@ -43,7 +41,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],
@@ -55,7 +52,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],
@@ -67,7 +63,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],
@@ -79,7 +74,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],
@@ -91,7 +85,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],
@@ -103,7 +96,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-gpu-abi:be-wasm-gpu-abi",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
             ],
             "examples": {},
             "features": [],

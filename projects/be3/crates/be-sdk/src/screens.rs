@@ -372,6 +372,12 @@ impl Screens {
         &self.module
     }
 
+    /// The serial the host last configured.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn serial(&self) -> u64 {
+        self.serial
+    }
+
     pub(crate) fn commit(&mut self) -> LayoutCommit {
         let mut commit = LayoutCommit {
             serial: self.serial,
