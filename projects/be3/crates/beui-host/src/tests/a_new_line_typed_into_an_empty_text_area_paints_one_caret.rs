@@ -1,6 +1,6 @@
 use super::*;
 use crate::primitives::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -12,13 +12,7 @@ fn a_new_line_typed_into_an_empty_text_area_paints_one_caret() {
         let state = TextAreaState::new(document);
         view! {
             <Frame width=500.0 height=300.0>
-                <TextArea
-                    colors={area_colors()}
-                    look={area_look()}
-                    font_size=AREA_FONT_SIZE
-                    padding=AREA_PADDING
-                    state={state}
-                />
+                <Area state={state} />
             </Frame>
         }
     });

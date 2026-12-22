@@ -1,6 +1,6 @@
 use super::*;
 use crate::primitives::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -47,13 +47,7 @@ fn typing_a_long_word_into_a_text_area_never_widens_its_lines() {
         let state = TextAreaState::new(document);
         view! {
             <Frame width={WIDTH} height=400.0>
-                <TextArea
-                    colors={area_colors()}
-                    look={area_look()}
-                    font_size=AREA_FONT_SIZE
-                    padding=AREA_PADDING
-                    state={state}
-                />
+                <Area state={state} />
             </Frame>
         }
     });

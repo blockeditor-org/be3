@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::{TextArea, TextAreaState};
+use crate::unstyled::TextAreaState;
 use beui_text_editor_core::TextBuffer;
 use std::sync::Arc;
 
@@ -15,11 +15,7 @@ fn enter_in_a_single_line_text_area_submits_rather_than_breaking_the_line() {
         let state = TextAreaState::new(document);
         held.update(|held| *held = Some(state));
         view! {
-            <TextArea
-                colors={area_colors()}
-                look={area_look()}
-                font_size=AREA_FONT_SIZE
-                padding=AREA_PADDING
+            <Area
                 state={state}
                 single_line=true
                 on_submit={move || submitted.update(|submitted| *submitted += 1)}

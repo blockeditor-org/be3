@@ -247,15 +247,21 @@ pub fn FieldsFixture() -> NodeId {
 
 #[component]
 pub fn TextAreaFixture() -> NodeId {
-    let note = create_signal(String::new());
-    let report = create_memo(move || format!("Note {:?}", note.get()));
+    let document = std::sync::Arc::new(TextBuffer::new(""));
+    let state = TextAreaState::new(document);
+    let content = state.content();
+    let report = create_memo(move || {
+        content.track();
+        format!("Note {:?}", String::from_utf8_lossy(&state.bytes()))
+    });
     view! {
         <List spacing=Space::Md>
-            <Frame width=Size::Custom(240.0)>
-                <TextInput
-                    value={note}
+            <Frame width=Size::Custom(240.0) height=Size::Custom(104.0)>
+                <TextArea
+                    state
                     placeholder="A note, over several lines"
-                    multiline=true
+                    line_numbers=false
+                    find=false
                     @test_id="text_area.note"
                 />
             </Frame>
