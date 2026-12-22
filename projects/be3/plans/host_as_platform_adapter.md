@@ -344,21 +344,24 @@ Each step lands on its own.
     `stack.open-editor`, `stack.forward`, `stack.forwarded`, be-host-blocks' `Forwarded` and
     be-wasm-ops' `RELAYED_BIT` go, and
     projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md is
-    rewritten. On the web nothing sees the frames between two workers, so `settled` and `drive` do
-    not wait for a block call that crosses there, which the root's relay counts today.
-    Done when: no frame of an editor's content reaches the root, closing an editor revokes its
-    grant and ends what was open under it, with a test, and `drive` on the web waits for the
-    editors' block calls as natively. Touches be-wasm-root-host,
+    rewritten. Done when: no frame of an editor's content reaches the root, and closing an editor
+    revokes its grant and ends what was open under it, with a test. Touches be-wasm-root-host,
     be-sdk-root, be-root, be-host-stack-instance, be-host-blocks, be-sdk-app-host and be-sdk.
 
 43. **The surface as a grant.** Depends on step 42. The root grants an editor its surface (screens,
     frames, presents, input) under its handle and grants a headless editor none, and what names
     headless in the app protocol goes. A guest narrows the surface it holds to a region of its view
     and grants it to an instance it spawned, which the root then serves directly; the layer list
-    names that instance's textures as it names an app's. Done when: a headless editor's calls of
-    the surface are refused, and an app shows what a child it spawned draws, with input reaching
-    the child, each with a test. Touches be-wasm-sandbox-api, be-wasm-sandbox-host, be-lib-layers,
-    be-sdk-root, be-sdk-app-host and be-sdk.
+    names that instance's textures as it names an app's. What the root sees of how an editor is
+    shown (`MenuPick`, `ChildFocused`, `ChildDetails`, `Drag`, `Dismiss`, `PresentingChanged` and
+    `Resized`) goes from it to the editor over the surface, and `stack.tell_editor` and
+    `stack.assign_size` go: what the stack's instance needs of it (a menu pick noted, its own part
+    in presenting, a checkout's local ids in a drag) it is told as a fact of its own. An editor
+    then hears its content and its surface as two streams, and nothing relies on the order between
+    them. Done when: a headless editor's calls of the surface are refused, and an app shows what a
+    child it spawned draws, with input reaching the child, each with a test. Touches
+    be-wasm-sandbox-api, be-wasm-sandbox-host, be-lib-layers, be-sdk-root, be-sdk-app-host and
+    be-sdk.
 
 38. **Audit.** Depends on every other step. Check the goal, not a list: be-host knows nothing of
     blocks or of be3. It opens a window and runs the root wasm; its job is to run a wasm file

@@ -562,7 +562,7 @@ pub enum Regrant {
     Audio(Option<()>),
     Sandbox(Option<Holds>),
     Extension(String, Option<GivenExtension>),
-    Sibling(String, Role, Option<web_sys::MessagePort>),
+    Sibling(String, Role, Option<be_wasm_guest_host::pipe::Handed>),
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
@@ -828,12 +828,16 @@ impl Instance {
                     set("value", &Array::of2(&name.into(), &shell.into()));
                     ("extension", given.is_some())
                 }
-                Regrant::Sibling(name, role, port) => {
+                Regrant::Sibling(name, role, handed) => {
                     let serves = role == Role::Serves;
-                    let given = port.is_some();
-                    let port = JsValue::from(port);
-                    set("value", &Array::of3(&name.into(), &serves.into(), &port));
-                    transfer = port.dyn_into().ok();
+                    let value = Array::of2(&name.into(), &serves.into());
+                    if let Some(handed) = &handed {
+                        value.push(&handed.port);
+                        value.push(&handed.end.into());
+                    }
+                    set("value", &value);
+                    let given = handed.is_some();
+                    transfer = handed.map(|handed| handed.port);
                     ("sibling", given)
                 }
             };
@@ -868,8 +872,8 @@ impl Instance {
 
     /// Why it is not settled, if it is not: settled means it has nothing left to do with what it
     /// was sent and nothing it sent waits to be taken (`receive`): no frames wait for it to start
-    /// or for a step, and no step on them is in flight. One that stopped has only what it sent
-    /// before it stopped left.
+    /// or for a step, no step on them is in flight, and the interfaces it was granted have no work
+    /// left as of its latest step. One that stopped has only what it sent before it stopped left.
     pub fn unsettled(&self) -> Option<&'static str> {
         if self.worker.has_received() {
             return Some("it sent frames no one took");
@@ -880,7 +884,10 @@ impl Instance {
         if self.worker.starting_with_frames() {
             return Some("frames wait for it to start");
         }
-        self.worker.unsettled()
+        self.worker.unsettled().or_else(|| {
+            let busy = self.worker.channel().busy();
+            busy.then_some("what it was granted has work left")
+        })
     }
 
     /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).

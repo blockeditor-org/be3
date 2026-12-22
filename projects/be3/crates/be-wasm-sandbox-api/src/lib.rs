@@ -207,9 +207,9 @@ pub mod sandbox {
         /// Granting one of a kind it holds (and name, for an extension) replaces it, as a
         /// narrowing changed (`ExtensionGrant::shell`).
         async fn grant(&self, grant: Grant) -> Result<(), String>;
-        /// Takes back the grant `grant` names: what it holds open of it ends — its pending and standing calls answer `Denied`, the resources it made of it
-        /// (sockets, sound streams, instances it spawned) go — and its calls of it from then on
-        /// are refused as not granted. Answered once that is done, or why it cannot be: timers,
+        /// Takes back the grant `grant` names: what it holds open of it ends — its pending and
+        /// standing calls answer `Denied`, the resources it made of it (sockets, sound streams,
+        /// instances it spawned) go — and its calls of it from then on are refused as not granted. Answered once that is done, or why it cannot be: timers,
         /// files and the display stay with it. Taking back one it does not hold does nothing.
         async fn revoke(&self, grant: GrantName) -> Result<(), String>;
     }

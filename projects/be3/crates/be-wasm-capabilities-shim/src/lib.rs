@@ -22,7 +22,7 @@ use std::{
 };
 
 use be_wasm_capabilities_host::{Grants, Net, Regrant, Role, Serving, Timers};
-use be_wasm_guest_host::pipe::End;
+use be_wasm_guest_host::pipe::{End, Handed};
 use js_sys::{Array, Function, Uint8Array};
 use wasm_bindgen::{JsCast, prelude::*};
 
@@ -87,8 +87,8 @@ fn granted_sandbox(value: &JsValue) -> Result<be_wasm_capabilities_host::MakeInt
 /// (`given`), as its spawner asked (`be3:sandbox`'s `instance.grant`): `value` is the page's end
 /// of a new channel to Web Audio for sound given, the sandbox as `start` takes it, the
 /// extension's name and whether it is held with its shell-only part, or the name of what it holds
-/// of another instance or serves it, whether it serves it, and its port to the other. Taking one
-/// back ends what it holds with `denied`.
+/// of another instance or serves it, whether it serves it, its port to the other and what the
+/// spawner knows that end by. Taking one back ends what it holds with `denied`.
 #[wasm_bindgen]
 pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
     let regrant = match what {
@@ -124,7 +124,10 @@ pub fn regrant(what: &str, given: bool, value: JsValue) -> Result<(), JsError> {
                     true => Role::Serves,
                     false => Role::Holds,
                 },
-                value.get(2).dyn_into().ok().map(End::over),
+                value.get(2).dyn_into().ok().map(|port| {
+                    let end = value.get(3).as_f64().unwrap_or_default() as u32;
+                    End::over(Handed { port, end })
+                }),
             )
         }
         _ => return Err(JsError::new(&format!("no grant is named {what}"))),
@@ -157,8 +160,7 @@ pub fn claims(head: &[u8]) -> bool {
 }
 
 /// Takes the capability frames among `frames`, which the guest sent and `claims` claimed, and
-/// answers any it does not take, for the page. Those of its calls of another instance are on
-/// their way to it.
+/// answers any it does not take, for the page.
 #[wasm_bindgen]
 pub fn route(frames: Array) -> Array {
     let frames: Vec<Vec<u8>> = frames
@@ -166,14 +168,33 @@ pub fn route(frames: Array) -> Array {
         .map(|frame| frame.unchecked_into::<Uint8Array>().to_vec())
         .collect();
     let onward = SERVING.with_borrow_mut(|serving| match serving {
-        Some(serving) => {
-            let onward = serving.route(frames);
-            serving.take_crossing().send();
-            onward
-        }
+        Some(serving) => serving.route(frames),
         None => frames,
     });
     to_array(onward)
+}
+
+/// Whether its spawner is to wait for what the instance's capabilities have left to do as a step
+/// ends (`Serving::unsettled`).
+#[wasm_bindgen]
+pub fn busy() -> bool {
+    SERVING.with_borrow(|serving| {
+        serving
+            .as_ref()
+            .is_some_and(|serving| serving.unsettled().is_some())
+    })
+}
+
+/// Sends other instances what the step that ends sent them, and answers what its spawner is to
+/// hear of that and of what the step took in from them (`pipe::crossed`).
+#[wasm_bindgen]
+pub fn crossed() -> Array {
+    SERVING.with_borrow_mut(|serving| {
+        if let Some(serving) = serving {
+            serving.take_crossing().send();
+        }
+    });
+    be_wasm_guest_host::pipe::crossed()
 }
 
 /// Lets go of everything the instance held, once it stopped (it failed, or its worker is shutting
