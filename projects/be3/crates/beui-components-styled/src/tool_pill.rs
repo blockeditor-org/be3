@@ -4,7 +4,7 @@ use beui_view::reactive::*;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
-use crate::tokens::Space;
+use crate::tokens::{Padding, Space};
 use beui_components_unstyled::Toolbar;
 use beui_view::types::{Align, Direction};
 
@@ -31,13 +31,20 @@ pub fn ToolPill(
         true => Radius::None,
         false => Radius::Full,
     });
+    // The first and last tools stand further in than the rest of the bar's edge, clear of the
+    // curve its ends are cut to.
+    let padding = create_memo(move || match (band.get(), direction.get()) {
+        (true, _) => Padding::all(Space::Xs),
+        (false, Direction::Horizontal) => Padding::symmetric(Space::Md, Space::Xs),
+        (false, Direction::Vertical) => Padding::symmetric(Space::Xs, Space::Md),
+    });
     view! {
         <Frame fill={fill} border={border} radius={radius}>
             <List direction={direction} spacing=Space::None>
                 <ListItem shrink=1.0>
                     <Scroll direction={direction} fit=true>
                         <ListItem shrink=1.0>
-                            <Frame padding=Space::Xs>
+                            <Frame padding={padding}>
                                 <Toolbar direction={direction}>
                                     <List
                                         direction={direction}
