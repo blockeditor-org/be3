@@ -234,7 +234,7 @@ impl BlockIds for Outbound {
                 }
             }
             Self::Event(instance, EditorEvent::Drag(Some(drag))) => {
-                for item in &mut drag.items {
+                for item in drag.items.iter_mut().flatten() {
                     visit_refs(*instance, &mut item.refs, visit);
                 }
             }

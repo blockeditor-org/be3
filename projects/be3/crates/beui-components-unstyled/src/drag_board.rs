@@ -35,13 +35,14 @@ type Watches = Rc<RefCell<HashMap<TypeId, HashMap<u64, Watch>>>>;
 /// the pointer whose carry scrolls it (only that one moves or stops it).
 type Scrolling = (u64, Vec2, Rc<dyn Fn(Option<Vec2>)>, PointerId);
 
-/// A carry lifted that can leave this program (`Carry::leaves_as`), as `Board::on_leave` hears
-/// it: what it is outside, where it was lifted, and its item relative to that point.
+/// A carry that can leave this program (`Carry::leaves_as`), as `Board::on_leave` hears it: what
+/// it is outside, where it was lifted and its item's rect there, and where its pointer is now.
 pub struct Leaving {
     pub id: CarryId,
     pub clip: Rc<CarriedClip>,
-    pub point: DragPoint,
-    pub item: Rect,
+    pub lifted: DragPoint,
+    pub home: Rect,
+    pub at: DragPoint,
 }
 
 type OnLeave = Rc<dyn Fn(Leaving) -> bool>;
@@ -136,10 +137,11 @@ impl Board {
         self.placing()
     }
 
-    /// Offers each carry a pointer lifts that can leave this program to `leave`, which answers
-    /// whether it carries it from there on: then it is drawn out there
-    /// (`DragFrame::drawn_elsewhere`), and `PointerId::Relayed`'s points and release are what
-    /// move it and put it down here, not the pointer that lifted it.
+    /// Offers each carry a pointer holds that can leave this program to `leave` as it moves,
+    /// which answers whether it carries it from there on: then `PointerId::Relayed`'s points and
+    /// release are what move it and put it down here, not the pointer that lifted it. While it is
+    /// away its points are in `WindowId::NOWHERE`, and it is drawn out there
+    /// (`DragFrame::drawn_elsewhere`).
     pub fn on_leave(&self, leave: impl Fn(Leaving) -> bool + 'static) {
         *self.leave.borrow_mut() = Some(Rc::new(leave));
     }
@@ -297,6 +299,12 @@ impl Driver for Board {
     fn track(&self, point: DragPoint, order: Order) {
         if self.carried_by(point.pointer) {
             self.note_order(order);
+            if self.leaves(point) {
+                self.stop_edge_of(point.pointer);
+                let away = point.in_window(WindowId::NOWHERE);
+                self.place(away.by(PointerId::Relayed), false);
+                return;
+            }
             self.place(point, false);
             self.edge_scroll(point);
         }

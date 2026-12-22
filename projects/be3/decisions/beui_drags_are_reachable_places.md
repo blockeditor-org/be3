@@ -8,8 +8,7 @@ site draws what is chosen in it from its `over`, and only the release commits it
 does the floating, Escape, keyboard carries, edge scrolling, several pointers at once and
 what the inspector shows. The old API (`Draggable`, `DropTarget`, the board's `Target` and
 `DragSource`) is gone; drags that move no item (a pan, a text selection, a scrub) stay on
-`on_drag`. Adapted from *Declarative Dragging* (Horowitz, Blinn, Heer, UIST 2026); the steps
-are in projects/be3/plans/declarative_dragging.md.
+`on_drag`. Adapted from *Declarative Dragging* (Horowitz, Blinn, Heer, UIST 2026).
 
 ## Why
 
