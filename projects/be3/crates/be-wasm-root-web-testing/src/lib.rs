@@ -406,7 +406,7 @@ async fn a_module_that_imports_more_than_a_pure_guest_may_runs_as_none() -> Resu
 
 /// As be-wasm-host's native test of it.
 async fn a_guest_that_breaks_the_abi_is_stopped_with_why() -> Result<String, JsValue> {
-    use be_wasm_canonical::unruly;
+    use be_wasm_capabilities_testing::unruly;
     let bytes = fetch(UNRULY).await?;
     let answers = Pump::new()
         .run(async move {
