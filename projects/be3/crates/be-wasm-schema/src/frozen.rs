@@ -28,7 +28,7 @@
 
 use std::fmt::{self, Write as _};
 
-use crate::describe::{Definition, Descriptor, Member, Shape, compatible};
+use crate::describe::{Definition, Descriptor, FORMAT, Member, Shape, compatible};
 use crate::{Decode, Encode, decode, encode};
 
 /// The file beside a crate's `Cargo.toml` that holds its frozen types' records.
@@ -251,10 +251,10 @@ fn definitions_text(descriptor: &Descriptor, prefix: &str, text: &mut String) {
     }
 }
 
-/// The root's shape on a line, then the definitions as a record holds them.
+/// The format's version, the root's shape on a line, then the definitions as a record holds them.
 impl fmt::Display for Descriptor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut text = format!("{}\n", self.root);
+        let mut text = format!("format {FORMAT}\n{}\n", self.root);
         definitions_text(self, "", &mut text);
         f.write_str(&text)
     }
