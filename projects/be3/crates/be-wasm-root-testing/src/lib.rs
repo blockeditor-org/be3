@@ -135,7 +135,7 @@ pub const SHARED_TEXT: &str = "shared by the root";
 pub const UNLOCKS_TWICE: Key = Key::F5;
 
 /// Fills its own surface with `ROOT_COLOR` and has its host lock the session
-/// (`host.lock-session`), in one frame. It draws no lock screen.
+/// (`host.lock-session`), in one frame, which says `LOCKED`. It draws no lock screen.
 pub const LOCKS: Key = Key::F9;
 
 /// Describes its window in a tree that is not one: a node its window lists as a child twice.
@@ -181,6 +181,9 @@ pub const WINDOW_CLOSED: &str = "window-closed:";
 /// What it says of files dragged over a window of its own, before `hovered`, `cancelled` or
 /// `dropped`.
 pub const FILES: &str = "files:";
+
+/// What it says of its session once it had it locked.
+pub const LOCKED: &str = "locked";
 
 /// The cursor a frame asks for while the pointer is over the child's screen, by its CSS name.
 pub const CHILD_CURSOR: &str = "crosshair";
@@ -462,6 +465,7 @@ impl Frames {
             }
             LOCKS => {
                 self.fill();
+                self.say(LOCKED.to_owned());
                 be_wasm_ops::guest::spawn(async {
                     let _ = host::lock_session().await;
                 });

@@ -947,7 +947,7 @@ impl RootShell {
     /// Hands the root its windows' input since it was last handed it (`hand`). As the session is
     /// locked it waits for the root's lock screen.
     fn deliver_input(&mut self, origin: Instant) {
-        if self.platform.holds_input(&self.core) {
+        if self.platform.holds_back(&self.core) {
             return;
         }
         let input = std::mem::take(&mut self.input);
@@ -1375,8 +1375,12 @@ impl RootShell {
     }
 
     /// Grafts the root's trees where each of its windows shows, and takes the actions on them.
+    /// While its frame is held back there are none: a tree says what the session shows.
     #[cfg(not(target_arch = "wasm32"))]
     fn publish_trees(&mut self, context: &beui::native::Context, area: beui::Rect) {
+        if self.platform.holds_back(&self.core) {
+            return;
+        }
         let own = std::iter::once((&WindowId::MAIN, &mut self.tree));
         for (window, tree) in own.chain(&mut self.window_trees) {
             let shown = match &self.over {
@@ -1618,7 +1622,6 @@ impl RootShell {
         self.pastes = focused.pastes;
         // be-wasm-root-host fills in what the root left out as its last frame's.
         Some(RootWindow {
-            drew_lock: done.locked,
             ime: match focused.ime {
                 be_wasm_root_api::ImeShown::At(area) => Some(area),
                 be_wasm_root_api::ImeShown::Hidden | be_wasm_root_api::ImeShown::Unchanged => None,
@@ -1633,15 +1636,12 @@ impl RootShell {
     /// Shows what the root's frame asks of the window: the platform's input method where its
     /// focused surface edits, and its layer list.
     fn show_window(&mut self, context: &beui::native::Context, window: RootWindow) {
+        if self.platform.holds_back(&self.core) {
+            return;
+        }
         let Some(root) = &mut self.root else {
             return;
         };
-        // While the session is locked, only a frame that drew the lock screen shows: until one
-        // comes, after a lock request or a resume, the window shows nothing new. The frame that
-        // asked for the lock is already none.
-        if platform::locked(&self.core) && !window.drew_lock {
-            return;
-        }
         let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
             Ok(ime) => ime.map(|area| beui::ImeArea {
                 rect: window.ime_in.bounds(area.rect),
@@ -1684,8 +1684,6 @@ impl RootShell {
 /// What a root's frame asks of the window (`frame-done`'s `ime` and `layers`), shown after its
 /// host frame's last pass.
 struct RootWindow {
-    /// Whether the frame drew the lock screen (`frame-done.locked`).
-    drew_lock: bool,
     /// The input method's area, in the window holding the keyboard, and how that window's points
     /// map to the host's.
     ime: Option<Vec<u8>>,
