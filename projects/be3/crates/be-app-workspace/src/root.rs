@@ -59,7 +59,7 @@ impl be_sdk_beui::BeuiRoot for WorkspaceUiRoot {
 fn WorkspaceShell(editor: Editor) -> NodeId {
     let workspace = Workspace::new(editor);
     workspace.set_files_tab(FILES);
-    let history = RevisionHistory::new(editor);
+    let history = RevisionHistory::new(workspace);
     let shell = Shell {
         workspace,
         history,

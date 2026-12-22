@@ -9,6 +9,8 @@ use uuid::Uuid;
 use be_sdk_shell::{TabItem, Workspace};
 use beui::Direction;
 
+use crate::root::REVISIONS;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Selected {
     block: Uuid,
@@ -68,18 +70,26 @@ struct Requests {
 }
 
 impl RevisionHistory {
-    pub(crate) fn new(editor: Editor) -> Self {
+    pub(crate) fn new(workspace: Workspace) -> Self {
+        let editor = workspace.editor();
         let target = create_signal(None::<TabItem>);
-        create_effect(move || {
-            if let Some(item) = target.get() {
-                editor.host().watch_history([item.id]);
-            }
+        // Listed only while the panel shows: every edit saved in the file adds a revision.
+        let listed = create_memo(move || {
+            let shown = workspace.on_dock_host(REVISIONS, |host, tab| host.is_shown(tab));
+            target.get().filter(|_| shown == Some(true))
+        });
+        let watch = RefCell::new(None);
+        create_binding(move || {
+            let watched = listed
+                .get()
+                .map(|item| editor.host().watch_history(item.id));
+            watch.replace(watched);
         });
         let changed = editor.pushed(Pushed::Histories);
         let host = editor.host();
         let head = create_memo(move || {
             changed.track();
-            target
+            listed
                 .get()
                 .map(|item| (item.id, host.history(item.id).head))
         });
@@ -137,11 +147,7 @@ impl RevisionHistory {
                         shown.set(Some(*block));
                         false
                     }
-                    Ok(None) => {
-                        clear(rows, shown, state);
-                        false
-                    }
-                    Err(Pending::Loading) => false,
+                    Ok(None) | Err(Pending::Loading) => false,
                     Err(Pending::Failed(_)) => {
                         let target = target.with(|target| target.as_ref().map(|item| item.id));
                         if shown.get() != target {
@@ -199,6 +205,9 @@ impl RevisionHistory {
             return;
         }
         self.current();
+        if target.is_none() {
+            clear(self.rows, self.shown, self.state);
+        }
         self.target.set(target);
     }
 

@@ -1,5 +1,5 @@
 use beui::canvas::{Canvas, CanvasItem};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use be_sdk_api::blocks::HostingHere;
@@ -17,7 +17,7 @@ use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, pos2};
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
 use crate::picking::Pickers;
-use crate::{BlockInfo, BlockList, BlockQuery, Editor, Pushed};
+use crate::{BlockInfo, BlockList, BlockQuery, Editor, HistoryWatch, Pushed};
 
 const PALETTE: Chord = Chord::ctrl(Key::P).shift();
 
@@ -283,7 +283,7 @@ struct BarState {
 struct Watched {
     editor: Editor,
     list: RefCell<Option<BlockList>>,
-    watching: Cell<bool>,
+    watching: OnceCell<HistoryWatch>,
 }
 
 /// The notice undo shows when it reaches a session restart.
@@ -319,9 +319,8 @@ impl Watched {
 
     fn read(&self) -> BarState {
         let id = self.editor.block_id();
-        if !self.watching.replace(true) {
-            self.editor.host().watch_history([id]);
-        }
+        self.watching
+            .get_or_init(|| self.editor.host().watch_history(id));
         let editable = self.editor.editable().get() && self.can_edit();
         let (can_undo, can_redo) = match editable {
             true => self.history(),
@@ -581,7 +580,7 @@ pub(crate) fn FrameMenu(
     let watched = store(Watched {
         editor,
         list: RefCell::new(None),
-        watching: Cell::new(false),
+        watching: OnceCell::new(),
     });
     let told_lost = Cell::new(false);
     create_effect(move || {

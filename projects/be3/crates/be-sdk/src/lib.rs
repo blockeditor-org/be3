@@ -102,7 +102,7 @@ pub use graph::{
 };
 pub use host::{
     Artifact, ArtifactState, BlockDrag, BlockHistory, BlockMember, EditorHost, ExportDialogRequest,
-    FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent, OpenRequest, Pasted,
+    FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HistoryWatch, HostContent, OpenRequest, Pasted,
     PeerMessage, PeerPresence, PerformanceMeasurementGuard, PerformanceReporter, PickerRequest,
     Pushed, RenameRequest, RevisionPreview, SavedFile, SeededContent, SentToPeers, ShowRequest,
     ShownPresence, StoredFile, StoredHead, Waker,

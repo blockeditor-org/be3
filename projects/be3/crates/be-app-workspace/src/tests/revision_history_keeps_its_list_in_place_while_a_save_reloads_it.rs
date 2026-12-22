@@ -36,6 +36,7 @@ fn button(fixture: &Fixture, commit: u8) -> Rect {
 fn revision_history_keeps_its_list_in_place_while_a_save_reloads_it() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
     show(&mut fixture, opened, None);
+    fixture.show_history();
     let request = listing(&mut fixture, opened).expect("the active file requests its history");
     fixture.test.answer(
         request,
@@ -46,7 +47,6 @@ fn revision_history_keeps_its_list_in_place_while_a_save_reloads_it() {
         }])),
     );
     fixture.settle();
-    fixture.show_history();
     let listed = button(&fixture, 1);
 
     fixture.test.set_histories([(

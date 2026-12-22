@@ -32,6 +32,7 @@ fn preview(fixture: &mut Fixture, commit: u8) {
 fn each_revision_picked_or_left_closes_the_preview_before_it() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
     show(&mut fixture, opened, None);
+    fixture.show_history();
     let listing = fixture
         .test
         .take_requests()
@@ -52,7 +53,6 @@ fn each_revision_picked_or_left_closes_the_preview_before_it() {
         ])),
     );
     fixture.settle();
-    fixture.show_history();
 
     preview(&mut fixture, 1);
     assert!(fixture.test.take_closed_previews().is_empty());

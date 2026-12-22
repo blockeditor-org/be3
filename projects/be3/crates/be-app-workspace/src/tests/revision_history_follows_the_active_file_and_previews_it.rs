@@ -26,6 +26,14 @@ fn listing(
 fn revision_history_follows_the_active_file_and_previews_it() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
     show(&mut fixture, opened, None);
+    let asked = fixture.test.take_requests();
+    assert!(
+        !asked
+            .iter()
+            .any(|call| matches!(call, HostCall::ListRevisions { .. })),
+        "nothing is listed while the History tab is behind another: {asked:?}"
+    );
+    fixture.show_history();
     let request = listing(&mut fixture, opened);
     fixture.test.answer(
         request,
@@ -43,7 +51,6 @@ fn revision_history_follows_the_active_file_and_previews_it() {
         ])),
     );
     fixture.settle();
-    fixture.show_history();
     assert!(fixture.says("Current"));
     fixture
         .test
