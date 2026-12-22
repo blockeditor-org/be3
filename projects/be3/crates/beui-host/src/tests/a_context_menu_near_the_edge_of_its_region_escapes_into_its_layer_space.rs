@@ -54,7 +54,7 @@ fn a_context_menu_near_the_edge_of_its_region_escapes_into_its_layer_space() {
         .menu();
     let last = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(7);
     assert!(
         host.rect(harness.rect(last)).bottom() <= layer.rect.bottom(),

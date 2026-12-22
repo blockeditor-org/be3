@@ -31,7 +31,7 @@ fn a_submenu_escapes_as_a_layer_nested_in_its_menu() {
         .menu();
     let share = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(0);
     let share_rect = harness.rect(share);
     harness.frame(vec![Input::PointerMoved(share_rect.center())]);

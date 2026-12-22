@@ -67,6 +67,7 @@ struct SheetRoot {
     step: Callback<bool>,
     drag: Callback<DragGesture>,
     grip_taken: Callback<bool>,
+    grip: Signal<f32>,
     close: Callback<()>,
 }
 
@@ -233,6 +234,9 @@ pub fn Sheet(
     #[prop(default = false)] fit: bool,
     #[prop(default = false)] grows: bool,
     #[prop(default = ComponentRef::new())] scroll: ComponentRef<ScrollApi>,
+    /// Told the height its grip takes.
+    #[prop(default = create_signal(0.0))]
+    grip: Signal<f32>,
     on_presence: Callback<f32>,
     on_gone: Callback<()>,
     on_close: Callback<()>,
@@ -556,6 +560,7 @@ pub fn Sheet(
         step,
         drag,
         grip_taken,
+        grip,
         close,
     });
     view! {
@@ -654,6 +659,11 @@ pub struct ModalSheetHandle {
     pub presence: ReadSignal<f32>,
 }
 
+/// Told that the first `ModalSheet` beneath where it is provided has finished leaving, so what
+/// built it for one opening can drop it.
+#[derive(Clone, Copy)]
+pub(crate) struct SheetGone(pub(crate) Callback<()>);
+
 #[derive(Clone, Copy)]
 struct ModalSheetRoot {
     open: Prop<bool>,
@@ -707,6 +717,11 @@ pub fn ModalSheet(
             policy=LayerPolicy::BlocksAll
             on_dismiss={move |_: Dismiss| on_close.call(())}
         >|| {
+            if let Some(SheetGone(gone)) = use_context() {
+                // A sheet inside this one is not the popup's.
+                provide_context(SheetGone(Callback::empty()));
+                on_cleanup(move || gone.call(()));
+            }
             face.call(ModalSheetHandle { presence: presence.read_only() })
         }</Overlay>
     }
@@ -776,6 +791,7 @@ pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> No
                     scroll
                     on_presence={presence}
                     on_gone={move || gone.set(true)}
+                    grip={room.grip}
                     on_close={on_close}
                 >|sheet: SheetHandle| {
                     face.call(sheet)
@@ -822,20 +838,19 @@ fn GripControl(face: Render<SheetGripHandle, NodeId>) -> NodeId {
         step,
         drag,
         grip_taken,
+        grip,
         ..
     } = SheetRoot::of("SheetGrip");
     let focused = create_signal(false);
     let children = face.call(SheetGripHandle {
         focused: focused.read_only(),
     });
-    if let Some(ModalSheetRoot { room, .. }) = use_context() {
-        let measured = measure(children);
-        create_effect(move || {
-            if let Some(measured) = measured.get() {
-                room.grip.set(measured.size.y);
-            }
-        });
-    }
+    let measured = measure(children);
+    create_effect(move || {
+        if let Some(measured) = measured.get() {
+            grip.set(measured.size.y);
+        }
+    });
     let steps = create_memo(move || placed.with(|placed| placed.stops.len() > 1));
     let accessibility =
         crate::labelled_node(Role::Slider, None, Prop::Static("Sheet height".to_owned()));

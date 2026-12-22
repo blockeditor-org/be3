@@ -62,7 +62,7 @@ fn a_context_menu_too_long_for_the_window_stays_inside_it_and_scrolls() {
     harness.frame(Vec::new());
     let last = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(39);
     let last_rect = harness.rect(last);
     assert!(

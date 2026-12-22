@@ -49,6 +49,7 @@ pub mod popup_trigger;
 pub mod presence;
 pub mod press;
 pub mod progress;
+pub(crate) mod registered;
 pub mod reorder;
 pub mod roving;
 pub mod scroll;
@@ -90,7 +91,7 @@ pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::{fuzzy_score, rank, substring_score};
 pub use beui_view::drag::DragPoint;
-pub use button::{Button, ButtonApi, ButtonHandle, ICON_BUTTON_HIT};
+pub use button::{Button, ButtonApi, ButtonHandle};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
 pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, ChoiceOptionHandle};
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
@@ -122,10 +123,9 @@ pub use date_time_picker::{
     DateTimePanelLayout, DateTimePicker, DateTimeTimesHandle, DateTimeTriggerHandle,
 };
 pub use dialog::{
-    ActionRole, Dialog, DialogAction, DialogAnchor, DialogBackdrop, DialogDescription,
-    DialogDismissal, DialogForm, DialogHandle, DialogKind, DialogLayout, DialogPanel,
-    DialogPanelHandle, DialogSize, DialogTitle, FooterOrder, FrameAnchor, footer_order,
-    provide_frame_anchor, use_frame_anchor,
+    ActionRole, Dialog, DialogAction, DialogAnchor, DialogDescription, DialogDismissal,
+    DialogHandle, DialogKind, DialogLayout, DialogPanel, DialogPanelHandle, DialogSize,
+    DialogTitle, FooterOrder, FrameAnchor, footer_order, provide_frame_anchor, use_frame_anchor,
 };
 pub use disclosure::{Disclosure, DisclosureApi, DisclosureHandle};
 pub use drag::{Drag, DragEnd};
@@ -143,8 +143,8 @@ pub use layer_stack::{
 pub use link::{Link, LinkApi, LinkHandle};
 pub use list_row::ListRow;
 pub use menu::{
-    MenuBack, MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuItems, MenuList, MenuListApi,
-    MenuMark, MenuNodes, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles, SUBMENU_DELAY,
+    MenuBack, MenuCaption, MenuEntry, MenuGrid, MenuItem, MenuItems, MenuMark, MenuNodes,
+    MenuPanel, MenuPanelApi, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles, SUBMENU_DELAY,
     SUBMENU_GRACE,
 };
 pub use menu_popup::{Menu, MenuPopup};
@@ -215,7 +215,7 @@ pub use treemap::{
     TreemapTileKey,
 };
 pub use value_drag::{HeldValue, ValueDrag};
-pub use window::{Window, WindowAnchor, WindowBackdrop, WindowBackdropHandle};
+pub use window::{Window, WindowAnchor};
 
 /// The wall clock now, read from the frame clock so tests can pin it.
 pub(crate) fn now() -> be_lib_datetime::DateTime {

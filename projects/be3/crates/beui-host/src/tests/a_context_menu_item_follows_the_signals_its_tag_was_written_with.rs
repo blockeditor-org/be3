@@ -43,7 +43,7 @@ fn a_context_menu_item_follows_the_signals_its_tag_was_written_with() {
         .menu();
     let row = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .row_button(0);
     assert_eq!(
         label_within(harness.document(), row).as_deref(),

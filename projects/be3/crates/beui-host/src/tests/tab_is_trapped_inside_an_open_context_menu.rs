@@ -44,7 +44,7 @@ fn tab_is_trapped_inside_an_open_context_menu() {
         .menu();
     let root_focusable = harness
         .document()
-        .api::<unstyled::MenuListApi>(content)
+        .api::<unstyled::MenuPanelApi>(content)
         .root_focusable();
 
     assert_eq!(harness.document().focused_node(), Some(root_focusable));

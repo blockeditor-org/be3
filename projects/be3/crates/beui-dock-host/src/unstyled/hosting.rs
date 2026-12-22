@@ -20,9 +20,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Color, Modifiers, Pos2, Rect};
 
-use super::dialog::{
-    DialogParts, DockDialogBackdropHandle, DockDialogHandle, DockDialogSheetHandle,
-};
+use super::dialog::{DialogParts, DockDialogHandle, DockDialogSheetHandle};
 use super::{
     BarCovers, BarFloats, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle,
     DockChromeHandle, DockConfig, DockCurves, DockGripHandle, DockPreviewHandle,
@@ -564,7 +562,6 @@ struct HostStyle {
     dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
     dialog_beak: f32,
     curves: DockCurves,
-    dialog_backdrop: Option<RenderFn<DockDialogBackdropHandle, NodeId>>,
     window_border: f32,
     bar_margin: f32,
     bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
@@ -664,7 +661,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         dialog_sheet,
         dialog_beak,
         curves,
-        dialog_backdrop,
         window_border,
         bar_margin,
         bar_band,
@@ -844,7 +840,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 dialog_sheet,
                 dialog_beak,
                 curves,
-                dialog_backdrop,
                 window_border,
                 bar_margin,
                 bar_band,
@@ -957,7 +952,6 @@ pub fn DockHost(
     dialog_sheet: Option<RenderFn<DockDialogSheetHandle, NodeId>>,
     #[prop(default = 0.0)] dialog_beak: f32,
     curves: DockCurves,
-    dialog_backdrop: Option<RenderFn<DockDialogBackdropHandle, NodeId>>,
     #[prop(default = 0.0)] window_border: f32,
     #[prop(default = 0.0)] bar_margin: f32,
     bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
@@ -1000,7 +994,6 @@ pub fn DockHost(
         dialog_sheet,
         dialog_beak,
         curves,
-        dialog_backdrop,
         window_border,
         bar_margin,
         bar_band,
