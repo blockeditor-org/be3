@@ -1004,6 +1004,10 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.headless.failed(key, why);
     }
 
+    fn previewed(&self) -> std::collections::BTreeSet<Uuid> {
+        self.placed.previewed()
+    }
+
     fn editor_asks(&self) -> be_wasm_stack_api::EditorAsks {
         be_wasm_stack_api::EditorAsks {
             generation: 0,
@@ -1398,9 +1402,7 @@ impl RaisedTargets for Acting<'_> {
             editors
                 .opened
                 .iter()
-                .filter(|(key, _)| {
-                    !editors.closing.contains(key) && !editors.placed.previews(key)
-                })
+                .filter(|(key, _)| !editors.closing.contains(key) && !editors.placed.previews(key))
                 .map(|(key, shown)| (*key, shown.block)),
             |key| editors.placed.placers.get(key).copied(),
         );

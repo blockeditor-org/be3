@@ -108,6 +108,7 @@ APPS = {
     "a_text_reopened_after_going_back_or_a_restart_keeps_its_scroll_and_caret": ["text"],
     "a_text_shown_by_the_root_takes_ctrl_v_from_the_windows_clipboard": ["text"],
     "a_text_shown_while_its_app_is_slow_takes_the_caret_once_it_catches_up": ["text"],
+    "a_tile_shows_an_edit_made_since_its_picture_was_drawn": ["infinite-canvas"],
     "a_tool_bar_carried_over_an_open_editor_is_drawn_above_it": ["infinite-canvas", "text"],
     "a_tooltip_from_the_files_reaches_past_them": [],
     "a_window_over_a_tab_docked_on_the_desktop_draws_above_it": ["desktop"],

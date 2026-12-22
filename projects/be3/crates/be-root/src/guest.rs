@@ -810,6 +810,8 @@ impl Root {
                 move |instance, editor| lets_go.let_go_of_editor(instance, editor),
             );
             let waker = self.waker.clone();
+            be_sdk_root::stack::relay_previewed_heads(move || waker.wake());
+            let waker = self.waker.clone();
             let guest = self.clone();
             be_sdk_root::settings::relay(
                 move || waker.wake(),

@@ -76,7 +76,7 @@ Each fails a whole `./scripts/verify` when it flakes.
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
 
-## 61. The canvas's fitted region
+## 62. The canvas's fitted region
 
 - **A canvas fitted to its shapes clips the outer half of their strokes.** `Entities::region`
   (be-app-infinite-canvas's `root/entities.rs`), which a preview, a thumbnail and the camera fit

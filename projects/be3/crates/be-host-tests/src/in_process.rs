@@ -148,8 +148,11 @@ impl InProcess {
     }
 
     /// Starts a device of `account` on its server, in the server's world, signed in with a
-    /// token of its own over a network of its own.
-    pub(crate) fn device(account: &be_host_server::testing::Account) -> Result<Self, String> {
+    /// token of its own over a network of its own, drawn when `gpu`.
+    pub(crate) fn device(
+        account: &be_host_server::testing::Account,
+        gpu: bool,
+    ) -> Result<Self, String> {
         let world = World::of(&account.server)
             .ok_or("the account's server was not made in process: make it with server()")?;
         let workspace = be_wasm_root_api::DevWorkspace {
@@ -158,7 +161,7 @@ impl InProcess {
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
-        Self::open(world, net, Some(link), BE_ROOT, Some(workspace), false)
+        Self::open(world, net, Some(link), BE_ROOT, Some(workspace), gpu)
     }
 
     fn open(
