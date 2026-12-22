@@ -339,9 +339,9 @@ pub struct RootShell {
     /// The file dialogs the root asked for its stack's instance's editors, answered to the
     /// root they were asked for (`roots_started`) alone (`relay_file_dialogs`).
     file_dialogs: file_dialogs::FileDialogs,
-    /// The reads of staged data the root asked for its stack's instance's editors, once read,
-    /// each with the root it was asked for (`roots_started`) and its id (`relay_data_reads`).
-    data_read: std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, Result<Vec<u8>, String>)>>>,
+    /// The reads of staged data the root asked for its stack's instance's editors
+    /// (`relay_data_reads`).
+    data_reads: be_host_root::DataReads,
     /// The files dropped on the window or picked for an editor, by the id the root names each
     /// by, until it lets it go (`host.let-go-dropped`): where it is, or what it holds where the
     /// platform handed that over (a browser, a picker).
@@ -565,7 +565,7 @@ impl RootShell {
             hit: None,
             roots_started: 0,
             file_dialogs: Default::default(),
-            data_read: Default::default(),
+            data_reads: Default::default(),
             dropped: std::collections::HashMap::new(),
             last_dropped: 0,
             dropped_read: Default::default(),
@@ -636,33 +636,10 @@ impl RootShell {
         );
     }
 
-    /// Reads each app's staged data the root asked for (`host.read-data`), as be-host's own
-    /// editors' are read (`discovery::read_data`), and answers the root that asked those read.
+    /// Reads each app's staged data the root asked for (`host.read-data`), and answers it.
     fn relay_data_reads(&mut self) {
-        let Some(root) = self.root.as_mut() else {
-            return;
-        };
-        let started = self.roots_started;
-        let read = std::mem::take(
-            &mut *self
-                .data_read
-                .lock()
-                .unwrap_or_else(|held| held.into_inner()),
-        );
-        for (asked_of, id, read) in read {
-            if asked_of == started {
-                root.answer_data_read(id, read);
-            }
-        }
-        for ask in root.take_data_reads() {
-            let data_read = std::sync::Arc::clone(&self.data_read);
-            be_host_staged::discovery::read_data(&ask.app, ask.path.as_deref(), move |read| {
-                data_read
-                    .lock()
-                    .unwrap_or_else(|held| held.into_inner())
-                    .push((started, ask.id, read));
-                be_host_base::host::wake();
-            });
+        if let Some(root) = self.root.as_mut() {
+            self.data_reads.relay(root, be_host_base::host::wake);
         }
     }
 
@@ -772,6 +749,7 @@ impl RootShell {
                 self.root = Some(root);
                 self.display = display;
                 self.roots_started += 1;
+                self.data_reads = Default::default();
                 self.core.tell_again();
             }
             Err(why) => self.stopped(&format!("it did not start: {why}")),
@@ -949,6 +927,7 @@ impl RootShell {
                 Some(Ok(root)) => {
                     self.root = Some(root);
                     self.roots_started += 1;
+                    self.data_reads = Default::default();
                     self.core.tell_again();
                 }
                 Some(Err(why)) => return self.stopped(&format!("it did not start: {why}")),
