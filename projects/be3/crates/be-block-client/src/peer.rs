@@ -3768,7 +3768,9 @@ impl<S: ObjectStore> Peer<S> {
     /// device holds it, else from the block's summary when that names `head` and nothing sealed
     /// here since has revised it (its sealed metadata is then the head's own, as its publisher
     /// sealed it), else fetched. A device that knows a block's head only from its summary can
-    /// seal on it offline.
+    /// seal on it offline. Of a head that is not to be had (heard of as the connection went, or
+    /// pruned by the server since), the summary's whichever head that names: it holds what this
+    /// device changed too, and a merge takes the server's for the rest.
     async fn base_metadata(
         &self,
         block: Uuid,
@@ -3785,7 +3787,16 @@ impl<S: ObjectStore> Peer<S> {
         {
             return Ok(metadata);
         }
-        self.metadata_of(block, head).await
+        match self.metadata_of(block, head).await {
+            Err(error)
+                if offline::unreachable(&error)
+                    || matches!(error, ClientError::MissingObject(_)) =>
+            {
+                let summary = self.refs.summary(block).ok_or(error)?;
+                self.open_metadata(&summary)
+            }
+            read => read,
+        }
     }
 
     pub fn metadata(&self, summary: &BlockSummary) -> Result<BlockMetadata, ClientError> {
@@ -4601,11 +4612,12 @@ impl<S: ObjectStore> Peer<S> {
             trims,
             ..
         } = write;
-        // The commit it goes on, to tell a write that changes nothing: unknown offline when only
-        // its summary is held, and then the write is sealed all the same.
+        // The commit it goes on, to tell a write that changes nothing: unknown when it is not to
+        // be had (`base_metadata`), and then the write is sealed all the same.
         let previous = match expected {
             Some(head) => match self.load_head(block, head).await {
                 Ok(previous) => Some(previous),
+                Err(ClientError::MissingObject(_)) => None,
                 Err(error) if offline::unreachable(&error) => None,
                 Err(error) => return Err(error),
             },
