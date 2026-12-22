@@ -39,6 +39,8 @@ fn an_alert_in_a_view_that_opens_windows_dims_the_whole_view() {
             children: Vec::new(),
             window_requests: Vec::new(),
             docks: Vec::new(),
+            editors: Vec::new(),
+            views: Vec::new(),
         };
         session.commit(&mut commit);
         opened.extend(commit.window_requests);

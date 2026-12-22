@@ -960,10 +960,7 @@ impl Embedding {
                 continue;
             };
             match dropped {
-                true => {
-                    app.end_drag(editor);
-                    carried.over = None;
-                }
+                true => carried.over = None,
                 false => {
                     carried.over = Some(Over {
                         layer: dragged.target,
@@ -1038,7 +1035,6 @@ impl Embedding {
         };
         if files.is_empty() {
             tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-            over.app.end_drag(over.editor);
             return;
         }
         let dropped = DragOver {
@@ -1053,7 +1049,6 @@ impl Embedding {
             over.editor,
             &EditorEvent::Drag(Some(dropped)),
         );
-        over.app.end_drag(over.editor);
     }
 
     /// Files dragged over `window` are over what the pointer is over there, as it last was,
@@ -1155,7 +1150,6 @@ impl Embedding {
             return;
         };
         tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-        over.app.end_drag(over.editor);
     }
 
     /// Tells the view the carried block is over that it left it.
@@ -1168,7 +1162,6 @@ impl Embedding {
             return;
         };
         tell_editor(over.app.instance(), over.editor, &EditorEvent::Drag(None));
-        over.app.end_drag(over.editor);
     }
 
     /// The editor whose view has the keyboard in `window`, with the app running it and the
@@ -1590,7 +1583,7 @@ impl Embedding {
                     .layers(window)
                     .iter()
                     .any(|layer| layer.id == over.layer)
-                    && over.app.accepts(over.editor)
+                    && over.app.said(over.editor, |said| said.accepts_drag)
             })
         });
         if accepted {

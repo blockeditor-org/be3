@@ -57,11 +57,14 @@ fn a_replica_relay_waits_for_the_editors_credit_and_drops_nothing() {
         organization_id: [5; 16],
         client_id: [6; 16],
         offers_share: true,
+        context: be_sdk_api::EditorContext {
+            editable: true,
+            ..Default::default()
+        },
         kind: be_sdk_api::OpeningKind::Block(be_sdk_api::OpenBlock {
             block_id: [2; 16],
             block_type: [3; 16],
             view_block: None,
-            editable: true,
             page_origin: String::new(),
             host_palette: false,
         }),

@@ -179,10 +179,10 @@ impl Fixture {
         self.settle();
     }
 
-    fn carry(&mut self, block: Uuid, block_type: Uuid, to: Pos2) -> Option<bool> {
+    fn carry(&mut self, block: Uuid, block_type: Uuid, to: Pos2) -> bool {
         self.test.drag_block(to, block, block_type, false);
         self.test.run();
-        self.test.take_drag_accepted()
+        self.test.said().accepts_drag
     }
 
     fn put_down(&mut self, block: Uuid, block_type: Uuid, at: Pos2) {

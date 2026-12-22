@@ -261,12 +261,13 @@ fn PoppedChild(editor: Editor, popped: Popped) -> NodeId {
     let serial = popped.serial;
     let on_state = Callback::new(move |state: ChildState| {
         if let Some(wanted) = state
-            .intrinsic_size
+            .said
+            .intrinsic
             .filter(|size| size.x > 0.0 && size.y > 0.0)
         {
             size.set(wanted);
         }
-        if state.dialog.answer.is_some() {
+        if state.answer.is_some() {
             editor.close_popped(serial);
         }
     });

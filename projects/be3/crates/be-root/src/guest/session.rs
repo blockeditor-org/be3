@@ -252,7 +252,6 @@ impl Root {
                         &spawning,
                         time,
                     );
-                    children.tell_focus(&hosted.app, hosted.editor);
                 }
             }
         }

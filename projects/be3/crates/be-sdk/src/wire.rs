@@ -250,6 +250,13 @@ impl Guest for Exports {
                 });
             }
         });
+        let watch = with_parent(op, || shell::EditorContextWatch::new(instance));
+        let wire = self.0.clone();
+        spawn(async move {
+            while let Ok(context) = watch.next().await {
+                wire.call(instance, move |session| session.set_context(context));
+            }
+        });
         OpenEditor {
             wire: self.0.clone(),
             instance,
@@ -321,42 +328,20 @@ impl OpenEditor {
                 wire.heard(instance, move |session| session.pick_menu(view, id, anchor));
             }
             EditorEvent::Dismiss => wire.heard(instance, |session| session.dismiss()),
+            EditorEvent::StopPresenting => {
+                wire.heard(instance, |session| session.stop_presenting());
+            }
             EditorEvent::ChildDetails(child) => {
                 wire.heard(instance, move |session| session.child_details(child));
             }
             EditorEvent::ChildFocused(child) => {
                 wire.heard(instance, move |session| session.child_focused(child));
             }
-            EditorEvent::SetEditable(editable) => {
-                wire.heard(instance, move |session| session.set_editable(editable));
-            }
-            EditorEvent::PresentingChanged(presenting) => {
-                wire.heard(instance, move |session| session.set_presenting(presenting));
-            }
-            EditorEvent::Presence(visible) => {
-                wire.heard(instance, move |session| session.presence_visible(visible));
-            }
-            EditorEvent::FocusChanged(focus) => {
-                wire.heard(instance, move |session| {
-                    session.set_focused_block(crate::host::FocusedBlock {
-                        block_id: focus.block_id.map(uuid::Uuid::from_bytes),
-                        block_type: uuid::Uuid::from_bytes(focus.block_type),
-                        editor: focus.editor.map(uuid::Uuid::from_bytes),
-                        via: focus.via.into_iter().map(uuid::Uuid::from_bytes).collect(),
-                    })
-                });
-            }
-            EditorEvent::Resized(size) => {
-                wire.heard(instance, move |session| session.resized(size));
-            }
             EditorEvent::Drag(drag) => {
                 let dragged = drag.map(|drag| (drag.view, dragged(&drag)));
                 wire.heard(instance, move |session| {
                     session.set_drag(dragged.and_then(|(view, dragged)| dragged.map(|d| (view, d))))
                 });
-            }
-            EditorEvent::ArtifactSettings(data) => {
-                wire.heard(instance, move |session| session.artifact_settings(data));
             }
             EditorEvent::ShowDialog(DialogRequest { block, dialog }) => {
                 let block = uuid::Uuid::from_bytes(block);
@@ -370,9 +355,6 @@ impl OpenEditor {
             }
             EditorEvent::Channel(event) => {
                 wire.heard(instance, move |session| session.channel(event));
-            }
-            EditorEvent::Hosting(hosting) => {
-                wire.heard(instance, move |session| session.set_hosting(hosting));
             }
         }
     }

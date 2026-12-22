@@ -83,8 +83,6 @@ struct Queue {
     waiting: std::collections::BTreeMap<u64, (EditorInstanceId, Answering)>,
     /// The picks asked since the last step, not yet queued.
     picks: Vec<(EditorInstanceId, FileFilter, Box<dyn FnOnce(StoredPick)>)>,
-    /// The editors whose presence is wanted (`ServingHost::want_presence`).
-    presence: std::collections::BTreeSet<EditorInstanceId>,
     /// What an editor copied since, not yet rendered: the newest only.
     offered: Option<(EditorInstanceId, be_sdk_api::shell_types::ClipOffer)>,
     /// The copy whose representations its editor renders now, until each is.
@@ -329,19 +327,6 @@ impl Services {
         }
     }
 
-    /// Whether the editor `editor` wants its presence shown to others.
-    pub fn presence_wanted(&self, editor: EditorInstanceId) -> bool {
-        self.queue.borrow().presence.contains(&editor)
-    }
-
-    pub fn want_presence(&self, editor: EditorInstanceId, visible: bool) {
-        let mut queue = self.queue.borrow_mut();
-        match visible {
-            true => queue.presence.insert(editor),
-            false => queue.presence.remove(&editor),
-        };
-    }
-
     /// Queues the picks and saves asked since (one of each editor at most, `pick`, `saver`),
     /// and answers at most `limit` of what was asked, by id and editor, oldest first: the rest
     /// waits for a later call (the calls of the root waiting, `MAX_SERVICE_REQUESTS`).
@@ -403,7 +388,6 @@ impl Services {
     pub fn closed(&self, editor: EditorInstanceId) {
         let gone = {
             let mut queue = self.queue.borrow_mut();
-            queue.presence.remove(&editor);
             if queue
                 .copying
                 .as_ref()

@@ -74,11 +74,11 @@ use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
-    DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, MenuItem,
-    ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2,
-    ViewFrame, ViewId, ViewPlacement, ViewportMetrics,
+    DockUpdate, EditorInstanceId, Fonts, FrameChrome, FrameSpec, HostTransform, ParentView,
+    Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec, TopBar, Vec2 as ViewVec2, ViewFrame,
+    ViewId, ViewPlacement, ViewReport, ViewState, ViewportMetrics,
     app::{EditorEvent, MenuChoice},
-    shell_types::{ChildMenuChoice, MenuSet, ShellMessage},
+    shell_types::{ChildMenuChoice, ShellMessage},
 };
 use be_sdk_app_host::docks::{DockedChild, Docks};
 use be_wasm_host_types::ViewSize;
@@ -352,9 +352,6 @@ struct Editor {
     nested: RefCell<Children>,
     /// The views of its dock a joined dock places, each a screen of its app.
     tabs: RefCell<Vec<TabScreen>>,
-    /// Whether it was last told it shows within an editor that presents
-    /// (`Children::tell_presented`).
-    presented: Cell<bool>,
     /// The size it is laid out at, placed with an intrinsic size, as the stack's instance was told last
     /// (`stack.assign-size`).
     told_size: Cell<Option<be_lib_geometry::Vec2>>,
@@ -434,7 +431,6 @@ impl Editor {
             showing: RefCell::new(showing),
             nested: RefCell::new(Children::default()),
             tabs: RefCell::new(Vec::new()),
-            presented: Cell::new(false),
             told_size: Cell::new(None),
             asks: RefCell::new(None),
             tab_asks: RefCell::new(Vec::new()),
@@ -756,9 +752,9 @@ struct Pool {
     /// The editors the settle under way followed, in order: each is asked for its screens
     /// once every level was.
     settled: Vec<Rc<Editor>>,
-    /// Each editor's menus, by the view each is of, as it last told them
+    /// What each editor says of its views, by view, as it last said
     /// (`shell-message.menu`): what a child's status shows of the editor drawing its frame.
-    menus: HashMap<(EditorInstanceId, ViewId), Vec<MenuItem>>,
+    views: HashMap<(EditorInstanceId, ViewId), ViewState>,
 }
 
 /// How long an app the root runs keeps running once no editor is open in it, so an editor
@@ -1154,10 +1150,9 @@ impl Child {
         })
     }
 
-    /// The size its placer hears it wants, as be-host's status says: the room it took when
-    /// placed to fit its content (`fitted`), else the size its editor's content wants, as it
-    /// told the shell (`Embedded::intrinsic`), which a canvas fits a new card to.
-    fn intrinsic(&self) -> Option<ViewSize> {
+    /// The room it took, which its placer hears as the size it wants: placed to fit its content
+    /// (`fitted`), or shown as a dialog whose view says how tall it is.
+    fn room(&self) -> Option<ViewSize> {
         if self.placement.fit.is_some() {
             return self.fitted();
         }
@@ -1171,10 +1166,7 @@ impl Child {
                 height: used.y.max(1.0),
             });
         }
-        app.intrinsic(editor).map(|size| ViewSize {
-            width: size.x,
-            height: size.y,
-        })
+        None
     }
 
     /// The room it took, placed to fit its content (`child-placement.fit`), in its placer's
@@ -1214,10 +1206,10 @@ impl Child {
         tab.or(self.layer.filter(|_| self.placed))
     }
 
-    /// The menu of the editor drawing the frame it takes over (`chrome_owner`), encoded as its
+    /// The state of the view drawing the frame it takes over (`chrome_owner`), encoded as its
     /// status carries it, while it would take its placer's frame (placed active or live, not
-    /// taken back from it, its editor open), as be-host's status says; empty otherwise.
-    fn frame_menu(&self, frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>) -> Vec<u8> {
+    /// taken back from it, its editor open); empty otherwise.
+    fn frame_state(&self, frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>) -> Vec<u8> {
         let owns_frame = matches!(self.placement.mode, ChildMode::Active | ChildMode::Live)
             && !frame_revoked.contains(&(self.placer, self.view, self.child))
             && self.hosted().is_some();
@@ -1228,11 +1220,11 @@ impl Child {
         let Some((_, editor)) = owner.hosted() else {
             return Vec::new();
         };
-        let items = POOL.with_borrow(|pool| pool.menus.get(&(editor, menu_view(&owner))).cloned());
-        match items {
-            Some(items) if !items.is_empty() => be_wasm_ops::encode(&items),
-            _ => Vec::new(),
-        }
+        POOL.with_borrow(|pool| {
+            pool.views
+                .get(&(editor, menu_view(&owner)))
+                .map_or_else(Vec::new, be_wasm_ops::encode)
+        })
     }
 
     /// Whether its placer hears it is active, as be-host's status says: it takes the input
@@ -1352,10 +1344,10 @@ pub struct PanelPlace {
 /// What the root drew of a host panel says of it to its placer.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PanelReport {
-    /// The size it wants, in its placer's view's points (`child-status.intrinsic`): a menu's
+    /// The size it wants, in its placer's view's points (`shown-child.room`): a menu's
     /// rows, which its popover grows to.
     pub size: Option<be_lib_geometry::Vec2>,
-    /// Whether it is done with (`child-status.dialog`'s answer): a pick from the host's menu,
+    /// Whether it is done with (`child-status.answer`): a pick from the host's menu,
     /// or Escape in it, which closes its popover.
     pub done: bool,
 }
@@ -1536,73 +1528,11 @@ impl Children {
                 );
             }
         }
-        self.tell_presented(parent, false);
         self.hear_told(parent, &mut docks);
         self.tell_all();
         self.hear_docks(parent, &mut docks);
         self.docks = docks;
         let _ = sweep_apps(embedding);
-    }
-
-    /// Tells each child that shows within an editor that presents, at any depth, that it is
-    /// presented, and each that no longer does that it is not: its host words
-    /// `editor-event.presenting-changed` from it (a slide's canvas hides its tools). `above`
-    /// says whether `parent`'s editors show within one.
-    fn tell_presented(&self, parent: &Embedded, above: bool) {
-        for child in &self.shown {
-            let within = above || parent.presents(child.placer);
-            let Some((app, editor)) = child.hosted() else {
-                child.editor.presented.set(false);
-                continue;
-            };
-            if child.editor.presented.replace(within) != within {
-                tell_editor(
-                    app.instance(),
-                    editor,
-                    &EditorEvent::PresentingChanged(within),
-                );
-            }
-            child.editor.nested.borrow().tell_presented(&app, within);
-        }
-    }
-
-    /// Tells the host where the focus is, as be-host's shell works it out (`focus`): from what
-    /// `shell`, the session's editor of `parent`, last said its focus is, on into the child
-    /// showing the block each names that says a block of its own, the innermost such
-    /// (`shell-message.focused`). The host makes it the focus every editor hears.
-    pub fn tell_focus(&self, parent: &Embedded, shell: EditorInstanceId) {
-        let Some(focus) = parent.focus_report(shell) else {
-            return;
-        };
-        parent.tell_focus(shell, self.focused_within(shell, focus));
-    }
-
-    /// Where the focus is, `focus` being what `placer` said: in the child it places showing
-    /// the block `focus` names, if that says a block of its own, and so on inward.
-    fn focused_within(
-        &self,
-        placer: EditorInstanceId,
-        focus: be_sdk_api::shell_types::Focus,
-    ) -> be_sdk_api::shell_types::Focus {
-        let Some(block) = focus.block_id else {
-            return focus;
-        };
-        let inner = self.shown.iter().find_map(|child| {
-            if child.placer != placer || child.block != Some(block) {
-                return None;
-            }
-            let (app, editor) = child.hosted()?;
-            let report = app
-                .focus_report(editor)
-                .filter(|report| report.block_id.is_some())?;
-            Some((child, editor, report))
-        });
-        match inner {
-            Some((child, editor, report)) => {
-                child.editor.nested.borrow().focused_within(editor, report)
-            }
-            None => focus,
-        }
     }
 
     /// `settle` for one level, the children `parent`'s editor `only` places (every editor's of
@@ -1746,11 +1676,11 @@ impl Children {
                             error: None,
                             preview: ShownPreview::None,
                             picture: None,
-                            intrinsic: report.size.map(|size| ViewSize {
+                            room: report.size.map(|size| ViewSize {
                                 width: size.x,
                                 height: size.y,
                             }),
-                            menu: Vec::new(),
+                            frame: Vec::new(),
                         },
                     ));
                     continue;
@@ -1786,8 +1716,8 @@ impl Children {
                             error: None,
                             preview: ShownPreview::None,
                             picture: None,
-                            intrinsic: None,
-                            menu: Vec::new(),
+                            room: None,
+                            frame: Vec::new(),
                         },
                     ));
                     continue;
@@ -1813,8 +1743,8 @@ impl Children {
                             error: Some(NOT_SHOWN_YET.to_owned()),
                             preview: ShownPreview::None,
                             picture: None,
-                            intrinsic: None,
-                            menu: Vec::new(),
+                            room: None,
+                            frame: Vec::new(),
                         },
                     )),
                 }
@@ -2014,8 +1944,8 @@ impl Children {
                         let instance = hosted.as_ref().map(|(app, _)| app.instance());
                         pictures::named(self.instance, child.child.0, instance, picture)
                     }),
-                    intrinsic: child.intrinsic(),
-                    menu: child.frame_menu(&self.frame_revoked),
+                    room: child.room(),
+                    frame: child.frame_state(&self.frame_revoked),
                 });
         }
         // The bodies of joined docks its own editors place: available once the editor owning
@@ -2046,8 +1976,8 @@ impl Children {
                     error: None,
                     preview: ShownPreview::None,
                     picture: None,
-                    intrinsic: None,
-                    menu: Vec::new(),
+                    room: None,
+                    frame: Vec::new(),
                 });
         }
         self.tell(views);
@@ -2114,27 +2044,30 @@ impl Children {
         apps
     }
 
-    /// Acts on what the editors of `parent` and of every app shown told the shell around them
-    /// (`Embedded::take_told`), as be-host does: a menu goes to the docks, which show it on a
-    /// joined dock's tab, and to the statuses of the children whose frame its editor draws; an
-    /// ask for its details goes to the docks hosting its dock, else to its placer as its child's
+    /// Acts on what the editors of `parent` and of every app shown said of their views and told
+    /// the shell around them (`Embedded::take_views_said`, `take_told`): a view's menu goes to
+    /// the docks, which show it on a joined dock's tab, and its state to the statuses of the
+    /// children whose frame its editor draws; an ask for its details goes to the docks hosting its dock, else to its placer as its child's
     /// (`child-details`); a pick from a child's menu goes to the editor drawing that child's
     /// frame (`menu-pick`); and an ask to leave the frame it takes gives the frame back to its
     /// placer, as Escape there does. The root draws no details of its own: an editor that asks
     /// with no placer hears nothing.
     fn hear_told(&mut self, parent: &Embedded, docks: &mut Docks) {
         for app in self.telling_apps(parent) {
+            for ViewReport {
+                instance,
+                view,
+                state,
+            } in app.take_views_said()
+            {
+                docks.set_menu(instance, view, state.menu.clone());
+                POOL.with_borrow_mut(|pool| match state == ViewState::default() {
+                    true => pool.views.remove(&(instance, view)),
+                    false => pool.views.insert((instance, view), state),
+                });
+            }
             for (editor, message) in app.take_told() {
                 match message {
-                    ShellMessage::Menu(MenuSet { view, items }) => {
-                        docks.set_menu(editor, view, items.clone());
-                        POOL.with_borrow_mut(|pool| {
-                            match items.is_empty() {
-                                true => pool.menus.remove(&(editor, view)),
-                                false => pool.menus.insert((editor, view), items),
-                            };
-                        });
-                    }
                     ShellMessage::Details => {
                         if !docks.details(editor)
                             && let Some((instance, placer, child)) = self.placer_of(editor)
@@ -2200,13 +2133,13 @@ impl Children {
 
     /// Passes a dismissal `placer` asked of its child `child` (Escape in a picker over the
     /// creation it shows), as be-host does: to the dialog's editor when it answers one itself
-    /// (`HandlesDismiss`), which says how it closed; else answered at once for it, as though it
+    /// (`editor-state.handles-dismiss`), which says how it closed; else answered at once for it, as though it
     /// asked to close dismissed.
     fn dismiss_child(&self, placer: EditorInstanceId, child: ChildId) {
         let PlacedEditor::Open(app, editor) = self.child_of(placer, child) else {
             return;
         };
-        match app.handles_dismiss(editor) {
+        match app.said(editor, |said| said.handles_dismiss) {
             true => tell_editor(app.instance(), editor, &EditorEvent::Dismiss),
             false => app.tell_shell(
                 editor,
@@ -4240,7 +4173,7 @@ fn close(editor: &Editor, embedding: &mut Embedding, mut docks: Option<&mut Dock
         }
         app.close_editor(opened);
         release_app(&app);
-        POOL.with_borrow_mut(|pool| pool.menus.retain(|(held, _), _| *held != opened));
+        POOL.with_borrow_mut(|pool| pool.views.retain(|(held, _), _| *held != opened));
     }
     editor.tabs.borrow_mut().clear();
     editor.nested.borrow_mut().release_in(embedding, docks);

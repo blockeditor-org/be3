@@ -89,7 +89,7 @@ pub(crate) fn LargeEmbed(state: State, embed: ResolvedEmbed) -> NodeId {
                                 on_state={move |next: ChildState| {
                                     child.set(next.clone());
                                     state.inner().embed_children.borrow_mut().insert(key, next.clone());
-                                    if let Some(size) = next.intrinsic_size
+                                    if let Some(size) = next.said.intrinsic
                                         && state
                                             .embed_sizes
                                             .with_untracked(|sizes| sizes.get(&key.id) != Some(&size))

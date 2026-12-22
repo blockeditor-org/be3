@@ -17,7 +17,7 @@ fn a_host_component_opens_as_its_blocks_host() {
     let mut serving = Serving::default();
     serving.connect(Uuid::nil(), &Arc::default());
     serving.take_in(EditorInstanceId(1), InstanceRole::Host(host, block));
-    let told = serving.pass(&outside, &mut NoScreens(&outside));
+    let told = serving.pass(&outside);
     let opening = told
         .iter()
         .find_map(|message| match message {

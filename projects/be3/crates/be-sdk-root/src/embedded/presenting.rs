@@ -1,4 +1,4 @@
-//! Which of an app's editors present (`shell-message.present`), which the root shows over the
+//! Which of an app's editors present (`editor-state.presents`), which the root shows over the
 //! whole window (`Escaping::presented`), kept apart from the app's wire so what closes
 //! an editor or stops the app ends its presenting whatever arrives after.
 
@@ -10,6 +10,8 @@ use be_sdk_api::EditorInstanceId;
 #[derive(Debug, Default)]
 pub(crate) struct Presenting {
     order: Vec<EditorInstanceId>,
+    /// The editors stopped (`stop`) that have yet to say they no longer present.
+    stopped: HashSet<EditorInstanceId>,
     /// The editors the root closed (`Embedded::close_editor`): what they tell the shell after
     /// is not heard, since the app may say it before it handles the close, or a hold may keep
     /// it till after.
@@ -19,24 +21,32 @@ pub(crate) struct Presenting {
 }
 
 impl Presenting {
-    /// Takes the editor `editor`'s word that it presents or no longer does: whether to relay it
-    /// to the root's host, none for an editor closed or an app that stopped.
+    /// Takes the editor `editor`'s word that it presents or no longer does: whether it presents,
+    /// never for an editor closed or stopped or an app that stopped.
     pub(crate) fn hear(&mut self, editor: EditorInstanceId, presents: bool) -> bool {
-        if self.failed || self.closed.contains(&editor) {
-            return false;
+        if !presents {
+            self.stopped.remove(&editor);
         }
-        self.order.retain(|held| *held != editor);
-        if presents {
-            self.order.push(editor);
+        let presents = presents
+            && !self.failed
+            && !self.closed.contains(&editor)
+            && !self.stopped.contains(&editor);
+        match presents {
+            true if self.order.contains(&editor) => {}
+            true => self.order.push(editor),
+            false => self.order.retain(|held| *held != editor),
         }
-        true
+        presents
     }
 
-    /// Stops the editor `editor` presenting, as Escape or the system back does: whether it
-    /// presented, so its host is told it stops.
+    /// Stops the editor `editor` presenting, as Escape or the system back does, until it asks to
+    /// anew: whether it presented.
     pub(crate) fn stop(&mut self, editor: EditorInstanceId) -> bool {
         let presented = self.order.contains(&editor);
-        self.order.retain(|held| *held != editor);
+        if presented {
+            self.order.retain(|held| *held != editor);
+            self.stopped.insert(editor);
+        }
         presented
     }
 

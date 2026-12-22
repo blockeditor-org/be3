@@ -78,8 +78,8 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
     keeping.edit::<CanvasContent>(Some(canvas), &emptied);
     keeping.run();
     assert_eq!(
-        keeping.take_artifact_failures(),
-        vec![Some("There is nothing to export.".to_owned())],
+        keeping.said().artifact_failure.as_deref(),
+        Some("There is nothing to export."),
         "a remake that fails as the source changes says why, though no one asked for it"
     );
     let restored = Canvas::edit_in(
@@ -91,7 +91,7 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
     );
     keeping.edit::<CanvasContent>(Some(canvas), &restored);
     keeping.run();
-    assert_eq!(keeping.take_artifact_failures(), vec![None]);
+    assert_eq!(keeping.said().artifact_failure, None);
     let before = remade(&keeping, image.id);
     let mut unlinked = keeping.store().block(image.id).expect("the image is known");
     unlinked.metadata.remove(&ARTIFACT);

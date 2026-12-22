@@ -20,11 +20,14 @@ fn open(instance: EditorInstanceId) -> Opening {
         organization_id: [5; 16],
         client_id: [6; 16],
         offers_share: true,
+        context: be_sdk_api::EditorContext {
+            editable: true,
+            ..Default::default()
+        },
         kind: be_sdk_api::OpeningKind::Block(be_sdk_api::OpenBlock {
             block_id: [2; 16],
             block_type: [3; 16],
             view_block: None,
-            editable: true,
             page_origin: String::new(),
             host_palette: false,
         }),
@@ -76,7 +79,7 @@ fn events_reach_the_editor_in_one_hear_before_a_call_that_answers() {
     calls.borrow_mut().clear();
 
     // Alone, each kind of call is one call of its own method.
-    wire.event(FIRST, EditorEvent::Presence(true));
+    wire.event(FIRST, EditorEvent::Dismiss);
     wire.flush_hearing();
     exchange(&mut wire, &guest);
     wire.call(FIRST, render(1));
@@ -88,9 +91,9 @@ fn events_reach_the_editor_in_one_hear_before_a_call_that_answers() {
 
     // Events of one editor around another's go as runs, and a call that answers
     // comes after the events queued before it.
-    wire.event(FIRST, EditorEvent::Presence(true));
-    wire.event(FIRST, EditorEvent::SetEditable(false));
-    wire.event(SECOND, EditorEvent::Presence(false));
+    wire.event(FIRST, EditorEvent::Dismiss);
+    wire.event(FIRST, EditorEvent::StopPresenting);
+    wire.event(SECOND, EditorEvent::Dismiss);
     wire.event(FIRST, EditorEvent::Dismiss);
     wire.call(FIRST, render(2));
     wire.flush_hearing();

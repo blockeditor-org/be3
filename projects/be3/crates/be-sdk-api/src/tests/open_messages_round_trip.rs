@@ -13,10 +13,18 @@ fn open_messages_round_trip() {
             block_id: [1; 16],
             block_type: [2; 16],
             view_block: Some([6; 16]),
-            editable: true,
             page_origin: String::new(),
             host_palette: false,
         }),
+        context: EditorContext {
+            editable: true,
+            presenting: false,
+            presence: true,
+            focus: None,
+            hosting: blocks::HostingHere::No,
+            size: Some(Vec2 { x: 320.0, y: 180.0 }),
+            artifact: Vec::new(),
+        },
     };
     round_trips(&message);
 }

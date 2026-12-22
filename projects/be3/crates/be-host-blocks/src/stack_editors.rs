@@ -43,7 +43,7 @@ pub struct StackEditors {
     /// What the `InstanceHost` of each app it serves shares: the person's focus, and what each
     /// dialog it opened runs.
     shared: crate::instance_host::Shared,
-    /// Whether a dialog told its placer something since the last step, which every view's
+    /// Whether an editor said something its placer hears since the last step, which every view's
     /// statuses are worded again for.
     told: bool,
     /// The revision error (`be_host_stack::revisions::error`) of each block a child the root
@@ -311,7 +311,7 @@ impl StackEditors {
         let mut worded = Vec::new();
         self.placed.word(
             views,
-            |(instance, editor, _), child| {
+            |view @ (instance, editor, _), child| {
                 let by_shell = served
                     .get(&instance)
                     .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(editor)));
@@ -342,6 +342,7 @@ impl StackEditors {
                     },
                 );
                 crate::child_status::child_status(
+                    view,
                     child,
                     crate::child_status::ChildFacts {
                         shown,
@@ -377,6 +378,47 @@ impl StackEditors {
                     && !self.placed.placers.contains_key(key)
             })
             .map(|(key, _)| *key)
+    }
+
+    /// Works out again, from what its editors say of themselves and how they are placed, what
+    /// those say of the rest: each editor that shows within one that presents is presented, and
+    /// the focus is where the shell says, on into the child it places showing that block that
+    /// says a block of its own, the innermost such.
+    fn follow_states(&mut self) {
+        let (served, placed) = (&self.served, &self.placed);
+        let said =
+            |(instance, editor): (u64, u64)| served.get(&instance)?.said(EditorInstanceId(editor));
+        let presents = |key| said(key).is_some_and(|said| said.presents);
+        let presented: Vec<((u64, u64), bool)> = self
+            .opened
+            .keys()
+            .map(|key| (*key, placed.around(*key).any(presents)))
+            .collect();
+        let shell = self.opened.keys().copied().find(|(instance, editor)| {
+            served
+                .get(instance)
+                .is_some_and(|forwarded| forwarded.is_shell(EditorInstanceId(*editor)))
+        });
+        let mut placer = shell;
+        let mut focus = shell.and_then(|shell| said(shell)?.focus.clone());
+        while let (Some(within), Some(block)) =
+            (placer, focus.as_ref().and_then(|focus| focus.block_id))
+        {
+            let inner = placed.within(within).into_iter().find_map(|child| {
+                let shows = self.opened.get(&child)?.block?;
+                let says = said(child)?.focus.as_ref()?;
+                (shows.into_bytes() == block && says.block_id.is_some())
+                    .then(|| (child, says.clone()))
+            });
+            placer = inner.as_ref().map(|(child, _)| *child);
+            focus = inner.map(|(_, says)| says).or(focus);
+        }
+        *self.shared.focus.borrow_mut() = focus;
+        for ((instance, editor), presented) in presented {
+            if let Some(forwarded) = self.served.get_mut(&instance) {
+                forwarded.set_presented(EditorInstanceId(editor), presented);
+            }
+        }
     }
 
     /// Starts and stops the host components of the blocks this device hosts now, which the
@@ -760,18 +802,14 @@ impl be_host_stack::instance::Editors for StackEditors {
         let Some(messages) = be_sdk_api::ops::decode::<Vec<ShellMessage>>(&messages) else {
             return;
         };
-        let dialog = self
-            .opened
-            .get(&(instance, editor))
-            .is_some_and(|opened| opened.block.is_none());
         let key = (instance, editor);
         let editor = EditorInstanceId(editor);
-        let Some(commit) =
-            crate::child_status::relay_shell_tell(forwarded, editor, messages, dialog)
-        else {
-            return;
-        };
-        // What a dialog told its placer, which every view's statuses say from the next step.
+        // The last commit replaces those before.
+        let commit = messages.iter().rev().find_map(|message| match message {
+            ShellMessage::CommitChild(commit) => Some(commit.clone()),
+            _ => None,
+        });
+        forwarded.shell_told(editor, messages);
         self.told = true;
         // The commit of a creation its placer sent, which makes its block.
         if let Some(creation) = self.creations.get_mut(&key)
@@ -786,11 +824,26 @@ impl be_host_stack::instance::Editors for StackEditors {
         };
         if commit.is_some()
             && let Some(artifact) = artifact
-            && let Some(draft) = forwarded.artifact_draft(editor)
+            && let Some(draft) = forwarded
+                .said(editor)
+                .and_then(|said| said.artifact_draft.clone())
         {
             self.artifacts
                 .store_settings::<crate::instance_host::ArtifactCx<'static>>(artifact, draft);
         }
+    }
+
+    fn report_editor(&mut self, instance: u64, editor: u64, state: Vec<u8>) {
+        let Some(forwarded) = self.served.get_mut(&instance) else {
+            return;
+        };
+        // A root that encodes what no editor can read has nothing to relay.
+        let Some(state) = be_sdk_api::ops::decode::<be_sdk_api::EditorState>(&state) else {
+            return;
+        };
+        forwarded.report(EditorInstanceId(editor), state);
+        self.told = true;
+        self.follow_states();
     }
 
     fn close_editor(&mut self, instance: u64, editor: u64) {
@@ -821,6 +874,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             }
         }
         self.forget(|key| *key == (instance, editor));
+        self.follow_states();
     }
 
     fn let_go(&mut self, instance: u64) {
@@ -853,6 +907,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.creations.retain(|(of, _), _| *of != instance);
         self.created.retain(|(of, _), _| *of != instance);
         self.forget(|(of, _)| *of == instance);
+        self.follow_states();
         // Their host components ended with the app: the hosts start them again no more until
         // their blocks stop being this device's to host.
         self.headless.let_go(instance);
@@ -889,6 +944,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         shell: Option<be_host_stack::instance::Shell>,
     ) {
         let shown = self.placed.show((instance, editor, view), children);
+        self.follow_states();
         self.word_children(vec![shown], shell);
     }
 

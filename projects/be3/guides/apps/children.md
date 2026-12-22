@@ -65,12 +65,11 @@ takes it in the layer of the root's own surface drawing it, once drawn. Placers
 hear `child-focused` through `be3:root`'s `host.tell-placer`, and a press outside an
 active child takes it back (`Children::revoke`); an Escape the child leaves to
 its placer does not, so the keyboard stays where it is. Where the focus is, which every
-editor hears (`editor-event.focus-changed`, a settings list marking the page shown beside
-it), the root works out as be-host's shell does: from what the session's editor last said
-(`shell-message.focused`) on into the child it places showing that block, and so on while
-each says a block of its own (`Children::tell_focus`), and tells its host that as its
-shell's report, which the host makes the focus every editor it serves hears
-(`Forwarded::shell_focus`).
+editor hears (`editor-context.focus`, a settings list marking the page shown beside
+it), be-host-blocks works out from the `editor-state.focus` each editor said, which the root
+relays it (`stack.report-editor`): from what the session's editor says on into the child it
+places showing that block, and so on while each says a block of its own
+(`StackEditors::follow_states`).
 
 A child that takes its placer's frame (below), the first that could in the
 placer's content view and only once it shows its screen, is asked for a screen
@@ -92,15 +91,15 @@ bodies of a joined dock's tabs and bars the outermost dock places
 (`ChildContent::DockTab`) are shown as the owning editor's views, each another
 screen of its app placed `Dock`, framed where it holds the editor's content.
 
-An editor that presents (`editor.present(true)`, `shell-message.present`) is shown by the
+An editor that presents (`editor.present(true)`, `editor-state.presents`) is shown by the
 root: its main view over the whole window, its frame drawn with no
 top bar, asked for at the window's metrics (`be_sdk_root::set_window`) and for nothing else, its
 layers and its children's drawn over everything of the session's (`presented_layers`); the
 window goes fullscreen (`frame-done.fullscreen`), it takes the keyboard, and a press in it
-gives the keyboard to nothing else. Its host words `presenting-changed` from the `present` the
-root relays; every child within it hears it is presented (`Children::tell_presented`, which
-`Forwarded::tell` makes the host's `presented`), so a slide's canvas hides its tools. Escape,
-which the root intercepts meanwhile, and the system back stop it (`Embedded::stop_presenting`),
+gives the keyboard to nothing else. It and every editor within it hear they are presented
+(`editor-context.presenting`, `StackEditors::follow_states`), so a slide's canvas hides its
+tools. Escape,
+which the root intercepts meanwhile, and the system back stop it (`Embedded::stop_presenting`, which tells it `stop-presenting`),
 and the layer that had the keyboard gets it back.
 
 A child placed as a preview runs its editor too, asked for its preview view the
@@ -157,10 +156,10 @@ children with it, since each layer is placed through its placer's transform).
 One placed with an intrinsic size, whose editor does not pan and zoom, is laid
 out at its place's size over the zoom that fits that size in it and drawn at
 that zoom (`child_screen`), and the stack's instance tells its editor that size
-(`stack.assign-size`, the `resized` event be-host sends). One placed to `fit`
+(`stack.assign-size`, its `editor-context.size`). One placed to `fit`
 its content is asked for at most that room, drawn from its place's top left
 clipped to its place, and its placer hears the room its layout said it used
-(`layout-commit.sizes`) as its status's `intrinsic`. A view's occluders give the placer the presses over the children
+(`layout-commit.sizes`) as its status's `state.intrinsic`. A view's occluders give the placer the presses over the children
 placed before them; they hide a child placed below its placer only because
 the placer draws over it there, so under a root none hides a child placed
 `Above`, which shows over them and keeps its presses. They order a view's content and nothing above

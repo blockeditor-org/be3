@@ -16,7 +16,7 @@ fn dropping_a_row_on_the_middle_of_a_folder_still_moves_it_inside() {
 
     fixture.lift(notes.id);
     let middle = fixture.row(folder).center();
-    assert_eq!(fixture.carry(notes.id, PLAIN, middle), Some(true));
+    assert!(fixture.carry(notes.id, PLAIN, middle));
     fixture.settle();
     assert_eq!(
         fixture.row(notes.id),

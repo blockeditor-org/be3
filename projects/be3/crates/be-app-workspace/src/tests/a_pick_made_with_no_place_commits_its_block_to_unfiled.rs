@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress, DialogAnswer, DialogStatus};
+use be_sdk_beui::{BlockLocation, CreationProgress, DialogAnswer};
 
 use super::*;
 
@@ -16,13 +16,10 @@ fn a_pick_made_with_no_place_commits_its_block_to_unfiled() {
     fixture.settle();
     fixture.settle();
 
-    report_creation_dialog(
+    report_creation_answer(
         &mut fixture,
         CreationProgress::Options,
-        DialogStatus {
-            handles_dismiss: true,
-            answer: Some(DialogAnswer::Accepted),
-        },
+        Some(DialogAnswer::Accepted),
     );
 
     assert_eq!(

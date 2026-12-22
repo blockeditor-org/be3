@@ -9,8 +9,10 @@
 
 use std::sync::Arc;
 
+use be_sdk_api::ChildStatus;
 use be_sdk_api::DockUpdate;
 use be_sdk_api::EditorInstanceId;
+use be_sdk_api::EditorState;
 use be_sdk_api::ViewId;
 use be_sdk_api::app::EditorEvent;
 use be_sdk_api::ops::OpError;
@@ -22,10 +24,7 @@ use uuid::Uuid;
 use be_sdk_app_host::calls::{EditorCall, Heard, Outbound};
 use be_sdk_app_host::wire::Wire;
 
-use crate::serving::{
-    AppCatalog, Focus, HostChildStatus, InstanceRole, ScreenTelling, Screens, ServedEvent, Serving,
-    ServingHost,
-};
+use crate::serving::{AppCatalog, InstanceRole, Serving, ServingHost};
 
 /// One app a root guest embeds, as its host serves it, reaching the host that runs it through
 /// `H`.
@@ -82,18 +81,14 @@ impl<H: ServingHost + Default> Forwarded<H> {
         block_types: &Arc<AppCatalog>,
     ) -> Vec<Vec<u8>> {
         self.serving.connect(client_id, block_types);
-        // The root opens an editor of a block to show it: its block's others see it from the
-        // first (`editor-event.presence`, told with its opening).
-        if matches!(role, InstanceRole::Editor(..)) {
-            self.outside.want_presence(instance, true);
-        }
         self.serving.take_in(instance, role);
         self.step()
     }
 
     /// Opens an editor of an artifact (`InstanceRole::Artifact`) as `instance`, as `open` does,
     /// made by the source's exporter `exporter` with the settings `data`, which it opens with:
-    /// its settings view shows them, and what it changes is its draft (`artifact_draft`).
+    /// its settings view shows them, and what it changes is its draft
+    /// (`EditorState::artifact_draft`).
     pub fn open_artifact(
         &mut self,
         instance: EditorInstanceId,
@@ -109,24 +104,10 @@ impl<H: ServingHost + Default> Forwarded<H> {
         self.step()
     }
 
-    /// What the artifact editor `instance` last said it makes.
-    pub fn artifact_description(
-        &self,
-        instance: EditorInstanceId,
-    ) -> Option<be_sdk_api::ArtifactDescription> {
-        self.serving.artifact_description(instance)
-    }
-
-    /// Why the artifact editor `instance` last said it could not make the artifact again.
-    pub fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
-        self.serving.artifact_failure(instance)
-    }
-
-    /// Hands the artifact editor `instance` the settings `data` it makes the artifact with, once
-    /// they changed (`Serving::artifact_settings`).
+    /// Hands the artifact editor `instance` the settings `data` it makes the artifact with, which
+    /// it hears with the next `step`.
     pub fn artifact_settings(&mut self, instance: EditorInstanceId, data: &[u8]) {
-        let messages = self.serving.artifact_settings(instance, data, false);
-        self.wire.send(messages);
+        self.serving.artifact_settings(instance, data);
     }
 
     /// Asks the artifact editor `instance` to make the artifact again with the settings `data`.
@@ -135,10 +116,15 @@ impl<H: ServingHost + Default> Forwarded<H> {
         self.wire.send(messages);
     }
 
-    /// The settings the person changed in the artifact editor `instance`'s settings view, not
-    /// applied yet.
-    pub fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
-        self.serving.artifact_draft(instance)
+    /// Takes what the editor `instance` says of itself now, as its root relays it
+    /// (`be3:stack`'s `report-editor`).
+    pub fn report(&mut self, instance: EditorInstanceId, state: EditorState) {
+        self.serving.report(instance, state);
+    }
+
+    /// What the editor `instance` last said of itself, while it is open.
+    pub fn said(&self, instance: EditorInstanceId) -> Option<&EditorState> {
+        self.serving.said(instance)
     }
 
     /// Tells the editor `instance` the statuses of the children it placed in its view `view`, as
@@ -148,51 +134,43 @@ impl<H: ServingHost + Default> Forwarded<H> {
         &mut self,
         instance: EditorInstanceId,
         view: ViewId,
-        statuses: Vec<HostChildStatus>,
+        statuses: Vec<ChildStatus>,
     ) {
-        let told = self
-            .serving
-            .set_forwarded_statuses(instance, view, statuses);
+        let told = self.serving.set_statuses(instance, view, statuses);
         self.wire.send(told);
     }
 
     /// Tells the editor `instance` what its root saw that the app protocol says as an event,
     /// sent with the next `step`: the keyboard went into a child of it (`child-focused`), a
     /// child asked for its details (`child-details`), a pick from one of its menus a dock or a
-    /// placer showed (`menu-pick`), a block dragged over one of its views (`drag`), or a
+    /// placer showed (`menu-pick`), a block dragged over one of its views (`drag`), a
     /// dismissal its placer asked of it shown as a dialog that answers one itself (`dismiss`,
-    /// Escape in a picker over the creation it shows). Whether it
-    /// shows within an editor that presents (`presenting-changed`) is the host's to word: it
-    /// becomes the editor's `presented`. Any other event is the host's to send, and is dropped.
+    /// Escape in a picker over the creation it shows), or the person ending the full screen it
+    /// asked for (`stop-presenting`). Any other event is the host's to send, and is dropped.
     pub fn tell(&mut self, instance: EditorInstanceId, event: EditorEvent) {
-        match event {
-            // That it shows within an editor that presents, which the root works out: the host
-            // words `presenting-changed` from it with its own presenting.
-            EditorEvent::PresentingChanged(presented) => {
-                self.serving.set_presented(instance, presented);
-                return;
-            }
-            EditorEvent::MenuPick(_) => self.serving.note_menu_pick(instance),
-            EditorEvent::ChildFocused(_)
-            | EditorEvent::ChildDetails(_)
-            | EditorEvent::Drag(_)
-            | EditorEvent::Dismiss => {}
-            _ => return,
+        if matches!(
+            event,
+            EditorEvent::MenuPick(_)
+                | EditorEvent::ChildFocused(_)
+                | EditorEvent::ChildDetails(_)
+                | EditorEvent::Drag(_)
+                | EditorEvent::Dismiss
+                | EditorEvent::StopPresenting
+        ) {
+            self.wire.send(vec![Outbound::Event(instance, event)]);
         }
-        self.wire.send(vec![Outbound::Event(instance, event)]);
     }
 
-    /// Takes what the dialog `instance` (a picker, a rename form or an Export dialog) told the
-    /// shell that its placer's status says, as its root relays it (`be3:root`'s
-    /// `stack.tell-shell`): the block it picked, its answer, whether it takes Escape itself and
-    /// whether it shows as a card, and, for any editor, what it copied. The block ids they name
-    /// cross out of a checkout's local ids first, as a `Tell` be-host hears from its own apps'
-    /// does.
+    /// Whether the editor `instance` shows within an editor that presents, which it hears
+    /// with the next `step`.
+    pub fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) {
+        self.serving.set_presented(instance, presented);
+    }
+
+    /// Takes what the editor `instance` told the shell that the host acts on, as its root relays
+    /// it (`be3:stack`'s `tell-shell`; `Serving::hear_shell`).
     pub fn shell_told(&mut self, instance: EditorInstanceId, messages: Vec<ShellMessage>) {
-        let mut told = (instance, messages);
-        self.serving.translate(&mut told, true);
-        self.serving
-            .hear_relayed_shell(&self.outside, instance, told.1);
+        self.serving.hear_shell(&self.outside, instance, messages);
     }
 
     /// The block the dialog `instance` picked, once it did.
@@ -200,15 +178,9 @@ impl<H: ServingHost + Default> Forwarded<H> {
         self.serving.picked(instance)
     }
 
-    /// How the dialog `instance` is, as it last told the shell: its answer, and whether it takes
-    /// Escape itself.
-    pub fn dialog_status(&self, instance: EditorInstanceId) -> be_sdk_api::DialogStatus {
-        self.serving.dialog_status(instance).unwrap_or_default()
-    }
-
-    /// Whether the editor `instance` shows as a card, as it last told the shell.
-    pub fn card(&self, instance: EditorInstanceId) -> bool {
-        self.serving.card(instance)
+    /// How the dialog `instance` asked to be closed, once it did.
+    pub fn answer(&self, instance: EditorInstanceId) -> Option<be_sdk_api::DialogAnswer> {
+        self.serving.answer(instance)
     }
 
     /// Asks the editor `instance`, opened as a creation (`InstanceRole::Creation`), to make its
@@ -267,29 +239,6 @@ impl<H: ServingHost + Default> Forwarded<H> {
         true
     }
 
-    /// Takes the focus the shell reports (`ShellMessage::Focused`: the tab shown, or a
-    /// container revealed in its files) as the host's, which every editor's focused block
-    /// answers. What another editor reports is not the host's.
-    pub fn shell_focus(&self, instance: EditorInstanceId, messages: &[ShellMessage]) {
-        if !self.is_shell(instance) {
-            return;
-        }
-        for message in messages {
-            if let ShellMessage::Focused(focus) = message {
-                self.outside.set_focus(Focus {
-                    block: focus.block_id.map(|block_id| {
-                        (
-                            Uuid::from_bytes(block_id),
-                            Uuid::from_bytes(focus.block_type),
-                        )
-                    }),
-                    editor: focus.editor.map(Uuid::from_bytes),
-                    via: focus.via.iter().copied().map(Uuid::from_bytes).collect(),
-                });
-            }
-        }
-    }
-
     /// Whether the editor `instance` is the shell (`set_shell`).
     pub fn is_shell(&self, instance: EditorInstanceId) -> bool {
         self.shell == Some(instance)
@@ -343,12 +292,10 @@ impl<H: ServingHost + Default> Forwarded<H> {
         self.serving.close_all(&self.outside);
     }
 
-    /// Tells the editor `instance` the size it is laid out at as a child placed with an
-    /// intrinsic size (`editor-event.resized`), as be-host tells a child it lays out so, sent
-    /// with the next `step` once it changed.
+    /// The size the editor `instance` is laid out at as a child placed with an intrinsic size,
+    /// which it hears with the next `step` (`editor-context.size`).
     pub fn resized(&mut self, instance: EditorInstanceId, size: be_lib_geometry::Vec2) {
-        let told = self.serving.resized(instance, size);
-        self.wire.send(told);
+        self.serving.resized(instance, size);
     }
 
     /// Tells the editor `instance` where in its block it was opened (`editor-event.reveal`), as
@@ -414,9 +361,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
                 self.serving.publish(open, value);
             }
         }
-        let mut messages = self
-            .serving
-            .pass(&self.outside, &mut NoScreens(&self.outside));
+        let mut messages = self.serving.pass(&self.outside);
         for message in &mut messages {
             self.serving.translate(message, false);
         }
@@ -568,33 +513,8 @@ impl<H: ServingHost + Default> Forwarded<H> {
     }
 }
 
-/// The screens of a root's editors, which the root keeps: the host keeps none of them.
-struct NoScreens<'a, H>(&'a H);
-
-impl<H: ServingHost> Screens for NoScreens<'_, H> {
-    fn forget_run(&mut self, app_id: &str, instance: EditorInstanceId) {
-        // The new run's editor counts its asks afresh, and an ask the old one made stands no more.
-        self.0
-            .emit(app_id, instance, ServedEvent::KeyboardWithdrawn);
-    }
-
-    fn telling(
-        &mut self,
-        instance: EditorInstanceId,
-        _role: InstanceRole,
-        _opened: bool,
-    ) -> Option<ScreenTelling> {
-        Some(ScreenTelling {
-            screen_statuses: Vec::new(),
-            presence: self.0.presence_wanted(instance),
-        })
-    }
-
-    fn told(&mut self, _instance: EditorInstanceId) {}
-}
-
 impl<H: ServingHost> Drop for Forwarded<H> {
-    /// Answers the renders still asked of editors that go with the app, and says they closed.
+    /// Answers the renders still asked of editors that go with the app.
     fn drop(&mut self) {
         self.serving.let_go_all(&self.outside);
     }

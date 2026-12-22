@@ -33,6 +33,8 @@ fn frame(serial: u64) -> LayoutCommit {
         children: Vec::new(),
         window_requests: Vec::new(),
         docks: Vec::new(),
+        editors: Vec::new(),
+        views: Vec::new(),
     }
 }
 

@@ -25,18 +25,16 @@ fn a_row_whose_container_keeps_no_order_only_moves_into_folders() {
 
     fixture.lift(todo.id);
     let below_notes = across(fixture.row(notes.id), 0.8);
-    assert_eq!(
-        fixture.carry(todo.id, PLAIN, below_notes),
-        Some(false),
+    assert!(
+        !fixture.carry(todo.id, PLAIN, below_notes),
         "a workspace that keeps no order takes no row between its children"
     );
     fixture.settle();
     assert_eq!(fixture.row(todo.id), resting, "and no gap opens");
 
     let top_of_folder = across(fixture.row(folder), 0.1);
-    assert_eq!(
+    assert!(
         fixture.carry(todo.id, PLAIN, top_of_folder),
-        Some(true),
         "the whole of a folder's row takes it inside instead"
     );
     fixture.put_down(todo.id, PLAIN, below_notes);

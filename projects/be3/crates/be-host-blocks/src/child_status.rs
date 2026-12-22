@@ -2,15 +2,15 @@
 //! that serves the editor words it: be-host's root serving and the stack's instance alike.
 
 use be_sdk_api::{
-    ChildId, ChildPreview, CreationProgress, DialogStatus, EditorCapabilities, EditorInstanceId,
-    InteractionMode, ResizeMode,
+    ChildId, ChildPreview, ChildStatus, CreationProgress, DialogAnswer, EditorCapabilities,
+    EditorInstanceId, EditorState, InteractionMode, ResizeMode, ViewId,
 };
 use be_sdk_manifest::EditorManifest;
 use be_wasm_stack_api::{Shown, ShownChild, ShownPreview};
 use uuid::Uuid;
 
 use crate::forwarded::Forwarded;
-use crate::serving::{HostChildStatus, ServingHost};
+use crate::serving::ServingHost;
 
 /// Said of a child the root shows nothing of and gave no reason for: one whose editor is still
 /// being opened.
@@ -43,17 +43,19 @@ pub struct ChildFacts<'a, H: ServingHost + Default> {
 /// places them.
 pub const WINDOW_UNAVAILABLE: &str = "only the desktop shows a program's window";
 
-/// The status of `child`: available once an editor shows it, with what its app's manifest says
+/// The status of `child`, which `view` places: available once an editor shows it, with what its app's manifest says
 /// of that editor. A preview is available at once: waiting while its editor opens, then shown in
 /// its placer as a picture, or drawn as its block's label by its placer when its editor draws
 /// none. A dialog (a picker, a rename form, an Export dialog) is available at once too: its
 /// placer shows its frame while its editor opens.
 pub fn child_status<H: ServingHost + Default>(
+    (_, placer, view): PlacingView,
     child: &ShownChild,
     facts: ChildFacts<'_, H>,
-) -> HostChildStatus {
+) -> ChildStatus {
+    let placed_by = (EditorInstanceId(placer), ViewId(view));
     if let Some(window) = &child.window {
-        return window_status(child, window, facts.desktop && facts.by_shell);
+        return window_status(placed_by, child, window, facts.desktop && facts.by_shell);
     }
     let manifest = facts.shown.map(|(manifest, ..)| manifest);
     let described = manifest.or(facts.will_show);
@@ -78,64 +80,54 @@ pub fn child_status<H: ServingHost + Default>(
     let available = manifest.is_some()
         || (dialog_shown && child.error.is_none())
         || (child.preview != ShownPreview::None && child.error.is_none());
-    // A dialog's pick, answer and card, as what it told the shell that the root relays says
-    // (`stack.tell-shell`).
-    let dialog =
-        facts
-            .shown
-            .filter(|(_, block, ..)| block.is_none())
-            .map(|(_, _, forwarded, editor)| {
-                (
-                    forwarded.picked(editor),
-                    forwarded.dialog_status(editor),
-                    forwarded.card(editor),
-                )
-            });
     let error = facts
         .shown
         .and_then(|(_, block, ..)| block)
         .and_then(be_host_stack::revisions::error)
         .or_else(|| child.error.clone())
         .or_else(|| (!available).then(|| CHILD_OPENING.to_owned()));
-    HostChildStatus {
+    let mut state = facts
+        .shown
+        .and_then(|(_, _, forwarded, editor)| forwarded.said(editor))
+        .cloned()
+        .unwrap_or_default();
+    // Placed to fit its content, the size it wants is the room that took.
+    if let Some(room) = &child.room {
+        state.intrinsic = Some(be_lib_geometry::Vec2::new(room.width, room.height));
+    }
+    ChildStatus {
+        instance: placed_by.0,
+        view: placed_by.1,
         child: ChildId(child.child),
+        state,
+        // A root that encodes what no editor can read shows the child with no menu.
+        frame: be_sdk_api::ops::decode(&child.frame).unwrap_or_default(),
         available,
-        intrinsic: child
-            .intrinsic
-            .as_ref()
-            .map(|size| be_lib_geometry::Vec2::new(size.width, size.height)),
         active: available && child.active,
         interaction: described.map_or(InteractionMode::Preview, |editor| editor.interaction),
         capabilities: described
             .map_or_else(EditorCapabilities::default, |editor| editor.capabilities),
         resize: described.map_or(ResizeMode::None, |editor| editor.resize),
         error,
-        // A root that encodes what no editor can read shows the child with no menu.
-        menu: be_sdk_api::ops::decode::<Vec<be_sdk_api::MenuItem>>(&child.menu)
-            .and_then(|items| be_sdk_api::MenuEntry::nest(items).ok())
-            .unwrap_or_default(),
         creation: facts.creation,
         preview,
         // A host panel the root draws says it is done with its dialog accepted, which closes the
         // popover holding it.
-        dialog: match &child.shows {
-            Some(Shown::Dialog(shown)) if shown.done => DialogStatus {
-                answer: Some(be_sdk_api::DialogAnswer::Accepted),
-                ..DialogStatus::default()
-            },
-            _ => dialog
-                .as_ref()
-                .map_or_else(DialogStatus::default, |(_, dialog, _)| *dialog),
+        answer: match &child.shows {
+            Some(Shown::Dialog(shown)) if shown.done => Some(DialogAnswer::Accepted),
+            _ => facts
+                .shown
+                .and_then(|(_, _, forwarded, editor)| forwarded.answer(editor)),
         },
-        picked: dialog.as_ref().and_then(|(picked, ..)| picked.clone()),
-        card: dialog.as_ref().is_some_and(|(.., card)| *card),
+        picked: facts
+            .shown
+            .and_then(|(_, _, forwarded, editor)| forwarded.picked(editor)),
         title: None,
         icon: None,
         group: None,
         raised: 0,
         rung: 0,
         minimized: 0,
-        fullscreen: false,
         notice: None,
         menu_asked: None,
     }
@@ -145,28 +137,34 @@ pub fn child_status<H: ServingHost + Default>(
 /// hears it: available to the desktop shell alone (`available`), and worded from what the window
 /// says of itself once its host tells of it, untitled until then.
 fn window_status(
+    (instance, view): (EditorInstanceId, ViewId),
     child: &ShownChild,
     window: &be_wasm_stack_api::ShownWindow,
     available: bool,
-) -> HostChildStatus {
+) -> ChildStatus {
     let state = window.state.as_ref().filter(|_| available);
-    HostChildStatus {
+    ChildStatus {
+        instance,
+        view,
         child: ChildId(child.child),
+        state: EditorState {
+            intrinsic: state
+                .and_then(|state| state.intrinsic)
+                .map(|size| be_lib_geometry::Vec2::new(size.width, size.height)),
+            presents: state.is_some_and(|state| state.fullscreen),
+            ..EditorState::default()
+        },
+        frame: Default::default(),
         available,
-        intrinsic: state
-            .and_then(|state| state.intrinsic)
-            .map(|size| be_lib_geometry::Vec2::new(size.width, size.height)),
         active: available && child.active,
         interaction: InteractionMode::Preview,
         capabilities: EditorCapabilities::default(),
         resize: ResizeMode::None,
         error: (!available).then(|| WINDOW_UNAVAILABLE.to_owned()),
-        menu: Vec::new(),
         creation: None,
         preview: ChildPreview::Hosted,
-        dialog: DialogStatus::default(),
+        answer: None,
         picked: None,
-        card: false,
         title: state.map(|state| state.title.clone()),
         icon: state
             .and_then(|state| state.icon.as_ref())
@@ -181,7 +179,6 @@ fn window_status(
         raised: state.map_or(0, |state| state.raised),
         rung: state.map_or(0, |state| state.rung),
         minimized: state.map_or(0, |state| state.minimized),
-        fullscreen: state.is_some_and(|state| state.fullscreen),
         notice: state.and_then(|state| state.notice.clone()),
         menu_asked: state
             .and_then(|state| state.menu_asked)
@@ -293,6 +290,29 @@ impl Placed {
         (changed, errors)
     }
 
+    /// The placer of the editor `key`, its placer, and so on outward.
+    pub fn around(&self, key: (u64, u64)) -> impl Iterator<Item = (u64, u64)> {
+        std::iter::successors(self.placers.get(&key), |key| self.placers.get(key))
+            .copied()
+            .take(self.placers.len())
+    }
+
+    /// The editors showing the children `placer` places, in the order of its views and theirs.
+    pub fn within(&self, placer: (u64, u64)) -> Vec<(u64, u64)> {
+        let mut views: Vec<_> = self
+            .shown
+            .iter()
+            .filter(|((instance, editor, _), _)| (*instance, *editor) == placer)
+            .collect();
+        views.sort_unstable_by_key(|(view, _)| **view);
+        views
+            .into_iter()
+            .flat_map(|(_, children)| children)
+            .filter_map(|child| child.shown_in.as_ref())
+            .map(|shown| (shown.instance, shown.editor))
+            .collect()
+    }
+
     /// Lets go of what it kept of the editors `gone` names, which closed.
     pub fn forget(&mut self, gone: impl Fn(&(u64, u64)) -> bool) {
         self.placers
@@ -306,8 +326,8 @@ impl Placed {
     pub fn word(
         &self,
         mut views: Vec<PlacingView>,
-        mut status: impl FnMut(PlacingView, &ShownChild) -> HostChildStatus,
-        mut show: impl FnMut(PlacingView, Vec<HostChildStatus>),
+        mut status: impl FnMut(PlacingView, &ShownChild) -> ChildStatus,
+        mut show: impl FnMut(PlacingView, Vec<ChildStatus>),
     ) {
         views.sort_unstable();
         views.dedup();
@@ -318,63 +338,6 @@ impl Placed {
             show(view, statuses);
         }
     }
-}
-
-/// What an editor the root embeds told the shell (`tell-shell`), relayed to `forwarded`: the
-/// block the shell says has the focus is the host's, whether a block's editor presents, what
-/// any editor copied, the failures it reports to the person, and what an artifact's exporter (a
-/// headless editor) says it makes or why making it failed go on, and a dialog's placer hears
-/// the rest, which its status says. For a dialog that told its placer more, answers what it
-/// committed (`commit-child`) last, if anything, as a commit told later replaces one told
-/// before, so the host makes a creation's block or applies an artifact's settings; none
-/// otherwise.
-pub fn relay_shell_tell<H: ServingHost + Default>(
-    forwarded: &mut Forwarded<H>,
-    editor: EditorInstanceId,
-    messages: Vec<be_sdk_api::shell_types::ShellMessage>,
-    dialog: bool,
-) -> Option<Option<be_sdk_api::shell_types::ChildCreation>> {
-    use be_sdk_api::shell_types::ShellMessage;
-    forwarded.shell_focus(editor, &messages);
-    let for_any_editor: Vec<ShellMessage> = messages
-        .iter()
-        .filter(|message| {
-            matches!(
-                message,
-                ShellMessage::Present(_)
-                    | ShellMessage::Copy(_)
-                    | ShellMessage::ArtifactDescribed(_)
-                    | ShellMessage::ArtifactFailed(_)
-                    | ShellMessage::ReportFailure(_)
-            )
-        })
-        .cloned()
-        .collect();
-    if !for_any_editor.is_empty() {
-        forwarded.shell_told(editor, for_any_editor);
-    }
-    if !dialog {
-        return None;
-    }
-    // What it copied and the failures it reported went on above.
-    let messages: Vec<ShellMessage> = messages
-        .into_iter()
-        .filter(|message| {
-            !matches!(
-                message,
-                ShellMessage::Copy(_) | ShellMessage::ReportFailure(_)
-            )
-        })
-        .collect();
-    if messages.is_empty() {
-        return None;
-    }
-    let commit = messages.iter().rev().find_map(|message| match message {
-        ShellMessage::CommitChild(commit) => Some(commit.clone()),
-        _ => None,
-    });
-    forwarded.shell_told(editor, messages);
-    Some(commit)
 }
 
 #[cfg(test)]

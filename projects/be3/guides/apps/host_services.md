@@ -529,8 +529,8 @@ watches the artifact.
 In be-sdk-beui, `Editor::on_member` and
 `Editor::tell_member`.
 
-An editor hears whether this device hosts its block as `editor-event.hosting`
-(`hosting-here`: `no`, `yes`, `kept`), told by `Hosts` through
+An editor hears whether this device hosts its block as `editor-context.hosting`
+(`hosting-here`: `no`, `yes`, `kept`), given by `Hosts` through
 `HostRunner::set_hosting`, and be-sdk-beui's frame menu offers Keep
 hosting while it is anything but `no` (`Editor::hosting`,
 `Editor::keep_hosting`). It sends the block command `keep-hosting`: be-host
@@ -587,11 +587,15 @@ If an editor needs something the host has, add it to the `be3:app` protocol in
 interface joins `editor_app`'s `Call`, and `./projects/be3/scripts/locks` numbers it in projects/be3/interfaces.lock. Run it after
 changing any interface or `Schema` type (`./scripts/verify` does the same): tests check the
 lockfiles against the source. When it
-concerns one instance and nothing answers it, it is a variant of `editor-event`
+concerns one instance, happens once and nothing answers it, it is a variant of `editor-event`
 (host: `Instances` makes an `Outbound::Event`, `Wire::event` queues it, and
 `Wire::call` flushes the queue as one `editor.hear` before any call that is not an
-event; guest: `OpenEditor::hear_one`);
-only a request that answers is a method of the `editor` resource. What the app
+event; guest: `OpenEditor::hear_one`). What is so of an editor now, and a later value
+replaces, is a field: of `editor-context` where the host says it (`Serving::tell` builds one,
+`EditorSession::set_context` hands the editor what differs), of `editor-state` or a view's
+`view-state` where the editor does (`EditorSession::said` builds one, sent in the layout commit
+when it differs, and its placer reads it in `child-status.state`; `EditorHost::say` changes a
+field). Only a request that answers is a method of the `editor` resource. What the app
 only tells the host is a `shell-message` in one `shell.tell`, not a function of
 its own (guest: `EditorHost::tell` queues each in the order the editor made it, and
 `EditorSession::outbound` sends the queue). Every function is an `async fn`; a followed value is a resource whose

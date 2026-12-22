@@ -401,10 +401,10 @@ impl Fixture {
                 held.raised = status.raised;
                 held.rung = status.rung;
                 held.minimized = status.minimized;
-                held.fullscreen = status.fullscreen;
+                held.state.presents = status.fullscreen;
                 held.notice = status.notice;
                 held.menu_asked = status.menu;
-                held.intrinsic = status.intrinsic.map(|size| be_sdk_beui::Vec2 {
+                held.state.intrinsic = status.intrinsic.map(|size| be_sdk_beui::Vec2 {
                     x: size.x,
                     y: size.y,
                 });

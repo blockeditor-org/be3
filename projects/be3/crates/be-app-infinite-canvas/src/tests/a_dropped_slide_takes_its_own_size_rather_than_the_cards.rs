@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::Pos2;
-use be_sdk_beui::{ChildStatus, EditorCapabilities, InteractionMode, ResizeMode, Vec2, ViewId};
+use be_sdk_beui::{InteractionMode, ResizeMode, Vec2};
 
 #[test]
 fn a_dropped_slide_takes_its_own_size_rather_than_the_cards() {
@@ -26,32 +26,10 @@ fn a_dropped_slide_takes_its_own_size_rather_than_the_cards() {
         .try_into()
         .expect("the drop added one card");
     let report = |editor: &mut BeuiTest<CanvasRoot>| {
-        editor.report_children(|placement| ChildStatus {
-            instance: be_sdk_beui::EditorInstanceId(0),
-            view: ViewId::MAIN,
-            child: placement.child,
-            available: true,
-            intrinsic: Some(Vec2 { x: 960.0, y: 540.0 }),
-            active: false,
-            interaction: InteractionMode::Live,
-            capabilities: EditorCapabilities::default(),
-            resize: ResizeMode::Both,
-            error: None,
-            menu: Vec::new(),
-            creation: None,
-            preview: Default::default(),
-            dialog: Default::default(),
-            picked: None,
-            card: false,
-            title: None,
-            icon: None,
-            group: None,
-            raised: 0,
-            rung: 0,
-            minimized: 0,
-            fullscreen: false,
-            notice: None,
-            menu_asked: None,
+        editor.report_children(|_, status| {
+            status.state.intrinsic = Some(Vec2 { x: 960.0, y: 540.0 });
+            status.interaction = InteractionMode::Live;
+            status.resize = ResizeMode::Both;
         });
         editor.run();
     };

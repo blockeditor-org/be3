@@ -7,6 +7,8 @@ pub mod types {
     pub use super::accessibility::Color;
     pub use super::accessibility::DescribedAction;
     pub use super::accessibility::Description;
+    pub use super::blocks::HostingHere;
+    pub use super::shell_types::ArtifactDescription;
     pub use be_lib_ui_preferences::types::Preferences;
     pub use be_lib_ui_types::types::Fonts;
     pub use be_lib_ui_types::types::Input;
@@ -783,7 +785,7 @@ pub mod types {
         /// A form renaming a block: the host runs it in the editor whose
         /// manifest accepts `rename` (opened with `opening-kind.rename`), which an
         /// editor places in a view it anchored. The form says it is done with
-        /// `close-dialog`, which arrives as the child's `child-status.dialog`.
+        /// `close-dialog`, which arrives as the child's `child-status.answer`.
         Rename(BlockId),
         Export {
             block_id: BlockId,
@@ -1239,6 +1241,121 @@ pub mod types {
         pub window_requests: Vec<WindowRequest>,
         /// What the app's docks say to the host, in order.
         pub docks: Vec<DockMessage>,
+        /// Each editor whose state changed since the last commit, as it is now,
+        /// one with no screen included.
+        pub editors: Vec<EditorReport>,
+        /// Each view whose state changed since the last commit, as it is now.
+        pub views: Vec<ViewReport>,
+    }
+
+    /// What an editor says of itself, as it is now: its host acts on it, and
+    /// an editor that placed it reads it in its status (`child-status.state`).
+    /// The app sends it in a layout commit (`layout-commit.editors`) when any of
+    /// it changed; an editor that has sent none is as its default says. What
+    /// belongs to one of its views is that view's (`view-state`).
+    #[derive(
+        Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
+    #[schema(unfrozen)]
+    pub struct EditorState {
+        /// The size its content wants, when it has one: a hint to a placer that
+        /// chooses the child's size, such as a canvas card. A child placed sized
+        /// to its content (`child-placement.fit`) reports the size it took as its
+        /// view's `view-size` instead, which its placer reads here.
+        pub intrinsic: Option<be_lib_geometry::Vec2>,
+        /// Whether it takes the block dragged over it; false once the drag left
+        /// it or was dropped.
+        pub accepts_drag: bool,
+        /// Where its focus is.
+        pub focus: Option<Focus>,
+        /// Shown as a dialog, whether it answers a dismissal itself
+        /// (`editor-event.dismiss`) by asking to close with `close-dialog`.
+        /// Until it says so, the host answers a `dismiss-child` for it at once,
+        /// with `dismissed`.
+        pub handles_dismiss: bool,
+        /// Opened as a picker, whether it shows a card, which the editor that
+        /// placed it frames, rather than a menu that draws its own surface.
+        pub card: bool,
+        /// Whether it asks to be shown full screen; false once the person ended
+        /// it (`editor-event.stop-presenting`).
+        pub presents: bool,
+        /// Opened on an artifact, what its settings say it is made from.
+        pub artifact: Option<ArtifactDescription>,
+        /// Why the artifact it makes could not be made again as its source last
+        /// changed; none once it was.
+        pub artifact_failure: Option<String>,
+        /// The artifact's settings as the person changed them here, none while
+        /// they are as saved (`editor-context.artifact`).
+        pub artifact_draft: Option<Vec<u8>>,
+    }
+
+    /// The state of one editor (`layout-commit.editors`).
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct EditorReport {
+        pub instance: crate::EditorInstanceId,
+        pub state: EditorState,
+    }
+
+    /// What an editor says of one of its views, as it is now.
+    #[derive(
+        Clone, Debug, Default, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
+    #[schema(unfrozen)]
+    pub struct ViewState {
+        /// Its menu. That of the view that holds the editor's content is its
+        /// frame's (a placer reads it in `child-status.frame`); a dock view's is
+        /// its tab's, which the host gives the root as that tab's
+        /// `dock-tab.menu`. A pick from any of them arrives as the editor's
+        /// `menu-pick` of that view.
+        pub menu: Vec<MenuItem>,
+    }
+
+    /// The state of one view (`layout-commit.views`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct ViewReport {
+        pub instance: crate::EditorInstanceId,
+        pub view: crate::ViewId,
+        pub state: ViewState,
+    }
+
+    /// What the host says of an editor, as it is now: an editor opens with it
+    /// (`opening.context`) and watches it as a whole (`shell`'s
+    /// `editor-context-watch`).
+    #[derive(
+        Clone, Debug, Default, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize,
+    )]
+    #[schema(unfrozen)]
+    pub struct EditorContext {
+        /// Whether the person may edit what it shows.
+        pub editable: bool,
+        /// Whether it is presented full screen, itself or within an editor that
+        /// is.
+        pub presenting: bool,
+        /// Whether it shows its user's presence to others.
+        pub presence: bool,
+        /// Where the focus of the host is.
+        pub focus: Option<Focus>,
+        /// Whether this device hosts its block, and keeps hosting it.
+        pub hosting: HostingHere,
+        /// Placed with a size of its own, the size it is laid out at, once the
+        /// person or its placer sized it.
+        pub size: Option<be_lib_geometry::Vec2>,
+        /// Opened on an artifact, its settings as saved; empty for any other.
+        pub artifact: Vec<u8>,
+    }
+
+    /// The block an editor's focus is in, and the blocks it is shown through.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct Focus {
+        pub block_id: Option<BlockId>,
+        pub block_type: BlockTypeId,
+        /// The editor the block is shown with when one was asked for by id
+        /// (`open-block-with`); none for its default editor.
+        pub editor: Option<EditorId>,
+        pub via: Vec<BlockId>,
     }
 
     /// What a frame painted, once it is painted: the answer to `draw`, with
@@ -1261,7 +1378,6 @@ pub mod types {
         pub block_id: BlockId,
         pub block_type: BlockTypeId,
         pub view_block: Option<BlockId>,
-        pub editable: bool,
         /// The origin of the web page the host runs in (`https://be3.example`),
         /// empty where the host is not a web page. On the web `fetch` is the
         /// browser's, so a server answers only if its CORS allows this origin.
@@ -1287,7 +1403,6 @@ pub mod types {
         pub source: BlockId,
         /// The exporter of the source's editor that makes it.
         pub exporter: String,
-        pub data: Vec<u8>,
     }
 
     /// The Export dialog of a block another editor placed as a child
@@ -1356,7 +1471,6 @@ pub mod types {
     pub struct OpenHost {
         pub block_id: BlockId,
         pub block_type: BlockTypeId,
-        pub editable: bool,
     }
 
     /// An editor opening on a block its account may only join
@@ -1396,7 +1510,7 @@ pub mod types {
     /// editor whose block's access crosses between Join and View is closed and
     /// opened as the other kind (`open-join`). Each opening follows a close;
     /// an instance is never opened twice without one.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
     pub struct Opening {
         pub instance: crate::EditorInstanceId,
@@ -1411,6 +1525,8 @@ pub mod types {
         /// holds for the instance's life, as the account it opens for does.
         pub offers_share: bool,
         pub kind: OpeningKind,
+        /// The editor's context as it opens.
+        pub context: EditorContext,
     }
 
     // Docking across apps. A docked view declares its own tree; the
@@ -1593,7 +1709,7 @@ pub mod types {
         /// What is unread in the tab's block, which the tab shows beside its
         /// title as a badge; zero shows none.
         pub unread: u32,
-        /// The menu of the tab's view (`shell-message.menu` of that view), which the
+        /// The menu of the tab's view (`view-state.menu`), which the
         /// root shows on the tab's bar. The host fills it in as it splices a
         /// declaration; a declaring instance leaves it empty. A pick reaches
         /// the owner as its `menu-pick` of that view.
@@ -2963,10 +3079,11 @@ pub mod shell_types {
     pub use super::types::BlockLocation;
     pub use super::types::BlockPick;
     pub use super::types::EditorId;
+    pub use super::types::EditorState;
     pub use super::types::MenuAsk;
-    pub use super::types::MenuItem;
     pub use super::types::PaletteMode;
     pub use super::types::Picture;
+    pub use super::types::ViewState;
     pub use be_lib_ui_types::types::ClipBody;
     pub use be_lib_ui_types::types::ClipItem;
     pub use be_sdk_manifest::types::BlockTypeDescriptor;
@@ -3141,52 +3258,35 @@ pub mod shell_types {
         Accepted,
     }
 
-    /// What a child shown as a dialog says about closing.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
-    #[schema(unfrozen)]
-    pub struct DialogStatus {
-        /// Whether the child answers a dismissal itself. Until it says so, the
-        /// host answers a `dismiss-child` for it at once, with `dismissed`.
-        pub handles_dismiss: bool,
-        /// How the child asked to be closed, once it has.
-        pub answer: Option<DialogAnswer>,
-    }
-
-    /// What the host knows of a child an editor placed.
+    /// How a child an editor placed is: what its editor says of itself, and
+    /// beside it what only the host knows.
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen)]
     pub struct ChildStatus {
         pub instance: crate::EditorInstanceId,
         pub view: crate::ViewId,
         pub child: crate::ChildId,
+        /// What its editor says of itself. For a program window, the host says
+        /// it for its program: the size it wants, and whether it asks to be
+        /// shown full screen (`presents`), which its placer shows its tab in.
+        pub state: EditorState,
+        /// For a child that takes its placer's frame, the state of the view
+        /// whose chrome is drawn there, whose menu the placer may show: the
+        /// child's own, or that of the innermost child taking the frame in turn.
+        pub frame: ViewState,
         pub available: bool,
-        pub intrinsic: Option<be_lib_geometry::Vec2>,
         pub active: bool,
         pub interaction: InteractionMode,
         pub capabilities: EditorCapabilities,
         pub resize: ResizeMode,
         pub error: Option<String>,
-        pub menu: Vec<MenuItem>,
         pub creation: Option<CreationProgress>,
         pub preview: ChildPreview,
-        pub dialog: DialogStatus,
-        /// What a picker child answered, once it has.
+        /// How a child shown as a dialog asked to be closed (`close-dialog`),
+        /// once it has.
+        pub answer: Option<DialogAnswer>,
+        /// What a picker child answered (`picked`), once it has.
         pub picked: Option<BlockPick>,
-        /// Whether a picker child shows a card its placer frames.
-        pub card: bool,
         /// The child's own name for its tab, chip and header. For a program
         /// window, the host's name for it.
         pub title: Option<String>,
@@ -3205,9 +3305,6 @@ pub mod shell_types {
         /// Counts up each time the child asks to be hidden (a program
         /// minimizing its window). The placer hides the child's window.
         pub minimized: u64,
-        /// Whether the child asks to be shown full screen. The placer shows
-        /// its tab full screen while it is set.
-        pub fullscreen: bool,
         /// What the host wants said about the child right now; the placer
         /// shows it with the tab's title.
         pub notice: Option<String>,
@@ -3260,19 +3357,6 @@ pub mod shell_types {
         pub types: Vec<BlockTypeDescriptor>,
         pub templates: Vec<TemplateDescriptor>,
         pub editors: Vec<EditorDescriptor>,
-    }
-
-    /// The menu of one of the editor's views, replacing the one it sent for
-    /// that view before. The menu of the view that holds the editor's
-    /// content is its frame's (a placer reads it as `child-status.menu`);
-    /// a dock view's is its tab's, which the host gives the root as that
-    /// tab's `dock-tab.menu`. A pick from any of them arrives as the
-    /// editor's `menu-pick` of that view.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct MenuSet {
-        pub view: crate::ViewId,
-        pub items: Vec<MenuItem>,
     }
 
     /// The editor picked a command of a child's menu. `anchor`, in host
@@ -3339,8 +3423,6 @@ pub mod shell_types {
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen, closed)]
     pub enum ShellMessage {
-        /// The menu of one view, replacing its last.
-        Menu(MenuSet),
         /// The editor asks to show the details of what it shows, as the
         /// details action of the bar the host draws above its frame.
         Details,
@@ -3349,30 +3431,16 @@ pub mod shell_types {
         /// The editor asks for the clipboard; it arrives as input.
         Paste,
         DragBlock(DragStart),
-        /// Whether the editor takes the block dragged over it.
-        DragAccepted(bool),
-        /// The size the editor's content wants, when it has one: a hint to a
-        /// placer that chooses the child's size, such as a canvas card. A child
-        /// placed sized to its content (`child-placement.fit`) reports the size it
-        /// took as its view's `view-size` instead, and the host ignores this.
-        IntrinsicSize(Option<be_lib_geometry::Vec2>),
         /// The editor asks to leave the frame it is shown in.
         LeaveFrame,
         ViewStopped(ViewEnd),
-        /// The editor asks to be presented full screen, or no longer.
-        Present(bool),
         /// The editor asks the host to move its view.
         ChangeView(ViewChange),
-        /// Where the editor's focus is now.
-        Focused(Focus),
-        /// Whether the editor, shown as a dialog, answers a dismissal itself
-        /// (the app's `dismiss`) by asking to close with `close-dialog`.
-        HandlesDismiss(bool),
         /// The editor, shown as a dialog, asks to be closed.
         CloseDialog(DialogAnswer),
         /// The user asked to dismiss a child the editor shows as a dialog: pressed
         /// Escape or back, or outside it. The host passes it to the child, whose
-        /// answer arrives as its `dialog-status`, and answers at once for a child
+        /// answer arrives as its `child-status.answer`, and answers at once for a child
         /// that does not handle dismissal.
         DismissChild(crate::ChildId),
         /// The person asked to close a child the editor placed, as closing its
@@ -3388,32 +3456,9 @@ pub mod shell_types {
         /// instance's actions and those of the instances around it, or on
         /// blocks to open.
         OpenPalette(PaletteMode),
-        /// The editor, opened as a picker, says whether it shows a card, which the
-        /// editor that placed it frames, rather than a menu that draws its own
-        /// surface. It arrives as the child's `child-status.card`.
-        ShowCard(bool),
-        /// What the artifact settings the editor was opened on say.
-        ArtifactDescribed(ArtifactDescription),
-        /// The user changed the artifact settings the editor shows.
-        ArtifactEdited(Vec<u8>),
-        /// Why the artifact the editor makes could not be made again as its
-        /// source last changed, or none once it was: said each time it changes.
-        ArtifactFailed(Option<String>),
         /// Something the user asked the editor for failed, and why, said for
         /// the user to read. The host shows it as it shows its own failures.
         ReportFailure(String),
-    }
-
-    /// The block an editor's focus is in, and the blocks it is shown through.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct Focus {
-        pub block_id: Option<BlockId>,
-        pub block_type: BlockTypeId,
-        /// The editor the block is shown with when one was asked for by id
-        /// (`open-block-with`); none for its default editor.
-        pub editor: Option<EditorId>,
-        pub via: Vec<BlockId>,
     }
 }
 
@@ -3423,6 +3468,7 @@ pub mod shell {
     pub use super::shell_types::Catalog;
     pub use super::shell_types::ChildStatus;
     pub use super::shell_types::ShellMessage;
+    pub use super::types::EditorContext;
 
     /// The statuses of the children an editor placed. `next` answers with every
     /// status that changed since the last answer, the latest of each child.
@@ -3431,6 +3477,16 @@ pub mod shell {
         #[constructor]
         fn new(instance: crate::EditorInstanceId);
         async fn next(&self) -> Vec<ChildStatus>;
+    }
+
+    /// What the host says of an editor (`editor-context`). `next` answers with
+    /// it once it differs from what the editor last heard, the context it
+    /// opened with first.
+    #[resource]
+    pub trait EditorContextWatch {
+        #[constructor]
+        fn new(instance: crate::EditorInstanceId);
+        async fn next(&self) -> EditorContext;
     }
 
     /// The host's catalog of block types, templates and editors, watched like
@@ -3660,6 +3716,7 @@ pub mod blocks {
         Clone,
         Copy,
         Debug,
+        Default,
         Eq,
         Hash,
         Ord,
@@ -3671,6 +3728,7 @@ pub mod blocks {
     )]
     #[schema(unfrozen, closed)]
     pub enum HostingHere {
+        #[default]
         No,
         Yes,
         Kept,
@@ -4207,11 +4265,9 @@ pub mod host {
 pub mod app {
     pub use super::accessibility::ActionRequest;
     pub use super::blocks::ChannelEvent;
-    pub use super::blocks::HostingHere;
     pub use super::blocks::MemberEvent;
     pub use super::blocks::SearchLocation;
     pub use super::shell_types::DragOver;
-    pub use super::shell_types::Focus;
     pub use super::types::ExportRequest;
     pub use super::types::Failure;
     pub use super::types::Opening;
@@ -4222,7 +4278,7 @@ pub mod app {
     use be_wasm_schema::Schema;
 
     /// The user picked command `id` of the menu of the editor's view `view`
-    /// (`shell-message.menu`), wherever the menu was shown. `anchor`, in host
+    /// (`view-state.menu`), wherever the menu was shown. `anchor`, in host
     /// coordinates, is what the menu belongs to: the tab that shows the view,
     /// or the rect a parent placed the editor at when it has no tab; `none`
     /// when nothing of it is visible. A dialog the command opens points at it.
@@ -4264,25 +4320,16 @@ pub mod app {
         ChildDetails(crate::ChildId),
         /// The user focused a child the editor placed.
         ChildFocused(crate::ChildId),
-        /// Whether the user may edit what the editor shows.
-        SetEditable(bool),
-        /// Whether the editor is presented full screen.
-        PresentingChanged(bool),
-        /// Whether the editor shows its user's presence to others.
-        Presence(bool),
-        /// Where the focus of the host is.
-        FocusChanged(Focus),
-        /// The user resized the editor.
-        Resized(be_lib_geometry::Vec2),
         /// A block or files are dragged over the editor, or dropped on it; none
         /// when what was dragged over it left without being dropped.
         Drag(Option<DragOver>),
-        /// The artifact settings the editor shows, saved.
-        ArtifactSettings(Vec<u8>),
         /// The user asked to dismiss the dialog the editor is shown as: pressed
         /// Escape or back, or outside it. Sent only once the editor said it
         /// handles dismissal; it answers with `close-dialog`.
         Dismiss,
+        /// The user ended the full screen the editor asked for: pressed Escape
+        /// or back. The editor asks for it no longer (`editor-state.presents`).
+        StopPresenting,
         /// Shows one of the dialogs the instance that draws the window draws.
         ShowDialog(DialogRequest),
         /// The block the editor shows was opened at a place in it: the editor
@@ -4294,9 +4341,6 @@ pub mod app {
         /// To an editor opened as a Join member only: its block's host channel
         /// opened, closed, or carried what the host said.
         Channel(ChannelEvent),
-        /// Whether this device hosts the editor's block, and keeps hosting it;
-        /// told when it changes, `no` included.
-        Hosting(HostingHere),
     }
 
     /// An editor instance. Dropping it closes it.
@@ -4339,7 +4383,8 @@ pub mod app {
         /// microseconds since the Unix epoch: the app's wall clock, so a host
         /// that pins its own (a test) pins every app's too. A draw that finds no
         /// screens left (the host took them away after asking) is answered all
-        /// the same, with nothing `presented` and no `laid-out`.
+        /// the same, with nothing `presented`; its `laid-out` commit, if it sends
+        /// one, says only what its editors say of themselves.
         async fn draw(now_micros: u64, wall_micros: u64, seen: bool) -> PresentCommit;
         /// Stops the app; it answers once it saved what it holds.
         async fn shutdown();
@@ -6483,19 +6528,19 @@ pub use host_services::{
 };
 pub use shell_types::ChildStatus;
 pub use shell_types::{
-    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DialogStatus,
-    DropAction, EditorDescriptor, ExporterDescriptor, FitArea, OfferedClipItem, PreviewImage,
-    Stopped, TemplateDescriptor, ViewChange,
+    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DropAction,
+    EditorDescriptor, ExporterDescriptor, FitArea, OfferedClipItem, PreviewImage, Stopped,
+    TemplateDescriptor, ViewChange,
 };
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
-    ChildPlacements, DialogFrame, Failure, FrameChrome, FrameReport, FrameSpec, Hello,
-    HelloAccepted, HostPanel, HostTransform, HostView, InputBatch, Insets, LayoutCommit, MenuAsk,
-    Occluder, OpenArtifact, OpenBlock, OpenCreation, OpenHost, OpenJoin, Opening, OpeningKind,
-    Picture, PresentCommit, PresentedFrame, PressClaim, ScreenDamage, ScreenLayout,
-    ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect, SurfaceSpec,
-    SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame, ViewPlacement, ViewSize,
-    ViewportMetrics,
+    ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorState, Failure, Focus,
+    FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform, HostView,
+    InputBatch, Insets, LayoutCommit, MenuAsk, Occluder, OpenArtifact, OpenBlock, OpenCreation,
+    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
+    ScreenDamage, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat,
+    SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
+    ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };
 pub use types::{
     BlockFilter, BlockLocation, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,

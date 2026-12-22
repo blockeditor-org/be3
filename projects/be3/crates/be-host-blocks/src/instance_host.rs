@@ -13,7 +13,7 @@ use be_sdk_manifest::AppManifest;
 
 use crate::forwarded::Forwarded;
 use crate::hosting::{HostRunner, Opening};
-use crate::serving::{EditorBlock, FileSaver, Focus, InstanceRole, ServedEvent, ServingHost};
+use crate::serving::{EditorBlock, FileSaver, InstanceRole, ServedEvent, ServingHost};
 
 /// What the editors of a `StackEditors` raised (`ServingHost::emit`), by editor, until its next
 /// step acts on it: held by it and the `InstanceHost` of each app it serves.
@@ -30,7 +30,7 @@ pub type Hosting = Rc<RefCell<be_lib_stable_hash::HashMap<Uuid, be_sdk_api::bloc
 /// dialog's request, which its host answers.
 #[derive(Clone, Default)]
 pub struct Shared {
-    pub focus: Rc<RefCell<Focus>>,
+    pub focus: Rc<RefCell<Option<be_sdk_api::Focus>>>,
     pub dialogs: Rc<RefCell<be_lib_stable_hash::HashMap<EditorInstanceId, crate::dialogs::Dialog>>>,
 }
 
@@ -172,7 +172,8 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
             }
             _ => {}
         },
-        _ => {}
+        // The stack's instance hears it itself, for the creation it answers (`created`).
+        ServedEvent::Created(_) => {}
     }
 }
 
@@ -242,9 +243,6 @@ impl ServingHost for InstanceHost {
     fn copy(&self, _: &str, instance: EditorInstanceId, clip: be_sdk_api::shell_types::ClipOffer) {
         self.services.offer(instance, clip);
     }
-
-    /// The root reads a paste for its editor itself, as it does for one asked of it.
-    fn paste(&self, _: &str, _: EditorInstanceId) {}
 
     /// Among the stack's notices, which its root shows.
     fn report_failure(&self, message: String) {
@@ -333,22 +331,8 @@ impl ServingHost for InstanceHost {
             .unwrap_or(be_sdk_api::blocks::HostingHere::No)
     }
 
-    fn ask_phone_layout(&self, _: &str, _: EditorInstanceId, _: bool) {}
-
-    fn presence_wanted(&self, instance: EditorInstanceId) -> bool {
-        self.services.presence_wanted(instance)
-    }
-
-    fn want_presence(&self, instance: EditorInstanceId, visible: bool) {
-        self.services.want_presence(instance, visible);
-    }
-
-    fn focus(&self) -> Focus {
+    fn focus(&self) -> Option<be_sdk_api::Focus> {
         self.shared.focus.borrow().clone()
-    }
-
-    fn set_focus(&self, focus: Focus) {
-        *self.shared.focus.borrow_mut() = focus;
     }
 }
 
@@ -761,13 +745,14 @@ impl<'a> crate::artifacts::ArtifactSession<ArtifactCx<'a>> for InstanceArtifact 
         let editor = EditorInstanceId(self.key);
         // A remake that failed as the source changed, which no one asked for, or the next
         // that worked, reads as an outcome too.
-        let failure = forwarded.artifact_failure(editor);
+        let said = forwarded.said(editor);
+        let failure = said.and_then(|said| said.artifact_failure.clone());
         if failure != self.failure {
             self.failure.clone_from(&failure);
             self.regenerating = false;
             self.outcome = Some(failure.map_or(Ok(()), Err));
         }
-        match forwarded.artifact_description(editor) {
+        match said.and_then(|said| said.artifact.clone()) {
             Some(be_sdk_api::ArtifactDescription::Described(summary)) => {
                 ArtifactStatus::Described(summary)
             }

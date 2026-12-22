@@ -1,7 +1,4 @@
-use be_sdk_beui::{
-    ChildStatus, EditorCapabilities, EditorInstanceId, InteractionMode, MenuCommand, MenuEntry,
-    MenuPin, ResizeMode, ViewId,
-};
+use be_sdk_beui::{InteractionMode, MenuCommand, MenuEntry, MenuPin};
 
 use super::*;
 
@@ -26,42 +23,18 @@ fn on_a_phone_tapping_a_files_name_runs_its_rename() {
         !fixture.test.shown("dock.title.cue"),
         "a name nothing renames shows no cue"
     );
-    fixture.test.report_children(|placement| ChildStatus {
-        instance: EditorInstanceId(0),
-        view: ViewId::MAIN,
-        child: placement.child,
-        available: true,
-        intrinsic: None,
-        active: false,
-        interaction: InteractionMode::Live,
-        capabilities: EditorCapabilities::default(),
-        resize: ResizeMode::None,
-        error: None,
-        menu: match placement.child == child {
-            true => MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
+    fixture.test.report_children(|placement, status| {
+        status.interaction = InteractionMode::Live;
+        if placement.child == child {
+            status.frame.menu = MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
                 id: "editor.rename".into(),
                 label: "Rename".into(),
                 glyph: "pencil-line".into(),
                 enabled: true,
                 pin: MenuPin::Title,
                 ..MenuCommand::default()
-            })]),
-            false => Vec::new(),
-        },
-        creation: None,
-        preview: Default::default(),
-        dialog: Default::default(),
-        picked: None,
-        card: false,
-        title: None,
-        icon: None,
-        group: None,
-        raised: 0,
-        rung: 0,
-        minimized: 0,
-        fullscreen: false,
-        notice: None,
-        menu_asked: None,
+            })]);
+        }
     });
     fixture.settle();
     fixture.test.settle();

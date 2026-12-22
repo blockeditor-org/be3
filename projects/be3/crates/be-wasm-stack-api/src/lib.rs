@@ -1386,21 +1386,18 @@ pub mod types {
         /// app protocol's `child-preview.image`). The root names a new image
         /// each time the editor presents the view anew.
         pub picture: Option<PreviewPicture>,
-        /// The size it wants, in its placer's view's points: for a child placed
-        /// to fit its content (`child-placement.fit`), the room it took once
-        /// it drew, else the size its editor's content wants, as it told the
-        /// shell (`shell-message.intrinsic-size`), which a canvas fits a new
-        /// card to (the app protocol's `child-status.intrinsic`).
-        pub intrinsic: Option<ViewSize>,
+        /// For a child sized by what it draws (one placed to fit its content,
+        /// `child-placement.fit`, a dialog, or a host panel), the room it took
+        /// once it drew, in its placer's view's points, which its placer reads
+        /// as the size it wants (`editor-state.intrinsic`).
+        pub room: Option<ViewSize>,
         /// For a child that takes its placer's frame (placed active or live,
-        /// not taken back), the menu of the editor drawing that frame's
-        /// chrome, the innermost child taking it in turn, which its placer
-        /// may show (the app protocol's `child-status.menu`, as that editor
-        /// told it: be-sdk-api's `Vec<MenuItem>` in be-wasm-ops' encoding);
-        /// empty for none. A pick
-        /// from it the placer says (`shell-message.child-menu-pick`) reaches
-        /// that editor.
-        pub menu: Vec<u8>,
+        /// not taken back), the state of the view whose chrome is drawn there,
+        /// that of the innermost child taking it in turn (the app protocol's
+        /// `child-status.frame`: be-sdk-api's `ViewState` in be-wasm-ops'
+        /// encoding); empty for none. A pick from its menu the placer says
+        /// (`shell-message.child-menu-pick`) reaches that editor.
+        pub frame: Vec<u8>,
     }
 
     /// A picture of a child's preview view (`shown-child.picture`).
@@ -1711,15 +1708,19 @@ pub mod stack {
         async fn headless_failed(key: u64, why: String);
         /// Hands the stack what the editor `editor`, opened in the root's
         /// `instance`, told the shell that the stack acts on (be-sdk-api's
-        /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): for a dialog
-        /// (`shown.dialog`), what its placer's status says: the block it picked
-        /// (`picked`), its answer (`close-dialog`), whether it takes Escape
-        /// itself (`handles-dismiss`), and whether it shows as a card
-        /// (`show-card`); for any editor, a program window it placed it asks to
-        /// close (`close-child`, of a child whose `shown-child.window` names it),
-        /// and what it copied (`copy`), for the clipboard.
-        /// The root acts on the rest itself, and the stack drops any other.
+        /// `Vec<ShellMessage>`, in be-wasm-ops' encoding): what a dialog picked
+        /// (`picked`) and how it asked to be closed (`close-dialog`), which its
+        /// placer's status says; the commit its placer sent it
+        /// (`commit-child`); what it copied (`copy`), for the clipboard; and a
+        /// failure it reports to the person (`report-failure`). The root acts
+        /// on the rest itself, and the stack drops any other.
         async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
+        /// What the editor `editor`, opened in the root's `instance`, says of
+        /// itself now (be-sdk-api's `EditorState`, in be-wasm-ops' encoding),
+        /// each time it differs: its placer's status of it says it, and the
+        /// stack works out from it where the focus is and which editors show
+        /// within one that presents.
+        async fn report_editor(instance: u64, editor: u64, state: Vec<u8>);
         /// Closes the editor `editor` the stack opened in the root's `instance`:
         /// the stack stops serving it, drops what it held for it, and closes it in
         /// the app (the app protocol's `close`), which keeps running its other
@@ -1755,8 +1756,10 @@ pub mod stack {
         /// `EditorEvent`, in be-wasm-ops' encoding, as `dock` carries its
         /// updates): the keyboard went into a child it placed (`child-focused`),
         /// a child asked for its details (`child-details`), the person picked
-        /// from a menu of its that a dock or a placer showed (`menu-pick`), or a
-        /// block is dragged over one of its views (`drag`). The stack sends it as
+        /// from a menu of its that a dock or a placer showed (`menu-pick`), a
+        /// block is dragged over one of its views (`drag`), its placer asked it
+        /// to close (`dismiss`), or the person ended the full screen it asked
+        /// for (`stop-presenting`). The stack sends it as
         /// be-host sends its own editors those, and drops any other.
         async fn tell_editor(instance: u64, editor: u64, event: Vec<u8>);
         /// Asks an editor the stack opened in an app the root spawned to show one of the host
@@ -1767,8 +1770,7 @@ pub mod stack {
         /// Tells the editor `editor`, opened in the root's `instance`, the size
         /// it is laid out at as a child placed with an intrinsic size
         /// (`child-placement.intrinsic`), which the root draws at its place's
-        /// zoom: the app protocol's `editor-event.resized`, as be-host tells a
-        /// child it lays out so. The root calls it once the size changed.
+        /// zoom: the app protocol's `editor-context.size`. The root calls it once the size changed.
         async fn assign_size(instance: u64, editor: u64, size: ViewSize);
         /// Hands the editor `editor`, opened in the root's `instance`, the dock
         /// updates the root's docks made for it (projects/be3/guides/apps/children.md, Docks

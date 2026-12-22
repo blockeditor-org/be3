@@ -49,9 +49,8 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
 
     fixture.lift(roadmap.id);
     let above_budget = across(fixture.row(budget.id), 0.1);
-    assert_eq!(
-        fixture.carry(roadmap.id, PLAIN, above_budget),
-        Some(false),
+    assert!(
+        !fixture.carry(roadmap.id, PLAIN, above_budget),
         "a sorted folder takes no row between its children"
     );
     fixture.put_down(roadmap.id, PLAIN, above_budget);
@@ -90,9 +89,8 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
     );
     fixture.lift(roadmap.id);
     let above_budget = across(fixture.row(budget.id), 0.1);
-    assert_eq!(
+    assert!(
         fixture.carry(roadmap.id, PLAIN, above_budget),
-        Some(true),
         "with it, rows reorder again"
     );
 }

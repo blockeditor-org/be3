@@ -71,6 +71,7 @@ pub trait Editors {
         shell: Option<Shell>,
     ) -> Option<Result<OpenedEditor, String>>;
     fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>);
+    fn report_editor(&mut self, instance: u64, editor: u64, state: Vec<u8>);
     fn close_editor(&mut self, instance: u64, editor: u64);
     /// Lets go of every editor opened in the root's `instance`, which is gone.
     fn let_go(&mut self, instance: u64);
@@ -1222,6 +1223,14 @@ impl stack::Guest for Stack {
             .editors
             .borrow_mut()
             .tell_shell(instance, editor, messages);
+        Box::pin(async {})
+    }
+
+    fn report_editor(&self, instance: u64, editor: u64, state: Vec<u8>) -> LocalFuture<()> {
+        self.0
+            .editors
+            .borrow_mut()
+            .report_editor(instance, editor, state);
         Box::pin(async {})
     }
 

@@ -19,9 +19,8 @@ fn a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop() {
 
     fixture.lift(todo.id);
     let below_notes = across(fixture.row(notes.id), 0.8);
-    assert_eq!(
+    assert!(
         fixture.carry(todo.id, PLAIN, below_notes),
-        Some(true),
         "the lower half of a sibling takes the row after it"
     );
     fixture.test.record();

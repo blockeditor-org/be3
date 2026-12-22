@@ -8,29 +8,33 @@ fn child_statuses_round_trip() {
             view: ViewId::MAIN,
             child: ChildId(1),
             available: true,
-            intrinsic: Some(Vec2 { x: 320.0, y: 180.0 }),
+            state: EditorState {
+                intrinsic: Some(Vec2 { x: 320.0, y: 180.0 }),
+                handles_dismiss: true,
+                card: true,
+                ..EditorState::default()
+            },
+            frame: ViewState {
+                menu: MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
+                    id: "editor.rename".into(),
+                    label: "Rename".into(),
+                    glyph: "edit".into(),
+                    enabled: true,
+                    ..MenuCommand::default()
+                })]),
+            },
             active: false,
             interaction: InteractionMode::Live,
             capabilities: EditorCapabilities::default(),
             resize: ResizeMode::Both,
             error: None,
-            menu: MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
-                id: "editor.rename".into(),
-                label: "Rename".into(),
-                glyph: "edit".into(),
-                enabled: true,
-                ..MenuCommand::default()
-            })]),
             creation: Some(CreationProgress::Options),
             preview: ChildPreview::Image(PreviewImage {
                 image: 12,
                 width: 320,
                 height: 180,
             }),
-            dialog: DialogStatus {
-                handles_dismiss: true,
-                answer: Some(DialogAnswer::Accepted),
-            },
+            answer: Some(DialogAnswer::Accepted),
             picked: Some(Ok(Some(PickedBlock {
                 block_id: [7; 16],
                 block_type: [8; 16],
@@ -38,14 +42,12 @@ fn child_statuses_round_trip() {
                 named: true,
                 placed: false,
             }))),
-            card: true,
             title: None,
             icon: None,
             group: None,
             raised: 0,
             rung: 0,
             minimized: 0,
-            fullscreen: false,
             notice: None,
             menu_asked: None,
         },
@@ -54,18 +56,20 @@ fn child_statuses_round_trip() {
             view: ViewId::MAIN,
             child: ChildId(2),
             available: false,
-            intrinsic: None,
+            state: EditorState {
+                presents: true,
+                ..EditorState::default()
+            },
+            frame: ViewState::default(),
             active: false,
             interaction: InteractionMode::Live,
             capabilities: EditorCapabilities::default(),
             resize: ResizeMode::Both,
             error: Some("the block is already open above this editor".into()),
-            menu: Vec::new(),
             creation: None,
             preview: Default::default(),
-            dialog: DialogStatus::default(),
+            answer: None,
             picked: None,
-            card: false,
             title: Some("Terminal — ~/be3".into()),
             icon: Some(Picture {
                 width: 1,
@@ -76,7 +80,6 @@ fn child_statuses_round_trip() {
             raised: 3,
             rung: 1,
             minimized: 1,
-            fullscreen: true,
             notice: Some("Not responding".into()),
             menu_asked: Some(MenuAsk {
                 asked: 2,

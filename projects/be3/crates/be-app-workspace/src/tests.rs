@@ -235,8 +235,8 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
                 status.icon = window.icon;
                 status.group = Some(window.program_id).filter(|id| !id.is_empty());
                 status.raised = window.raised;
-                status.fullscreen = window.fullscreen;
-                status.intrinsic = Some(be_sdk_beui::Vec2 {
+                status.state.presents = window.fullscreen;
+                status.state.intrinsic = Some(be_sdk_beui::Vec2 {
                     x: window.size.x,
                     y: window.size.y,
                 });
@@ -718,47 +718,24 @@ fn report_creation<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     fixture: &mut Fixture<A>,
     progress: be_sdk_beui::CreationProgress,
 ) {
-    report_creation_dialog(fixture, progress, be_sdk_beui::DialogStatus::default());
+    report_creation_answer(fixture, progress, None);
 }
 
-fn report_creation_dialog<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
+fn report_creation_answer<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     fixture: &mut Fixture<A>,
     progress: be_sdk_beui::CreationProgress,
-    dialog: be_sdk_beui::DialogStatus,
+    answer: Option<be_sdk_beui::DialogAnswer>,
 ) {
-    fixture
-        .test
-        .report_children(|placement| be_sdk_beui::ChildStatus {
-            instance: be_sdk_beui::EditorInstanceId(0),
-            view: be_sdk_beui::ViewId::MAIN,
-            child: placement.child,
-            available: true,
-            intrinsic: None,
-            active: false,
-            interaction: be_sdk_beui::InteractionMode::Live,
-            capabilities: be_sdk_beui::EditorCapabilities::default(),
-            resize: be_sdk_beui::ResizeMode::None,
-            error: None,
-            menu: Vec::new(),
-            creation: matches!(
-                placement.content,
-                be_sdk_beui::ChildContent::Creation { .. }
-            )
-            .then(|| progress.clone()),
-            preview: Default::default(),
-            dialog,
-            picked: None,
-            card: false,
-            title: None,
-            icon: None,
-            group: None,
-            raised: 0,
-            rung: 0,
-            minimized: 0,
-            fullscreen: false,
-            notice: None,
-            menu_asked: None,
-        });
+    fixture.test.report_children(|placement, status| {
+        status.interaction = be_sdk_beui::InteractionMode::Live;
+        status.answer = answer;
+        if matches!(
+            placement.content,
+            be_sdk_beui::ChildContent::Creation { .. }
+        ) {
+            status.creation = Some(progress.clone());
+        }
+    });
     fixture.settle();
 }
 

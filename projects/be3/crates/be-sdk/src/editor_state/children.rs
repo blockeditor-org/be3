@@ -1,10 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use be_lib_geometry::Vec2;
 use be_sdk_api::{
-    BlockPick, ChildId, ChildPreview, CreationProgress, DialogStatus, EditorCapabilities,
-    InteractionMode, MenuAsk, MenuEntry, Picture, ResizeMode,
+    BlockPick, ChildId, ChildPreview, CreationProgress, DialogAnswer, EditorCapabilities,
+    EditorState, InteractionMode, MenuAsk, MenuEntry, Picture, ResizeMode,
 };
 
 use crate::EditorHost;
@@ -14,7 +13,8 @@ pub struct ChildState {
     pub placed: bool,
     pub available: bool,
     pub active: bool,
-    pub intrinsic_size: Option<Vec2>,
+    /// What its editor says of itself.
+    pub said: EditorState,
     pub interaction: Option<InteractionMode>,
     pub capabilities: EditorCapabilities,
     pub resize: ResizeMode,
@@ -23,16 +23,15 @@ pub struct ChildState {
     pub menu: Vec<MenuEntry>,
     pub creation: Option<CreationProgress>,
     pub preview: ChildPreview,
-    pub dialog: DialogStatus,
+    /// How a child shown as a dialog asked to be closed, once it did.
+    pub answer: Option<DialogAnswer>,
     pub picked: Option<BlockPick>,
-    pub card: bool,
     pub title: Option<String>,
     pub icon: Option<Picture>,
     pub group: Option<String>,
     pub raised: u64,
     pub rung: u64,
     pub minimized: u64,
-    pub fullscreen: bool,
     pub notice: Option<String>,
     pub menu_asked: Option<MenuAsk>,
 }
@@ -50,25 +49,23 @@ impl ChildState {
             placed: true,
             available: status.available,
             active: status.active,
-            intrinsic_size: status.intrinsic,
+            said: status.state,
             interaction: Some(status.interaction),
             capabilities: status.capabilities,
             resize: status.resize,
             error: status.error,
             child,
-            menu: MenuEntry::nest(status.menu).unwrap_or_default(),
+            menu: MenuEntry::nest(status.frame.menu).unwrap_or_default(),
             creation: status.creation,
             preview: status.preview,
-            dialog: status.dialog,
+            answer: status.answer,
             picked: status.picked,
-            card: status.card,
             title: status.title,
             icon: status.icon,
             group: status.group,
             raised: status.raised,
             rung: status.rung,
             minimized: status.minimized,
-            fullscreen: status.fullscreen,
             notice: status.notice,
             menu_asked: status.menu_asked,
         }

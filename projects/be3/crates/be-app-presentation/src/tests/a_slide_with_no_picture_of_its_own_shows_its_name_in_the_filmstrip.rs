@@ -2,8 +2,7 @@ use super::*;
 use be_sdk_beui::beui::icons::ICON_SHAPES;
 use be_sdk_beui::{
     BlockInfo, BlockParent, BlockQuery, BlockTypeDescriptor, ChildMode, ChildOperations,
-    ChildPreview, ChildStatus, EditorCapabilities, EditorInstanceId, InteractionMode, Press,
-    ResizeMode, ViewId,
+    ChildPreview, InteractionMode, Press,
 };
 
 const CANVAS: Uuid = Uuid::from_u128(0x0c);
@@ -41,35 +40,12 @@ fn a_slide_with_no_picture_of_its_own_shows_its_name_in_the_filmstrip() {
     }]);
     host.set_blocks(BlockQuery::References(block), infos.clone());
     test.run();
-    test.report_children(|placement| ChildStatus {
-        instance: EditorInstanceId(0),
-        view: ViewId::MAIN,
-        child: placement.child,
-        available: true,
-        intrinsic: None,
-        active: false,
-        interaction: InteractionMode::Live,
-        capabilities: EditorCapabilities::default(),
-        resize: ResizeMode::None,
-        error: None,
-        menu: Vec::new(),
-        creation: None,
-        preview: match placement.mode {
+    test.report_children(|placement, status| {
+        status.interaction = InteractionMode::Live;
+        status.preview = match placement.mode {
             ChildMode::Preview => ChildPreview::Label,
             _ => ChildPreview::Hosted,
-        },
-        dialog: Default::default(),
-        picked: None,
-        card: false,
-        title: None,
-        icon: None,
-        group: None,
-        raised: 0,
-        rung: 0,
-        minimized: 0,
-        fullscreen: false,
-        notice: None,
-        menu_asked: None,
+        };
     });
     test.run();
     for info in infos {

@@ -1,6 +1,6 @@
 //! What the host keeps of each instance apart from its screens, read and changed for the host
-//! (`InstanceState`'s dialog, card, pick, artifact, menu pick, renders, presence and published
-//! interfaces), and the answers an instance gives the host.
+//! (`InstanceState`'s state, pick, artifact, renders and published interfaces), and the answers
+//! an instance gives the host.
 
 use be_lib_geometry::Vec2;
 use be_sdk_api::app::DialogRequest;
@@ -8,24 +8,18 @@ use be_sdk_api::app::EditorEvent;
 use be_sdk_api::debug::debug::embed::Call as DebugCall;
 use be_sdk_api::ops::{OpError, Outcome};
 use be_sdk_api::{
-    ArtifactDescription, BlockPick, DialogStatus, EditorInstanceId, PerformanceMeasurement,
+    BlockPick, DialogAnswer, EditorInstanceId, EditorState, Focus, PerformanceMeasurement,
 };
 use be_sdk_app_host::calls::{EditorAnswer, EditorCall, Outbound};
 use std::sync::Arc;
 use uuid::Uuid;
 
-use super::{EditorView, Focus, ServedEvent, Serving, ServingHost};
-
-/// How many of the app's layout commits a frame menu pick lets it open the host's palette
-/// for: the pick runs in the app's next frame, which asks in that frame's answers.
-pub const MENU_PICK_COMMITS: u32 = 2;
+use super::{ServedEvent, Serving, ServingHost};
 
 impl Serving {
-    /// Whether `instance` asked to be shown as a card.
-    pub fn card(&self, instance: EditorInstanceId) -> bool {
-        self.blocks
-            .get(&instance)
-            .is_some_and(|entry| entry.state.card)
+    /// What `instance` last said of itself, while it is open.
+    pub fn said(&self, instance: EditorInstanceId) -> Option<&EditorState> {
+        self.blocks.get(&instance).map(|entry| &entry.state.said)
     }
 
     /// What the picker `instance` picked, once it did.
@@ -33,49 +27,26 @@ impl Serving {
         self.blocks.get(&instance)?.state.picked.clone()
     }
 
-    /// Whether the dialog `instance` takes Escape itself, and how it answered, if it did.
-    pub fn dialog_status(&self, instance: EditorInstanceId) -> Option<DialogStatus> {
-        self.blocks.get(&instance).map(|entry| entry.state.dialog)
-    }
-
-    /// The settings the artifact `instance` was edited to, if it was.
-    pub fn artifact_draft(&self, instance: EditorInstanceId) -> Option<Vec<u8>> {
-        self.blocks.get(&instance)?.state.artifact.draft.clone()
+    /// How the dialog `instance` asked to be closed, once it did.
+    pub fn answer(&self, instance: EditorInstanceId) -> Option<DialogAnswer> {
+        self.blocks.get(&instance)?.state.answer
     }
 
     /// Gives the instance `instance`, opened as an artifact, the exporter that makes it and the
     /// settings it was made with, which it opens with (`OpeningKind::Artifact`).
     pub fn seed_artifact(&mut self, instance: EditorInstanceId, exporter: &str, data: &[u8]) {
         if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.artifact.exporter = exporter.to_owned();
-            entry.state.artifact.data = data.to_vec();
+            entry.state.exporter = exporter.to_owned();
+            entry.state.settings = data.to_vec();
         }
     }
 
-    /// Hands the artifact `instance` the settings `data` it is made with, once they changed or
-    /// with `resync` (an exporter that may have missed them): told once it opened, else seeded
-    /// for its opening.
-    pub fn artifact_settings(
-        &mut self,
-        instance: EditorInstanceId,
-        data: &[u8],
-        resync: bool,
-    ) -> Vec<Outbound> {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return Vec::new();
-        };
-        if entry.state.artifact.data == data && !resync {
-            return Vec::new();
+    /// Hands the artifact `instance` the settings `data` it is made with, which it hears at the
+    /// next pass.
+    pub fn artifact_settings(&mut self, instance: EditorInstanceId, data: &[u8]) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.state.settings = data.to_vec();
         }
-        entry.state.artifact.data = data.to_vec();
-        entry.state.artifact.draft = None;
-        if !entry.state.opened {
-            return Vec::new();
-        }
-        vec![Outbound::Event(
-            instance,
-            EditorEvent::ArtifactSettings(data.to_vec()),
-        )]
     }
 
     /// Asks the artifact `instance` to make it again with the settings `data`.
@@ -87,28 +58,6 @@ impl Serving {
             instance,
             EditorCall::RegenerateArtifact(data.to_vec()),
         )]
-    }
-
-    /// What the artifact `instance` last said it makes.
-    pub fn artifact_description(&self, instance: EditorInstanceId) -> Option<ArtifactDescription> {
-        self.blocks
-            .get(&instance)?
-            .state
-            .artifact
-            .description
-            .clone()
-    }
-
-    /// Why the artifact `instance` last said it could not make the artifact again.
-    pub fn artifact_failure(&self, instance: EditorInstanceId) -> Option<String> {
-        self.blocks.get(&instance)?.state.artifact.failure.clone()
-    }
-
-    /// The person picked from the instance's frame menu (`editor.menu-pick`).
-    pub fn note_menu_pick(&mut self, instance: EditorInstanceId) {
-        if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.menu_picked = Some(MENU_PICK_COMMITS);
-        }
     }
 
     /// Whether the instance `instance` opened in its app.
@@ -332,13 +281,9 @@ impl Serving {
         }
     }
 
-    /// Where the person's focus is now: whether it moved.
-    pub fn set_focus(&mut self, focus: Focus) -> bool {
-        if self.focus == focus {
-            return false;
-        }
+    /// Where the person's focus is now, which each instance hears at the next pass.
+    pub fn set_focus(&mut self, focus: Option<Focus>) {
         self.focus = focus;
-        true
     }
 
     /// The host publishes `value` on `open`: whether any instance watches it.
@@ -410,63 +355,23 @@ impl Serving {
         }
     }
 
-    /// Where the host placed `instance`'s view, which it hears at the next pass.
-    pub fn set_view(&mut self, instance: EditorInstanceId, view: EditorView) {
+    /// The size `instance` is laid out at, which it hears at the next pass.
+    pub fn resized(&mut self, instance: EditorInstanceId, size: Vec2) {
+        let Some(entry) = self.blocks.get_mut(&instance) else {
+            return;
+        };
+        let held = entry.state.size;
+        if held
+            .is_none_or(|held| (held.x - size.x).abs() >= 0.01 || (held.y - size.y).abs() >= 0.01)
+        {
+            entry.state.size = Some(size);
+        }
+    }
+
+    /// Whether `instance` shows within an editor that presents, which it hears at the next pass.
+    pub fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) {
         if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.view = Some(view);
+            entry.state.presented = presented;
         }
-    }
-
-    /// Where the host last placed `instance`'s view (`set_view`).
-    pub fn view(&self, instance: EditorInstanceId) -> Option<EditorView> {
-        self.blocks.get(&instance)?.state.view
-    }
-
-    /// Tells `instance` the size it has, once it changes.
-    pub fn resized(&mut self, instance: EditorInstanceId, size: Vec2) -> Vec<Outbound> {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return Vec::new();
-        };
-        if entry.state.reported_size.is_some_and(|reported| {
-            (reported.x - size.x).abs() < 0.01 && (reported.y - size.y).abs() < 0.01
-        }) {
-            return Vec::new();
-        }
-        entry.state.reported_size = Some(size);
-        vec![Outbound::Event(
-            instance,
-            EditorEvent::Resized(Vec2 {
-                x: size.x,
-                y: size.y,
-            }),
-        )]
-    }
-
-    /// Whether `instance` said it presents (`shell-message.present`).
-    pub fn presenting(&self, instance: EditorInstanceId) -> bool {
-        self.blocks
-            .get(&instance)
-            .is_some_and(|entry| entry.state.presenting)
-    }
-
-    /// Whether `instance` presents, as it says or as the host has it; whether that changed.
-    pub fn set_presenting(&mut self, instance: EditorInstanceId, presenting: bool) -> bool {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return false;
-        };
-        let changed = entry.state.presenting != presenting;
-        entry.state.presenting = presenting;
-        changed
-    }
-
-    /// Whether `instance` shows within an instance that presents, as its placer has it; whether
-    /// that changed.
-    pub fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) -> bool {
-        let Some(entry) = self.blocks.get_mut(&instance) else {
-            return false;
-        };
-        let changed = entry.state.presented != presented;
-        entry.state.presented = presented;
-        changed
     }
 }

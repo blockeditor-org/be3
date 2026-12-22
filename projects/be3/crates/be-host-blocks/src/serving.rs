@@ -35,15 +35,11 @@ mod lifecycle;
 mod network;
 mod pass;
 mod services;
-mod shell;
 mod state;
 mod telling;
 
 pub use blocks::Translate;
-pub use children::{HostChildStatus, report_statuses};
-pub use instance::MENU_PICK_COMMITS;
-pub use pass::{ScreenTelling, Screens};
-pub use state::{ArtifactState, EditorView, Focus, InstanceState};
+pub use state::InstanceState;
 pub use telling::Telling;
 
 /// The block types an app is told of, with the debug templates.
@@ -96,7 +92,7 @@ pub struct Serving {
     /// The mail the serving code hears (`ServingMail`).
     pub mail: ServingMail,
     /// Where the person's focus is, which each instance hears when it changes.
-    focus: Focus,
+    focus: Option<be_sdk_api::Focus>,
     /// The device its instances open for (`Serving::connect`).
     client: Option<Uuid>,
     /// The app's block types, which it hears once, and again after a restart.
@@ -196,35 +192,10 @@ pub enum ServedEvent {
     },
     /// The artifact blocks it watches now.
     ArtifactWatch(Vec<Uuid>),
-    /// It asked to show the details of what it shows.
-    Details,
-    /// It set a view's frame menu.
-    Menu {
-        view: be_sdk_api::ViewId,
-        items: Vec<be_sdk_api::MenuItem>,
-    },
-    /// It asked to leave the frame it is shown in.
-    Leaving,
-    /// It asked the host to move its view.
-    ViewChange(be_sdk_api::ViewChange),
-    /// Where its focus is now.
-    Focused(Focus),
-    /// The person asked to dismiss a child it shows as a dialog.
-    ChildDismissed(be_sdk_api::ChildId),
-    /// The person asked to close a child it placed.
-    ChildClosed(be_sdk_api::ChildId),
-    /// It made a block of a child it placed.
-    ChildCommitted(be_sdk_api::shell_types::ChildCreation),
-    /// It started dragging a block out of itself.
-    BlockDrag { block_id: Uuid, block_type: Uuid },
     /// The block its creation dialog made, or why it could not.
     Created(Result<Uuid, String>),
     /// How regenerating its artifact went.
     ArtifactOutcome(Result<(), String>),
-    /// It closed.
-    Closed,
-    /// Its run at the app ended, and an ask it made for the keyboard stands no more.
-    KeyboardWithdrawn,
     /// It answered a render of a copied representation asked of it (`Serving::render_clip`).
     Rendered {
         request: u64,
@@ -248,8 +219,6 @@ pub trait ServingHost {
         instance: EditorInstanceId,
         clip: be_sdk_api::shell_types::ClipOffer,
     );
-    /// Its editor `instance` asked for what the person pastes.
-    fn paste(&self, app_id: &str, instance: EditorInstanceId);
     /// It reported a failure for the person to see.
     fn report_failure(&self, message: String);
     /// Asks the person to pick a file, for the editor `instance`.
@@ -290,18 +259,10 @@ pub trait ServingHost {
     fn page_origin(&self) -> String;
     /// Whether the host draws the command palette, not the app.
     fn host_draws_palette(&self) -> bool;
-    /// Whether this device hosts `block` (`editor-event.hosting`).
+    /// Whether this device hosts `block` (`editor-context.hosting`).
     fn hosting(&self, block: Uuid) -> be_sdk_api::blocks::HostingHere;
-    /// The shell asked the host to lay out as on a phone, or not.
-    fn ask_phone_layout(&self, app_id: &str, instance: EditorInstanceId, on: bool);
-    /// Whether `instance` is to hear it is visible to others (`editor-event.presence`).
-    fn presence_wanted(&self, instance: EditorInstanceId) -> bool;
-    /// Makes `instance` visible to its block's others or not, as `presence_wanted` answers.
-    fn want_presence(&self, instance: EditorInstanceId, visible: bool);
     /// Where the person's focus is, as the host has it.
-    fn focus(&self) -> Focus;
-    /// The shell reported where the person's focus is, which becomes the host's.
-    fn set_focus(&self, focus: Focus);
+    fn focus(&self) -> Option<be_sdk_api::Focus>;
 }
 
 impl Serving {
@@ -469,7 +430,7 @@ impl InstanceBlocks {
         self.shows.clear();
         self.blocks_due = true;
         self.version_sent = None;
-        self.state.reported_size = None;
+        self.state.size = None;
         for link in self.content.iter_mut().chain(self.watched.values_mut()) {
             link.delivered = false;
         }

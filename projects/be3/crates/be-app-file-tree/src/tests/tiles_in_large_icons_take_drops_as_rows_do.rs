@@ -39,9 +39,8 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     // Onto a folder's tile: moved into it.
     fixture.lift(todo.id);
     let into_inbox = fixture.row(inbox.id).center();
-    assert_eq!(
+    assert!(
         fixture.carry(todo.id, PLAIN, into_inbox),
-        Some(true),
         "the middle of a folder's tile takes the tile into it"
     );
     fixture.test.snapshot("a_tile_carried_onto_a_folder_s_tile");
@@ -59,9 +58,8 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         )],
         "dropped on the folder's tile, Todo moves into it"
     );
-    assert_eq!(
-        fixture.carry(todo.id, PLAIN, fixture.row(note.id).center()),
-        Some(false),
+    assert!(
+        !fixture.carry(todo.id, PLAIN, fixture.row(note.id).center()),
         "the middle of a tile that holds nothing takes no drop"
     );
     fixture.put_down(todo.id, PLAIN, fixture.row(note.id).center());
@@ -71,9 +69,8 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     let resting = fixture.row(plans.id);
     fixture.lift(todo.id);
     let before_plans = along(resting, 0.1);
-    assert_eq!(
+    assert!(
         fixture.carry(todo.id, PLAIN, before_plans),
-        Some(true),
         "the left side of a tile takes the tile before it"
     );
     fixture.test.record();
@@ -116,15 +113,13 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
 
     // From elsewhere: only onto a folder's tile.
     let carried = Uuid::from_u128(9);
-    assert_eq!(
-        fixture.carry(carried, PLAIN, along(fixture.row(note.id), 0.1)),
-        Some(false),
+    assert!(
+        !fixture.carry(carried, PLAIN, along(fixture.row(note.id), 0.1)),
         "a block carried in from elsewhere is never put among the tiles"
     );
     let into_inbox = fixture.row(inbox.id).center();
-    assert_eq!(
+    assert!(
         fixture.carry(carried, PLAIN, into_inbox),
-        Some(true),
         "a folder's tile takes it"
     );
     fixture.test.drag_block(into_inbox, carried, PLAIN, true);
@@ -148,9 +143,8 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
     fixture.click_item("Name");
     fixture.settle();
     fixture.lift(plans.id);
-    assert_eq!(
-        fixture.carry(plans.id, PLAIN, along(fixture.row(note.id), 0.1)),
-        Some(false),
+    assert!(
+        !fixture.carry(plans.id, PLAIN, along(fixture.row(note.id), 0.1)),
         "a sorted folder takes no tile between its children"
     );
     fixture.put_down(plans.id, PLAIN, along(fixture.row(note.id), 0.1));

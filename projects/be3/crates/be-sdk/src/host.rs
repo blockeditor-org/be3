@@ -21,9 +21,9 @@ use be_sdk_api::shell_types::{ChildCreation, ChildMenuChoice, ClipOffer, DragSta
 use be_sdk_api::{
     AccessLevel, AccessListing, ArtifactAction, BlockAgent, BlockCommand, BlockPick, ChildContent,
     ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
-    EditorInstanceId, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId, LinkAdmits,
-    MenuEntry, NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, ShareLink,
-    ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, Watched,
+    EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
+    LinkAdmits, MenuEntry, NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage,
+    ShareLink, ShellDialog, TerminalHostBe, ViewChange, ViewId, ViewPlacement, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
@@ -250,6 +250,24 @@ pub struct FocusedBlock {
 }
 
 impl FocusedBlock {
+    pub(crate) fn decode(focus: Option<be_sdk_api::Focus>) -> Self {
+        focus.map_or_else(Self::default, |focus| Self {
+            block_id: focus.block_id.map(Uuid::from_bytes),
+            block_type: Uuid::from_bytes(focus.block_type),
+            editor: focus.editor.map(Uuid::from_bytes),
+            via: focus.via.into_iter().map(Uuid::from_bytes).collect(),
+        })
+    }
+
+    fn encoded(&self) -> be_sdk_api::Focus {
+        be_sdk_api::Focus {
+            block_id: self.block_id.map(Uuid::into_bytes),
+            block_type: self.block_type.into_bytes(),
+            editor: self.editor.map(Uuid::into_bytes),
+            via: self.via.iter().copied().map(Uuid::into_bytes).collect(),
+        }
+    }
+
     fn same(&self, other: &Self) -> bool {
         self.block_id == other.block_id
             && self.block_type == other.block_type
@@ -604,7 +622,9 @@ pub struct EditorHost {
     picker: Rc<RefCell<Option<PickerRequest>>>,
     renaming: Rc<Cell<Option<RenameRequest>>>,
     picked: Rc<Cell<bool>>,
-    card: Rc<Cell<bool>>,
+    /// What the editor says of itself to its host and to what placed it, which its session
+    /// sends as it changes.
+    said: Rc<RefCell<EditorState>>,
     dialog_requests: Rc<RefCell<Vec<(Uuid, ShellDialog)>>>,
     history_requests: Rc<RefCell<Vec<HistoryRequest>>>,
     pushed: Rc<[Cell<u64>; Pushed::ALL.len()]>,
@@ -625,7 +645,6 @@ pub struct EditorHost {
     hosting: Rc<Cell<Option<be_sdk_api::blocks::HostingHere>>>,
     shows: Rc<RefCell<Vec<ShowRequest>>>,
     focused: Rc<RefCell<FocusedBlock>>,
-    reported_focus: Rc<RefCell<Option<FocusedBlock>>>,
     artifacts: Rc<RefCell<HashMap<Uuid, ArtifactState>>>,
     watched_artifacts: Rc<RefCell<Vec<Uuid>>>,
     histories: Rc<RefCell<HashMap<Uuid, BlockHistory>>>,
@@ -655,7 +674,6 @@ pub struct EditorHost {
     client_id: Rc<Cell<Uuid>>,
     view_block: Rc<Cell<Option<Uuid>>>,
     view: Rc<Cell<Option<View>>>,
-    handles_dismiss: Rc<Cell<bool>>,
     dismiss_requested: Rc<Cell<bool>>,
     host_palette: Rc<Cell<bool>>,
     performance: Arc<Mutex<Vec<PerformanceRecord>>>,
@@ -970,14 +988,17 @@ impl EditorHost {
     }
 
     pub fn show_card(&self, card: bool) {
-        if self.card.replace(card) != card {
-            self.changed();
-        }
+        self.say(|said| said.card = card);
     }
 
-    pub(crate) fn card(&self) -> bool {
-        self.read();
-        self.card.get()
+    /// Has the editor say of itself what `change` makes of what it says.
+    pub(crate) fn say(&self, change: impl FnOnce(&mut EditorState)) {
+        change(&mut self.said.borrow_mut());
+    }
+
+    /// What the editor says of itself.
+    pub fn said(&self) -> EditorState {
+        self.said.borrow().clone()
     }
 
     pub fn commit_child(&self, child: ChildId, parent: BlockParent, name: Option<String>) {
@@ -1132,31 +1153,15 @@ impl EditorHost {
         self.focused.borrow().clone()
     }
 
+    /// The editor's focus is now `focused`, which the host makes the focus every editor hears
+    /// where the editor is the shell, or is where the shell's focus is.
     pub fn report_focus(&self, focused: FocusedBlock) {
+        self.say(|said| said.focus = Some(focused.encoded()));
         if self.focused.borrow().same(&focused) {
             return;
         }
-        *self.focused.borrow_mut() = focused;
-        self.push(Pushed::Focus);
-        self.tell_focus();
+        self.set_focused_block(focused);
         self.waker.wake();
-    }
-
-    /// Tells the shell where the editor's focus is, unless it was the last it told.
-    pub(crate) fn tell_focus(&self) {
-        let focused = self.focused.borrow().clone();
-        let mut reported = self.reported_focus.borrow_mut();
-        if reported.as_ref().is_some_and(|last| last.same(&focused)) {
-            return;
-        }
-        *reported = Some(focused.clone());
-        drop(reported);
-        self.tell_latest(ShellMessage::Focused(be_sdk_api::shell_types::Focus {
-            block_id: focused.block_id.map(Uuid::into_bytes),
-            block_type: focused.block_type.into_bytes(),
-            editor: focused.editor.map(Uuid::into_bytes),
-            via: focused.via.into_iter().map(Uuid::into_bytes).collect(),
-        }));
     }
 
     pub fn watch_artifacts(&self, blocks: impl IntoIterator<Item = Uuid>) {
@@ -1324,7 +1329,7 @@ impl EditorHost {
     }
 
     /// Tells the shell `message` in place of one of its kind still waiting to be sent, where
-    /// only the latest matters (where the focus is, whether a drag is taken, a paste asked).
+    /// only the latest matters (a paste asked).
     fn tell_latest(&self, message: ShellMessage) {
         let kind = std::mem::discriminant(&message);
         let mut told = self.told.borrow_mut();
@@ -1340,7 +1345,6 @@ impl EditorHost {
     pub(crate) fn set_focused_block(&self, focused: FocusedBlock) {
         *self.focused.borrow_mut() = focused;
         self.push(Pushed::Focus);
-        self.tell_focus();
     }
 
     pub fn drag_block(&self, block_id: Uuid, block_type: Uuid) {
@@ -2075,7 +2079,7 @@ impl EditorHost {
     }
 
     pub fn accept_drag(&self, accepted: bool) {
-        self.tell_latest(ShellMessage::DragAccepted(accepted));
+        self.say(|said| said.accepts_drag = accepted);
     }
 
     pub(crate) fn set_instance(&self, instance: EditorInstanceId) {
@@ -2649,10 +2653,7 @@ impl EditorHost {
     }
 
     pub fn present(&self, presenting: bool) {
-        if self.presenting.get() == presenting {
-            return;
-        }
-        self.tell(ShellMessage::Present(presenting));
+        self.say(|said| said.presents = presenting);
     }
 
     pub fn occlude(&self, rect: Rect) {
@@ -2736,12 +2737,7 @@ impl EditorHost {
     }
 
     pub fn handles_dismiss(&self, handles: bool) {
-        if self.handles_dismiss.get() == handles {
-            return;
-        }
-        self.handles_dismiss.set(handles);
-        self.tell(ShellMessage::HandlesDismiss(handles));
-        self.changed();
+        self.say(|said| said.handles_dismiss = handles);
     }
 
     pub fn close_dialog(&self, answer: DialogAnswer) {

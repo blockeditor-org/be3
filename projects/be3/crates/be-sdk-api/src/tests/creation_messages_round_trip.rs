@@ -12,6 +12,7 @@ fn creation_messages_round_trip() {
         kind: OpeningKind::Creation(OpenCreation {
             template: "title-slide".into(),
         }),
+        context: EditorContext::default(),
     };
     round_trips(&message);
 }

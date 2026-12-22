@@ -1,7 +1,4 @@
-use be_sdk_beui::{
-    ChildStatus, EditorCapabilities, EditorInstanceId, InteractionMode, MenuCommand, MenuEntry,
-    ResizeMode, TopBar, ViewId,
-};
+use be_sdk_beui::{InteractionMode, MenuCommand, MenuEntry, TopBar};
 
 use super::*;
 
@@ -22,10 +19,6 @@ fn details(fixture: &mut Fixture, id: Uuid) {
     let child = placed(fixture, id).expect("the block is on show").child;
     fixture.test.child_details(child);
     fixture.settle();
-}
-
-fn placement_instance() -> EditorInstanceId {
-    EditorInstanceId(0)
 }
 
 fn tap(fixture: &mut Fixture, test_id: &str) {
@@ -126,40 +119,16 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
     let child = placed(&fixture, second)
         .expect("the block is on show")
         .child;
-    fixture.test.report_children(|placement| ChildStatus {
-        instance: placement_instance(),
-        view: ViewId::MAIN,
-        child: placement.child,
-        available: true,
-        intrinsic: None,
-        active: false,
-        interaction: InteractionMode::Live,
-        capabilities: EditorCapabilities::default(),
-        resize: ResizeMode::None,
-        error: None,
-        menu: match placement.child == child {
-            true => MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
+    fixture.test.report_children(|placement, status| {
+        status.interaction = InteractionMode::Live;
+        if placement.child == child {
+            status.frame.menu = MenuEntry::flatten(&[MenuEntry::Command(MenuCommand {
                 id: "editor.rename".into(),
                 label: "Rename".into(),
                 enabled: true,
                 ..MenuCommand::default()
-            })]),
-            false => Vec::new(),
-        },
-        creation: None,
-        preview: Default::default(),
-        dialog: Default::default(),
-        picked: None,
-        card: false,
-        title: None,
-        icon: None,
-        group: None,
-        raised: 0,
-        rung: 0,
-        minimized: 0,
-        fullscreen: false,
-        notice: None,
-        menu_asked: None,
+            })]);
+        }
     });
     fixture.settle();
     tap(&mut fixture, "dock.menu");

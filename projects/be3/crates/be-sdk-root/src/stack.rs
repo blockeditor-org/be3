@@ -912,6 +912,10 @@ impl Stack {
         self.ask(|connection| stack::tell_shell(connection, instance, editor, messages))
     }
 
+    pub fn report_editor(&self, instance: u64, editor: u64, state: Vec<u8>) -> Answer<()> {
+        self.ask(|connection| stack::report_editor(connection, instance, editor, state))
+    }
+
     /// What the editors the stack serves asked to close (`EditorAsks`), once it differs from the
     /// generation `seen`.
     pub fn editor_asks(&self, seen: u64) -> Answer<EditorAsks> {
