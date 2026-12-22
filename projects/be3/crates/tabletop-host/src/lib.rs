@@ -217,7 +217,7 @@ impl Session {
             .screen
             .take()
             .ok_or_else(|| "this game answered without a screen".to_owned())?;
-        bincode::deserialize(&screen)
+        be_wasm_schema::decode(&screen)
             .map_err(|error| format!("this game answered with nothing readable: {error}"))
     }
 
@@ -233,7 +233,7 @@ impl Session {
     }
 
     fn deliver(&mut self, command: &Command, during: &str) -> Result<(), String> {
-        let bytes = bincode::serialize(command)
+        let bytes = be_wasm_schema::encode(command)
             .map_err(|error| format!("the command could not be encoded: {error}"))?;
         self.store
             .set_fuel(TURN_FUEL)

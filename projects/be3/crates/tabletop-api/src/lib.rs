@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::convert::Infallible;
 
-use serde::{Deserialize, Serialize};
+use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 pub use board::{Board, Control, Gesture, Move, Scene, Spot};
@@ -11,13 +11,15 @@ pub mod cards;
 pub mod guest;
 pub mod table;
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct GameAction {
     pub actor: Uuid,
     pub action: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct GameScreen {
     pub description: String,
     pub board: Box<Board>,
@@ -27,12 +29,14 @@ pub struct GameScreen {
     pub ending: Option<Ending>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct Ending {
     pub score: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct Turn {
     pub actor: Uuid,
     pub entry: u32,
@@ -40,14 +44,16 @@ pub struct Turn {
     pub column: Option<u32>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen)]
 pub struct GameActionOption {
     pub label: String,
     pub gesture: Option<Gesture>,
     pub effect: Vec<u8>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Schema)]
+#[schema(unfrozen, closed)]
 pub enum Command {
     Play(GameAction),
     Show(Uuid),
@@ -180,7 +186,7 @@ impl<'a> GameHelper<'a> {
         index: u32,
         body: &mut impl FnMut(Uuid, &mut Choose<'_>),
     ) -> bool {
-        let Ok(target) = bincode::deserialize::<u32>(&entry.action) else {
+        let Ok(target) = be_wasm_schema::decode::<u32>(&entry.action) else {
             return false;
         };
         let mut seen = 0u32;
@@ -218,7 +224,7 @@ impl<'a> GameHelper<'a> {
             actions.push(GameActionOption {
                 label: offered.label,
                 gesture: offered.gesture,
-                effect: bincode::serialize(&index).expect("index encoding is infallible"),
+                effect: be_wasm_schema::encode(&index).expect("index encoding is infallible"),
             });
             index += 1;
             false
