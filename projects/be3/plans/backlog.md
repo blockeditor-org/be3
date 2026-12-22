@@ -53,12 +53,6 @@ natively by be-wasm-capabilities-host and in the browser by be-wasm-capabilities
   administrator setting a new phrase can be sealed under the key being replaced. Done when: the race
   shown by a test and closed, or shown harmless with the reason written in projects/be3/guides/blocks/keys.md.
 
-## 57. Server and test API
-
-- **A mailbox target for a client's own letters.** A client that sends a letter on its own (not
-  answering one) has no mailbox target of its own to send to. Done when: a target for it in the
-  server's mailbox API, used by the callers that work around it today.
-
 ## 59. Audits
 
 - **Crypto as small and simple as it can be.** None of the block stack's cryptography
