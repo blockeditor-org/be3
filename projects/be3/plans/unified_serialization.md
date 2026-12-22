@@ -20,7 +20,7 @@ marker, with every rule an older build relies on already in place.
   `#[interface]` (be-wasm-interface, re-exported as `be_wasm_ops::interface`) over traits, each
   method's and argument's id in the lockfiles, so an argument list grows as a record does. WIT
   stays only for the wasm boundary. What it keeps from
-  WIT, so the protocols stay describable in any language and close to the component model:
+  WIT (what is not built yet: projects/be3/plans/deferred/interface_parts.md), so the protocols stay describable in any language and close to the component model:
   - async funcs, `Stream<T>` and `Future<T>` as WASI 0.3 has them, as arguments as well as
     results (a stream the caller feeds), back-pressured as the kernel's are;
   - resources with constructors, methods and a destructor, owned (`Document`) or borrowed for
@@ -59,12 +59,6 @@ with `#[schema(with = u32)]` where the code indexes with it), and each hand-writ
 meets (`Marks`, `Sequence`, ...) gets a descriptor and
 examples.
 
-4. **`#[interface]`'s missing parts.** What the Design list keeps from WIT and be-wasm-interface
-   does not have yet: `Future<T>`; streams as arguments and from exports; borrowed resource
-   arguments; a `flags` derive in be-wasm-schema; `#[since]` and `#[unstable]`; names
-   independent of Rust and a descriptor of each interface recorded for other languages. Done
-   when each is built and tested in be-wasm-interface-test. Worlds are not this step
-   (projects/be3/plans/a_smaller_app_protocol.md step 5).
 6. **Opening the protocols' enums.** Every converted enum is `#[schema(closed)]` for now, as
    WIT's were; this opens them (a `#[schema(unknown)] Other(UnknownVariant)` case), since hosts,
    apps, type modules and servers ship separately, and handles `Other` wherever one is matched:
@@ -91,10 +85,7 @@ examples.
    that are not into a guest's memory (a socket's, the sandbox's); a stream's items on the side
    that yields them (what `Producer::send` encoded, an outlet's backlog) and on the host
    that reads them (`Incoming::Yielded`, `net::Arrival::Item`), as no secret is streamed today;
-   the value `Watch<Encoded>::set` replaces in be-sdk-api's `watch.rs`; and what
-   be-host-core's `secrets.rs` (and be-host's `ui/dialogs.rs` until it is deleted) makes a
-   secret from before it is one: the recovery words it joins, the `format!("Bearer {}")` of a
-   new agent, and its `created.bundle`.
+   and the credentials of a block's agent, which be-sdk-api's `BlockAgent` holds as a `String`.
    Frames held as `ZeroedBytes` from where they are encoded to where they are decoded do most of
    it, in place of `ZeroedFrames` and the calls of `scrub`.
 10. **Freezing, when the user asks.** Before the first freeze, since each is permanent after it:
