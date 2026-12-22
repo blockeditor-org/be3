@@ -43,5 +43,7 @@ fn only_a_blocks_host_tells_its_members_and_only_a_member_its_host() {
     assert!(denied(&mut member, own, tell_member()));
     assert!(denied(&mut member, other, tell_host()));
     assert!(!denied(&mut member, own, tell_host()));
+    let empty = BlockCommand::TellHost(Vec::new());
+    assert!(denied(&mut member, own, empty), "the platform's own");
     be_host_stack::simulate_access(own, None);
 }

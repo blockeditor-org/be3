@@ -56,7 +56,7 @@ pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
 pub use search::{SearchAsk, SearchHit, Searched};
-pub use seen::{Frame, Part, Seen};
+pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{
     History, OFFLINE_LEAVING, OFFLINE_PAIRING, OFFLINE_SHARING, PairingRequest, SharePreview,
     Shared,
@@ -1481,7 +1481,8 @@ pub fn channel_host(block: Uuid) -> Option<Uuid> {
 }
 
 /// A Join editor of `block` tells its host `payload`, sealed on this device's channel to it:
-/// nothing while the channel is not open.
+/// nothing while the channel is not open. An empty one asks the host for the block's state
+/// (`member-event.joined`).
 pub fn tell_host(block: Uuid, payload: Vec<u8>) {
     send(Command::TellHost { block, payload });
 }

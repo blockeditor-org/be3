@@ -3175,6 +3175,15 @@ pub mod shell_types {
         pub name: Option<String>,
     }
 
+    /// What the copy an editor numbered `copy` (`shell-message.copying`) holds,
+    /// richest first.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct CopiedItems {
+        pub copy: u64,
+        pub items: Vec<ClipItem>,
+    }
+
     /// What an editor tells the shell around it. One `tell` carries a pass's
     /// messages in the order the editor made them in.
     #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
@@ -3184,7 +3193,13 @@ pub mod shell_types {
         /// details action of the bar the host draws above its frame.
         Details,
         RunAction(ActionRun),
-        Copy(Vec<ClipItem>),
+        /// The editor copies something, which `copy` carries once each
+        /// representation is rendered: it takes the place of every copy started
+        /// before it, whoever's. The editor numbers each.
+        Copying(u64),
+        /// What a copy the editor started holds: nothing comes of it once
+        /// another was started since.
+        Copy(CopiedItems),
         /// The editor asks for the clipboard; it arrives as input.
         Paste,
         DragBlock(DragStart),
@@ -3310,8 +3325,10 @@ pub mod shell {
     /// What happens around an editor. `next` answers with everything that
     /// happened since the last answer, in order, but for what a later event
     /// replaces while it waits (`editor-event.queue`). An editor asked to do
-    /// something (`commit-creation`, `regenerate-artifact`) answers before it
-    /// asks for the next events: asking first refuses it.
+    /// something (`commit-creation`, `regenerate-artifact`) answers with a call
+    /// once it did, and may read on meanwhile: only closing, or dropping this,
+    /// refuses it. Settings to regenerate an artifact with take the place of
+    /// any before them, which are answered no more.
     #[resource]
     pub trait EditorEventsWatch {
         #[constructor]
@@ -3339,9 +3356,11 @@ pub mod shell {
             created: Result<BlockId, Failure>,
         );
         /// How an editor asked to generate its artifact again
-        /// (`editor-event.regenerate-artifact`) did, once it is done.
+        /// (`editor-event.regenerate-artifact`) with `settings` did, once it is
+        /// done.
         async fn artifact_regenerated(
             instance: crate::EditorInstanceId,
+            settings: Vec<u8>,
             outcome: Result<(), Failure>,
         );
     }
@@ -3517,6 +3536,8 @@ pub mod blocks {
         /// it (projects/be3/guides/blocks/hosted.md, "Hosting"). Only an editor opened as a
         /// Join member (`opening-kind.join`), and only while the channel is
         /// open (`channel-event.open`): what is told while it is not is lost.
+        /// An empty payload is refused: the platform's own asks the host for the
+        /// block's state (`member-event.joined`).
         TellHost(Vec<u8>),
         /// Keeps this device hosting the block after its last editor here
         /// closes (`true`), or no longer (projects/be3/guides/blocks/hosted.md, "Hosting"):
@@ -3558,11 +3579,15 @@ pub mod blocks {
     pub enum ChannelEvent {
         /// A host answered: the channel is open to the account that hosts.
         /// Told again, after `closed`, when another account's device takes the
-        /// lease or the channel is made again.
+        /// lease or the channel is made again. The host then sends the block's
+        /// state, which replaces what the editor had; what it says meanwhile
+        /// may come before it.
         Open(AccountId),
         /// No host is online, or the channel broke and is being made again:
         /// what was told on it and not answered may be lost.
         Closed,
+        /// The block's state among it, whenever another editor of the block on
+        /// this device had the host send it.
         Said(Vec<u8>),
     }
 
@@ -3573,6 +3598,9 @@ pub mod blocks {
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
     #[schema(unfrozen, closed)]
     pub enum MemberEvent {
+        /// Send this member the block's state. Told as the member is admitted,
+        /// and again whenever it asks, as another editor of it comes, with no
+        /// `left` between: a host must not count members by it.
         Joined(JoinedMember),
         Said(MemberSaid),
         Left(u64),

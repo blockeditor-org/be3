@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::testing::next_hosted;
+
 /// A Join member that tells its host more than the server lets one account send at once (its burst,
 /// here a few, then `HOST_MESSAGES_PER_SECOND`) has its sends held back (`ErrorCode::SlowDown`):
 /// each is sent again, the same bytes, before any after it, so the host hears every one, in order,
@@ -24,9 +26,9 @@ fn a_join_members_sends_held_back_by_the_server_are_sent_again_in_order() {
     flush_and_send();
     assert_eq!(status().error, None);
 
-    let mut events = join_as_editor(&host, block, true);
+    let mut events = host.join_as_editor(block, true);
     want_channel(Owner::Editor(1), Some(block));
-    let (member, mut admitted) = admit(&host, &mut events, block);
+    let (member, mut admitted) = host.admit(&mut events, block);
     wait_until("the channel is open", |shared| {
         shared.channel_hosts.get(&block) == Some(&host.account())
     });

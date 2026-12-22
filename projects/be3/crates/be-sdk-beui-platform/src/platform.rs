@@ -11,8 +11,12 @@ pub(crate) struct HostPlatform<'a>(pub(crate) &'a mut HostServices);
 impl PlatformHandle for HostPlatform<'_> {
     /// Copies the clip whole, since the host never asks the editor back for a representation.
     fn copy(&mut self, clip: Clip) {
-        let host = self.0.host().clone();
-        clip.rendered_latest(move |items| host.copy(items));
+        let copying = self.0.host().copying();
+        clip.rendered(move |items| {
+            if !items.is_empty() {
+                copying.copied(items);
+            }
+        });
     }
 
     fn paste(&mut self, _formats: &[String], answer: PasteAnswer) {

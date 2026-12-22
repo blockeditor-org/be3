@@ -250,7 +250,7 @@ impl Guest for Exports {
         spawn(async move {
             while let Ok(events) = watch.next().await {
                 for event in events {
-                    wire.happened(op, instance, event).await;
+                    wire.happened(op, instance, event);
                 }
             }
         });
@@ -324,8 +324,8 @@ impl Guest for Exports {
 
 impl Shared {
     /// Hands `event` to the session of `instance`, opened as `editor`. One that asks something is
-    /// answered before the next is taken: a session that lets go of it answers `unavailable`.
-    async fn happened(&self, editor: OpId, instance: EditorInstanceId, event: EditorEvent) {
+    /// answered once the session did it, which what happens next does not wait for.
+    fn happened(&self, editor: OpId, instance: EditorInstanceId, event: EditorEvent) {
         match event {
             EditorEvent::Dismiss => self.call(instance, |session| session.dismiss()),
             EditorEvent::StopPresenting => {
@@ -361,18 +361,28 @@ impl Shared {
                 self.call(instance, move |session| {
                     sender.send(session.commit_creation())
                 });
-                let created = created.await.unwrap_or(Err(Failure::Unavailable));
-                // A host that no longer waits for it closed the editor.
-                let _ = with_parent(editor, || shell::creation_committed(instance, created)).await;
+                spawn(async move {
+                    let created = created.await.unwrap_or(Err(Failure::Unavailable));
+                    // A host that no longer waits for it closed the editor.
+                    let _ =
+                        with_parent(editor, || shell::creation_committed(instance, created)).await;
+                });
             }
-            EditorEvent::RegenerateArtifact(data) => {
+            EditorEvent::RegenerateArtifact(settings) => {
                 let (sender, regenerated) = oneshot();
+                let data = settings.clone();
                 self.call(instance, move |session| {
                     session.regenerate_artifact(&data, sender)
                 });
-                let outcome = regenerated.await.unwrap_or(Err(Failure::Unavailable));
-                let _ =
-                    with_parent(editor, || shell::artifact_regenerated(instance, outcome)).await;
+                spawn(async move {
+                    // Let go of once newer settings take its place, which are answered instead.
+                    if let Some(outcome) = regenerated.await {
+                        let _ = with_parent(editor, || {
+                            shell::artifact_regenerated(instance, settings, outcome)
+                        })
+                        .await;
+                    }
+                });
             }
         }
     }

@@ -43,13 +43,17 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
     editor.forwarded.shell_told(
         editor.instance,
         vec![
-            ShellMessage::Copy(vec![be_sdk_api::ClipItem::of_body(
-                "be3/any-format".to_owned(),
-                ClipBody {
-                    data: vec![1, 2, 3],
-                    refs: vec![local, elsewhere],
-                },
-            )]),
+            ShellMessage::Copying(1),
+            ShellMessage::Copy(be_sdk_api::shell_types::CopiedItems {
+                copy: 1,
+                items: vec![be_sdk_api::ClipItem::of_body(
+                    "be3/any-format".to_owned(),
+                    ClipBody {
+                        data: vec![1, 2, 3],
+                        refs: vec![local, elsewhere],
+                    },
+                )],
+            }),
             ShellMessage::Picked(Ok(Some(PickedBlock {
                 block_id: local.into_bytes(),
                 block_type: TextContent::CONTENT_TYPE.into_bytes(),

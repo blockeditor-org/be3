@@ -334,7 +334,7 @@ impl Wire {
         heard: &mut Vec<Heard>,
     ) {
         let asked = self.events.get_mut(&instance);
-        if asked.is_some_and(|events| events.answered(ask)) {
+        if asked.is_some_and(|events| events.answered(&ask)) {
             heard.push(Heard::Answer(instance, answer));
         }
     }
@@ -524,12 +524,8 @@ impl Wire {
                 .or_default()
                 .opened(resource.op()),
             ShellCall::EditorEventsWatchNext { this, reply } => {
-                match self.events.iter_mut().find(|(_, it)| it.is(this.op())) {
-                    Some((instance, events)) => {
-                        if let Some(ask) = events.next(connection, reply) {
-                            heard.push(Heard::Answer(*instance, ask.refused()));
-                        }
-                    }
+                match self.events.values_mut().find(|it| it.is(this.op())) {
+                    Some(events) => events.next(connection, reply),
                     None => reply.fail(connection, OpError::Canceled),
                 }
             }
@@ -549,12 +545,13 @@ impl Wire {
             ShellCall::ArtifactRegenerated {
                 reply,
                 instance,
+                settings,
                 outcome,
             } => {
                 reply.send(connection, &());
                 self.answered(
                     instance,
-                    Ask::Artifact,
+                    Ask::Artifact(settings),
                     EditorAnswer::Regenerated(outcome),
                     heard,
                 );
