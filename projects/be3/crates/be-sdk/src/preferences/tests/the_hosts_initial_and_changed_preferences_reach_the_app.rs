@@ -13,7 +13,8 @@ fn the_hosts_initial_and_changed_preferences_reach_the_app() {
         surface: None,
         preferences: initial,
     };
-    app.accept(decode(&encode(&accept)).unwrap()).unwrap();
+    app.accept(be_wasm_schema::decode(&be_wasm_schema::encode(&accept).unwrap()).unwrap())
+        .unwrap();
     assert_eq!(host_preferences(), initial);
     let changed = Preferences {
         theme: ThemeKind::EPaper,

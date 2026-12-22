@@ -36,20 +36,7 @@ pub mod types {
     pub type EditorId = u64;
 
     /// The plain form a type has outside the host.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Default,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Plain {
         #[default]
@@ -58,7 +45,7 @@ pub mod types {
         Directory,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct TypeInfo {
         pub content_type: uuid::Uuid,
@@ -121,38 +108,14 @@ pub mod types {
     }
 
     /// A publish that merges: `ours` becomes the second parent.
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct Merging {
         pub base: Option<be_block_commit::CommitId>,
         pub ours: be_block_commit::CommitId,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct ByteRange {
         pub offset: u64,
@@ -232,19 +195,7 @@ pub mod types {
         pub epoch: u64,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Endpoint {
         Peer(ClientId),
@@ -252,19 +203,7 @@ pub mod types {
         Host,
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Recipients {
         One(Endpoint),
@@ -272,14 +211,14 @@ pub mod types {
         Peers,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FileChange {
         pub name: String,
         pub bytes: Vec<u8>,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Change {
         Child(be_block_content::ChildChange),
@@ -290,7 +229,7 @@ pub mod types {
     }
 
     /// Why a commit's stored form did not load (`host.load`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum LoadError {
         /// Its objects are not to be had now: the server dropped the commit as a newer
@@ -305,7 +244,7 @@ pub mod types {
     }
 
     /// Why a stateless request has no answer.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Failure {
         UnknownType,
@@ -381,7 +320,7 @@ pub mod types {
     /// `counter`), the last sequence number it had applied (`base`), whether
     /// nothing based before it applies once it is numbered (`barrier`), and
     /// the entry the module wrote.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Submission {
         pub origin: u64,
@@ -401,7 +340,7 @@ pub mod types {
 
     /// Where the account read one block up to (`be_block_content::Unread::places`),
     /// in bytes only the type reads.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct BlockPlace {
         pub block: uuid::Uuid,
@@ -410,7 +349,7 @@ pub mod types {
 
     /// A merge over parts: the commit to write, which reuses the parts the merge kept as
     /// they were.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct MergedParts {
         pub content: Written,
@@ -465,19 +404,7 @@ pub mod host {
         async fn finish(&self) -> Result<be_block_store::PartRef, String>;
     }
 
-    #[derive(
-        Clone,
-        Copy,
-        Debug,
-        Eq,
-        Hash,
-        Ord,
-        PartialEq,
-        PartialOrd,
-        Schema,
-        ::serde::Serialize,
-        ::serde::Deserialize,
-    )]
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PublishOutcome {
         Published(be_block_commit::CommitId),
@@ -489,7 +416,7 @@ pub mod host {
     /// published or kept (`be_block_store::Part::saved_as`), which the replica hands its
     /// content (`BlockContent::saved`) so its next save sends only what changed. Empty when
     /// the host cannot tell.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Publication {
         pub outcome: PublishOutcome,
@@ -499,7 +426,7 @@ pub mod host {
     /// Why an entry was not appended. `id` names one the server refused,
     /// which the device keeps until let go (`log-page.refused`); none for
     /// one the device never made (too large, or no key to seal it with).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct NotAppended {
         pub id: Option<uuid::Uuid>,
@@ -546,7 +473,7 @@ pub mod host {
         pub arrival: i64,
     }
 
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Submitted {
         /// The server numbered it.

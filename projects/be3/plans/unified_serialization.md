@@ -3,8 +3,8 @@
 Depends on: none at the plan level; see each step.
 
 be3 encodes what it saves and sends in several ways, each defined in its own place:
-bincode (tabletop), postcard (ops frames, worker messages, presence, view states). This plan moves
-all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
+postcard (ops frames, worker messages, presence, view states) and, for tabletop's saves, bincode.
+This plan moves all of it onto one format, `projects/be3/crates/be-wasm-schema`, whose
 crate docs describe it (with be-wasm-schema-derive, be-wasm-schema-lock and be-wasm-interface).
 
 Nothing is frozen and nothing will be when this lands (projects/be3/guides/frozen_formats.md): builds still
@@ -44,9 +44,8 @@ marker, with every rule an older build relies on already in place.
   (projects/be3/decisions/signed_bytes_keep_their_own_encodings.md); an imported log entry
   (`ExportedEntry::sealed`) stays postcard, since its hash is what its importer signs.
 - **JSON-edited types** (decided): JSON stays for files people edit and tools' output. A type both
-  saved and edited as JSON gets a JSON text encoding of its descriptor from `Schema` (field names
-  from the descriptor, variants by name, unknown fields kept), not a second derive. Until that is
-  built, such types stay on serde.
+  saved and edited as JSON is written by `projects/be3/crates/be-wasm-schema-json` from its descriptor,
+  not by a second derive.
 - **Ids of a frozen type can collide across branches** (decided: accepted): two branches that
   each add a field take the same id. projects/be3/guides/frozen_formats.md says so.
 - **Unfrozen types keep retired ids**, so their ids only grow (decided: expected).
@@ -62,9 +61,6 @@ with `#[schema(with = u32)]` where the code indexes with it), and each hand-writ
 meets (`Marks`, `Sequence`, ...) gets a descriptor and
 examples.
 
-3. **JSON text encoding.** The JSON encoding of a descriptor (Design, JSON-edited types), and
-   the types both saved and edited as JSON moved onto it. Done when no type is both `Schema` and
-   serde for JSON's sake.
 4. **`#[interface]`'s missing parts.** What the Design list keeps from WIT and be-wasm-interface
    does not have yet: `Future<T>`; streams as arguments and from exports; borrowed resource
    arguments; a `flags` derive in be-wasm-schema; `#[since]` and `#[unstable]`; names

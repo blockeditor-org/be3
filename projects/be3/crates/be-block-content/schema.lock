@@ -79,6 +79,16 @@ struct LogSearch
   1 place
   2 text
 
+enum PresenceColor
+  1 Red
+  2 Orange
+  3 Yellow
+  4 Green
+  5 Teal
+  6 Blue
+  7 Purple
+  8 Pink
+
 struct RefusedEntry
   1 id
   2 payload
@@ -115,6 +125,9 @@ struct Thumbhash
   1 hash
   2 width
   3 height
+
+struct UserActive
+  1 color
 
 struct ViewState
   1 bytes

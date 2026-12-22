@@ -8,11 +8,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use be_block_content::{BlockContent, LiveEdit};
+use be_wasm_schema::{Decode, Encode};
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::{
@@ -91,7 +90,7 @@ pub struct ExporterOf<C, S: 'static> {
 impl<C, S> ExporterOf<C, S>
 where
     C: BlockContent + LiveEdit + Clone + Default + 'static,
-    S: Serialize + DeserializeOwned + Default + Clone + PartialEq + 'static,
+    S: Encode + for<'de> Decode<'de> + Default + Clone + PartialEq + 'static,
 {
     /// The exporter its manifest declares as `name`. `prepare` runs once on each source it
     /// exports, given an editor reading it as an editor reads its own block (`block_content`,
@@ -165,17 +164,17 @@ where
     }
 }
 
-/// Settings as they are stored: JSON, or nothing for the default.
-fn decode<S: DeserializeOwned + Default>(data: &[u8]) -> Result<S, String> {
+/// Settings as they are stored: their `Schema` bytes, or nothing for the default.
+fn decode<S: for<'de> Decode<'de> + Default>(data: &[u8]) -> Result<S, String> {
     match data.is_empty() {
         true => Ok(S::default()),
-        false => serde_json::from_slice(data)
+        false => be_wasm_schema::decode(data)
             .map_err(|error| format!("These export settings cannot be read. {error}")),
     }
 }
 
-fn encode<S: Serialize>(settings: &S) -> Vec<u8> {
-    serde_json::to_vec(settings).unwrap_or_default()
+fn encode<S: Encode>(settings: &S) -> Vec<u8> {
+    be_wasm_schema::encode(settings).unwrap_or_default()
 }
 
 /// What an exporter made, encoded.
@@ -203,7 +202,7 @@ trait Export {
 impl<C, S> Export for ExporterOf<C, S>
 where
     C: BlockContent + LiveEdit + Clone + Default + 'static,
-    S: Serialize + DeserializeOwned + Default + Clone + PartialEq + 'static,
+    S: Encode + for<'de> Decode<'de> + Default + Clone + PartialEq + 'static,
 {
     fn name(&self) -> &'static str {
         self.name
@@ -259,7 +258,7 @@ pub struct Exporter(Rc<dyn Export>);
 impl<C, S> From<ExporterOf<C, S>> for Exporter
 where
     C: BlockContent + LiveEdit + Clone + Default + 'static,
-    S: Serialize + DeserializeOwned + Default + Clone + PartialEq + 'static,
+    S: Encode + for<'de> Decode<'de> + Default + Clone + PartialEq + 'static,
 {
     fn from(exporter: ExporterOf<C, S>) -> Self {
         Self(Rc::new(exporter))

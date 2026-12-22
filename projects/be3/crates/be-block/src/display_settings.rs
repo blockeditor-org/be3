@@ -111,7 +111,7 @@ pub struct DisplaySettings {
     pub motion: Option<Motion>,
     pub canvas_touch: Option<CanvasTouch>,
     pub keyboard_percent: Option<u32>,
-    pub docks: Map<String, String>,
+    pub docks: Map<String, Vec<u8>>,
     pub keyboard_in_bar: Option<bool>,
     pub arrangement: Option<Arrangement>,
 }
@@ -275,17 +275,17 @@ impl DisplaySettings {
 }
 
 impl DisplaySettings {
-    pub fn dock_layout(&self, id: &str) -> Option<String> {
+    pub fn dock_layout(&self, id: &str) -> Option<Vec<u8>> {
         self.docks.get(id).cloned()
     }
 
-    pub fn set_dock_layout(id: &str, layout: Option<String>) -> Edit {
+    pub fn set_dock_layout(id: &str, layout: Option<Vec<u8>>) -> Edit {
         Self::DOCKS
             .put(ObjectId::ROOT, &id.to_owned(), layout.as_ref())
             .into()
     }
 
-    pub fn dock_layout_setting(id: &str) -> Setting<Self, String> {
+    pub fn dock_layout_setting(id: &str) -> Setting<Self, Vec<u8>> {
         let (read, write) = (id.to_owned(), id.to_owned());
         Setting::new(
             format!("dock.{id}"),

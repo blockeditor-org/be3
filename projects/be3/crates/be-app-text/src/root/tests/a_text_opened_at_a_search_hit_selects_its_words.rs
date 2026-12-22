@@ -13,12 +13,9 @@ fn a_text_opened_at_a_search_hit_selects_its_words() {
         .flatten()
         .expect("the selection is shown to peers");
     assert_eq!(
-        (cursor["anchor"].clone(), cursor["focus"].clone()),
-        (
-            serde_json::json!({ "client": 0, "offset": 22 }),
-            serde_json::json!({ "client": 0, "offset": 27 }),
-        ),
-        "the words the search matched are selected, whatever their case: {cursor}"
+        (cursor.caret.anchor, cursor.caret.focus),
+        (position(22), position(27),),
+        "the words the search matched are selected, whatever their case: {cursor:?}"
     );
     editor.snapshot("a_text_opened_at_a_search_hit_selects_its_words");
 

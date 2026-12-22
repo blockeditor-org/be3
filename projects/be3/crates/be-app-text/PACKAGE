@@ -24,6 +24,7 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-sdk-text:be-sdk-text",
                 "//projects/be3/crates/be-type-image:be-type-image",
                 "//projects/be3/crates/be-type-text:be-type-text",
+                "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//projects/be3/crates/beui-text-editor-core:beui-text-editor-core",
                 "//projects/be3/crates/beui:beui",
                 "//third-party/rust:memchr-2.8.3",
@@ -34,7 +35,6 @@ write_package_value("rust.crate", {
             "features": [],
             "test_deps": [
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
-                "//third-party/rust:serde_json-1.0.150",
             ],
             "test_features": [],
         },

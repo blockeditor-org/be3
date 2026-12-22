@@ -13,7 +13,6 @@ be-block-model = { path = "../be-block-model" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 be-type-database = { path = "../be-type-database" }
 be-wasm-schema = { path = "../be-wasm-schema" }
-serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]

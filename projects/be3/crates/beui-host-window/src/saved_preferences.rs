@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use be_lib_window_system::app::{Lifecycle, Setup};
+use be_wasm_schema_json::Text;
 use beui::PreferenceLayer;
 use beui::PreferenceSource;
 use beui::Rect;
@@ -12,7 +13,8 @@ use beui_core::program::{FrameTimes, Program};
 pub(crate) struct SavedPreferences<A> {
     program: A,
     path: PathBuf,
-    saved: Option<PreferenceLayer>,
+    /// What the file holds, with anything in it this build does not know.
+    saved: Option<Text<PreferenceLayer>>,
 }
 
 impl<A: Program> SavedPreferences<A> {
@@ -29,14 +31,16 @@ impl<A: Program> Program for SavedPreferences<A> {
     fn update(&mut self, context: &Context, rect: Rect) {
         if self.saved.is_none() {
             let loaded = load(&self.path);
-            context.set_preference_layer(PreferenceSource::Program, loaded);
+            context.set_preference_layer(PreferenceSource::Program, loaded.value);
             self.saved = Some(loaded);
         }
         self.program.update(context, rect);
         let chosen = context.preference_layer(PreferenceSource::Program);
-        if self.saved != Some(chosen) {
-            self.saved = Some(chosen);
-            if let Err(error) = save(&self.path, chosen) {
+        if let Some(saved) = &mut self.saved
+            && saved.value != chosen
+        {
+            saved.value = chosen;
+            if let Err(error) = save(&self.path, saved) {
                 eprintln!(
                     "beui: the preferences could not be saved to {}: {error}",
                     self.path.display()
@@ -128,17 +132,17 @@ impl<A: Program> Program for SavedPreferences<A> {
     }
 }
 
-fn load(path: &Path) -> PreferenceLayer {
-    std::fs::read(path)
+fn load(path: &Path) -> Text<PreferenceLayer> {
+    std::fs::read_to_string(path)
         .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .and_then(|text| be_wasm_schema_json::from_text(&text).ok())
         .unwrap_or_default()
 }
 
-fn save(path: &Path, preferences: PreferenceLayer) -> std::io::Result<()> {
+fn save(path: &Path, preferences: &Text<PreferenceLayer>) -> std::io::Result<()> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory)?;
     }
-    let json = serde_json::to_vec_pretty(&preferences).map_err(std::io::Error::other)?;
+    let json = preferences.to_text().map_err(std::io::Error::other)?;
     std::fs::write(path, json)
 }

@@ -5,3 +5,7 @@
 struct Note
   1 words
   2 plain
+
+struct SharedCaret
+  1 anchor
+  2 focus

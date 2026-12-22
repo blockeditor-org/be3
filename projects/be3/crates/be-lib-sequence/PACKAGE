@@ -19,7 +19,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -31,7 +30,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -43,7 +41,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -55,7 +52,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -67,7 +63,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -79,7 +74,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -91,7 +85,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -103,7 +96,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -115,7 +107,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -127,7 +118,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],
@@ -139,7 +129,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
                 "//third-party/rust:memchr-2.8.3",
-                "//third-party/rust:serde-1.0.228",
             ],
             "examples": {},
             "features": [],

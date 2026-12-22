@@ -5,7 +5,9 @@ use be_sdk_beui::beui::Modifiers;
 use be_sdk_beui::{EditorHost, OwnedEditor};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
+use be_sdk_text::SharedCaret;
 use beui::Key;
+use beui_text_editor_core::{Pos, Position};
 use uuid::Uuid;
 
 use super::*;
@@ -126,21 +128,30 @@ fn caret_at(editor: &mut BeuiTest<TextRoot>, index: usize) {
     }
 }
 
+/// Where the text a test opens on has `index`: all of it was typed by one client.
+fn position(index: usize) -> Position {
+    Position(Pos {
+        client: 0,
+        offset: index as u64,
+    })
+}
+
 fn peer(client: u64, anchor: usize, focus: usize, color: PresenceColor) -> PeerPresence {
-    let position = |index: usize| serde_json::json!({ "client": 0, "offset": index });
-    let cursor = serde_json::json!({
-        "anchor": position(anchor),
-        "focus": position(focus),
-        "color": color,
-    });
+    let cursor = TextCursor {
+        caret: SharedCaret {
+            anchor: position(anchor),
+            focus: position(focus),
+        },
+        color,
+    };
     PeerPresence {
         client,
         kind: TextCursor::ID,
-        value: serde_json::to_vec(&cursor).unwrap(),
+        value: cursor.encoded(),
     }
 }
 
-fn shown_cursor(editor: &mut BeuiTest<TextRoot>) -> Option<Option<serde_json::Value>> {
+fn shown_cursor(editor: &mut BeuiTest<TextRoot>) -> Option<Option<TextCursor>> {
     editor
         .take_shown_presence()
         .into_iter()
@@ -149,7 +160,7 @@ fn shown_cursor(editor: &mut BeuiTest<TextRoot>) -> Option<Option<serde_json::Va
         .map(|shown| {
             shown
                 .value
-                .map(|value| serde_json::from_slice(&value).unwrap())
+                .map(|value| TextCursor::decoded(&value).unwrap())
         })
 }
 
@@ -159,9 +170,7 @@ fn caret_after(editor: &mut BeuiTest<TextRoot>, key: Key) -> u64 {
     let cursor = shown_cursor(editor)
         .flatten()
         .expect("the editor shows its caret to its peers");
-    cursor["focus"]["offset"]
-        .as_u64()
-        .expect("the caret has an offset")
+    cursor.caret.focus.0.offset
 }
 
 /// Walks the caret from `start` down to the line after the wrapped line that

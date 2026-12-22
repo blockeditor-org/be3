@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use be_block::DisplaySettings;
@@ -54,8 +55,8 @@ pub(crate) fn prompt(now: Duration) -> Prompt {
 
 pub(crate) fn boot(store: &HostStateStore) {
     let tried = match store.tried_display_modes() {
-        Ok(Some(text)) => serde_json::from_str::<Vec<(String, DisplayMode)>>(&text)
-            .map(|tried| tried.into_iter().collect())
+        Ok(Some(text)) => be_wasm_schema_json::from_text::<BTreeMap<String, DisplayMode>>(&text)
+            .map(|tried| tried.value.into_iter().collect())
             .unwrap_or_default(),
         Ok(None) => Default::default(),
         Err(error) => {
@@ -91,8 +92,8 @@ fn settle(
         (changes, guard.applied().clone(), guard.tried().clone())
     });
     apply(&applied);
-    let tried: Vec<(String, DisplayMode)> = tried.into_iter().collect();
-    match serde_json::to_string(&tried) {
+    let tried: BTreeMap<String, DisplayMode> = tried.into_iter().collect();
+    match be_wasm_schema_json::to_text(&tried) {
         Ok(text) => {
             if let Err(error) = store.set_tried_display_modes(&text) {
                 eprintln!("be-host: the display modes tried here were not saved: {error}");

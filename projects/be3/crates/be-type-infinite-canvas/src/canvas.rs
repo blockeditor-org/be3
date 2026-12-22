@@ -5,7 +5,6 @@ use be_block_model::{
     Series, marks::Rich,
 };
 use be_wasm_schema::Schema;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use be_block_content::{ChildChange, Root};
@@ -18,7 +17,7 @@ use crate::raster::{
 
 pub const BINDING_GAP: f32 = 4.0;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Schema, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct CanvasPoint {
     pub x: f32,
