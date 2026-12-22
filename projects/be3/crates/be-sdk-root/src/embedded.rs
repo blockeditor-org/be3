@@ -23,6 +23,7 @@ use be_sdk_api::DebugTemplate;
 use be_sdk_api::DockMessage;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::EditorReport;
+use be_sdk_api::EditorShown;
 use be_sdk_api::EditorState;
 use be_sdk_api::Fonts;
 use be_sdk_api::HostTransform;
@@ -47,7 +48,7 @@ use be_sdk_api::ViewportMetrics;
 use be_sdk_api::WindowRequests;
 use be_sdk_api::accessibility::Color;
 use be_sdk_api::shell_types::DragStart;
-use be_sdk_api::shell_types::EditorEvent;
+use be_sdk_api::shell_types::SurfaceEvent;
 use be_sdk_api::shell_types::{ChildCreation, ShellMessage};
 use be_sdk_app_host::{
     accessibility::{Graft, Placing},
@@ -238,10 +239,11 @@ struct State {
     /// What the app sent after the frame the root asked of it was answered, while the root's
     /// host has its clock stopped (`Deferred`).
     deferred: Deferred,
-    /// The part of its world each of its editors that pans and zooms shows, as the root keeps
-    /// its camera (`Embedded::set_view`), which its screens are asked for with
-    /// (`screen-request.view-frame`).
-    views: HashMap<EditorInstanceId, be_sdk_api::ViewFrame>,
+    /// How the root shows each of its editors, which its screens are asked for with
+    /// (`screen-request.shown`): the view its camera shows (`Embedded::set_view`), the size its
+    /// place lays it out at, and whether it shows within an editor that presents
+    /// (`Embedded::set_placed`).
+    shown: HashMap<EditorInstanceId, EditorShown>,
     /// What the app sent while the root's host holds it back (`set_drive`, `drive hold`),
     /// heard in order, after `late`, once the hold ends.
     withheld: Vec<Heard>,
@@ -337,7 +339,7 @@ struct State {
     /// commits the pick still lets it open the palette (`MENU_PICK_COMMITS`).
     menu_picked: HashMap<EditorInstanceId, u32>,
     /// The block one of its editors began to drag out of itself, until its root carries it.
-    drag: Option<DragStart>,
+    drag: Option<(EditorInstanceId, DragStart)>,
     /// What each of its open editors last said of itself (`layout-commit.editors`).
     editors: HashMap<EditorInstanceId, EditorState>,
     /// The views its editors said something of since its root last took it (`take_views_said`).
@@ -542,7 +544,7 @@ impl Embedded {
             wire: Wire::default(),
             late: Vec::new(),
             deferred: Deferred::default(),
-            views: HashMap::default(),
+            shown: HashMap::default(),
             withheld: Vec::new(),
             run,
             fonts,
@@ -757,7 +759,7 @@ impl Embedded {
             // forgotten with it.
             let mut state = self.state.borrow_mut();
             state.presenting.close(editor);
-            state.views.remove(&editor);
+            state.shown.remove(&editor);
             state.editors.remove(&editor);
             state.view_states.retain(|view, _| view.instance != editor);
             state.view_menus.retain(|view, _| view.instance != editor);
@@ -800,7 +802,7 @@ impl Embedded {
 
     /// Sets the part of its world the editor `editor`, which pans and zooms, shows: its view's
     /// rect and the scale it shows its world at, as the root keeps its camera. Its screens are
-    /// asked for with it (`screen-request.view-frame`): next time they are, or at once if
+    /// asked for with it (`editor-shown.view-frame`): next time they are, or at once if
     /// `now`, as be-host's runtime asks for them, so the app lays the view out against the
     /// content its frame shows.
     pub(crate) fn set_view(
@@ -810,10 +812,30 @@ impl Embedded {
         now: bool,
     ) {
         let mut state = self.state.borrow_mut();
-        state.views.insert(editor, view);
+        state.shown.entry(editor).or_default().view_frame = Some(view);
         if now {
             state.ask_moved();
         }
+    }
+
+    /// Sets how its editor `editor` is placed: `within` an editor that presents, and laid out at
+    /// `size` if placed with a size of its own, else as it last was. Its screens are asked for
+    /// with it next time they are.
+    pub(crate) fn set_placed(
+        &self,
+        editor: EditorInstanceId,
+        within: bool,
+        size: Option<be_lib_geometry::Vec2>,
+    ) {
+        let mut state = self.state.borrow_mut();
+        let shown = state.shown.entry(editor).or_default();
+        shown.presenting = within;
+        shown.size = size.or(shown.size);
+    }
+
+    /// Whether its editor `editor` is presented, itself or within an editor that is.
+    pub(crate) fn in_presentation(&self, editor: EditorInstanceId) -> bool {
+        self.state.borrow().shown(editor).presenting
     }
 
     /// What its last layout keeps of `screen` from the windows opened over it, such as a desktop's
@@ -1014,8 +1036,9 @@ impl Embedded {
         std::mem::take(&mut self.state.borrow_mut().docks)
     }
 
-    /// The block one of its editors began to drag out of itself since the last call, if any.
-    pub(crate) fn take_drag(&self) -> Option<DragStart> {
+    /// The block one of its editors began to drag out of itself since the last call, if any, and
+    /// that editor.
+    pub(crate) fn take_drag(&self) -> Option<(EditorInstanceId, DragStart)> {
         self.state.borrow_mut().drag.take()
     }
 
@@ -1598,7 +1621,7 @@ impl Embedded {
                     }),
                     fit: false,
                     origin: None,
-                    view_frame: None,
+                    shown: be_sdk_api::EditorShown::default(),
                 };
                 let size = (painted.width, painted.height);
                 // It takes presses where its overlays do (`frame-report.floating`), as under
@@ -1861,7 +1884,7 @@ impl Embedded {
     }
 
     /// Stops its editor `editor` presenting, as Escape or the system back does over a
-    /// presentation, at once: the editor hears it (`editor-event.stop-presenting`), and asks
+    /// presentation, at once: the editor hears it (`surface-event.stop-presenting`), and asks
     /// for it no longer.
     pub fn stop_presenting(&self, editor: EditorInstanceId) {
         let mut state = self.state.borrow_mut();
@@ -1870,7 +1893,7 @@ impl Embedded {
         }
         state.keep_said(editor, false, |said| said.presents = false);
         drop(state);
-        tell_editor(self.instance, editor, &EditorEvent::StopPresenting);
+        tell_editor(self.instance, editor, SurfaceEvent::StopPresenting);
     }
 
     /// What its editors asked of their cameras since last taken (`shell-message.change-view`).
@@ -2050,18 +2073,21 @@ impl Embedded {
     }
 }
 
-/// Tells the editor `editor` the stack's instance opened in the app whose handle is `instance` what
-/// the root saw that the app protocol says as an event (`stack.tell-editor`): the keyboard went
-/// into a child it placed, a child asked for its details, or a
-/// block dragged over its view. Its host sends it with its next step.
-pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: &EditorEvent) {
-    let told = crate::stack::reached(|stack| {
-        stack.tell_editor(instance, editor.0, be_wasm_ops::encode(event))
-    });
-    be_wasm_ops::guest::spawn(async move {
-        // A host that stopped answering stops the root too.
-        let _ = told.await;
-    });
+/// Tells the editor `editor` of the app whose handle is `instance` what the person did with it
+/// where the root shows it (`app.surface-event`), if that app still runs.
+pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: SurfaceEvent) {
+    let Some(state) = running(instance) else {
+        return;
+    };
+    let mut state = state.borrow_mut();
+    if state.failure.is_some() || !state.run.session.running() {
+        return;
+    }
+    let send = state
+        .run
+        .send_for_frame(vec![AppCall::Surface(editor, event)]);
+    state.wire.send(send);
+    state.flush();
 }
 
 /// A view an app's editor anchored (`Embedded::anchored`).
@@ -2364,6 +2390,15 @@ impl State {
         self.floating.iter().map(floating::areas_of).collect()
     }
 
+    /// How its editor `editor` is shown (`screen-request.shown`).
+    fn shown(&self, editor: EditorInstanceId) -> EditorShown {
+        let shown = self.shown.get(&editor).copied().unwrap_or_default();
+        EditorShown {
+            presenting: shown.presenting || self.presenting.presents(editor),
+            ..shown
+        }
+    }
+
     fn ask_kept(&mut self, keep: bool) {
         // Each window at its opener's pixels per point and within its bounds, as asked now.
         floating::follow_openers(&mut self.floating, &self.asked);
@@ -2383,9 +2418,8 @@ impl State {
         if self.failure.is_some() {
             return;
         }
-        // Each editor's screens carry the view its camera shows it.
         for screen in &mut screens {
-            screen.view_frame = self.views.get(&screen.instance).cloned();
+            screen.shown = self.shown(screen.instance);
         }
         if self.run.screens == screens {
             return;
@@ -2852,7 +2886,8 @@ impl State {
     /// Tells the app of its editor `editor`, which the stack serves it by the grant it names.
     fn open(&mut self, editor: EditorInstanceId) {
         if let Some(grant) = self.served.get(&editor) {
-            self.wire.open(editor, grant.clone());
+            let shown = self.kinds.get(&editor) != Some(&Kind::Headless);
+            self.wire.open(editor, grant.clone(), shown);
         }
     }
 
@@ -3095,6 +3130,7 @@ impl State {
                 | ShellMessage::Copy(_)
                 | ShellMessage::ReportFailure(_)
                 | ShellMessage::Picked(_)
+                | ShellMessage::ApplySettings(_)
                 | ShellMessage::CloseDialog(_) => {
                     let told = crate::stack::reached(|stack| {
                         stack.tell_shell(
@@ -3124,7 +3160,7 @@ impl State {
                 }
                 // A drag its root carries once it hears it (`Embedding::input`).
                 ShellMessage::DragBlock(start) => {
-                    self.drag = Some(start);
+                    self.drag = Some((instance, start));
                     self.wake();
                 }
                 // The root does nothing for a view its editor stopped drawing.

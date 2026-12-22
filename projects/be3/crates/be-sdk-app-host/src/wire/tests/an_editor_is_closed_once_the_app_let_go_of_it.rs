@@ -35,7 +35,7 @@ fn an_editor_is_closed_once_the_app_let_go_of_it() {
                 .expect("the app's frames decode");
         }
     };
-    wire.open(INSTANCE, "editor".to_owned());
+    wire.open(INSTANCE, "editor".to_owned(), true);
     exchange(&mut wire, &mut heard);
     wire.close(INSTANCE);
     exchange(&mut wire, &mut heard);

@@ -95,7 +95,7 @@ pub(crate) fn SettingsDialog(
     let unchanged =
         create_memo(move || settings.with(|settings| saved.with(|saved| settings == saved)));
     let cancel = artifacts.host().clone();
-    let apply = artifacts.host().clone();
+    let apply = artifacts.clone();
     let body = content.call();
     view! {
         <DialogBody
@@ -103,7 +103,7 @@ pub(crate) fn SettingsDialog(
             id="artifact-settings"
             actions={vec![
                 DialogAction::cancel("Cancel"),
-                DialogAction::primary("Apply", move || apply.close_dialog(DialogAnswer::Accepted))
+                DialogAction::primary("Apply", move || apply.apply_settings())
                     .disabled(unchanged),
             ]}
             on_dismiss={move || cancel.close_dialog(DialogAnswer::Dismissed)}

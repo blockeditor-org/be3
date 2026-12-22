@@ -1,6 +1,6 @@
 use super::*;
 
-mod the_focus_and_presenting_reach_through_what_an_editor_places;
+mod the_focus_reaches_through_what_an_editor_places;
 
 /// The app the tests' editors are of, granted nothing of its own.
 fn app() -> AppManifest {

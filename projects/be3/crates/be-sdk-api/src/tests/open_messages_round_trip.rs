@@ -18,11 +18,9 @@ fn open_messages_round_trip() {
         }),
         context: EditorContext {
             editable: true,
-            presenting: false,
             presence: true,
             focus: None,
             hosting: blocks::HostingHere::No,
-            size: Some(Vec2 { x: 320.0, y: 180.0 }),
             artifact: Vec::new(),
         },
     };

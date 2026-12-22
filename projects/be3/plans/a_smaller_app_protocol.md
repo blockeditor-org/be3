@@ -73,8 +73,6 @@ Done when the protocol defines no `…Watch` resource and no export that answers
 
 ### 5. A core every app gets, and grants for the rest
 
-Depends on: projects/be3/plans/host_as_platform_adapter.md step 43 (an editor's surface).
-
 `editor_app::Call` dispatches every interface to every app except `be3:desktop`, which is
 already a grant an app's manifest names (be-sdk-manifest's `extensions`). `be3:debug` and parts
 of `host_services` (`set_phone_layout`, `set_push_device`, `list_data`, `read_data`,

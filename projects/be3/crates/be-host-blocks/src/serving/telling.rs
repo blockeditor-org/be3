@@ -64,7 +64,6 @@ impl Serving {
         };
         let context = EditorContext {
             editable,
-            presenting: blocks.state.said.presents || blocks.state.presented,
             // An editor of a block is opened to be shown: its block's others see it from the
             // first.
             presence: matches!(blocks.role, InstanceRole::Editor(..)),
@@ -73,7 +72,6 @@ impl Serving {
                 InstanceRole::Editor(_, block) => host.hosting(block.id),
                 _ => be_sdk_api::blocks::HostingHere::No,
             },
-            size: blocks.state.size,
             artifact: blocks.state.settings.clone(),
         };
         let told = blocks.state.context.replace(context.clone());

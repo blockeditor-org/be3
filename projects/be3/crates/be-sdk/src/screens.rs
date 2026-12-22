@@ -1,9 +1,9 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorContext, EditorInstanceId,
-    HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind, Pos2, Rect,
-    ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec, TemplateCategory, Vec2,
-    ViewId, ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
+    EditorShown, HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind,
+    Pos2, Rect, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec,
+    TemplateCategory, Vec2, ViewId, ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
 };
 use be_sdk_ui::{BlockCatalog, BlockTypeEntry, EditorEntry, TemplateEntry};
 use beui_lucide::Glyph;
@@ -46,45 +46,43 @@ pub(crate) struct Screens {
     laid_out: HashSet<EditorInstanceId>,
     serial: u64,
     fitted: HashMap<ScreenId, (u32, u32)>,
-    /// The view each editor that pans and zooms through its host's camera was last handed
-    /// (`screen-request.view-frame`), so one asked for again unchanged changes nothing.
-    views: HandedViews,
+    /// How each editor is shown, as it was last handed (`screen-request.shown`), so one asked
+    /// for again unchanged changes nothing.
+    shown: Handed,
 }
 
-/// The view of its world each editor that pans and zooms through its host's camera was last
-/// handed (`screen-request.view-frame`), so one asked for again unchanged is not handed again.
+/// How each editor is shown, as it was last handed (`screen-request.shown`), so one asked for
+/// again unchanged is not handed again.
 #[derive(Debug, Default)]
-pub(crate) struct HandedViews(HashMap<EditorInstanceId, be_sdk_api::ViewFrame>);
+pub(crate) struct Handed(HashMap<EditorInstanceId, EditorShown>);
 
-impl HandedViews {
-    /// The views `requests` carry that their editors (those `open` says are) were not handed
-    /// last, each editor's first, now taken as handed. An editor's requests carry the same view
-    /// and of two that differ the first wins; one with none keeps the view it was last handed.
+impl Handed {
+    /// How `requests` show the editors (those `open` says are) that were not handed that last,
+    /// each editor's first, now taken as handed. An editor's requests carry the same and of two
+    /// that differ the first wins.
     pub(crate) fn changed(
         &mut self,
         requests: &[ScreenRequest],
         open: impl Fn(EditorInstanceId) -> bool,
-    ) -> Vec<(EditorInstanceId, be_sdk_api::ViewFrame)> {
-        let mut changed: Vec<(EditorInstanceId, be_sdk_api::ViewFrame)> = Vec::new();
+    ) -> Vec<(EditorInstanceId, EditorShown)> {
+        let mut changed: Vec<(EditorInstanceId, EditorShown)> = Vec::new();
         for request in requests {
-            let Some(frame) = &request.view_frame else {
-                continue;
-            };
+            let shown = request.shown;
             if changed
                 .iter()
                 .any(|(instance, _)| *instance == request.instance)
-                || self.0.get(&request.instance) == Some(frame)
+                || self.0.get(&request.instance).copied().unwrap_or_default() == shown
                 || !open(request.instance)
             {
                 continue;
             }
-            self.0.insert(request.instance, frame.clone());
-            changed.push((request.instance, frame.clone()));
+            self.0.insert(request.instance, shown);
+            changed.push((request.instance, shown));
         }
         changed
     }
 
-    /// The editor `instance` closed: opened again, it is handed its view anew.
+    /// The editor `instance` closed: opened again, it is handed how it is shown anew.
     pub(crate) fn forget(&mut self, instance: EditorInstanceId) {
         self.0.remove(&instance);
     }
@@ -129,7 +127,7 @@ impl Screens {
             laid_out: HashSet::default(),
             serial: 0,
             fitted: HashMap::default(),
-            views: HandedViews::default(),
+            shown: Handed::default(),
         }
     }
 
@@ -425,18 +423,17 @@ impl Screens {
         }
     }
 
-    /// Hands each editor the view of its world its requests carry
-    /// (`screen-request.view-frame`), once it changed (`HandedViews::changed`). The editors
-    /// handed one.
-    fn hand_views(&mut self, requests: &[ScreenRequest]) -> Vec<EditorInstanceId> {
+    /// Hands each editor how its requests show it (`screen-request.shown`), once that changed
+    /// (`Handed::changed`). The editors handed it.
+    fn hand_shown(&mut self, requests: &[ScreenRequest]) -> Vec<EditorInstanceId> {
         let sessions = &self.sessions;
         let changed = self
-            .views
+            .shown
             .changed(requests, |instance| sessions.contains_key(&instance));
         let mut handed = Vec::new();
-        for (instance, frame) in changed {
+        for (instance, shown) in changed {
             if let Some(session) = self.sessions.get_mut(&instance) {
-                session.set_view(frame.view, frame.scale);
+                session.set_shown(shown);
                 handed.push(instance);
             }
         }
@@ -567,9 +564,9 @@ impl Screens {
             Delivery::Open(opening) => {
                 let instance = opening.instance;
                 self.open_editor(opening);
-                // Its screens may have come first, with its view.
+                // Its screens may have come first.
                 let requests = std::mem::take(&mut self.requests);
-                self.hand_views(&requests);
+                self.hand_shown(&requests);
                 self.requests = requests;
                 self.relayout();
                 self.mark(instance);
@@ -587,14 +584,14 @@ impl Screens {
                         (request.instance, request.view) == (opened.instance, opened.view)
                     })
                 });
-                // The view of the world each request carries, handed to its editor before the
+                // How each request shows its editor, handed to it before the
                 // views are laid out against it.
-                let viewed = self.hand_views(&screens);
+                let viewed = self.hand_shown(&screens);
                 // A camera's move asks for the same screens with another view: what is laid out
                 // is laid out as ever, so nothing waiting delays it (a view the app anchored that
                 // opened, moved or closed), but only the editors whose view moved or whose
                 // screens the layout changed are drawn again, not every editor of the app.
-                if !viewed.is_empty() && same_but_views(&self.requests, &screens) {
+                if !viewed.is_empty() && same_but_shown(&self.requests, &screens) {
                     let before = self.layout.clone();
                     self.requests = screens;
                     self.relayout();
@@ -659,7 +656,7 @@ impl Screens {
         if let Some(mut session) = self.sessions.remove(&instance) {
             session.close();
         }
-        self.views.forget(instance);
+        self.shown.forget(instance);
         self.opened.retain(|request| request.instance != instance);
         self.anchored
             .retain(|anchored| anchored.request.instance != instance);
@@ -683,10 +680,9 @@ impl Screens {
         session.set_account_id(Uuid::from_bytes(account_id));
         session.set_organization_id(Uuid::from_bytes(organization_id));
         session.set_offers_share(offers_share);
-        // Whether others see it and the size it is given are for an editor connected.
+        // Whether others see it is for an editor connected.
         session.set_context(EditorContext {
             presence: false,
-            size: None,
             ..context.clone()
         });
         match kind {
@@ -1015,19 +1011,19 @@ fn anchored_request(
             bounds: space.bounds,
         }),
         fit: false,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 
-/// Whether `new` asks for the same screens as `old` but for the views of the world they carry.
-fn same_but_views(old: &[ScreenRequest], new: &[ScreenRequest]) -> bool {
+/// Whether `new` asks for the same screens as `old` but for how they show their editors.
+fn same_but_shown(old: &[ScreenRequest], new: &[ScreenRequest]) -> bool {
     old.len() == new.len()
         && old.iter().zip(new).all(|(old, new)| {
             ScreenRequest {
-                view_frame: None,
+                shown: be_sdk_api::EditorShown::default(),
                 ..old.clone()
             } == ScreenRequest {
-                view_frame: None,
+                shown: be_sdk_api::EditorShown::default(),
                 ..new.clone()
             }
         })
@@ -1071,7 +1067,7 @@ fn opened_window(region: &ShownView, view: ViewId, screen: ScreenId, size: Vec2)
         docked: false,
         anchor_space: None,
         fit: false,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 

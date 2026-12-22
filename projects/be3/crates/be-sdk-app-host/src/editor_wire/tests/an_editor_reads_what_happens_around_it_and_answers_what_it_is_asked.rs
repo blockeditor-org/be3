@@ -1,25 +1,22 @@
 use super::*;
 
 /// What happens while an editor is busy waits for it in one list, in order, a later event in
-/// place of one it makes moot, but each dismissal kept; an editor asked to do something is heard
+/// place of one it makes moot, but all a host channel carried kept; an editor asked to do something is heard
 /// answering it once.
 #[test]
 fn an_editor_reads_what_happens_around_it_and_answers_what_it_is_asked() {
     let mut editing = Editing::open();
     assert!(!editing.holding.wire.listens());
-    editing.happens(EditorEvent::ChildFocused(ChildId(1)));
     editing.happens(reveal("before"));
-    editing.happens(EditorEvent::Dismiss);
-    editing.happens(EditorEvent::Dismiss);
-    editing.happens(EditorEvent::ChildFocused(ChildId(2)));
+    editing.happens(EditorEvent::Channel(ChannelEvent::Closed));
+    editing.happens(EditorEvent::Channel(ChannelEvent::Closed));
     editing.happens(reveal("after"));
     assert!(editing.asks().is_empty());
     assert_eq!(
         editing.took.take(),
         [vec![
-            EditorEvent::Dismiss,
-            EditorEvent::Dismiss,
-            EditorEvent::ChildFocused(ChildId(2)),
+            EditorEvent::Channel(ChannelEvent::Closed),
+            EditorEvent::Channel(ChannelEvent::Closed),
             reveal("after"),
         ]]
     );
