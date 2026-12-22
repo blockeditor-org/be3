@@ -172,11 +172,13 @@ impl Fixture {
         self.test.rect_of(&format!("file-tree.{block}.row"))
     }
 
+    /// Lifts the row of `block` and carries it out of the files, from where the host moves it.
     fn lift(&mut self, block: Uuid) {
         let from = self.row(block).center();
         self.test.down(from, PointerButton::Primary);
         self.test.hover(from + Vec2::new(0.0, 4.0));
         self.test.hover(from + Vec2::new(0.0, 10.0));
+        self.test.hover(Pos2::new(-20.0, from.y));
         self.settle();
     }
 

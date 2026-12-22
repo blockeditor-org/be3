@@ -38,7 +38,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
 
     // Onto a folder's tile: moved into it.
     fixture.lift(todo.id);
-    let into_inbox = fixture.row(inbox.id).center();
+    let into_inbox = fixture.row(inbox.id).center() + Vec2::new(16.0, 12.0);
     assert!(
         fixture.carry(into_inbox),
         "the middle of a folder's tile takes the tile into it"
