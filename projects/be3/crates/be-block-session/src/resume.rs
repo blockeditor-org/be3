@@ -3,9 +3,8 @@ use be_block_commit::CommitId;
 use be_block_commit::{CommitStore, Descent, MergeBase};
 #[cfg(feature = "store")]
 use be_block_store::{ObjectStore, StoreError};
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, be_wasm_schema::Schema)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Resume {
     Empty,

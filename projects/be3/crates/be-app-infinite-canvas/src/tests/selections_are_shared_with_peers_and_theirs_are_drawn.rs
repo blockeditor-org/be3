@@ -27,7 +27,7 @@ fn selections_are_shared_with_peers_and_theirs_are_drawn() {
         .iter()
         .rev()
         .find(|shown| shown.kind == CanvasCursor::ID)
-        .and_then(|shown| serde_json::from_slice(shown.value.as_ref()?).ok())
+        .and_then(|shown| CanvasCursor::decoded(shown.value.as_ref()?))
         .expect("the canvas shows its cursor to its peers");
     assert_eq!(cursor.selection, [rectangle.id]);
 
@@ -43,7 +43,7 @@ fn selections_are_shared_with_peers_and_theirs_are_drawn() {
         vec![PeerPresence {
             client: 7,
             kind: CanvasCursor::ID,
-            value: serde_json::to_vec(&theirs).unwrap(),
+            value: theirs.encoded(),
         }],
     );
     editor.run();

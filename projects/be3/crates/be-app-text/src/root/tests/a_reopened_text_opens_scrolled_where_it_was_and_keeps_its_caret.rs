@@ -2,6 +2,7 @@ use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_sdk_beui::{EditorHost, OwnedEditor};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
+use be_sdk_text::SharedCaret;
 use be_type_text::{TextBlock, TextContent};
 use beui::Vec2;
 use uuid::Uuid;
@@ -66,9 +67,10 @@ fn caret(editor: &mut BeuiTest<TextRoot>) -> usize {
     let cursor = shown_cursor(editor)
         .flatten()
         .expect("the editor shows its caret to its peers");
-    assert_eq!(cursor["anchor"], cursor["focus"], "{cursor}");
-    assert_eq!(cursor["focus"]["client"], 0, "{cursor}");
-    cursor["focus"]["offset"].as_u64().expect("an offset") as usize
+    let SharedCaret { anchor, focus } = cursor.caret;
+    assert_eq!(anchor, focus);
+    assert_eq!(focus.0.client, 0);
+    focus.0.offset as usize
 }
 
 #[test]

@@ -32,12 +32,10 @@ image = { workspace = true, features = [
 be-type-image = { path = "../be-type-image" }
 be-type-workspace = { path = "../be-type-workspace" }
 be-type-infinite-canvas = { path = "../be-type-infinite-canvas" }
-serde = { workspace = true, features = ["derive"] }
 beui-text-editor-core = { path = "../beui-text-editor-core" }
 uuid = { workspace = true, features = ["default", "v4"] }
 
 [dev-dependencies]
-serde_json.workspace = true
 be-tool-bench = { path = "../be-tool-bench" }
 be-sdk-test = { path = "../be-sdk-test" }
 be-type-example-counter = { path = "../be-type-example-counter" }

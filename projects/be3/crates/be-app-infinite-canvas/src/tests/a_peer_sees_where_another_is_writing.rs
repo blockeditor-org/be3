@@ -21,7 +21,7 @@ fn shown_cursor(editor: &mut BeuiTest<CanvasRoot>) -> Option<CanvasCursor> {
         .into_iter()
         .rev()
         .find(|shown| shown.kind == CanvasCursor::ID)
-        .and_then(|shown| serde_json::from_slice(&shown.value?).ok())
+        .and_then(|shown| CanvasCursor::decoded(&shown.value?))
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn a_peer_sees_where_another_is_writing() {
     let cursor = shown_cursor(&mut writer).expect("the writer shows its cursor");
     assert_eq!(cursor.caret, None, "a text left behind shares no caret");
     held.clear();
-    held.insert(CanvasCursor::ID, serde_json::to_vec(&cursor).unwrap());
+    held.insert(CanvasCursor::ID, cursor.encoded());
     forward_presence(&mut writer, &mut watcher, &mut held);
     assert!(shown_carets(&watcher, note.id).is_empty());
 

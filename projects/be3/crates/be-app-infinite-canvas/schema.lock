@@ -1,0 +1,20 @@
+# Written by ./scripts/verify from this crate's Schema types (be-wasm-schema): the id of each
+# field and variant. Rename a member of a frozen type here when you rename it in the source, and
+# confirm a frozen member's removal by writing `retired` before its name.
+
+struct CanvasCaret
+  1 entity
+  2 caret
+
+struct CanvasCursor
+  1 pointer
+  2 selection
+  3 caret
+  4 drawing
+  5 color
+
+struct ImageExport
+  1 scale
+  2 background
+  3 items
+  4 theme

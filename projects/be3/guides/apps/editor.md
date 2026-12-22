@@ -176,14 +176,14 @@ Every export of a block goes through the exporters its editor declares
 `ArtifactSettings` among its views), and `BeuiRoot::exporters` returns its
 code: an `ExporterOf<C, S>`, where `C` is the block type it makes (an image
 block's `ImageContent` for the canvas's PNG, the workspace's plain file,
-`FileContent`, for its SVG) and `S` its
-settings, kept as JSON. `ExporterOf::new(name, prepare)` runs `prepare` once
-on the source, given an editor reading it as an editor reads its own block,
-in a scope that lasts as long as the export and has no document (whatever
-the export reads the source through it makes there, never a `CanvasState`
-or anything else that needs a window); what `prepare` returns makes a
-`Made<C>` (the content and a name) from the settings, tracked, `Loading`
-until all it read arrived. `.settings(component)` edits an
+`FileContent`, for its SVG) and `S` its settings, a `Schema` type whose fields
+left out are its `Default`'s. `ExporterOf::new(name, prepare)` runs `prepare`
+once on the source, given an editor reading it as an editor reads its own
+block, in a scope that lasts as long as the export and has no document
+(whatever the export reads the source through it makes there, never a
+`CanvasState` or anything else that needs a window); what `prepare` returns
+makes a `Made<C>` (the content and a name) from the settings, tracked,
+`Loading` until all it read arrived. `.settings(component)` edits an
 `ExportSettings<S>`, `.describe` says what an artifact is made with, and
 `.initial(editor)` picks the settings an export from the open editor starts
 from (the canvas: what is selected).

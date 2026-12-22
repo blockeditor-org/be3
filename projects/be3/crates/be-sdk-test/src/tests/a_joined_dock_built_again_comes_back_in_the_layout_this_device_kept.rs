@@ -131,7 +131,7 @@ fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
     })
 }
 
-fn kept(test: &BeuiTest<RebuiltRoot>, display: Uuid) -> String {
+fn kept(test: &BeuiTest<RebuiltRoot>, display: Uuid) -> Vec<u8> {
     let root = test.content::<DisplaySettingsContent>(Some(display)).root();
     root.docks
         .values()

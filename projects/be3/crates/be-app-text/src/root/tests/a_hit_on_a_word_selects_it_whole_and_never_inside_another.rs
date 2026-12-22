@@ -34,9 +34,5 @@ fn a_hit_on_a_word_selects_it_whole_and_never_inside_another() {
     let cursor = shown_cursor(&mut editor)
         .flatten()
         .expect("the selection is shown to peers");
-    assert_eq!(
-        cursor["anchor"],
-        serde_json::json!({ "client": 0, "offset": late }),
-        "{cursor}"
-    );
+    assert_eq!(cursor.caret.anchor, position(late), "{cursor:?}");
 }

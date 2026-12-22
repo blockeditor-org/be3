@@ -1,4 +1,5 @@
 use super::*;
+use crate::root::export::ImageExport;
 use be_sdk_beui::be_block_content::{ARTIFACT, ARTIFACT_MADE, BlockContent};
 use be_sdk_beui::{Artifact, Artifacts};
 use be_type_image::ImageContent;
@@ -54,7 +55,11 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
 
     // Applied in the settings dialog: the host stores the new settings, then asks for a remake,
     // which may run before what the instance reads of the block says so.
-    keeping.regenerate(br#"{"scale":2.0,"background":false,"items":[]}"#.to_vec());
+    let chosen = ImageExport {
+        background: false,
+        ..ImageExport::default()
+    };
+    keeping.regenerate(be_wasm_schema::encode(&chosen).unwrap());
     assert_eq!(
         remade(&keeping, image.id),
         1,
