@@ -692,7 +692,13 @@ for them (be-sdk's `Delivery::comes_with_frame`, in `Runtime::step`): its
 it (`Pacing::need`), an empty frame what comes next then waits behind. What
 it reads from a watch, an editor's events among it, still asks for
 its own. So every input costs a draw request, even one that changes nothing
-the app shows, whose frame then presents nothing new. A hover is drawn in the
+the app shows, whose frame then presents nothing new. An app that was told nothing and
+asked for nothing takes no step however many frames the window draws; one that is told
+something takes a frame whether or not it changed what it shows, as only the app knows, and
+a root that waits for its apps to settle has only the frame to wait for. So what keeps an
+idle app still is telling it nothing: a watch is held only while what it answers is shown,
+above all one that changes with every edit saved (a listing's `sizes`, a block's `history`;
+be-host-tests' `a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace`). A hover is drawn in the
 frame the pointer moved in and nothing follows it (be-host-tests'
 `a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves`).
 
