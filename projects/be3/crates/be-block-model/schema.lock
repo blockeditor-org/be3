@@ -295,6 +295,16 @@ struct Mentions
 struct MergedNote
   1 text
 
+struct Mixed
+  1 name
+  2 table
+  3 seen
+  4 now
+  5 note
+  6 log
+  7 names
+  8 under
+
 struct NestedRow
   1 cells
   2 under

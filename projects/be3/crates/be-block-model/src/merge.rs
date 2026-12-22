@@ -114,6 +114,8 @@ pub(crate) fn merge3(
     restore_ancestors(&mut kept, [ours, theirs, base], &mut conflicts);
     let mut merged = Tree::from_objects(kept);
     rebuild_lists(root, &mut merged, base, ours, theirs, &mut conflicts);
+    // Moves each side could make may nest too deep together.
+    conflicts.count += merged.lift(root);
     // Its sequences keep ours's identities where the merge left them as they were (`spliced`):
     // an edit made on ours and applied after the merge still lands.
     (merged, conflicts)
@@ -673,7 +675,7 @@ fn rich_lines(rich: &Rich) -> Vec<RichLine> {
             .collect();
         lines.push(RichLine {
             bytes: bytes[start..end].to_vec(),
-            marks: be_wasm_schema::encode(&within).unwrap_or_default(),
+            marks: be_wasm_schema::encode(&within).expect(crate::stored::ENCODES),
         });
         match terminator {
             Some(_) => start = end,

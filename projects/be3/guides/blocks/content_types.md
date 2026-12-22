@@ -233,7 +233,9 @@ larger than a part, a list split across parts, or bytes and packed numbers split
 (or an index level, past 64 parts). Lists larger than a part split after items
 whose key hashes below a threshold (an object's or map entry's key is its id,
 any other item's its encoding), as a prolly tree does; bytes (`Text`,
-`RichText`, a `Grid`'s cells) split by content-defined chunking. Encoding is
+`RichText`, a `Grid`'s cells) split by content-defined chunking. How many items a
+part aims for is a power of two, so items a little smaller can double a part's size.
+Encoding is
 deterministic, kept data included (its fields are written in the order of their
 ids), so editing, inserting or removing a list object changes one part plus the
 parts on its path to the root, moving one changes two, and typing in a large
@@ -250,6 +252,14 @@ it, references included: typing into a text of a megabyte saves about one
 part. `references_in` still lists every block reference too
 (`Document::block_refs`), since describing a block for the graph mirror reads
 only `references_in`; the commit lists each once.
+
+Whatever a document can be made to hold loads again. An edit comes from a peer, so
+each replica refuses, by its bytes alone (`stored::sound_change`), one that holds a
+value saving expects never to see: not one well-formed field, `Wire::Parts`, or
+messages and lists nested past 32 levels, which no register's type may be. Objects
+nest at most 30 deep: an insert or a move past that is refused, and what a merge or
+`Document::new` nests deeper is put behind the nearest object of its kind above it.
+Loading refuses the same, and a field, key or item's id given twice.
 
 No type is frozen, so a type's format changes however it needs to. How a build
 reads what another wrote:

@@ -4,19 +4,29 @@
 //! as field 1 of a message (`encode`), so the bytes say what they are and a field a newer build
 //! added is written back as it was read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use be_wasm_schema::{Decode, Encode, Error, Key, ListForm, Reader, Schema, Wire, Writer};
+use be_wasm_schema::{
+    Decode, Encode, Error, ErrorKind, Key, ListForm, MAX_DEPTH, Reader, Schema, Wire, Writer,
+};
 use uuid::Uuid;
 
 use crate::{
-    Items, Kept, KeptField, Kind, Malformed, Object, ObjectId, Objects, Place, Sequence, Shape,
-    Tree, Value,
+    Change, Items, Kept, KeptField, Kind, Malformed, Object, ObjectId, Objects, Place, SeqOp,
+    Sequence, Shape, Tree, Value,
     latest::{Stamp, Stamped},
+    marks,
 };
 
-/// The deepest objects a stored document nests, which bounds how deep loading one recurses.
-const DEEPEST_OBJECTS: usize = 100;
+/// The deepest objects nest below the root, and the deepest a value one of their fields holds
+/// nests messages and lists: together, with the three levels each object takes (its list, its
+/// item and its fields) and the two a map's entry does, within the format's own `MAX_DEPTH`, so
+/// whatever a document holds loads again and `references` walks it. An edit past either is
+/// refused (`Tree::permits`), and a merge puts what it nested too deep further up
+/// (`Tree::lift`).
+pub(crate) const DEEPEST_OBJECTS: usize = 30;
+const DEEPEST_VALUE: u32 = 32;
+const _: () = assert!(1 + 3 * DEEPEST_OBJECTS as u32 + 2 + DEEPEST_VALUE <= MAX_DEPTH);
 
 /// A value held on its own: a message of it as its one field, left out when it is what a
 /// missing field reads as.
@@ -26,9 +36,12 @@ struct Held<T> {
     value: T,
 }
 
+/// Encoding fails only for a value of 4 GiB, or one nested past `MAX_DEPTH`.
+pub(crate) const ENCODES: &str = "a value is under 4 GiB and nests as its type does";
+
 /// `value` as the field it is stored as, whatever holds it: a register, a key, a map's value.
 pub(crate) fn encode<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(&Held { value }).unwrap_or_default()
+    be_wasm_schema::encode(&Held { value }).expect(ENCODES)
 }
 
 pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
@@ -40,7 +53,7 @@ pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
 /// `value` as an item that is there even when it holds nothing: a series' item, or what a
 /// `Latest` holds.
 pub(crate) fn encode_item<T: Encode>(value: &T) -> Vec<u8> {
-    be_wasm_schema::encode(&Some(value)).unwrap_or_default()
+    be_wasm_schema::encode(&Some(value)).expect(ENCODES)
 }
 
 pub(crate) fn decode_item<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Option<T> {
@@ -57,6 +70,176 @@ fn hold(key: Key, wire: Wire, contents: &[u8]) -> Result<Vec<u8>, Error> {
     let mut w = Writer::new();
     w.raw_field(Key { id: 1, ..key }, wire, contents)?;
     Ok(w.into_bytes())
+}
+
+/// Whether `bytes` are what `encode` gives of some value: nothing, or the one field, which walks
+/// to its end and nests at most `DEEPEST_VALUE` levels. Told from the bytes alone, never from
+/// whether their type reads them, so every replica takes or refuses them alike.
+fn sound_field(bytes: &[u8]) -> bool {
+    bytes.is_empty() || sound_item(bytes)
+}
+
+/// `sound_field` of what `encode_item` gives, which is never nothing.
+fn sound_item(bytes: &[u8]) -> bool {
+    let mut reader = Reader::new(bytes);
+    let Ok((key, wire, contents)) = reader.raw_field() else {
+        return false;
+    };
+    key == Key::new(1)
+        && reader.is_empty()
+        && match wire.nests() || wire.has_length() {
+            true => {
+                be_wasm_schema::levels(wire, contents).is_ok_and(|levels| levels <= DEEPEST_VALUE)
+            }
+            false => true,
+        }
+}
+
+fn sound_stamped(stamped: &Stamped) -> bool {
+    stamped.value.as_deref().is_none_or(sound_item)
+}
+
+fn sound_mark(value: &marks::Value) -> bool {
+    match value {
+        marks::Value::Other(_) => sound_field(&encode(value)),
+        _ => true,
+    }
+}
+
+/// Whether `items` can be a series' written as `form` and `wire` say.
+fn sound_items<'a>(
+    mut items: impl Iterator<Item = &'a Vec<u8>>,
+    form: ListForm,
+    wire: Wire,
+) -> bool {
+    items.all(|item| {
+        let Some((_, found, contents)) = held(item).filter(|_| sound_item(item)) else {
+            return false;
+        };
+        // An empty message is written as nothing; a list of nothings is refused as it loads.
+        let fits = found == wire || (found == Wire::Empty && wire == Wire::Message);
+        fits && wire != Wire::Empty
+            && match form {
+                ListForm::Items => true,
+                ListForm::Packed(number) => contents.len() == number.size(),
+                ListForm::Bytes => contents.len() == 1,
+            }
+    })
+}
+
+/// Whether the bytes `change` puts in a document are such as saving one expects: what an edit
+/// holds came from a peer, and is checked before any of it is applied. `shape` is that of the
+/// field it changes. An insert's objects are `sound_objects`'s to check.
+pub(crate) fn sound_change(change: &Change, shape: impl Fn() -> Option<Shape>) -> bool {
+    match change {
+        Change::Set { value, .. } | Change::SetIf { value, .. } => sound_field(value),
+        Change::Put { key, value, .. } | Change::PutIf { key, value, .. } => {
+            sound_field(key) && value.as_deref().is_none_or(sound_field)
+        }
+        Change::Stamp { key, stamped, .. } => sound_field(key) && sound_stamped(stamped),
+        Change::Mark { mark, .. } => mark.op.value.as_ref().is_none_or(sound_mark),
+        Change::Series { op, .. } => match (op, shape()) {
+            (
+                SeqOp::Insert { items, .. }
+                | SeqOp::Undelete { items, .. }
+                | SeqOp::Replace { items, .. }
+                | SeqOp::Swap { items, .. },
+                Some(Shape::Series { form, wire }),
+            ) => sound_items(items.iter(), form, wire),
+            (SeqOp::Delete { .. } | SeqOp::Move { .. }, _) => true,
+            _ => false,
+        },
+        _ => true,
+    }
+}
+
+/// Whether `value` is one saving a field of `shape` expects (`sound_change`).
+fn sound(value: &Value, shape: &Shape) -> bool {
+    match (value, shape) {
+        (Value::Register(bytes), Shape::Register { .. }) => sound_field(bytes),
+        (Value::Map(entries), Shape::Map) => entries
+            .iter()
+            .all(|(key, value)| sound_field(key) && sound_field(value)),
+        (Value::Latest(entries), Shape::Latest) => entries
+            .iter()
+            .all(|(key, stamped)| sound_field(key) && sound_stamped(stamped)),
+        (Value::Series(items), Shape::Series { form, wire }) => {
+            sound_items(items.iter(), *form, *wire)
+        }
+        (Value::Rich(rich), Shape::Rich) => sound_rich(rich),
+        (Value::Count(_), Shape::Count)
+        | (Value::Text(_), Shape::Text)
+        | (Value::Grid(_), Shape::Grid)
+        | (Value::List(_), Shape::List(_)) => true,
+        _ => false,
+    }
+}
+
+pub(crate) fn sound_rich(rich: &marks::Rich) -> bool {
+    rich.marks
+        .marks()
+        .iter()
+        .all(|mark| mark.op.value.as_ref().is_none_or(sound_mark))
+}
+
+/// Whether what was kept for a newer build in an object `depth` below the root can be written
+/// back there.
+pub(crate) fn kept_fits(kept: &Kept, depth: usize) -> bool {
+    kept.fields.values().all(|field| {
+        be_wasm_schema::levels(Wire::Message, &field.bytes)
+            .is_ok_and(|levels| 3 * depth as u32 + levels <= MAX_DEPTH)
+    })
+}
+
+/// Whether `objects`, an insert's, the first of them a `kind` put `depth` below the root, are
+/// such as saving expects: every value sound, none nested too deep, and each inside the first.
+pub(crate) fn sound_objects(
+    kind: fn() -> Kind,
+    objects: &[(ObjectId, Object)],
+    depth: usize,
+) -> bool {
+    let by_id: HashMap<ObjectId, &Object> =
+        objects.iter().map(|(id, object)| (*id, object)).collect();
+    let Some((top, _)) = objects.first() else {
+        return false;
+    };
+    let mut met = 0;
+    let mut pending = vec![(vec![*top], kind, depth)];
+    while let Some((ids, kind, depth)) = pending.pop() {
+        if depth > DEEPEST_OBJECTS {
+            return false;
+        }
+        let kind = kind();
+        for id in ids {
+            let Some(object) = by_id.get(&id) else {
+                return false;
+            };
+            met += 1;
+            let one_field = |field: &KeptField| {
+                let mut reader = Reader::new(&field.bytes);
+                reader.raw_field().is_ok_and(|(key, ..)| key.id == 1) && reader.is_empty()
+            };
+            if met > objects.len()
+                || object.fields.len() > kind.properties.len()
+                || object.kept.fields.contains_key(&0)
+                || !object.kept.fields.values().all(one_field)
+                || !kept_fits(&object.kept, depth)
+            {
+                return false;
+            }
+            for (value, property) in object.fields.iter().zip(&kind.properties) {
+                if !sound(value, &property.shape) {
+                    return false;
+                }
+                if let (Value::List(items), Shape::List(child)) = (value, &property.shape)
+                    && !items.is_empty()
+                {
+                    pending.push((items.ids(), *child, depth + 1));
+                }
+            }
+        }
+    }
+    met == objects.len()
 }
 
 /// The field `bytes` holds, as the field `key` names.
@@ -106,15 +289,23 @@ impl Layout {
 }
 
 /// The document as one message: its root's fields.
-pub(crate) fn document(tree: &Tree, kind: Kind) -> Vec<u8> {
+pub(crate) fn document(tree: &Tree, kind: Kind) -> Result<Vec<u8>, Error> {
     let mut w = Writer::new();
-    object(tree, ObjectId::ROOT, &Layout::of(kind), &mut w)
-        .expect("a document's values are under 4 GiB");
-    w.into_bytes()
+    object(tree, ObjectId::ROOT, &Layout::of(kind), 0, &mut w)?;
+    Ok(w.into_bytes())
 }
 
 /// An object's fields by id, those still blank left out, among what was kept for a newer build.
-fn object(tree: &Tree, id: ObjectId, layout: &Layout, w: &mut Writer) -> Result<(), Error> {
+fn object(
+    tree: &Tree,
+    id: ObjectId,
+    layout: &Layout,
+    depth: usize,
+    w: &mut Writer,
+) -> Result<(), Error> {
+    if depth > DEEPEST_OBJECTS {
+        return Err(ErrorKind::TooDeep.into());
+    }
     let Some(held) = tree.object(id) else {
         return Ok(());
     };
@@ -128,7 +319,7 @@ fn object(tree: &Tree, id: ObjectId, layout: &Layout, w: &mut Writer) -> Result<
         match held.fields.get(*index) {
             Some(value) if layout.blank.get(*index) != Some(value) => {
                 let key = Key::flagged(*id, property.critical, false);
-                field(tree, value, &property.shape, key, w)?;
+                field(tree, value, &property.shape, key, depth, w)?;
             }
             // What this build could not read stays as it was until it is written over.
             _ => {
@@ -153,6 +344,7 @@ fn field(
     value: &Value,
     shape: &Shape,
     key: Key,
+    depth: usize,
     w: &mut Writer,
 ) -> Result<(), Error> {
     match value {
@@ -176,7 +368,7 @@ fn field(
             out.list_header(Wire::Message, items.len())?;
             for id in items.iter() {
                 let mut fields = Writer::new();
-                object(tree, *id, &layout, &mut fields)?;
+                object(tree, *id, &layout, depth + 1, &mut fields)?;
                 let fields = fields.into_bytes();
                 out.length(Wire::Message, |w| {
                     w.field(Key::new(1), id)?;
@@ -230,12 +422,7 @@ fn list<T>(
 }
 
 /// A series as a list of its items, or their packed numbers or bytes when they are those.
-fn series(
-    items: &Sequence<Vec<u8>>,
-    shape: &Shape,
-    key: Key,
-    w: &mut Writer,
-) -> Result<(), Error> {
+fn series(items: &Sequence<Vec<u8>>, shape: &Shape, key: Key, w: &mut Writer) -> Result<(), Error> {
     let Shape::Series { form, wire } = shape else {
         return Ok(());
     };
@@ -272,13 +459,26 @@ struct Loading {
 
 /// The items of a list of messages, each its fields' bytes.
 fn messages(wire: Wire, contents: &[u8]) -> Option<Vec<&[u8]>> {
-    let mut items = listing(contents)
-        .filter(|items| wire == Wire::List && items.wire == Wire::Message)?;
+    let mut items =
+        listing(contents).filter(|items| wire == Wire::List && items.wire == Wire::Message)?;
     let mut out = Vec::new();
     while let Some(item) = items.next()? {
         out.push(item);
     }
     Some(out)
+}
+
+/// The entries of a map, each as `read` gives it. None when one is unreadable, or a key is given
+/// twice.
+fn entries<T>(
+    wire: Wire,
+    contents: &[u8],
+    read: impl Fn(&[u8]) -> Option<(Vec<u8>, T)>,
+) -> Option<BTreeMap<Vec<u8>, T>> {
+    let items = messages(wire, contents)?;
+    let count = items.len();
+    let entries: BTreeMap<_, _> = items.into_iter().map(read).collect::<Option<_>>()?;
+    (entries.len() == count).then_some(entries)
 }
 
 /// Reads a list's contents item by item.
@@ -313,7 +513,8 @@ impl<'a> Listing<'a> {
     }
 }
 
-/// A message's fields by id, each as `encode` gives it, keeping only `N` first ids.
+/// A message's fields by id, each as `encode` gives it, keeping only `N` first ids. None when
+/// one is given twice.
 fn fields<const N: usize>(message: &[u8]) -> Option<[Vec<u8>; N]> {
     let mut out: [Vec<u8>; N] = std::array::from_fn(|_| Vec::new());
     let mut reader = Reader::new(message);
@@ -323,6 +524,7 @@ fn fields<const N: usize>(message: &[u8]) -> Option<[Vec<u8>; N]> {
             .checked_sub(1)
             .and_then(|slot| out.get_mut(slot))
         {
+            Some(slot) if !slot.is_empty() => return None,
             Some(slot) => *slot = hold(Key::new(1), wire, contents).ok()?,
             None if key.critical => return None,
             None => {}
@@ -345,6 +547,7 @@ impl Loading {
         }
         let mut fields = layout.blank.clone();
         let mut kept = Kept::default();
+        let mut seen = vec![false; fields.len()];
         let mut reader = Reader::new(message);
         while !reader.is_empty() {
             let (key, wire, contents) = reader.raw_field().map_err(|_| Malformed)?;
@@ -352,6 +555,11 @@ impl Loading {
                 continue;
             }
             let index = layout.index(key.id);
+            if let Some(index) = index
+                && std::mem::replace(&mut seen[index], true)
+            {
+                return Err(Malformed);
+            }
             if let Some(index) = index
                 && let Ok(field) = u16::try_from(index)
             {
@@ -362,9 +570,6 @@ impl Loading {
                     continue;
                 }
             }
-            if key.no_copy && !key.critical {
-                continue;
-            }
             let field = KeptField {
                 bytes: hold(key, wire, contents).map_err(|_| Malformed)?,
                 locks: key.critical || index.is_some(),
@@ -372,6 +577,9 @@ impl Loading {
             if kept.fields.insert(key.id, field).is_some() {
                 return Err(Malformed);
             }
+        }
+        if !kept_fits(&kept, depth) {
+            return Err(Malformed);
         }
         self.objects.insert(
             id,
@@ -404,26 +612,22 @@ impl Loading {
                     .then(|| Value::Text(Sequence::from_items(contents.to_vec())))?,
                 Shape::Rich => Value::Rich(alone(wire, contents)?),
                 Shape::Grid => Value::Grid(alone(wire, contents)?),
-                Shape::Series { form, wire: item } => {
-                    Value::Series(Sequence::from_items(load_series(wire, contents, *form, *item)?))
-                }
-                Shape::Map => Value::Map(
-                    messages(wire, contents)?
-                        .into_iter()
-                        .map(|entry| fields::<2>(entry).map(|[key, value]| (key, value)))
-                        .collect::<Option<_>>()?,
-                ),
-                Shape::Latest => Value::Latest(
-                    messages(wire, contents)?
-                        .into_iter()
-                        .map(load_stamped)
-                        .collect::<Option<BTreeMap<_, _>>>()?,
-                ),
+                Shape::Series { form, wire: item } => Value::Series(Sequence::from_items(
+                    load_series(wire, contents, *form, *item)?,
+                )),
+                Shape::Map => Value::Map(entries(wire, contents, |entry| {
+                    fields::<2>(entry).map(|[key, value]| (key, value))
+                })?),
+                Shape::Latest => Value::Latest(entries(wire, contents, load_stamped)?),
                 Shape::List(_) => return None,
             })
         };
         let Shape::List(child) = shape else {
-            return Ok(plain());
+            let value = plain();
+            return match value.as_ref().is_none_or(|value| sound(value, shape)) {
+                true => Ok(value),
+                false => Err(Malformed),
+            };
         };
         let Some(items) = messages(wire, contents) else {
             return Ok(None);
@@ -431,12 +635,21 @@ impl Loading {
         let layout = Layout::of(child());
         let mut ids = Vec::with_capacity(items.len());
         for (index, item) in items.into_iter().enumerate() {
-            let (mut id, mut value) = (None, &[][..]);
+            let (mut id, mut value) = (None, None);
+            let mut identified = false;
             let mut reader = Reader::new(item);
             while !reader.is_empty() {
                 match reader.raw_field().map_err(|_| Malformed)? {
-                    (Key { id: 1, .. }, wire, contents) => id = alone(wire, contents),
-                    (Key { id: 2, .. }, Wire::Message, contents) => value = contents,
+                    (Key { id: 1, .. }, wire, contents) if !identified => {
+                        identified = true;
+                        id = alone(wire, contents);
+                    }
+                    (Key { id: 2, .. }, Wire::Message | Wire::Empty, contents)
+                        if value.is_none() =>
+                    {
+                        value = Some(contents);
+                    }
+                    (Key { id: 1 | 2, .. }, ..) => return Err(Malformed),
                     (Key { critical: true, .. }, ..) => return Err(Malformed),
                     _ => {}
                 }
@@ -445,8 +658,15 @@ impl Loading {
                 .filter(|id| *id != ObjectId::ROOT && !self.objects.contains_key(id))
                 .unwrap_or_else(|| self.derived(place, index));
             // Taken while what it holds loads, so nothing inside takes its id.
-            self.objects.insert(id, Object::new(Some(place), Vec::new()));
-            self.object(value, &layout, id, Some(place), depth + 1)?;
+            self.objects
+                .insert(id, Object::new(Some(place), Vec::new()));
+            self.object(
+                value.unwrap_or_default(),
+                &layout,
+                id,
+                Some(place),
+                depth + 1,
+            )?;
             ids.push(id);
         }
         Ok(Some(Value::List(Items::from_ids(ids))))
@@ -474,12 +694,7 @@ impl Loading {
 
 /// A series' items, each as `encode_item` gives it, from the list `series` wrote of items of
 /// wire type `item`.
-fn load_series(
-    wire: Wire,
-    contents: &[u8],
-    form: ListForm,
-    item: Wire,
-) -> Option<Vec<Vec<u8>>> {
+fn load_series(wire: Wire, contents: &[u8], form: ListForm, item: Wire) -> Option<Vec<Vec<u8>>> {
     if wire != form.wire() {
         return None;
     }
