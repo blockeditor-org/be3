@@ -254,8 +254,9 @@ beui has no IME output yet, so a beui editor cannot report an IME area.
 
 ## Actions and the palette
 
-Each view's `view-state.actions` lists the actions registered in its window (the
-main view's also those registered outside any window) and those its menu names.
+Each view's `view-state.actions` lists the actions registered in its window and those its
+menu names; the main view's also every other its editor registered, in another of its
+views or in no window, and none that only another editor of the app has.
 `live` says whether one answers where the focus is; one only a menu names is not
 live. It is sent whether or not anything asks the app to describe:
 be-sdk-beui-platform follows the document's `PublishedActions`, which an effect
