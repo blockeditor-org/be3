@@ -22,10 +22,9 @@ pub struct DisplayWindow {
 #[derive(Default)]
 pub(crate) struct Desktop {
     windows: Vec<DisplayWindow>,
-    /// The window the pointer was last in, and the one the keyboard was last in: one it left is
-    /// heard to lose it only while no other has it, in whichever order the platform tells them.
+    /// The window the pointer was last in: one it left is heard to lose it only while no other
+    /// has it.
     pointer: Option<u64>,
-    keyboard: Option<u64>,
 }
 
 impl Desktop {
@@ -47,15 +46,10 @@ impl Desktop {
     }
 
     /// Whether `input`, heard in `window` of the desktop, says something of it: one saying the
-    /// pointer or the keyboard left it does not once another window of the desktop has it.
+    /// pointer left it does not once another window of the desktop has it.
     pub(crate) fn hears(&mut self, window: Option<u64>, input: &Input) -> bool {
         match input {
-            Input::Focus(false) => self.keyboard == window,
             Input::PointerLeft => self.pointer == window,
-            Input::Focus(true) => {
-                self.keyboard = window;
-                true
-            }
             Input::PointerMoved(_) | Input::PointerRested(_) | Input::PointerButton { .. } => {
                 self.pointer = window;
                 true

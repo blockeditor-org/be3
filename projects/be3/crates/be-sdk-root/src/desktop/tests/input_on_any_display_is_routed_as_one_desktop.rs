@@ -36,12 +36,7 @@ fn input_on_any_display_is_routed_as_one_desktop() {
     assert!(pressed.contains(&(2, press((110.0, 10.0)))), "{pressed:?}");
     assert!(pressed.contains(&(2, Input::Focus(true))), "{pressed:?}");
 
-    // The keyboard crosses to the second's window, which says so before or after the first says
-    // it lost it: the layer keeps it.
-    let _ = heard(Some(SECOND), Input::Focus(true));
-    assert_eq!(heard(None, Input::Focus(false)), []);
-    // So with the pointer, which the first's window says left it.
+    // The pointer is in the second's window by the time the first's says it left it: the layer
+    // keeps it.
     assert_eq!(heard(None, Input::PointerLeft), []);
-    let lost = heard(Some(SECOND), Input::Focus(false));
-    assert_eq!(lost, [(2, Input::Focus(false))]);
 }
