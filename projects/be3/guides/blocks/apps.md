@@ -177,8 +177,8 @@ What is not kept:
   refused message in it shows as sent.
 - A replica reopened after a rejoin lists only what the module carried.
 
-be-sdk-test's `ContentStore::set_online`, `refuse_kept` and `close_replica`
-drive this in an editor test.
+be-sdk-test's `ContentStore::set_online` and `close_replica` drive this in an
+editor test.
 
 ## State and change callbacks
 
