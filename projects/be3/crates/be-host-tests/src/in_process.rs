@@ -240,6 +240,10 @@ impl InProcess {
         self.done(Job::PressMemory(pressed))
     }
 
+    pub(crate) fn start_screen_lock(&mut self) -> Result<(), String> {
+        self.done(Job::StartScreenLock)
+    }
+
     /// Gives its window a share sheet from its next start on: the root asks for one as it starts.
     pub(crate) fn give_share_sheet(&mut self) -> Result<(), String> {
         self.done(Job::GiveShareSheet)
@@ -345,6 +349,8 @@ enum Job {
     Restart(usize),
     /// Takes the system to be short of memory, or not (`be_host::testing::press_memory`).
     PressMemory(bool),
+    /// Gives the session a screen lock (`be_host::testing::InProcess::start_screen_lock`).
+    StartScreenLock,
     /// Opens with a share sheet from its next start on.
     GiveShareSheet,
     Close(usize),
@@ -452,6 +458,13 @@ fn run(
                 be_host::testing::press_memory(Some(pressed));
                 Answer::Done(Ok(()))
             }
+            Job::StartScreenLock => Answer::Done(match &mut host {
+                Some(host) => {
+                    host.start_screen_lock();
+                    Ok(())
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
             Job::GiveShareSheet => {
                 opening.share_sheet = true;
                 Answer::Done(Ok(()))

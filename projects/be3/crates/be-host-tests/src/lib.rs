@@ -128,6 +128,13 @@ impl Host {
         }
     }
 
+    fn start_screen_lock(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a desktop has a screen lock already".to_owned()),
+            Self::InProcess(host) => host.start_screen_lock(),
+        }
+    }
+
     fn give_share_sheet(&mut self) -> Result<(), String> {
         match self {
             Self::Process(_) => {
@@ -276,6 +283,20 @@ impl HostTest {
             .press_memory(pressed);
         if let Err(error) = pressed {
             self.fail(&format!("the host's memory could not be pressed: {error}"));
+        }
+    }
+
+    /// Gives the session a screen lock, as a login session's has, so its root locks it on
+    /// Super+L: a host run in process only.
+    pub fn start_screen_lock(&mut self) {
+        self.steps.push("# with a screen lock".to_owned());
+        let started = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .start_screen_lock();
+        if let Err(error) = started {
+            self.fail(&format!("the host has no screen lock: {error}"));
         }
     }
 

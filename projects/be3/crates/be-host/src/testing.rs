@@ -65,6 +65,13 @@ impl InProcess {
     pub fn why_stopped(&self) -> Option<String> {
         self.stopped.borrow().clone()
     }
+
+    /// Gives the session a screen lock, as a login session's has, which its root locks. Only
+    /// Linux has one, so elsewhere nothing changes.
+    pub fn start_screen_lock(&mut self) {
+        #[cfg(target_os = "linux")]
+        self.stepped.program_mut().core.start_screen_lock();
+    }
 }
 
 /// Lets go of what the process keeps of a be-host in process once it went: its wakers and the

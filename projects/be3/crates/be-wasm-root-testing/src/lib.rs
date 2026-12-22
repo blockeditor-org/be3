@@ -134,6 +134,10 @@ pub const SHARED_TEXT: &str = "shared by the root";
 /// Hands its host `STRAY_PASSWORD` twice (`host.unlock`), whether the session is locked or not.
 pub const UNLOCKS_TWICE: Key = Key::F5;
 
+/// Fills its own surface with `ROOT_COLOR` and has its host lock the session
+/// (`host.lock-session`), in one frame. It draws no lock screen.
+pub const LOCKS: Key = Key::F9;
+
 /// Describes its window in a tree that is not one: a node its window lists as a child twice.
 pub const DESCRIBES_AN_INVALID_TREE: Key = Key::F7;
 
@@ -143,7 +147,7 @@ async fn share_text() {
 }
 
 /// The keys it takes ahead of its layers, wherever the focus is.
-const KEYS: [(Key, Modifiers); 11] = [
+const KEYS: [(Key, Modifiers); 12] = [
     (OPENS_WINDOW, Modifiers::NONE),
     (OPENS_WINDOW, Modifiers::SHIFT),
     (OPENS_MAIN_WINDOW, Modifiers::NONE),
@@ -154,6 +158,7 @@ const KEYS: [(Key, Modifiers); 11] = [
     (SHARES, Modifiers::NONE),
     (OFFERS_A_PICTURE, Modifiers::NONE),
     (UNLOCKS_TWICE, Modifiers::NONE),
+    (LOCKS, Modifiers::NONE),
     (DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
 ];
 
@@ -460,11 +465,14 @@ impl Frames {
             OFFERS_A_PICTURE => self.offers_picture.set(true),
             PAINTS if modifiers.shift => self.shows_painter.set(None),
             PAINTS => {
-                #[cfg(feature = "paints")]
-                self.own
-                    .fill(ROOT_COLOR.map(|channel| f64::from(channel) / 255.0))
-                    .expect("the host draws the root's surface");
+                self.fill();
                 self.asks_painter.set(true);
+            }
+            LOCKS => {
+                self.fill();
+                be_wasm_ops::guest::spawn(async {
+                    let _ = host::lock_session().await;
+                });
             }
             UNLOCKS_TWICE => {
                 for _ in 0..2 {
@@ -476,6 +484,14 @@ impl Frames {
             _ => {}
         }
         self.waking.set(true);
+    }
+
+    /// Fills its own surface with `ROOT_COLOR`.
+    fn fill(&self) {
+        #[cfg(feature = "paints")]
+        self.own
+            .fill(ROOT_COLOR.map(|channel| f64::from(channel) / 255.0))
+            .expect("the host draws the root's surface");
     }
 
     /// Takes in what landed on its own layers: its keys, and a press in its second window.
