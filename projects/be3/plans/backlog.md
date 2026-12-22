@@ -19,13 +19,6 @@ Fixed items are removed as they land.
   block's own summary) rather than listed whole, with a test bounding the listings read per
   block made.
 
-## 22. Headless runtime
-
-- **A deployed `be` hosting a block.** `be BLOCK host` has run only against apps staged beside a
-  `be` built here, never against a release. Done when a test hosts a block through a deployed
-  `be`, its app read from a release served as the mirror does, as
-  `a_deployed_be_reads_a_block_through_its_releases_type_module` reads a type module.
-
 ## 48. The network capability's loose ends
 
 Left in `be3:capabilities`' `net` (be-wasm-capabilities-api, its host's `host::Net`, served

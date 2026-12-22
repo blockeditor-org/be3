@@ -20,6 +20,7 @@ mod a_choice_option_takes_a_colour_an_icon_and_closes_rows;
 mod a_csv_export_is_imported_as_rows_with_pages;
 mod a_database_in_a_view_only_its_owner_reads_is_not_downloaded;
 mod a_database_moved_to_another_workspace_takes_its_prefix_along;
+mod a_deployed_be_hosts_a_block_with_its_releases_app;
 mod a_deployed_be_reads_a_block_through_its_releases_type_module;
 mod a_download_that_cannot_check_the_blocks_above_is_refused;
 mod a_downloaded_block_uploads_as_a_copy_with_new_ids;
@@ -56,6 +57,7 @@ mod arguments_parse_into_commands;
 mod be_reads_a_block_type_from_the_type_module_staged_beside_it;
 mod be_signs_in_with_only_an_injected_authorization_header;
 mod blocks_are_listed_and_found_by_short_id_or_name;
+mod deployed;
 mod keys_sent_to_a_terminal_host_standing_by_reach_the_one_that_writes;
 mod malformed_agent_credentials_do_not_disclose_secrets;
 mod proxy_credentials_do_not_need_an_account_token;
@@ -105,6 +107,31 @@ impl Harness {
 
 /// An agent of the owner's, bound to `bound_to` when it names a block (which grants it Edit
 /// there), and the settings `be` signs in with as it.
+/// A new block of `block_type` of the owner's, and how an agent given Edit on it signs in.
+async fn shared_with_an_agent(
+    harness: &Harness,
+    owner: &Tracker<MemoryStore>,
+    block_type: Uuid,
+) -> (Uuid, Settings) {
+    let block = Uuid::now_v7();
+    let workspace = owner.find("Tracker", |_| true).await.unwrap().id;
+    let peer = owner.peer();
+    peer.create_block(
+        block,
+        block_type,
+        BlockParent::Block(workspace),
+        &BlockMetadata::named("Shared"),
+        false,
+    )
+    .await
+    .unwrap();
+    let (settings, account, identity) = agent(harness, owner, None).await;
+    peer.share(block, account, be_block_graph::Access::Edit, &identity)
+        .await
+        .unwrap();
+    (block, settings)
+}
+
 async fn agent(
     harness: &Harness,
     owner: &Tracker<MemoryStore>,
