@@ -3,12 +3,13 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::button::ButtonSize;
 use crate::button::{Button, ButtonVariant};
 use crate::list::List;
+use crate::picture::Picture;
 use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::tokens::{Movement, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    Edge, Picture, TOAST_DURATION, Toast, ToastAction, ToastHandle, ToastsHandle,
+    Edge, TOAST_DURATION, Toast, ToastAction, ToastHandle, ToastsHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -49,6 +50,7 @@ pub fn Toasts(
     on_activate: Callback<u64>,
     on_more: Callback<()>,
 ) -> NodeId {
+    unstyled::provide_settle(Movement::Settle.spring());
     view! {
         <unstyled::Toasts
             anchor
@@ -56,7 +58,6 @@ pub fn Toasts(
             duration
             edge
             travel={WIDTH.px() + MARGIN.px()}
-            spring={Movement::Settle.spring()}
             on_dismiss
             on_action
             on_activate

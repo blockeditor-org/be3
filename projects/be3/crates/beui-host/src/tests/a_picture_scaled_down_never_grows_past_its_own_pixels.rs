@@ -1,7 +1,7 @@
 use super::*;
 use crate::image::{Image, ImageFit};
 use crate::primitives::*;
-use crate::unstyled::Picture;
+use crate::styled::Picture;
 
 fn drawn(width: f32, height: f32) -> Rect {
     let image = Image::from_rgba(20, 10, vec![128; 800]);

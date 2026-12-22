@@ -1,4 +1,3 @@
-use be_lib_motion::Spring;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::rc::Rc;
@@ -145,8 +144,7 @@ impl<K> Copy for State<K> {}
 /// focus, and a paste then reports `on_paste` with that row's key: one paste
 /// listener on the tree (`on_paste`), which the paste reaches along the focus path.
 /// `TreeApi::focus` moves the focus to a row, so a menu can aim a paste at it.
-/// Given `reorder`, a dragged row parts the rows it passes, which settle on that
-/// spring.
+/// Given `reorder`, a dragged row parts the rows it passes.
 #[component]
 pub fn Tree<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<TreeApi<K>>,
@@ -157,7 +155,7 @@ pub fn Tree<K>(
     #[prop(default = 0.0)] spacing: f32,
     #[prop(default = None)] editing: Prop<Option<K>>,
     menu: Option<ItemMenus<K>>,
-    reorder: Option<Spring>,
+    #[prop(default = false)] reorder: bool,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_select: Callback<K>,
@@ -203,11 +201,10 @@ where
     let list = NodeRef::new();
     // Given `reorder`, the rows part among the siblings of a drop: the group its gap is in.
     let group = create_signal(Vec::new());
-    let parting = reorder.map(|spring| {
+    let parting = reorder.then(|| {
         Parting::new(
             create_memo(move || group.get()),
             None,
-            spring,
             Prop::Static(Direction::Vertical),
         )
     });
