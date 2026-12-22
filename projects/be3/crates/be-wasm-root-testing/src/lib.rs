@@ -825,7 +825,7 @@ impl Guest for Settling {
         Ok(Self {
             spinning: Rc::clone(&frames.spinning),
             waking: Rc::clone(&frames.waking),
-            executor: be_wasm_root_api::executor(frames),
+            executor: be_wasm_root_api::executor(frames, status::exports::dispatch),
             waker,
         })
     }
