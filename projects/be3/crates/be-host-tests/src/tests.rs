@@ -99,6 +99,7 @@ mod an_app_under_the_root_plays_sound_through_its_host;
 mod an_app_with_no_editor_open_stops_once_idle_for_a_while;
 mod an_edit_made_offline_reads_as_kept_on_the_device_and_syncs_without_an_error;
 mod an_editor_closed_while_its_menu_is_open_takes_the_menu_with_it;
+mod an_editor_without_the_keyboard_that_asks_to_paste_gets_no_clipboard_read;
 mod an_idle_app_stops_at_once_while_memory_is_short;
 mod an_idle_text_steps_the_root_once_a_frame;
 mod an_offline_device_refuses_to_move_a_block_into_a_folder_it_never_opened;
@@ -275,6 +276,29 @@ fn start_adding_to_my_files(host: &mut HostTest, label: &str) {
     choose_type(host, label);
     host.wait(&format!("Pane \"{label}\""));
     host.wait(&format!("TextInput \"Name\" value=\"{label}\" focused"));
+}
+
+/// How many bytes the root sent its host for its calls of `method` of `be3:root/host`.
+fn asked_of_host(host: &HostTest, method: &str) -> u64 {
+    let method = be_wasm_root_api::host::METHODS
+        .iter()
+        .find(|named| named.name.rsplit('#').next() == Some(method))
+        .unwrap_or_else(|| panic!("a root's host has no method {method}"));
+    host.sent()
+        .into_iter()
+        .filter(|((_, sent), _)| *sent == Some(method.id))
+        .map(|(_, bytes)| bytes)
+        .sum()
+}
+
+/// Makes a triangle named `name` in My files, which opens it, and gives it the keyboard.
+fn open_triangle(host: &mut HostTest, name: &str) {
+    start_adding_to_my_files(host, "Triangle");
+    host.key("ctrl+a");
+    host.type_text(name);
+    host.key("Enter");
+    host.wait(&format!("TreeItem \"{name}\""));
+    host.click("Image \"Triangle\"");
 }
 
 /// Starts making a folder in My files: it opens nothing, and is named in place in the files.

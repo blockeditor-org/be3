@@ -39,6 +39,8 @@ pub struct Seams {
     /// The screen's size in points, which a window that goes fullscreen takes; none for a
     /// screen the size of the window.
     pub screen: Option<beui::Vec2>,
+    /// Whether the window has a share sheet, which the root asks as it starts.
+    pub share_sheet: bool,
     /// Whether the window is drawn, on the machine's GPU (lavapipe, where a test gives it no
     /// other), whose device the root and its apps draw on; else they are given a stand-in for
     /// one, which draws nothing. Each guest's gpu is paced (`be_wasm_gpu_host::Gpu::pace`), so
@@ -184,6 +186,9 @@ fn start(
     let renderer = seams.gpu.then(|| offscreen(seams.window)).transpose()?;
     let mut stepped =
         crate::root::headless(shell, seams.window, seams.screen, Some(origin), renderer);
+    if let Some(window) = stepped.simulation() {
+        window.share_sheet = seams.share_sheet;
+    }
     stepped.clock_moved_by_drive_alone();
     stepped.frames_between_commands();
     Ok(InProcess {
