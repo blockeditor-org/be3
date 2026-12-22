@@ -85,18 +85,7 @@ async fn a_key_a_stranger_sealed_as_its_reader_took_a_new_phrase_reaches_the_new
 
         manager.tend().await.unwrap();
         assert!(!manager.key_work().await.unwrap().unsealed.contains(&due));
-        let device = Peer::connect(
-            PeerConfig::new(
-                &harness.url,
-                fresh,
-                Credentials::Token(reader.token().to_owned()),
-            )
-            .organization(Some(reader.organization()))
-            .chunker(ChunkerConfig::SMALL),
-            MemoryStore::new(),
-        )
-        .await
-        .unwrap();
+        let device = harness.on_phrase(&reader, fresh).await;
         assert_eq!(text(&device, note).await, "for the team");
 
         harness.stop().await;

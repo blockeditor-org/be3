@@ -5640,6 +5640,10 @@ impl<S: ObjectStore> Peer<S> {
                 let parent_scope = parent_scope.map(|(_, key)| key);
                 let own = match self.keys.scope_key(block) {
                     Some(own) => own,
+                    // It has a scope key, which this device does not open.
+                    None if !self.keys.keys_of(block, KeyKind::Scope).is_empty() => {
+                        return Err(ClientError::Locked(block));
+                    }
                     None => {
                         let (own, minted) = self.keys.mint_scope(block, parent_scope)?;
                         keys.extend(minted);

@@ -1020,9 +1020,16 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   anyone inside, a viewer of it who is the reader's contact, before anyone else seals it the key.
   Calling one that opens stale only has it sealed again. The reader's device never reads either:
   what opens a wrap, and whether its sender may hand the key over, it judges as for any other.
-- **A new phrase** (`contacts::set_recovery_key`) must reseal every row the
-  account sealed for itself, which the server checks, so only a device with the
-  old secret can make one; it reseals too every row a contact sealed to it that its
+- **What an account seals for itself** (a new scope's or epoch's key) the server takes only sealed
+  to its phrase now: a device on a replaced one is refused a rotation, which stays due for a device
+  on the new one, rather than make an epoch that opens for none of the others. Nor does a device
+  that does not open a block's scope key make the block another to share it with (`Locked`).
+- **A new phrase** (`contacts::set_recovery_key`) must answer for every row the
+  account sealed for itself, which the server checks, so a key another device
+  sealed meanwhile is not left behind. The device seals each again, and sends one that does
+  not open with the account's phrase back as it is, which the server keeps so: anyone with the
+  account's sign-in could make one up, and it must not hold the account to a phrase that
+  leaked. It reseals too every row a contact sealed to it that its
   records in the account's block reach, which the server cannot check. A
   contact's row stays the contact's: the device seals it again to itself as
   from the contact (`RecoverySecret::seal_as_from`, which the seal's
