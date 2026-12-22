@@ -5,6 +5,7 @@ use be_lib_window_system::app::{AppWindow, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::display::{Display, Displays};
+use be_lib_window_system::epaper::Epaper;
 use be_lib_window_system::platform::PlatformHandle;
 use be_lib_window_system::platform::Surface;
 use be_lib_window_system::window::{MAX_PIXELS, Resize, WindowReports, WindowSize};
@@ -28,6 +29,8 @@ pub struct Simulation {
     displays: Option<Displays>,
     /// The windows the app placed on a display, and the display each is on.
     placed: Vec<(WindowId, Display)>,
+    /// Its display's handle, on e-paper (`Dummy::epaper`).
+    epaper: Option<Epaper>,
 }
 
 impl Simulation {
@@ -43,6 +46,7 @@ impl Simulation {
             waker: None,
             displays: None,
             placed: Vec::new(),
+            epaper: None,
         };
         simulation.report_size();
         simulation
@@ -62,6 +66,14 @@ impl Simulation {
     /// Shows windows on `displays`, which it hands the app through `Setup`.
     pub fn show_displays(&mut self, displays: Displays) {
         self.displays = Some(displays);
+    }
+
+    /// Is an e-paper tablet: a touchscreen with no keyboard, whose refresh has nothing to clear.
+    pub fn be_epaper(&mut self) {
+        self.reports.keyboard_attached(false);
+        self.reports.touchscreen_attached(true);
+        self.reports.system_preferences(Epaper::preferences());
+        self.epaper = Some(Epaper::new(|| {}));
     }
 
     /// Opens each window `windows` places on a display that it has not opened, at that
@@ -130,6 +142,9 @@ impl PlatformHandle for Simulation {
     fn provide(&self, setup: &mut Setup) {
         if let Some(displays) = &self.displays {
             setup.provide(displays.clone());
+        }
+        if let Some(epaper) = &self.epaper {
+            setup.provide(epaper.clone());
         }
     }
 

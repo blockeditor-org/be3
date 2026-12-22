@@ -14,6 +14,7 @@ fn a_window_placed_on_the_second_display_opens_there_at_its_size() {
         window: first,
         screen: None,
         displays: side_by_side(&[first, second]),
+        epaper: false,
     };
     let seen = Rc::new(RefCell::new(Vec::new()));
     let app = OnTheSecondDisplay {

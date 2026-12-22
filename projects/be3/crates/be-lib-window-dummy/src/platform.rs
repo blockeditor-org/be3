@@ -21,6 +21,9 @@ pub struct Dummy {
     pub window: WindowSize,
     pub screen: Option<Vec2>,
     pub displays: Vec<Display>,
+    /// Whether it stands in for an e-paper tablet: a touchscreen with no keyboard, whose app is
+    /// handed an `Epaper`.
+    pub epaper: bool,
 }
 
 /// Displays of `sizes`, laid left to right from the desktop's origin, named by their places.
@@ -57,6 +60,9 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     let mut window = Simulation::new(dummy.window, dummy.screen, app.windows()[0].reports.clone());
     if !dummy.displays.is_empty() {
         window.show_displays(Displays::new(dummy.displays));
+    }
+    if dummy.epaper {
+        window.be_epaper();
     }
     app.windows()[0].reports.refreshes_every(FRAME_INTERVAL);
     let (sender, receiver) = mpsc::channel();

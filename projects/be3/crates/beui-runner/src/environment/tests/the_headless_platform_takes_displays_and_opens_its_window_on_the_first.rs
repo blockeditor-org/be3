@@ -23,6 +23,7 @@ fn the_headless_platform_takes_displays_and_opens_its_window_on_the_first() {
                 window: first,
                 screen: None,
                 displays: vec![first, second],
+                epaper: false,
                 pinned_clock: false,
             },
             ..NATIVE

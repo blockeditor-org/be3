@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
@@ -9,13 +9,13 @@ use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_ui_types::input::TouchpadGesture;
 use be_lib_ui_types::window::{WindowPlacement, WindowReport};
 use be_lib_ui_types::{
-    Input, Keystroke, Motion, Pen, PenPhase, PointerButton, PreferenceLayer, ScrollDelta,
-    ThemeKind, TouchId, TouchPhase, WindowId,
+    Input, Keystroke, Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase, WindowId,
 };
 use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::display::{Display, Displays};
+use be_lib_window_system::epaper::Epaper;
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{Lost, PlatformHandle, Surface};
 use be_lib_window_system::window::WindowState;
@@ -44,7 +44,7 @@ use smithay::utils::{Clock, DeviceFd, Monotonic};
 
 use crate::cursors::Handed;
 use crate::display::{DisplayConfig, DisplayControl, DisplayUse};
-use crate::epaper::{Change, Epaper, Panel};
+use crate::epaper::{Change, Panel};
 use crate::escape::{Escape, FINGERS as ESCAPE_FINGERS, HOLD as ESCAPE_HOLD};
 use crate::flips::Flip;
 use crate::gpu::{Gpu, SoftwareCursor};
@@ -145,6 +145,8 @@ struct Seat {
     display: DisplayControl,
     problems: Problems,
     epaper: Option<Epaper>,
+    /// The program asked for the e-paper display to be redrawn in full (`Epaper::refresh`).
+    refresh: Rc<Cell<bool>>,
 }
 
 impl PlatformHandle for Seat {
@@ -302,6 +304,14 @@ impl Session {
         if let Some(panel) = &mut panel {
             panel.take_over();
         }
+        let refresh = Rc::<Cell<bool>>::default();
+        let epaper = {
+            let (refresh, waker) = (Rc::clone(&refresh), waker.clone());
+            Epaper::new(move || {
+                refresh.set(true);
+                waker.wake();
+            })
+        };
         let mut seat = Seat {
             outputs: Rc::clone(&outputs),
             clipboard: None,
@@ -314,18 +324,15 @@ impl Session {
             input: InputControl::new(waker.clone()),
             display: DisplayControl::new(waker.clone()),
             problems: Problems::default(),
-            epaper: panel.is_some().then(|| Epaper::new(waker.clone())),
+            epaper: panel.is_some().then_some(epaper),
+            refresh,
             waker,
         };
         app.resumed(&mut seat)?;
         let reports = &app.windows()[0].reports;
         reports.fullscreen(true);
         if panel.is_some() {
-            reports.system_preferences(PreferenceLayer {
-                theme: Some(ThemeKind::EPaper),
-                motion: Some(Motion::Instant),
-                canvas_touch: None,
-            });
+            reports.system_preferences(Epaper::preferences());
         }
         let input = InputConfig::default();
         let mut session = Self {
@@ -391,7 +398,7 @@ impl Session {
             self.display_config = config;
             self.config_pending = true;
         }
-        let refresh = self.seat.epaper.as_ref().is_some_and(Epaper::take_refresh);
+        let refresh = self.seat.refresh.take();
         if self.active {
             if refresh && let Some(panel) = &self.panel {
                 panel.refresh();

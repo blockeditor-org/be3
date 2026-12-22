@@ -9,6 +9,8 @@ pub const HEADLESS_SCREEN: &str = "BEUI_HEADLESS_SCREEN";
 /// The headless platform's displays, WIDTHxHEIGHT[@SCALE] each, comma-separated, laid left to
 /// right: the main window is the first's, and a window placed on another opens at its size.
 pub const HEADLESS_DISPLAYS: &str = "BEUI_HEADLESS_DISPLAYS";
+/// The headless platform stands in for an e-paper tablet: a touchscreen with no keyboard.
+pub const HEADLESS_EPAPER: &str = "BEUI_HEADLESS_EPAPER";
 pub const HEADLESS_CLOCK: &str = "BEUI_HEADLESS_CLOCK";
 pub const DRIVE_SOCKET: &str = "BEUI_DRIVE_SOCKET";
 pub const DRIVE_LISTENER: &str = "BEUI_DRIVE_LISTENER";
@@ -20,6 +22,7 @@ pub const VARIABLES: &[&str] = &[
     HEADLESS_WINDOW,
     HEADLESS_SCREEN,
     HEADLESS_DISPLAYS,
+    HEADLESS_EPAPER,
     HEADLESS_CLOCK,
     DRIVE_SOCKET,
     DRIVE_LISTENER,
@@ -42,6 +45,7 @@ pub enum Base {
         screen: Option<Vec2>,
         /// Its displays, left to right: none for a platform with only its window.
         displays: Vec<WindowSize>,
+        epaper: bool,
         pinned_clock: bool,
     },
 }
@@ -188,6 +192,11 @@ pub fn choose(natives: &[&str], var: impl Fn(&str) -> Option<String>) -> Result<
                 window.scale,
             ));
         }
+        let epaper = match var(HEADLESS_EPAPER).as_deref() {
+            None => false,
+            Some("1") => true,
+            Some(other) => return Err(format!("{HEADLESS_EPAPER} takes 1, not {other}")),
+        };
         let pinned_clock = match var(HEADLESS_CLOCK).as_deref() {
             None | Some("real") => false,
             Some("pinned") => true,
@@ -201,10 +210,16 @@ pub fn choose(natives: &[&str], var: impl Fn(&str) -> Option<String>) -> Result<
             window,
             screen,
             displays,
+            epaper,
             pinned_clock,
         }
     } else {
-        for variable in [HEADLESS_WINDOW, HEADLESS_SCREEN, HEADLESS_DISPLAYS] {
+        for variable in [
+            HEADLESS_WINDOW,
+            HEADLESS_SCREEN,
+            HEADLESS_DISPLAYS,
+            HEADLESS_EPAPER,
+        ] {
             if var(variable).is_some() {
                 return Err(format!("{variable} is for the headless platform only"));
             }

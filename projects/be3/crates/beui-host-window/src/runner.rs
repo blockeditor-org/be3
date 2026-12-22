@@ -132,6 +132,7 @@ fn choose_platform(
             window,
             screen,
             displays,
+            epaper,
             pinned_clock,
         } => {
             if pinned_clock {
@@ -146,6 +147,7 @@ fn choose_platform(
                     window,
                     screen,
                     displays: be_lib_window_dummy::side_by_side(&displays),
+                    epaper,
                 }),
                 load: Box::new(move |surface: Surface| -> Loading {
                     Box::pin(std::future::ready(offscreen(surface, render, open_device)))
