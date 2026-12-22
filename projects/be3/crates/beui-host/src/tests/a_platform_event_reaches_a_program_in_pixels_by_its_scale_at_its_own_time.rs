@@ -3,12 +3,11 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::PlatformHandle;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Runner};
 
 struct Window;
 
@@ -40,12 +39,7 @@ impl Program for Heard {
 fn a_platform_event_reaches_a_program_in_pixels_by_its_scale_at_its_own_time() {
     let program = Heard::default();
     let heard = Rc::clone(&program.0);
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(program),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(context(), Box::new(program));
     runner
         .start(
             Loaded {

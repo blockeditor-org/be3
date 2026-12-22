@@ -1,5 +1,5 @@
-use beui::geometry::touching;
-use beui::{Pos2, Rect, Vec2, pos2, vec2};
+use be_lib_geometry::touching;
+use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 
 use crate::rotation::{Rotation, Turn};
 

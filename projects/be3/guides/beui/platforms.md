@@ -6,12 +6,12 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 
 ## Where the code is
 
-- projects/be3/crates/beui-runner: `Platform`, `Runner`, `Layer`, the
+- projects/be3/crates/beui-runner: `Runner` (an `App`), `Layer`, the
   input intake (`intake.rs`), the `Renderer` trait and `environment`
   (`BEUI_PLATFORM`, `BEUI_RENDERER`, `BEUI_LAYERS`).
-- projects/be3/crates/beui-host-window: picks a native platform (`native_platform`), loads
+- projects/be3/crates/beui-host-window: picks a native platform, loads
   the renderer and stacks layers (`src/runner.rs`); projects/be3/crates/beui-host does the
-  same for the web (`web_platform`).
+  same for the web (`run_web`).
 - projects/be3/crates/beui-platform-winit (desktop), beui-platform-web (+ beui-web-input,
   the browser's event mapping), beui-platform-android (with its Java in
   `android/`), beui-platform-drm (displays and libinput with no display
@@ -24,14 +24,14 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
   `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
   (`Lifecycle`, `SafeArea`, `Setup`, `Waker`, `Frame`, and `App`, the program a platform runs,
-  which beui's `Runner` is: `Launch::app`), `PlatformHandle` (what an app asks of the
+  which beui's `Runner` is), `PlatformHandle` (what an app asks of the
   platform: the clipboard, files, the share sheet, its windows' handles and sizes, a waker),
   `event` (`Event`, `Units`, `FileDrag`) and the touch cursor. beui's colours and images
   become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
   (projects/be3/plans/beui_platforms_stand_alone.md).
 
 A platform that runs an `App` (`be_lib_window_system::platform::Platform`: winit, the web,
-Android, the dummy platform) knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it
+Android, DRM, the dummy platform) knows nothing of beui: it hands the app `Event`s, asks it for frames, and answers it
 through a `PlatformHandle`, whose `surface` the app loads its renderer on in `App::resumed`. A
 `Surface` is a native window, one the OS takes back as it pleases (`Surface::Leased`,
 Android's, which a renderer draws to only while its `SurfaceLease` lasts), a window no one sees
@@ -39,13 +39,13 @@ Android's, which a renderer draws to only while its `SurfaceLease` lasts), a win
 which the web platform makes in its element. beui's loader (`beui_runner::renderer::Load`)
 returns a future: natively it is ready at once, on the web it waits for the GPU adapter, and
 the runner polls it again only as its waker fires, running no frame until it loaded.
-beui-host-window and beui-host run these platforms through `beui_runner::ThroughApp`, which
-turns the `Launch` into a `Runner` with `Launch::app`. DRM still takes the `Launch` itself.
+A program's `App` is `Runner::new(context, program)`, with its `main_window`, `layers` and
+`load`.
 
 ## The runner
 
-A platform owns the event loop and translates native input into `Incoming`s
-for `Runner::push`. Everything a frame does is `Runner::frame`: it applies
+A platform owns the event loop and translates native input into `Event`s
+for `App::event`. Everything a frame does is `Runner::frame`: it applies
 window reports, normalizes input, runs the program, publishes accessibility,
 and tells the platform's `PlatformHandle` what the program asked of the
 window. `Frame::wait` is how long the platform may sleep (`None` until woken);
@@ -319,7 +319,7 @@ anchored view), with surfaces
 drawings show in place, and the window is drawn from its layer list (projects/be3/guides/apps/runtime.md,
 The layer list); `Renderer::scissors` is then where that pass drew.
 
-A lost GPU: whoever opens a device takes its one lost callback with `Lost::watch`, and hands the
+A lost GPU: whoever opens a device takes its one lost callback with `beui_renderer_wgpu::watch_loss`, and hands the
 `Lost` to `Resources::new` and to layers through `GpuSetup::lost`; install no second callback,
 and ignore uncaptured errors once it is set (a lost device's calls all fail). While it is set a
 renderer skips Vello, whose buffer uploads panic on a lost device. Then a window, Android and
@@ -444,7 +444,7 @@ projects/be3/plans/deferred/window_conformance.md.
 
 ## Displays under beui-platform-drm
 
-`Drm` (offered through `RunOptions::platforms`, picked with
+`Drm` (offered with the loader that draws on its device in `RunOptions::platforms`, picked with
 `BEUI_PLATFORM=drm`) drives the displays and input devices itself; the Linux
 login session runs on it (projects/be3/guides/desktop/login_session.md). The main window is the
 first display's (the main display), and each other shows the window the program opened there

@@ -42,56 +42,6 @@ pub use layer::{Above, Below, Layer, LayerFrame, LayerView, Shown};
 type Answered = (FilePickId, FilePick);
 type Saved = (FileSaveId, FileSave);
 
-pub struct Launch {
-    /// How the platform opens the program's main window.
-    pub main_window: MainWindow,
-    pub context: Context,
-    pub program: Box<dyn Program>,
-    pub layers: Vec<Box<dyn Layer>>,
-}
-
-impl Launch {
-    /// The `App` a platform runs: beui's runner for this launch, loading its renderer with
-    /// `load` on the window the platform hands it (`App::resumed`).
-    pub fn app(self, load: Load) -> Runner {
-        let mut runner = Runner::new(self);
-        runner.load = Some(load);
-        runner
-    }
-}
-
-use be_lib_window_system::platform::Running;
-
-/// A window system that runs an `App` (`be_lib_window_system::platform::Platform`) as a platform
-/// beui launches on: it runs the launch as beui's runner, loading its renderer with `load`.
-/// Platforms move to running an `App` one by one
-/// (projects/be3/plans/beui_platforms_stand_alone.md); this goes once every one does.
-pub struct ThroughApp {
-    pub platform: Box<dyn be_lib_window_system::platform::Platform>,
-    pub load: Load,
-}
-
-impl Platform for ThroughApp {
-    fn name(&self) -> &'static str {
-        self.platform.name()
-    }
-
-    fn run(self: Box<Self>, launch: Launch) -> Running {
-        let Self { platform, load } = *self;
-        platform.run(Box::new(launch.app(load)))
-    }
-}
-
-/// Owns the event loop and only translates native input into `Incoming`s for
-/// `Runner::push`; everything a frame does is `Runner::frame`, shared by every
-/// platform. A new platform implements this and `PlatformHandle`, and hands its
-/// window or element to the renderer loader beui-host gives it.
-pub trait Platform {
-    fn name(&self) -> &'static str;
-
-    fn run(self: Box<Self>, launch: Launch) -> Running;
-}
-
 /// How a window the program opened beside the main one is drawn.
 struct Beside {
     window: WindowId,
@@ -111,7 +61,7 @@ impl Program for Exited {
 }
 
 pub struct Runner {
-    /// What loads the renderer once the platform has a window (`Launch::app`).
+    /// What loads the renderer once the platform has a window (`Runner::load`).
     load: Option<Load>,
     /// The renderer while it loads, after `resumed`.
     loading: Option<Loading>,
@@ -179,22 +129,15 @@ fn type_pastes(
 }
 
 impl Runner {
-    pub fn new(launch: Launch) -> Self {
-        let Launch {
-            main_window,
-            context,
-            program,
-            mut layers,
-        } = launch;
+    /// The `App` a platform runs `program` as, its main window as `MainWindow::default()` asks.
+    pub fn new(context: Context, program: Box<dyn Program>) -> Self {
         context
             .windows()
             .set_window_hosting(beui_core::window::WindowHosting::None);
-        for layer in &mut layers {
-            layer.attach(&context);
-        }
+        let main_window = MainWindow::default();
         Self {
             program,
-            layers,
+            layers: Vec::new(),
             shown: None,
             context,
             rendering: None,
@@ -236,6 +179,29 @@ impl Runner {
             exited: false,
             failure: None,
         }
+    }
+
+    /// How the platform opens the program's main window.
+    pub fn main_window(mut self, main_window: MainWindow) -> Self {
+        self.app_id = main_window.app_id;
+        self.windows[0] =
+            AppWindow::new(WindowId::MAIN, WindowPlacement::AtPointer, main_window.size);
+        self
+    }
+
+    /// The layers between the program and its platform, the platform's side first.
+    pub fn layers(mut self, layers: Vec<Box<dyn Layer>>) -> Self {
+        self.layers = layers;
+        for layer in &mut self.layers {
+            layer.attach(&self.context);
+        }
+        self
+    }
+
+    /// What loads its renderer on the window the platform hands it (`App::resumed`).
+    pub fn load(mut self, load: Load) -> Self {
+        self.load = Some(load);
+        self
     }
 
     pub fn context(&self) -> &Context {
@@ -391,10 +357,6 @@ impl Runner {
 
     pub fn failure(&self) -> Option<&str> {
         self.failure.as_deref()
-    }
-
-    pub fn finish(mut self) -> Result<(), Box<dyn Error>> {
-        Ok(self.outcome()?)
     }
 
     pub fn outcome(&mut self) -> Result<(), String> {

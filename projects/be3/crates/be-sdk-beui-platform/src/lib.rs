@@ -8,7 +8,6 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::platform::Running;
 use be_lib_window_system::window::WindowState;
@@ -28,7 +27,7 @@ use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Incoming, Launch, Platform, Runner};
+use beui_runner::{Incoming, Runner};
 use beui_types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport, WindowRequest,
     WindowRequests,
@@ -41,86 +40,6 @@ use be_sdk_beui_platform_api::{
 use beui_host::styled::Root;
 use platform::HostPlatform;
 use surface::{ModuleRenderer, Painter, note};
-
-pub struct AppPlatform {
-    host: EditorHost,
-}
-
-impl AppPlatform {
-    pub fn new(host: EditorHost) -> Self {
-        Self { host }
-    }
-}
-
-impl Platform for AppPlatform {
-    fn name(&self) -> &'static str {
-        "app"
-    }
-
-    fn run(self: Box<Self>, launch: Launch) -> Running {
-        Box::pin(async move {
-            let views = Views::default();
-            let mut runner = Runner::new(launch);
-            // An app's async memos run on be-sdk's executor, which its host calls answer on,
-            // not on the runner's; installed before the program's setup makes any.
-            beui_reactive::spawn_with(|future| {
-                be_sdk_api::ops::guest::spawn(future);
-                Ok(())
-            });
-            runner
-                .context()
-                .windows()
-                .set_window_hosting(WindowHosting::Placed);
-            runner.context().windows().set_shows_main(false);
-            runner.context().windows().set_hosts_scrims(true);
-            let waker = self
-                .host
-                .module()
-                .map_or_else(|| self.host.waker(), |module| module.waker());
-            let loaded = Loaded {
-                renderer: Box::new(ModuleRenderer),
-                fonts: None,
-            };
-            let woken = waker.clone();
-            let mut setup = Setup::new(Waker::new(move || waker.wake()));
-            setup.provide(views.clone());
-            runner.start(loaded, setup)?;
-            let mut handler = ModuleRunner {
-                runner,
-                views,
-                windows: HashMap::default(),
-                sized: HashMap::default(),
-                origins: HashMap::default(),
-                described: Vec::new(),
-                actions: Vec::new(),
-                actions_version: 0,
-                sent_actions: HashMap::default(),
-                sent_nodes: HashMap::default(),
-                focused: HashSet::default(),
-                focus_told: HashMap::default(),
-                waker: woken,
-                unlisted: HashSet::default(),
-                listed: HashSet::default(),
-                toggles: HashMap::default(),
-                toggled: 0,
-                floated: HashMap::default(),
-                asks: Vec::new(),
-                escaped: HashMap::default(),
-                spaces: HashMap::default(),
-                placements: HashMap::default(),
-                held: Vec::new(),
-                ratio: 1.0,
-            };
-            // An app holds no keyboard until its host gives one of its views the keyboard
-            // (`Input::Focus` below): a view opened beside the focused one, or in a window
-            // behind, does not have it.
-            handler.runner.push(Incoming::logical(Input::Focus(false)));
-            self.host
-                .handle_views(Box::new(Driver::new(self.host.clone(), handler)));
-            Ok(())
-        })
-    }
-}
 
 struct Runtime;
 
@@ -159,25 +78,69 @@ fn __be3_beui_app_runtime() -> &'static dyn AppRuntime {
     &Runtime
 }
 
+/// Runs `program` as the app: beui's runner, stepped by the host's calls.
 fn launch(
     host: &EditorHost,
     context: Context,
     program: Box<dyn Program>,
 ) -> Result<(), Box<dyn Error>> {
-    let launch = Launch {
-        main_window: MainWindow::default(),
-        context,
-        program,
-        layers: Vec::new(),
+    let views = Views::default();
+    let mut runner = Runner::new(context, program);
+    // An app's async memos run on be-sdk's executor, which its host calls answer on,
+    // not on the runner's; installed before the program's setup makes any.
+    beui_reactive::spawn_with(|future| {
+        be_sdk_api::ops::guest::spawn(future);
+        Ok(())
+    });
+    runner
+        .context()
+        .windows()
+        .set_window_hosting(WindowHosting::Placed);
+    runner.context().windows().set_shows_main(false);
+    runner.context().windows().set_hosts_scrims(true);
+    let waker = host
+        .module()
+        .map_or_else(|| host.waker(), |module| module.waker());
+    let loaded = Loaded {
+        renderer: Box::new(ModuleRenderer),
+        fonts: None,
     };
-    let mut running = Box::new(AppPlatform::new(host.clone())).run(launch);
-    match running
-        .as_mut()
-        .poll(&mut TaskContext::from_waker(TaskWaker::noop()))
-    {
-        Poll::Ready(result) => result,
-        Poll::Pending => Err("the app platform starts without waiting".into()),
-    }
+    let woken = waker.clone();
+    let mut setup = Setup::new(Waker::new(move || waker.wake()));
+    setup.provide(views.clone());
+    runner.start(loaded, setup)?;
+    let mut handler = ModuleRunner {
+        runner,
+        views,
+        windows: HashMap::default(),
+        sized: HashMap::default(),
+        origins: HashMap::default(),
+        described: Vec::new(),
+        actions: Vec::new(),
+        actions_version: 0,
+        sent_actions: HashMap::default(),
+        sent_nodes: HashMap::default(),
+        focused: HashSet::default(),
+        focus_told: HashMap::default(),
+        waker: woken,
+        unlisted: HashSet::default(),
+        listed: HashSet::default(),
+        toggles: HashMap::default(),
+        toggled: 0,
+        floated: HashMap::default(),
+        asks: Vec::new(),
+        escaped: HashMap::default(),
+        spaces: HashMap::default(),
+        placements: HashMap::default(),
+        held: Vec::new(),
+        ratio: 1.0,
+    };
+    // An app holds no keyboard until its host gives one of its views the keyboard
+    // (`Input::Focus` below): a view opened beside the focused one, or in a window
+    // behind, does not have it.
+    handler.runner.push(Incoming::logical(Input::Focus(false)));
+    host.handle_views(Box::new(Driver::new(host.clone(), handler)));
+    Ok(())
 }
 
 struct ModuleRunner {

@@ -14,8 +14,8 @@ mod bench {
     use beui::reactive::view;
     use beui::{CursorIcon, Input, PointerButton, Pos2, Vec2, WindowId};
     use beui_demo::DemoRoot;
+    use beui_host::native::Incoming;
     use beui_host::native::testing::Screen;
-    use beui_host::native::{Incoming, Launch};
     use beui_layer_space::Space;
     use beui_renderer_wgpu::offscreen::OffscreenSurface;
     use beui_runner::Runner;
@@ -50,19 +50,19 @@ mod bench {
             let context: Context = beui_host::native::context();
             context.stop_clock();
             let space = Rc::new(RefCell::new(Space::new()));
-            let mut runner = Runner::new(Launch {
-                main_window: MainWindow {
-                    size: PLATFORM,
-                    ..MainWindow::default()
-                },
+            let mut runner = Runner::new(
                 context,
-                program: Box::new(beui_host::native::build(|| {
+                Box::new(beui_host::native::build(|| {
                     view! {
                         <DemoRoot today={beui_demo::today()} />
                     }
                 })),
-                layers: vec![Box::new(Rc::clone(&space))],
-            });
+            )
+            .main_window(MainWindow {
+                size: PLATFORM,
+                ..MainWindow::default()
+            })
+            .layers(vec![Box::new(Rc::clone(&space))]);
             let renderer: Box<dyn Renderer> = match gpu {
                 true => Box::new(
                     pollster::block_on(OffscreenSurface::new(

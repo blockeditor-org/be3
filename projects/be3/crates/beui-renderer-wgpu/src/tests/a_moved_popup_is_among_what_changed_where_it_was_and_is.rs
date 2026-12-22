@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
 use be_lib_layers::{LayerId, Surface};
+use be_lib_texture_quad::{Pipelines, Quad, Quads};
 use be_lib_window_system::platform::Changed;
 use beui_draw::compose::{Placed, layer_of};
-use beui_draw::texture_quad::{Pipelines, Quad, Quads};
 
 use super::*;
 
@@ -42,13 +42,13 @@ impl Draw for Shows {
         .expect("the screen shows");
         *self.placed.borrow_mut() = vec![Placed {
             layer,
-            texture: Pipelines::of(device, &at).bind(&self.texture),
+            texture: Pipelines::of(device, at.renderer).bind(&self.texture),
             opaque: true,
             srgb_encoded: false,
             inline: false,
         }];
         self.quads.prepare(
-            &Pipelines::of(device, &at),
+            &Pipelines::of(device, at.renderer),
             queue,
             at.format,
             [at.screen.x, at.screen.y],

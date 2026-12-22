@@ -8,8 +8,7 @@
 use std::cell::Cell;
 
 use be_lib_layers::Layer;
-
-use crate::texture_quad::Bound;
+use be_lib_texture_quad::{Bound, Quad};
 
 /// A surface a drawing shows as a layer of its window, with the texture that holds it.
 #[derive(Clone, Debug)]
@@ -47,7 +46,7 @@ pub fn compositing() -> bool {
 /// `pixels_per_point`, whose top left is the window's `origin` (in the target's pixels): what it
 /// shows of its surface, where, turned, faded and rounded as the layer says. Its clip is the
 /// whole target.
-pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> crate::texture_quad::Quad {
+pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> Quad {
     let transform = layer.transform;
     let (across, down) = (
         transform.across() * pixels_per_point,
@@ -70,7 +69,7 @@ pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> crate::te
     let half = [clip.width() * scale.0 * 0.5, clip.height() * scale.1 * 0.5];
     let (width, height) = (layer.size.0 as f32, layer.size.1 as f32);
     let radius = layer.corner_radius.max(0.0) * pixels_per_point;
-    crate::texture_quad::Quad {
+    Quad {
         rect: [
             center[0] - half[0],
             center[1] - half[1],
@@ -88,7 +87,7 @@ pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> crate::te
         corner_radii: layer
             .rounded()
             .map(|rounded| if rounded { radius } else { 0.0 }),
-        ..crate::texture_quad::Quad::default()
+        ..Quad::default()
     }
 }
 
@@ -97,7 +96,7 @@ pub fn quad(layer: &Layer, pixels_per_point: f32, origin: [f32; 2]) -> crate::te
 /// otherwise draw as a texture quad. The quad's clip is kept as the bounds, in the surface's
 /// pixels, of what it lets through, which is exact for an upright quad.
 pub fn layer_of(
-    quad: &crate::texture_quad::Quad,
+    quad: &Quad,
     size: (u32, u32),
     pixels_per_point: f32,
     id: be_lib_layers::LayerId,

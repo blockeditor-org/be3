@@ -26,7 +26,7 @@ pub mod present;
 mod resources;
 mod scene;
 
-pub use resources::{Lost, Resources};
+pub use resources::{Resources, panic_on_errors, watch_loss};
 use scene::{Item, Painted};
 
 #[cfg(all(target_arch = "wasm32", feature = "web"))]

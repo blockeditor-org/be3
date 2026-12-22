@@ -1,11 +1,10 @@
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
+use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_runner::{Launch, Runner};
 
 struct Window(Signal<usize>);
 
@@ -30,12 +29,7 @@ fn the_window_is_raised_once_when_the_program_asks() {
     let _root = crate::reactive::RootScope::new();
     let raised = create_signal(0);
     let asks = create_signal(false);
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Asking(asks)),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(context(), Box::new(Asking(asks)));
     runner
         .start(
             Loaded {

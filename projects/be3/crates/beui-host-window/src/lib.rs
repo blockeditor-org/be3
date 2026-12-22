@@ -23,7 +23,7 @@ pub use html::RunOptions;
 pub use options::RunOptions;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use crate::runner::native_platform;
+pub use options::DrawnPlatform;
 
 #[cfg(beui_html)]
 mod html;

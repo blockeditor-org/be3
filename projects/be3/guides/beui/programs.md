@@ -85,7 +85,7 @@ beui-host-window's `run` calls there.
 starting size (the runner is handed them as the contract's `MainWindow`), where
 `saving_preferences` keeps the program's preferences, `device_extensions` for wgpu's Vulkan device (be-host imports
 Wayland clients' buffers with them), and `platforms` the program offers beside
-the native one (such as `beui_platform_drm::Drm`) for `BEUI_PLATFORM` to pick
+the native one, each with the loader of its renderer (such as `beui_platform_drm::Drm`) for `BEUI_PLATFORM` to pick
 by name (`beui_runner::environment::choose`). `BEUI_RENDERER` and
 `BEUI_LAYERS` pick the renderer and the layer stack the same way; the stacking
 is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/runner.rs.
@@ -137,7 +137,7 @@ the field it was typed into.
 ## Layers
 
 A `beui_runner::Layer` is middleware between a platform and the program:
-drive, space (projects/be3/guides/beui/space.md), xr and be-host's own. `Launch::layers` is
+drive, space (projects/be3/guides/beui/space.md), xr and be-host's own. `Runner::layers` takes
 the stack, the layer nearest the platform first. Input goes up the stack from
 the platform to the program; the program's output and its calls on the
 platform go down. The hooks, in frame order (each documented on the trait):

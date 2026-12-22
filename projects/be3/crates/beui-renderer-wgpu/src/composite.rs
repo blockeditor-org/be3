@@ -8,8 +8,9 @@
 //! on, so what the UI paints between two anchored views lies between them.
 
 use be_lib_layers::{Affine, Layer, LayerId, LayerInput, Surface, WindowLayers};
+use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
 use beui_draw::compose::Placed;
-use beui_draw::texture_quad::{Bound, Hole, Pipelines, Quad, Quads};
+use beui_draw::texture_quad::Hole;
 use beui_types::{Color32, Rect, Vec2, pos2};
 
 /// A root surface: a texture the window's UI is rendered into.

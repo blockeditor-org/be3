@@ -1,10 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use beui::native::{
-    Draw, DrawAt, Drawing,
-    texture_quad::{Bound, Pipelines, Quad, Quads},
-};
+use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
+use beui::native::{Draw, DrawAt, Drawing};
 use bytemuck::{Pod, Zeroable};
 
 use crate::camera::Camera;
@@ -179,7 +177,7 @@ impl SceneRenderer {
 
         Self {
             scene_pipeline,
-            pipelines: Pipelines::of(device, at),
+            pipelines: Pipelines::of(device, at.renderer),
             quads: Quads::default(),
             uniform_buffer,
             uniform_bind_group,

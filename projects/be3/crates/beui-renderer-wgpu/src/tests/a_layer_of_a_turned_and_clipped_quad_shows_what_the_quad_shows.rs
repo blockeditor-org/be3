@@ -1,7 +1,7 @@
 use super::*;
 use be_lib_layers::{LayerId, Surface};
+use be_lib_texture_quad::Quad;
 use beui_draw::compose::{layer_of, quad};
-use beui_draw::texture_quad::Quad;
 
 #[test]
 fn a_layer_of_a_turned_and_clipped_quad_shows_what_the_quad_shows() {

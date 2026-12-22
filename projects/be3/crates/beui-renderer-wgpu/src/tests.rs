@@ -181,7 +181,7 @@ impl Target {
             trace: wgpu::Trace::Off,
         }))
         .expect("the adapter did not provide a device");
-        let lost = crate::Lost::watch(&device);
+        let lost = crate::watch_loss(&device);
         Self::on(device, queue, format, &lost)
     }
 
@@ -189,7 +189,7 @@ impl Target {
         device: wgpu::Device,
         queue: wgpu::Queue,
         format: wgpu::TextureFormat,
-        lost: &crate::Lost,
+        lost: &be_lib_window_system::platform::Lost,
     ) -> Self {
         let renderer = Renderer::new(&crate::Resources::new(&device, format, lost));
         let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -426,7 +426,7 @@ pub struct Shows {
     texture: wgpu::Texture,
     surface: be_lib_layers::Surface,
     id: u64,
-    quads: beui_draw::texture_quad::Quads,
+    quads: be_lib_texture_quad::Quads,
     placed: RefCell<Vec<beui_draw::compose::Placed>>,
 }
 
@@ -450,12 +450,12 @@ impl Draw for Shows {
         _encoder: &mut wgpu::CommandEncoder,
         at: DrawAt,
     ) {
-        let quad = beui_draw::texture_quad::Quad {
+        let quad = be_lib_texture_quad::Quad {
             rect: at.rect,
             clip: at.clip,
             ..Default::default()
         };
-        let pipelines = beui_draw::texture_quad::Pipelines::of(device, &at);
+        let pipelines = be_lib_texture_quad::Pipelines::of(device, at.renderer);
         let texture = pipelines.bind(&self.texture);
         let inline = !matches!(self.surface, be_lib_layers::Surface::Anchored { .. });
         let mut placed = self.placed.borrow_mut();
@@ -615,8 +615,8 @@ pub fn texture_of(target: &Target, width: u32, texels: &[[u8; 4]]) -> wgpu::Text
     texture
 }
 
-pub fn paint_quad(target: &Target, texture: &wgpu::Texture, quad: beui_draw::texture_quad::Quad) {
-    let pipelines = beui_draw::texture_quad::Pipelines::new(&target.device);
+pub fn paint_quad(target: &Target, texture: &wgpu::Texture, quad: be_lib_texture_quad::Quad) {
+    let pipelines = be_lib_texture_quad::Pipelines::new(&target.device);
     let mut encoder = target
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());

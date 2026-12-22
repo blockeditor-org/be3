@@ -3,8 +3,8 @@ use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
 use be_lib_dmabuf::{SyncFiles, Vulkan};
-use beui::Vec2;
-use beui::native::texture_quad::{Bound, Pipelines, Quad};
+use be_lib_geometry::Vec2;
+use be_lib_texture_quad::{Bound, Pipelines, Quad};
 
 use crate::rotation::Rotation;
 

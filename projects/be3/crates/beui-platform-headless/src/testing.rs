@@ -8,7 +8,6 @@ use std::sync::Arc;
 use std::task::{Context as TaskContext, Poll, Waker as TaskWaker};
 use std::time::Duration;
 
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::display::Displays;
 use be_lib_window_system::platform::{PlatformHandle, Surface};
@@ -21,7 +20,7 @@ use beui_core::frame_output::{EscapedOutput, FrameOutput, WindowOutput};
 use beui_core::program::Program;
 use beui_layer_drive::{Drive, Inbox, Reply, ask};
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Incoming, Launch, Layer, LayerFrame, Runner, Shown};
+use beui_runner::{Incoming, Layer, LayerFrame, Runner, Shown};
 use beui_types::Color32;
 use beui_types::{HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest};
 use beui_types::{Input, PointerButton};
@@ -476,12 +475,7 @@ impl<A: Program + 'static> Stepped<A> {
         let layers = std::iter::once(Box::new(Drive::new(inbox.clone())) as Box<dyn Layer>)
             .chain(host)
             .collect();
-        let mut runner = Runner::new(Launch {
-            main_window: MainWindow::default(),
-            context,
-            program: Box::new(program),
-            layers,
-        });
+        let mut runner = Runner::new(context, Box::new(program)).layers(layers);
         let mut window = window(&runner);
         let mut setup = setup;
         match &mut window {

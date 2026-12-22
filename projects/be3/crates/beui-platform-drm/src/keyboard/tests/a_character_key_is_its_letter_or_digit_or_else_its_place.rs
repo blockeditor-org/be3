@@ -1,6 +1,6 @@
 use super::*;
 
-use beui::Key;
+use be_lib_ui_types::Key;
 
 fn named(keyboard: &mut Keyboard, code: u32) -> Option<Key> {
     let pressed = keyboard.key(code, true);

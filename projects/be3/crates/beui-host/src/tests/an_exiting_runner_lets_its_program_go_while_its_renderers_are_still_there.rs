@@ -1,11 +1,10 @@
 use super::*;
-use be_lib_window_system::app::MainWindow;
 use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
+use beui_runner::Runner;
 use beui_runner::renderer::{Loaded, Renderer};
-use beui_runner::{Launch, Runner};
 
 type Log = Signal<Vec<&'static str>>;
 
@@ -69,12 +68,7 @@ impl Drop for Holding {
 fn an_exiting_runner_lets_its_program_go_while_its_renderers_are_still_there() {
     let _root = crate::reactive::RootScope::new();
     let log = create_signal(Vec::new());
-    let mut runner = Runner::new(Launch {
-        main_window: MainWindow::default(),
-        context: context(),
-        program: Box::new(Holding(log)),
-        layers: Vec::new(),
-    });
+    let mut runner = Runner::new(context(), Box::new(Holding(log)));
     let loaded = Loaded {
         renderer: Box::new(Screen(log)),
         fonts: None,
