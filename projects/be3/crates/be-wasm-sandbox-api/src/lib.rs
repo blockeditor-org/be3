@@ -197,6 +197,8 @@ pub mod sandbox {
         /// `next` waiting first; frames no `next` waits for are the spawner's to take, not work
         /// left, so a spawner that counts them asks `next` again in the step that took the last.
         /// Steps the instance wakes itself for to finish what it was sent are waited for too.
+        /// Work it handed on is not: an instance of its own mid-step may be at it for as long as
+        /// it runs.
         /// Answered at once for one that stopped. A spawner that is settled only when its
         /// instances are (the block stack, whose type modules are instances of their own) counts a
         /// step it sent in flight until this answers.

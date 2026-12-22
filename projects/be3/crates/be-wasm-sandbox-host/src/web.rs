@@ -882,6 +882,15 @@ impl Instance {
     /// or for a step, no step on them is in flight, and the interfaces it was granted have no work
     /// left as of its latest step. One that stopped has only what it sent before it stopped left.
     pub fn unsettled(&self) -> Option<&'static str> {
+        self.untaken().or_else(|| {
+            let busy = self.failure.is_none() && self.worker.channel().busy();
+            busy.then_some("what it was granted has work left")
+        })
+    }
+
+    /// Why it has yet to take in all it was sent, or its spawner all it sent, if so: `unsettled`
+    /// but for the work of the interfaces it was granted, which may go on for as long as it runs.
+    pub fn untaken(&self) -> Option<&'static str> {
         if self.worker.has_received() {
             return Some("it sent frames no one took");
         }
@@ -891,10 +900,7 @@ impl Instance {
         if self.worker.starting_with_frames() {
             return Some("frames wait for it to start");
         }
-        self.worker.unsettled().or_else(|| {
-            let busy = self.worker.channel().busy();
-            busy.then_some("what it was granted has work left")
-        })
+        self.worker.unsettled()
     }
 
     /// The awaited ops open between it and its spawner, by method (`Worker::awaited`).
