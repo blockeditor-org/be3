@@ -165,11 +165,10 @@ values are bytes to the server; the typed collections (`Head`, `Versions`, `Jour
 
 ## What changes for people
 
-Each differs from today and needs the user's yes before step 4. The plan assumes the first answer.
+Each differs from today, and the user accepted all five.
 
 1. **Authors lose automatic Manage** on what they make in someone else's space; the space's
    managers have it. A chat that needs moderators of its own is shared as a space of its own.
-   Otherwise the server must track an author per item and grant by it.
 2. **Readers are served the whole access log of a space**, not a proof path. `Query::Names` already
    tells a viewer who else may view a block; this adds their roles, keys and past members. It
    removes proof paths (projects/be3/decisions/editors_are_served_whole_access_logs.md). An
@@ -224,8 +223,7 @@ must answer:
 - **Agents bound to a block** (projects/be3/decisions/a_sandboxs_terminal_host_is_a_block_bound_agent.md)
   as members of a one-item space.
 
-Done when the design is in this plan with a decision file for each choice above, and the user has
-answered "What changes for people".
+Done when the design is in this plan, with a decision file for each choice above.
 
 ### 2. Retention and policies as data
 
@@ -233,8 +231,6 @@ Useful on its own, on today's protocol. `CreateBlock` carries a retention and th
 `be_server::retention` and `max_index_bytes`/`max_thumbnail_bytes` key by type; the client's type
 registration supplies them; only Manage shortens one. Policies become an administrator's op on the
 organization, and the server's own account, `Peer::share_with_server` and `KeyBook::server_held` go.
-
-Needs the user's yes to 5 above first.
 
 Done when be-server depends on neither be-block nor be-block-search-index for these, and nothing in
 it opens sealed content.
