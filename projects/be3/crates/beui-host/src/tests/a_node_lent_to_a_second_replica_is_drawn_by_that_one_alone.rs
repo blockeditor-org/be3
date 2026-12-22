@@ -19,7 +19,12 @@ fn a_node_lent_to_a_second_replica_is_drawn_by_that_one_alone() {
                 {item}
                 <Frame @test_id="first" width=40.0 height=20.0>{first}</Frame>
                 <Frame @test_id="second" width=40.0 height=20.0>
-                    <Show value={lent_later}>
+                    <Show
+                        value={lent_later}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
                         <Replica of={Some(item)} />
                     </Show>
                 </Frame>

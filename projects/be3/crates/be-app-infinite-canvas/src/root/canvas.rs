@@ -676,7 +676,12 @@ fn EntityEmbed(state: CanvasState, id: Uuid) -> CanvasItem {
             width={move || shown.get().width().max(least.get())}
             height={move || shown.get().height().max(least.get())}
         >
-            <Show value={linked}>
+            <Show
+                value={linked}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >
                 <ChildBlock
                     editor={editor}
                     block={target}

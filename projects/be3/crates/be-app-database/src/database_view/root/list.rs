@@ -474,7 +474,12 @@ fn Marks(data: Data, entry: Memo<Option<Rc<DatabaseRow>>>, marks: Memo<Vec<Uuid>
                 let set = create_memo(move || option.with(Option::is_some));
                 view! {
                     <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
-                        <Show value={set}>
+                        <Show
+                            value={set}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
                             <ChoiceMark option={option} size=MARK />
                         </Show>
                     </Frame>

@@ -98,7 +98,12 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
     let readout = create_memo(move || format!("{:.0}%", scale.get() * 100.0));
     view! {
         <Frame>
-            <Show value={actions}>|zoom: ReadSignal<ZoomActions>| {
+            <Show
+                value={actions}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >|zoom: ReadSignal<ZoomActions>| {
                 let zoom = zoom.get_untracked();
                 let reset = zoom.reset.clone();
                 view! {

@@ -757,7 +757,14 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         }
         let ready = create_memo(known);
         view! {
-            <Show value={ready}>|| { place(tab) }</Show>
+            <Show
+                value={ready}
+                fallback={|| view! {
+                    <Frame />
+                }}
+            >|| {
+                place(tab)
+            }</Show>
         }
         .into_output()
     });

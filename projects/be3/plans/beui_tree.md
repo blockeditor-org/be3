@@ -10,12 +10,6 @@ What is left makes the type layer smaller and keeps reactive values out of beui-
 
 ## Decided
 
-- **Two child counts.** Four are left today (`CountOne`, `CountZeroOrOne`, `CountMany`, and
-  `CountNone` for no fallback at all, in `beui-tree/src/children.rs`), with twelve `Or` cases.
-  Only `CountOne` and `CountMany` remain: zero or zero-or-one children count as many. A missing
-  `Show` fallback, `fallback=()`, and a `Dynamic` or `Keyed` without a fallback are then
-  `CountMany`, and the `Or` cases shrink to the joins of two counts. Compiler messages may get
-  marginally worse; that is accepted, but no worse than that.
 - **The `macro_support` markers stay.** The `By*`, `*Takes`, `ReadProp` and `HandsAValue`
   markers each mark one `IntoPropValue`/`Takes` impl, so coherence needs them; they are
   re-exported only so compiler messages name them short.
@@ -31,12 +25,6 @@ What is left makes the type layer smaller and keeps reactive values out of beui-
 
 ## Steps
 
-1. **Collapse the counts.** Remove `CountZeroOrOne` and `CountNone`; what produced them
-   produces `CountMany`, and the `Or` impls are the joins of `CountOne` and `CountMany`. Check
-   the messages for a wrong child count in a `Show`, `Dynamic` and a one-child slot before and
-   after, and put the before and after in the PR. Touches beui-tree and beui-macros, and any
-   crate naming the removed counts (`grep -rn "CountZeroOrOne\|CountNone" crates`). Done when: two
-   counts are left and every crate builds.
 2. **`on_report` out of `WindowSpec`.** `WindowSpec::on_report` (`beui-types/src/window.rs`),
    a `Callback`, is the one reactive value beui-types holds. It moves to what opens the window:
    the overlay's window props in beui-view's contract next to the spec, read by beui-core's

@@ -76,7 +76,12 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
                     radius=Radius::Sm
                     align=Align::Center
                 >
-                    <Show value={checked}>
+                    <Show
+                        value={checked}
+                        fallback={|| view! {
+                            <Frame />
+                        }}
+                    >
                         <Frame width=mark height=mark fill=ColorRole::OnAccent radius=Radius::Xs />
                     </Show>
                 </Frame>

@@ -33,7 +33,6 @@ mod a_show_among_a_run_adds_no_host_node;
 mod a_show_over_an_option_hands_its_children_a_signal_of_what_is_in_it;
 mod a_show_with_a_fallback_fills_a_single_child_slot_and_swaps_it;
 mod a_show_with_a_fallback_swaps_runs_of_different_lengths;
-mod a_show_without_a_fallback_fills_an_optional_single_slot;
 mod a_tracked_read_in_a_component_body_panics_naming_its_type;
 mod a_value_tree_of_action_rows_serialises_through_show_for_each_keyed_and_keep_alive;
 mod an_id_based_scene_graph_spawns_and_despawns_through_show_for_each_keyed_and_keep_alive;
@@ -204,14 +203,6 @@ fn host(child: crate::reactive::LazyChild<DomNode>) -> DomNode {
 impl crate::reactive::IntoChild<DomNode> for crate::reactive::OneOf<DomNode> {
     fn into_child(self) -> DomNode {
         host(self.into_lazy())
-    }
-}
-
-impl crate::reactive::AtMostOneChild<DomNode>
-    for crate::reactive::SingleChild<crate::reactive::ZeroOrOne<DomNode>>
-{
-    fn at_most_one_child(self) -> Option<DomNode> {
-        Some(host(self.0.into_lazy()))
     }
 }
 
