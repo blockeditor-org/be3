@@ -25,9 +25,9 @@ use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use crate::canonical::tickets::{Answer, Settled};
+use crate::canonical::webgpu as web;
 use be_wasm_gpu_convert::webgpu as convert;
-use be_wasm_ops::local::{Promise, Sender, Settled};
 
 use crate::Gpu;
 use crate::tables::Table;
@@ -157,8 +157,8 @@ struct Scope {
     error: Option<Failure>,
     /// Calls made inside it whose errors have not settled yet.
     pending: usize,
-    /// The app's pop, once it popped the scope.
-    popped: Option<Promise<Result<Option<web::GpuError>, web::PopErrorScopeError>>>,
+    /// The ticket of the app's pop, once it popped the scope.
+    popped: Option<u32>,
 }
 
 pub(crate) struct Device {
@@ -167,10 +167,11 @@ pub(crate) struct Device {
     names: Vec<web::GpuFeatureName>,
     queue: u32,
     lost: Option<(web::GpuDeviceLostReason, String)>,
-    losing: Vec<Promise<web::GpuDeviceLostInfo>>,
+    /// The tickets its loss settles, and those each uncaptured error does.
+    losing: Vec<u32>,
     scopes: Vec<Scope>,
     popped: Vec<Scope>,
-    uncaptured: Vec<Sender<web::GpuError>>,
+    uncaptured: Vec<u32>,
 }
 
 /// The errors a call made inside a device's scopes may still raise, and where each goes.
@@ -219,9 +220,11 @@ pub(crate) struct Web {
     owners: HashMap<(Kind, u32), u32>,
     buffers: HashMap<u32, web::GpuBufferUsage>,
     query_sets: HashMap<u32, (web::GpuQueryType, u32)>,
-    maps: HashMap<u64, (u32, Promise<Result<(), web::MapAsyncError>>)>,
-    work: HashMap<u64, Promise<()>>,
-    compiling: Vec<(Compiling, Promise<web::GpuCompilationInfo>)>,
+    /// The buffer and ticket of each map the device was asked for, and the tickets of the
+    /// submitted work and compilations waited for.
+    maps: HashMap<u64, (u32, u32)>,
+    work: HashMap<u64, u32>,
+    compiling: Vec<(Compiling, u32)>,
     /// Pipelines being made off the app's thread (`create-*-pipeline-async`).
     pipelines: pipelines::Pipelines,
     /// Tickets the app gave up on whose promises the host still settles, for what settling
@@ -261,8 +264,21 @@ impl Web {
         }
     }
 
-    /// A ticket for the host's own calls to the guest (`Caller::ticket`): never `REFUSED` (0),
-    /// and, once the count has wrapped, never one still waiting to settle (a device's `lost`
+    /// Lets go of the constants a pipeline's descriptor gave the host.
+    fn drop_constants(
+        &mut self,
+        records: impl IntoIterator<Item = Option<web::RecordGpuPipelineConstantValue>>,
+    ) {
+        for record in records.into_iter().flatten() {
+            self.constants.remove(record.0);
+        }
+    }
+
+    fn settle(&mut self, ticket: u32, answer: Answer) {
+        self.settled.push(Settled { ticket, answer });
+    }
+
+    /// A ticket the app has not been answered with: never 0, and, once the count has wrapped, never one still waiting to settle (a device's `lost`
     /// waits for the app's whole life).
     pub(crate) fn ticket(&mut self) -> u32 {
         loop {
@@ -275,16 +291,11 @@ impl Web {
         }
     }
 
-    /// Whether a promise or sender the host holds has `ticket`.
+    /// Whether something the host holds is yet to settle `ticket`.
     fn waiting(&self, ticket: u32) -> bool {
-        self.maps
-            .values()
-            .any(|(_, promise)| promise.ticket() == ticket)
-            || self.work.values().any(|promise| promise.ticket() == ticket)
-            || self
-                .compiling
-                .iter()
-                .any(|(_, promise)| promise.ticket() == ticket)
+        self.maps.values().any(|(_, map)| *map == ticket)
+            || self.work.values().any(|work| *work == ticket)
+            || self.compiling.iter().any(|(_, info)| *info == ticket)
             || self
                 .pipelines
                 .making
@@ -292,19 +303,12 @@ impl Web {
                 .any(|making| making.ticket == ticket)
             || self.forgotten.contains(&ticket)
             || self.devices.values().any(|device| {
-                device
-                    .losing
-                    .iter()
-                    .any(|promise| promise.ticket() == ticket)
-                    || device
-                        .uncaptured
-                        .iter()
-                        .any(|sender| sender.ticket() == ticket)
+                device.losing.contains(&ticket)
+                    || device.uncaptured.contains(&ticket)
                     || device
                         .popped
                         .iter()
-                        .filter_map(|scope| scope.popped.as_ref())
-                        .any(|promise| promise.ticket() == ticket)
+                        .any(|scope| scope.popped == Some(ticket))
             })
     }
 }
@@ -314,11 +318,6 @@ fn poll_once<F: Future + ?Sized>(future: Pin<&mut F>, waker: &std::task::Waker) 
 }
 
 impl Gpu {
-    /// A ticket the app has not been answered with, for the generated glue.
-    pub fn webgpu_ticket(&mut self) -> u32 {
-        self.web.ticket()
-    }
-
     /// Moves the ticket count to `to`, for a test of what follows when it wraps.
     #[cfg(test)]
     pub(crate) fn wind_tickets(&mut self, to: u32) {
@@ -339,6 +338,20 @@ impl Gpu {
             None => state.scopes.last_mut().expect("a scope is open"),
         };
         scope.pending = scope.pending.saturating_add_signed(more);
+    }
+
+    /// How many adapters, devices, queues, limits' records, pipelines and errors the host holds.
+    #[cfg(test)]
+    pub(crate) fn objects_held(&self) -> [usize; 7] {
+        [
+            self.web.adapters.values().count(),
+            self.web.devices.values().count(),
+            self.web.queues.values().count(),
+            self.web.sizes.values().count(),
+            self.compute_pipelines.values().count(),
+            self.web.labels.len(),
+            self.errors_held(),
+        ]
     }
 
     /// How many errors the host holds for the app to read.
@@ -451,12 +464,9 @@ impl Gpu {
             self.web.log(failure.message);
             return;
         }
-        let senders: Vec<u32> = state.uncaptured.iter().map(Sender::ticket).collect();
-        for ticket in senders {
+        for ticket in state.uncaptured.clone() {
             let error = web::GpuError(self.web.errors.insert(failure.clone()));
-            self.web
-                .settled
-                .push(Sender::<web::GpuError>::new(ticket).send(&error));
+            self.web.settle(ticket, Answer::Uncaptured(Some(error)));
         }
     }
 
@@ -574,11 +584,11 @@ impl Gpu {
             .partition(|scope| scope.pending == 0);
         state.popped = waiting;
         for scope in ready {
-            if let Some(promise) = scope.popped {
+            if let Some(ticket) = scope.popped {
                 let error = scope
                     .error
                     .map(|failure| web::GpuError(self.web.errors.insert(failure)));
-                self.web.settled.push(promise.settle(&Ok(error)));
+                self.web.settle(ticket, Answer::Popped(Ok(error)));
             }
         }
     }
@@ -597,42 +607,34 @@ impl Gpu {
         }
     }
 
-    pub(crate) fn pop_scope(
-        &mut self,
-        device: u32,
-        promise: Promise<Result<Option<web::GpuError>, web::PopErrorScopeError>>,
-    ) {
+    pub(crate) fn pop_scope(&mut self, device: u32, ticket: u32) {
         let lost = self.device_lost(device);
+        let refused = |message| {
+            Answer::Popped(Err(web::PopErrorScopeError {
+                kind: web::PopErrorScopeErrorKind::OperationError,
+                message,
+            }))
+        };
         let state = match self.web.devices.get_mut(device, "device") {
             Ok(state) => state,
-            Err(message) => {
-                let refused = web::PopErrorScopeError {
-                    kind: web::PopErrorScopeErrorKind::OperationError,
-                    message,
-                };
-                self.web.settled.push(promise.settle(&Err(refused)));
-                return;
-            }
+            Err(message) => return self.web.settle(ticket, refused(message)),
         };
         match state.scopes.pop() {
             // A lost device's pops answer no error, as WebGPU's do.
-            Some(_) if lost => self.web.settled.push(promise.settle(&Ok(None))),
+            Some(_) if lost => self.web.settle(ticket, Answer::Popped(Ok(None))),
             Some(mut scope) => {
-                scope.popped = Some(promise);
+                scope.popped = Some(ticket);
                 state.popped.push(scope);
                 self.settle_pops(device);
             }
-            None => self
-                .web
-                .settled
-                .push(promise.settle(&Err(web::PopErrorScopeError {
-                    kind: web::PopErrorScopeErrorKind::OperationError,
-                    message: "there is no error scope to pop".to_owned(),
-                }))),
+            None => {
+                let message = "there is no error scope to pop".to_owned();
+                self.web.settle(ticket, refused(message));
+            }
         }
     }
 
-    /// Settles a device's `lost` promises once it is lost, by the app or the host.
+    /// Settles a device's `lost` tickets once it is lost, by the app or the host.
     fn settle_losses(&mut self) {
         let host = self.settling.lost();
         let devices: Vec<u32> = self.web.devices.handles().collect();
@@ -649,22 +651,22 @@ impl Gpu {
                 continue;
             };
             let losing = std::mem::take(&mut state.losing);
-            let senders = std::mem::take(&mut state.uncaptured);
+            let uncaptured = std::mem::take(&mut state.uncaptured);
             let scopes: Vec<Scope> = state
                 .scopes
                 .drain(..)
                 .chain(state.popped.drain(..))
                 .collect();
-            for promise in losing {
+            for ticket in losing {
                 let info = web::GpuDeviceLostInfo(self.web.lost_infos.insert(lost.clone()));
-                self.web.settled.push(promise.settle(&info));
+                self.web.settle(ticket, Answer::Lost(info));
             }
-            for sender in senders {
-                self.web.settled.push(sender.end());
+            for ticket in uncaptured {
+                self.web.settle(ticket, Answer::Uncaptured(None));
             }
             for scope in scopes {
-                if let Some(promise) = scope.popped {
-                    self.web.settled.push(promise.settle(&Ok(None)));
+                if let Some(ticket) = scope.popped {
+                    self.web.settle(ticket, Answer::Popped(Ok(None)));
                 }
             }
         }
@@ -679,39 +681,67 @@ impl Gpu {
         }
         let dropped: HashSet<u32> = dropped.iter().copied().collect();
         let web = &mut self.web;
-        web.settled
-            .retain(|settled| !dropped.contains(&settled.ticket));
+        let settled = std::mem::take(&mut web.settled);
+        let (unheard, settled): (Vec<_>, Vec<_>) = settled
+            .into_iter()
+            .partition(|settled| dropped.contains(&settled.ticket));
+        web.settled = settled;
         web.compiling
-            .retain(|(_, promise)| !dropped.contains(&promise.ticket()));
+            .retain(|(_, ticket)| !dropped.contains(ticket));
         web.pipelines
             .making
             .retain(|making| !dropped.contains(&making.ticket));
-        for (_, promise) in web.maps.values() {
-            if dropped.contains(&promise.ticket()) {
-                web.forgotten.insert(promise.ticket());
-            }
-        }
-        for promise in web.work.values() {
-            if dropped.contains(&promise.ticket()) {
-                web.forgotten.insert(promise.ticket());
+        let maps = web.maps.values().map(|(_, ticket)| ticket);
+        for ticket in maps.chain(web.work.values()) {
+            if dropped.contains(ticket) {
+                web.forgotten.insert(*ticket);
             }
         }
         for device in web.devices.values_mut() {
-            device
-                .losing
-                .retain(|promise| !dropped.contains(&promise.ticket()));
-            device
-                .uncaptured
-                .retain(|sender| !dropped.contains(&sender.ticket()));
+            device.losing.retain(|ticket| !dropped.contains(ticket));
+            device.uncaptured.retain(|ticket| !dropped.contains(ticket));
             for scope in &mut device.popped {
-                if scope
-                    .popped
-                    .as_ref()
-                    .is_some_and(|promise| dropped.contains(&promise.ticket()))
-                {
-                    scope.popped = None;
-                }
+                scope.popped = scope.popped.filter(|ticket| !dropped.contains(ticket));
             }
+        }
+        for Settled { answer, .. } in unheard {
+            self.unanswered(answer);
+        }
+    }
+
+    /// Lets go of what an answer the app never hears names, which it holds no handle to drop.
+    fn unanswered(&mut self, answer: Answer) {
+        use web::Host as _;
+        match answer {
+            Answer::Adapter(Some(adapter)) => self.gpu_adapter_drop(adapter),
+            Answer::Device(Ok(device)) => {
+                // Nothing was made on it.
+                if let Ok(Device { queue, .. }) = self.web.devices.take(device.0, "device") {
+                    self.web.queues.remove(queue);
+                    self.forget(Kind::Queue, queue);
+                }
+                self.forget(Kind::Device, device.0);
+            }
+            Answer::ComputePipeline(Ok(pipeline)) => self.gpu_compute_pipeline_drop(pipeline),
+            Answer::RenderPipeline(Ok(pipeline)) => self.gpu_render_pipeline_drop(pipeline),
+            Answer::Lost(info) => self.gpu_device_lost_info_drop(info),
+            Answer::Popped(Ok(Some(error))) | Answer::Uncaptured(Some(error)) => {
+                self.gpu_error_drop(error);
+            }
+            Answer::CompilationInfo(info) => {
+                for message in self.gpu_compilation_info_messages(info) {
+                    self.gpu_compilation_message_drop(message);
+                }
+                self.gpu_compilation_info_drop(info);
+            }
+            Answer::Adapter(None)
+            | Answer::Device(Err(_))
+            | Answer::Mapped(_)
+            | Answer::ComputePipeline(Err(_))
+            | Answer::RenderPipeline(Err(_))
+            | Answer::Popped(_)
+            | Answer::Uncaptured(None)
+            | Answer::WorkDone => {}
         }
     }
 
@@ -755,7 +785,7 @@ impl Gpu {
         let mut device_maps = Vec::new();
         for (ticket, mapped) in maps {
             match self.web.maps.remove(&ticket) {
-                Some((buffer, promise)) => {
+                Some((buffer, ticket)) => {
                     let answer = match mapped {
                         true => Ok(()),
                         false => Err(web::MapAsyncError {
@@ -765,7 +795,7 @@ impl Gpu {
                             ),
                         }),
                     };
-                    self.web.settled.push(promise.settle(&answer));
+                    self.web.settle(ticket, Answer::Mapped(answer));
                 }
                 None => device_maps.push((ticket, mapped)),
             }
@@ -773,20 +803,20 @@ impl Gpu {
         let mut device_work = Vec::new();
         for ticket in work_done {
             match self.web.work.remove(&ticket) {
-                Some(promise) => self.web.settled.push(promise.settle(&())),
+                Some(waiting) => self.web.settle(waiting, Answer::WorkDone),
                 None => device_work.push(ticket),
             }
         }
         self.settling.give_back(device_maps, device_work);
         let waker = self.settling.waker();
         let compiling = std::mem::take(&mut self.web.compiling);
-        for (mut compilation, promise) in compiling {
+        for (mut compilation, ticket) in compiling {
             match poll_once(compilation.as_mut(), &waker) {
                 Poll::Ready(info) => {
-                    let handle = self.compilation_info(&info);
-                    self.web.settled.push(promise.settle(&handle));
+                    let info = self.compilation_info(&info);
+                    self.web.settle(ticket, Answer::CompilationInfo(info));
                 }
-                Poll::Pending => self.web.compiling.push((compilation, promise)),
+                Poll::Pending => self.web.compiling.push((compilation, ticket)),
             }
         }
         self.settle_pipelines(wait && (self.paced || self.web.settled.is_empty()));
@@ -823,6 +853,11 @@ impl Gpu {
         descriptor: Option<web::GpuDeviceDescriptor>,
     ) -> Result<web::GpuDevice, web::RequestDeviceError> {
         let refuse = |kind, message: String| web::RequestDeviceError { kind, message };
+        // The record is the host's to let go of, whether it makes the device or refuses.
+        let record = descriptor
+            .as_ref()
+            .and_then(|descriptor| descriptor.required_limits.as_ref())
+            .map(|record| self.web.sizes.take(record.0, "record"));
         let offered = self.device.features();
         let mut features = wgpu::Features::empty();
         let mut names = vec![web::GpuFeatureName::CoreFeaturesAndLimits];
@@ -853,12 +888,8 @@ impl Gpu {
         }
         let host = self.device.limits();
         let mut limits = floor(&host);
-        if let Some(record) = descriptor.required_limits {
-            let asked = self
-                .web
-                .sizes
-                .get(record.0, "record")
-                .cloned()
+        if let Some(asked) = record {
+            let asked = asked
                 .map_err(|message| refuse(web::RequestDeviceErrorKind::TypeError, message))?;
             for (name, value) in asked {
                 let Some(value) = value else {

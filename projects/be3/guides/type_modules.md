@@ -37,9 +37,9 @@ only be-block has moves to be-block-content, or out of the type.
 ## Operations
 
 The apps', the type modules' and the server's protocols are `#[interface]` modules in Rust
-(be-wasm-interface's crate docs give their rules); the sandbox's and the GPU's are still written
-as WIT.
-Neither has a component model underneath: guests ride the pure-guest ABI
+(be-wasm-interface's crate docs give their rules); the sandbox's is still written as WIT, and the
+GPU is WIT for good (projects/be3/guides/app_libraries.md, The gpu).
+None has a component model underneath: guests ride the pure-guest ABI
 (projects/be3/guides/app_libraries.md, The raw app interface), and how a function is declared only decides
 how it travels (projects/be3/decisions/guest_calls_are_async_ops_except_local_ones.md):
 
@@ -47,8 +47,8 @@ how it travels (projects/be3/decisions/guest_calls_are_async_ops_except_local_on
   a `stream<T>` or a resource) is an *op* of the be-wasm-ops kernel: arguments in a frame,
   answered later by whoever holds the other `Connection`, and cancelable.
 - A plain WIT `func` returns into the caller synchronously, which only a host on the
-  guest's own thread can answer, so it is allowed only in a `local` interface (the GPU);
-  the generator refuses it anywhere else.
+  guest's own thread can answer, so the GPU alone has them, in the canonical ABI; the
+  generator refuses it.
 
 ### The kernel
 
@@ -80,13 +80,12 @@ and is detached.
 
 ### The generator
 
-This and the traps below are for the protocols still written as WIT (the sandbox's, the GPU's).
-`projects/be3/crates/be-wasm-ops-bindgen` is a proc macro over `wit-parser` (`generate!({ path,
-world, ... })`). It reads `path` at `CARGO_MANIFEST_DIR`, so the WIT files are buck `resources`, and
-another crate's package is a `foreign_resources` entry named in `deps`
-(projects/monorepo/guides/buck2.md); see be-wasm-gpu-abi's BUCK and `lib.rs` for a crate that uses
-several packages. Its options (`with`, `copy`, `encodings`, `standing`, `local`, `network`) are
-documented on the macro.
+This and the traps below are for the one protocol still written as WIT and carried as ops, the
+sandbox's. `projects/be3/crates/be-wasm-ops-bindgen` is a proc macro over `wit-parser` (`generate!({
+path, world, ... })`). It reads `path` at `CARGO_MANIFEST_DIR`, so the WIT files are buck
+`resources`, and another crate's package is a `foreign_resources` entry named in `deps`
+(projects/monorepo/guides/buck2.md). Its options (`with`, `copy`, `encodings`, `standing`,
+`network`) are documented on the macro.
 
 It generates, per interface, the types, and:
 - for the guest, `guest::<import>` functions returning `Pending<T>` or
@@ -121,44 +120,6 @@ Traps:
   encoding, never byte by byte through serde; code generic over such a call
   takes the encoding as a type parameter. A hand-written serde type on these
   wires uses `serde_bytes` for its byte fields.
-
-### Local interfaces
-
-An interface whose host runs inside the guest's own worker or thread on every
-platform (the GPU device: be-wasm-gpu-shim on the web, V8 fast-API functions
-natively) is named in `local`. Its functions are plain wasm imports returning
-their results: scalars and records of them flattened into wasm arguments,
-strings and lists as pointer and length, options of those as a tag, pointer
-and length, anything else postcard. A call that would take more than 16 wasm
-arguments has its widest flat records encoded instead. A `list<u8>` result is
-copied once, straight into a vector of the right length; a `result` with
-nothing on success answers 0, or its error's encoded length plus one.
-
-Async funcs, and funcs answering a `future` or a `stream`, answer a `u32`
-ticket at once (the host's `Caller::ticket`, unique within the interface), and
-the host is handed a `be_wasm_ops::local::Promise` or `Sender` to settle it
-with later; it settles every promise it holds, failing them when their device
-is lost. Ticket 0 (`REFUSED`) is what a call answers when the host refused it
-or had nothing to answer with (no gpu): the guest panics there, since nothing
-would ever settle it. Every local interface with tickets gets a `[poll]`
-import taking `wait`: the host's `Host::settle` answers what settled since the
-last poll (`Settled`, each value encoded), and the guest's generated
-`settle(wait)` hands it to the futures and streams waiting (`Ticket`, `Items`)
-and wakes them; `waiting()` says whether any still waits, and a dropped one
-stops waiting. `[poll]` also passes the tickets dropped since the last poll
-before they settled (`Settling::take_dropped`), and `Host::settle` is handed
-them first: it settles none of them and lets go of what it held for them, so
-a waiting poll does not wait for them. With `wait`, a host that can block
-blocks until at least one thing settles, or until nothing pending could (no
-async func or future is unsettled: a stream alone never holds it). A poll the host cannot answer
-answers nothing. So `settle` and `waiting` are names an interface's own free
-funcs may not take. Waking the app when anything settles is the host's part,
-not the generated glue's. A `result` with nothing on success is called with
-no room, answering 0, or its error's length plus one, the error fetched
-through `[returned]`; a call the host refused, or whose answer it could not
-write, answers 0 (success), and the refusal reaches the app's host through
-its own report (`Gpu::report`, which stops the app).
-projects/be3/crates/be-wasm-ops-local-test holds the tests of the generated glue.
 
 ### Network worlds
 

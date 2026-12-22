@@ -16,8 +16,10 @@
 // separate memories, so the shim is handed the app's and every import is
 // bound straight to the shim's export for it, which reads and writes what a
 // pointer points at in the app's memory itself: be3_host's under their own
-// names, and each import of the gpu world as `module#name` (be-wasm-ops-bindgen's
-// listing of a world's local imports, which the shim exports). A preview the app
+// names, and each import of the gpu world as `module#name` (gpu_imports!, the
+// listing be-wasm-canonical-bindgen makes of the world, which the shim exports).
+// One whose result holds a list calls the app's cabi_realloc for room, so the
+// shim is handed that too. A preview the app
 // paints leaves the worker as a bitmap of each surface the page exports, and a
 // bitmap another worker painted arrives as a texture the app imports.
 //
@@ -28,7 +30,7 @@
 // through worker.js, which links it here the same way but starts no gpu: it has
 // no display, so the shim is loaded only for the linking it does and opens no
 // device, and the worker's gpu imports, which it never calls, are bound to a
-// shim that answers nothing. A worker is staged under workers/<app id>/, so
+// shim that refuses them. A worker is staged under workers/<app id>/, so
 // libraries are fetched from beside this file, the bundle root, rather than
 // beside the module.
 
@@ -96,6 +98,7 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
     const resolve = (module) => imports(module, (wanted) => answer(wanted, current, shim, answering));
     const runtime = await WebAssembly.instantiate(first, resolve(first));
     let exports = runtime.exports;
+    shimModule.bind_realloc(exports.cabi_realloc);
     if (first !== app) {
         initialize(runtime.exports);
         const plan = dylink.plan(shimModule, modules, identities, runtime, memory);

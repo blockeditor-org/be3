@@ -712,8 +712,12 @@ pub(crate) fn function<'s>(
     Ok(())
 }
 
+/// The canonical ABI's export that finds room in the guest for a result's lists.
+pub(crate) const REALLOC: &str = "cabi_realloc";
+
 /// The exports the host itself calls, which no module imports.
-const HOST_ENTRIES: [&str; 6] = [
+const HOST_ENTRIES: [&str; 7] = [
+    REALLOC,
     "_initialize",
     "_start",
     "wasi_thread_start",

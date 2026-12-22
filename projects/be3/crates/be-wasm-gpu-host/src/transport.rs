@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use be_wasm_gpu_abi::embed::host::Caller;
+use be_wasm_canonical::Guest;
 
 #[derive(Default)]
 pub struct Transport {
@@ -8,30 +8,35 @@ pub struct Transport {
     pub outbox: Vec<Vec<u8>>,
 }
 
-pub trait Transported: Caller {
+pub trait Transported: Guest {
     fn transport(&mut self) -> &mut Transport;
 }
 
-pub fn host_send(caller: &mut impl Transported, pointer: u32, length: u32) {
-    match caller.read(pointer, length) {
-        Ok(frame) => caller.transport().outbox.push(frame),
-        Err(message) => caller.refuse(format!("host_send: {message}")),
-    }
+pub fn host_send(
+    guest: &mut impl Transported,
+    pointer: u32,
+    length: u32,
+) -> Result<(), String> {
+    let frame = be_wasm_canonical::list(guest, pointer, length, 1, 1)?;
+    guest.transport().outbox.push(frame);
+    Ok(())
 }
 
-pub fn host_receive(caller: &mut impl Transported, pointer: u32, capacity: u32) -> i64 {
-    let Some(needed) = caller.transport().inbox.front().map(Vec::len) else {
-        return be_wasm_guest_abi::NO_MESSAGE;
+pub fn host_receive(
+    guest: &mut impl Transported,
+    pointer: u32,
+    capacity: u32,
+) -> Result<i64, String> {
+    let Some(needed) = guest.transport().inbox.front().map(Vec::len) else {
+        return Ok(be_wasm_guest_abi::NO_MESSAGE);
     };
     if needed as u32 > capacity {
-        return needed as i64;
+        return Ok(needed as i64);
     }
-    let mut frame = caller.transport().inbox.pop_front().unwrap_or_default();
-    let written = caller.write(pointer, &frame);
+    be_wasm_canonical::check(guest, pointer, needed as u64, 1)?;
+    let mut frame = guest.transport().inbox.pop_front().unwrap_or_default();
+    guest.write(pointer, &frame);
     // Copied into the guest, it lives on only there: it may hold a secret.
     be_wasm_ops::scrub(&mut frame);
-    if let Err(message) = written {
-        caller.refuse(format!("host_receive: {message}"));
-    }
-    needed as i64
+    Ok(needed as i64)
 }

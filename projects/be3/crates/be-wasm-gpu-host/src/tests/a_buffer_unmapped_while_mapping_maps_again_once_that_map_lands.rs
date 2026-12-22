@@ -5,12 +5,10 @@ use super::*;
 fn maps(gpu: &mut Gpu, tickets: &[u32]) -> Vec<bool> {
     let mut answers: Vec<Option<bool>> = vec![None; tickets.len()];
     for _ in 0..16 {
-        for settled in gpu.settle(true, &[]) {
+        for settled in gpu.poll(true, &[]) {
             if let Some(at) = tickets.iter().position(|ticket| *ticket == settled.ticket) {
-                let value = settled.value.expect("a map settles with a value");
-                let answer: Result<(), MapAsyncError> =
-                    be_wasm_ops::decode(&value).expect("what settled decodes");
-                answers[at] = Some(answer.is_ok());
+                let answer: Option<Result<(), MapAsyncError>> = Answered::of(settled.answer);
+                answers[at] = answer.map(|answer| answer.is_ok());
             }
         }
         if answers.iter().all(Option::is_some) {
@@ -44,18 +42,16 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
             label: None,
         },
     );
-    let map = |gpu: &mut Gpu, ticket| {
-        gpu.gpu_buffer_map_async(
+    let map = |gpu: &mut Gpu| {
+        gpu.map_async(
             GpuBuffer(buffer.0),
             GpuMapMode::READ,
             None,
-            None,
-            be_wasm_ops::local::Promise::new(ticket),
-        )
+            None)
     };
     let state = |gpu: &mut Gpu| gpu.gpu_buffer_map_state(GpuBuffer(buffer.0));
 
-    map(&mut gpu, 1);
+    let first = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
     assert_eq!(state(&mut gpu), GpuBufferMapState::Unmapped);
     // The device's buffer still has that map in flight, so it is not unmapped under it: wgpu
@@ -73,34 +69,34 @@ fn a_buffer_unmapped_while_mapping_maps_again_once_that_map_lands() {
         Some(false),
         "the app's unmap waits for the map in flight instead of reaching the device"
     );
-    map(&mut gpu, 2);
+    let second = map(&mut gpu);
     assert_eq!(state(&mut gpu), GpuBufferMapState::Pending);
     assert_eq!(
-        maps(&mut gpu, &[1, 2]),
+        maps(&mut gpu, &[first, second]),
         [false, true],
         "the unmapped map fails and the one asked for after it maps"
     );
     assert_eq!(state(&mut gpu), GpuBufferMapState::Mapped);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
 
-    map(&mut gpu, 3);
+    let third = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
-    map(&mut gpu, 4);
+    let fourth = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
-    map(&mut gpu, 5);
+    let fifth = map(&mut gpu);
     assert_eq!(
-        maps(&mut gpu, &[3, 4, 5]),
+        maps(&mut gpu, &[third, fourth, fifth]),
         [false, false, true],
         "a waiting map unmapped in turn fails, and the last maps"
     );
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
 
-    map(&mut gpu, 6);
+    let sixth = map(&mut gpu);
     gpu.gpu_buffer_unmap(GpuBuffer(buffer.0)).unwrap();
-    map(&mut gpu, 7);
+    let seventh = map(&mut gpu);
     gpu.gpu_buffer_destroy(GpuBuffer(buffer.0));
     assert_eq!(
-        maps(&mut gpu, &[6, 7]),
+        maps(&mut gpu, &[sixth, seventh]),
         [false, false],
         "destroying the buffer fails the map waiting on it"
     );

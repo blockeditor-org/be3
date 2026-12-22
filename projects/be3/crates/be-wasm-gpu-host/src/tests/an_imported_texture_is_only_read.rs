@@ -26,15 +26,15 @@ fn an_imported_texture_is_only_read() {
         view_formats: &[],
     });
     gpu.imports().lock().unwrap().insert(9, shared);
-    let texture = be_wasm_gpu_abi::embed::host::Host::import_texture(&mut gpu, 9)
+    let texture = crate::canonical::host::Host::import_texture(&mut gpu, 9)
         .expect("the image is shared");
     assert_eq!(
         gpu.gpu_texture_usage(GpuTexture(texture.0)),
         GpuTextureUsage::TEXTURE_BINDING
     );
 
-    let refused = |gpu: &mut Gpu, ticket: u32, what: &str| {
-        let caught = pop(gpu, device, ticket)
+    let refused = |gpu: &mut Gpu, what: &str| {
+        let caught = pop(gpu, device)
             .expect("the scope pops")
             .unwrap_or_else(|| panic!("{what} is refused"));
         gpu.gpu_error_message(caught)
@@ -56,7 +56,7 @@ fn an_imported_texture_is_only_read() {
             label: None,
         }),
     );
-    refused(&mut gpu, 1, "a view to render into");
+    refused(&mut gpu, "a view to render into");
 
     let destination = || GpuTexelCopyTextureInfo {
         texture: GpuTexture(texture.0),
@@ -82,7 +82,7 @@ fn an_imported_texture_is_only_read() {
         },
         extent(),
     );
-    assert!(refused(&mut gpu, 2, "a write").contains("only read"));
+    assert!(refused(&mut gpu, "a write").contains("only read"));
 
     let source = gpu.gpu_device_create_buffer(device, buffer(GpuBufferUsage::COPY_SRC));
     let encoder = gpu.gpu_device_create_command_encoder(device, None);
@@ -98,7 +98,7 @@ fn an_imported_texture_is_only_read() {
         destination(),
         extent(),
     );
-    assert!(refused(&mut gpu, 3, "a copy").contains("only read"));
+    assert!(refused(&mut gpu, "a copy").contains("only read"));
 
     let layout = gpu.gpu_device_create_bind_group_layout(
         device,
@@ -130,5 +130,5 @@ fn an_imported_texture_is_only_read() {
             label: None,
         },
     );
-    refused(&mut gpu, 4, "binding it to be written");
+    refused(&mut gpu, "binding it to be written");
 }

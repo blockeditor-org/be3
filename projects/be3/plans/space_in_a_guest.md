@@ -9,9 +9,9 @@ design. Space keeps its fonts by moving: a guest links beui's wasm library like 
 the host's layer list is only textures, transforms, clips and opacity.
 
 Space is a guest, rather than staying in the host, because XR apps will be guests too: what
-Space needs from the host (multiview, MSAA and mipmaps on the gpu, controller poses as input, a
-pose latched just before the submit, composition layers) is what any XR guest needs, and Space
-is its first user.
+Space needs from the host (panels' textures and the headset's images on the gpu, controller
+poses as input, a pose latched just before the submit, composition layers, later multiview) is
+what any XR guest needs, and Space is its first user.
 
 be-host stopped offering Space (`BEUI_LAYERS=space`, the headset) when its own UI went
 (be-host's `src/ui` and `src/compositor`), and Space keeps working in beui-demo meanwhile. This plan brings it back to be-host. Running today's
@@ -91,17 +91,42 @@ tested headless through the simulator and a fake XR session on Linux.
    projects/be3/plans/host_as_platform_adapter.md step 23 (the root opening OS and offscreen windows) to the
    compositor (be-root) as its own provider, drives the compositor's frame as described above,
    places each of the compositor's windows as a panel from its offscreen window, and routes
-   input with the router over a ray test. `render.rs` draws on be3:gpu: list what it uses
-   (mipmap generation, MSAA, multiview) and make each available to guests, through wasi:webgpu
-   where it has it and in `be3:gpu/host` where it does not (multiview), rather than working
-   around it, since XR apps will need the same. Done when: be-host runs Space over be-root in
+   input with the router over a ray test. `render.rs` draws on be3:gpu, which reaches all it uses
+   but what "What render.rs needs of the gpu" below lists. Done when: be-host runs Space over be-root in
    the simulator again (`BEUI_LAYERS=space` or its successor), with host tests in place of the
    Space host tests removed with be-host's own UI, and projects/be3/guides/beui/space.md says how. Depends
-   on: projects/be3/plans/host_as_platform_adapter.md step 23, and projects/be3/plans/be3_gpu_is_wasi_webgpu.md step 1a
-   (guests bind wasi:webgpu through wit-bindgen). Its few async gpu calls (adapter and device
-   requests, async pipelines) keep the ticket lowering until
+   on: projects/be3/plans/host_as_platform_adapter.md step 23. Its few async gpu calls (adapter and
+   device requests, async pipelines) go through `be3:gpu/tickets` until
    projects/be3/plans/deferred/wasi_webgpu_async.md. Crates: a new Space guest crate, be-host,
    be-wasm-root-host.
+
+   **What `render.rs` needs of the gpu.** Most of it a guest has already, through wasi:webgpu,
+   which be-wasm-gpu-guest puts under the same `wgpu` calls:
+
+   - MSAA: four-sample color and `Depth32Float` targets, pipelines of the same sample count, and
+     a `resolve_target` in the pass. Only one resolved target per eye leaves the pass.
+   - Mipmap generation: nothing in WebGPU makes mipmaps, natively or in a guest. `render.rs`
+     draws each level from the one above it, in a pass of its own over a view of one level, and a
+     guest can do the same.
+   - Sampling panels: trilinear, 16 times anisotropic samplers, `textureSampleBias`, and views
+     of another format (`view_formats`).
+   - Uniform buffers written each frame, instanced strips, blending and depth comparison.
+
+   What a guest cannot reach today:
+
+   | What | Today | Where it would come from |
+   |---|---|---|
+   | A panel's pixels | Space paints each window's output into its own texture with beui-renderer-wgpu | the offscreen window's texture from the host, by `be3:gpu/host`: `import-texture` hands over a texture by id already, but only for pictures shared with every app. It needs one that follows a window's texture as it is resized and says when it changed. It has one level, so Space copies it into level 0 of a texture of its own and draws the rest |
+   | The headset's images | beui-layer-xr hands over the views of the eyes' swapchain images | `be3:gpu/host`, in step 3: an eye's image as a texture the guest may draw to and resolve into. In the simulator the target is a surface, which it has |
+   | Multiview | not used: each eye is a pass of its own into a swapchain of its own (projects/be3/plans/deferred/vr.md, "Multiview") | `be3:gpu/host`, when both eyes are drawn in one pass |
+
+   Multiview is therefore no part of moving `render.rs`, and an optimization for headsets and XR
+   apps after. In wgpu it takes a view mask on both the render pass and each pipeline drawn in
+   it, `@builtin(view_index)` in the shader, `Features::MULTIVIEW`, and, to keep MSAA,
+   `Features::MULTISAMPLE_ARRAY` for a two-layer target of four samples. All of it is native
+   only, and WebGPU's descriptors have no field for the mask, so `be3:gpu/host` would have its own calls that
+   begin such a pass and make such a pipeline from wasi:webgpu's descriptors and a mask, and a
+   way to say the device has it.
 2. **Chrome as beui UI.** Bars, buttons, titles, notices and cursor labels become styled
    components on Space's own offscreen windows, and `chrome.rs`, `notice.rs` and `cursor.rs`'s
    painted shapes and own `Context` go. Done when: paintings of the chrome under two themes, from

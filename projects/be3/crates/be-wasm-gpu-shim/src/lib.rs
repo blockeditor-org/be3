@@ -19,8 +19,7 @@ thread_local! {
 struct Shim {
     gpu: Gpu,
     screens: Screens,
-    memory: Option<js_sys::WebAssembly::Memory>,
-    returned: Vec<u8>,
+    guest: exports::Guest,
     gpu_time: f64,
     submit_time: f64,
     failure: Option<String>,
@@ -54,8 +53,7 @@ pub async fn start() -> Result<(), JsValue> {
             .waking(std::sync::Arc::new(wake))
             .owning_device(),
         screens,
-        memory: None,
-        returned: Vec::new(),
+        guest: Default::default(),
         gpu_time: 0.0,
         submit_time: 0.0,
         failure: None,
@@ -88,7 +86,14 @@ pub fn bind_wake(wake: js_sys::Function) {
 
 #[wasm_bindgen]
 pub fn bind(memory: JsValue) {
-    with(|shim| shim.memory = exports::memory(memory), ());
+    with(|shim| shim.guest.bind(memory), ());
+}
+
+/// Hands the shim the guest's `cabi_realloc`, by which a gpu call's result that holds lists finds
+/// room in the guest.
+#[wasm_bindgen]
+pub fn bind_realloc(realloc: JsValue) {
+    with(|shim| shim.guest.bind_realloc(realloc), ());
 }
 
 #[wasm_bindgen]

@@ -5,10 +5,9 @@
 
 use std::sync::{Arc, mpsc};
 
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use crate::canonical::{tickets, webgpu as web};
 use be_wasm_gpu_convert::Convert;
 use be_wasm_gpu_convert::allowed::Allowed;
-use be_wasm_ops::local::Settled;
 
 use super::{Failure, Kind, limits};
 use crate::Gpu;
@@ -229,18 +228,24 @@ enum Made {
 
 type Answer = Result<Made, (web::GpuPipelineErrorReason, String)>;
 
-/// Settles an async pipeline's promise with its handle or why it was not made.
-pub(crate) type Settle = Box<dyn FnOnce(Result<u32, web::CreatePipelineError>) -> Settled>;
+/// What an async pipeline's ticket settles with: its handle, or why it was not made.
+fn settled(kind: Kind, made: Result<u32, web::CreatePipelineError>) -> tickets::Answer {
+    match kind {
+        Kind::RenderPipeline => {
+            tickets::Answer::RenderPipeline(made.map(web::GpuRenderPipeline))
+        }
+        _ => tickets::Answer::ComputePipeline(made.map(web::GpuComputePipeline)),
+    }
+}
 
-/// A pipeline being made for an app device's promise.
+/// A pipeline being made for an app device's ticket.
 pub(crate) struct Making {
     pub(super) ticket: u32,
     id: u64,
     kind: Kind,
     device: u32,
     label: Option<String>,
-    settle: Settle,
-    /// Held while the promise waits: a job whose `Making` is gone (its ticket was dropped, or
+    /// Held while the ticket waits: a job whose `Making` is gone (its ticket was dropped, or
     /// the app stopped) is not made, and wakes nobody.
     _waiting: Arc<()>,
 }
@@ -387,7 +392,7 @@ fn refused(reason: web::GpuPipelineErrorReason, message: String) -> web::CreateP
 }
 
 impl Gpu {
-    /// Makes `job`'s pipeline for `device`'s promise: natively on one of the app's pipeline
+    /// Makes `job`'s pipeline for `device`'s ticket: natively on one of the app's pipeline
     /// threads, settled by the poll once made (the thread wakes the app); at once in a browser.
     /// `kind` is the kind of pipeline `job` makes.
     pub(super) fn compile(
@@ -396,19 +401,19 @@ impl Gpu {
         kind: Kind,
         label: Option<String>,
         job: Result<Job, Failure>,
-        (ticket, settle): (u32, Settle),
+        ticket: u32,
     ) {
         let job = match job {
             // As in WebGPU, a lost device's pipeline is invalid rather than refused.
             _ if self.device_lost(device) => {
                 let invalid = self.invalid_pipeline(kind, device, label.as_deref());
-                self.web.settled.push(settle(Ok(invalid)));
+                self.web.settle(ticket, settled(kind, Ok(invalid)));
                 return self.settling.wake();
             }
             Ok(job) => job,
             Err(failure) => {
                 let refusal = refused(web::GpuPipelineErrorReason::Validation, failure.message);
-                self.web.settled.push(settle(Err(refusal)));
+                self.web.settle(ticket, settled(kind, Err(refusal)));
                 return self.settling.wake();
             }
         };
@@ -434,7 +439,7 @@ impl Gpu {
             }));
             if let Err(message) = run {
                 let refusal = refused(web::GpuPipelineErrorReason::Internal, message);
-                self.web.settled.push(settle(Err(refusal)));
+                self.web.settle(ticket, settled(kind, Err(refusal)));
                 return self.settling.wake();
             }
         }
@@ -449,7 +454,6 @@ impl Gpu {
             kind,
             device,
             label,
-            settle,
             _waiting: waiting,
         });
     }
@@ -478,7 +482,7 @@ impl Gpu {
             kind,
             device,
             label,
-            settle,
+            ticket,
             ..
         } = making;
         let answer = match answer {
@@ -503,7 +507,7 @@ impl Gpu {
                 Ok(handle)
             }
         };
-        self.web.settled.push(settle(answer));
+        self.web.settle(ticket, settled(kind, answer));
     }
 
     /// An invalid pipeline of `kind` (a handle with nothing behind it) on `device`, as WebGPU

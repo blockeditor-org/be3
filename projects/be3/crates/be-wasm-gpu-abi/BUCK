@@ -1,4 +1,4 @@
-load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package")
 load("@root//third-party:dependencies.bzl", "dependency_file")
 
 cargo_package()
@@ -14,17 +14,10 @@ dependency_file(
     visibility = ["PUBLIC"],
 )
 
-# Where a crate whose WIT uses be3:gpu maps the fetched file, beside `:wit`.
-WEBGPU = {":webgpu.wit": "projects/be3/crates/be-wasm-gpu-abi/wit/deps/webgpu/webgpu.wit"}
-
-WIT = {
-    "foreign_resources": dict({"//projects/be3/crates/be-wasm-ops:wit": "projects/be3/crates/be-wasm-ops"}, **WEBGPU),
-    "resources": glob(["wit/*.wit"]),
-}
-
-cargo_library(**WIT)
-
-cargo_test(**WIT)
+cargo_library(
+    foreign_resources = {":webgpu.wit": "projects/be3/crates/be-wasm-gpu-abi/wit/deps/webgpu/webgpu.wit"},
+    resources = glob(["wit/*.wit"]),
+)
 
 # The WIT a crate that uses be3:gpu maps, with the fetched wasi:webgpu where
 # the generator reads it.

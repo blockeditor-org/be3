@@ -77,8 +77,9 @@ while working on it.
 
 ### Apps and the server
 
-- `//projects/be3/crates/be-wasm-host:example-gpu-calls` times an app's per-draw wasi:webgpu calls through
-  V8 into wgpu's noop device: about 50 ns a call in release in November 2026. Each call looks
+- `//projects/be3/crates/be-wasm-host:example-gpu-calls` times each of an app's per-draw wasi:webgpu calls
+  (be-wasm-guest-webgpu's) through V8 into wgpu's noop device: about 50 to 65 ns a call in
+  release, and 100 for `set-bind-group`, whose error could hold a string. Each call looks
   up its pass, which keeps its device, and records into it in place (`Gpu::recorded`); moving
   a pass out of its table and back each call, with a lock and an owner lookup, cost about 125.
 - `//projects/be3/crates/be-block-model:example-text-snapshot-bench` (the suite's `text-snapshot`) times an

@@ -9,31 +9,41 @@ fn escaped(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("\\{byte:02x}")).collect()
 }
 
-/// A guest whose `$ask_adapter` asks wasi:webgpu for an adapter with the options at a pointer
-/// (none, at 0): a gpu call that reads the guest's memory, answering a ticket.
+/// A guest whose `$ask_adapter` asks for an adapter of the feature level named by the string at a
+/// pointer, `$level`'s at 0: a gpu call that reads the guest's memory, answering a ticket.
 fn guest(body: &str) -> String {
-    let options =
-        be_wasm_ops::encode(&None::<be_wasm_gpu_abi::webgpu::webgpu::GpuRequestAdapterOptions>);
+    reallocating_guest(body, "unreachable")
+}
+
+/// A guest whose `cabi_realloc` is `realloc`, which `$poll` calls: it answers a list.
+fn reallocating_guest(body: &str, realloc: &str) -> String {
     format!(
         r#"(module
             (import "env" "memory" (memory 1 4))
             (import "{webgpu}" "get-gpu" (func $get_gpu (result i32)))
-            (import "{webgpu}" "[method]gpu.request-adapter" (func $request_adapter (param i32 i32 i32) (result i32)))
+            (import "{tickets}" "request-adapter" (func $request_adapter
+                (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
+            (import "{tickets}" "poll" (func $poll (param i32 i32 i32 i32)))
             (import "be3_host" "host_send" (func $host_send (param i32 i32)))
             (import "be3_host" "host_receive" (func $host_receive (param i32 i32) (result i64)))
-            (data (i32.const 0) "{options}")
+            (data (i32.const 0) "{LEVEL}")
             (global $length i32 (i32.const {length}))
             (func $ask_adapter (param $at i32) (param $length i32) (result i32)
-                (call $request_adapter (call $get_gpu) (local.get $at) (local.get $length)))
+                (call $request_adapter (call $get_gpu) (i32.const 1)
+                    (i32.const 1) (local.get $at) (local.get $length)
+                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
+            (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) {realloc})
             (func (export "app_start"))
             (func (export "app_shutdown"))
             (func (export "app_step") {body})
         )"#,
-        options = escaped(&options),
-        length = options.len(),
-        webgpu = be_wasm_gpu_abi::embed::webgpu::MODULE,
+        length = LEVEL.len(),
+        webgpu = be_wasm_gpu_host::canonical::webgpu::MODULE,
+        tickets = be_wasm_gpu_host::canonical::tickets::MODULE,
     )
 }
+
+const LEVEL: &str = "core";
 
 /// A root library: the memory it imports, its table and stack pointer, and what the app above
 /// it reaches through it.
@@ -185,6 +195,7 @@ mod a_guest_that_grows_its_memory_is_read_where_it_grew;
 mod a_guest_that_never_reaches_the_gpu_opens_no_device;
 mod a_guest_that_reaches_the_gpu_without_a_device_is_told_why;
 mod a_guest_that_reads_past_its_memory_traps;
+mod a_guest_that_stops_in_a_host_call_reaches_no_other;
 mod a_guest_that_would_have_threads_is_refused;
 mod a_guests_wait_on_a_held_clock_returns_once_the_clock_is_held_past_it;
 mod a_library_that_is_not_what_it_is_named_is_refused;

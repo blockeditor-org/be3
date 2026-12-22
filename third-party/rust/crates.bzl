@@ -25219,7 +25219,13 @@ third_party = {
         },
         "name": "id-arena",
         "platforms": {
+            "android-arm64": {},
+            "linux-arm64": {},
             "linux-x86_64": {},
+            "macos-arm64": {},
+            "macos-x86_64": {},
+            "windows-arm64": {},
+            "windows-x86_64": {},
         },
         "profile_flags": [
             "-Cdebuginfo=0",
@@ -40841,6 +40847,40 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "0.2.37",
+    },
+    "prettyplease-0.3.0": {
+        "build_script": {
+            "crate_root": "build.rs",
+            "edition": "2021",
+        },
+        "env": {
+            "CARGO_PKG_AUTHORS": "David Tolnay <dtolnay@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "A minimal `syn` syntax tree pretty-printer",
+            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/dtolnay/prettyplease",
+            "CARGO_PKG_RUST_VERSION": "1.71",
+        },
+        "library": {
+            "crate": "prettyplease",
+            "crate_root": "src/lib.rs",
+            "edition": "2021",
+            "proc_macro": False,
+        },
+        "links": "prettyplease03",
+        "name": "prettyplease",
+        "platforms": {
+            "linux-x86_64": {
+                "deps": [
+                    ":proc-macro2-1.0.106",
+                    ":syn-3.0.10",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.3.0",
     },
     "primefield-0.14.0": {
         "build_script": None,
@@ -65774,6 +65814,72 @@ third_party = {
         ],
         "version": "0.257.1",
     },
+    "wasm-encoder-0.264.0": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Nick Fitzgerald <fitzgen@gmail.com>",
+            "CARGO_PKG_DESCRIPTION": "A low-level WebAssembly encoder.\n",
+            "CARGO_PKG_LICENSE": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-encoder",
+            "CARGO_PKG_RUST_VERSION": "1.88.0",
+        },
+        "library": {
+            "crate": "wasm_encoder",
+            "crate_root": "src/lib.rs",
+            "edition": "2024",
+            "proc_macro": False,
+        },
+        "name": "wasm-encoder",
+        "platforms": {
+            "linux-x86_64": {
+                "deps": [
+                    ":leb128fmt-0.1.0",
+                    ":wasmparser-0.264.0",
+                ],
+                "features": [
+                    "component-model",
+                    "std",
+                    "wasmparser",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.264.0",
+    },
+    "wasm-metadata-0.264.0": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_DESCRIPTION": "Read and manipulate WebAssembly metadata",
+            "CARGO_PKG_LICENSE": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-metadata",
+            "CARGO_PKG_RUST_VERSION": "1.88.0",
+        },
+        "library": {
+            "crate": "wasm_metadata",
+            "crate_root": "src/lib.rs",
+            "edition": "2024",
+            "proc_macro": False,
+        },
+        "name": "wasm-metadata",
+        "platforms": {
+            "linux-x86_64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":indexmap-2.14.0",
+                    ":wasm-encoder-0.264.0",
+                    ":wasmparser-0.264.0",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.264.0",
+    },
     "wasmi-1.1.0": {
         "build_script": None,
         "env": {
@@ -66475,6 +66581,142 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "0.257.1",
+    },
+    "wasmparser-0.264.0": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Yury Delendik <ydelendik@mozilla.com>",
+            "CARGO_PKG_DESCRIPTION": "A simple event-driven library for parsing WebAssembly binary files.\n",
+            "CARGO_PKG_LICENSE": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasmparser",
+            "CARGO_PKG_RUST_VERSION": "1.88.0",
+        },
+        "library": {
+            "crate": "wasmparser",
+            "crate_root": "src/lib.rs",
+            "edition": "2024",
+            "proc_macro": False,
+        },
+        "name": "wasmparser",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":hashbrown-0.17.1",
+                    ":indexmap-2.14.0",
+                    ":semver-1.0.28",
+                ],
+                "features": [
+                    "component-model",
+                    "features",
+                    "hash-collections",
+                    "simd",
+                    "std",
+                    "validate",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":hashbrown-0.17.1",
+                    ":indexmap-2.14.0",
+                    ":semver-1.0.28",
+                ],
+                "features": [
+                    "component-model",
+                    "features",
+                    "hash-collections",
+                    "simd",
+                    "std",
+                    "validate",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":hashbrown-0.17.1",
+                    ":indexmap-2.14.0",
+                    ":semver-1.0.28",
+                ],
+                "features": [
+                    "component-model",
+                    "features",
+                    "hash-collections",
+                    "simd",
+                    "std",
+                    "validate",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":hashbrown-0.17.1",
+                    ":indexmap-2.14.0",
+                    ":semver-1.0.28",
+                ],
+                "features": [
+                    "component-model",
+                    "features",
+                    "hash-collections",
+                    "simd",
+                    "std",
+                    "validate",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":hashbrown-0.17.1",
+                    ":indexmap-2.14.0",
+                    ":semver-1.0.28",
+                ],
+                "features": [
+                    "component-model",
+                    "features",
+                    "hash-collections",
+                    "simd",
+                    "std",
+                    "validate",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":hashbrown-0.17.1",
+                    ":indexmap-2.14.0",
+                    ":semver-1.0.28",
+                ],
+                "features": [
+                    "component-model",
+                    "features",
+                    "hash-collections",
+                    "simd",
+                    "std",
+                    "validate",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":hashbrown-0.17.1",
+                    ":indexmap-2.14.0",
+                    ":semver-1.0.28",
+                ],
+                "features": [
+                    "component-model",
+                    "features",
+                    "hash-collections",
+                    "simd",
+                    "std",
+                    "validate",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.264.0",
     },
     "wast-257.0.1": {
         "build_script": None,
@@ -72685,16 +72927,237 @@ third_party = {
         ],
         "version": "0.10.1",
     },
-    "wit-parser-0.254.0": {
+    "wit-bindgen-0.64.1": {
+        "build_script": {
+            "crate_root": "build.rs",
+            "edition": "2024",
+        },
+        "env": {
+            "CARGO_PKG_AUTHORS": "Alex Crichton <alex@alexcrichton.com>",
+            "CARGO_PKG_DESCRIPTION": "Rust bindings generator and runtime support for WIT and the component model.\nUsed when compiling Rust programs to the component model.\n",
+            "CARGO_PKG_LICENSE": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/bytecodealliance/wit-bindgen",
+        },
+        "library": {
+            "crate": "wit_bindgen",
+            "crate_root": "src/lib.rs",
+            "edition": "2024",
+            "proc_macro": False,
+        },
+        "name": "wit-bindgen",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "wasi": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "wasm32-bindgen": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                ],
+                "features": [
+                    "bitflags",
+                    "std",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.64.1",
+    },
+    "wit-bindgen-core-0.64.1": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Alex Crichton <alex@alexcrichton.com>",
+            "CARGO_PKG_DESCRIPTION": "Low-level support for bindings generation based on WIT files for use with\n`wit-bindgen-cli` and other languages.\n",
+            "CARGO_PKG_LICENSE": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+            "CARGO_PKG_REPOSITORY": "https://github.com/bytecodealliance/wit-bindgen",
+            "CARGO_PKG_RUST_VERSION": "1.85.0",
+        },
+        "library": {
+            "crate": "wit_bindgen_core",
+            "crate_root": "src/lib.rs",
+            "edition": "2024",
+            "proc_macro": False,
+        },
+        "name": "wit-bindgen-core",
+        "platforms": {
+            "linux-x86_64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":heck-0.5.0",
+                    ":wit-parser-0.264.0",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.64.1",
+    },
+    "wit-bindgen-rust-0.64.1": {
+        "build_script": {
+            "crate_root": "build.rs",
+            "edition": "2024",
+        },
+        "env": {
+            "CARGO_PKG_AUTHORS": "Alex Crichton <alex@alexcrichton.com>",
+            "CARGO_PKG_DESCRIPTION": "Rust bindings generator for WIT and the component model, typically used through\nthe `wit-bindgen` crate's `generate!` macro.\n",
+            "CARGO_PKG_LICENSE": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+            "CARGO_PKG_REPOSITORY": "https://github.com/bytecodealliance/wit-bindgen",
+        },
+        "library": {
+            "crate": "wit_bindgen_rust",
+            "crate_root": "src/lib.rs",
+            "edition": "2024",
+            "proc_macro": False,
+        },
+        "name": "wit-bindgen-rust",
+        "platforms": {
+            "linux-x86_64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":heck-0.5.0",
+                    ":indexmap-2.14.0",
+                    ":prettyplease-0.3.0",
+                    ":syn-3.0.10",
+                    ":wasm-metadata-0.264.0",
+                    ":wit-bindgen-core-0.64.1",
+                    ":wit-component-0.264.0",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.64.1",
+    },
+    "wit-component-0.264.0": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Peter Huene <peter@huene.dev>",
+            "CARGO_PKG_DESCRIPTION": "Tooling for working with `*.wit` and component files together.\n",
+            "CARGO_PKG_LICENSE": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wit-component",
+            "CARGO_PKG_RUST_VERSION": "1.88.0",
+        },
+        "library": {
+            "crate": "wit_component",
+            "crate_root": "src/lib.rs",
+            "edition": "2024",
+            "proc_macro": False,
+        },
+        "name": "wit-component",
+        "platforms": {
+            "linux-x86_64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":bitflags-2.12.1",
+                    ":indexmap-2.14.0",
+                    ":log-0.4.31",
+                    ":serde-1.0.228",
+                    ":serde_derive-1.0.228",
+                    ":serde_json-1.0.150",
+                    ":wasm-encoder-0.264.0",
+                    ":wasm-metadata-0.264.0",
+                    ":wasmparser-0.264.0",
+                    ":wit-parser-0.264.0",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.264.0",
+    },
+    "wit-parser-0.264.0": {
         "build_script": None,
         "env": {
             "CARGO_PKG_AUTHORS": "Alex Crichton <alex@alexcrichton.com>",
             "CARGO_PKG_DESCRIPTION": "Tooling for parsing `*.wit` files and working with their contents.\n",
-            "CARGO_PKG_HOMEPAGE": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wit-parser",
             "CARGO_PKG_LICENSE": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
             "CARGO_PKG_README": "README.md",
             "CARGO_PKG_REPOSITORY": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wit-parser",
-            "CARGO_PKG_RUST_VERSION": "1.85.0",
+            "CARGO_PKG_RUST_VERSION": "1.88.0",
         },
         "library": {
             "crate": "wit_parser",
@@ -72704,6 +73167,48 @@ third_party = {
         },
         "name": "wit-parser",
         "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":hashbrown-0.17.1",
+                    ":id-arena-2.3.0",
+                    ":indexmap-2.14.0",
+                    ":log-0.4.31",
+                    ":semver-1.0.28",
+                    ":serde-1.0.228",
+                    ":serde_derive-1.0.228",
+                    ":serde_json-1.0.150",
+                    ":unicode-ident-1.0.24",
+                    ":wasmparser-0.264.0",
+                ],
+                "features": [
+                    "decoding",
+                    "default",
+                    "serde",
+                    "std",
+                ],
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":hashbrown-0.17.1",
+                    ":id-arena-2.3.0",
+                    ":indexmap-2.14.0",
+                    ":log-0.4.31",
+                    ":semver-1.0.28",
+                    ":serde-1.0.228",
+                    ":serde_derive-1.0.228",
+                    ":serde_json-1.0.150",
+                    ":unicode-ident-1.0.24",
+                    ":wasmparser-0.264.0",
+                ],
+                "features": [
+                    "decoding",
+                    "default",
+                    "serde",
+                    "std",
+                ],
+            },
             "linux-x86_64": {
                 "deps": [
                     ":anyhow-1.0.104",
@@ -72712,9 +73217,100 @@ third_party = {
                     ":indexmap-2.14.0",
                     ":log-0.4.31",
                     ":semver-1.0.28",
+                    ":serde-1.0.228",
+                    ":serde_derive-1.0.228",
+                    ":serde_json-1.0.150",
                     ":unicode-ident-1.0.24",
+                    ":wasmparser-0.264.0",
                 ],
                 "features": [
+                    "decoding",
+                    "default",
+                    "serde",
+                    "std",
+                ],
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":hashbrown-0.17.1",
+                    ":id-arena-2.3.0",
+                    ":indexmap-2.14.0",
+                    ":log-0.4.31",
+                    ":semver-1.0.28",
+                    ":serde-1.0.228",
+                    ":serde_derive-1.0.228",
+                    ":serde_json-1.0.150",
+                    ":unicode-ident-1.0.24",
+                    ":wasmparser-0.264.0",
+                ],
+                "features": [
+                    "decoding",
+                    "default",
+                    "serde",
+                    "std",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":hashbrown-0.17.1",
+                    ":id-arena-2.3.0",
+                    ":indexmap-2.14.0",
+                    ":log-0.4.31",
+                    ":semver-1.0.28",
+                    ":serde-1.0.228",
+                    ":serde_derive-1.0.228",
+                    ":serde_json-1.0.150",
+                    ":unicode-ident-1.0.24",
+                    ":wasmparser-0.264.0",
+                ],
+                "features": [
+                    "decoding",
+                    "default",
+                    "serde",
+                    "std",
+                ],
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":hashbrown-0.17.1",
+                    ":id-arena-2.3.0",
+                    ":indexmap-2.14.0",
+                    ":log-0.4.31",
+                    ":semver-1.0.28",
+                    ":serde-1.0.228",
+                    ":serde_derive-1.0.228",
+                    ":serde_json-1.0.150",
+                    ":unicode-ident-1.0.24",
+                    ":wasmparser-0.264.0",
+                ],
+                "features": [
+                    "decoding",
+                    "default",
+                    "serde",
+                    "std",
+                ],
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":anyhow-1.0.104",
+                    ":hashbrown-0.17.1",
+                    ":id-arena-2.3.0",
+                    ":indexmap-2.14.0",
+                    ":log-0.4.31",
+                    ":semver-1.0.28",
+                    ":serde-1.0.228",
+                    ":serde_derive-1.0.228",
+                    ":serde_json-1.0.150",
+                    ":unicode-ident-1.0.24",
+                    ":wasmparser-0.264.0",
+                ],
+                "features": [
+                    "decoding",
+                    "default",
+                    "serde",
                     "std",
                 ],
             },
@@ -72722,7 +73318,7 @@ third_party = {
         "profile_flags": [
             "-Cdebuginfo=0",
         ],
-        "version": "0.254.0",
+        "version": "0.264.0",
     },
     "wnaf-0.14.1": {
         "build_script": None,
