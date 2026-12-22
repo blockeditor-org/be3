@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::Interactive;
 use beui::Overflow;
 
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};

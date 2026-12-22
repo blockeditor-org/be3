@@ -5,6 +5,7 @@ use crate::native::testing::{
 };
 use crate::native::*;
 use crate::native::{Embed, EmbedPlacement, EmbedSlot};
+use crate::primitives::Offset;
 use crate::reactive::Painter;
 use crate::{CanvasView, FontId};
 use be_lib_window_system::app::Setup;

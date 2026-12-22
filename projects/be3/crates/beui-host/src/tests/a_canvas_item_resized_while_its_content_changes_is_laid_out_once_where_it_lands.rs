@@ -1,4 +1,5 @@
 use super::*;
+use crate::primitives::{Canvas, CanvasItem};
 use crate::reactive::*;
 
 #[test]

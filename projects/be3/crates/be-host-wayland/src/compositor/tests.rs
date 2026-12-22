@@ -1,5 +1,6 @@
 use super::*;
 use beui::KeyAt;
+use beui::canvas::{Interactive, Overlay};
 
 mod a_bell_rung_on_a_window_reaches_the_shell;
 mod a_button_beyond_the_five_reaches_the_window_with_its_own_code;

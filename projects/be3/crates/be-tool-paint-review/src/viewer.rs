@@ -1,4 +1,5 @@
 use beui::Overflow;
+use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZoomView};
 use beui::icons::{ICON_ARROW_LEFT, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT};
 use beui::reactive::*;
 use beui::styled::*;

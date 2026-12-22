@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::{CanvasItem, Drawing};
 use std::rc::Rc;
 
 use be_sdk_beui::beui::icons::ICON_GRID_3X3;

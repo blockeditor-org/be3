@@ -14,7 +14,7 @@ fn an_anchored_view_left_empty_keeps_a_finite_place() {
         &EditorHost::default(),
         Windowed::new(move |_| {
             view! {
-                <styled::Overlay
+                <beui::canvas::Overlay
                     anchor={OverlayAnchor::Point(pos2(30.0, 20.0))}
                     placement={Placement::Over(0)}
                     policy=LayerPolicy::Pass
@@ -25,7 +25,7 @@ fn an_anchored_view_left_empty_keeps_a_finite_place() {
                             <styled::Button label="Row" on_click={|| {}} />
                         </Show>
                     </styled::Layers>
-                </styled::Overlay>
+                </beui::canvas::Overlay>
             }
         }),
     );

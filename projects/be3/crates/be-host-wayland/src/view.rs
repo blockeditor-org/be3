@@ -1,3 +1,4 @@
+use beui::canvas::{Drawing, Interactive};
 use std::rc::Rc;
 
 use beui::KeyAt;

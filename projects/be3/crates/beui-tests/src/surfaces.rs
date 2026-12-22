@@ -1,3 +1,4 @@
+use beui::canvas::{PanZoom, PanZoomHandle, PanZoomView};
 use beui::datetime::Time;
 use beui::reactive::*;
 use beui::styled::*;

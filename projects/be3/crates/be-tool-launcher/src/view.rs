@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+use beui::canvas::Portal;
 use beui::icons::Glyph;
 #[cfg(target_os = "android")]
 use beui::icons::ICON_ARROW_LEFT;

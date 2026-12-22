@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::CanvasItem;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Image, ImageFit, Pos2, Rect, Vec2};

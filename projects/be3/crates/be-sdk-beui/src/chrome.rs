@@ -1,3 +1,4 @@
+use beui::canvas::Portal;
 use beui::reactive::*;
 pub use beui::styled::theme::NARROW_WIDTH;
 use beui::styled::*;

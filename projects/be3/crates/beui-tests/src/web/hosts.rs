@@ -1,6 +1,7 @@
 //! Host nodes on the HTML core: what the server renders for control flow in a slot that takes
 //! one node is claimed when the page hydrates, an empty host included, and then swaps.
 
+use beui::canvas::Interactive;
 use beui::primitives::*;
 use beui::reactive::*;
 
