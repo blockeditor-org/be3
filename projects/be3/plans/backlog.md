@@ -5,13 +5,6 @@ Depends on: none.
 The running to-do list, grouped. Every item says what "done" looks like.
 Fixed items are removed as they land.
 
-## 22. Headless runtime
-
-- **A deployed `be` hosting a block.** `be BLOCK host` has run only against apps staged beside a
-  `be` built here, never against a release. Done when a test hosts a block through a deployed
-  `be`, its app read from a release served as the mirror does, as
-  `a_deployed_be_reads_a_block_through_its_releases_type_module` reads a type module.
-
 ## 56. Replicas and keys
 
 - **A contact's old seals after the two link again.** When a contact's chain of key changes breaks

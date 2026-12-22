@@ -36,14 +36,17 @@ program(
     modules = ["//projects/be3/crates/be-app-{}:module".format(app) if app in HOST_APPS else None for app in app_names],
 )
 
-# What a deploy publishes of a release that `be` reads, with the text app as its one app: its
-# manifest, its type module and the list of their hashes.
+# What a deploy publishes of a release that `be` reads and hosts with, with two apps: the text
+# app, whose type module it reads a block through, and the counter, whose host component it runs.
+# :test-release-hashes lists their files' hashes.
 program(
     name = "test-release",
-    app_types = ["//projects/be3/crates/be-app-text:types"],
+    app_types = ["//projects/be3/crates/be-app-example-counter:types", "//projects/be3/crates/be-app-text:types"],
+    data = ["//projects/be3/crates/be-app-example-counter:data", None],
     index = True,
-    manifests = ["//projects/be3/crates/be-app-text:manifest"],
-    modules = [None],
+    linked = ROOTS,
+    manifests = ["//projects/be3/crates/be-app-example-counter:manifest", "//projects/be3/crates/be-app-text:manifest"],
+    modules = ["//projects/be3/crates/be-app-example-counter:module", None],
 )
 
 bundle_hashes(
@@ -52,7 +55,7 @@ bundle_hashes(
 )
 
 # The tests name block types from every editor's manifest, as a `be` with every app
-# beside it does, and read the counter's modules from :test-host-apps. One runs `be` itself
+# beside it does, and read the counter's modules from :test-host-apps. Two run `be` itself
 # as a deploy ships it, against :test-release.
 cargo_test(
     env = {
