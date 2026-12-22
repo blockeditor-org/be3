@@ -1248,15 +1248,6 @@ impl ServerStore {
                 let grew = store.charge_holding(graph, &transaction, &holding)?;
                 let mut refs = store.object_refs();
                 refs.retain(&held);
-                // The commit now holds what the block held until one did, so this frees and
-                // uncharges nothing.
-                release_committed(
-                    &transaction,
-                    &mut refs,
-                    identity.organization,
-                    block,
-                    &held,
-                )?;
                 std::mem::drop(refs);
                 graph.add_size(block, grew, true)?;
                 persist_sizes(
@@ -1301,8 +1292,6 @@ impl ServerStore {
                 commit,
                 &policy,
             )?;
-            // What the commit and one it replaced both hold is counted as it was.
-            persist_refs(&transaction, &mut store.object_refs())?;
             // A seal trims the journal only as its commit wins the head, in one transaction.
             let trimmed = match trim {
                 Some(asked) => crate::journal::rebase(
@@ -1318,6 +1307,21 @@ impl ServerStore {
                 )?,
                 None => None,
             };
+            let mut refs = store.object_refs();
+            // The commit now holds what the block held until one did, so this frees and
+            // uncharges nothing.
+            if existing.is_none() {
+                release_committed(
+                    &transaction,
+                    &mut refs,
+                    identity.organization,
+                    block,
+                    &held,
+                )?;
+            }
+            // What the commit and one it replaced both hold is counted as it was.
+            persist_refs(&transaction, &mut refs)?;
+            std::mem::drop(refs);
             transaction.commit()?;
             graph.set_references(block, &references)?;
             graph.set_head(block, commit)?;
@@ -3318,7 +3322,9 @@ fn release_commit(
 }
 
 /// Ends the block's `Hold::UntilCommitted` holds of objects among `held`, which a commit of it now
-/// holds.
+/// holds. While the journal holds entries, one may name the same objects (a replacement's
+/// stash), which this commit's thinning would take from it: the holds stay then, and
+/// `collect_holds` ends them.
 fn release_committed(
     connection: &Connection,
     refs: &mut ObjectRefs,
@@ -3329,7 +3335,10 @@ fn release_committed(
     let pending = {
         let mut statement = connection.prepare_cached(
             "SELECT hash FROM block_objects
-             WHERE organization_id = ?1 AND block_id = ?2 AND held_since IS NOT NULL",
+             WHERE organization_id = ?1 AND block_id = ?2 AND held_since IS NOT NULL
+               AND NOT EXISTS(SELECT 1 FROM journal_entries
+                   WHERE journal_entries.organization_id = ?1
+                     AND journal_entries.block_id = ?2)",
         )?;
         let rows = statement.query_map(
             params![organization.to_string(), block.to_string()],
