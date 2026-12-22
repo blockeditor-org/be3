@@ -1,5 +1,7 @@
-use crate::choice::{Collapsing, Kind, OptionFace, Wide};
-use beui_components_unstyled::{Choice, ChoiceOption};
+use std::hash::Hash;
+
+use crate::choice::{ChoiceLine, Collapsing, Kind, OPTION_SPACING, OptionFace, Wide};
+use beui_components_unstyled::{ChoiceButtonHandle, ChoiceOption};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
@@ -14,22 +16,22 @@ pub fn Tabs<T>(
     #[prop(default = String::new())] label: Prop<String>,
 ) -> NodeId
 where
-    T: Clone + PartialEq + 'static,
+    T: Clone + Eq + Hash + 'static,
 {
     let label = create_memo(move || label.get());
     let choice = ComponentRef::new();
     let built = view! {
         <Collapsing options selected label>|wide: Wide<T>|
-            <Choice
+            <ChoiceLine
                 api=choice
                 options={wide.options}
                 selected={wide.selected}
                 kind=Kind::Tabs
-                spacing={crate::choice::OPTION_SPACING.px()}
                 label
-            >|handle|
+                spacing=OPTION_SPACING
+            >|handle: ChoiceButtonHandle|
                 <OptionFace kind=Kind::Tabs handle />
-            </Choice>
+            </ChoiceLine>
         </Collapsing>
     };
     api.fill(choice.get());

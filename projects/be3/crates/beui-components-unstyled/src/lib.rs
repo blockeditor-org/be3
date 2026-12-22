@@ -93,15 +93,15 @@ pub use be_lib_rank::rank;
 pub use beui_view::drag::DragPoint;
 pub use button::{Button, ButtonApi, ButtonHandle};
 pub use calendar::{Calendar, CalendarApi, CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
-pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, ChoiceOptionHandle};
+pub use choice::{Choice, ChoiceApi, ChoiceButton, ChoiceButtonHandle, ChoiceKind, ChoiceOption};
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
 pub use color_input::{
     ColorInput, ColorInputFieldHandle, ColorInputHandle, ColorInputPickerHandle,
     ColorInputSwatchHandle,
 };
 pub use color_picker::{
-    AlphaSlider, ColorModel, ColorPickerArea, ColorPickerState, HexText, HueSlider, SwatchHandle,
-    Swatches, alpha_image, hue_image, plane_image, texel_centres,
+    AlphaSlider, ColorModel, ColorPickerArea, ColorPickerState, HexText, HueSlider, Swatches,
+    alpha_image, hue_image, plane_image, texel_centres,
 };
 pub use color_wheel::{
     ColorWheel, ColorWheelApi, ColorWheelHandle, OKLCH_TIP_CHROMA, OklchTriangle, WheelGeometry,
@@ -109,7 +109,8 @@ pub use color_wheel::{
 };
 pub use combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerApi, ComboBoxTriggerHandle};
 pub use command_palette::{
-    CommandPalette, CommandPaletteApi, CommandRowHandle, PaletteItem, PaletteItems,
+    CommandPalette, CommandPaletteApi, PaletteItem, PaletteItems, PaletteList, PaletteRow,
+    PaletteRowHandle,
 };
 pub use container::{Container, ContainerSize, container_size, narrower_than, shorter_than};
 pub use context_menu::{
@@ -177,8 +178,11 @@ pub use scroll::{
 pub use scrollbar::{
     SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, ScrollThumb, Scrollbar, ScrollbarHandle,
 };
-pub use search_list::{SearchList, SearchListApi, SearchRowHandle};
-pub use select::{Select, SelectApi, SelectOptionHandle, SelectTriggerHandle};
+pub use search_list::{SearchField, SearchList, SearchListApi, SearchRow, SearchRowHandle};
+pub use select::{
+    Select, SelectApi, SelectOption, SelectOptionHandle, SelectOptions, SelectPopup, SelectTrigger,
+    SelectTriggerHandle,
+};
 pub use selectable::{COPY_KEY, SELECT_ALL_KEY, Selectable, SelectableState, copy_selection};
 pub use sheet::{
     ModalSheet, ModalSheetBody, ModalSheetHandle, Sheet, SheetContent, SheetGrip, SheetGripHandle,
