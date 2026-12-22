@@ -807,7 +807,7 @@ impl Root {
             be_sdk_root::tell_editor(
                 instance,
                 editor,
-                &be_sdk_api::app::EditorEvent::ChildFocused(child),
+                &be_sdk_api::shell_types::EditorEvent::ChildFocused(child),
             );
             telling = true;
         }

@@ -371,16 +371,6 @@ impl EditorSession {
         self.editor.presence_visible(visible);
     }
 
-    pub(crate) fn render_clip(
-        &self,
-        serial: u64,
-        format: &str,
-        rendered: Sender<Option<be_sdk_api::clipboard::ClipBody>>,
-    ) {
-        self.host
-            .render_clip(serial, format, Box::new(move |data| rendered.send(data)));
-    }
-
     pub(crate) fn set_drag(&mut self, dragged: Option<(ViewId, Dragged)>) {
         if dragged.is_none() {
             self.host.accept_drag(false);

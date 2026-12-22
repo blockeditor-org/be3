@@ -3032,10 +3032,14 @@ pub mod accessibility {
 /// What the shell around an editor and the editor share: its menus, the
 /// actions of its bar and the children it places.
 pub mod shell_types {
+    pub use super::blocks::ChannelEvent;
+    pub use super::blocks::MemberEvent;
+    pub use super::blocks::SearchLocation;
     pub use super::types::BlockLocation;
     pub use super::types::BlockPick;
     pub use super::types::EditorId;
     pub use super::types::EditorState;
+    pub use super::types::ExportRequest;
     pub use super::types::MenuAsk;
     pub use super::types::PaletteMode;
     pub use super::types::Picture;
@@ -3052,15 +3056,6 @@ pub mod shell_types {
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::ImageId;
     use be_wasm_schema::Schema;
-
-    /// A representation an editor copies: its data and the blocks it names,
-    /// or none when it renders it on request.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct OfferedClipItem {
-        pub format: String,
-        pub body: Option<ClipBody>,
-    }
 
     /// How a drop places what is dragged. The host picks it from what is
     /// dragged and the modifiers held: a block moves by default, Ctrl (or
@@ -3345,17 +3340,6 @@ pub mod shell_types {
         pub tab: crate::DockTabPath,
     }
 
-    /// The editor copied: representations of the same content, richest
-    /// first. One without a body the editor renders only when a paste asks for
-    /// it (`editor.render-clip` with this `serial`); those end with the
-    /// instance, while the host keeps the rest as long as the clip.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct ClipOffer {
-        pub serial: u64,
-        pub items: Vec<OfferedClipItem>,
-    }
-
     /// The editor starts dragging a block out of itself.
     #[derive(
         Clone,
@@ -3402,7 +3386,7 @@ pub mod shell_types {
         /// details action of the bar the host draws above its frame.
         Details,
         RunAction(ActionRun),
-        Copy(ClipOffer),
+        Copy(Vec<ClipItem>),
         /// The editor asks for the clipboard; it arrives as input.
         Paste,
         DragBlock(DragStart),
@@ -3435,6 +3419,64 @@ pub mod shell_types {
         /// the user to read. The host shows it as it shows its own failures.
         ReportFailure(String),
     }
+
+    /// What the instance that draws the window does for a block it shows:
+    /// shows its sharing dialog, shows its Export dialog (placing a
+    /// `child-content.export`), or closes it (the editor showing the block
+    /// asked to close itself).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum ShellDialog {
+        Share,
+        Export(ExportRequest),
+        Close,
+    }
+
+    /// A dialog the instance that draws the window draws.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen)]
+    pub struct DialogRequest {
+        pub block: BlockId,
+        pub dialog: ShellDialog,
+    }
+
+    /// Something that happened around an editor.
+    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
+    #[schema(unfrozen, closed)]
+    pub enum EditorEvent {
+        /// The user asked for the details of a child the editor placed, from
+        /// the child's bar.
+        ChildDetails(crate::ChildId),
+        /// The user focused a child the editor placed.
+        ChildFocused(crate::ChildId),
+        /// A block or files are dragged over the editor, or dropped on it; none
+        /// when what was dragged over it left without being dropped.
+        Drag(Option<DragOver>),
+        /// The user asked to dismiss the dialog the editor is shown as: pressed
+        /// Escape or back, or outside it. Sent only once the editor said it
+        /// handles dismissal; it answers with `close-dialog`.
+        Dismiss,
+        /// The user ended the full screen the editor asked for: pressed Escape
+        /// or back. The editor asks for it no longer (`editor-state.presents`).
+        StopPresenting,
+        /// Shows one of the dialogs the instance that draws the window draws.
+        ShowDialog(DialogRequest),
+        /// The block the editor shows was opened at a place in it: the editor
+        /// selects it and brings it into view, where it supports a location.
+        Reveal(SearchLocation),
+        /// To a host component only: a member of its block's host channel came,
+        /// spoke or went (projects/be3/guides/blocks/hosted.md, "Hosting").
+        Member(MemberEvent),
+        /// To an editor opened as a Join member only: its block's host channel
+        /// opened, closed, or carried what the host said.
+        Channel(ChannelEvent),
+        /// Makes the block of the creation dialog the editor shows: it answers
+        /// with `creation-committed`.
+        CommitCreation,
+        /// Generates the artifact these settings describe again: the editor
+        /// answers with `artifact-regenerated`.
+        RegenerateArtifact(Vec<u8>),
+    }
 }
 
 /// What an editor tells the shell around it.
@@ -3442,8 +3484,11 @@ pub mod shell_types {
 pub mod shell {
     pub use super::shell_types::Catalog;
     pub use super::shell_types::ChildStatus;
+    pub use super::shell_types::EditorEvent;
     pub use super::shell_types::ShellMessage;
     pub use super::types::EditorContext;
+    pub use super::types::Failure;
+    pub use be_wasm_ops::ids::BlockId;
 
     /// The statuses of the children an editor placed. `next` answers with every
     /// status that changed since the last answer, the latest of each child.
@@ -3464,6 +3509,18 @@ pub mod shell {
         async fn next(&self) -> EditorContext;
     }
 
+    /// What happens around an editor. `next` answers with everything that
+    /// happened since the last answer, in order, but for what a later event
+    /// replaces while it waits (`editor-event.queue`). An editor asked to do
+    /// something (`commit-creation`, `regenerate-artifact`) answers before it
+    /// asks for the next events: asking first refuses it.
+    #[resource]
+    pub trait EditorEventsWatch {
+        #[constructor]
+        fn new(instance: crate::EditorInstanceId);
+        async fn next(&self) -> Vec<EditorEvent>;
+    }
+
     /// The host's catalog of block types, templates and editors, watched like
     /// preferences.
     #[resource]
@@ -3477,6 +3534,18 @@ pub mod shell {
         /// What the editor tells the shell: one pass's messages, in the order the
         /// guest sends them. The host answers once the whole list is taken.
         async fn tell(instance: crate::EditorInstanceId, messages: Vec<ShellMessage>);
+        /// The block an editor asked to make it (`editor-event.commit-creation`)
+        /// made, or why it made none.
+        async fn creation_committed(
+            instance: crate::EditorInstanceId,
+            created: Result<BlockId, Failure>,
+        );
+        /// How an editor asked to generate its artifact again
+        /// (`editor-event.regenerate-artifact`) did, once it is done.
+        async fn artifact_regenerated(
+            instance: crate::EditorInstanceId,
+            outcome: Result<(), Failure>,
+        );
     }
 }
 
@@ -4221,8 +4290,8 @@ pub mod host {
         #[standing]
         async fn laid_out(commit: LayoutCommit);
         /// Something changed that the next frame shows; the host answers with `draw`.
-        /// The host answers input, `run-action`, `node-action` and `editor.hear`
-        /// with a `draw` of its own, so the app need not ask for one for them.
+        /// The host answers input, `run-action` and `node-action` with a `draw` of
+        /// its own, so the app need not ask for one for them.
         /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
         /// and nothing in the app waits on the ack.
         #[standing]
@@ -4239,88 +4308,15 @@ pub mod host {
 #[be_wasm_ops::interface(package = "be3:app", export)]
 pub mod app {
     pub use super::accessibility::ActionRequest;
-    pub use super::blocks::ChannelEvent;
-    pub use super::blocks::MemberEvent;
-    pub use super::blocks::SearchLocation;
-    pub use super::shell_types::DragOver;
-    pub use super::types::ExportRequest;
-    pub use super::types::Failure;
     pub use super::types::Opening;
     pub use super::types::PresentCommit;
     pub use super::types::ScreenRequest;
-    pub use be_lib_ui_types::types::ClipBody;
-    pub use be_wasm_ops::ids::BlockId;
-    use be_wasm_schema::Schema;
-
-    /// What the instance that draws the window does for a block it shows:
-    /// shows its sharing dialog, shows its Export dialog (placing a
-    /// `child-content.export`), or closes it (the editor showing the block
-    /// asked to close itself).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum ShellDialog {
-        Share,
-        Export(ExportRequest),
-        Close,
-    }
-
-    /// A dialog the instance that draws the window draws.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen)]
-    pub struct DialogRequest {
-        pub block: BlockId,
-        pub dialog: ShellDialog,
-    }
-
-    /// Something that happened around an editor.
-    #[derive(Clone, Debug, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
-    #[schema(unfrozen, closed)]
-    pub enum EditorEvent {
-        /// The user asked for the details of a child the editor placed, from
-        /// the child's bar.
-        ChildDetails(crate::ChildId),
-        /// The user focused a child the editor placed.
-        ChildFocused(crate::ChildId),
-        /// A block or files are dragged over the editor, or dropped on it; none
-        /// when what was dragged over it left without being dropped.
-        Drag(Option<DragOver>),
-        /// The user asked to dismiss the dialog the editor is shown as: pressed
-        /// Escape or back, or outside it. Sent only once the editor said it
-        /// handles dismissal; it answers with `close-dialog`.
-        Dismiss,
-        /// The user ended the full screen the editor asked for: pressed Escape
-        /// or back. The editor asks for it no longer (`editor-state.presents`).
-        StopPresenting,
-        /// Shows one of the dialogs the instance that draws the window draws.
-        ShowDialog(DialogRequest),
-        /// The block the editor shows was opened at a place in it: the editor
-        /// selects it and brings it into view, where it supports a location.
-        Reveal(SearchLocation),
-        /// To a host component only: a member of its block's host channel came,
-        /// spoke or went (projects/be3/guides/blocks/hosted.md, "Hosting").
-        Member(MemberEvent),
-        /// To an editor opened as a Join member only: its block's host channel
-        /// opened, closed, or carried what the host said.
-        Channel(ChannelEvent),
-    }
 
     /// An editor instance. Dropping it closes it.
     #[resource]
     pub trait Editor {
         #[constructor]
         fn new(opening: Opening);
-        /// What happened around the editor, in the order it happened. Nothing
-        /// answers: the editor takes each in turn. The host follows it with a
-        /// `draw`, so the app need not call `frame-needed` for it.
-        async fn hear(&self, events: Vec<EditorEvent>);
-        /// Creates the block of the creation dialog the editor shows.
-        async fn commit_creation(&self) -> Result<BlockId, Failure>;
-        /// Generates the artifact the settings describe again.
-        async fn regenerate_artifact(&self, data: Vec<u8>) -> Result<(), Failure>;
-        /// Renders representation `format` of the editor's copy `serial`
-        /// (`shell-message.copy`), which a paste asked for; none once the editor
-        /// copied something else or cannot.
-        async fn render_clip(&self, serial: u64, format: String) -> Option<ClipBody>;
     }
 
     pub trait App {
@@ -6476,7 +6472,6 @@ pub mod editor_app {
     }
 }
 
-pub use app::ShellDialog;
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
@@ -6498,7 +6493,7 @@ pub use host_services::{
 pub use shell_types::ChildStatus;
 pub use shell_types::{
     ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DropAction,
-    EditorDescriptor, ExporterDescriptor, FitArea, OfferedClipItem, PreviewImage, Stopped,
+    EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
     TemplateDescriptor, ViewChange,
 };
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu, PaletteMode};

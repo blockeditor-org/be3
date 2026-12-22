@@ -13,13 +13,11 @@ use be_sdk_api::DebugTemplate;
 use be_sdk_api::DockUpdate;
 use be_sdk_api::EditorContext;
 use be_sdk_api::EditorInstanceId;
-use be_sdk_api::Failure;
 use be_sdk_api::Fonts;
 use be_sdk_api::HelloAccepted;
 use be_sdk_api::InputBatch;
 use be_sdk_api::Opening;
 use be_sdk_api::Preferences;
-use be_sdk_api::app::EditorEvent;
 use be_sdk_api::app::embed as app;
 use be_sdk_api::app::embed::Editor;
 use be_sdk_api::blocks::embed as blocks;
@@ -45,6 +43,11 @@ use be_sdk_api::ops::Ticket;
 use be_sdk_api::ops::is_relayed;
 use be_sdk_api::ops::wire;
 use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::shell_types::EditorEvent;
+
+mod events;
+
+use events::{Ask, Events};
 
 #[derive(Default)]
 struct Held {
@@ -65,7 +68,6 @@ pub struct Wire {
     connecting: Option<Reply<be_sdk_api::HelloAccepted, wire::Schema>>,
     editors: HashMap<EditorInstanceId, Editor>,
     draws: BTreeMap<OpId, Awaited>,
-    answering: BTreeMap<OpId, (EditorInstanceId, Answering)>,
     painting: HashMap<OpId, Ticket<Vec<u8>, wire::Schema>>,
     published: HashMap<OpId, PublishedWatch>,
     extensions: Vec<String>,
@@ -76,6 +78,7 @@ pub struct Wire {
     serving: HashMap<OpId, EditorInstanceId>,
     child_statuses: HashMap<EditorInstanceId, Watch<Vec<ChildStatus>>>,
     contexts: HashMap<EditorInstanceId, Watch<EditorContext>>,
+    events: HashMap<EditorInstanceId, Events>,
     docks: HashMap<EditorInstanceId, Watch<Vec<DockUpdate>>>,
     block_types: Watch<Catalog>,
     debug_templates: Watch<Vec<DebugTemplate>>,
@@ -86,7 +89,6 @@ pub struct Wire {
     /// the app for nothing: each frame it draws sends `laid-out`. Every other call
     /// the host answers as soon as it can.
     acks: Vec<Reply<(), wire::Schema>>,
-    hearing: Vec<(EditorInstanceId, EditorEvent)>,
     /// Whether the host offers a published interface of an extension the app is granted
     /// (`offering`); none unless it says so.
     offered: fn(&str) -> bool,
@@ -110,35 +112,6 @@ struct Forwarding {
 
 type PublishedWatch = (EditorInstanceId, MethodId, Watch<Encoded>);
 
-enum Answering {
-    Created(Ticket<Result<[u8; 16], Failure>, wire::Schema>),
-    Regenerated(Ticket<Result<(), Failure>, wire::Schema>),
-    Rendered(
-        u64,
-        Ticket<Option<be_sdk_api::clipboard::ClipBody>, wire::Schema>,
-    ),
-}
-
-impl Answering {
-    fn answer(self, outcome: Outcome) -> EditorAnswer {
-        fn failed<T>(error: OpError) -> Result<T, Failure> {
-            Err(Failure::from(error))
-        }
-        match self {
-            Self::Created(ticket) => {
-                EditorAnswer::Created(ticket.decode(outcome).unwrap_or_else(failed))
-            }
-            Self::Regenerated(ticket) => {
-                EditorAnswer::Regenerated(ticket.decode(outcome).unwrap_or_else(failed))
-            }
-            Self::Rendered(request_id, ticket) => EditorAnswer::Rendered {
-                request_id,
-                body: ticket.decode(outcome).unwrap_or(None),
-            },
-        }
-    }
-}
-
 enum Awaited {
     Draw,
     Shutdown,
@@ -151,7 +124,6 @@ impl Default for Wire {
             connecting: None,
             editors: HashMap::default(),
             draws: BTreeMap::new(),
-            answering: BTreeMap::new(),
             painting: HashMap::default(),
             published: HashMap::default(),
             extensions: Vec::new(),
@@ -167,7 +139,7 @@ impl Default for Wire {
             debug_templates: Watch::default(),
             held: Held::default(),
             acks: Vec::new(),
-            hearing: Vec::new(),
+            events: HashMap::default(),
             offered: |_| false,
             forwarding: Forwarding::default(),
         }
@@ -204,13 +176,11 @@ impl Wire {
     }
 
     pub fn shutdown(&mut self) {
-        self.flush_hearing();
         let done = app::shutdown(&mut self.connection);
         self.draws.insert(done.op(), Awaited::Shutdown);
     }
 
     pub fn open(&mut self, opening: Opening) {
-        self.flush_hearing();
         let instance = opening.instance;
         let editor = Editor::new(&mut self.connection, opening);
         if let Some(earlier) = self.editors.insert(instance, editor) {
@@ -219,12 +189,12 @@ impl Wire {
     }
 
     pub fn close(&mut self, instance: EditorInstanceId) {
-        self.flush_hearing();
         if let Some(editor) = self.editors.remove(&instance) {
             editor.resource_drop(&mut self.connection);
         }
         self.child_statuses.remove(&instance);
         self.contexts.remove(&instance);
+        self.events.remove(&instance);
         self.docks.remove(&instance);
     }
 
@@ -239,11 +209,9 @@ impl Wire {
                 Outbound::App(call) => self.app_call(call),
             }
         }
-        self.flush_hearing();
     }
 
     pub fn app_call(&mut self, call: AppCall) {
-        self.flush_hearing();
         let connection = &mut self.connection;
         match call {
             AppCall::Preferences(preferences) => {
@@ -291,11 +259,9 @@ impl Wire {
     }
 
     pub fn call(&mut self, instance: EditorInstanceId, call: EditorCall) {
-        let Some(editor) = self.editors.get(&instance).copied() else {
+        if !self.editors.contains_key(&instance) {
             return;
-        };
-        // Whatever is not an event goes after the events queued before it.
-        self.flush_hearing();
+        }
         let connection = &mut self.connection;
         match call {
             EditorCall::Watched { open, value } => {
@@ -341,55 +307,36 @@ impl Wire {
                         updates
                     });
             }
-            EditorCall::CommitCreation => {
-                let ticket = editor.commit_creation(connection);
-                self.answering
-                    .insert(ticket.op(), (instance, Answering::Created(ticket)));
-            }
-            EditorCall::RegenerateArtifact(data) => {
-                let ticket = editor.regenerate_artifact(connection, data);
-                self.answering
-                    .insert(ticket.op(), (instance, Answering::Regenerated(ticket)));
-            }
-            EditorCall::RenderClip {
-                request_id,
-                serial,
-                format,
-            } => {
-                let ticket = editor.render_clip(connection, serial, format);
-                self.answering.insert(
-                    ticket.op(),
-                    (instance, Answering::Rendered(request_id, ticket)),
-                );
-            }
         }
     }
 
-    /// Queues an event for the editor; it goes out with the others in `flush_hearing`.
+    /// Tells the editor what happened around it (`editor-events-watch`).
     pub fn event(&mut self, instance: EditorInstanceId, event: EditorEvent) {
         if self.editors.contains_key(&instance) {
-            self.hear(instance, event);
+            self.events
+                .entry(instance)
+                .or_default()
+                .push(&mut self.connection, event);
         }
     }
 
-    /// Queues what happened around an editor; `flush_hearing` sends what is
-    /// queued, a call for each run of events of one editor, so the order across
-    /// editors is the order they came.
-    fn hear(&mut self, instance: EditorInstanceId, event: EditorEvent) {
-        self.hearing.push((instance, event));
+    /// Whether the editor took all that happened around it and waits for more: what is kept
+    /// elsewhere until it can hear it (a host channel's news) is taken from there only then.
+    pub fn listens(&self, instance: EditorInstanceId) -> bool {
+        self.events.get(&instance).is_some_and(Events::waiting)
     }
 
-    /// Sends the events queued, in the order they came.
-    pub fn flush_hearing(&mut self) {
-        let mut queued = std::mem::take(&mut self.hearing).into_iter().peekable();
-        while let Some((instance, event)) = queued.next() {
-            let mut events = vec![event];
-            while let Some((_, event)) = queued.next_if(|(next, _)| *next == instance) {
-                events.push(event);
-            }
-            if let Some(editor) = self.editors.get(&instance).copied() {
-                editor.hear(&mut self.connection, events);
-            }
+    /// Takes what the editor `instance` answers it was asked, if it was and has yet to.
+    fn answered(
+        &mut self,
+        instance: EditorInstanceId,
+        ask: Ask,
+        answer: EditorAnswer,
+        heard: &mut Vec<Heard>,
+    ) {
+        let asked = self.events.get_mut(&instance);
+        if asked.is_some_and(|events| events.answered(ask)) {
+            heard.push(Heard::Answer(instance, answer));
         }
     }
 
@@ -571,6 +518,47 @@ impl Wire {
                     Some(watch) => watch.next(connection, reply),
                     None => reply.fail(connection, OpError::Canceled),
                 }
+            }
+            ShellCall::EditorEventsWatchNew { resource, instance } => self
+                .events
+                .entry(instance)
+                .or_default()
+                .opened(resource.op()),
+            ShellCall::EditorEventsWatchNext { this, reply } => {
+                match self.events.iter_mut().find(|(_, it)| it.is(this.op())) {
+                    Some((instance, events)) => {
+                        if let Some(ask) = events.next(connection, reply) {
+                            heard.push(Heard::Answer(*instance, ask.refused()));
+                        }
+                    }
+                    None => reply.fail(connection, OpError::Canceled),
+                }
+            }
+            ShellCall::CreationCommitted {
+                reply,
+                instance,
+                created,
+            } => {
+                reply.send(connection, &());
+                self.answered(
+                    instance,
+                    Ask::Creation,
+                    EditorAnswer::Created(created),
+                    heard,
+                );
+            }
+            ShellCall::ArtifactRegenerated {
+                reply,
+                instance,
+                outcome,
+            } => {
+                reply.send(connection, &());
+                self.answered(
+                    instance,
+                    Ask::Artifact,
+                    EditorAnswer::Regenerated(outcome),
+                    heard,
+                );
             }
             ShellCall::BlockTypesWatchNew { resource } => self.block_types.opened(resource.op()),
             ShellCall::BlockTypesWatchNext { reply, .. } => {
@@ -906,10 +894,6 @@ impl Wire {
                     ));
                     return Ok(());
                 }
-                if let Some((instance, answering)) = self.answering.remove(&op) {
-                    heard.push(Heard::Answer(instance, answering.answer(outcome)));
-                    return Ok(());
-                }
                 match (self.draws.remove(&op), outcome) {
                     (Some(Awaited::Draw), Outcome::Ok(bytes)) => {
                         let commit: be_sdk_api::PresentCommit = be_sdk_api::ops::wire::decode::<
@@ -946,12 +930,19 @@ impl Wire {
                 }
                 let watched = self.child_statuses.values().any(|watch| watch.is(op))
                     || self.contexts.values().any(|watch| watch.is(op))
+                    || self.events.values().any(|events| events.is(op))
                     || self.docks.values().any(|watch| watch.is(op))
                     || self.published.contains_key(&op)
                     || self.block_types.is(op)
                     || self.debug_templates.is(op);
                 self.child_statuses.retain(|_, watch| !watch.is(op));
                 self.contexts.retain(|_, watch| !watch.is(op));
+                let ended = self.events.iter().find(|(_, events)| events.is(op));
+                if let Some(instance) = ended.map(|(instance, _)| *instance)
+                    && let Some(ask) = self.events.remove(&instance).and_then(Events::ended)
+                {
+                    heard.push(Heard::Answer(instance, ask.refused()));
+                }
                 self.docks.retain(|_, watch| !watch.is(op));
                 if let Some((instance, open, _)) = self.published.remove(&op)
                     && !self

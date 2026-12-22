@@ -14,9 +14,9 @@ use be_sdk_api::DockUpdate;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::EditorState;
 use be_sdk_api::ViewId;
-use be_sdk_api::app::EditorEvent;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell::embed::Call as ShellCall;
+use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_manifest::AppManifest;
 use uuid::Uuid;
@@ -276,7 +276,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
             self.shell = None;
             self.serving.set_shell(None);
         }
-        if self.serving.close(&self.outside, instance) {
+        if self.serving.close(instance) {
             self.wire.send(vec![Outbound::Close(instance)]);
         }
     }
@@ -287,7 +287,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
     pub fn close_all(&mut self) {
         self.shell = None;
         self.serving.set_shell(None);
-        self.serving.close_all(&self.outside);
+        self.serving.close_all();
     }
 
     /// The size the editor `instance` is laid out at as a child placed with an intrinsic size,
@@ -359,7 +359,9 @@ impl<H: ServingHost + Default> Forwarded<H> {
                 self.serving.publish(open, value);
             }
         }
-        let mut messages = self.serving.pass(&self.outside);
+        let mut messages = self
+            .serving
+            .pass(&self.outside, &|instance| self.wire.listens(instance));
         for message in &mut messages {
             self.serving.translate(message, false);
         }
@@ -425,7 +427,7 @@ impl<H: ServingHost + Default> Forwarded<H> {
             | Heard::Unanswered(_)
             | Heard::Paintings(_) => {}
             // What an editor answers the host asked it (the block its creation made, an
-            // artifact's outcome, a render), which its listeners hear as an event
+            // artifact's outcome), which its listeners hear as an event
             // (`InstanceEvent::Created`), as `Runtime` answers it.
             Heard::Answer(instance, answer) => {
                 let mut answered = (instance, answer);
@@ -437,20 +439,6 @@ impl<H: ServingHost + Default> Forwarded<H> {
 }
 
 impl<H: ServingHost> Forwarded<H> {
-    /// Asks the editor `instance` to render representation `format` of its copy `serial`,
-    /// sent with the next `step`: the request its `ServedEvent::Rendered` answers, none for an
-    /// editor it does not serve.
-    pub fn render_clip(
-        &mut self,
-        instance: EditorInstanceId,
-        serial: u64,
-        format: String,
-    ) -> Option<u64> {
-        let (messages, request) = self.serving.render_clip(instance, serial, format);
-        self.wire.send(messages);
-        request
-    }
-
     /// The published calls its editors made since, each with whether its editor is the shell.
     pub fn take_published_calls(&mut self) -> Vec<(bool, be_sdk_api::ops::Started)> {
         self.serving.take_published_calls()
@@ -508,13 +496,6 @@ impl<H: ServingHost + Default> Forwarded<H> {
         };
         let (op, outcome) = reply.answer(&());
         self.wire.answer(op, outcome);
-    }
-}
-
-impl<H: ServingHost> Drop for Forwarded<H> {
-    /// Answers the renders still asked of editors that go with the app.
-    fn drop(&mut self) {
-        self.serving.let_go_all(&self.outside);
     }
 }
 

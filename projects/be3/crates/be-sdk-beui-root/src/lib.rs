@@ -43,10 +43,9 @@ use std::{
 
 use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, Surface};
-use be_lib_ui_types::clipboard::ClipBody;
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
-use be_lib_window_system::clip::{Clip, ClipData};
+use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::platform::{Lost, PlatformHandle};
 use be_sdk_root::{Delivery, OwnSurface};
@@ -277,39 +276,6 @@ struct Drawn {
     failure: std::cell::RefCell<Option<String>>,
 }
 
-/// Hands `done` every representation of `clip`, in its order, once each is rendered: a lazy
-/// one too, as the stack's instance hands the root an editor's copy whole (be-host-blocks'
-/// `render_copy`). One that renders as nothing is left off.
-fn rendered_whole(clip: Clip, done: impl FnOnce(Vec<ClipItem>) + 'static) {
-    let count = clip.entries.len();
-    if count == 0 {
-        return done(Vec::new());
-    }
-    let rendered = Rc::new(RefCell::new((0..count).map(|_| None).collect::<Vec<_>>()));
-    let left = Rc::new(Cell::new(count));
-    let done = Rc::new(RefCell::new(Some(done)));
-    for (place, entry) in clip.entries.into_iter().enumerate() {
-        let rendered = Rc::clone(&rendered);
-        let left = Rc::clone(&left);
-        let done = Rc::clone(&done);
-        let format = entry.format;
-        let answer = move |body: Option<ClipBody>| {
-            rendered.borrow_mut()[place] = body.map(|body| ClipItem::of_body(format, body));
-            left.set(left.get() - 1);
-            if left.get() > 0 {
-                return;
-            }
-            if let Some(done) = done.borrow_mut().take() {
-                done(rendered.take().into_iter().flatten().collect());
-            }
-        };
-        match entry.data {
-            ClipData::Ready(body) => answer(Some(ClipBody::clone(&body))),
-            ClipData::Lazy(render) => render(Box::new(answer)),
-        }
-    }
-}
-
 /// The surface's window, whose platform is the root's host: a copy and a paste go to the host's
 /// clipboard through `be3:root` (`host.copy`, `host.paste`), a share to its share sheet
 /// (`host.share`), and the host shows the platform's
@@ -328,20 +294,9 @@ impl PlatformHandle for Window {
         self.paste_shortcut
     }
 
-    /// Copies the clip whole (`rendered_whole`), since the host never asks the root back for a
-    /// representation. A copy made since one whose renders were still waiting takes its place.
+    /// Copies the clip whole, since the host never asks the root back for a representation.
     fn copy(&mut self, clip: Clip) {
-        thread_local! {
-            static COPIES: Cell<u64> = const { Cell::new(0) };
-        }
-        let copy = COPIES.with(|copies| {
-            copies.set(copies.get() + 1);
-            copies.get()
-        });
-        rendered_whole(clip, move |items| {
-            if items.is_empty() || COPIES.with(Cell::get) != copy {
-                return;
-            }
+        clip.rendered_latest(|items| {
             let items: Vec<Vec<u8>> = items.iter().map(be_wasm_ops::encode).collect();
             be_wasm_ops::guest::spawn(async move {
                 // A host that cannot hear it has stopped, which the root hears from its frames.
@@ -350,9 +305,9 @@ impl PlatformHandle for Window {
         });
     }
 
-    /// Hands the clip whole (`rendered_whole`) to the host's share sheet (`host.share`).
+    /// Hands the clip whole to the host's share sheet (`host.share`).
     fn share(&mut self, clip: Clip) {
-        rendered_whole(clip, |items| {
+        clip.rendered(|items| {
             if items.is_empty() {
                 return;
             }
