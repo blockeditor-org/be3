@@ -348,7 +348,9 @@ impl Pump {
     fn holding(holds: Holds) -> Self {
         let (wake, woken) = mpsc::channel();
         Self {
-            executor: guest::executor(()),
+            executor: be_wasm_ops::guest::Executor::new(Box::new(|_, _| {
+                unreachable!("a sandbox calls its guest nothing")
+            })),
             host: Connection::new(Side::Host),
             server: Server::new(
                 Arc::new(move || {

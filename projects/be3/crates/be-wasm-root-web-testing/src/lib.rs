@@ -1023,7 +1023,9 @@ impl Pump {
     fn holding(holds: Holds) -> Self {
         let wake: Wake = Arc::new(ring);
         Self {
-            executor: guest::executor(()),
+            executor: be_wasm_ops::guest::Executor::new(Box::new(|_, _| {
+                unreachable!("a sandbox calls its guest nothing")
+            })),
             host: Connection::new(Side::Host),
             server: Server::new(wake, holds),
             to_guest: Vec::new(),
