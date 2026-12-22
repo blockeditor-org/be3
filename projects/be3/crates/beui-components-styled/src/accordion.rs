@@ -31,15 +31,17 @@ pub fn Accordion(
     let title_text = create_memo(move || title.get());
     let detail = create_memo(move || detail.get());
     view! {
-        <unstyled::Disclosure
-            api
-            spacing={SPACING.px()}
-            header={move |handle| view! {
-                <AccordionHeader handle title={title_text} detail size />
-            }}
-            open
-        >
-            <Frame padding={Padding::horizontal(PADDING_HORIZONTAL)}>{children}</Frame>
+        <unstyled::Disclosure api open>||
+            <List spacing=Space::None>
+                <unstyled::DisclosureTrigger>|handle: DisclosureHandle|
+                    <AccordionHeader handle title={title_text} detail size />
+                </unstyled::DisclosureTrigger>
+                <unstyled::DisclosurePanel>
+                    <Frame padding={Padding::horizontal(PADDING_HORIZONTAL).top(SPACING)}>
+                        {children}
+                    </Frame>
+                </unstyled::DisclosurePanel>
+            </List>
         </unstyled::Disclosure>
     }
 }

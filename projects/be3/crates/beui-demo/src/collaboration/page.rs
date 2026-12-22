@@ -8,7 +8,7 @@ use beui::icons::{
 };
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::{self, RemoteTextCursor, TextAreaState, narrower_than};
+use beui::unstyled::{RemoteTextCursor, TextAreaState, narrower_than};
 use beui::{Color32, Direction, NodeId};
 use beui_text_editor_core::schema::basic::{self, Basic};
 use beui_text_editor_core::{CursorPosition, EditorCommand, TextLanguage, Value};
@@ -235,7 +235,7 @@ pub(crate) fn ConcurrentEditing(rich: bool) -> NodeId {
                 <Text style=TextStyle::CAPTION>{latency_label}</Text>
             </List>
             <Slider value={latency} max=MAX_LATENCY label="Latency" />
-            <unstyled::Stack spacing={ROW_SPACING.px()} narrow={narrow}>
+            <Stack spacing=ROW_SPACING breakpoint=COLUMNS_BREAKPOINT>
                 <ListItem grow=0.5>
                     <EditorPane
                         id="demo.collaboration.left"
@@ -262,7 +262,7 @@ pub(crate) fn ConcurrentEditing(rich: bool) -> NodeId {
                         rich
                     />
                 </ListItem>
-            </unstyled::Stack>
+            </Stack>
             <Text style=TextStyle::CAPTION>{status}</Text>
         </List>
     }

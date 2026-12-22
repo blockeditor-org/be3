@@ -60,7 +60,6 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
                     <ListItem grow=1.0>
                         <BackSlide
                             on_back={back}
-                            shade=ColorRole::ScrimSoft
                             behind={move || view! {
                                 <Portal node={Some(sidebar)} />
                             }}
