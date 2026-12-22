@@ -342,6 +342,11 @@ impl Surfaces {
         self.answered.borrow_mut().take()
     }
 
+    /// The displays its windows may open on: the page knows of none.
+    pub(super) fn displays(&self) -> Vec<be_wasm_root_api::Display> {
+        Vec::new()
+    }
+
     /// The host handed the root something (`Root::input`, `act`, `drag_files`): taken in with
     /// the frame being drawn, if one is, or else only once the next begins.
     pub(super) fn handed(&self, root: &Root) {
