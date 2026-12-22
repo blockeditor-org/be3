@@ -1,14 +1,14 @@
 use super::*;
 
-/// Every staged app's WASI clocks read its host's clock, held or not, though it may not sleep on
+/// Every app's WASI clocks read its host's clock, held or not, though it may not sleep on
 /// it.
 #[test]
 fn an_app_granted_no_timers_reads_its_hosts_clock() {
-    let mut pump = Pump::granting(Capabilities::default());
+    let mut pump = Pump::holding(holds());
     let start = be_wasm_host::Clock::origin() + Duration::from_secs(1);
     pump.server.hold_clock(Some(start));
     let (instance, read) = pump.run(async {
-        let instance = guest::sandbox::Instance::new(capabilities_app(), app_config());
+        let instance = guest::sandbox::Instance::new(capabilities(), app_config());
         instance.started().await.unwrap().expect("the guest starts");
         let read = reports(&instance, &["now"]).await;
         (instance, read)

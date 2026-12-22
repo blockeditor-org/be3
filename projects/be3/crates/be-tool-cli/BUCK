@@ -10,16 +10,20 @@ cargo_library()
 # components"). No app's manifest, type module or wasm is compiled into `be`: one built here
 # reads the apps staged beside it, as be-host does, and a deployed `be` ships alone and reads
 # its release's (src/release.rs, projects/be3/guides/apps/runtime.md, "Headless"), so an app changing never
-# relinks it. The tests point it at :test-host-apps (BE_BUNDLE).
+# relinks it.
 HOST_APPS = ["example-counter"]
 
+app_names = [package.removeprefix("projects/be3/crates/be-app-") for package in app_packages()]
+
+# What the tests read (BE_BUNDLE): every app's manifest, whose block types they name as a `be` with
+# every app beside it does, and the modules of HOST_APPS alone.
 program(
     name = "test-host-apps",
-    app_types = ["//projects/be3/crates/be-app-{}:types".format(app) for app in HOST_APPS],
-    data = ["//projects/be3/crates/be-app-{}:data".format(app) for app in HOST_APPS],
+    app_types = ["//projects/be3/crates/be-app-{}:types".format(app) if app in HOST_APPS else None for app in app_names],
+    data = ["//projects/be3/crates/be-app-{}:data".format(app) if app in HOST_APPS else None for app in app_names],
     index = True,
-    manifests = ["//projects/be3/crates/be-app-{}:manifest".format(app) for app in HOST_APPS],
-    modules = ["//projects/be3/crates/be-app-{}:module".format(app) for app in HOST_APPS],
+    manifests = ["//projects/be3/crates/be-app-{}:manifest".format(app) for app in app_names],
+    modules = ["//projects/be3/crates/be-app-{}:module".format(app) if app in HOST_APPS else None for app in app_names],
 )
 
 # What a deploy publishes of a release that `be` reads, with the text app as its one app: its
@@ -64,8 +68,6 @@ program(
     modules = [],
     visibility = ["//projects/be3/crates/be-tool-local:"],
 )
-
-app_names = [package.removeprefix("projects/be3/crates/be-app-") for package in app_packages()]
 
 # be with apps beside it, as a deployed be reads its release's:
 # `./scripts/buck run //projects/be3/crates/be-tool-cli:dev -- ARGS`. It stages every app's manifest and type

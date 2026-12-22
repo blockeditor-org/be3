@@ -160,8 +160,9 @@ pub struct ViewSize {
 }
 
 /// The input remaps the host runs (be-block-input's `InputRemapper`, the block the
-/// account's input settings name): the staged app `app`'s worker `module`, with its
-/// configuration.
+/// account's input settings name): the staged app `app`'s module `module`, with its
+/// configuration: named among the app's files by the stack's instance, and by its path among those
+/// shipped with the host as the root hands it on (`host.apply-remap`).
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct RemapRun {

@@ -14,7 +14,7 @@ use be_host_base::notices;
 use be_lib_ui_types::ClipItem;
 use be_lib_window_system::clip::Clip;
 use be_wasm_host_types::Notice;
-use be_wasm_root_api::{AboutHost, CoreFailure, DisplayQuestion, HostView, StatisticRow};
+use be_wasm_root_api::{CoreFailure, DisplayQuestion, HostView, StatisticRow};
 #[cfg(target_os = "linux")]
 use be_wasm_root_api::{LockState, PowerAction};
 use be_wasm_root_host::Root;
@@ -339,10 +339,7 @@ pub(super) fn host_view(core: &Platform) -> HostView {
         failure: core.error.as_ref().map(|message| CoreFailure {
             message: message.clone(),
         }),
-        about: AboutHost {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
-            build: crate::build().to_owned(),
-        },
+        version: env!("CARGO_PKG_VERSION").to_owned(),
         // Closing be-host is offered everywhere but a browser.
         can_close: !cfg!(target_arch = "wasm32"),
         kept_in_browser: cfg!(target_arch = "wasm32"),

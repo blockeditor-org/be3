@@ -18,7 +18,7 @@ fn a_pressed_notifications_block_opens_once_the_stack_lists_it() {
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
-            name: "counter/manifest.json".to_owned(),
+            id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
             type_module_tag: Some([9; 32]),
         }],

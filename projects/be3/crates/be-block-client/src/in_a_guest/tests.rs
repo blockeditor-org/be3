@@ -9,7 +9,7 @@ use be_block_store::MemoryStore;
 use be_type_text::{TextBlock, TextContent};
 use be_wasm_host::{
     Stored,
-    sandbox::{self, Config, Grants, Instance, Source, Staged},
+    sandbox::{self, Config, Grants, Instance, Source},
 };
 
 use be_block_client_guest_testing::{Ask, ENTRY, Told};
@@ -18,22 +18,11 @@ mod a_guest_peer_reaches_the_server_through_its_granted_network_and_keeps_its_re
 
 const GUEST: &[u8] = include_bytes!(env!("BLOCK_CLIENT_GUEST_WASM"));
 
-/// The guest as be-tool-package stages it: standalone, naming no library.
-fn staged() -> Staged {
-    Staged::new(
-        ENTRY.to_owned(),
-        Arc::new(move |name| match name {
-            ENTRY => Ok(Stored::Bytes(GUEST.to_vec())),
-            _ => Err(format!("{name} is not staged")),
-        }),
-    )
-}
-
 /// The guest, spawned with the network, timers and `directory` granted.
 fn spawn(directory: std::path::PathBuf) -> (Instance, mpsc::Receiver<()>) {
     let (wake, woken) = mpsc::channel();
     let instance = sandbox::spawn(
-        Source::App(staged()),
+        Source::Shipped(ENTRY.to_owned()),
         Config {
             name: "block client guest".to_owned(),
             memory_limit: 1 << 30,
@@ -45,6 +34,9 @@ fn spawn(directory: std::path::PathBuf) -> (Instance, mpsc::Receiver<()>) {
                 files: Some(directory),
                 ..Grants::default()
             },
+            pure: None,
+            // Standalone, it links no library: it is the one file read.
+            shipped: Arc::new(|_| Ok(Stored::Bytes(GUEST.to_vec()))),
         },
         Arc::new(move || {
             let _ = wake.send(());

@@ -36,7 +36,7 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
-            name: "counter/manifest.json".to_owned(),
+            id: "be3.counter".to_owned(),
             manifest,
             type_module_tag: Some([9; 32]),
         }],

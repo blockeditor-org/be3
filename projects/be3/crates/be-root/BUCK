@@ -4,7 +4,7 @@ load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_pack
 
 cargo_package()
 
-# The root be-host runs unless `--root=APP` names another
+# The root be-host runs unless `--root=MODULE` names another
 # (projects/be3/decisions/the_real_root_is_its_own_crate_not_the_testing_root.md), built on
 # be-sdk-root and be-sdk-beui-root and linked against the app libraries as an
 # editor is (projects/be3/decisions/a_root_links_beui_as_an_app_does.md), so :module is
@@ -30,7 +30,7 @@ cargo_test(
 )
 
 # The root staged as an app, with no editors, data or block types, which
-# `be-host --root=be3.root` runs.
+# be-host runs.
 export_file(
     name = "manifest",
     src = "manifest.json",

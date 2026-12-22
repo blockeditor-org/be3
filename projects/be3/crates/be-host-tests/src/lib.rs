@@ -186,11 +186,11 @@ impl HostTest {
     /// Starts the host with no workspace, on no account: be-root shows its onboarding. It runs
     /// in process, as [`HostTest::start`] does by default.
     pub fn signed_out() -> Self {
-        Self::root(in_process::ROOT, Options::default())
+        Self::root(be_host::BE_ROOT, Options::default())
     }
 
-    /// Starts the host with the staged app `app`'s entry point as the root guest in place of
-    /// be-root (`--root=APP`), with no workspace, in process.
+    /// Starts the host with the module `app`, among those staged, as the root guest in place of
+    /// be-root (`--root=MODULE`), with no workspace, in process.
     pub fn root(app: &str, options: Options) -> Self {
         assert!(!options.desktop, "the desktop runs under be-root alone");
         let started = Instant::now();

@@ -23,7 +23,7 @@ fn heard(run: be_sim::Run, schedule: be_sim::Schedule) -> Heard {
         (0..GUESTS)
             .map(|guest| {
                 let waiting = Arc::default();
-                let channel = Host::new(device.clone(), queue.clone())
+                let channel = be_wasm_host::Host::new(device.clone(), queue.clone())
                     .expect("the host starts")
                     .spawn(
                         format!("paced-gpu-{guest}"),

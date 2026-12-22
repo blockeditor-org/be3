@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 be-lib-motion = { path = "../be-lib-motion" }
+be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-input-router = { path = "../be-lib-input-router" }
 be-lib-layers = { path = "../be-lib-layers" }

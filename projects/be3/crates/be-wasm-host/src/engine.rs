@@ -603,6 +603,15 @@ static KEPT_PURE: OnceLock<std::sync::Mutex<Vec<(Vec<u8>, Option<usize>, Vec<u8>
     OnceLock::new();
 
 fn pure_now(bytes: &[u8], limit: Option<usize>) -> Result<Vec<u8>, String> {
+    check_pure(bytes)?;
+    match limit {
+        Some(limit) => capped(bytes, pages(limit)),
+        None => Ok(bytes.to_vec()),
+    }
+}
+
+/// Checks a module for what a pure guest may not use (`pure`).
+pub(crate) fn check_pure(bytes: &[u8]) -> Result<(), String> {
     // No garbage-collected objects or strings either, which live on V8's heap where the memory cap
     // does not reach, and one 32-bit memory, so the cap is the guest's whole memory.
     let features = WasmFeatures::default()
@@ -615,10 +624,7 @@ fn pure_now(bytes: &[u8], limit: Option<usize>) -> Result<Vec<u8>, String> {
     Validator::new_with_features(features)
         .validate_all(bytes)
         .map_err(|error| format!("the guest uses what a pure guest may not: {error}"))?;
-    match limit {
-        Some(limit) => capped(bytes, pages(limit)),
-        None => Ok(bytes.to_vec()),
-    }
+    Ok(())
 }
 
 pub(crate) fn pages(limit: usize) -> u64 {
@@ -704,25 +710,6 @@ pub(crate) fn function<'s>(
         .ok_or_else(|| format!("{module}.{name} could not be made"))?;
     defined.define(module, name, function.into());
     Ok(())
-}
-
-/// The names the module whose start `bytes` is imports, once `bytes` reaches past its imports.
-pub(crate) fn imports_in(bytes: &[u8]) -> Option<Vec<String>> {
-    for payload in Parser::new(0).parse_all(bytes) {
-        match payload.ok()? {
-            Payload::ImportSection(reader) => {
-                return reader
-                    .into_imports()
-                    .map(|import| import.map(|import| import.name.to_owned()).ok())
-                    .collect();
-            }
-            Payload::FunctionSection(_) | Payload::CodeSectionStart { .. } | Payload::End(_) => {
-                return Some(Vec::new());
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 /// The canonical ABI's export that finds room in the guest for a result's lists.

@@ -55,14 +55,6 @@ pub struct ManifestDocument {
     /// and staged beside the app under `workers/<id>/` (projects/be3/guides/adding_an_app.md, Workers).
     #[serde(default)]
     pub workers: Vec<String>,
-    /// Whether the app is a root guest, which be-host runs (be-root, or another `--root=APP` names)
-    /// (`AppManifest::root`).
-    #[serde(default)]
-    pub root: bool,
-    /// Whether the app is the block stack's instance, which a root spawns with its grants
-    /// (`AppManifest::stack`).
-    #[serde(default)]
-    pub stack: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -315,8 +307,6 @@ impl ManifestDocument {
                 })
                 .collect::<Result<_, ManifestError>>()?,
             workers: self.workers,
-            root: self.root,
-            stack: self.stack,
         };
         manifest.validate()?;
         Ok(manifest)

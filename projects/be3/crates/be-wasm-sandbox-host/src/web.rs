@@ -1,34 +1,36 @@
 //! The sandbox in the browser: the same calls as `be_wasm_host::sandbox`, natively, but each
-//! instance runs in a web worker of its own (be-wasm-guest-host's `WebGuest`). A staged app's
-//! module is started from the URL it is staged at, with be-host's `worker.js` linking it as an
-//! app is linked, and no display. A module from bytes is compiled on the page with
-//! `WebAssembly.compile`, which never blocks it, once per page for the same bytes, with the
-//! memory it defines imported instead, as natively; each instance of it is a plain worker the
-//! page posts the compiled `WebAssembly.Module` to, which answers only its transport and makes
-//! its memory, capped at the instance's limit (projects/be3/plans/host_as_platform_adapter.md, The sandbox
-//! API).
+//! instance runs in a web worker of its own (be-wasm-guest-host's `WebGuest`). A module shipped with
+//! the host is fetched and compiled in that worker from its URL, so this side never holds its
+//! bytes and the browser keeps its compiled code. One from bytes is compiled here once for the
+//! same bytes, with `WebAssembly.compile`, which never blocks the thread, and the memory it
+//! defines imported instead, as natively, so each instance's is capped at its limit; the compiled
+//! `WebAssembly.Module` is posted to the workers that run it, and to those of the instances it is
+//! handed to. be-host's `app.js` or `worker.js` links either, and a pure guest needs neither
+//! (projects/be3/decisions/a_guest_spawns_modules_it_holds.md).
 
-use std::collections::VecDeque;
 use std::{
     cell::RefCell,
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     rc::{Rc, Weak},
     sync::{Arc, atomic::AtomicBool},
 };
 
-use be_wasm_dylink::DefinedMemory;
+use be_wasm_capabilities_host::GivenExtension;
+use be_wasm_dylink::ImportedMemory;
 use be_wasm_guest_host::{
     Presented, Wake, Worker,
-    web::{Pictures, WebGuest},
+    web::{Code, Pictures, Runs, Sound, WebGuest},
 };
-use js_sys::{Reflect, Uint8Array, WebAssembly};
-use wasm_bindgen::JsCast;
+use js_sys::{Array, Object, Reflect, Uint8Array, WebAssembly};
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
+
+use crate::{Extensions, Holds, Host, Modules};
 
 /// A module, by the SHA-256 of the bytes it was compiled from.
 pub type ModuleId = [u8; 32];
 
-/// A compiled pure guest's module, which any number of instances run without compiling it again.
+/// A compiled module, which any number of instances run without compiling it again.
 #[derive(Clone)]
 pub struct Module {
     id: ModuleId,
@@ -39,7 +41,9 @@ pub struct Module {
 /// instance is given one capped at its own limit.
 struct Compiled {
     module: WebAssembly::Module,
-    memory: Option<DefinedMemory>,
+    memory: Option<ImportedMemory>,
+    /// Why it may not run as a pure guest, if it may not (`pure`).
+    impure: Option<String>,
 }
 
 impl Module {
@@ -49,8 +53,7 @@ impl Module {
 }
 
 thread_local! {
-    /// Every module compiled and still held, so the same bytes compile once. Only the page
-    /// compiles, on its one thread.
+    /// Every module compiled and still held, so the same bytes compile once in this page or worker.
     static COMPILED: RefCell<HashMap<ModuleId, Weak<Compiled>>> = RefCell::new(HashMap::new());
 }
 
@@ -65,14 +68,13 @@ pub struct Compiling {
 }
 
 impl Compiling {
-    /// The module, or why the bytes are not a pure guest's module, once compiled.
+    /// The module, or why the bytes are no module, once compiled.
     pub fn done(&self) -> Option<Result<Module, String>> {
         self.done.borrow().clone()
     }
 }
 
-/// Compiles a pure guest's module (projects/be3/guides/app_libraries.md, Pure guests) from `bytes` with
-/// `WebAssembly.compile`, or finds it compiled already by its SHA-256, which `crypto.subtle`
+/// Compiles a module from `bytes` with `WebAssembly.compile`, or finds it compiled already by its SHA-256, which `crypto.subtle`
 /// takes, and calls `wake` once it is done.
 pub fn compile(bytes: Vec<u8>, wake: Wake) -> Compiling {
     let done = Rc::new(RefCell::new(None));
@@ -98,7 +100,7 @@ async fn compiled(bytes: Vec<u8>) -> Result<Module, String> {
             .await
             .map_err(|error| format!("the module is not valid: {}", describe(&error)))?
             .unchecked_into();
-    pure(&module)?;
+    let impure = pure(&module).err();
     let compiled = COMPILED.with(|held| {
         let mut held = held.borrow_mut();
         held.retain(|_, module| module.strong_count() > 0);
@@ -106,7 +108,11 @@ async fn compiled(bytes: Vec<u8>) -> Result<Module, String> {
         match held.get(&id).and_then(Weak::upgrade) {
             Some(kept) => kept,
             None => {
-                let compiled = Rc::new(Compiled { module, memory });
+                let compiled = Rc::new(Compiled {
+                    module,
+                    memory,
+                    impure,
+                });
                 held.insert(id, Rc::downgrade(&compiled));
                 compiled
             }
@@ -163,7 +169,7 @@ fn pure(module: &WebAssembly::Module) -> Result<(), String> {
     Ok(())
 }
 
-fn describe(error: &wasm_bindgen::JsValue) -> String {
+fn describe(error: &JsValue) -> String {
     error
         .dyn_ref::<js_sys::Error>()
         .map(|error| String::from(error.message()))
@@ -173,7 +179,7 @@ fn describe(error: &wasm_bindgen::JsValue) -> String {
 
 /// The pages of the memory an instance of `memory` gets, initial and maximum, capped at
 /// `limit` bytes, or why the module needs more than that from the start.
-fn capped(memory: DefinedMemory, limit: usize) -> Result<(u64, u64), String> {
+fn capped(memory: ImportedMemory, limit: usize) -> Result<(u64, u64), String> {
     let cap = limit as u64 / u64::from(be_wasm_dylink::PAGE_SIZE);
     if memory.initial > cap {
         return Err(format!(
@@ -191,90 +197,189 @@ fn capped(memory: DefinedMemory, limit: usize) -> Result<(u64, u64), String> {
 pub struct Config {
     /// Its name, which says which instance could not start.
     pub name: String,
-    /// The most bytes its memory may hold. A module from bytes gets a memory that grows no
-    /// further; the browser cannot hold a staged app's worker to it, whose memory is the most its
-    /// own declares.
+    /// The most bytes its memory may hold. One compiled from bytes gets a memory that grows no
+    /// further; any other stops as the step it outgrew this in ends (be-wasm-guest-host's
+    /// `guest.js`).
     pub memory_limit: usize,
-    /// Whether a staged app draws, on a device of its worker's own into the canvases the page
-    /// hands it (`Instance::show`). A module from bytes never draws.
-    pub display: bool,
-    /// What it may do beside its frames: on the web, the network, timers and files so far.
+    /// Whether it draws, on a device of its worker's own into the canvases the page hands it
+    /// (`Instance::show`). A pure guest never does.
+    pub display: Option<crate::Display>,
     pub grants: Grants,
+    /// Runs it as a pure guest (projects/be3/guides/app_libraries.md, Pure guests), its
+    /// randomness drawn from this seed, which its spawner chooses.
+    pub pure: Option<[u8; 32]>,
+    /// Where the files shipped with the host lie, and how its sound is reached.
+    pub host: Host,
 }
+
+/// Why a pure guest is granted nothing, as natively (be_wasm_host::sandbox).
+pub const PURE_IS_GRANTED_NOTHING: &str = "a pure guest is granted nothing";
 
 /// What an instance may do beside its frames (be_wasm_host::capabilities natively), answered in
 /// its worker by the capabilities shim (be-wasm-capabilities-shim), and files by a files.js
-/// worker of its own: everything but a platform extension, which the web host offers none of
-/// yet.
+/// worker of its own.
 #[derive(Default)]
 pub struct Grants {
     pub net: Option<()>,
     pub timers: Option<Clock>,
     /// Sound, which the page plays over Web Audio (be-wasm-guest-host's `web::audio`).
-    pub audio: bool,
+    pub audio: Option<()>,
     pub files: Option<std::path::PathBuf>,
-    /// The sandbox, served in its worker as natively on its thread (`granted_sandbox`), with the
-    /// staged modules it may spawn.
-    pub sandbox: Option<crate::Spawnable>,
+    /// The sandbox, served in its worker as natively on its thread, of what it holds
+    /// (`granted_sandbox`).
+    pub sandbox: Option<Holds>,
+    /// The platform's extensions, of which the web host offers nothing yet.
+    pub extensions: Vec<String>,
 }
 
 impl Grants {
     fn is_empty(&self) -> bool {
         self.net.is_none()
             && self.timers.is_none()
-            && !self.audio
+            && self.audio.is_none()
             && self.files.is_none()
             && self.sandbox.is_none()
+            && self.extensions.is_empty()
     }
 }
 
-/// The sandbox an instance is granted, as its worker is handed it: the staged modules it may spawn
-/// of each kind, each as its name, its URL and its bundle's.
-fn sandbox_value(spawnable: &crate::Spawnable) -> wasm_bindgen::JsValue {
-    let kinds = js_sys::Array::new();
-    for modules in [&spawnable.type_modules, &spawnable.workers] {
-        let listed = js_sys::Array::new();
-        for (name, staged) in modules.iter() {
-            listed.push(&js_sys::Array::of3(
-                &name.into(),
-                &staged.url.as_str().into(),
-                &staged.bundle.as_str().into(),
-            ));
-        }
-        kinds.push(&listed);
+/// How the sound an instance granted it plays reaches the page's Web Audio from here, or None
+/// where it does not.
+pub type ReachSound = fn() -> Option<Sound>;
+
+/// The files shipped with the host, by the URL of the bundle's root: absolute, as a worker, which
+/// runs from a blob, has no base to resolve one against.
+#[derive(Clone, Debug)]
+pub struct Shipped(String);
+
+impl Shipped {
+    /// Those beside the page.
+    pub fn beside_page() -> Self {
+        Self(be_wasm_guest_host::web::absolute("./"))
     }
-    kinds.into()
+
+    /// The URL of the file at `path` (`shipped_path`).
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.0)
+    }
+}
+
+/// The sandbox of an instance that holds `holds`, as its worker is handed it, compiled modules
+/// and all, which `granted_sandbox` reads there.
+fn sandbox_value(holds: &Holds) -> JsValue {
+    let value = Object::new();
+    let set = |key: &str, held: &JsValue| be_wasm_guest_host::web::set(&value, key, held);
+    set("shipped", &holds.host.shipped.0.as_str().into());
+    if let Modules::Handed(modules) = &holds.modules {
+        let listed = Array::new();
+        for (name, module) in modules {
+            let named = Object::new();
+            be_wasm_guest_host::web::set(&named, "name", &name.into());
+            match module {
+                Source::Shipped(path) => {
+                    be_wasm_guest_host::web::set(&named, "path", &path.into());
+                }
+                Source::Compiled(Module { id, compiled }) => {
+                    let set = |key: &str, held: &JsValue| {
+                        be_wasm_guest_host::web::set(&named, key, held);
+                    };
+                    set("id", &Uint8Array::from(&id[..]).into());
+                    set("module", &compiled.module);
+                    set("impure", &compiled.impure.clone().into());
+                    if let Some(memory) = compiled.memory {
+                        set("initial", &(memory.initial as f64).into());
+                        set("maximum", &memory.maximum.map(|pages| pages as f64).into());
+                    }
+                }
+            }
+            listed.push(&named);
+        }
+        set("modules", &listed);
+    }
+    set("instances", &holds.instances.into());
+    set("memory", &(holds.memory as f64).into());
+    set("net", &holds.net.is_some().into());
+    set("audio", &holds.audio.is_some().into());
+    set("timers", &holds.timers.into());
+    set(
+        "held",
+        &holds.clock.held.into(),
+    );
+    set(
+        "files",
+        &holds
+            .files
+            .as_ref()
+            .map(|directory| directory.to_string_lossy().into_owned())
+            .into(),
+    );
+    set("display", &holds.display.is_some().into());
+    if let Extensions::Named(held) = &holds.extensions {
+        let listed = held
+            .iter()
+            .map(|(name, shell)| Array::of2(&name.into(), &(*shell).into()))
+            .collect::<Array>();
+        set("extensions", &listed);
+    }
+    value.into()
 }
 
 /// The sandbox an instance's worker was handed (`sandbox_value`), as the interface its
-/// capabilities serve there (`granted_interface`), as natively they serve it on its thread.
+/// capabilities serve there, as natively they serve it on its thread. `sound` reaches the page's
+/// sound from there.
 pub fn granted_sandbox(
-    value: &wasm_bindgen::JsValue,
+    value: &JsValue,
+    sound: ReachSound,
 ) -> Result<be_wasm_capabilities_host::MakeInterface, String> {
-    fn array(value: &wasm_bindgen::JsValue) -> Result<&js_sys::Array, String> {
-        value
-            .dyn_ref()
-            .ok_or_else(|| "the sandbox granted is not lists of staged modules".to_owned())
+    let get = |key: &str| be_wasm_guest_host::web::get(value, key);
+    let malformed = || "the sandbox granted cannot be read".to_owned();
+    let listed = |key: &str| get(key).dyn_into::<Array>().map_err(|_| malformed());
+    let number = |key: &str| get(key).as_f64().ok_or_else(malformed);
+    let held = |key: &str| get(key).is_truthy().then_some(());
+    let mut modules = BTreeMap::new();
+    for named in listed("modules")?.iter() {
+        let get = |key: &str| be_wasm_guest_host::web::get(&named, key);
+        let name = get("name").as_string().ok_or_else(malformed)?;
+        let module = match get("path").as_string() {
+            Some(path) => Source::Shipped(path),
+            None => Source::Compiled(Module {
+                id: Uint8Array::new(&get("id"))
+                    .to_vec()
+                    .try_into()
+                    .map_err(|_| malformed())?,
+                compiled: Rc::new(Compiled {
+                    module: get("module").unchecked_into(),
+                    memory: get("initial").as_f64().map(|initial| ImportedMemory {
+                        initial: initial as u64,
+                        maximum: get("maximum").as_f64().map(|pages| pages as u64),
+                    }),
+                    impure: get("impure").as_string(),
+                }),
+            }),
+        };
+        modules.insert(name, module);
     }
-    fn modules(listed: &wasm_bindgen::JsValue) -> Result<crate::StagedModules, String> {
-        let mut modules = std::collections::BTreeMap::new();
-        for module in array(listed)?.iter() {
-            let module = array(&module)?;
-            let (Some(name), Some(url), Some(bundle)) = (
-                module.get(0).as_string(),
-                module.get(1).as_string(),
-                module.get(2).as_string(),
-            ) else {
-                return Err("a staged module granted is not a name and its URLs".to_owned());
-            };
-            modules.insert(name, Staged { url, bundle });
-        }
-        Ok(Arc::new(modules))
+    let mut extensions = BTreeMap::new();
+    for held in listed("extensions")?.iter() {
+        let held: Array = held.dyn_into().map_err(|_| malformed())?;
+        let name = held.get(0).as_string().ok_or_else(malformed)?;
+        extensions.insert(name, held.get(1).is_truthy());
     }
-    let kinds = array(value)?;
-    Ok(crate::granted_interface(crate::Spawnable {
-        type_modules: modules(&kinds.get(0))?,
-        workers: modules(&kinds.get(1))?,
+    Ok(crate::granted_interface(&Holds {
+        host: Host {
+            shipped: Shipped(get("shipped").as_string().ok_or_else(malformed)?),
+            sound,
+        },
+        modules: Modules::Handed(modules),
+        instances: number("instances")? as u32,
+        memory: number("memory")? as u64,
+        net: held("net"),
+        audio: held("audio"),
+        clock: Clock::held_at(get("held").as_f64()),
+        timers: held("timers").is_some(),
+        files: get("files").as_string().map(Into::into),
+        display: held("display"),
+        extensions: Extensions::Named(extensions),
     }))
 }
 
@@ -288,6 +393,16 @@ pub struct Clock {
 }
 
 impl Clock {
+    /// It, held at `held` or running, as this worker heard of it.
+    pub(crate) fn held_at(held: Option<f64>) -> Self {
+        Self { held }
+    }
+
+    /// Itself: a page counts no one's sleeps apart, as natively a clock does.
+    pub(crate) fn owned_by(&self, _: &str) -> Self {
+        self.clone()
+    }
+
     /// Holds it at `at`, or lets it follow the monotonic clock: whether that changed it.
     pub(crate) fn hold(&mut self, at: Option<std::time::Instant>) -> bool {
         let held = at.map(milliseconds);
@@ -321,44 +436,17 @@ fn milliseconds(at: std::time::Instant) -> f64 {
     now - since.as_secs_f64() * 1000.0 + ahead.as_secs_f64() * 1000.0
 }
 
-/// What an instance runs: a module compiled from bytes, its randomness drawn from `seed`, which
-/// its spawner chooses, or a staged app's module.
+/// The module an instance runs.
+#[derive(Clone)]
 pub enum Source {
-    Module {
-        module: Module,
-        seed: [u8; 32],
-    },
-    App(Staged),
-    /// A pure guest staged at a URL, with its randomness from `seed`: a type module.
-    Pure {
-        staged: Staged,
-        seed: [u8; 32],
-    },
+    /// One compiled from bytes.
+    Compiled(Module),
+    /// One shipped with the host, by its path.
+    Shipped(String),
 }
 
-/// A staged app's module, by the absolute URLs of it and of the bundle it is staged in, so an
-/// instance's worker, which runs from a blob and has no base to resolve one against, may spawn it
-/// too.
-#[derive(Clone, Debug)]
-pub struct Staged {
-    url: String,
-    /// The bundle's root, where its libraries and the scripts that link it lie.
-    bundle: String,
-}
-
-impl Staged {
-    /// The module staged at `url`, relative to the page, such as `workers/be3.map/tiles.wasm`,
-    /// in the bundle beside the page.
-    pub fn new(url: String) -> Self {
-        Self {
-            url: be_wasm_guest_host::web::absolute(&url),
-            bundle: be_wasm_guest_host::web::absolute("./"),
-        }
-    }
-}
-
-/// The script that links a staged app's module in its web worker, at the bundle's root: with no
-/// display, or, for one that draws, with a device of the worker's own.
+/// The script that links a module in its web worker, at the bundle's root: with no display, or,
+/// for one that draws, with a device of the worker's own.
 const EXTENSION: &str = "worker.js";
 const DISPLAY_EXTENSION: &str = "app.js";
 
@@ -379,9 +467,8 @@ impl Presented for SurfaceBitmap {
 
 impl Pictures for SurfaceBitmap {
     /// A worker with no display (be-host's worker.js, a pure guest) reports no pictures.
-    fn read(report: &wasm_bindgen::JsValue) -> Vec<Self> {
-        let Ok(pictures) =
-            be_wasm_guest_host::web::get(report, "pictures").dyn_into::<js_sys::Array>()
+    fn read(report: &JsValue) -> Vec<Self> {
+        let Ok(pictures) = be_wasm_guest_host::web::get(report, "pictures").dyn_into::<Array>()
         else {
             return Vec::new();
         };
@@ -423,79 +510,79 @@ pub struct Instance {
     regrants: VecDeque<(u64, Regrant)>,
     /// Whether it holds sound now, as it was granted at spawn or since.
     audio: bool,
+    sound: ReachSound,
 }
 
 /// A grant given to a running instance, or taken back (`be3:sandbox`'s `instance.grant`).
 pub enum Regrant {
-    Net(bool),
-    Audio(bool),
-    /// The sandbox, given with the staged modules it may spawn, or taken back.
-    Sandbox(Option<crate::Spawnable>),
+    Net(Option<()>),
+    Audio(Option<()>),
+    Sandbox(Option<Holds>),
+    Extension(String, Option<GivenExtension>),
 }
 
 /// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped.
 pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, String> {
-    let Grants {
-        net,
-        timers,
-        audio,
-        files,
-        sandbox,
-    } = &config.grants;
-    // As natively, a module from bytes is granted nothing. A staged app's worker is handed its
-    // grants, none or some, and serves them from the start, so grants given later join them.
-    let granted = (matches!(source, Source::App(_)) || !config.grants.is_empty()).then_some(
-        be_wasm_guest_host::web::Grants {
-            net: net.is_some(),
-            timers: timers.is_some(),
-            audio: *audio,
-            held_clock: timers.as_ref().and_then(|clock| clock.held),
-            files: files
-                .as_ref()
-                .map(|directory| directory.to_string_lossy().into_owned()),
-            sandbox: sandbox.as_ref().map(sandbox_value),
+    let Config {
+        name,
+        memory_limit,
+        display,
+        grants,
+        pure,
+        host,
+    } = config;
+    if pure.is_some() && !grants.is_empty() {
+        return Err(PURE_IS_GRANTED_NOTHING.to_owned());
+    }
+    let sound = grants
+        .audio
+        .map(|()| (host.sound)().ok_or("the page's sound cannot be reached from here"))
+        .transpose()?;
+    let extension = host.shipped.url(match display {
+        Some(()) => DISPLAY_EXTENSION,
+        None => EXTENSION,
+    });
+    let runs = match pure {
+        Some(seed) => Runs::Pure(seed),
+        // Its worker serves its grants from the start, none or some, so those given later join
+        // them.
+        None => Runs::Linked {
+            extension: &extension,
+            grants: be_wasm_guest_host::web::Grants {
+                net: grants.net.is_some(),
+                timers: grants.timers.is_some(),
+                audio: sound,
+                held_clock: grants.timers.as_ref().and_then(|clock| clock.held),
+                files: grants
+                    .files
+                    .as_ref()
+                    .map(|directory| directory.to_string_lossy().into_owned()),
+                sandbox: grants.sandbox.as_ref().map(sandbox_value),
+            },
         },
-    );
-    if !config.grants.is_empty() && !matches!(source, Source::App(_)) {
-        return Err(format!(
-            "{} is a pure guest, which is granted nothing",
-            config.name
-        ));
-    }
+    };
     let waiting = Arc::new(AtomicBool::new(false));
-    let guest = match source {
-        Source::Module { module, seed } => module
-            .compiled
-            .memory
-            .map(|memory| capped(memory, config.memory_limit))
-            .transpose()
-            .and_then(|memory| {
-                WebGuest::start_module(
-                    &module.compiled.module,
-                    memory,
-                    seed,
-                    wake,
-                    Arc::clone(&waiting),
-                )
-            }),
-        Source::Pure { staged, seed } => {
-            WebGuest::start_pure(&staged.url, seed, wake, Arc::clone(&waiting))
+    let url;
+    let code = match &source {
+        Source::Shipped(path) => {
+            url = host.shipped.url(path);
+            Code::Url(&url)
         }
-        Source::App(staged) => {
-            let extension = match config.display {
-                true => DISPLAY_EXTENSION,
-                false => EXTENSION,
-            };
-            WebGuest::start(
-                &staged.url,
-                &format!("{}{extension}", staged.bundle),
-                granted,
-                wake,
-                Arc::clone(&waiting),
-            )
+        Source::Compiled(Module { compiled, .. }) => {
+            if let (Some(why), Some(_)) = (&compiled.impure, pure) {
+                return Err(why.clone());
+            }
+            Code::Compiled {
+                module: &compiled.module,
+                memory: compiled
+                    .memory
+                    .map(|memory| capped(memory, memory_limit))
+                    .transpose()?,
+            }
         }
-    }
-    .map_err(|error| format!("{} could not start: {error}", config.name))?;
+    };
+    let guest = WebGuest::start(code, runs, memory_limit, wake, Arc::clone(&waiting))
+        .map_err(|error| format!("{name} could not start: {error}"))?;
     Ok(Instance {
         worker: Worker::new(guest, waiting),
         failure: None,
@@ -503,7 +590,8 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         shown: RefCell::default(),
         pictures: Vec::new(),
         regrants: VecDeque::new(),
-        audio: *audio,
+        audio: grants.audio.is_some(),
+        sound: host.sound,
     })
 }
 
@@ -523,7 +611,7 @@ impl Instance {
     /// Tells the worker which surfaces the page's canvases show, whose presents it sends
     /// pictures of.
     fn export(&self) -> bool {
-        let surfaces = js_sys::Array::new();
+        let surfaces = Array::new();
         let mut shown: Vec<u32> = self.shown.borrow().values().copied().collect();
         shown.sort_unstable();
         shown.dedup();
@@ -554,7 +642,7 @@ impl Instance {
     /// worker granted timers follows.
     pub fn hold_clock(&self, clock: &Clock) {
         let message = be_wasm_guest_host::web::message("clock");
-        let held = clock.held.map_or(wasm_bindgen::JsValue::NULL, Into::into);
+        let held = clock.held.map_or(JsValue::NULL, Into::into);
         be_wasm_guest_host::web::set(&message, "held", &held);
         self.worker.channel().post(&message, None);
     }
@@ -576,15 +664,20 @@ impl Instance {
             let (_, regrant) = self.regrants.pop_front().expect("a grant changed");
             let message = be_wasm_guest_host::web::message("regrant");
             let mut transfer = None;
+            let set = |key: &str, value: &JsValue| {
+                be_wasm_guest_host::web::set(&message, key, value);
+            };
             let (what, given) = match regrant {
-                Regrant::Net(given) => ("net", given),
+                Regrant::Net(given) => ("net", given.is_some()),
                 Regrant::Audio(given) => {
+                    let given = given.is_some();
                     if given == self.audio {
                         continue;
                     }
                     self.audio = given;
-                    match self.worker.channel.regrant_audio(given) {
-                        Ok(port) => transfer = port.map(wasm_bindgen::JsValue::from),
+                    let sound = given.then(|| (self.sound)()).flatten();
+                    match self.worker.channel.regrant_audio(sound.as_ref()) {
+                        Ok(port) => transfer = port.map(JsValue::from),
                         Err(why) => {
                             self.failure.get_or_insert(why);
                             continue;
@@ -592,17 +685,22 @@ impl Instance {
                     }
                     ("audio", given)
                 }
-                Regrant::Sandbox(spawnable) => {
-                    if let Some(spawnable) = &spawnable {
-                        be_wasm_guest_host::web::set(&message, "value", &sandbox_value(spawnable));
+                Regrant::Sandbox(holds) => {
+                    if let Some(holds) = &holds {
+                        set("value", &sandbox_value(holds));
                     }
-                    ("sandbox", spawnable.is_some())
+                    ("sandbox", holds.is_some())
+                }
+                Regrant::Extension(name, given) => {
+                    let shell = given.as_ref().is_some_and(|given| given.shell);
+                    set("value", &Array::of2(&name.into(), &shell.into()));
+                    ("extension", given.is_some())
                 }
             };
-            be_wasm_guest_host::web::set(&message, "what", &what.into());
-            be_wasm_guest_host::web::set(&message, "given", &given.into());
+            set("what", &what.into());
+            set("given", &given.into());
             if let Some(port) = &transfer {
-                be_wasm_guest_host::web::set(&message, "value", port);
+                set("value", port);
             }
             self.worker.channel().post(&message, transfer.as_ref());
         }

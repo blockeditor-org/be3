@@ -25,6 +25,7 @@ be-host-blocks = { path = "../be-host-blocks" }
 # Runs apps' host components headless (projects/be3/guides/apps/runtime.md, "Headless").
 be-host-runtime = { path = "../be-host-runtime" }
 be-host-stack = { path = "../be-host-stack" }
+be-host-shipped = { path = "../be-host-shipped" }
 be-host-staged = { path = "../be-host-staged" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-lib-datetime = { path = "../be-lib-datetime" }

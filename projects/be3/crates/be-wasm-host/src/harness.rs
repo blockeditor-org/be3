@@ -161,7 +161,11 @@ impl Host {
         let mut running = Running::new(
             self,
             crate::Code::Bytes(tests.module.clone()),
-            &library,
+            // Tests alone in their process share no library's compile, so keep what they import.
+            &crate::Beside {
+                library: &library,
+                imported: &Vec::new,
+            },
             &wake,
             setup,
         )

@@ -1,5 +1,5 @@
-// The worker every guest runs in in a browser: a type module, a pure guest the
-// page compiled from bytes, or an app.
+// The worker every guest runs in in a browser: a pure guest, such as a type
+// module, or an app, whose module it fetches or is handed compiled.
 //
 // be-wasm-guest-host embeds this file and starts it as a blob worker, so it needs
 // no file served beside the app. The page steps the guest the way the native
@@ -149,6 +149,15 @@ export function runtime(post) {
     let timersGranted = false;
     // Grants changed before the guest started, applied as it does.
     let regrants = [];
+    // The most bytes its memory may hold.
+    let limit = Infinity;
+
+    // A module the browser compiled from its URL has the memory it defines or its libraries ask
+    // for, whose maximum is not its spawner's limit, so one past that is stopped as its step ends.
+    function checkMemory() {
+        const held = guest.memory.buffer.byteLength;
+        if (held > limit) throw new Error(`the guest's memory grew to ${held} bytes, past its limit of ${limit}`);
+    }
 
     const bytes = () => new Uint8Array(guest.memory.buffer);
 
@@ -209,11 +218,6 @@ export function runtime(post) {
         if (extra.failure) fail(extra.failure);
     }
 
-    // A start names the module's URL, and the extension that links it if
-    // any, or hands over a pure guest's module the page compiled already
-    // (be-wasm-sandbox-host's `compile`), which is instantiated as it is,
-    // with the memory `data.memory` describes if it imports one. A pure guest
-    // draws its randomness from `data.seed`, 32 bytes, or the zero seed.
     // Steps the guest with what its capability calls answered, from a task of the browser's own
     // (never inside the shim's call that asked), and reports it as a step its host ran, which the
     // page never asked for (be-wasm-guest-host's `Event::Ran`).
@@ -271,7 +275,7 @@ export function runtime(post) {
         timersGranted = Boolean(data.grants?.timers);
         if (!data.grants) return;
         if (timersGranted) holdClock(data.grants.heldClock ?? null);
-        const url = new URL("./block_capabilities_shim.js", new URL(data.extension ?? "./", data.url)).href;
+        const url = new URL("./block_capabilities_shim.js", data.extension).href;
         const shim = await import(url);
         await shim.default();
         shim.start(
@@ -284,32 +288,42 @@ export function runtime(post) {
         capabilities = shim;
     }
 
-    // A grant given or taken back while the instance runs (net, sound or the sandbox), after the
+    // A grant given or taken back while the instance runs, after the
     // frames the page sent before it: the shim serves it from now on, or ends what it held.
     function regrant(data) {
         capabilities?.regrant(data.what, Boolean(data.given), data.value ?? null);
     }
 
+    // A start names the module's URL, which this fetches and compiles, so the browser keeps its
+    // compiled code, or hands over one compiled already (be-wasm-sandbox-host's `compile`), with
+    // the memory `data.memory` describes if it imports one. The extension it names links it; with
+    // none it is a pure guest, instantiated as it is, its randomness drawn from `data.seed`, 32
+    // bytes, or the zero seed.
     async function start(data) {
         await grant(data);
-        const loading = data.extension ? import(new URL(data.extension, data.url).href) : null;
+        const loading = data.extension ? import(data.extension) : null;
         let fetched = null;
         let module = data.module;
         if (!module) {
             const response = await fetch(data.url);
             if (!response.ok) throw new Error(`${data.url} could not be fetched: ${response.status}`);
-            fetched = await response.arrayBuffer();
-            module = await WebAssembly.compile(fetched);
+            // The compile streams, for which the browser keeps the compiled code; where it cannot
+            // (a server that says another type), the bytes compile without.
+            const [bytes, compiled] = await Promise.all([
+                response.clone().arrayBuffer(),
+                WebAssembly.compileStreaming(response).catch(() => null),
+            ]);
+            fetched = bytes;
+            module = compiled ?? (await WebAssembly.compile(bytes));
         }
         const wake = () => post({ kind: "wake" });
         if (loading) {
-            // A staged app granted files has its WASI's file calls answered by a files.js worker
+            // An app granted files has its WASI's file calls answered by a files.js worker
             // of its own, which this port reaches (be-host's app.js).
             const files = data.grants?.files ?? null;
-            extension = await (await loading).boot({ url: data.url, bytes: fetched, module, guest, imports, initialize, wake, files });
+            extension = await (await loading).boot({ bytes: fetched, memory: data.memory ?? null, module, guest, imports, initialize, wake, files });
         } else {
-            // A pure guest from bytes imports its memory, which the page capped at
-            // its spawner's limit and names here by its pages.
+            // One compiled already imports its memory, capped at its spawner's limit.
             const memory = data.memory ? new WebAssembly.Memory(data.memory) : undefined;
             const wasi = pureWasi(guest, data.seed);
             const answer = (wanted) => {
@@ -326,6 +340,8 @@ export function runtime(post) {
         // idle worker allocates nothing, so V8 would not collect them for the worker's life.
         fetched?.transfer(0);
         guest.exports.app_start();
+        limit = data.limit;
+        checkMemory();
         for (const changed of regrants) regrant(changed);
         regrants = [];
         for (const message of held) extension?.receive(message);
@@ -345,6 +361,7 @@ export function runtime(post) {
                     if (capabilities) for (const frame of capabilities.answers()) inbox.push(frame);
                     for (const frame of data.frames) inbox.push(new Uint8Array(frame));
                     guest.exports.app_step();
+                    checkMemory();
                     report("stepped", performance.now() - started);
                 } else if (data.kind === "regrant") {
                     if (running) regrant(data);

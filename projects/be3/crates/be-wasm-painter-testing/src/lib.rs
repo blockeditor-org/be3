@@ -5,8 +5,7 @@
 use be_sdk_root::OwnSurface;
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 
-/// Its id and its entry point, as its manifest names them.
-pub const APP_ID: &str = "be3.painter";
+/// Its entry point, as its manifest names it.
 pub const ENTRY: &str = "painter.wasm";
 
 /// The surface it presents, its size in pixels, and what fills it.

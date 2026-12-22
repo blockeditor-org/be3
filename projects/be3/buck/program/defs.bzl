@@ -101,7 +101,7 @@ def _lay_out(ctx: AnalysisContext, layout: list, arguments: list, beside: list, 
 # their closures
 # (projects/be3/guides/app_libraries.md) and the type modules. With no binary it
 # is the apps alone. `index` writes the apps.json the app finds the
-# apps through. The web bundle is this rule too: `bindgen` runs
+# apps through, each with its manifest. The web bundle is this rule too: `bindgen` runs
 # wasm-bindgen over each module. The stage writes only the files it makes
 # and where everything goes; the directory is then laid out from that
 # (_lay_out), each file a symlink to the artifact it is, so programs that
@@ -160,7 +160,7 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
             break
         if module:
             wasm = module[DefaultInfo].default_outputs[0]
-            add(cmd_args(manifest, wasm.basename, delimiter = "="), [manifest, wasm])
+            add(cmd_args(manifest, wasm, delimiter = "="), [manifest, wasm])
             workers = module.get(AppWorkersInfo)
             for worker in workers.modules if workers else []:
                 add(cmd_args("--worker=", worker, delimiter = ""), [worker])
@@ -228,8 +228,8 @@ program = rule(
     attrs = {
         # Each app's type module (app_types), in the order of manifests:
         # staged beside its editor module under the name its manifest's
-        # block_types give it.
-        "app_types": attrs.list(attrs.dep(), default = []),
+        # block_types give it, or None for an app staged without it.
+        "app_types": attrs.list(attrs.option(attrs.dep()), default = []),
         "binary": attrs.option(attrs.dep(), default = None),
         "bindgen": attrs.list(attrs.dep(), default = []),
         # Each app's read-only data (app_data), in the order of manifests, or

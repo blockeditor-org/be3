@@ -15,16 +15,11 @@ fn a_module_from_bytes_is_capped_at_the_memory_each_instance_is_given() {
         display: None,
         grants: Default::default(),
         clock: Clock::default(),
+        pure: Some([0; 32]),
+        shipped: Arc::new(|path| Err(format!("nothing is shipped as {path}"))),
     };
-    let mut instance = sandbox::spawn(
-        sandbox::Source::Module {
-            module: module.clone(),
-            seed: [0; 32],
-        },
-        config,
-        wake,
-    )
-    .unwrap();
+    let mut instance =
+        sandbox::spawn(sandbox::Source::Compiled(module.clone()), config, wake).unwrap();
     instance
         .send(vec![be_wasm_guest_echo::GROW.to_vec()])
         .unwrap();

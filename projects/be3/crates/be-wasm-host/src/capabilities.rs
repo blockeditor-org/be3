@@ -17,15 +17,15 @@ use std::{
 use crate::Clock;
 use be_wasm_capabilities_host::Serving;
 pub use be_wasm_capabilities_host::{
-    Audio, Interface, MakeInterface, NO_OUTPUT, NOT_GRANTED, Net, NoOutput, Output, OutputEvent,
-    OutputEvents, Regrant, Socket, SocketEvent, SocketEvents,
+    Audio, GivenExtension, Interface, MakeInterface, NO_OUTPUT, NOT_GRANTED, Net, NoOutput, Output,
+    OutputEvent, OutputEvents, Regrant, Socket, SocketEvent, SocketEvents,
 };
 use be_wasm_guest_host::{
     Produced, Wake,
     thread::{HostSteps, Runnable},
 };
 
-/// What an instance may do beside its frames. Only a staged app's module may be granted any.
+/// What an instance may do beside its frames.
 #[derive(Clone, Default)]
 pub struct Grants {
     /// The network, as the host reaches it (`Net`).
@@ -36,10 +36,10 @@ pub struct Grants {
     pub audio: Option<Arc<dyn Audio>>,
     /// A directory preopened to it as `/data`, which must exist.
     pub files: Option<PathBuf>,
-    /// Interfaces beside `be3:capabilities` answered at its end as these are, each made on its
-    /// thread as it starts (`Interface`): the sandbox, for the block stack's type modules.
-    /// Each by the name it is taken back by (`Regrant::Interface`).
-    pub interfaces: Vec<(String, MakeInterface)>,
+    /// The sandbox, answered at its end as these are, made on its thread as it starts.
+    pub sandbox: Option<MakeInterface>,
+    /// The platform's extensions, each by its name, answered as the sandbox is.
+    pub extensions: Vec<(String, MakeInterface)>,
 }
 
 /// What a running instance's grants change by (`sandbox::Instance::regrant`), which its thread
@@ -95,7 +95,8 @@ impl Grants {
             && !self.timers
             && self.audio.is_none()
             && self.files.is_none()
-            && self.interfaces.is_empty()
+            && self.sandbox.is_none()
+            && self.extensions.is_empty()
     }
 }
 
@@ -147,7 +148,8 @@ impl<R> Capable<R> {
                     .timers
                     .then(|| Arc::new(clock) as Arc<dyn be_wasm_capabilities_host::Timers>),
                 audio: grants.audio,
-                interfaces: grants.interfaces,
+                sandbox: grants.sandbox,
+                extensions: grants.extensions,
             })
         });
         Self {

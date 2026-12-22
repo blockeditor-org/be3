@@ -22,9 +22,9 @@ use be_wasm_host_types::Notice;
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    AboutHost, DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView,
-    LockState, MemoryMinutes, PowerAction, StatisticRow, WindowSize, frames, host::guest as host,
-    input, paintings, stack_state,
+    DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView, LockState,
+    MemoryMinutes, PowerAction, StatisticRow, WindowSize, frames, host::guest as host, input,
+    paintings, stack_state,
 };
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
@@ -794,6 +794,13 @@ impl Root {
                 be_sdk_root::stack::relay_settings_writes(move |why| {
                     guest.toast_failure("Settings were not saved", &why)
                 });
+            }
+        }
+        // What it spawns from here on it finds among the files shipped with its host.
+        if let Err(why) = be_sdk_root::staged::read().await {
+            match background {
+                true => eprintln!("be-root: the staged apps could not be read: {why}"),
+                false => self.toast_failure("The apps could not be found", &why),
             }
         }
         be_wasm_ops::guest::spawn(self.clone().run_stack());
@@ -1924,9 +1931,9 @@ impl Root {
                         }
                     }
                     Asking::About => {
-                        let about = core.host.about.clone();
+                        let version = core.host.version.clone();
                         view! {
-                            <AboutDialog about done={done} />
+                            <AboutDialog version done={done} />
                         }
                     }
                 };

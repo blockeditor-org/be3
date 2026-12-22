@@ -12,29 +12,25 @@ use std::sync::{
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{Encoded, Watch};
-use be_sdk_manifest::extension_of;
 use be_wasm_capabilities_host::{Interface, MakeInterface};
 use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started, wire};
 
 use be_host_base::watches::GrantedPart;
 
-/// Each granted instance's standing as the session's shell, by the root that spawned it (the
-/// host's count of the roots it started: a root's handles start afresh) and its handle as that
-/// root names it: one flag for every extension it holds, and the steps and parts that answer its
-/// interfaces.
+/// A granted instance's standing as the session's shell: the be-host whose root's instances it is
+/// among (`be_host_base::shell`), one flag for every extension it holds, and the steps and parts
+/// that answer its interfaces.
 struct Shell {
+    host: u64,
     flag: Arc<AtomicBool>,
     steps: Vec<Arc<dyn Fn() + Send + Sync>>,
     parts: Vec<std::sync::Weak<Mutex<GrantedPart>>>,
 }
 
-/// A granted instance, by the be-host whose root spawned it (`be_host_base::shell`), the root
-/// and its handle there: the instances of be-hosts in one process are apart.
-type Granted = (u64, u64, u64);
+/// Those of the granted instances that run, by the number that names each alone in the process.
+static SHELLS: Mutex<Option<HashMap<u64, Shell>>> = Mutex::new(None);
 
-static SHELLS: Mutex<Option<HashMap<Granted, Shell>>> = Mutex::new(None);
-
-fn with_shells<R>(act: impl FnOnce(&mut HashMap<Granted, Shell>) -> R) -> R {
+fn with_shells<R>(act: impl FnOnce(&mut HashMap<u64, Shell>) -> R) -> R {
     let mut shells = SHELLS.lock().unwrap_or_else(PoisonError::into_inner);
     let shells = shells.get_or_insert_with(HashMap::default);
     // An instance whose interfaces all went holds its flag here alone.
@@ -43,23 +39,22 @@ fn with_shells<R>(act: impl FnOnce(&mut HashMap<Granted, Shell>) -> R) -> R {
 }
 
 /// Whether an instance of the be-host this thread works for holds the session's shell
-/// (`extension-grant.shell`): one the root granted it, of an app that may be the shell, while
-/// the instance runs.
+/// (`extension-grant.shell`), while the instance runs.
 pub fn shell_held() -> bool {
     let host = be_host_base::shell::current();
     with_shells(|shells| {
         shells
-            .iter()
-            .any(|((of, ..), shell)| *of == host && shell.flag.load(Ordering::SeqCst))
+            .values()
+            .any(|shell| shell.host == host && shell.flag.load(Ordering::SeqCst))
     })
 }
 
-/// Sets whether the instance `key` holds the session's shell: one that no longer does loses the
+/// Sets whether the instance `instance` holds the session's shell: one that no longer does loses the
 /// shell's watches and calls, its shell-only calls not taken yet dropped now, and is asked for a
 /// step to end the shell-only watches it holds; one that now does is asked for a step too.
-fn hold_shell(key: Granted, held: bool) {
+fn hold_shell(instance: u64, held: bool) {
     let (steps, lost) = with_shells(|shells| {
-        let Some(shell) = shells.get(&key) else {
+        let Some(shell) = shells.get(&instance) else {
             return (Vec::new(), Vec::new());
         };
         if shell.flag.swap(held, Ordering::SeqCst) == held {
@@ -85,68 +80,76 @@ fn hold_shell(key: Granted, held: bool) {
     }
 }
 
-/// Makes the interface of `extension` for the instance `instance` (its handle, as the root
-/// `root` names it), its shell-only part too while `holds_shell` (`extension-grant.shell`), or
-/// says why it may not have it: `extension` is none. The root decides which instance is granted
-/// what, from its app's manifest, and the host serves what it is granted: it is the root the host
-/// trusts. None where this host offers none of its interfaces, which the instance is granted
+/// Makes the interfaces the be-host this thread works for grants the instances of its sandboxes
+/// (be-wasm-sandbox-host's `Platform`), of what this thread publishes: called on its own, as an
+/// instance is spawned, or granted or revoked while it runs, on whichever thread its spawner runs.
+pub fn platform()
+-> impl Fn(&str, u64, bool) -> Option<MakeInterface> + Send + Sync + Clone + 'static {
+    let host = be_host_base::shell::current();
+    let scope = be_host_base::watches::publishing_scope();
+    move |extension, instance, shell| grant(host, scope, extension, instance, shell)
+}
+
+/// Makes the interface of `extension` for the instance `instance`, its shell-only part too while
+/// `holds_shell` (`extension-grant.shell`). The root decides which instance is granted what, from
+/// its app's manifest, and the host serves what it is granted: it is the root the host trusts.
+/// None where the be-host `host` offers none of its interfaces, which the instance is granted
 /// nothing of: it runs without them, as an app's calls of an interface its host does not offer
 /// are refused. Granted again to an instance that holds it, it changes only whether the instance
 /// holds the shell, and the interface it holds goes on (its watches stay).
-pub fn grant(
+fn grant(
+    host: u64,
+    scope: be_host_base::watches::Scope,
     extension: &str,
-    root: u64,
     instance: u64,
     holds_shell: bool,
-) -> Result<Option<MakeInterface>, String> {
-    let Some(extension) = extension_of(&format!("{extension}/")) else {
-        return Err(format!("{extension} is no extension"));
-    };
-    if !offers_any(extension) {
-        return Ok(None);
+) -> Option<MakeInterface> {
+    if !offers_any(host, extension) {
+        return None;
     }
-    let key = (be_host_base::shell::current(), root, instance);
     let shell = with_shells(|shells| {
-        let held = shells.entry(key).or_insert_with(|| Shell {
+        let held = shells.entry(instance).or_insert_with(|| Shell {
+            host,
             flag: Arc::new(AtomicBool::new(false)),
             steps: Vec::new(),
             parts: Vec::new(),
         });
         Arc::clone(&held.flag)
     });
-    hold_shell(key, holds_shell);
-    // Granted on the host's thread, whose published values the part reads, though the instance's
-    // own thread makes it.
-    let scope = be_host_base::watches::publishing_scope();
-    Ok(Some(Arc::new(move |step: Arc<dyn Fn() + Send + Sync>| {
+    hold_shell(instance, holds_shell);
+    let extension: Arc<str> = extension.into();
+    Some(Arc::new(move |step: Arc<dyn Fn() + Send + Sync>| {
         let part = be_host_base::watches::granted_part(scope);
         part.lock()
             .unwrap_or_else(PoisonError::into_inner)
             .wake_with(Arc::clone(&step));
         with_shells(|shells| {
-            if let Some(held) = shells.get_mut(&key) {
+            if let Some(held) = shells.get_mut(&instance) {
                 held.steps.push(step);
                 held.parts.push(Arc::downgrade(&part));
             }
         });
         Box::new(PlatformInterface {
-            extension,
+            host,
+            extension: Arc::clone(&extension),
             shell: Arc::clone(&shell),
             part,
             watches: HashMap::default(),
             nexts: HashMap::default(),
         }) as Box<dyn Interface>
-    })))
+    }))
 }
 
-/// Whether this host offers any interface of `extension` (`published::offered`), as one of its
-/// watches says: every interface a host offers of `be3:desktop` has one.
-fn offers_any(extension: &str) -> bool {
-    be_sdk_api::editor_app::watches()
-        .map(|watching| watching.interface)
-        .any(|interface| {
-            extension_of(interface) == Some(extension) && crate::published::offered(interface)
-        })
+/// Whether the be-host `host` offers any interface of `extension` (`published::offered_by`), as
+/// one of its watches says: every interface a host offers of `be3:desktop` has one.
+fn offers_any(host: u64, extension: &str) -> bool {
+    be_sdk_api::editor_app::watches().any(|watching| offered(host, extension, watching.interface))
+}
+
+/// Whether `interface` is one of `extension`'s that the be-host `host` offers.
+fn offered(host: u64, extension: &str, interface: &str) -> bool {
+    crate::published::extension_of(interface) == Some(extension)
+        && crate::published::offered_by(host, interface)
 }
 
 /// The most watches an instance holds open of one extension at once: one more is refused.
@@ -154,7 +157,8 @@ pub const MAX_WATCHES: usize = 256;
 
 /// An instance's watches and calls of one extension.
 struct PlatformInterface {
-    extension: &'static str,
+    host: u64,
+    extension: Arc<str>,
     /// Whether the instance holds the session's shell, which alone hears and makes the shell's
     /// watches and calls.
     shell: Arc<AtomicBool>,
@@ -169,7 +173,7 @@ struct PlatformInterface {
 impl PlatformInterface {
     /// Whether `interface` is one of its extension's the host offers.
     fn ours(&self, interface: &str) -> bool {
-        extension_of(interface) == Some(self.extension) && crate::published::offered(interface)
+        offered(self.host, &self.extension, interface)
     }
 
     fn shell(&self) -> bool {
@@ -316,6 +320,8 @@ impl Interface for PlatformInterface {
     fn unsettled(&self) -> Option<&'static str> {
         None
     }
+
+    fn regranted(&mut self, _: &be_wasm_capabilities_host::Regrant) {}
 
     fn holds(&self) -> usize {
         0

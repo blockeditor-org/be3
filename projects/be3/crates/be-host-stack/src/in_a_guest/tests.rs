@@ -7,8 +7,9 @@ use std::{
 use be_host_stack_guest_testing::ENTRY;
 use be_wasm_host::{
     Stored,
-    sandbox::{self, Config, Grants, Instance, Source, Staged},
+    sandbox::{self, Config, Grants, Instance, Source},
 };
+use be_wasm_sandbox_host::{Holds, Host, Modules};
 
 mod a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks;
 mod a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_root;
@@ -95,49 +96,26 @@ impl Root {
 /// The counter app's type module, which the guest's stack starts through the sandbox.
 const COUNTER_TYPES: &[u8] = include_bytes!(env!("COUNTER_TYPES_WASM"));
 
-/// The guest, staged standalone and spawned with `directory`, timers and the sandbox granted,
+/// The guest, spawned with `directory`, timers and the sandbox granted,
 /// whose type modules are the counter's.
 fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
     let (wake, woken) = mpsc::channel();
-    let staged = Staged::new(
-        ENTRY.to_owned(),
-        Arc::new(|name| match name {
-            ENTRY => Ok(Stored::Bytes(GUEST.to_vec())),
-            _ => Err(format!("{name} is not staged")),
-        }),
-    );
-    let clock = be_wasm_host::Clock::default();
     let instance = sandbox::spawn(
-        Source::App(staged),
+        Source::Shipped(ENTRY.to_owned()),
         Config {
             name: "host stack guest".to_owned(),
             memory_limit: 1 << 30,
             display: None,
-            clock: clock.clone(),
+            clock: be_wasm_host::Clock::default(),
             grants: Grants {
                 files: Some(directory),
                 timers: true,
-                interfaces: vec![(
-                    "sandbox".to_owned(),
-                    be_wasm_sandbox_host::granted_interface(
-                        be_wasm_sandbox_host::Spawnable {
-                            type_modules: Arc::new(
-                                [(
-                                    "be3.counter".to_owned(),
-                                    Staged::new(
-                                        "counter_types.wasm".to_owned(),
-                                        Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
-                                    ),
-                                )]
-                                .into(),
-                            ),
-                            ..Default::default()
-                        },
-                        clock,
-                    ),
-                )],
+                sandbox: Some(be_wasm_sandbox_host::granted_interface(&type_modules())),
                 ..Grants::default()
             },
+            pure: None,
+            // Standalone, it links no library: it is the one file read.
+            shipped: Arc::new(|_| Ok(Stored::Bytes(GUEST.to_vec()))),
         },
         Arc::new(move || {
             let _ = wake.send(());
@@ -145,6 +123,21 @@ fn spawn(directory: PathBuf) -> (Instance, mpsc::Receiver<()>) {
     )
     .expect("the guest spawns");
     (instance, woken)
+}
+
+/// What its sandbox holds: the counter app's type module.
+fn type_modules() -> Holds {
+    let host = Host {
+        shipped: Arc::new(|_| Ok(Stored::Bytes(COUNTER_TYPES.to_vec()))),
+        platform: Arc::new(|_, _, _| None),
+    };
+    let counter = Source::Shipped("counter_types.wasm".to_owned());
+    Holds {
+        modules: Modules::Handed([("be3.counter".to_owned(), counter)].into()),
+        instances: 1,
+        memory: 1 << 30,
+        ..Holds::nothing(host)
+    }
 }
 
 /// What the guest reports to `command`.

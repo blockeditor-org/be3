@@ -25,21 +25,17 @@ fn a_module_from_bytes_compiles_once_and_each_instance_runs_on_its_own() {
         display: None,
         grants: Default::default(),
         clock: Clock::default(),
+        pure: Some([0; 32]),
+        shipped: Arc::new(|path| Err(format!("nothing is shipped as {path}"))),
     };
     let mut one = sandbox::spawn(
-        sandbox::Source::Module {
-            module: first.clone(),
-            seed: [0; 32],
-        },
+        sandbox::Source::Compiled(first.clone()),
         config("one"),
         Arc::clone(&wake),
     )
     .unwrap();
     let mut two = sandbox::spawn(
-        sandbox::Source::Module {
-            module: second.clone(),
-            seed: [0; 32],
-        },
+        sandbox::Source::Compiled(second.clone()),
         config("two"),
         Arc::clone(&wake),
     )

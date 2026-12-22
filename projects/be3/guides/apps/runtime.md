@@ -8,10 +8,12 @@ backend, and a pure guest links no wgpu), its manifest as
 `<app id>.app.json`, its type module, its worker modules under
 `workers/<app id>/` (projects/be3/guides/adding_an_app.md, Workers) and the shared libraries
 (projects/be3/guides/app_libraries.md), only as `.wasm`: the host compiles each module as
-it loads. `apps.json` lists the manifests.
-They sit beside the executable natively, in the APK's assets on Android and
-at the bundle root in the browser; native and Android share one loader
-(`editors/app/discovery/bundle.rs`).
+it loads. `apps.json` lists the manifests, and `library-imports.txt` the names the staged modules
+import from libraries. They sit beside the executable natively, in the APK's assets on Android and
+at the bundle root in the browser. The host reads the native ones by path (be-host-shipped) and
+knows nothing of what they are: be-root finds the apps among them (be-sdk-root's `staged`), as
+be-host-staged does for `be`
+(projects/be3/decisions/a_guest_spawns_modules_it_holds.md).
 
 ## Backends
 
@@ -27,8 +29,8 @@ type modules and the wasm app tests. V8 compiles a module when
 it loads (Liftoff, then TurboFan on hot code); each module's bytes are
 compiled once per process and shared between isolates as a
 `v8::CompiledWasmModule`. Libraries are trimmed as they load to the exports
-the staged apps import (`keep_exports`), since V8 wraps every export of an
-instance. What TurboFan optimised is kept in a code cache
+the staged modules import (`library-imports.txt`, `be_wasm_host::keep_exports`), since V8 wraps
+every export of an instance. What TurboFan optimised is kept in a code cache
 (`be-wasm-host/src/cache.rs`) under the data directory's `code-cache/`; tests
 run on Liftoff alone (`BE3_V8_FLAGS`, below) and read none. Each guest is
 single-threaded (projects/be3/decisions/guests_are_single_threaded.md) and has an isolate of
@@ -63,64 +65,48 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
 - **Pure guests.** A type module is validated without threads, shared memory,
   relaxed SIMD, garbage-collected types or a second memory, and its memory's
   maximum is capped (`MEMORY_LIMIT`). Of WASI it gets only be-wasm-pure-wasi's
-  answers (`wasi::define_pure`; projects/be3/guides/app_libraries.md, Pure guests), and the
-  page's `compile` (be-wasm-sandbox-host's web.rs) refuses any other import. The app host has no fuel and no
+  answers (`wasi::define_pure`; projects/be3/guides/app_libraries.md, Pure guests), and one that
+  imports more does not start. The app host has no fuel and no
   canonical NaNs.
 - **The sandbox.** `be_wasm_host::sandbox` is the native half of the sandbox
-  API (projects/be3/plans/host_as_platform_adapter.md). `spawn` starts an `Instance` of a
-  `Source`, on a thread and isolate of its own, with a memory capped at its
-  `Config::memory_limit`; an `Instance` is a `Worker` over that thread's
-  channel, and dropping it terminates its isolate. A source is either
-  - a module from bytes: `compile` checks a pure guest's module and compiles
-    it on a thread of its own, once per process for the same bytes (by
-    SHA-256, held while anything holds the `Module`, never in the code cache),
-    with the memory it defines turned into an import
-    (`be_wasm_dylink::importing_memory`), so each instance gets a memory of its own
-    size; or
-  - a staged app's module (`Staged`): the app's entry point or one of its
-    workers, and an `Open` that reads it and its libraries, loaded as the host
-    loads that app, with WASI and, unless its `Config::display` gives it the host's device, no
-    display (its gpu calls fail). An instance with a display keeps what each of its surfaces
-    presented last (`Instance::surface`) until the app lets that surface go, which the gpu host
-    reports with what it presented (`Produced::released`). A be-sdk app lets go of each screen
-    surface its new layout drops (`Surfaces::place`); another guest, only of those it drops
-    itself. An app run as `Presenting` reports what it presented
-    each step (`PresentedTexture`), for an instance as for be-host-runtime's apps. A type module
-    runs as a plain `App`, which presents nothing.
-    be-host's `staged_app(app id, module)` (`src/root/start.rs`) is the one place that
-    maps a module's name to a file for a root: the manifest's `entry_point`, or one
-    of its `workers` under `workers/<app id>/` (be-host-stack's
-    `discovery::worker_file`); any other name is refused. be-host-runtime's own app
-    starts load through `Staged` too (`discovery::staged_module`).
+  API. `spawn` starts an `Instance` of a `Source`, on a thread and isolate of its own, with a
+  memory capped at its `Config::memory_limit`; an `Instance` is a `Worker` over that thread's
+  channel, and dropping it terminates its isolate. A source is a file shipped with the host, read
+  by the instance's thread, or a module `compile` compiled from bytes on a thread of its own, once
+  per process for the same bytes (by SHA-256, held while anything holds the `Module`, never in the
+  code cache). Either way the libraries the module links are read from the shipped files
+  (`Config::shipped`). With `Config::pure` the instance is a pure guest; otherwise it has WASI and,
+  unless its `Config::display` gives it the host's device, no display (its gpu calls fail). An
+  instance with a display keeps what each of its surfaces
+  presented last (`Instance::surface`) until the app lets that surface go, which the gpu host
+  reports with what it presented (`Produced::released`). A be-sdk app lets go of each screen
+  surface its new layout drops (`Surfaces::place`); another guest, only of those it drops
+  itself. An app run as `Presenting` reports what it presented
+  each step (`PresentedTexture`), for an instance as for be-host-runtime's apps. A type module
+  runs as a plain `App`, which presents nothing.
 
   `projects/be3/crates/be-wasm-sandbox-host` serves it to a guest as `be3:sandbox`
-  (`projects/be3/crates/be-wasm-sandbox-api`), whose `instance` constructor takes a
-  `source`, `module(module-id)` or `app({app, module})`. Its `Server` is given
-  a `Loader` for staged modules, which the host plugs in (`staged_app`), since
-  finding staged apps lies above be-wasm. An instance granted the sandbox
-  (`grant.sandbox`) is served a `Server::granted` of its own at its own end, where its
-  capabilities are (below). It may compile pure guests' modules from bytes and spawn them,
-  which talk to it in whatever protocol the two agree on, and spawn the staged modules its grant
-  names (`Spawnable`): `type-modules` for the block stack, and `workers`, its own app's, which be-sdk-root
-  grants every app it embeds (projects/be3/guides/adding_an_app.md, Workers). It grants what it
-  spawns nothing (`GRANTS_NOTHING`), caps each instance's memory at `WORKER_MEMORY_LIMIT` and
-  runs at most `WORKERS` at once, workers, modules and compiles under way together, type modules
-  not counted. What it compiled is not bounded: it stays until the instance stops, as all plugins
-  are trusted for now. A headless runtime's app (be-host-runtime) is granted no sandbox: the apps
-  with host components have no workers. A worker gets no gpu: a
-  worker computes and sends its result back as bytes, which the app uploads
-  itself, so no device is handed to it, and on the web, where each worker
-  would need a device of its own, it needs none. `projects/be3/crates/be-wasm-root-host`
-  serves the root guest one with `Server::new`, which may spawn any staged app
-  and compile modules, and `with_display`, so the staged apps it spawns draw on
-  the host's device: the root names what one presented in its layer list as
+  (`projects/be3/crates/be-wasm-sandbox-api`), whose `instance` constructor takes a module the
+  guest holds: one it compiled, or one it was given by a name
+  (projects/be3/decisions/a_guest_spawns_modules_it_holds.md). There is one `Server`, whichever
+  guest it serves, made from what that guest holds (`Holds`): the modules it may name, how many
+  instances it may have and how much memory they may hold together, and what it may grant them, the
+  same or narrower. be-host gives the root its `Holds` (`src/root/start.rs`): every shipped file by
+  its path, the network, sound on the device's output, timers, the display, the platform's
+  extensions, and directories under `granted` in its data directory. An instance granted the
+  sandbox (`grant.sandbox`) is served a `Server` of its own at its own end, where its capabilities
+  are (below), made from what it was granted; its instances and their memory come out of its
+  spawner's. be-sdk-root grants every app it embeds its workers
+  (projects/be3/guides/adding_an_app.md, Workers) and the block stack the type modules. What a
+  guest compiled stays until it stops, as all plugins are trusted for now. A headless runtime's app
+  (be-host-runtime) is granted no sandbox: the apps with host components have no workers. A worker
+  is granted no display: it computes and sends its result back as bytes, which the app uploads
+  itself, so on the web, where each worker would need a device of its own, it needs none. What an
+  instance the root spawned with the display presented, the root names in its layer list as
   `Surface::Screen { instance, surface }`, `instance` being the op of its
   `instance` resource, and `Root::surface` answers the texture for it, which
-  never leaves the GPU. The root's `Server` may also grant a staged app's
-  instance capabilities (`grant`s in its `config`),
-  which the host lets it give with `Server::set_capabilities`, and be-wasm-root-host's `Root::with_capabilities` for the root (natively be-host lets its root grant the network, timers, sound on the device's output, the sandbox for the staged apps' type modules and workers, and directories under `granted` in its data directory, `src/root/start.rs`); a module from bytes is granted nothing
-  (`MODULES_ARE_GRANTED_NOTHING`). `files(name)` preopens a directory kept under the
-  host's (made if need be) as `/data` (`Host::with_files`); `net`, `timers` and `audio` are
+  never leaves the GPU. `files(name)` preopens a directory within the spawner's own (made if need
+  be) as `/data` (`Host::with_files`); `net`, `timers` and `audio` are
   `be3:capabilities` (`projects/be3/crates/be-wasm-capabilities-api`), answered on the instance's own
   thread by be-wasm-host's `capabilities::Capable`, which wraps the guest the thread runs:
   of what the guest sends, frames starting a capability call, and the cancels and
@@ -160,24 +146,22 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   to each instance's worker (a `clock` message), whose `wasi.js` and shim follow it,
   best-effort.
   `Capable` answers through be-wasm-capabilities-host's `Serving`, which the web shares: there
-  a granted staged app's worker answers its own calls
+  a granted instance's worker answers its own calls
   (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
   be-wasm-capabilities-shim, which the `program` rule binds beside every bundle with a
   `bindgen` list, routes the frames `guest.js` hands it, with `setTimeout` as its timers, and
   asks `guest.js` for the steps that deliver what it answered, which the worker reports as
   `ran`. Its network is the browser's WebSockets and `fetch`: a socket's handshake carries no
   header the guest gives, the headers the browser sets itself are dropped from a request, one it
-  refuses fails it as `invalid`, and `cookies` sends the page's for the URL's origin. A web host
-  lets its root grant the network with `Capabilities::net`. Files granted on the web are a
-  directory of the origin private file system (`Capabilities::files` names where they are
+  refuses fails it as `invalid`, and `cookies` sends the page's for the URL's origin. Files granted on the web are a
+  directory of the origin private file system (`Holds::files` names where they are
   kept), which a files.js worker started beside the instance answers as its `/data`. The web
-  grants staged apps everything but a platform extension, which it offers none of yet. An extension
+  grants everything but a platform extension, which it offers none of yet. An extension
   a host offers nothing of is granted as nothing, natively too (be-host-grants'
-  `platform_grant::grant`): the app runs without it, its calls of it refused as not offered. A guest granted
+  `platform_grant::platform`): the app runs without it, its calls of it refused as not offered. A guest granted
   the sandbox is served it where its capabilities are, on the web in its worker, which spawns its
   children as nested workers (projects/be3/decisions/a_web_instances_capabilities_are_served_in_its_worker.md).
-  be-host's page lets its root grant the network, timers, the sandbox for the staged apps' type
-  modules and workers, and a directory each under `/be-host/granted` (`src/root/page.rs`). The block stack's instance
+  The root's directories on be-host's page are kept under `/be-host/granted`. The block stack's instance
   (`projects/be3/crates/be-host-stack-instance`, be-host-stack's `instance`) is such a guest: granted
   `/data`, timers and the sandbox, it serves `be3:stack` (`projects/be3/crates/be-wasm-stack-api`:
   `start` with the staged apps, their type modules' session tags and whether the dev
@@ -424,15 +408,14 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `Root::take_paintings`), for the host's tests. The root draws surfaces of
   its own as an app draws its screens, through `be3:gpu`'s surfaces on the
   host's device, which it may call only when it was loaded on a host given
-  that device (`be_wasm_host::Host::new`, as an app is, or
+  that device (`be_wasm_host::Host::drawing`, as an app is, or
   `Host::with_display`, which gives a pure guest the gpu); its
   layer list names each as `Surface::Root(id)`, and `Root::own_surface`
   answers the texture it presented last, kept from each frame's presents and
   releases, so a surface configured afresh shows its last frame until it is
   presented again. be-host runs a root
-  (`projects/be3/crates/be-host/src/root.rs`), be-root unless `--root=APP` names
-  another: the staged
-  app, whose manifest says `"root": true`, is loaded as an app is,
+  (`projects/be3/crates/be-host/src/root.rs`), be-root unless `--root=MODULE` names
+  another file shipped with it: the module is loaded as an app's is,
   linked against the libraries it names, and starts on the window's device,
   which it draws on too, with the host's fonts
   (projects/be3/decisions/a_root_links_beui_as_an_app_does.md); each host frame hands it the
@@ -479,8 +462,7 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   UI keeps them, `Platform::start_platform`, the host's frame begun before the
   root's for its clock), so it runs as a login session too, and fills `host.core`
   with its failure and About alone: the root reaches the block stack, its accounts
-  and sessions through the stack's instance, on the page as natively (the page
-  offers `host.stack-start` from the apps it staged, `src/root/page.rs`). A
+  and sessions through the stack's instance, on the page as natively. A
   root that stops closes the window and be-host exits saying why. Every
   host stages be-root, and Android runs it as natively, and the web page always
   (projects/be3/guides/running/web.md). The host test
@@ -953,9 +935,7 @@ rather than when a display wants a frame: a step starts the host frame
 (`begin_host_frame`), then `begin_frame`, `poll`, `flush` and `settle`. Nothing in it is laid out or painted, so it runs only instances with no
 screen, host components (projects/be3/guides/apps/host_services.md, "Host components").
 The runtime keeps passing while one runs (`Instances::has_hosts`) without
-asking for frames. Libraries are trimmed to what the apps with a host component
-import (`keep_exports`), since no other app runs there and `be` stages the
-others' manifests alone.
+asking for frames.
 
 `be` runs them this way, one host component per `be_tool_cli::hosting::Hosting`,
 on a block stack it has already started and connected:

@@ -31,15 +31,14 @@ pub(super) async fn sources() -> Vec<Source> {
     sources.extend(app_sources());
     #[cfg(target_arch = "wasm32")]
     for (app, module, declared) in type_modules() {
-        sources.push(staged(&app, &module).await.declaring(declared));
+        sources.push(staged(&app, &module).declaring(declared));
     }
     sources
 }
 
 /// The type module of each app discovery found (`crate::apps::manifests`), each read
-/// through `be_host_staged::discovery::open` when it first starts: from the bundle beside the
-/// executable, or from what `be_host_staged::discovery::use_assets` serves. be-host's stack runs these
-/// beside its own types; `be` runs only these (projects/be3/guides/type_modules.md, "Hosts").
+/// through `be_host_shipped::open` when it first starts. be-host's stack runs these beside its own
+/// types; `be` runs only these (projects/be3/guides/type_modules.md, "Hosts").
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
 pub fn app_sources() -> Vec<Source> {
     type_modules()
@@ -106,37 +105,24 @@ impl Guest for Crashing {
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
 fn staged(name: &str, module: &str) -> Source {
     let entry = module.to_owned();
-    let tag = be_host_staged::staged_tag(module).map(be_sdk_type_api::SessionTag);
+    let tag = type_module_tag(name);
     be_block_type_host::modules::wasm(name, tag, move |host| {
-        host.load_from(&entry, be_host_staged::discovery::open)
+        host.load_from(&entry, be_host_shipped::open)
     })
 }
 
-#[cfg(be_guest)]
-thread_local! {
-    /// The session tag of each app's type module, by the app's id (`hand_tags`).
-    static TAGS: std::cell::RefCell<std::collections::HashMap<String, be_sdk_type_api::SessionTag>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-/// The session tag of each app's type module, by the app's id, in place of those handed before:
-/// the module's hash (projects/be3/guides/type_modules.md, staged beside it as `NAME.sha256`), which a guest
-/// cannot read, so its host hands them in with the apps (`be3:stack`'s `start`).
-#[cfg(be_guest)]
-pub fn hand_tags(tags: impl IntoIterator<Item = (String, [u8; 32])>) {
-    let tags = tags
-        .into_iter()
-        .map(|(app, tag)| (app, be_sdk_type_api::SessionTag(tag)))
-        .collect();
-    TAGS.set(tags);
+/// The session tag of the type module of the app `app`: the module's hash
+/// (projects/be3/guides/type_modules.md), which the staged apps' index lists.
+#[cfg(not(test))]
+fn type_module_tag(app: &str) -> Result<be_sdk_type_api::SessionTag, String> {
+    be_host_staged::apps()
+        .type_module_tag(app)
+        .map(be_sdk_type_api::SessionTag)
 }
 
 /// A guest's staged type module, which starts through the sandbox its spawner granted it
-/// (be-block-type-host's `modules::sandboxed`), under the tag its host handed in (`hand_tags`).
+/// (be-block-type-host's `modules::sandboxed`) by its app's id.
 #[cfg(all(not(test), be_guest))]
-async fn staged(name: &str, _module: &str) -> Source {
-    let tag = TAGS
-        .with_borrow(|tags| tags.get(name).copied())
-        .ok_or_else(|| format!("the stack was handed no session tag for {name}'s type module"));
-    be_block_type_host::modules::sandboxed(name, name.to_owned(), tag)
+fn staged(name: &str, _module: &str) -> Source {
+    be_block_type_host::modules::sandboxed(name, name.to_owned(), type_module_tag(name))
 }

@@ -1,5 +1,5 @@
 //! The block stack's instance, which a root spawns with its grants and talks `be3:stack` to
-//! (projects/be3/plans/host_as_platform_adapter.md, The block stack): a staged app whose manifest says `"stack": true`
+//! (projects/be3/plans/host_as_platform_adapter.md, The block stack): a staged app with no editors
 //! (projects/be3/crates/be-host-stack-instance), granted a directory of its own (`STACK_FILES`), timers, the
 //! network and the sandbox, for its type modules. The root speaks to it as the host of its
 //! calls: a connection of its own over the instance's frames.
@@ -19,7 +19,7 @@ use be_wasm_root_api::StackInStep;
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::{
     guest::sandbox::Instance,
-    sandbox::{Config, Grant, SandboxGrant, Source, StagedModule},
+    sandbox::{Config, Grant, Module, SandboxGrant},
 };
 use be_wasm_stack_api::{
     BlockCatalog, CoreCommand, CoreSecret, CoreView, EditorApp, EditorAsks, HeldLayers, HeldRemap,
@@ -38,6 +38,12 @@ pub const STACK_FILES: &str = "stack";
 
 /// The most bytes the stack's memory may hold.
 const STACK_MEMORY: u64 = 2 << 30;
+
+/// How many type modules the stack may run at once, and the most bytes their memories may hold
+/// together: it runs one for each block type staged, each of which may hold 1 GiB
+/// (be-block-type-host's `sandboxed`).
+const TYPE_MODULES: u32 = 256;
+const TYPE_MODULES_MEMORY: u64 = 256 << 30;
 
 /// The block stack's instance, held while the root holds it: dropping the last stops it at
 /// once, so a root stops it first (`stop`) to keep what its open blocks hold.
@@ -180,13 +186,11 @@ impl Stack {
     }
 
     /// Spawns the staged app `app`'s module `module`, the block stack's instance, with its
-    /// grants, hearing what it sends from then on.
+    /// grants, the type modules staged (`staged::read`) among them, hearing what it sends from
+    /// then on.
     pub fn spawn(app: &str, module: &str) -> Self {
         let instance = Instance::new(
-            Source::App(StagedModule {
-                app: app.to_owned(),
-                module: module.to_owned(),
-            }),
+            Module::Named(module.to_owned()),
             Config {
                 name: app.to_owned(),
                 memory_limit: STACK_MEMORY,
@@ -194,11 +198,16 @@ impl Stack {
                     Grant::Files(STACK_FILES.to_owned()),
                     Grant::Timers,
                     Grant::Net,
-                    Grant::Sandbox(SandboxGrant::TypeModules),
+                    Grant::Sandbox(SandboxGrant {
+                        modules: crate::staged::type_modules(),
+                        instances: TYPE_MODULES,
+                        memory: TYPE_MODULES_MEMORY,
+                    }),
                 ],
                 // It serves the root as be-host served it, between the root's passes
                 // (`Root::frame`).
                 between_passes: true,
+                pure: None,
             },
         );
         let stack = Self(Rc::new(Spoken {
@@ -358,7 +367,7 @@ impl Stack {
     /// instance runs the app the call names: a file picked or saved
     /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
     /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
-    /// at once, the app's staged data read (`host.read-data`), and the device's notifications turned on or off (`host.set-push-device`). Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
+    /// at once, the app's staged data read (`host.read-file`), and the device's notifications turned on or off (`host.set-push-device`). Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
     /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
     fn serve(&self, call: services::Call) {
         // A call naming an instance that does not run the app it says is refused: the root
@@ -431,17 +440,9 @@ impl Stack {
                         Err(error) => reply.fail(connection, error),
                     })
                 }
-                services::Call::ReadData {
-                    instance,
-                    path,
-                    reply,
-                    ..
-                } => {
-                    let read = host::read_data(instance, path).await;
-                    Box::new(move |connection: &mut Connection| match read {
-                        Ok(read) => reply.send(connection, &read),
-                        Err(error) => reply.fail(connection, error),
-                    })
+                services::Call::ReadData { path, reply, .. } => {
+                    let read = crate::staged::read_data(&app, path.as_deref()).await;
+                    Box::new(move |connection: &mut Connection| reply.send(connection, &read))
                 }
                 services::Call::SetPushDevice {
                     instance,
@@ -1018,8 +1019,9 @@ pub enum ThumbnailAnswer {
 }
 
 /// What the stack's instance starts with (`be3:stack`'s `start`), from what its host says in its
-/// own terms (`host.stack-start`).
+/// own terms (`host.stack-start`), with the apps staged and the build (`staged::read`).
 pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::StartConfig {
+    let (apps, build) = crate::staged::told();
     be_wasm_stack_api::StartConfig {
         dev_workspace: start
             .dev_workspace
@@ -1037,16 +1039,8 @@ pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::S
         },
         desktop: start.desktop,
         device_name: start.device_name,
-        apps: start
-            .apps
-            .into_iter()
-            .map(|app| be_wasm_stack_api::StagedApp {
-                name: app.name,
-                manifest: app.manifest,
-                type_module_tag: app.type_module_tag,
-            })
-            .collect(),
-        build: start.build,
+        apps,
+        build,
         utc_offset: start.utc_offset,
     }
 }
@@ -1055,7 +1049,7 @@ pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::S
 /// (projects/be3/guides/blocks/workspaces.md, "Settings the host applies itself"): what it holds of each kind
 /// (`held-settings`) the host applies (`host.apply-settings`), each watched from generation 0,
 /// as the instance counts its own, and the input remaps it holds (`remap-run`) the host runs
-/// (`host.apply-remap`) once it read them. Called for each instance the root reaches the stack through,
+/// (`host.apply-remap`) once it read them, each named by its path among the files shipped with the host. Called for each instance the root reaches the stack through,
 /// right after `reach_through`; the watches end once it is let go of. The host's writes are
 /// relayed apart (`relay_settings_writes`).
 pub fn relay_settings(stack: &Stack) {
@@ -1079,7 +1073,14 @@ pub fn relay_settings(stack: &Stack) {
         let mut seen = 0;
         while let Ok(held) = instance.remap_run(seen).await {
             seen = held.generation;
-            if held.read && host::apply_remap(held.run).await.is_err() {
+            if !held.read {
+                continue;
+            }
+            let run = held.run.map(|run| be_wasm_host_types::RemapRun {
+                module: be_sdk_manifest::staged::data_file(&run.app, Some(&run.module)),
+                ..run
+            });
+            if host::apply_remap(run).await.is_err() {
                 return;
             }
         }

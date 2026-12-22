@@ -338,9 +338,9 @@ app in it. A test fails unless the host exits cleanly at `close()`.
   snapshot compares, and lavapipe was a tenth of a test's CPU. A test that reads the window's
   pixels (`shot()`) or shows what exists only drawn (block previews and thumbnails, which are
   textures) asks for lavapipe with `Options::gpu`. `HostTest::signed_out()` starts it with no
-  workspace, on its onboarding, and `HostTest::root(APP)` with another root guest
-  (`--root=APP`), with no workspace, for what be-host owes any root: be-wasm-root-testing
-  (`be3.root-testing`), which opens windows and misbehaves as its keys ask. A snapshot paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
+  workspace, on its onboarding, and `HostTest::root(MODULE)` with another root guest
+  (`--root=MODULE`), with no workspace, for what be-host owes any root: be-wasm-root-testing
+  (`root_testing.wasm`), which opens windows and misbehaves as its keys ask. A snapshot paints what the root's surfaces painted (`be3:root`'s `paintings`) where its layers
   show them: its own (be-sdk-beui-root's `BeuiSurface::painting` answers for one drawn with
   beui), and the screens of the apps it embeds when the root asks them for theirs
   (`Embedded::paintings`). Every test's host stages be-root

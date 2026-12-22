@@ -1581,7 +1581,7 @@ dependencies = [
  "be-host-grants",
  "be-host-services",
  "be-host-settings",
- "be-host-staged",
+ "be-host-shipped",
  "be-host-testing",
  "be-host-wayland",
  "be-host-win32-capture",
@@ -1594,7 +1594,6 @@ dependencies = [
  "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-app-host",
- "be-sdk-manifest",
  "be-sdk-test",
  "be-sdk-window-stack",
  "be-type-text",
@@ -1752,7 +1751,6 @@ dependencies = [
  "be-host-base",
  "be-host-settings",
  "be-host-stack",
- "be-host-staged",
  "be-host-testing",
  "be-sdk-api",
  "be-sdk-manifest",
@@ -1773,7 +1771,7 @@ dependencies = [
  "be-host-base",
  "be-host-programs",
  "be-host-remap-host",
- "be-host-staged",
+ "be-host-shipped",
  "be-host-wayland",
  "be-host-win32",
  "be-host-win32-capture",
@@ -1781,6 +1779,7 @@ dependencies = [
  "be-lib-layers",
  "be-lib-window-system",
  "be-sdk-api",
+ "be-wasm-guest-host",
  "beui",
  "beui-host",
  "beui-platform-drm",
@@ -1799,7 +1798,6 @@ dependencies = [
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
- "be-sdk-manifest",
  "be-wasm-capabilities-host",
  "be-wasm-ops",
 ]
@@ -1837,6 +1835,7 @@ dependencies = [
  "be-host-base",
  "be-host-blocks",
  "be-host-grants",
+ "be-host-shipped",
  "be-host-stack",
  "be-host-staged",
  "be-host-testing",
@@ -1909,6 +1908,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-host-shipped"
+version = "0.1.0"
+dependencies = [
+ "be-lib-build-id",
+ "be-wasm-host",
+]
+
+[[package]]
 name = "be-host-stack"
 version = "0.1.0"
 dependencies = [
@@ -1928,6 +1935,7 @@ dependencies = [
  "be-block-vcs",
  "be-host-base",
  "be-host-server",
+ "be-host-shipped",
  "be-host-stack-guest-testing",
  "be-host-staged",
  "be-lib-build-id",
@@ -1988,6 +1996,7 @@ dependencies = [
  "be-host-core",
  "be-host-stack",
  "be-host-staged",
+ "be-sdk-manifest",
  "be-type-example-counter",
  "be-wasm-guest-abi",
  "be-wasm-ops",
@@ -2011,15 +2020,9 @@ dependencies = [
 name = "be-host-staged"
 version = "0.1.0"
 dependencies = [
- "be-host-base",
- "be-lib-build-id",
- "be-lib-stable-hash",
+ "be-host-shipped",
  "be-sdk-manifest",
- "be-wasm-host",
- "be-wasm-root-api",
- "futures-util",
- "serde",
- "serde_json",
+ "be-wasm-guest-host",
 ]
 
 [[package]]
@@ -2665,6 +2668,7 @@ dependencies = [
 name = "be-sdk-root"
 version = "0.1.0"
 dependencies = [
+ "be-lib-build-id",
  "be-lib-geometry",
  "be-lib-input-router",
  "be-lib-layers",
@@ -2968,7 +2972,6 @@ dependencies = [
  "be-host",
  "be-host-base",
  "be-host-server",
- "be-host-staged",
  "be-lib-layers",
  "be-lib-net",
  "be-sdk-api",
@@ -2981,6 +2984,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-root-api",
  "be-wasm-root-host",
+ "be-wasm-sandbox-host",
  "be-wasm-stack-api",
  "beui",
  "beui-layer-drive",
@@ -3083,6 +3087,7 @@ dependencies = [
  "be-host-base",
  "be-host-blocks",
  "be-host-runtime",
+ "be-host-shipped",
  "be-host-stack",
  "be-host-staged",
  "be-host-testing",
@@ -3210,6 +3215,8 @@ name = "be-tool-package"
 version = "0.1.0"
 dependencies = [
  "be-lib-sha256",
+ "be-sdk-manifest",
+ "be-wasm-dylink",
  "serde_json",
  "zip",
 ]
@@ -3649,6 +3656,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-capabilities-api",
  "be-wasm-capabilities-host",
+ "be-wasm-guest-host",
  "be-wasm-sandbox-host",
  "js-sys",
  "wasm-bindgen",

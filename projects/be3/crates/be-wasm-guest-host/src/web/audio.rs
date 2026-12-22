@@ -153,6 +153,8 @@ function context() {
 // Answers the streams an instance's worker opens on `port`, until `close`d as the worker stops.
 export function serve_audio(port) {
     const streams = new Map();
+    // What answers the workers the port's own spawned and granted sound (`Sound::Through`).
+    const below = new Map();
     port.onmessage = async (event) => {
         const data = event.data;
         if (data.kind === "open") {
@@ -182,6 +184,11 @@ export function serve_audio(port) {
             const held = streams.get(data.id);
             streams.delete(data.id);
             if (held) close(held);
+        } else if (data.kind === "serve") {
+            below.set(data.id, serve_audio(data.port));
+        } else if (data.kind === "unserve") {
+            below.get(data.id)?.close();
+            below.delete(data.id);
         }
     };
     const close = (held) => {
@@ -193,6 +200,8 @@ export function serve_audio(port) {
         close() {
             for (const held of streams.values()) close(held);
             streams.clear();
+            for (const served of below.values()) served.close();
+            below.clear();
             port.close();
         },
     };
@@ -203,23 +212,58 @@ extern "C" {
     fn serve_audio(port: &web_sys::MessagePort) -> JsValue;
 }
 
+/// How a worker granted sound reaches the page's Web Audio.
+#[derive(Clone)]
+pub enum Sound {
+    /// Started from the page itself.
+    Page,
+    /// Started from a worker that reaches it through this port, which has the page answer the new
+    /// worker's streams too.
+    Through(web_sys::MessagePort),
+}
+
 /// What answers one worker's streams, until dropped as the worker stops.
-pub(crate) struct Served(JsValue);
+pub(crate) enum Served {
+    Here(JsValue),
+    /// The page answers them, asked through this port by this number.
+    Through(web_sys::MessagePort, u32),
+}
 
 impl Served {
-    /// Serves the streams opened on `port`, the page's end of the channel the worker is handed as
-    /// its `audio` grant.
-    pub(crate) fn new(port: &web_sys::MessagePort) -> Self {
-        Self(serve_audio(port))
+    /// Has the streams opened on `port`, the page's end of the channel the worker is handed as its
+    /// `audio` grant, answered.
+    pub(crate) fn new(sound: &Sound, port: &web_sys::MessagePort) -> Self {
+        thread_local! {
+            static NEXT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        }
+        match sound {
+            Sound::Page => Self::Here(serve_audio(port)),
+            Sound::Through(page) => {
+                let id = NEXT.get();
+                NEXT.set(id.wrapping_add(1));
+                let message = super::message("serve");
+                super::set(&message, "id", &id.into());
+                super::set(&message, "port", port);
+                let _ = page.post_message_with_transferable(&message, &js_sys::Array::of1(port));
+                Self::Through(page.clone(), id)
+            }
+        }
     }
 }
 
 impl Drop for Served {
     fn drop(&mut self) {
-        if let Ok(close) = js_sys::Reflect::get(&self.0, &"close".into())
-            && let Some(close) = close.dyn_ref::<js_sys::Function>()
-        {
-            let _ = close.call0(&self.0);
+        match self {
+            Self::Here(served) => {
+                if let Some(close) = super::get(served, "close").dyn_ref::<js_sys::Function>() {
+                    let _ = close.call0(served);
+                }
+            }
+            Self::Through(page, id) => {
+                let message = super::message("unserve");
+                super::set(&message, "id", &(*id).into());
+                let _ = page.post_message(&message);
+            }
         }
     }
 }

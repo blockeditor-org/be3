@@ -503,17 +503,12 @@ impl Running {
             display: None,
             grants: Default::default(),
             clock: be_wasm_host::Clock::default(),
-        };
-        let instance = sandbox::spawn(
             // A remap draws on no randomness that should differ between runs.
-            sandbox::Source::Module {
-                module: module.clone(),
-                seed: [0; 32],
-            },
-            config,
-            wake,
-        )
-        .map_err(|error| format!("the remaps would not start: {error}"))?;
+            pure: Some([0; 32]),
+            shipped: Arc::new(|path| Err(format!("a remap links nothing: {path}"))),
+        };
+        let instance = sandbox::spawn(sandbox::Source::Compiled(module.clone()), config, wake)
+            .map_err(|error| format!("the remaps would not start: {error}"))?;
         Ok(Self {
             instance,
             starting: None,

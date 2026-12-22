@@ -378,7 +378,5 @@ fn app() -> AppManifest {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
-        root: false,
-        stack: false,
     }
 }

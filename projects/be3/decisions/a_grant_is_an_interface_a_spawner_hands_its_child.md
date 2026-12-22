@@ -8,16 +8,22 @@ already routes a child's frames this way: a call whose method a granted part acc
 (`Interface::accepts`) is answered at the child's end, on its thread, never through the spawner,
 and every other frame goes to the spawner, which steps it.
 
-- **A spawner grants only what it holds**, and the host checks it. The root holds what the host
-  lets it grant (be-wasm-sandbox-host's `Capabilities`). Any other spawner holds what its own
+- **A spawner grants only what it holds**, and the host checks it. What a guest holds is
+  be-wasm-sandbox-host's `Holds`: the root's, what its host gives it, and any other's, what its
   spawner granted it. A grant the spawner does not hold refuses the spawn, and the child says why
-  from `next`. A grant may be narrowed on the way down. The grant's record leaves room for a
-  narrower form, such as some interfaces of an extension, or watches only, and the host checks it
-  as a subset of what the spawner holds.
+  from `next`. A grant may be narrowed on the way down, and the host checks it as a subset of what
+  the spawner holds: a directory within its own, an extension without its shell part, some of its
+  modules. The extension's record leaves room for narrower forms, such as some of its interfaces, or
+  watches only.
 - **The root is no exception.** Any guest may spawn others with the permissions it holds or fewer,
   through the one sandbox every guest gets. The root's differs only in holding everything the host
-  offers, never in a rule or a call of its own. Not built yet: only the root's
-  sandbox grants what it spawns anything (projects/be3/plans/host_as_platform_adapter.md, step 40).
+  offers, never in a rule or a call of its own: one set of checks
+  (be-wasm-capabilities-testing's `checks`) runs in a root, an app and an app's child, natively and
+  on the page.
+- **Instances and memory are held too.** A sandbox is granted with how many instances it may have
+  and the memory they may hold together, which come out of its spawner's until the instance stops or
+  the sandbox is taken back. So what the root holds bounds everything below it.
+- **Drawing is a grant** (`display`), which the root gives the apps and not their workers.
 - **A host-served grant is delegated, not relayed.** The root asks for the platform's
   `extension(name)` grant as it spawns an app whose manifest names that extension. The root
   decides from the manifest and the host serves what it grants, trusting its root; its interface
@@ -40,8 +46,8 @@ and every other frame goes to the spawner, which steps it.
   - A host-served interface drops or changes its state the same way. The session's shell is
     such a change: `extension-grant.shell`, granted again to the instance as the root's shell
     editor opens or closes, sets the instance's flag.
-  - A delegated grant holds a token derived from its spawner's, so revoking the spawner's
-    revokes it.
+  - A grant taken from an instance is taken from every instance below it, which held it only
+    through that one.
   - An instance stops with the spawner that holds it (a root restarting), and its grants go
     with it.
   - A guest-served grant is revoked by its server, which stops answering and ends its ops.
@@ -66,8 +72,8 @@ and every other frame goes to the spawner, which steps it.
   exposes. Identity costs nothing when it is the channel.
 - The mechanism exists already for net, timers, sound (`audio`) and the sandbox. A
   grant of another kind is another `Interface`, not another protocol.
-- The root grants every app it embeds the sandbox, for as long as it runs: what an app spawns,
-  its workers and modules it compiled, can do no more than it can, so it gains computing, not reach.
+- The root grants every app it embeds the sandbox, with the app's workers, for as long as it runs:
+  what an app spawns can do no more than it can, so it gains computing, not reach.
 - The root grants sound to every app it embeds as an editor or the shell: any app could play through the relay it replaced
   (`be3:root`'s `host.play-audio`), and a stream plays nothing until the app writes to it. A host
   with no output grants streams that say so as they open.
@@ -129,7 +135,7 @@ protocol's one way to close an editor. An app that shows a child block's editor 
 place one; the root opens it, grants it, and takes it back as it closes. No app hands another
 app's editor anything.
 
-Both interfaces follow from the one sandbox every guest gets (step 40), with no rule that names
+Both interfaces follow from the one sandbox every guest gets, with no rule that names
 the root or the stack:
 
 - **An interface a sibling serves.** Any spawner may hand one instance it spawned an interface

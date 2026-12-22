@@ -2,7 +2,7 @@
 //! (projects/be3/plans/host_as_platform_adapter.md, The sandbox API): the page be-wasm-root-host's `web` runs a root
 //! on. `run`, which web/index.html calls, runs the pure root (be-wasm-root-testing) inline on the
 //! page from `requestAnimationFrame`, as its native tests run it, with its child, the echo
-//! guest as a staged app, in a web worker; and serves a guest on the page the sandbox
+//! guest, in a web worker; and serves a guest on the page the sandbox
 //! (be-wasm-sandbox-host's `Server`), which compiles the pure echo guest from bytes and talks to
 //! an instance of it in a plain worker. Nothing here waits: every wait is a promise.
 
@@ -17,19 +17,21 @@ use std::{
 };
 
 use be_lib_layers::{LayerId, LayerList};
-use be_wasm_capabilities_testing as capabilities;
+use be_wasm_capabilities_testing::{
+    self as capabilities, ENTRY,
+    checks::{self, CHECKS, Given, INSTANCES, MEMORY, PASSED},
+    reported,
+};
 use be_wasm_guest_host::Wake;
 use be_wasm_ops::{Connection, Incoming, Side};
 use be_wasm_root_api::{FrameDone, FrameRequest};
-use be_wasm_root_host::{Root, Staged};
-use be_wasm_root_testing::{
-    CHILD, CHILD_ENTRY, CHILD_LAYER, HANGS_CHILD, ROOT_LAYER, SPINS, WAKES_ONCE,
-};
+use be_wasm_root_host::Root;
+use be_wasm_root_testing::{CHILD_ENTRY, CHILD_LAYER, HANGS_CHILD, ROOT_LAYER, SPINS, WAKES_ONCE};
 use be_wasm_sandbox_api::{
     embed, guest,
-    sandbox::{Config, FromBytes, Grant, SandboxGrant, Source, StagedModule},
+    sandbox::{Config, Grant, Module},
 };
-use be_wasm_sandbox_host::{Capabilities, Server, Spawnable};
+use be_wasm_sandbox_host::{Extensions, Holds, Host, Modules, Server, Shipped};
 use js_sys::{Function, Promise};
 use wasm_bindgen::{JsCast, prelude::*};
 use wasm_bindgen_futures::JsFuture;
@@ -38,7 +40,7 @@ use wasm_bindgen_futures::JsFuture;
 const ROOT: &str = "../root.wasm";
 
 /// The echo guest as a pure guest's module, which the sandbox compiles from its bytes.
-const ECHO: &str = "../echo-pure.wasm";
+const ECHO: &str = checks::PURE;
 
 /// The guest be-wasm-host's tests run natively (its src/tests/pure_wasi.wat), which imports every
 /// WASI call a pure guest is answered, and one that would read a file.
@@ -47,7 +49,7 @@ const READS_A_FILE: &str = "../reads-a-file.wasm";
 
 /// be-root, linked against the base and beui libraries, staged in the bundle beside app.js and the
 /// libraries it links.
-const BE_ROOT: &str = "./be_root.wasm";
+const BE_ROOT: &str = "be_root.wasm";
 
 /// Far enough off that a child that answers at all answers before it.
 const PATIENT: Duration = Duration::from_secs(30);
@@ -62,44 +64,69 @@ pub async fn run() -> Result<String, JsValue> {
     passed.push(a_root_with_something_to_step_between_frames_wakes_its_page().await?);
     passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
     passed.push(a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks().await?);
-    passed.push(a_guest_compiles_a_module_and_talks_to_an_instance_of_it().await?);
-    passed.push(an_app_compiles_a_module_and_talks_to_an_instance_of_it().await?);
-    passed.push(a_module_that_imports_more_than_a_pure_guest_may_does_not_compile().await?);
-    passed.push(an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit().await?);
+    passed.push(a_module_that_imports_more_than_a_pure_guest_may_runs_as_none().await?);
     passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
-    passed.push(a_module_from_bytes_that_reads_a_file_does_not_compile().await?);
     passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
-    passed.push(a_module_from_bytes_granted_anything_does_not_start().await?);
-    passed.push(an_instance_granted_the_sandbox_compiles_and_spawns_from_its_worker().await?);
     passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
     passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
     passed.push(an_instance_granted_sound_plays_it_through_the_page().await?);
-    passed
-        .push(a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_back().await?);
+    passed.push(a_running_instance_is_granted_sound_and_has_it_taken_back().await?);
     passed.push(a_request_its_instance_lets_go_of_is_aborted().await?);
     passed.push(an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?);
     passed.push(two_live_instances_granted_the_same_files_write_and_read_each_others().await?);
+    for below in 0..3 {
+        passed.push(a_sandbox_passes_every_check(below).await?);
+    }
     passed.push(a_second_linked_root_waits_for_the_first_to_go().await?);
     Ok(passed.join("; "))
 }
 
-/// Finds the staged modules, the echo app's entry point and be-wasm-capabilities-testing's, each
-/// staged in the bundle with the base library it links.
-fn staged(app: &str, module: &str) -> Result<Staged, String> {
-    match (app, module) {
-        (CHILD, CHILD_ENTRY) | (capabilities::APP_ID, capabilities::ENTRY) => {
-            Ok(Staged::new(module.to_owned()))
-        }
-        _ => Err(format!("{app} stages no module named {module:?}")),
+/// What the page gives its root: the files of the bundle, room for what any root spawns, timers,
+/// the display, sound and files. A sandbox's checks, and those of the network, hold it that too.
+fn holds() -> Holds {
+    let host = Host {
+        shipped: Shipped::beside_page(),
+        sound: || Some(be_wasm_guest_host::web::Sound::Page),
+    };
+    Holds {
+        modules: Modules::Shipped,
+        instances: 1 << 12,
+        memory: 1 << 44,
+        audio: Some(()),
+        timers: true,
+        files: Some("grants".into()),
+        display: Some(()),
+        extensions: Extensions::All,
+        ..Holds::nothing(host)
     }
+}
+
+/// `holds`, with the network.
+fn networked() -> Holds {
+    Holds {
+        net: Some(()),
+        ..holds()
+    }
+}
+
+/// be-wasm-capabilities-testing's guest, granted `grants`.
+fn capable(grants: Vec<Grant>) -> guest::sandbox::Instance {
+    guest::sandbox::Instance::new(
+        Module::Named(ENTRY.to_owned()),
+        Config {
+            name: "capabilities".to_owned(),
+            memory_limit: 1 << 30,
+            grants,
+            between_passes: false,
+            pure: None,
+        },
+    )
 }
 
 async fn root() -> Result<Root, String> {
     // A page delivers Ctrl+V as a paste from the browser's paste event, as every page that runs
     // a root does.
-    Ok(Root::load(ROOT, Box::new(staged))
-        .await?
-        .with_paste_shortcut(true))
+    Ok(Root::load(ROOT, holds()).await?.with_paste_shortcut(true))
 }
 
 /// The page's window as the root is told it: the test root draws a fixed size anyway.
@@ -169,13 +196,13 @@ fn check(holds: bool, why: impl FnOnce() -> String) -> Result<(), JsValue> {
 
 /// A root linked against the app libraries draws through the gpu shim, which serves one a page.
 async fn a_second_linked_root_waits_for_the_first_to_go() -> Result<String, JsValue> {
-    let first = Root::load(BE_ROOT, Box::new(staged)).await?;
-    let second = Root::load(BE_ROOT, Box::new(staged)).await;
+    let first = Root::load(BE_ROOT, holds()).await?;
+    let second = Root::load(BE_ROOT, holds()).await;
     check(second.is_err(), || {
         "a second linked root started on a page whose first still runs".to_owned()
     })?;
     drop(first);
-    Root::load(BE_ROOT, Box::new(staged))
+    Root::load(BE_ROOT, holds())
         .await
         .map_err(|error| {
             format!("a linked root could not start once the first was dropped: {error}")
@@ -341,134 +368,70 @@ async fn a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks() -> Result
     Ok("a root that kept waking itself let the page run its tasks".to_owned())
 }
 
-async fn an_instance_of_a_module_from_bytes_is_held_to_its_memory_limit() -> Result<String, JsValue>
+/// A module that imports more than a pure guest is answered compiles, but runs as none.
+async fn a_module_that_imports_more_than_a_pure_guest_may_runs_as_none() -> Result<String, JsValue>
 {
-    let bytes = fetch(ECHO).await?;
-    let mut pump = Pump::new();
-    let (small, grown) = pump
-        .run(async move {
-            let module = guest::sandbox::compile(bytes)
-                .await
-                .map_err(|error| error.to_string())??;
-            let echo = |memory_limit| {
-                guest::sandbox::Instance::new(
-                    Source::Module(FromBytes {
-                        module: module,
-                        seed: [0; 32],
-                    }),
-                    Config {
-                        name: "echo".to_owned(),
-                        memory_limit,
-                        grants: Vec::new(),
-                        between_passes: false,
-                    },
-                )
-            };
-            // One page: less than the echo guest's memory starts at.
-            let small = echo(1 << 16)
-                .next()
-                .await
-                .map_err(|error| error.to_string())?;
-            // Enough to start, but not for the gigabyte it is asked to grow by.
-            let growing = echo(16 << 20);
-            growing
-                .send(vec![b"grow".to_vec()])
-                .await
-                .map_err(|error| error.to_string())?;
-            let grown = loop {
-                match growing.next().await.map_err(|error| error.to_string())? {
-                    Ok(frames) if frames.iter().any(|frame| frame.len() == 1) => {
-                        break Ok(frames);
+    // The echo guest linked against its library imports the whole of WASI.
+    for url in [CHILD_ENTRY, READS_A_FILE] {
+        let bytes = fetch(url).await?;
+        let mut pump = Pump::new();
+        let started = pump
+            .run(async move {
+                let module = guest::sandbox::compile(bytes)
+                    .await
+                    .map_err(|error| error.to_string())??;
+                guest::sandbox::Instance::new(Module::Compiled(module), checks::pure())
+                    .started()
+                    .await
+                    .map_err(|error| error.to_string())
+            })
+            .await?;
+        check(started.is_err(), || {
+            format!("{url} run as a pure guest started with {started:?}")
+        })?;
+    }
+    Ok("modules that import more than a pure guest may run as none".to_owned())
+}
+
+/// Whoever holds a sandbox holds the same one, as natively (be-wasm-sandbox-host's tests run the
+/// same `checks`): the root, on the page, an app it spawns, in a worker, and an app's child, in a
+/// worker of that worker's, `below` instances down.
+async fn a_sandbox_passes_every_check(below: u32) -> Result<String, JsValue> {
+    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
+    let given = Given {
+        url: format!("{origin}/fetched.txt"),
+        socket: format!("ws{}/echo", origin.trim_start_matches("http")),
+        module: fetch(ECHO).await?,
+    };
+    let mut pump = Pump::holding(Holds {
+        instances: INSTANCES + below,
+        memory: MEMORY + (u64::from(below) << 30),
+        ..networked()
+    });
+    pump.run(async move {
+        let holder = below.checked_sub(1).map(|below| {
+            guest::sandbox::Instance::new(Module::Named(ENTRY.to_owned()), checks::config(below))
+        });
+        for name in CHECKS {
+            let checked = match &holder {
+                None => checks::run(name, given.clone()).await,
+                Some(holder) => {
+                    let command = checks::command(name, below - 1, &given);
+                    match reported(holder, command).await? {
+                        report if report == PASSED => Ok(()),
+                        report => Err(report),
                     }
-                    Ok(_) => {}
-                    Err(why) => break Err(why),
                 }
             };
-            Ok::<_, String>((small, grown))
-        })
-        .await?;
-    match small {
-        Err(why) if why.contains("past its limit") => {}
-        other => return Err(format!("a one-page instance answered {other:?}").into()),
-    }
-    check(grown.is_err(), || {
-        "an instance grew past its memory limit".to_owned()
-    })?;
-    Ok("an instance of a module from bytes was held to its memory limit".to_owned())
-}
-
-async fn a_guest_compiles_a_module_and_talks_to_an_instance_of_it() -> Result<String, JsValue> {
-    let received = echoed(Pump::new()).await?;
-    check(received.contains(&b"hello".to_vec()), || {
-        format!("the echo guest answered {received:?}")
-    })?;
-    Ok("a module compiled from bytes echoed from a worker of its own".to_owned())
-}
-
-/// An app, granted the sandbox (`Server::granted`), compiles a
-/// module from bytes too, and talks to it in a protocol of their own (the echo guest's frames).
-async fn an_app_compiles_a_module_and_talks_to_an_instance_of_it() -> Result<String, JsValue> {
-    let received = echoed(Pump::granted()).await?;
-    check(received.contains(&b"hello".to_vec()), || {
-        format!("the echo guest answered the app {received:?}")
-    })?;
-    Ok("a module an app compiled from bytes echoed from a worker of its own".to_owned())
-}
-
-/// What the pure echo guest, compiled from its bytes by the guest `pump` serves and spawned,
-/// sent once it echoed `hello`.
-async fn echoed(mut pump: Pump) -> Result<Vec<Vec<u8>>, JsValue> {
-    let bytes = fetch(ECHO).await?;
-    let received = pump
-        .run(async move {
-            let module = guest::sandbox::compile(bytes)
-                .await
-                .map_err(|error| error.to_string())??;
-            let instance = guest::sandbox::Instance::new(
-                Source::Module(FromBytes {
-                    module: module,
-                    seed: [0; 32],
-                }),
-                Config {
-                    name: "echo".to_owned(),
-                    memory_limit: 16 << 20,
-                    grants: Vec::new(),
-                    between_passes: false,
-                },
-            );
-            instance
-                .send(vec![b"hello".to_vec()])
-                .await
-                .map_err(|error| error.to_string())?;
-            let mut received = Vec::new();
-            while !received.contains(&b"hello".to_vec()) {
-                received.extend(instance.next().await.map_err(|error| error.to_string())??);
-            }
-            Ok::<_, String>(received)
-        })
-        .await?;
-    Ok(received)
-}
-
-async fn a_module_that_imports_more_than_a_pure_guest_may_does_not_compile()
--> Result<String, JsValue> {
-    // The echo guest as a staged app imports the whole of WASI and its libraries.
-    let bytes = fetch(CHILD_ENTRY).await?;
-    let mut pump = Pump::new();
-    let compiled = pump
-        .run(async move {
-            guest::sandbox::compile(bytes)
-                .await
-                .map_err(|error| error.to_string())
-        })
-        .await?;
-    match compiled {
-        Err(why) if why.contains("a pure guest may not") => {
-            Ok("a module that imports more than a pure guest may was refused".to_owned())
+            checked.map_err(|why| format!("a sandbox that {name}: {why}"))?;
         }
-        Err(why) => Err(format!("the module was refused for another reason: {why}").into()),
-        Ok(_) => Err("a module that imports more than a pure guest may compiled".into()),
-    }
+        Ok(())
+    })
+    .await
+    .map_err(|why| format!("{below} below the root, {why}"))?;
+    Ok(format!(
+        "the sandbox {below} below the root passed every check"
+    ))
 }
 
 async fn a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively() -> Result<String, JsValue>
@@ -484,18 +447,7 @@ async fn a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively() -> Res
             let module = guest::sandbox::compile(bytes)
                 .await
                 .map_err(|error| error.to_string())??;
-            let instance = guest::sandbox::Instance::new(
-                Source::Module(FromBytes {
-                    module: module,
-                    seed: [0; 32],
-                }),
-                Config {
-                    name: "pure wasi".to_owned(),
-                    memory_limit: 16 << 20,
-                    grants: Vec::new(),
-                    between_passes: false,
-                },
-            );
+            let instance = guest::sandbox::Instance::new(Module::Compiled(module), checks::pure());
             instance
                 .send(draws.iter().map(|length| vec![0, *length]).collect())
                 .await
@@ -521,25 +473,6 @@ async fn a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively() -> Res
         "a module from bytes was answered a pure guest's WASI and drew ChaCha20's stream"
             .to_owned(),
     )
-}
-
-async fn a_module_from_bytes_that_reads_a_file_does_not_compile() -> Result<String, JsValue> {
-    let bytes = fetch(READS_A_FILE).await?;
-    let mut pump = Pump::new();
-    let compiled = pump
-        .run(async move {
-            guest::sandbox::compile(bytes)
-                .await
-                .map_err(|error| error.to_string())
-        })
-        .await?;
-    match compiled {
-        Err(why) if why.contains("fd_read") => {
-            Ok("a module from bytes that reads a file was refused".to_owned())
-        }
-        Err(why) => Err(format!("the module was refused for another reason: {why}").into()),
-        Ok(_) => Err("a module from bytes that reads a file compiled".into()),
-    }
 }
 
 /// A guest run in process against a `Server`, as a host serves one, which waits for the
@@ -581,23 +514,17 @@ async fn rung() {
 }
 
 impl Pump {
-    /// A guest served as the root guest is.
+    /// The root guest, which holds `holds()`.
     fn new() -> Self {
-        let wake: Wake = Arc::new(ring);
-        Self::serving(Server::new(wake, Box::new(staged)))
+        Self::holding(holds())
     }
 
-    /// A guest served as an app granted the sandbox is.
-    fn granted() -> Self {
+    fn holding(holds: Holds) -> Self {
         let wake: Wake = Arc::new(ring);
-        Self::serving(Server::granted(wake, Spawnable::default()))
-    }
-
-    fn serving(server: Server) -> Self {
         Self {
             executor: guest::executor(()),
             host: Connection::new(Side::Host),
-            server,
+            server: Server::new(wake, holds),
             to_guest: Vec::new(),
         }
     }
@@ -690,18 +617,7 @@ async fn an_instance_granted_timers_sleeps_on_its_workers_clock() -> Result<Stri
     let mut pump = Pump::new();
     let reports = pump
         .run(async move {
-            let instance = guest::sandbox::Instance::new(
-                Source::App(StagedModule {
-                    app: capabilities::APP_ID.to_owned(),
-                    module: capabilities::ENTRY.to_owned(),
-                }),
-                Config {
-                    name: "capabilities".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: vec![Grant::Timers],
-                    between_passes: false,
-                },
-            );
+            let instance = capable(vec![Grant::Timers]);
             ran(&instance, ["sleep 20", "fetch http://127.0.0.1/"]).await
         })
         .await?;
@@ -734,25 +650,10 @@ async fn an_instance_granted_the_network_reaches_it_from_its_worker() -> Result<
         format!("fetch-bad {origin}/fetched.txt"),
         format!("socket {socket}"),
     ];
-    let mut pump = Pump::new();
-    pump.server.set_capabilities(Capabilities {
-        net: true,
-        ..Capabilities::default()
-    });
+    let mut pump = Pump::holding(networked());
     let reports = pump
         .run(async move {
-            let instance = guest::sandbox::Instance::new(
-                Source::App(StagedModule {
-                    app: capabilities::APP_ID.to_owned(),
-                    module: capabilities::ENTRY.to_owned(),
-                }),
-                Config {
-                    name: "capabilities".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: vec![Grant::Net],
-                    between_passes: false,
-                },
-            );
+            let instance = capable(vec![Grant::Net]);
             ran(&instance, commands.iter().map(String::as_str)).await
         })
         .await?;
@@ -789,18 +690,7 @@ async fn an_instance_granted_sound_plays_it_through_the_page() -> Result<String,
     let mut pump = Pump::new();
     let reports = pump
         .run(async move {
-            let instance = guest::sandbox::Instance::new(
-                Source::App(StagedModule {
-                    app: capabilities::APP_ID.to_owned(),
-                    module: capabilities::ENTRY.to_owned(),
-                }),
-                Config {
-                    name: "capabilities".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: vec![Grant::Audio],
-                    between_passes: false,
-                },
-            );
+            let instance = capable(vec![Grant::Audio]);
             ran(&instance, ["play 4000", "play 10"]).await
         })
         .await?;
@@ -810,99 +700,28 @@ async fn an_instance_granted_sound_plays_it_through_the_page() -> Result<String,
     Ok("an instance granted sound played a stream through the page's Web Audio".to_owned())
 }
 
-/// The network and sound given to an instance that runs reach its worker after the frames sent
-/// before them, and the network taken back ends the socket it waits on `denied` and refuses its
-/// next request, as natively. Timers, which its WASI is given as it starts, are neither given
-/// nor taken back.
-async fn a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_back()
--> Result<String, JsValue> {
-    let origin = web_sys::window().ok_or("no window")?.location().origin()?;
-    let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
+/// Sound given to an instance that runs reaches its worker after the frames sent before it, and
+/// taken back is refused it, as natively.
+async fn a_running_instance_is_granted_sound_and_has_it_taken_back() -> Result<String, JsValue> {
     let mut pump = Pump::new();
-    pump.server.set_capabilities(Capabilities {
-        net: true,
-        ..Capabilities::default()
-    });
-    let (before, granted, listened, refused, played, stays) = pump
+    let reports = pump
         .run(async move {
-            let instance = guest::sandbox::Instance::new(
-                Source::App(StagedModule {
-                    app: capabilities::APP_ID.to_owned(),
-                    module: capabilities::ENTRY.to_owned(),
-                }),
-                Config {
-                    name: "capabilities".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: Vec::new(),
-                    between_passes: false,
-                },
-            );
-            let fetched = format!("fetch {origin}/fetched.txt");
-            let before = ran(&instance, [fetched.as_str()]).await?;
+            let instance = capable(Vec::new());
             let called = |error: be_wasm_ops::OpError| format!("{error:?}");
-            instance.grant(Grant::Net).await.map_err(called)??;
-            let granted = ran(&instance, [fetched.as_str()]).await?;
-            instance
-                .send(vec![capabilities::command(&format!("listen {socket}"))])
-                .await
-                .map_err(called)?;
-            instance.revoke(Grant::Net).await.map_err(called)??;
-            let listened = loop {
-                let frames = instance.next().await.map_err(called)??;
-                if let Some(frame) = frames.into_iter().next() {
-                    break String::from_utf8_lossy(&frame).into_owned();
-                }
-            };
-            let refused = ran(&instance, [fetched.as_str()]).await?;
+            let mut reports = ran(&instance, ["play 10"]).await?;
             instance.grant(Grant::Audio).await.map_err(called)??;
-            let played = ran(&instance, ["play 10"]).await?;
+            reports.extend(ran(&instance, ["play 10"]).await?);
             instance.revoke(Grant::Audio).await.map_err(called)??;
-            let stays = (
-                instance.grant(Grant::Timers).await.map_err(called)?,
-                instance.revoke(Grant::Timers).await.map_err(called)?,
-            );
-            Ok::<_, String>((before, granted, listened, refused, played, stays))
+            reports.extend(ran(&instance, ["play 10"]).await?);
+            Ok::<_, String>(reports)
         })
         .await?;
-    let wanted = [
-        (
-            before[0] == "failed Denied",
-            "a fetch before the network was given",
-            before[0].clone(),
-        ),
-        (
-            granted[0] == "fetched 200 hello",
-            "a fetch once it was given",
-            granted[0].clone(),
-        ),
-        (
-            listened.starts_with("failed") && listened.contains("Denied"),
-            "the socket it waited on as it was taken back",
-            listened.clone(),
-        ),
-        (
-            refused[0] == "failed Denied",
-            "a fetch once it was taken back",
-            refused[0].clone(),
-        ),
-        (
-            played[0] == "played 10",
-            "a stream once sound was given",
-            played[0].clone(),
-        ),
-        (
-            stays.0.is_err() && stays.1.is_err(),
-            "timers given or taken back",
-            format!("{stays:?}"),
-        ),
-    ];
-    for (met, what, answered) in wanted {
-        check(met, || format!("{what} answered {answered:?}"))?;
-    }
-    Ok(
-        "a running instance was given the network and sound, and had the network taken back"
-            .to_owned(),
-    )
+    check(
+        matches!(&reports[..], [before, given, after]
+            if before.starts_with("failed") && given == "played 10" && after.starts_with("failed")),
+        || format!("an instance given sound and refused it played {reports:?}"),
+    )?;
+    Ok("a running instance was given sound and had it taken back".to_owned())
 }
 
 /// A request its instance lets go of while the server has not answered is aborted in its worker
@@ -910,25 +729,10 @@ async fn a_running_instance_is_granted_the_network_and_sound_and_has_them_taken_
 async fn a_request_its_instance_lets_go_of_is_aborted() -> Result<String, JsValue> {
     let origin = web_sys::window().ok_or("no window")?.location().origin()?;
     let (opened_before, closed_before) = silent_requests().await?;
-    let mut pump = Pump::new();
-    pump.server.set_capabilities(Capabilities {
-        net: true,
-        ..Capabilities::default()
-    });
+    let mut pump = Pump::holding(networked());
     let instance = pump
         .run(async move {
-            let instance = guest::sandbox::Instance::new(
-                Source::App(StagedModule {
-                    app: capabilities::APP_ID.to_owned(),
-                    module: capabilities::ENTRY.to_owned(),
-                }),
-                Config {
-                    name: "capabilities".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: vec![Grant::Net],
-                    between_passes: false,
-                },
-            );
+            let instance = capable(vec![Grant::Net]);
             let fetching = ran(&instance, [format!("hold-fetch {origin}/silent").as_str()]).await?;
             Ok::<_, String>((instance, fetching))
         })
@@ -986,45 +790,14 @@ async fn ran<'a>(
     Ok(reports)
 }
 
-/// What be-wasm-capabilities-testing's `instance` reported for the command `frame`.
-async fn reported(instance: &guest::sandbox::Instance, frame: Vec<u8>) -> Result<String, String> {
-    instance
-        .send(vec![frame])
-        .await
-        .map_err(|error| error.to_string())?;
-    loop {
-        let frames = instance.next().await.map_err(|error| error.to_string())??;
-        if let Some(frame) = frames.into_iter().next() {
-            return Ok(String::from_utf8_lossy(&frame).into_owned());
-        }
-    }
-}
-
 /// An instance granted files, which this host keeps under `grants`, writes and reads them as
 /// `/data` in a directory of the origin private file system, which that directory's files.js
 /// worker answers through a window, a read or write larger than the window split across calls; a second
 /// instance granted the same name, once the first is gone, finds what it wrote.
 async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system()
 -> Result<String, JsValue> {
-    let spawn = || {
-        guest::sandbox::Instance::new(
-            Source::App(StagedModule {
-                app: capabilities::APP_ID.to_owned(),
-                module: capabilities::ENTRY.to_owned(),
-            }),
-            Config {
-                name: "capabilities".to_owned(),
-                memory_limit: 1 << 30,
-                grants: vec![Grant::Files("page-test".to_owned())],
-                between_passes: false,
-            },
-        )
-    };
+    let spawn = || capable(vec![Grant::Files("page-test".to_owned())]);
     let mut pump = Pump::new();
-    pump.server.set_capabilities(Capabilities {
-        files: Some("grants".into()),
-        ..Capabilities::default()
-    });
     // Four times be-host's window, and a few bytes more.
     let large = format!("large big {}", 4 * 256 * 1024 + 7);
     let (first, second) = pump
@@ -1053,10 +826,9 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
     })?;
     // A grant whose directory cannot be opened, since a file the first wrote is where it would
     // be, fails the instance's start rather than leave its first file call waiting.
-    let mut pump = Pump::new();
-    pump.server.set_capabilities(Capabilities {
+    let mut pump = Pump::holding(Holds {
         files: Some("grants/page-test/note".into()),
-        ..Capabilities::default()
+        ..holds()
     });
     let started = pump
         .run(async move { spawn().started().await.map_err(|error| error.to_string()) })
@@ -1077,25 +849,8 @@ async fn an_instance_granted_files_keeps_them_in_the_origin_private_file_system(
 /// directory: one files worker answers both, so neither finds a file the other opened busy.
 async fn two_live_instances_granted_the_same_files_write_and_read_each_others()
 -> Result<String, JsValue> {
-    let spawn = || {
-        guest::sandbox::Instance::new(
-            Source::App(StagedModule {
-                app: capabilities::APP_ID.to_owned(),
-                module: capabilities::ENTRY.to_owned(),
-            }),
-            Config {
-                name: "capabilities".to_owned(),
-                memory_limit: 1 << 30,
-                grants: vec![Grant::Files("shared".to_owned())],
-                between_passes: false,
-            },
-        )
-    };
+    let spawn = || capable(vec![Grant::Files("shared".to_owned())]);
     let mut pump = Pump::new();
-    pump.server.set_capabilities(Capabilities {
-        files: Some("grants".into()),
-        ..Capabilities::default()
-    });
     let reports = pump
         .run(async move {
             let (first, second) = (spawn(), spawn());
@@ -1110,110 +865,6 @@ async fn two_live_instances_granted_the_same_files_write_and_read_each_others()
         || format!("two live instances granted the same files answered {reports:?}"),
     )?;
     Ok("two live instances granted the same files wrote and read each other's".to_owned())
-}
-
-/// A module from bytes granted anything does not start: natively it is refused too, but here
-/// before its worker starts.
-async fn a_module_from_bytes_granted_anything_does_not_start() -> Result<String, JsValue> {
-    let bytes = fetch(ECHO).await?;
-    let mut pump = Pump::new();
-    let from_bytes = pump
-        .run(async move {
-            let module = guest::sandbox::compile(bytes)
-                .await
-                .map_err(|error| error.to_string())??;
-            guest::sandbox::Instance::new(
-                Source::Module(FromBytes {
-                    module,
-                    seed: [0; 32],
-                }),
-                Config {
-                    name: "echo".to_owned(),
-                    memory_limit: 16 << 20,
-                    grants: vec![Grant::Timers],
-                    between_passes: false,
-                },
-            )
-            .started()
-            .await
-            .map_err(|error| error.to_string())
-        })
-        .await?;
-    check(
-        matches!(&from_bytes, Err(why) if why.contains("pure guest")),
-        || format!("a module from bytes granted timers started with {from_bytes:?}"),
-    )?;
-    Ok("a module from bytes granted timers did not start".to_owned())
-}
-
-/// An instance granted the sandbox compiles, and spawns the staged modules its grant names, from its
-/// own worker, as natively from its own thread, the sandbox served there with its other
-/// capabilities: the block stack type modules, and an app its own workers.
-async fn an_instance_granted_the_sandbox_compiles_and_spawns_from_its_worker()
--> Result<String, JsValue> {
-    for which in [SandboxGrant::TypeModules, SandboxGrant::Workers] {
-        let module = fetch(ECHO).await?;
-        let mut pump = Pump::new();
-        pump.server.set_capabilities(Capabilities {
-            // The pure echo guest stands in for a type module: a pure guest staged in the bundle.
-            type_modules: std::sync::Arc::new(
-                [(CHILD.to_owned(), Staged::new(ECHO.to_owned()))].into(),
-            ),
-            // The echo app stands in for a worker, linked against the base library as one is.
-            workers: std::sync::Arc::new(
-                [(
-                    capabilities::APP_ID.to_owned(),
-                    std::sync::Arc::new(
-                        [(CHILD_ENTRY.to_owned(), Staged::new(CHILD_ENTRY.to_owned()))].into(),
-                    ),
-                )]
-                .into(),
-            ),
-            ..Capabilities::default()
-        });
-        let reports = pump
-            .run(async move {
-                let instance = guest::sandbox::Instance::new(
-                    Source::App(StagedModule {
-                        app: capabilities::APP_ID.to_owned(),
-                        module: capabilities::ENTRY.to_owned(),
-                    }),
-                    Config {
-                        name: "capabilities".to_owned(),
-                        memory_limit: 1 << 30,
-                        grants: vec![Grant::Sandbox(which)],
-                        between_passes: false,
-                    },
-                );
-                let mut reports = ran(
-                    &instance,
-                    [
-                        format!("type {CHILD}").as_str(),
-                        format!("app  {CHILD_ENTRY}").as_str(),
-                    ],
-                )
-                .await?;
-                reports.push(reported(&instance, capabilities::compile_command(&module)).await?);
-                Ok(reports)
-            })
-            .await?;
-        let may = match which {
-            SandboxGrant::TypeModules => {
-                reports[0] == "typed hello" && reports[1].contains("stages no worker")
-            }
-            SandboxGrant::Workers => {
-                reports[0].contains("no type module") && reports[1] == "spawned"
-            }
-        };
-        check(may && reports[2] == "echoed hello", || {
-            format!("an instance granted the sandbox for {which:?} reported {reports:?}")
-        })?;
-    }
-    Ok(
-        "an instance granted the sandbox compiled a module and spawned what its grant names from \
-        its worker"
-            .to_owned(),
-    )
 }
 
 /// The echo sockets the page's server opened and closed so far (projects/be3/buck/program/browser.mjs).
@@ -1246,25 +897,10 @@ async fn a_crashed_instance_lets_go_of_its_sockets() -> Result<String, JsValue> 
     let origin = web_sys::window().ok_or("no window")?.location().origin()?;
     let socket = format!("ws{}/echo", origin.trim_start_matches("http"));
     let (_, closed_before) = echo_sockets().await?;
-    let mut pump = Pump::new();
-    pump.server.set_capabilities(Capabilities {
-        net: true,
-        ..Capabilities::default()
-    });
+    let mut pump = Pump::holding(networked());
     let (instance, held, stopped) = pump
         .run(async move {
-            let instance = guest::sandbox::Instance::new(
-                Source::App(StagedModule {
-                    app: capabilities::APP_ID.to_owned(),
-                    module: capabilities::ENTRY.to_owned(),
-                }),
-                Config {
-                    name: "capabilities".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: vec![Grant::Net],
-                    between_passes: false,
-                },
-            );
+            let instance = capable(vec![Grant::Net]);
             let held = ran(&instance, [format!("hold {socket}").as_str()]).await?;
             instance
                 .send(vec![capabilities::command("panic")])

@@ -4,10 +4,10 @@ use super::*;
 
 #[test]
 fn a_capability_call_under_its_spawners_op_is_answered() {
-    let mut pump = Pump::granting(Capabilities::default());
+    let mut pump = Pump::new();
     let answered = pump.run(async {
         let instance = guest::sandbox::Instance::new(
-            capabilities_app(),
+            capabilities(),
             Config {
                 grants: vec![api::Grant::Timers],
                 ..app_config()

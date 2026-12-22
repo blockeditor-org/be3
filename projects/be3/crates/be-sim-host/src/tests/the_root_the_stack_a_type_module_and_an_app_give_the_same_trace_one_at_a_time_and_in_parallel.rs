@@ -1,9 +1,8 @@
 use super::*;
 
-/// What the stack's instance starts with when be-host hands it the bundle's apps
-/// (`host.stack-start`): their manifests, whose types may be type modules.
+/// What the root starts the stack's instance with (`host.stack-start`), beside the apps it reads
+/// are staged.
 fn staged_start() -> be_wasm_root_api::StackStart {
-    let (build, apps) = be_host_staged::staged_for_instance();
     be_wasm_root_api::StackStart {
         // A workspace of an account on this device.
         dev_workspace: Some(be_wasm_root_api::DevWorkspace {
@@ -11,8 +10,6 @@ fn staged_start() -> be_wasm_root_api::StackStart {
             token: None,
         }),
         device: be_wasm_root_api::DeviceClass::Desktop,
-        apps,
-        build,
         utc_offset: 0,
         desktop: false,
         device_name: "Desktop".to_owned(),
@@ -32,7 +29,7 @@ const FRAMES: usize = 600;
 fn the_root_the_stack_a_type_module_and_an_app_give_the_same_trace_one_at_a_time_and_in_parallel() {
     let trace = |run| {
         let mut host = SimHost::root(
-            ROOT,
+            be_host::BE_ROOT,
             Setup {
                 run,
                 stack_start: Some(staged_start()),
