@@ -147,7 +147,7 @@ fn check(sorted: bool, count: u128) {
 }
 
 #[test]
-fn renaming_one_row_of_many_derives_only_that_row() {
+fn renaming_one_row_of_many_wakes_only_what_reads_that_row() {
     for sorted in [false, true] {
         for count in [50, 500] {
             check(sorted, count);

@@ -271,13 +271,13 @@ const GRACE: Duration = Duration::from_millis(300);
 /// The blocks a query finds, each read by a memo of its own (`read`, which leaves out those it
 /// answers None for): a reader of the listing runs again only when one of those answers, or the
 /// blocks' order, changes.
-struct Listing<T: 'static> {
+pub(crate) struct Listing<T: 'static> {
     list: BlockList,
     reads: KeyedItems<Uuid, Memo<Option<T>>>,
 }
 
 impl<T: Clone + PartialEq + 'static> Listing<T> {
-    fn watch(
+    pub(crate) fn watch(
         client: &Blocks,
         query: BlockQuery,
         read: impl Fn(BlockInfo) -> Option<T> + 'static,
@@ -293,7 +293,7 @@ impl<T: Clone + PartialEq + 'static> Listing<T> {
         }
     }
 
-    fn read(&self) -> Ready<Vec<T>> {
+    pub(crate) fn read(&self) -> Ready<Vec<T>> {
         let reads = self.reads.map(self.list.ids()?);
         Ok(reads.items().iter().filter_map(|read| read.get()).collect())
     }
@@ -775,6 +775,9 @@ impl Tree {
     }
 
     /// Whether `key` is a workspace's own row, at the top.
+    ///
+    /// Its depth tells: a workspace is a block at the root, and every other section lists only
+    /// blocks in another (`BlockGraph::shared`), so a workspace's key has no second row.
     fn is_workspace(&self, key: &RowKey) -> bool {
         self.placed.try_get(key).is_some_and(|place| {
             place.with_untracked(|place| place.depth == 0 && place.id.is_some())
@@ -1046,8 +1049,11 @@ fn watch_row(
             .and_then(|container| containers.get(&BlockQuery::References(container)))
             .and_then(|container| container.holder.get());
         let mut row = describe(editor.block_types().as_ref(), &place, &info, holder);
+        // Neither a workspace nor an offer says its block's tags: the menus of both set none.
+        let tagged = !row.section && !matches!(place.key, RowKey::Offer(_));
+        let held = tagged.then(|| tags_of(&info.metadata));
         row.tags = tags
-            .map(tags_of(&info.metadata))
+            .map(held.unwrap_or_default())
             .items()
             .iter()
             .filter_map(|tag| tag.get())
