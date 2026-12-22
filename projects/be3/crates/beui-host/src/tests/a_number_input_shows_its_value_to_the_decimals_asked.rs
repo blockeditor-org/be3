@@ -23,11 +23,11 @@ fn a_number_input_shows_its_value_to_the_decimals_asked() {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
 
-    let shown = |input| {
-        let face = harness
-            .document()
-            .api::<NumberInputTextApi>(input)
-            .text()
+    let shown = |input: NodeId| {
+        let named = harness.document().find_test_ids("number.text");
+        let face = named
+            .into_iter()
+            .find(|text| harness.rect(input).contains(harness.center(*text)))
             .expect("the input starts closed");
         text_of(harness.document(), face)
     };

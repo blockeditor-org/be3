@@ -21,13 +21,7 @@ fn escape_discards_what_was_typed_into_a_number_input() {
 
     harness.click(middle);
     harness.frame(Vec::new());
-    assert!(
-        harness
-            .document()
-            .api::<NumberInputApi>(input)
-            .field()
-            .is_some()
-    );
+    harness.find("number.field");
     harness.type_text("35");
     harness.frame(Vec::new());
     assert_eq!(
@@ -46,10 +40,6 @@ fn escape_discards_what_was_typed_into_a_number_input() {
         previews.with_untracked(|previews| previews.last().copied()),
         Some(None)
     );
-    let shown = harness
-        .document()
-        .api::<NumberInputTextApi>(input)
-        .text()
-        .expect("escape closes the field");
+    let shown = harness.find("number.text");
     assert_eq!(text_of(harness.document(), shown), "7");
 }

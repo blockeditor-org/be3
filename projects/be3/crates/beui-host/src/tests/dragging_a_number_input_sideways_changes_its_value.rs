@@ -27,11 +27,7 @@ fn dragging_a_number_input_sideways_changes_its_value() {
         changes.with_untracked(|changes| changes.last().copied()),
         Some(14.0)
     );
-    let shown = harness
-        .document()
-        .api::<NumberInputTextApi>(input)
-        .text()
-        .expect("a drag must not open the field for editing");
+    let shown = harness.find("number.text");
     assert_eq!(text_of(harness.document(), shown), "14");
 
     changes.update(|changes| changes.clear());
@@ -42,11 +38,7 @@ fn dragging_a_number_input_sideways_changes_its_value() {
         changes.with_untracked(|changes| changes.is_empty()),
         "a click without a drag must not change the value"
     );
-    let field = harness
-        .document()
-        .api::<NumberInputApi>(input)
-        .field()
-        .expect("a click without a drag must open the field");
+    let field = harness.find("number.field");
     assert!(
         harness
             .document()
