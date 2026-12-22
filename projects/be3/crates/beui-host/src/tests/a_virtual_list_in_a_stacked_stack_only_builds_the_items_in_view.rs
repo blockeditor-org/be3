@@ -20,7 +20,7 @@ fn a_virtual_list_in_a_stacked_stack_only_builds_the_items_in_view() {
                 let length = create_memo(move || narrow.get().then_some(STACKED_LIST_HEIGHT));
                 let grow = create_memo(move || if narrow.get() { 0.0 } else { 1.0 });
                 view! {
-                    <Stack spacing=Space::None breakpoint=BREAKPOINT>
+                    <Stack spacing=Space::None narrow={narrower_than(BREAKPOINT)}>
                         <Spacer grow=0.5 />
                         <ListItem grow=0.5>
                             <List spacing=0.0>

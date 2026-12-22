@@ -4562,7 +4562,7 @@ fn StackedCards() -> NodeId {
             <Text style=TextStyle::CAPTION>
                 "A stack lays its children side by side, and one above the other once it is narrow."
             </Text>
-            <Stack spacing=COLUMN_SPACING breakpoint=COLUMNS_BREAKPOINT>
+            <Stack spacing=COLUMN_SPACING narrow={narrower_than(COLUMNS_BREAKPOINT)}>
                 <ListItem grow=0.5>
                     <Card>
                         <List spacing=Space::Xs>
@@ -5092,7 +5092,7 @@ fn ThemedSamples() -> NodeId {
                 "Theme, in the toolbar, changes the theme of the whole document. \
                  A theme provider restyles only what it holds, as the samples below show."
             </Text>
-            <Stack spacing=COLUMN_SPACING breakpoint=COLUMNS_BREAKPOINT>
+            <Stack spacing=COLUMN_SPACING narrow={narrower_than(COLUMNS_BREAKPOINT)}>
                 <ListItem grow=0.5>
                     <ThemeProvider theme=Theme::DARK>
                         <ThemeSample name="Dark" />
@@ -5104,7 +5104,7 @@ fn ThemedSamples() -> NodeId {
                     </ThemeProvider>
                 </ListItem>
             </Stack>
-            <Stack spacing=COLUMN_SPACING breakpoint=COLUMNS_BREAKPOINT>
+            <Stack spacing=COLUMN_SPACING narrow={narrower_than(COLUMNS_BREAKPOINT)}>
                 <ListItem grow=0.5>
                     <ThemeProvider theme=Theme::LIGHT>
                         <ThemeSample name="Light" />
@@ -5374,12 +5374,8 @@ fn PartingTasks() -> NodeId {
             .map(ReorderTask)
             .collect::<Vec<_>>()
     });
-    let parting = Parting::new(
-        tasks,
-        None,
-        Movement::Settle.spring(),
-        Prop::Static(Direction::Vertical),
-    );
+    beui::unstyled::provide_settle(Movement::Settle.spring());
+    let parting = Parting::new(tasks, None, Prop::Static(Direction::Vertical));
     // The row the gap opens before: one past the last opens it at the end.
     let before = create_signal(None::<usize>);
     let move_gap = move || {

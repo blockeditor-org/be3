@@ -1,7 +1,7 @@
 pub mod accordion;
 pub mod action_bar;
 pub mod action_row;
-pub mod back_slide;
+mod back_slide;
 pub mod backdrop;
 pub mod banner;
 pub mod bar_chart;
@@ -101,7 +101,6 @@ pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
 pub use beui_components_unstyled::{
     DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site,
 };
-pub use beui_components_unstyled::{GlideApi, GlideHold};
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
 pub use beui_components_unstyled::{LayerPolicy, dismiss_layer, escape_layer, on_back};
 pub use beui_components_unstyled::{Modality, use_modal};

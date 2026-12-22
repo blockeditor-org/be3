@@ -14,7 +14,7 @@ fn a_stack_becomes_a_column_when_its_container_gets_narrow() {
     let document = build_node(move || {
         view! {
             <Container>|_|
-                <Stack spacing=Space::None breakpoint=BREAKPOINT>
+                <Stack spacing=Space::None narrow={narrower_than(BREAKPOINT)}>
                     <ListItem grow=0.5>
                         <Frame @node_ref=&left height=ITEM_HEIGHT>
                             <Frame />

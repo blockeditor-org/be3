@@ -8,7 +8,7 @@ use crate::text::{Text, TextColor, TextSize};
 use crate::tokens::{Length, Size, Space, Stroke};
 use be_lib_datetime::{Date, Weekday};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{CalendarCellHandle, CalendarHeaderHandle, CalendarMode};
+use beui_components_unstyled::{CalendarCellHandle, CalendarHandle, CalendarMode};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{
@@ -44,24 +44,69 @@ pub fn Calendar(
                 first_weekday
                 focused
                 show
-                spacing={SPACING.px()}
-                header={|handle: CalendarHeaderHandle| view! {
-                    <CalendarHeader handle />
-                }}
-                weekday={|weekday: Weekday| view! {
-                    <WeekdayLabel weekday />
-                }}
-                cell={|handle: CalendarCellHandle| view! {
-                    <CellFace handle />
-                }}
-            />
+            >|handle: CalendarHandle| {
+                let CalendarHandle { mode, weekdays, .. } = handle;
+                view! {
+                    <List spacing=SPACING>
+                        <CalendarHeader handle />
+                        <Match value={mode}>
+                            <Case is={CalendarMode::Days}>
+                                <CalendarPage mode=CalendarMode::Days weekdays />
+                            </Case>
+                            <Case is={CalendarMode::Months}>
+                                <CalendarPage mode=CalendarMode::Months weekdays />
+                            </Case>
+                            <Case is={CalendarMode::Years}>
+                                <CalendarPage mode=CalendarMode::Years weekdays />
+                            </Case>
+                        </Match>
+                    </List>
+                }
+            }</unstyled::Calendar>
         </Frame>
     }
 }
 
 #[component]
-fn CalendarHeader(handle: CalendarHeaderHandle) -> NodeId {
-    let CalendarHeaderHandle {
+fn CalendarPage(mode: CalendarMode, weekdays: [Weekday; 7]) -> NodeId {
+    let columns = mode.columns();
+    view! {
+        <unstyled::CalendarGrid mode>||
+            <List spacing=SPACING>
+                {(mode == CalendarMode::Days).then(|| view! {
+                    <List direction=Direction::Horizontal spacing=SPACING>
+                        <ForEach value={weekdays.to_vec()}>|weekday: Weekday|
+                            <ListItem grow=1.0>
+                                <unstyled::CalendarWeekday weekday>
+                                    <WeekdayLabel weekday />
+                                </unstyled::CalendarWeekday>
+                            </ListItem>
+                        </ForEach>
+                    </List>
+                })}
+                <ForEach value={(0..mode.rows()).collect::<Vec<_>>()}>|row: usize|
+                    <unstyled::CalendarRow>
+                        <List direction=Direction::Horizontal spacing=SPACING>
+                            <ForEach
+                                value={(row * columns..(row + 1) * columns).collect::<Vec<_>>()}
+                            >|at: usize|
+                                <ListItem grow=1.0>
+                                    <unstyled::CalendarCell at>|handle: CalendarCellHandle|
+                                        <CellFace handle />
+                                    </unstyled::CalendarCell>
+                                </ListItem>
+                            </ForEach>
+                        </List>
+                    </unstyled::CalendarRow>
+                </ForEach>
+            </List>
+        </unstyled::CalendarGrid>
+    }
+}
+
+#[component]
+fn CalendarHeader(handle: CalendarHandle) -> NodeId {
+    let CalendarHandle {
         month_label,
         year_label,
         previous,

@@ -1,9 +1,9 @@
-//! Rows that part: a gap held open before one of them, its size moving on a spring, and the
+//! Rows that part: a gap held open before one of them, its size settling, and the
 //! rows it passes gliding aside. It carries nothing and takes no drop; whoever tracks a drag
 //! over the rows says where the gap goes (`Parting::part`), as a tree or a tile grid does
 //! for a drag the host carries. `Reorder` is built on it.
 
-use be_lib_motion::{Spring, SpringMotion};
+use be_lib_motion::SpringMotion;
 use std::cell::Cell;
 use std::cell::RefCell;
 use std::hash::Hash;
@@ -17,6 +17,7 @@ use beui_view::reactive::*;
 use beui_view::types::{Direction, Extent, Pos2, Rect, Sides};
 
 use crate::glide::{Glide, GlideApi};
+use crate::settle::{Settle, use_settle};
 
 /// A gap held open before the row `before` (after the last row with `None`), `size` long
 /// along the rows: an item's length and the spacing.
@@ -27,10 +28,10 @@ pub struct PartingGap<K> {
 }
 
 pub(crate) struct PartingState<K: 'static> {
-    spring: Spring,
+    settle: Settle,
     gap: Signal<Option<PartingGap<K>>>,
     aim: Cell<f32>,
-    /// The gap's size against its aim, moving on the spring.
+    /// The gap's size against its aim.
     motion: Cell<SpringMotion>,
     frames: Cell<Option<Animation>>,
     /// A row folded out of the order, collapsed while its slot closes, or while the slot
@@ -85,20 +86,15 @@ impl<K> Parting<K>
 where
     K: Clone + Eq + Hash + 'static,
 {
-    /// Rows shown in `order`, along `direction`, whose gap settles on `spring`. Only rows
-    /// among `order` part: a gap passes no other. An owner that moves rows itself (`Reorder`)
+    /// Rows shown in `order`, along `direction`, whose gap and rows move as `provide_settle`
+    /// says. Only rows among `order` part: a gap passes no other. An owner that moves rows itself (`Reorder`)
     /// gives `moved`, a count that changes with each move it makes, derived from what it
     /// derives `order` from: a row glides when its place changes with it.
-    pub fn new(
-        order: Memo<Vec<K>>,
-        moved: Option<Memo<u64>>,
-        spring: Spring,
-        direction: Prop<Direction>,
-    ) -> Self {
+    pub fn new(order: Memo<Vec<K>>, moved: Option<Memo<u64>>, direction: Prop<Direction>) -> Self {
         let gap = create_signal(None::<PartingGap<K>>);
         let rows = ForEachRef::new();
         let state = store(PartingState {
-            spring,
+            settle: use_settle(),
             gap,
             aim: Cell::new(0.0),
             motion: Cell::new(SpringMotion::default()),
@@ -311,7 +307,7 @@ where
             let mut motion = state.motion.get();
             // What the gap is drawn at may have changed since (a carry from elsewhere).
             motion.displacement = shown.size - aim;
-            let moving = motion.advance(state.spring, seconds);
+            let moving = state.settle.advance(&mut motion, seconds);
             state.motion.set(motion);
             shown.size = (aim + motion.displacement).max(0.0);
             state.gap.set((moving || aim > 0.0).then_some(shown));
@@ -361,15 +357,8 @@ where
     let state = parting.state;
     let direction = parting.direction;
     let key = create_memo(move || item.get());
-    let (gap, folded, moves, moved, spring) = state.with(|state| {
-        (
-            state.gap,
-            state.folded,
-            state.moves,
-            state.moved,
-            state.spring,
-        )
-    });
+    let (gap, folded, moves, moved) =
+        state.with(|state| (state.gap, state.folded, state.moves, state.moved));
     let lead = create_memo(move || {
         gap.with(|gap| match gap {
             Some(PartingGap {
@@ -458,7 +447,7 @@ where
         },
     });
     let inner = view! {
-        <Glide spring on={arm} within={Some(api)}>{children}</Glide>
+        <Glide on={arm} within={Some(api)}>{children}</Glide>
     };
     let row = view! {
         <Frame
@@ -477,7 +466,7 @@ where
                 false => Extent::INTRINSIC,
             }}
         >
-            <Glide api spring on={arm} from={from}>
+            <Glide api on={arm} from={from}>
                 <Frame padding={padding}>{inner}</Frame>
             </Glide>
         </Frame>
