@@ -74,13 +74,3 @@ fn settled_on(shared: &Shared, block: Uuid, expected: i64) -> bool {
         && !shared.previewed.contains(&block)
         && shared.connected
 }
-
-/// The commits of `block` set aside among the unsent edits.
-fn aside(shared: &Shared, block: Uuid) -> usize {
-    shared
-        .unsent
-        .iter()
-        .filter(|unsent| unsent.block == block)
-        .map(|unsent| unsent.commits.len())
-        .sum()
-}

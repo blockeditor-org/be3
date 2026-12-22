@@ -229,6 +229,7 @@ mod an_invitation_the_host_makes_opens_the_block_to_the_one_it_admits;
 mod an_invite_link_joins_the_organization_and_makes_the_two_contacts;
 mod an_open_chat_shows_every_message_appended_past_a_page_while_this_device_was_away;
 mod an_open_editor_goes_on_from_the_servers_head_after_a_refusal;
+mod an_ordered_seal_set_aside_counts_once_when_its_restore_is_accepted;
 mod an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes;
 mod an_owed_seal_keeps_only_a_hurried_driver_waiting;
 mod an_undo_made_while_the_server_is_silent_survives_a_crash;
@@ -1847,6 +1848,76 @@ impl Member {
             .expect("the logout is answered")
             .expect("the member signs out");
     }
+}
+
+/// A counter `Someone` made and shares with this account to edit, open here: their peer, the
+/// runtime it runs in, and the block.
+fn shared_counter(
+    harness: &Harness,
+) -> (
+    std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    tokio::runtime::Runtime,
+    Uuid,
+) {
+    let sharer = Someone::register(
+        harness.server.directory(),
+        &harness.url,
+        "sharer@example.com",
+        "Sharer",
+    );
+    let personal = harness.connect_personal();
+    let code = made_link(None);
+    let runtime = runtime();
+    let peer = runtime.block_on(sharer.peer(&harness.url, personal));
+    runtime
+        .block_on(be_block_client::contacts::accept_link(
+            &peer.connection(),
+            &sharer.phrase.secret(),
+            &sharer.me().card(),
+            &code,
+            be_block_client::contacts::Expected::Contact,
+            &Default::default(),
+        ))
+        .expect("the sharer accepts the link");
+    runtime
+        .block_on(peer.refresh_contacts())
+        .expect("the sharer lists its contacts");
+    let public = peer
+        .verified_identity(harness.account)
+        .expect("the sharer verified this account through the link");
+    let block = runtime.block_on(async {
+        let block = peer
+            .create::<CounterContent>(be_block_graph::BlockParent::Root)
+            .await
+            .unwrap();
+        peer.share(
+            block,
+            harness.account,
+            be_block_graph::Access::Edit,
+            &public,
+        )
+        .await
+        .unwrap();
+        block
+    });
+    ask_for(vec![Query::Shared]);
+    wait_until("listed the shared block", |held| {
+        held.graph
+            .get(block)
+            .is_some_and(|node| node.access.can_edit())
+    });
+    open(block, CounterContent::CONTENT_TYPE);
+    (peer, runtime, block)
+}
+
+/// The commits of `block` set aside among the unsent edits.
+fn aside(shared: &Shared, block: Uuid) -> usize {
+    shared
+        .unsent
+        .iter()
+        .filter(|unsent| unsent.block == block)
+        .map(|unsent| unsent.commits.len())
+        .sum()
 }
 
 /// A counter of this device's holding 1 sealed online, 2 the server ordered and this device
