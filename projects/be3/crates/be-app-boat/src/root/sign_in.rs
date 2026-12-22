@@ -145,7 +145,7 @@ pub(super) fn SignIn(state: State) -> NodeId {
                 />
             </Section>
             <Section title="3. Paste it here">
-                <Form>
+                <Form on_submit={move |()| connect()}>
                     <Field label="API key">
                         <TextInput
                             value={secret}
@@ -153,7 +153,6 @@ pub(super) fn SignIn(state: State) -> NodeId {
                             placeholder="boat_..."
                             kind=InputKind::Password
                             @test_id="boat.sign-in.key"
-                            on_submit={move |_| connect()}
                         />
                     </Field>
                     <Field

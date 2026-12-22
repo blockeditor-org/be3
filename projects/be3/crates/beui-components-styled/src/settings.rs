@@ -67,6 +67,10 @@ pub fn SettingsRow(
     });
     let narrow = unstyled::narrower_than(STACK_BELOW);
     let stacked = create_memo(move || !compact && narrow.get());
+    let weights = match compact {
+        true => (1.0, 0.0),
+        false => (0.55, 0.45),
+    };
     view! {
         <List spacing=Space::None>
             <Show value={separated}>
@@ -80,7 +84,7 @@ pub fn SettingsRow(
                 </Frame>
                 <ListItem grow=1.0>
                     <Frame padding={Padding::symmetric(CONTENT_INSET, ROW_PADDING_VERTICAL)}>
-                        <Labelled label description note compact stacked={stacked}>
+                        <Labelled label description note weights stacked={stacked}>
                             <List
                                 direction=Direction::Horizontal
                                 align=Align::Center

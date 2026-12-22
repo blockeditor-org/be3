@@ -1,6 +1,7 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use beui_view::types::Overflow;
 
+use crate::form::in_form;
 use crate::list::List;
 use crate::scroll::scroll_style;
 use crate::sheet::AnchoredSheet;
@@ -28,6 +29,13 @@ const PADDING_HORIZONTAL: Space = Space::Md;
 const OPTION_PADDING_VERTICAL: Space = Space::Sm;
 const ARROW_SPACING: Space = Space::Xs;
 
+fn default_width() -> Length {
+    match in_form() {
+        true => Length::FILL,
+        false => Length::Extent(Extent::at_most(TRIGGER_MAX_WIDTH)),
+    }
+}
+
 #[component]
 pub fn Select<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::SelectApi<T>>,
@@ -37,7 +45,7 @@ pub fn Select<T>(
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] placeholder: Prop<String>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = Length::Extent(Extent::at_most(TRIGGER_MAX_WIDTH)))] width: Prop<Length>,
+    #[prop(default = default_width())] width: Prop<Length>,
     #[prop(default = String::new())] name: Prop<String>,
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
