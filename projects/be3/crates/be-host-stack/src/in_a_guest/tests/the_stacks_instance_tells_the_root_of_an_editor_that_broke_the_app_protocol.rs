@@ -24,7 +24,7 @@ fn the_stacks_instance_tells_the_root_of_an_editor_that_broke_the_app_protocol()
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
-            name: "counter/manifest.json".to_owned(),
+            id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
             type_module_tag: Some([9; 32]),
         }],

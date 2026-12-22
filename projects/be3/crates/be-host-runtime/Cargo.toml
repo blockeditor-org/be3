@@ -20,6 +20,7 @@ beui-font-skrifa = { path = "../beui-font-skrifa" }
 be-host-base = { path = "../be-host-base" }
 be-host-blocks = { path = "../be-host-blocks" }
 be-host-stack = { path = "../be-host-stack" }
+be-host-shipped = { path = "../be-host-shipped" }
 be-host-staged = { path = "../be-host-staged" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-sdk-api = { path = "../be-sdk-api" }

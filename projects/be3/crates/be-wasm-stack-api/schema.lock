@@ -662,9 +662,10 @@ struct StackWriteSettingsArgs
   2 writes
 
 struct StagedApp
-  1 name
+  1 retired name
   2 manifest
   3 type_module_tag
+  4 id
 
 struct StartConfig
   1 retired account

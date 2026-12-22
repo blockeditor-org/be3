@@ -22,17 +22,17 @@ fn a_shell_only_call_queued_before_the_shell_moves_on_is_never_taken() {
         return;
     }
     naming_the_shell();
-    let root = fresh_root();
-    let mut ends = Ends::granted_as("be3:desktop", root, 1);
+    let instance = fresh_instance();
+    let mut ends = Ends::granted_as("be3:desktop", instance);
     let method = be_sdk_api::desktop::displays::__args::DISPLAYS_SET_SCREEN_INPUT;
 
-    grant_shell(root, 1, true);
+    grant_shell(instance, true);
     let (queued, _) = ends.start(None, method, set_screen_input());
     assert!(
         matches!(ends.completed().as_slice(), [(op, Outcome::Ok(_))] if *op == queued),
         "the shell's call is queued"
     );
-    grant_shell(root, 1, false);
+    grant_shell(instance, false);
     assert!(
         be_host_base::watches::take_calls(requested::set_screen_input).is_empty(),
         "dropped as the shell moved on, before the platform took it"

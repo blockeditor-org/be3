@@ -1,4 +1,4 @@
-//! The apps the block stack takes of those its host staged (be-host-staged's `discovery`), and the
+//! The apps the block stack takes of those its host staged (be-host-staged), and the
 //! block types they and the stack provide: an app whose manifest declares a block type another
 //! provides first, reuses an editor's or a host component's id, or edits a type nobody
 //! provides, is left out, and says why.
@@ -50,7 +50,7 @@ pub fn block_types(manifests: &[Arc<AppManifest>]) -> HashMap<Uuid, BlockTypeDes
 
 impl Apps {
     /// Those of `staged` the stack takes, in their order.
-    pub fn of(staged: &be_host_staged::discovery::Apps) -> Self {
+    pub fn of(staged: &be_host_staged::Apps) -> Self {
         let mut apps = Self::default();
         apps.errors.extend(staged.errors().iter().cloned());
         for manifest in staged.manifests() {
@@ -152,11 +152,11 @@ impl Apps {
 }
 
 /// The staged apps the stack's apps were last made of, and those.
-static APPS: Mutex<Option<(Arc<be_host_staged::discovery::Apps>, Arc<Apps>)>> = Mutex::new(None);
+static APPS: Mutex<Option<(Arc<be_host_staged::Apps>, Arc<Apps>)>> = Mutex::new(None);
 
 /// The apps the stack takes of those staged now, made again only once those are others.
 pub fn apps() -> Arc<Apps> {
-    let staged = be_host_staged::discovery::apps();
+    let staged = be_host_staged::apps();
     let mut held = APPS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((of, apps)) = &*held
         && Arc::ptr_eq(of, &staged)

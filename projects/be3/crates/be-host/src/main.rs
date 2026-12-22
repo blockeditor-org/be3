@@ -29,11 +29,11 @@ pub mod testing;
 #[cfg(target_arch = "wasm32")]
 mod web_push;
 
-/// What starts a root and steps it, which the deterministic test host (be-sim-host) starts its
-/// root with too.
-pub use root::nanos;
 #[cfg(not(target_arch = "wasm32"))]
 pub use root::start::{RootStart, start_root};
+/// What starts a root and steps it, which the deterministic test host (be-sim-host) starts its
+/// root with too.
+pub use root::{BE_ROOT, nanos};
 
 use std::{error::Error, path::PathBuf};
 
@@ -45,10 +45,6 @@ fn program_id() -> &'static str {
     be_lib_build_id::metadata()
         .map(|info| info.program_id.as_str())
         .unwrap_or("be-host-dev")
-}
-
-pub(crate) fn build() -> &'static str {
-    be_lib_build_id::current().unwrap_or("no build id")
 }
 
 fn run_options() -> beui_host_window::RunOptions {
@@ -288,7 +284,6 @@ fn thrown(error: wasm_bindgen::JsValue) -> Box<dyn Error> {
 #[cfg(target_arch = "wasm32")]
 async fn run_web() -> Result<(), Box<dyn Error>> {
     panic_guard::install();
-    be_host_staged::discovery::load().await;
     // The page makes no file call: the host's worker reads its files and answers, while the
     // page's start-up look stays up (`#status`), then the host shows its first screen.
     // An error named `BeSavedData` tells the page (host.js) the saved data could not be read,
@@ -345,7 +340,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
 fn android_main(android: beui_host_window::AndroidApp) {
     be_host_base::ops::install_method_names([]);
     let assets = android.clone();
-    be_host_staged::discovery::use_assets(move |path| {
+    be_host_shipped::use_assets(move |path| {
         use std::io::Read;
         let name = std::ffi::CString::new(path)
             .map_err(|_| "the asset path is not a C string".to_owned())?;
@@ -384,6 +379,20 @@ fn android_main(android: beui_host_window::AndroidApp) {
     };
 
     std::process::exit(exit_code);
+}
+
+/// The name the host gives the device it runs on, which a device profile and a session the stack's
+/// instance makes for it take (`host.stack-start`): its class's, or "Browser" on the page.
+fn device_name(class: be_wasm_root_api::DeviceClass) -> &'static str {
+    if cfg!(target_arch = "wasm32") {
+        return "Browser";
+    }
+    match class {
+        be_wasm_root_api::DeviceClass::Desktop => "Desktop",
+        be_wasm_root_api::DeviceClass::Phone => "Phone",
+        be_wasm_root_api::DeviceClass::Tablet => "Tablet",
+        be_wasm_root_api::DeviceClass::EpaperTablet => "E-paper tablet",
+    }
 }
 
 /// Writes to the display settings, each to a layer.

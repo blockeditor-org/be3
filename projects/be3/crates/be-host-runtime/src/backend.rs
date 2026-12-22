@@ -6,14 +6,12 @@ use be_sdk_manifest::AppManifest;
 use super::calls::{Heard, Outbound};
 use super::wire::Wire;
 use be_host_base::host;
-use be_host_staged::discovery;
 use be_wasm_guest_host::Worker;
 pub(super) use be_wasm_guest_host::{Deadline, StepTime};
 
 use super::wasm as platform;
 
 pub(super) const NOT_INSTALLED: &str = "The app host is not installed.";
-const NO_ENTRY_POINT: &str = "This app has no wasm entry point.";
 
 pub(super) type Frame = platform::Frame;
 
@@ -28,7 +26,7 @@ pub(super) trait ShownFrame {
 }
 
 pub(super) struct Backend {
-    module: Option<String>,
+    module: String,
     worker: Option<Worker<platform::Channel>>,
     wire: Wire,
     started: Duration,
@@ -38,7 +36,7 @@ pub(super) struct Backend {
 impl Backend {
     pub(super) fn new(app: &AppManifest) -> Self {
         Self {
-            module: discovery::entry_point(&app.identity.id, &app.entry_point),
+            module: app.entry_point.clone(),
             worker: None,
             wire: platform::wire(app),
             started: host::now(),
@@ -51,11 +49,7 @@ impl Backend {
         self.started = host::now();
         self.error = None;
         self.wire = platform::wire(app);
-        let Some(module) = self.module.clone() else {
-            self.error = Some(NO_ENTRY_POINT.to_owned());
-            return;
-        };
-        match platform::spawn(app, module) {
+        match platform::spawn(app, self.module.clone()) {
             Ok((channel, waiting)) => {
                 self.worker = Some(Worker::new(channel, waiting));
             }

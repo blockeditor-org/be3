@@ -13,7 +13,6 @@ be-lib-layers = { path = "../be-lib-layers" }
 beui = { path = "../beui" }
 beui-host = { path = "../beui-host" }
 be-host-base = { path = "../be-host-base" }
-be-host-staged = { path = "../be-host-staged" }
 be-sdk-api = { path = "../be-sdk-api" }
 image = { workspace = true, features = [
     "bmp",
@@ -32,6 +31,8 @@ wgpu.workspace = true
 # Linux runs the app as a Wayland compositor, and BEUI_PLATFORM=drm runs it on the
 # displays and input devices themselves rather than in a window.
 [target.'cfg(target_os = "linux")'.dependencies]
+be-host-shipped = { path = "../be-host-shipped" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-host-remap-host = { path = "../be-host-remap-host" }
 be-host-programs = { path = "../be-host-programs" }
 be-host-wayland = { path = "../be-host-wayland" }

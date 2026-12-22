@@ -1457,12 +1457,11 @@ pub mod stack {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct StagedApp {
-        /// Its manifest's name among the staged files.
-        pub name: String,
+        pub id: String,
         /// The manifest's text.
         pub manifest: String,
-        /// The session tag of its type module, if it has one: the hash staged beside the module
-        /// (`NAME.sha256`), which a replica's state is saved under (projects/be3/guides/type_modules.md).
+        /// The session tag of its type module, if it has one: the module's hash,
+        /// which a replica's state is saved under (projects/be3/guides/type_modules.md).
         pub type_module_tag: Option<Hash>,
     }
 

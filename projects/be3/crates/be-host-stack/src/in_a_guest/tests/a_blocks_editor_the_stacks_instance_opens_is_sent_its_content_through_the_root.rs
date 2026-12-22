@@ -33,7 +33,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_through_the_roo
         desktop: false,
         device_name: "Desktop".to_owned(),
         apps: vec![StagedApp {
-            name: "counter/manifest.json".to_owned(),
+            id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
             type_module_tag: Some([9; 32]),
         }],

@@ -899,18 +899,16 @@ fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
     due
 }
 
-/// Starts the staged app `app` from its entry point `module` ahead of its first use, as be-host
+/// Starts the staged app `app` from its entry point ahead of its first use, as be-host
 /// warmed the apps a restored workspace would need: it links on its own thread meanwhile, and
 /// runs idle in the pool, which an editor of it opened soon finds running, until it idled for
 /// `IDLE_TIMEOUT` (`stop_idle_apps`). It is embedded at once, so it is listed among the apps
-/// running. One the pool runs already is left as it is.
-pub fn warm_app(
-    app: String,
-    module: String,
-    extensions: Vec<String>,
-    spawning: &Spawning,
-    embedding: &mut Embedding,
-) {
+/// running. One the pool runs already is left as it is, and one
+/// not staged is left out.
+pub fn warm_app(app: String, spawning: &Spawning, embedding: &mut Embedding) {
+    let Some((module, extensions)) = crate::staged::entry(&app) else {
+        return;
+    };
     let now = crate::now();
     POOL.with_borrow_mut(|pool| {
         if pool.apps.contains_key(&app) {

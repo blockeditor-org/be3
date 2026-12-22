@@ -1,16 +1,18 @@
 //! Lays out a program as it runs (projects/be3/buck/program/defs.bzl's program): the
 //! executable under cargo's name, each --file beside it as it is, and each
-//! app's manifest renamed <id>.app.json with the module it names, and --data,
+//! app's module under the name its manifest gives it, and --data,
 //! the app's read-only data (app_data), under data/<id>/, and --worker, each of
 //! the worker modules its manifest names under "workers", under workers/<id>/.
 //! Each --library is a library the modules are linked against
 //! (projects/be3/guides/app_libraries.md), staged as lib-<its SHA-256>.wasm, which is the
 //! name a module finds it by. --index
-//! writes apps.json, the list of manifests the app finds its apps through.
+//! writes apps.json, each app's manifest and its type module's tag, which whatever runs the apps
+//! finds them through (be-sdk-manifest's `staged`). library-imports.txt lists what the modules
+//! staged import, which their libraries are trimmed to as they load.
 //! For the web bundle, --tree stages what wasm-bindgen wrote. --app-type,
 //! after an app's MANIFEST=MODULE, stages that app's type module
 //! (projects/be3/guides/type_modules.md) under the name its manifest's block_types give
-//! it, with its SHA-256 as NAME.sha256 (the tag of its sessions). With an
+//! it, with its SHA-256 in apps.json (the tag of its sessions). With an
 //! executable, program-files.txt lists every file staged, which is what
 //! --install-login-session installs.
 //!
@@ -20,20 +22,22 @@
 //! a program that reads the app's manifest and type module but never runs it (`be`
 //! for the apps it hosts no component of).
 //!
-//! The stage writes only what it makes itself into OUT (the .sha256 tags,
-//! apps.json and program-files.txt) and, at LAYOUT, every path of the program
+//! The stage writes only what it makes itself into OUT (apps.json,
+//! library-imports.txt and program-files.txt) and, at LAYOUT, every path of the program
 //! with what it is: one of those, or a file an argument gave (its index among
 //! the arguments, which of the two files a MANIFEST=MODULE is, and its path
 //! within a --tree or --data directory). The rule then lays the program out
 //! from that, linking each file rather than copying it. It reads only the
-//! manifests, libraries, type modules and directories, so an executable,
-//! --file or module may be given by its file name alone.
+//! manifests, modules, libraries and directories, so an executable or a
+//! --file may be given by its file name alone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
 
 use be_lib_sha256::sha256_read;
+use be_sdk_manifest::staged::{INDEX, StagedApp, data_path, worker_path};
+use be_wasm_dylink::LIBRARY_IMPORTS;
 
 const USAGE: &str = "usage: stage OUT LAYOUT [--executable=EXECUTABLE=NAME] [--file=FILE]... [--tree=DIR]... \
 [--index] [--library=MODULE]... (MANIFEST=[MODULE] [--data=DIR] [--app-type=MODULE] [--worker=MODULE]...)...";
@@ -71,7 +75,9 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
     let mut layout = Layout::new();
     let mut index = false;
     let mut executable = false;
-    let mut manifests = Vec::new();
+    let mut apps: Vec<StagedApp> = Vec::new();
+    let mut imported = BTreeSet::new();
+    let mut runs = false;
     // The app the next --data or --app-type belongs to: its manifest and id.
     let mut app: Option<(String, serde_json::Value, String)> = None;
     // The workers the app named just before must still be staged with: its manifest's, if it was
@@ -113,11 +119,9 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
                         "{path} names {named} as its type module, but its type module is {value}"
                     ));
                 }
-                let tag = format!("{}.sha256", named.strip_suffix(".wasm").unwrap_or(&named));
-                layout.insert(
-                    tag,
-                    Entry::Write(format!("{}\n", sha256(value)?).into_bytes()),
-                );
+                if let Some(staged) = apps.last_mut() {
+                    staged.type_module_tag = Some(be_wasm_dylink::sha256(&read(value)?));
+                }
                 layout.insert(named, input(0));
             }
             "--worker" => {
@@ -131,13 +135,14 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
                     ));
                 };
                 unstaged.remove(at);
-                layout.insert(format!("workers/{id}/{name}"), input(0));
+                imported.extend(imported_names(value)?);
+                layout.insert(worker_path(id, &name), input(0));
             }
             "--data" => {
                 let (_, _, id) = app
                     .as_ref()
                     .ok_or_else(|| format!("{argument} follows no app"))?;
-                let prefix = format!("data/{id}/");
+                let prefix = data_path(id, "");
                 tree(Path::new(value), position, &prefix, "", &mut layout)?;
             }
             _ if flag.starts_with("--") => {
@@ -156,10 +161,15 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
                         "{path} names {entry_point} as its entry point, but its module is {module}"
                     ));
                 }
-                let name = format!("{id}.app.json");
-                layout.insert(name.clone(), input(0));
-                manifests.push(name);
+                apps.push(StagedApp {
+                    id: id.clone(),
+                    manifest: String::from_utf8(read(path)?)
+                        .map_err(|error| format!("{path}: {error}"))?,
+                    type_module_tag: None,
+                });
                 if !module.is_empty() {
+                    runs = true;
+                    imported.extend(imported_names(module)?);
                     // At the root, beside app.js and the libraries, as the entry point equals a
                     // file name (checked above): the web's app.js links a module against the
                     // libraries beside itself, not beside the module, which suits a worker under
@@ -173,10 +183,12 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
     }
     staged_with_workers(app.as_ref(), &unstaged)?;
     if index {
-        layout.insert(
-            "apps.json".into(),
-            Entry::Write(apps(&manifests).into_bytes()),
-        );
+        let index = serde_json::to_vec(&apps).map_err(|error| error.to_string())?;
+        layout.insert(INDEX.into(), Entry::Write(index));
+    }
+    if runs {
+        let names: String = imported.iter().map(|name| format!("{name}\n")).collect();
+        layout.insert(LIBRARY_IMPORTS.into(), Entry::Write(names.into_bytes()));
     }
     if executable {
         layout.remove(PROGRAM_FILES);
@@ -187,18 +199,6 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
 }
 
 const PROGRAM_FILES: &str = "program-files.txt";
-
-/// apps.json: the manifests' names, one to a line, in the order they were given.
-pub fn apps(manifests: &[String]) -> String {
-    if manifests.is_empty() {
-        return "[]\n".into();
-    }
-    let names: Vec<String> = manifests
-        .iter()
-        .map(|name| format!("  \"{name}\""))
-        .collect();
-    format!("[\n{}\n]\n", names.join(",\n"))
-}
 
 /// Writes the files the stage makes at `out`.
 pub fn write(out: &Path, layout: &Layout) -> Result<(), String> {
@@ -326,6 +326,14 @@ fn type_module(path: &str, manifest: &serde_json::Value) -> Result<String, Strin
     named
         .map(str::to_owned)
         .ok_or_else(|| format!("{path} names no type module"))
+}
+
+fn read(path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|error| format!("{path}: {error}"))
+}
+
+fn imported_names(path: &str) -> Result<Vec<String>, String> {
+    be_wasm_dylink::imported_names(&read(path)?).map_err(|error| format!("{path}: {error}"))
 }
 
 fn sha256(path: &str) -> Result<String, String> {

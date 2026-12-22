@@ -8,7 +8,7 @@ use super::*;
 
 /// The root that shows what a host owes any root (projects/be3/crates/be-wasm-root-testing), staged
 /// as an app.
-const ROOT: &str = "be3.root-testing";
+const ROOT: &str = be_wasm_root_testing::ENTRY;
 
 /// The window's width in points .
 const WIDTH: f32 = 1100.0;

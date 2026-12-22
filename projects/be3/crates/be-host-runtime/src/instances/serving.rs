@@ -79,7 +79,7 @@ impl ServingHost for Outside {
         path: Option<String>,
         deliver: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>,
     ) {
-        be_host_staged::discovery::read_data(app_id, path.as_deref(), deliver);
+        deliver(be_host_staged::read_data(app_id, path.as_deref()));
     }
 
     /// The apps be-host runs itself open no picker.

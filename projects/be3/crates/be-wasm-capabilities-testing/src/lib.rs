@@ -8,16 +8,18 @@
 //!   and reports what it heard back, `heard TEXT`;
 //! - `listen URL`: opens a WebSocket to URL and, without asking whether it opened, reports what
 //!   its next message is, `heard TEXT`, or that it ended, `ended` or `failed` and why;
-//! - `type APP`: spawns APP's type module through the sandbox it was granted, sends it `hello`,
-//!   waits for it to settle and reports `typed TEXT` for the frame it answered with;
-//! - `granting APP`: spawns APP's type module granting it timers, and reports `spawned` once it
-//!   started, or why not;
-//! - `hang APP`: spawns APP's type module, waits for it to start, sends it the echo guest's `hang`
-//!   and reports `hanging`, keeping the instance mid-step until `let-go`, which drops it (and a
-//!   request `hold-fetch` keeps) and reports `let go`;
-//! - `app APP MODULE`: spawns a staged app's module, reporting `spawned`, or why not;
-//! - `compile BYTES` (`compile_command`): compiles the module BYTES, sends an instance of it `hello`
-//!   and reports `echoed hello` once it answers with that, or why not;
+//! - `pure NAME`: spawns the module it holds as NAME, an echo guest, as a pure guest, waits for it
+//!   to answer `hello`, and reports `echoed hello`;
+//! - `granting timers`: spawns itself, a module it need not hold, granted timers, and reports
+//!   `spawned`, or why not;
+//! - `hang NAME`: spawns the module it holds as NAME, an echo guest, as a pure guest, waits for it
+//!   to start, sends it the echo guest's `hang` and reports `hanging`, keeping the instance
+//!   mid-step until `let-go`, which drops it (and a request `hold-fetch` keeps) and reports
+//!   `let go`;
+//! - `below COMMAND`: runs COMMAND in an instance of itself granted the network, spawned once and
+//!   kept, and reports what it reported;
+//! - `check ...` (`checks::command`): runs one of the checks of the sandbox it holds, or has an
+//!   instance of itself run it, and reports `passed` or why it failed;
 //! - `drain URL`: opens a WebSocket to URL and takes every message it hears until it ends,
 //!   reporting `heard COUNT then ended` or `heard COUNT then failed WHY`;
 //! - `sends COUNT BYTES URL`: opens a WebSocket to URL and, without waiting for it to open, sends
@@ -30,6 +32,7 @@
 //! - `fetch-bad URL`: GETs URL with a header whose value holds a line break, which no request
 //!   may send, and reports what it fetched or `failed` and why;
 //! - `hold URL`: opens a WebSocket to URL, reports `holding` once it opened and keeps it open;
+//! - `hear`: reports what the socket `hold` keeps hears next, as `listen` does;
 //! - `panic`: panics, which stops the guest;
 //! - `play FRAMES`: opens a sound stream of mono at 8 kHz, writes FRAMES frames rising from 0
 //!   towards 1, waits for them to play and reports `played FRAMES` as the stream counts them;
@@ -54,14 +57,13 @@ use be_wasm_ops::{
     guest::{Executor, Serve},
 };
 use be_wasm_sandbox_api::{
-    guest::sandbox::{Instance, compile},
-    sandbox::{Config, FromBytes, Grant, Source, StagedModule, TypeModule},
+    guest::sandbox::Instance,
+    sandbox::{Config, Grant, Module},
 };
 
-/// The id its manifest gives it.
-pub const APP_ID: &str = "be3.capabilities-testing";
+pub mod checks;
 
-/// Its entry point's name among the staged files.
+/// Its module's name among the shipped files.
 pub const ENTRY: &str = "capabilities.wasm";
 
 /// What a command frame begins with.
@@ -81,42 +83,19 @@ pub fn command(command: &str) -> Vec<u8> {
     [RUN, command.as_bytes()].concat()
 }
 
-/// The command frame that has it compile `module` and run it.
-pub fn compile_command(module: &[u8]) -> Vec<u8> {
-    [RUN, COMPILE, module].concat()
-}
-
-const COMPILE: &[u8] = b"compile ";
+const CHECK: &[u8] = b"check ";
 
 type Reports = Rc<RefCell<Vec<Vec<u8>>>>;
 
 thread_local! {
-    /// The type module `hang` keeps mid-step, until `let-go`.
+    /// The instance `below` runs its commands in.
+    static BELOW: RefCell<Option<Rc<Instance>>> = const { RefCell::new(None) };
+    /// The module `hang` keeps mid-step, until `let-go`.
     static HANGING: RefCell<Option<Instance>> = const { RefCell::new(None) };
     /// The request `hold-fetch` keeps waiting, until `let-go`.
     static FETCHING: RefCell<Option<Box<dyn std::any::Any>>> = const { RefCell::new(None) };
     /// The socket `hold` keeps open.
-    static HELD: RefCell<Option<net::Socket>> = const { RefCell::new(None) };
-}
-
-/// APP's type module, spawned through the sandbox this guest was granted.
-fn type_module(app: &str) -> Instance {
-    type_module_granted(app, Vec::new())
-}
-
-fn type_module_granted(app: &str, grants: Vec<Grant>) -> Instance {
-    Instance::new(
-        Source::TypeModule(TypeModule {
-            app: app.to_owned(),
-            seed: [0; 32],
-        }),
-        Config {
-            name: format!("{app}'s types"),
-            memory_limit: 16 << 20,
-            grants,
-            between_passes: false,
-        },
-    )
+    static HELD: RefCell<Option<Rc<net::Socket>>> = const { RefCell::new(None) };
 }
 
 pub struct Capable {
@@ -162,8 +141,8 @@ impl Guest for Capable {
             let reports = Rc::clone(&self.reports);
             self.executor.enter(|| {
                 be_wasm_ops::guest::spawn(async move {
-                    let report = match command.strip_prefix(COMPILE) {
-                        Some(module) => compiled(module.to_vec()).await,
+                    let report = match command.strip_prefix(CHECK) {
+                        Some(words) => checks::asked(words).await,
                         None => run(&String::from_utf8_lossy(&command)).await,
                     };
                     let report = report.unwrap_or_else(|why| format!("failed {why}"));
@@ -184,44 +163,63 @@ fn header() -> Vec<Header> {
     }]
 }
 
-/// Compiles `module`, an echo guest, and has an instance of it echo `hello`.
-async fn compiled(module: Vec<u8>) -> Result<String, String> {
-    let module = compile(module)
-        .await
-        .map_err(|error| format!("{error:?}"))??;
-    let instance = Instance::new(
-        Source::Module(FromBytes {
-            module,
-            seed: [0; 32],
-        }),
-        Config {
-            name: "compiled".to_owned(),
-            memory_limit: 16 << 20,
-            grants: Vec::new(),
-            between_passes: false,
-        },
-    );
-    echoed(&instance).await
-}
-
-/// Sends `instance`, an echo guest, `hello`, and answers once it echoed it.
-async fn echoed(instance: &Instance) -> Result<String, String> {
+/// What `instance`, one of this guest, reports of the command `frame`.
+pub async fn reported(instance: &Instance, frame: Vec<u8>) -> Result<String, String> {
     instance
-        .send(vec![b"hello".to_vec()])
+        .send(vec![frame])
         .await
         .map_err(|error| format!("{error:?}"))?;
+    heard(instance).await
+}
+
+/// The next report of `instance`, one of this guest.
+async fn heard(instance: &Instance) -> Result<String, String> {
     loop {
         let frames = instance
             .next()
             .await
             .map_err(|error| format!("{error:?}"))??;
-        if frames.iter().any(|frame| frame.as_slice() == b"hello") {
-            return Ok("echoed hello".to_owned());
+        if let Some(frame) = frames.first() {
+            return Ok(String::from_utf8_lossy(frame).into_owned());
         }
     }
 }
 
+/// What `command` reports in the instance of this guest `below` keeps.
+async fn below(command: &str) -> Result<String, String> {
+    let kept = BELOW.with_borrow_mut(|below| {
+        Rc::clone(below.get_or_insert_with(|| {
+            Rc::new(Instance::new(
+                Module::Named(ENTRY.to_owned()),
+                Config {
+                    name: "below".to_owned(),
+                    memory_limit: 1 << 30,
+                    grants: vec![Grant::Net],
+                    between_passes: false,
+                    pure: None,
+                },
+            ))
+        }))
+    });
+    reported(&kept, self::command(command)).await
+}
+
+/// What `socket` hears next.
+async fn next_of(socket: &net::Socket) -> Result<String, String> {
+    let next = socket
+        .next()
+        .await
+        .map_err(|error| format!("{error:?}"))??;
+    Ok(next.map_or_else(
+        || "ended".to_owned(),
+        |heard| format!("heard {}", String::from_utf8_lossy(&heard)),
+    ))
+}
+
 async fn run(command: &str) -> Result<String, String> {
+    if let Some(command) = command.strip_prefix("below ") {
+        return below(command).await;
+    }
     let words: Vec<&str> = command.splitn(3, ' ').collect();
     match words.as_slice() {
         ["socket", url] => {
@@ -243,14 +241,7 @@ async fn run(command: &str) -> Result<String, String> {
         }
         ["listen", url] => {
             let socket = net::Socket::new(url.to_string(), header());
-            match socket
-                .next()
-                .await
-                .map_err(|error| format!("{error:?}"))??
-            {
-                Some(heard) => Ok(format!("heard {}", String::from_utf8_lossy(&heard))),
-                None => Ok("ended".to_owned()),
-            }
+            next_of(&socket).await
         }
         ["drain", url] => {
             let socket = net::Socket::new(url.to_string(), header());
@@ -302,35 +293,25 @@ async fn run(command: &str) -> Result<String, String> {
             FETCHING.set(Some(Box::new(fetching)));
             Ok("fetching".to_owned())
         }
-        ["type", app] => {
-            let instance = type_module(app);
-            instance
-                .send(vec![b"hello".to_vec()])
-                .await
-                .map_err(|error| format!("{error:?}"))?;
-            instance
-                .settled()
-                .await
-                .map_err(|error| format!("{error:?}"))?;
-            loop {
-                let frames = instance
-                    .next()
-                    .await
-                    .map_err(|error| format!("{error:?}"))??;
-                if let Some(frame) = frames.iter().find(|frame| frame.as_slice() == b"hello") {
-                    return Ok(format!("typed {}", String::from_utf8_lossy(frame)));
-                }
-            }
+        ["pure", name] => {
+            let instance = Instance::new(Module::Named(name.to_string()), checks::pure());
+            checks::echoes(&instance).await?;
+            Ok("echoed hello".to_owned())
         }
-        ["granting", app] => {
-            type_module_granted(app, vec![Grant::Timers])
+        ["granting", "timers"] => {
+            let config = Config {
+                grants: vec![Grant::Timers],
+                pure: None,
+                ..checks::pure()
+            };
+            Instance::new(Module::Named(ENTRY.to_owned()), config)
                 .started()
                 .await
                 .map_err(|error| format!("{error:?}"))??;
             Ok("spawned".to_owned())
         }
-        ["hang", app] => {
-            let instance = type_module(app);
+        ["hang", name] => {
+            let instance = Instance::new(Module::Named(name.to_string()), checks::pure());
             instance
                 .started()
                 .await
@@ -346,25 +327,6 @@ async fn run(command: &str) -> Result<String, String> {
             HANGING.take();
             FETCHING.take();
             Ok("let go".to_owned())
-        }
-        ["app", app, module] => {
-            let instance = Instance::new(
-                Source::App(StagedModule {
-                    app: app.to_string(),
-                    module: module.to_string(),
-                }),
-                Config {
-                    name: "an app".to_owned(),
-                    memory_limit: 1 << 30,
-                    grants: Vec::new(),
-                    between_passes: false,
-                },
-            );
-            instance
-                .started()
-                .await
-                .map_err(|error| format!("{error:?}"))??;
-            Ok("spawned".to_owned())
         }
         ["fetch", url] => {
             let response = net::fetch(Request {
@@ -407,8 +369,12 @@ async fn run(command: &str) -> Result<String, String> {
                 .opened()
                 .await
                 .map_err(|error| format!("{error:?}"))??;
-            HELD.set(Some(socket));
+            HELD.set(Some(Rc::new(socket)));
             Ok("holding".to_owned())
+        }
+        ["hear"] => {
+            let socket = HELD.with_borrow(Clone::clone).ok_or("holds no socket")?;
+            next_of(&socket).await
         }
         ["panic"] => panic!("asked to panic"),
         ["play", frames] => {

@@ -59,16 +59,17 @@ pub trait Timers: Send + Sync {
     fn cancel(&self, canceled: &Arc<AtomicBool>);
 }
 
-/// What an instance is granted that `Serving` answers: the network, timers, and interfaces beside
-/// `be3:capabilities`. Files and randomness are its WASI's, which its platform sets up.
+/// What an instance is granted that `Serving` answers: the capabilities, and interfaces beside
+/// them. Files and randomness are its WASI's, which its platform sets up.
 #[derive(Clone, Default)]
 pub struct Grants {
     pub net: Option<Arc<dyn Net>>,
     pub timers: Option<Arc<dyn Timers>>,
     pub audio: Option<Arc<dyn Audio>>,
-    /// Each by its name (the grant it was made for: `sandbox`, `extension NAME`), so it can be
-    /// taken back (`Regrant::Interface`).
-    pub interfaces: Vec<(String, MakeInterface)>,
+    /// `be3:sandbox`: what the instance spawns.
+    pub sandbox: Option<MakeInterface>,
+    /// The platform's interfaces of an extension, each by its name.
+    pub extensions: Vec<(String, MakeInterface)>,
 }
 
 /// What a running instance is granted, or has taken back (`Serving::regrant`). Timers and files
@@ -76,8 +77,20 @@ pub struct Grants {
 pub enum Regrant {
     Net(Option<Arc<dyn Net>>),
     Audio(Option<Arc<dyn Audio>>),
-    /// An interface by its name, in place of one by that name it holds, or taken back.
-    Interface(String, Option<MakeInterface>),
+    /// The sandbox, in place of one it holds, or taken back.
+    Sandbox(Option<MakeInterface>),
+    /// The extension of this name, or taken back.
+    Extension(String, Option<GivenExtension>),
+}
+
+/// An extension given to an instance while it runs (`Regrant::Extension`).
+#[derive(Clone)]
+pub struct GivenExtension {
+    /// Whether the instance holds its shell-only part too, now.
+    pub shell: bool,
+    /// Its interface, in place of one it holds: none where it goes on with the one it holds, or
+    /// where the host offers nothing of the extension.
+    pub interface: Option<MakeInterface>,
 }
 
 /// An interface beside `be3:capabilities` an instance is granted, answered at its end of its
@@ -100,7 +113,14 @@ pub trait Interface {
     fn unsettled(&self) -> Option<&'static str>;
     /// How many resources it holds for the instance: instances it spawned.
     fn holds(&self) -> usize;
-    /// It is taken back (`Regrant::Interface`): every op it serves ends now, `denied`, and what
+    /// What the instance holds changes to `regrant`, which the sandbox passes on to what it
+    /// spawned: a grant taken from the instance goes from each instance below it.
+    fn regranted(&mut self, regrant: &Regrant);
+    /// The clock the instance sleeps on is held at `at` now (`Serving::clock_held`). Natively
+    /// what it spawned shares the clock itself. One that spawns nothing has none to tell.
+    #[cfg(target_arch = "wasm32")]
+    fn clock_held(&mut self, _at: Option<f64>) {}
+    /// It is taken back (`Serving::regrant`): every op it serves ends now, `denied`, and what
     /// it holds for the instance goes. Answers the ops it ended that the guest may still cancel
     /// (its resources, its standing calls), whose cancels are then taken and dropped.
     fn revoked(&mut self, connection: &mut Connection) -> Vec<OpId>;
@@ -108,8 +128,12 @@ pub trait Interface {
 
 /// Makes an instance's `Interface` as it starts, given what asks for a step of the instance's own
 /// (for an answer that arrived from another thread), after which the interface is polled.
+#[cfg(not(target_arch = "wasm32"))]
 pub type MakeInterface =
     Arc<dyn Fn(Arc<dyn Fn() + Send + Sync>) -> Box<dyn Interface> + Send + Sync>;
+/// On the web an instance's worker makes it on its one thread, of what the browser holds.
+#[cfg(target_arch = "wasm32")]
+pub type MakeInterface = Arc<dyn Fn(Arc<dyn Fn() + Send + Sync>) -> Box<dyn Interface>>;
 
 /// An answer that came back from another thread, waiting for the guest's next step.
 enum Arrived {
@@ -310,7 +334,9 @@ impl Socket for Refused {
 /// The calls answered at the instance's end of its channel: its host connection and what each
 /// call waits on.
 pub struct Serving {
-    grants: Grants,
+    net: Option<Arc<dyn Net>>,
+    timers: Option<Arc<dyn Timers>>,
+    audio: Option<Arc<dyn Audio>>,
     inbox: Inbox,
     connection: Connection,
     sockets: BTreeMap<OpId, Held>,
@@ -334,8 +360,15 @@ pub struct Serving {
     starting: Vec<OpId>,
     /// What the host connection answered, for the guest's next step.
     ready: Vec<Vec<u8>>,
-    /// The other interfaces it was granted (`Grants::interfaces`), by name.
-    interfaces: Vec<(String, Box<dyn Interface>)>,
+    /// The other interfaces it was granted.
+    interfaces: Vec<(Name, Box<dyn Interface>)>,
+}
+
+/// Which grant an interface was made for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Name {
+    Sandbox,
+    Extension(String),
 }
 
 impl Serving {
@@ -343,14 +376,21 @@ impl Serving {
     /// own steps once its platform says how (`set_step`).
     pub fn new(grants: Grants) -> Self {
         let inbox = Inbox::default();
-        let interfaces = grants
-            .interfaces
+        let sandbox = grants.sandbox.as_ref().map(|make| (Name::Sandbox, make));
+        let extensions = grants
+            .extensions
             .iter()
-            .map(|(name, make)| (name.clone(), Self::make(&inbox, make)))
+            .map(|(name, make)| (Name::Extension(name.clone()), make));
+        let interfaces = sandbox
+            .into_iter()
+            .chain(extensions)
+            .map(|(name, make)| (name, Self::make(&inbox, make)))
             .collect();
         Self {
             interfaces,
-            grants,
+            net: grants.net,
+            timers: grants.timers,
+            audio: grants.audio,
             inbox,
             connection: Connection::new(Side::Host),
             sockets: BTreeMap::new(),
@@ -377,36 +417,61 @@ impl Serving {
     /// now, `denied`, and its calls of it from now on are refused as not granted. What that
     /// ended is answered at the instance's next step.
     pub fn regrant(&mut self, regrant: Regrant) {
+        // What it spawned loses a grant first, while its own calls of it still stand.
+        for (_, interface) in &mut self.interfaces {
+            interface.regranted(&regrant);
+        }
         match regrant {
             Regrant::Net(net) => {
                 if net.is_none() {
                     self.end_sockets();
                 }
-                self.grants.net = net;
+                self.net = net;
             }
             Regrant::Audio(audio) => {
                 if audio.is_none() {
                     self.end_outputs();
                 }
-                self.grants.audio = audio;
+                self.audio = audio;
             }
-            Regrant::Interface(name, make) => {
-                if let Some(at) = self.interfaces.iter().position(|(held, _)| *held == name) {
-                    let (_, mut interface) = self.interfaces.remove(at);
-                    let ended = interface.revoked(&mut self.connection);
-                    self.ended.extend(ended);
-                }
-                self.grants.interfaces.retain(|(held, _)| *held != name);
-                if let Some(make) = make {
-                    let interface = Self::make(&self.inbox, &make);
-                    self.interfaces.push((name.clone(), interface));
-                    self.grants.interfaces.push((name, make));
-                }
-            }
+            Regrant::Sandbox(make) => self.replace(Name::Sandbox, make),
+            // One it holds goes on where only its shell changed.
+            Regrant::Extension(
+                _,
+                Some(GivenExtension {
+                    interface: None, ..
+                }),
+            ) => {}
+            Regrant::Extension(name, given) => self.replace(
+                Name::Extension(name),
+                given.and_then(|given| given.interface),
+            ),
         }
         self.ready.extend(self.connection.take_outbound());
         if self.has_answers() {
             self.ask_step();
+        }
+    }
+
+    /// Ends the interface it holds by `name`, if any, and has `make`'s in its place.
+    fn replace(&mut self, name: Name, make: Option<MakeInterface>) {
+        if let Some(at) = self.interfaces.iter().position(|(held, _)| *held == name) {
+            let (_, mut interface) = self.interfaces.remove(at);
+            let ended = interface.revoked(&mut self.connection);
+            self.ended.extend(ended);
+        }
+        if let Some(make) = make {
+            let interface = Self::make(&self.inbox, &make);
+            self.interfaces.push((name, interface));
+        }
+    }
+
+    /// Tells the sandbox where the clock the instance sleeps on is held now, in milliseconds, or
+    /// none while it runs (be-wasm-guest-host's `guest.js`), for what it spawned.
+    #[cfg(target_arch = "wasm32")]
+    pub fn clock_held(&mut self, at: Option<f64>) {
+        for (_, interface) in &mut self.interfaces {
+            interface.clock_held(at);
         }
     }
 
@@ -778,7 +843,7 @@ impl Serving {
     }
 
     fn net(&mut self, call: NetCall) {
-        let net = self.grants.net.clone();
+        let net = self.net.clone();
         match call {
             NetCall::SocketNew {
                 resource,
@@ -866,7 +931,7 @@ impl Serving {
 
     fn timers(&mut self, call: TimersCall) {
         let TimersCall::SleepUntil { reply, at } = call;
-        let Some(timers) = self.grants.timers.clone() else {
+        let Some(timers) = self.timers.clone() else {
             reply.fail(&mut self.connection, OpError::Denied);
             return;
         };
@@ -881,7 +946,7 @@ impl Serving {
         match call {
             AudioCall::OutputNew { resource, format } => {
                 let op = resource.op();
-                let held = match self.grants.audio.clone() {
+                let held = match self.audio.clone() {
                     Some(audio) => {
                         let inbox = self.inbox.clone();
                         let output = audio.open(
@@ -1009,7 +1074,7 @@ impl Serving {
             return;
         }
         if let Some((_, canceled)) = self.sleeping.remove(&op) {
-            if let Some(timers) = &self.grants.timers {
+            if let Some(timers) = &self.timers {
                 timers.cancel(&canceled);
             }
         } else if self.sending.remove(&op).is_none() && self.fetching.remove(&op).is_none() {
@@ -1042,7 +1107,7 @@ impl Serving {
 impl Drop for Serving {
     /// Its sleeps fire for no one now: the timer lets go of them at once.
     fn drop(&mut self) {
-        let Some(timers) = &self.grants.timers else {
+        let Some(timers) = &self.timers else {
             return;
         };
         for (_, canceled) in self.sleeping.values() {

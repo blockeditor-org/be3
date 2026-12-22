@@ -17,6 +17,7 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
@@ -43,6 +44,7 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
@@ -69,6 +71,7 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
@@ -95,6 +98,7 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
@@ -121,6 +125,7 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
@@ -147,6 +152,7 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
@@ -173,6 +179,7 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
@@ -199,6 +206,7 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
@@ -225,6 +233,7 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-input-router:be-lib-input-router",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",

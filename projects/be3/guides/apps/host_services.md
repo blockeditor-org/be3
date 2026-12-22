@@ -324,7 +324,7 @@ An app the root spawns reaches the extension's watches and calls through a
 grant (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): the
 root asks `be3:sandbox` for `grant.extension` for each extension its manifest
 names (`editor-of`'s `EditorApp::extensions`), and the host serves what the
-root grants (be-host-grants' `platform_grant::grant`): the root is what the
+root grants (be-host-grants' `platform_grant::platform`): the root is what the
 host trusts, and it decides each instance's grants from its app's manifest. One
 the host offers nothing of is granted as nothing, which the app runs without. Its `PlatformInterface` then answers the instance's published calls
 and watch opens at the instance's end of its channel, on its thread: it sets

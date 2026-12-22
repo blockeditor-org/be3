@@ -14,7 +14,7 @@ fn a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner() {
     let mut guest = Capable::new(
         Quiet,
         Grants {
-            interfaces: vec![("working".to_owned(), make)],
+            extensions: vec![("working".to_owned(), make)],
             ..Grants::default()
         },
         Clock::default(),

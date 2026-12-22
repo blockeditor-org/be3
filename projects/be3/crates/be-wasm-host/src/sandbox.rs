@@ -1,16 +1,12 @@
 //! The sandbox (projects/be3/plans/host_as_platform_adapter.md, The sandbox API): instances, each on a thread
 //! and isolate of its own, talking to their spawner by frames over a `be_wasm_guest_host::Channel`.
-//! An instance runs either
-//!
-//! - a module from bytes: a pure guest's module compiled once per process, named by the SHA-256
-//!   of its bytes, on a thread of its own, given only the transport. What it may do beside
-//!   computing, its spawner serves it over its frames; or
-//! - a staged app's module (`Staged`): the app itself or one of its workers, linked against the
-//!   libraries it names and given WASI, as the host runs that app. Given a display
-//!   (`Config::display`), it draws on the host's device, and what it presents stays there, named
-//!   to the spawner only by the instance and the surface (`Instance::surface`). Without one it has
-//!   no gpu, which a worker does not need, since it sends what it made back as bytes
-//!   (projects/be3/guides/apps/runtime.md, Backends).
+//! An instance runs a module (`Source`): one its spawner compiled from bytes, or one shipped with
+//! the host, read by its path. Either is linked against the libraries it names and given WASI, as
+//! an app is, or, for a pure guest (`Config::pure`), given only the transport and the few WASI
+//! calls a pure guest makes. Given a display (`Config::display`), it draws on the host's device,
+//! and what it presents stays there, named to the spawner only by the instance and the surface
+//! (`Instance::surface`). Without one it has no gpu, which a worker does not need, since it sends
+//! what it made back as bytes (projects/be3/guides/apps/runtime.md, Backends).
 //!
 //! A module from bytes never reaches the code cache (cache.rs): it is compiled anew in each
 //! process and freed once nothing holds it. A stopped instance's thread is reaped lazily by the
@@ -27,7 +23,7 @@ use be_wasm_guest_host::{Deadline, Wake, Worker, thread::Threaded};
 
 pub use crate::capabilities::Grants;
 use crate::{
-    App, Clock, Code, Host, Imports, PresentedTexture, Presenting, Stored,
+    App, Clock, Host, Imports, PresentedTexture, Presenting, Stored,
     capabilities::{Capable, Granted},
     engine,
 };
@@ -40,6 +36,8 @@ pub type ModuleId = [u8; 32];
 pub struct Module {
     id: ModuleId,
     pub(crate) compiled: engine::Module,
+    /// Why it may not run as a pure guest, if it may not (`engine::check_pure`).
+    impure: Option<Arc<str>>,
 }
 
 impl Module {
@@ -49,8 +47,10 @@ impl Module {
 }
 
 /// Every module compiled and still held, so the same bytes compile once.
-static COMPILED: LazyLock<Mutex<HashMap<ModuleId, Weak<engine::Compiled>>>> =
-    LazyLock::new(Mutex::default);
+static COMPILED: LazyLock<Mutex<HashMap<ModuleId, Kept>>> = LazyLock::new(Mutex::default);
+
+/// A module compiled and still held, and why it may not run as a pure guest, if it may not.
+type Kept = (Weak<engine::Compiled>, Option<Arc<str>>);
 
 /// A compile under way, which finishes on a thread of its own.
 pub struct Compiling {
@@ -72,7 +72,7 @@ impl Slot {
 }
 
 impl Compiling {
-    /// The module, or why `bytes` are not a pure guest's module, once compiled.
+    /// The module, or why the bytes are no module, once compiled.
     pub fn done(&self) -> Option<Result<Module, String>> {
         self.slot
             .done
@@ -98,8 +98,8 @@ impl Compiling {
     }
 }
 
-/// Compiles a pure guest's module (projects/be3/guides/app_libraries.md, Pure guests) from `bytes` on a thread
-/// of its own, or finds it compiled already, and calls `wake` once it is done.
+/// Compiles a module from `bytes` on a thread of its own, or finds it compiled already, and calls
+/// `wake` once it is done.
 pub fn compile(bytes: Vec<u8>, wake: Wake) -> Compiling {
     let id = be_wasm_dylink::sha256(&bytes);
     let slot = Arc::new(Slot {
@@ -130,17 +130,18 @@ pub fn compile(bytes: Vec<u8>, wake: Wake) -> Compiling {
 }
 
 fn compiled(id: ModuleId) -> Option<Module> {
-    let compiled = COMPILED
-        .lock()
-        .unwrap_or_else(|held| held.into_inner())
-        .get(&id)?
-        .upgrade()?;
-    Some(Module { id, compiled })
+    let held = COMPILED.lock().unwrap_or_else(|held| held.into_inner());
+    let (compiled, impure) = held.get(&id)?;
+    Some(Module {
+        id,
+        compiled: compiled.upgrade()?,
+        impure: impure.clone(),
+    })
 }
 
 fn compile_now(id: ModuleId, bytes: Vec<u8>) -> Result<Module, String> {
     let bytes = crate::source(bytes)?;
-    let bytes = engine::pure(&bytes, None)?;
+    let impure = engine::check_pure(&bytes).err().map(Arc::from);
     let (bytes, _) = be_wasm_dylink::importing_memory(&bytes)?;
     let engine::Isolate {
         shared: isolate,
@@ -160,16 +161,20 @@ fn compile_now(id: ModuleId, bytes: Vec<u8>) -> Result<Module, String> {
     drop(exhausted);
     let compiled = made?;
     let mut held = COMPILED.lock().unwrap_or_else(|held| held.into_inner());
-    held.retain(|_, module| module.strong_count() > 0);
+    held.retain(|_, (module, _)| module.strong_count() > 0);
     // Two compiles of the same bytes may have raced: the first one kept is the one shared.
-    let compiled = match held.get(&id).and_then(Weak::upgrade) {
+    let compiled = match held.get(&id).and_then(|(module, _)| module.upgrade()) {
         Some(kept) => kept,
         None => {
-            held.insert(id, Arc::downgrade(&compiled));
+            held.insert(id, (Arc::downgrade(&compiled), impure.clone()));
             compiled
         }
     };
-    Ok(Module { id, compiled })
+    Ok(Module {
+        id,
+        compiled,
+        impure,
+    })
 }
 
 /// How an instance runs.
@@ -178,63 +183,52 @@ pub struct Config {
     pub name: String,
     /// The most bytes its memory may hold.
     pub memory_limit: usize,
-    /// The device a staged app draws on: the host's, so what it presents never leaves the GPU.
-    /// None gives it no display, so its gpu calls fail. A module from bytes never has one.
+    /// The device it draws on: the host's, so what it presents never leaves the GPU. None gives
+    /// it no display, so its gpu calls fail. A pure guest never has one.
     pub display: Option<crate::Display>,
-    /// What it may do beside its frames (capabilities.rs): only a staged app may be granted any.
+    /// What it may do beside its frames (capabilities.rs): nothing for a pure guest.
     pub grants: Grants,
-    /// Its host's clock, which a staged app's WASI clocks read (`Host::with_clock`), and which it
+    /// Its host's clock, which its WASI clocks read (`Host::with_clock`), and which it
     /// sleeps on if granted timers.
     pub clock: Clock,
+    /// Runs it as a pure guest (projects/be3/guides/app_libraries.md, Pure guests), its
+    /// randomness drawn from this seed (`Host::with_seed`), which its spawner chooses.
+    pub pure: Option<[u8; 32]>,
+    /// Reads the files shipped with the host: a shipped module (`Source::Shipped`), and the
+    /// libraries any module links, by its hash.
+    pub shipped: Open,
 }
 
-/// What an instance runs.
+/// The module an instance runs.
+#[derive(Clone)]
 pub enum Source {
-    /// A module compiled from bytes, given only the transport and a pure guest's WASI, its
-    /// randomness drawn from `seed` (`Host::with_seed`), which its spawner chooses.
-    Module { module: Module, seed: [u8; 32] },
-    /// A staged app.
-    App(Staged),
-    /// A staged pure guest (an app's type module), its randomness drawn from `seed`, loaded as
-    /// be-block-type-host's `wasm` source loads one.
-    Pure { staged: Staged, seed: [u8; 32] },
+    /// One compiled from bytes.
+    Compiled(Module),
+    /// One shipped with the host, by its path (`Config::shipped`).
+    Shipped(String),
 }
 
-/// Reads a staged app's files by name: its module and the libraries it is linked against
+/// Reads a file shipped with the host by its path: a module, or a library
 /// (`library_file_name`).
 pub type Open = Arc<dyn Fn(&str) -> Result<Stored, String> + Send + Sync>;
 
-/// A staged app's module, `entry` (its entry point or one of its workers), and where it and its
-/// libraries are read from, as the host's staged-app loading finds them (be-host-runtime's
-/// `staged_app`).
-#[derive(Clone)]
-pub struct Staged {
-    entry: String,
-    open: Open,
-}
-
-impl Staged {
-    pub fn new(entry: String, open: Open) -> Self {
-        Self { entry, open }
-    }
-
-    /// The module's name among the staged files, which `open` reads it by.
-    pub fn entry(&self) -> &str {
-        &self.entry
-    }
-
-    /// Loads the app on `host`, linked against the libraries it names.
-    pub fn load(&self, host: &Host) -> Result<App, String> {
-        host.load_from(&self.entry, |name| (self.open)(name))
+impl Source {
+    fn load(self, host: &Host, shipped: &Open) -> Result<App, String> {
+        match self {
+            Self::Shipped(path) => host.load_from(&path, |name| shipped(name)),
+            Self::Compiled(module) => match module.impure {
+                Some(why) if host.is_pure() => Err(why.to_string()),
+                _ => host.load_compiled(module.compiled, |name| shipped(name)),
+            },
+        }
     }
 }
 
-const NO_DISPLAY: &str = "an app spawned in the sandbox has no display";
+const NO_DISPLAY: &str = "an instance spawned with no display draws nothing";
 
-/// Why a module from bytes may not be granted anything: a pure guest has no WASI for files, and
-/// what else it may do its spawner serves it over its frames.
-pub const MODULES_ARE_GRANTED_NOTHING: &str =
-    "only a staged app's module may be granted capabilities, not a pure guest";
+/// Why a pure guest is granted nothing: it has no clock and no files, its runs come out alike
+/// from one seed, and what else it may do its spawner serves it over its frames.
+pub const PURE_IS_GRANTED_NOTHING: &str = "a pure guest is granted nothing";
 
 /// An instance of a source on a thread and isolate of its own. Dropping it stops it, even
 /// mid-step, by terminating its isolate.
@@ -259,17 +253,16 @@ pub struct Instance {
     imports: Imports,
 }
 
-/// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped. A
-/// staged app that cannot be read or linked starts, and stops at once saying why.
+/// Starts an instance of `source`, which calls `wake` whenever it has sent frames or stopped. One
+/// that cannot be read or linked starts, and stops at once saying why.
 pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, String> {
     let waiting = Arc::new(AtomicBool::new(false));
     let grants = config.grants;
-    let host = match &source {
-        Source::Module { .. } | Source::Pure { .. } if !grants.is_empty() => {
-            return Err(MODULES_ARE_GRANTED_NOTHING.to_owned());
-        }
-        Source::Module { seed, .. } | Source::Pure { seed, .. } => Host::pure()?.with_seed(*seed),
-        Source::App(_) => match config.display {
+    let shipped = config.shipped;
+    let host = match config.pure {
+        Some(_) if !grants.is_empty() => return Err(PURE_IS_GRANTED_NOTHING.to_owned()),
+        Some(seed) => Host::pure()?.with_seed(seed),
+        None => match config.display {
             Some(display) => Host::drawing(display)?,
             None => Host::on_demand(|| Err(NO_DISPLAY.to_owned()))?,
         },
@@ -288,14 +281,14 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
     let channel = host.with_memory_limit(config.memory_limit).spawn(
         config.name,
         move |host| {
-            let guest = match source {
-                Source::Module { module, .. } => {
-                    App::new(host, Code::Compiled(module.compiled), &no_library)
-                }
-                Source::App(staged) | Source::Pure { staged, .. } => staged.load(host),
-            };
-            let guest = Presenting(guest?);
-            Ok(Capable::new(guest, grants, clock, interfaces, regranting))
+            let guest = source.load(host, &shipped)?;
+            Ok(Capable::new(
+                Presenting(guest),
+                grants,
+                clock,
+                interfaces,
+                regranting,
+            ))
         },
         wake,
         Arc::clone(&waiting),
@@ -310,12 +303,6 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         holding: false,
         imports,
     })
-}
-
-fn no_library(identity: &str) -> Result<Vec<u8>, String> {
-    Err(format!(
-        "a module from bytes links no library, and it names {identity}"
-    ))
 }
 
 impl Instance {

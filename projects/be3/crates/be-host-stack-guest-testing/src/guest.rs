@@ -207,11 +207,11 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
         if let Some(manifest) = command.strip_prefix("apps ") {
             // The apps its host hands it, as a host hands them a stack it starts in a guest, with
             // a session tag for the app's type module.
-            be_host_staged::discovery::adopt(be_host_staged::discovery::Read::new(
-                None,
-                vec![("app".to_owned(), manifest.to_owned())],
-            ));
-            be_host_stack::types::hand_tags([("be3.counter".to_owned(), [7; 32])]);
+            be_host_staged::adopt(vec![be_sdk_manifest::staged::StagedApp {
+                id: "be3.counter".to_owned(),
+                manifest: manifest.to_owned(),
+                type_module_tag: Some([7; 32]),
+            }]);
             return Ok(Some("adopted".to_owned()));
         }
         let words: Vec<&str> = command.split(' ').collect();

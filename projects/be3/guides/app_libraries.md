@@ -147,7 +147,7 @@ with, a library could, but nothing asks for it yet.
 
 Natively each library is compiled once per process and shared between the
 isolates of every app as a `v8::CompiledWasmModule` (`Host` in be-wasm-host),
-so later apps compile only themselves; nothing is cached on disk. In a browser each worker
+so later apps compile only themselves. In a browser each worker
 compiles with `WebAssembly.compileStreaming`, which lets the browser cache it;
 the server must serve `.wasm` as `application/wasm` for that.
 
@@ -192,11 +192,11 @@ RFC 7539's vectors (`be_wasm_pure_wasi::vectors`) by be-wasm-host's tests and, t
 same guest (`projects/be3/crates/be-wasm-host/src/tests/pure_wasi.wat`), be-wasm-root-web-testing's.
 It is a `pure_guest_crate`'s `:module` (projects/be3/buck/wasm/defs.bzl), a plain
 `wasm32-wasip1` cdylib built in the guests' plan with the apps, not an `app()`. A type module
-is one, and so is the input remapper, which runs in the sandbox for modules
-from bytes (projects/be3/guides/apps/runtime.md, Backends); `projects/be3/crates/be-wasm-guest-echo` is
+is one, and so is the input remapper, which runs in the sandbox from its
+bytes (projects/be3/guides/apps/runtime.md, Backends); `projects/be3/crates/be-wasm-guest-echo` is
 the smallest. The host refuses any other import and caps its memory. The echo
-guest is also built as a staged app linked against the base library (`:app`),
-which the sandbox's tests spawn by its id, with projects/be3/crates/be-sdk-worker-echo as
+guest is also built linked against the base library (`:app`),
+which the sandbox's tests spawn too, with projects/be3/crates/be-sdk-worker-echo as
 its worker. A worker module (`be_sdk_worker::worker!`) is an ordinary guest
 linked as an app is, exporting `app_start` and `app_step` like any other, and so is a root
 guest, which links base and beui to draw with beui
