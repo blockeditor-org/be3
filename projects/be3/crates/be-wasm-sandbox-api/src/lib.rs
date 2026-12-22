@@ -1,6 +1,7 @@
 //! The sandbox API, `be3:sandbox`, through which a guest spawns the modules it holds, defined in
 //! Rust (`#[interface]`): a guest calls it through `sandbox::guest`, and its host answers from
-//! `sandbox::embed::Call` (projects/be3/crates/be-wasm-sandbox-host).
+//! `sandbox::embed::Call` (projects/be3/crates/be-wasm-sandbox-host). What two instances of one
+//! spawner make of each other is `held` and `served`.
 
 /// Instances the host runs for a guest, of modules the guest holds
 /// (projects/be3/decisions/a_guest_spawns_modules_it_holds.md): the root's apps and block stack,
@@ -69,6 +70,10 @@ pub mod sandbox {
         /// host at the instance's end, on a host that offers something of it
         /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
         Extension(ExtensionGrant),
+        /// What another instance this guest spawned serves it, by a name the two are told by: the
+        /// instance opens it (`held`), and the other serves it (`served`). Neither end's frames
+        /// reach this guest.
+        Sibling(SiblingGrant),
     }
 
     /// What an instance granted `sandbox` may spawn beside what it compiles.
@@ -95,6 +100,17 @@ pub mod sandbox {
         /// Its shell-only watches and calls too: the instance runs the session's shell. Held only
         /// by an app that may be the shell.
         pub shell: bool,
+    }
+
+    /// Which instance serves what a `Sibling` grant hands, and by which name.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SiblingGrant {
+        /// Its name at both instances: neither holds nor serves another by it.
+        pub name: String,
+        /// The op of the instance that serves it (its `Instance` resource's). Taking the grant
+        /// back reads only its name.
+        pub server: u64,
     }
 
     /// How an instance runs.
@@ -169,5 +185,42 @@ pub mod sandbox {
         /// are refused as not granted. Answered once that is done, or why it cannot be: timers,
         /// files and the display stay with it. Taking back one it does not hold does nothing.
         async fn revoke(&self, grant: Grant) -> Result<(), String>;
+    }
+}
+
+/// What another instance of the same spawner serves this one (`sandbox::Grant::Sibling`), as the
+/// one it is granted to holds it.
+#[be_wasm_ops::interface(package = "be3:sandbox")]
+pub mod held {
+    /// What the grant of the name it is made with hands over. The other instance answers it, and
+    /// every call made under it, whatever its interface, but those the host itself answers (the
+    /// capabilities, the sandbox, an extension). It ends `Denied`, with every call under it, once
+    /// the grant is taken back, the other instance stops or lets go of it, and at once if this
+    /// instance holds no such grant.
+    #[resource]
+    pub trait Held {
+        #[constructor]
+        fn new(name: String);
+    }
+}
+
+/// The same (`held`), as the instance that serves it does.
+#[be_wasm_ops::interface(package = "be3:sandbox")]
+pub mod served {
+    /// The calls made under what this instance serves by the name it is made with, as a spawner
+    /// has an instance's: they are be-wasm-ops frames, of a connection of their own, on which this
+    /// instance is the host and only answers. Each `Held` the other makes is a call of it.
+    /// Dropping it lets go of the grant, whose calls then end `Denied`.
+    #[resource]
+    pub trait Served {
+        #[constructor]
+        fn new(name: String);
+        /// The frames that arrived since the last answer, answered once there is at least one, or
+        /// why none will: the grant was taken back, or its holder stopped. Fails so too if this
+        /// instance serves nothing by that name, or made one of it before.
+        #[standing]
+        async fn next(&self) -> Result<Vec<Vec<u8>>, String>;
+        /// Sends the holder `frames`, the answers to its calls.
+        async fn send(&self, frames: Vec<Vec<u8>>);
     }
 }

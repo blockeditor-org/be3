@@ -6,7 +6,7 @@
 
 use be_wasm_ops::OpError;
 use be_wasm_sandbox_api::sandbox::{
-    Config, Grant, Module, NamedModule, SandboxGrant,
+    Config, Grant, Module, NamedModule, SandboxGrant, SiblingGrant,
     guest::{Instance, compile},
 };
 
@@ -54,6 +54,7 @@ pub const CHECKS: &[&str] = &[
     "takes back what it granted an instance and those below it",
     "gives an instance no memory past its limit within a step",
     "shares files with an instance and those below it",
+    "has one instance serve another",
 ];
 
 /// The command frame that has the guest run the check `name`, a holder `below` instances down
@@ -457,6 +458,104 @@ pub async fn run(name: &str, given: Given) -> Result<(), String> {
                 })?;
             }
             Ok(())
+        }
+        "has one instance serve another" => {
+            let [holder, server] = [(); 2].map(|()| spawn(ENTRY, linked(vec![Grant::Timers])));
+            let shelf = |name: &str, server: u64| {
+                Grant::Sibling(SiblingGrant {
+                    name: name.to_owned(),
+                    server,
+                })
+            };
+            let grant = |name, server| holder.grant(shelf(name, server));
+            let tell = async |instance: &Instance, command: &str| {
+                let told = instance.send(vec![crate::command(command)]).await;
+                told.map_err(called)
+            };
+            // What an instance sends next is a report, `wanted`, and nothing else: no frame of
+            // what the two make of each other comes to their spawner.
+            let hears = async |instance: &Instance, wanted: &str| {
+                let frames = instance.next().await.map_err(called)??;
+                let alone = matches!(&frames[..], [frame] if frame.starts_with(wanted.as_bytes()));
+                holds(alone, || {
+                    let frames: Vec<_> = frames
+                        .iter()
+                        .map(|it| String::from_utf8_lossy(it))
+                        .collect();
+                    format!("not {wanted:?}, but {frames:?}")
+                })
+            };
+            let ran = async |command: &str, wanted: &str| {
+                tell(&holder, command).await?;
+                hears(&holder, wanted).await
+            };
+
+            ran("cover shelf Emma", "failed Denied").await?;
+            ran("let-go-of shelf", "let go").await?;
+            grant("shelf", server.op()).await.map_err(called)??;
+            tell(&server, "serve shelf").await?;
+            ran("cover shelf Emma", "covers Emma").await?;
+            ran("nap shelf", "slept").await?;
+            // By a name of its own at both, and only one that runs, to another.
+            let again = grant("shelf", server.op()).await.map_err(called)?;
+            refused(again, "already")?;
+            let back = server.grant(shelf("shelf", holder.op())).await;
+            refused(back.map_err(called)?, "already")?;
+            let itself = grant("own", holder.op()).await.map_err(called)?;
+            refused(itself, "not itself")?;
+            let pure = spawn(PURE, pure());
+            started(&pure).await??;
+            refused(
+                grant("pure", pure.op()).await.map_err(called)?,
+                "pure guest",
+            )?;
+            drop(pure);
+            let early = spawn(ENTRY, linked(vec![shelf("early", server.op())]));
+            refused(started(&early).await?, "was spawned")?;
+            drop(early);
+
+            // Taken back while a call waits: it ends at both.
+            tell(&holder, "restock shelf").await?;
+            ran("cover shelf Persuasion", "covers Persuasion").await?;
+            holder
+                .revoke(shelf("shelf", server.op()))
+                .await
+                .map_err(called)??;
+            hears(&holder, "failed Denied").await?;
+            hears(&server, "served, 1 waiting: the grant was taken back").await?;
+            ran("cover shelf Emma", "failed Denied").await?;
+            ran("let-go-of shelf", "let go").await?;
+            // Let go of by the one that serves it.
+            grant("shelf", server.op()).await.map_err(called)??;
+            tell(&server, "serve shelf").await?;
+            ran("cover shelf Emma", "covers Emma").await?;
+            tell(&holder, "restock shelf").await?;
+            tell(&server, "let-go-of shelf").await?;
+            hears(&server, "let go").await?;
+            hears(&holder, "failed Denied").await?;
+            ran("let-go-of shelf", "let go").await?;
+            holder
+                .revoke(shelf("shelf", server.op()))
+                .await
+                .map_err(called)??;
+
+            // Either of the two stopping takes it back.
+            grant("shelf", server.op()).await.map_err(called)??;
+            tell(&server, "serve shelf").await?;
+            ran("cover shelf Emma", "covers Emma").await?;
+            tell(&holder, "restock shelf").await?;
+            tell(&server, "panic").await?;
+            hears(&holder, "failed Denied").await?;
+            ran("let-go-of shelf", "let go").await?;
+            drop(server);
+            let server = spawn(ENTRY, linked(Vec::new()));
+            grant("shelf", server.op()).await.map_err(called)??;
+            tell(&server, "serve shelf").await?;
+            ran("cover shelf Emma", "covers Emma").await?;
+            tell(&holder, "restock shelf").await?;
+            ran("cover shelf Emma", "covers Emma").await?;
+            drop(holder);
+            hears(&server, "served, 1 waiting: the grant was taken back").await
         }
         _ => Err(format!("no check is named {name:?}")),
     }

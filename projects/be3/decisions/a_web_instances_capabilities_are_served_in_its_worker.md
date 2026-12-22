@@ -41,7 +41,10 @@ A grant given to a running instance, or taken back (`instance.grant`, `instance.
 page posts it once the frames sent before it are on their way, so the worker takes it between
 the steps of the frames before and after it. A worker loads the shim even when its instance
 starts with no grant, unless it runs a pure guest, so a grant given later has it to join. Sound given later is a new channel
-to the page's Web Audio, and taken back, that channel closes with its streams.
+to the page's Web Audio, and taken back, that channel closes with its streams. What one instance
+serves another (`Grant::Sibling`) comes with a port to the other's worker, over which the two
+shims pass the frames; the page, or the worker that spawned them, sees none, nor, unlike natively,
+that any are on their way: `settled` does not wait for them there.
 
 ## One spawn API; a guest's children run wherever its own capabilities are served
 

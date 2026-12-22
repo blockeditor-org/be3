@@ -114,7 +114,9 @@ answered as before it.
 
 ## The editor as a grant
 
-Decided, not built yet: projects/be3/plans/host_as_platform_adapter.md, steps 41 to 43.
+Decided, not built yet but for the first interface below (An interface a sibling serves), and that
+for one the spawner spawned rather than one it holds itself:
+projects/be3/plans/host_as_platform_adapter.md, steps 42 and 43.
 
 An editor is a grant. When the block stack's instance opens an editor in an app, the root grants
 the app an `editor`: one resource per editor, the handle every per-editor call is made under
@@ -142,6 +144,16 @@ the root or the stack:
   another instance it spawned serves, or one it holds itself. The spawner holds what its children
   serve it, so it still grants only what it holds, and revoking works as for any delegated grant.
   The root does this with the stack's instance; an app may with two of its own.
+  - It is `be3:sandbox`'s `Grant::Sibling`, given and taken back while both run. The spawner names
+    it, and each end opens it by that name: the one it is granted to as a `Held`, and the one that
+    serves it as a `Served`, whose `next` and `send` carry the frames as an instance's do.
+  - A frame is routed by its op's lineage, not its method: whatever is called under the `Held` goes
+    to the one that serves it, so the host needs no list of what the two speak. What the host itself
+    answers the instance (net, timers, an extension) it answers there too.
+  - The one that serves it only answers. It has nothing to ask of an instance it did not spawn, but
+    through what that asks of it.
+  - It ends `denied` at the holder, and `next` says so at the one that serves it, as it is taken
+    back or either of them stops.
 - **A surface is held, narrowed and handed on.** An app that spawns an instance which draws grants
   it a surface within its own: a region of the app's view, which the app places as it places a
   child block's editor. The root serves the narrower surface directly, as any delegated grant is

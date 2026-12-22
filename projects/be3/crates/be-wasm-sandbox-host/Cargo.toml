@@ -40,6 +40,7 @@ be-sdk-worker = { path = "../be-sdk-worker" }
 be-sdk-worker-echo = { path = "../be-sdk-worker-echo" }
 be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
 be-wasm-guest-asking = { path = "../be-wasm-guest-asking" }
+be-wasm-interface-test = { path = "../be-wasm-interface-test" }
 
 [lints]
 workspace = true

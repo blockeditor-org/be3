@@ -1,3 +1,5 @@
+use be_wasm_capabilities_host::NEXT_BYTES;
+
 use super::*;
 
 /// All an instance sent is one frame to the guest that asks for it, and a frame that crosses to a

@@ -332,21 +332,15 @@ Each step lands on its own.
     be-sdk-app-host, which take their descriptors from it. Once be-sdk-api no longer brings it,
     add be-sdk-manifest to `HOST_PLATFORM_DENY` (projects/be3/buck/layers.bzl).
 
-41. **A grant served by a sibling.** The design is
+42. **The editor as a grant.** The design is
     projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md (The editor as a
-    grant). `be3:sandbox` grants an instance an interface that another instance of the same
-    spawner serves, whichever guest the spawner is. The host routes that interface's frames
-    between the two channels, natively, under sim (in the rounds, held and traced as any frame)
-    and on the web (a message port between the two workers). Revoking it ends what it holds open
-    at both ends, and either instance stopping revokes it. Done when: the checks every sandbox is
-    held to (be-wasm-capabilities-testing's `checks`) have one instance serve another's calls with the spawner in no frame's path,
-    and revoking it ends a pending call at both ends. Touches be-wasm-sandbox-api,
-    be-wasm-sandbox-host, be-wasm-capabilities-host, be-wasm-capabilities-shim,
-    be-wasm-guest-host and be-sim.
-
-42. **The editor as a grant.** Depends on step 41. The stack's instance opens an editor by the
-    root granting the app an `editor`, whose content the instance serves. It is the handle
-    projects/be3/plans/a_smaller_app_protocol.md step 1 moves every per-editor call under.
+    grant). The stack's instance opens an editor by the root granting the app an `editor`, whose
+    content the instance serves (`Grant::Sibling`, by which the instance only answers). What it
+    calls an app's editor for today becomes, where it is about the editor's content (`hear`,
+    `commit_creation`, `regenerate_artifact`), state or a stream the app reads from its editor,
+    and where it starts or shows something (opening an editor, `render_clip`), the root's.
+    The `editor` is the handle projects/be3/plans/a_smaller_app_protocol.md step 1 moves every
+    per-editor call under.
     `stack.open-editor`, `stack.forward`, `stack.forwarded`, be-host-blocks' `Forwarded` and
     be-wasm-ops' `RELAYED_BIT` go, and
     projects/be3/decisions/a_roots_embedded_editors_are_served_by_the_stacks_instance.md is

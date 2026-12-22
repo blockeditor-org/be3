@@ -101,7 +101,12 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   guest compiled stays until it stops, as all plugins are trusted for now. A headless runtime's app
   (be-host-runtime) is granted no sandbox: the apps with host components have no workers. A worker
   is granted no display: it computes and sends its result back as bytes, which the app uploads
-  itself, so on the web, where each worker would need a device of its own, it needs none. What an
+  itself, so on the web, where each worker would need a device of its own, it needs none. One
+  instance may serve another of the same spawner (`Grant::Sibling`, given while both run): every
+  call the other makes under its `Held`, but those the host answers, crosses straight between their
+  threads (`be_wasm_guest_host::pipe`, routed by be-wasm-capabilities-host's `siblings`), and the
+  spawner sees only, natively, what is under way there, which counts in its `settled` and
+  `awaited`. What an
   instance the root spawned with the display presented, the root names in its layer list as
   `Surface::Screen { instance, surface }`, `instance` being the op of its
   `instance` resource, and `Root::surface` answers the texture for it, which
