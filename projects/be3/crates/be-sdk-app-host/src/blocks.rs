@@ -13,6 +13,7 @@ use be_sdk_api::BlockQuery;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::MetadataEntries;
 use be_sdk_api::SearchResults;
+use be_sdk_api::VersionCommand;
 use be_sdk_api::blocks::BlockSubject;
 use be_sdk_api::blocks::BlockValue;
 use be_sdk_api::blocks::OpenRequest;
@@ -202,6 +203,20 @@ pub trait BlockStore {
         Ok(())
     }
 
+    /// Whether the account may edit `block`, as `instance` reaches it.
+    fn may_edit(&self, instance: EditorInstanceId, block: Uuid) -> bool;
+
+    /// Whether the account may put a block at `parent`.
+    fn may_place_in(&self, instance: EditorInstanceId, parent: BlockLocation) -> bool {
+        match parent {
+            BlockLocation::Block(block) => self.may_edit(instance, Uuid::from_bytes(block)),
+            _ => true,
+        }
+    }
+
+    /// Whether `block` is one the host lists already.
+    fn lists(&self, block: Uuid) -> bool;
+
     fn open_block(
         &mut self,
         instance: EditorInstanceId,
@@ -297,9 +312,46 @@ pub struct Dispatched {
     pub changed: bool,
 }
 
+/// Whether the account's access to the blocks `call` changes lets it, for every host alike: a
+/// store refuses in its own methods only what else its policy does.
+fn may(store: &impl BlockStore, instance: EditorInstanceId, call: &Call) -> bool {
+    let edits = |block: &[u8; 16]| store.may_edit(instance, Uuid::from_bytes(*block));
+    match call {
+        Call::Act { block, command, .. } => match command {
+            BlockCommand::SetParent(parent) => {
+                edits(block) && store.may_place_in(instance, *parent)
+            }
+            BlockCommand::Version(VersionCommand::Adopt { block_id }) => {
+                edits(block) && edits(block_id)
+            }
+            BlockCommand::Undo
+            | BlockCommand::Redo
+            | BlockCommand::Define { .. }
+            | BlockCommand::Version(_) => edits(block),
+            _ => true,
+        },
+        Call::CreateBlock { block, parent, .. } | Call::CreateBlockOfFile { block, parent, .. } => {
+            !store.lists(Uuid::from_bytes(*block)) && store.may_place_in(instance, *parent)
+        }
+        // First content is for a block that has none, which nothing may list yet: only one
+        // listed as less than Edit is refused.
+        Call::WriteContent { block, replace, .. } => {
+            edits(block) || (!replace && !store.lists(Uuid::from_bytes(*block)))
+        }
+        _ => true,
+    }
+}
+
 /// Dispatches one `be3:blocks` call `instance` made (`Heard::Blocks`) to `store`.
 pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: Call) -> Dispatched {
-    if let Err(error) = store.admit(instance, &mut call) {
+    let admitted =
+        store
+            .admit(instance, &mut call)
+            .and_then(|()| match may(store, instance, &call) {
+                true => Ok(()),
+                false => Err(OpError::Denied),
+            });
+    if let Err(error) = admitted {
         let (op, outcome) = call.refuse(error);
         return Dispatched {
             reply: Some(Reply::Answer(op, outcome)),

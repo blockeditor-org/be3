@@ -5,6 +5,7 @@ use be_sdk_api::ops::Connection;
 use be_sdk_api::ops::Side;
 use be_sdk_api::ops::wire as encoding;
 
+mod a_viewers_calls_that_change_a_block_are_refused;
 mod a_watch_is_not_answered_again_what_it_was_answered;
 mod frames_go_to_the_latest_replica_of_a_block_and_the_earlier_resumes;
 mod the_store_refuses_a_call_before_it_is_dispatched;
@@ -17,6 +18,8 @@ struct Recorded {
     blocks: EditorBlocks,
     heard: Vec<String>,
     refuse: bool,
+    /// The blocks listed, and whether the account may edit each.
+    listed: BTreeMap<Uuid, bool>,
 }
 
 impl BlockStore for Recorded {
@@ -33,6 +36,14 @@ impl BlockStore for Recorded {
             true => Err(OpError::Denied),
             false => Ok(()),
         }
+    }
+
+    fn may_edit(&self, _: EditorInstanceId, block: Uuid) -> bool {
+        self.listed.get(&block).copied().unwrap_or_default()
+    }
+
+    fn lists(&self, block: Uuid) -> bool {
+        self.listed.contains_key(&block)
     }
 
     fn open_block(&mut self, _: EditorInstanceId, _: OpenRequest) -> Result<bool, OpError> {

@@ -137,8 +137,29 @@ impl Block {
     }
 }
 
-struct Inner {
+/// What an editor on the store runs with, and what it is told: each editor of a store several
+/// share (`BeuiTest::new_beside`) has its own.
+#[derive(Default)]
+struct Running {
+    /// The host it runs under, which says whether it may edit its own block.
+    host: Option<EditorHost>,
+    /// Its own block, for an editor of one.
     own: Option<Uuid>,
+    /// The block types its app declares, whose signed logs it alone writes in.
+    types: Vec<Uuid>,
+    /// The blocks its test's graph says something of, whose listings are the test's to give.
+    known_elsewhere: Option<Rc<dyn Fn(Uuid) -> bool>>,
+    watched_content: BTreeSet<Uuid>,
+    watched_heads: BTreeSet<Uuid>,
+    heads_sent: BTreeMap<Uuid, u64>,
+    watched_queries: Vec<BlockQuery>,
+    answered: BTreeMap<BlockQuery, Vec<BlockInfo>>,
+}
+
+struct Inner {
+    /// The block a test means by none: the latest an editor was opened on.
+    own: Option<Uuid>,
+    editors: BTreeMap<EditorId, Running>,
     organization: Uuid,
     module: Module,
     executor: Executor,
@@ -196,13 +217,10 @@ struct Inner {
     owner_only: BTreeSet<Uuid>,
     /// The blocks offered to the account to own (`set_owner_offers`).
     owner_offers: BTreeSet<Uuid>,
-    watched_content: BTreeSet<Uuid>,
-    watched_heads: BTreeSet<Uuid>,
-    heads_sent: BTreeMap<Uuid, u64>,
-    watched_queries: Vec<BlockQuery>,
-    answered: BTreeMap<BlockQuery, Vec<BlockInfo>>,
     left: BTreeSet<BlockQuery>,
-    deferred: Option<Vec<(Uuid, EditorId, FromEditor)>>,
+    /// While the host takes nothing (`defer`), what each editor sent its block, and none where
+    /// it was detached.
+    deferred: Option<Vec<(Uuid, EditorId, Option<FromEditor>)>>,
     offline: bool,
     /// The blocks with commits kept in the outbox, with the last one kept.
     kept: BTreeMap<Uuid, CommitId>,
@@ -215,11 +233,6 @@ struct Inner {
     /// Part reads wait (held) until released one at a time, to see a view between reads.
     hold_reads: bool,
     held_reads: Vec<(Option<Uuid>, Call)>,
-    known_elsewhere: Option<Rc<dyn Fn(Uuid) -> bool>>,
-    /// The host the editor runs under, which says whether it may edit its own block.
-    editing: Option<EditorHost>,
-    /// The block types the editor's app declares, whose signed logs it alone writes in.
-    types: Vec<Uuid>,
     /// The account the editor's host is signed in to, whose unread counts it is told
     /// (`BlockInfo::unread`).
     account: Uuid,
@@ -230,6 +243,7 @@ impl Default for Inner {
         let module = Module::new(every_type());
         let mut inner = Self {
             own: None,
+            editors: BTreeMap::new(),
             account: Uuid::nil(),
             organization: Uuid::nil(),
             executor: module.executor(),
@@ -272,11 +286,6 @@ impl Default for Inner {
             created: Vec::new(),
             owner_only: BTreeSet::new(),
             owner_offers: BTreeSet::new(),
-            watched_content: BTreeSet::new(),
-            watched_heads: BTreeSet::new(),
-            heads_sent: BTreeMap::new(),
-            watched_queries: Vec::new(),
-            answered: BTreeMap::new(),
             left: BTreeSet::new(),
             deferred: None,
             offline: false,
@@ -286,9 +295,6 @@ impl Default for Inner {
             notified: Vec::new(),
             hold_reads: false,
             held_reads: Vec::new(),
-            known_elsewhere: None,
-            editing: None,
-            types: Vec::new(),
         };
         if let Some(types) = inner.ask(replicas::start) {
             inner.blanks = types
@@ -1164,7 +1170,7 @@ impl Inner {
     /// Attaches `editor` to the block's replica, or again once whether it may edit the block
     /// changed, as the host does before it relays what the editor sent. Whether it was new.
     fn attach(&mut self, block: Uuid, editor: EditorId) -> bool {
-        let editable = self.editable(block);
+        let editable = self.editable(block, editor);
         let attached = self.attached.entry(block).or_default();
         let before = attached.insert(editor, editable);
         if before != Some(editable)
@@ -1187,17 +1193,26 @@ impl Inner {
         });
     }
 
-    /// Whether the account may edit `block`: what the editor's host says of its own, and the
-    /// access the graph gives any other. The replica drops what a reader sends.
-    fn editable(&self, block: Uuid) -> bool {
-        match (&self.editing, self.graph.get(&block)) {
-            (Some(host), _) if self.own == Some(block) => host.editable(),
-            (_, Some(info)) => info.access.can_edit(),
-            _ => true,
+    /// Whether `editor` may edit `block`: what its host says of its own, and the access the
+    /// graph gives any other, all of it for one the test holds and lists nowhere. The replica
+    /// drops what a reader sends.
+    fn editable(&self, block: Uuid, editor: EditorId) -> bool {
+        let running = self.editors.get(&editor);
+        let own = running.filter(|running| running.own == Some(block));
+        match (
+            own.and_then(|own| own.host.as_ref()),
+            self.graph.get(&block),
+        ) {
+            (Some(host), _) => host.editable(),
+            (None, Some(info)) => info.access.can_edit(),
+            (None, None) => true,
         }
     }
 
     fn detach(&mut self, block: Uuid, editor: EditorId) {
+        if let Some(deferred) = &mut self.deferred {
+            return deferred.push((block, editor, None));
+        }
         for (id, begun) in self.gestures.remove(&(block, editor)).unwrap_or_default() {
             let gesture = match begun {
                 Gesture::BeginTentative => Gesture::Cancel,
@@ -1226,7 +1241,7 @@ impl Inner {
 
     fn editor_sent(&mut self, block: Uuid, editor: EditorId, message: FromEditor) {
         if let Some(deferred) = &mut self.deferred {
-            return deferred.push((block, editor, message));
+            return deferred.push((block, editor, Some(message)));
         }
         let frame = message.encode();
         let attached = self.attach(block, editor);
@@ -1246,7 +1261,10 @@ impl Inner {
         }
         if let FromEditor::Append { token, .. } = &message
             && let Some(held) = self.blocks.get(&block)
-            && !self.types.contains(&held.content_type)
+            && !self
+                .editors
+                .get(&editor)
+                .is_some_and(|running| running.types.contains(&held.content_type))
         {
             let refused = ToEditor::Appended {
                 token: *token,
@@ -1257,7 +1275,7 @@ impl Inner {
             };
             return self.outbox.push((block, editor, refused.encode()));
         }
-        let editable = self.editable(block);
+        let editable = self.editable(block, editor);
         if let FromEditor::Operate { .. } | FromEditor::Gesture { .. } = &message
             && editable
         {
@@ -1336,12 +1354,6 @@ impl ContentStore {
         });
     }
 
-    pub(crate) fn forget_answers(&self) {
-        let mut inner = self.0.borrow_mut();
-        inner.answered.clear();
-        inner.heads_sent.clear();
-    }
-
     pub fn add_block(&self, info: BlockInfo) {
         self.0.borrow_mut().graph.insert(info.id, info);
     }
@@ -1366,7 +1378,11 @@ impl ContentStore {
     }
 
     pub fn watches(&self, block: Uuid) -> bool {
-        self.0.borrow().watched_content.contains(&block)
+        self.0
+            .borrow()
+            .editors
+            .values()
+            .any(|running| running.watched_content.contains(&block))
     }
 
     fn key(&self, block: Option<Uuid>) -> Uuid {
@@ -1523,6 +1539,10 @@ impl ContentStore {
             announcement: None,
             redacts: None,
         };
+        assert!(
+            !inner.offline,
+            "offline, this device hears of no entry another appended"
+        );
         let place = inner.log_entry(block, id, author, bytes, along, arrival);
         inner.deliver_logged();
         place.map_or(0, |(seq, _)| seq)
@@ -1810,6 +1830,7 @@ impl ContentStore {
     ) {
         let key = self.key(block);
         let mut inner = self.0.borrow_mut();
+        assert!(!inner.offline, "offline, this device hears no peer");
         let Some(replica) = inner.blocks.get(&key).and_then(|held| held.replica) else {
             return;
         };
@@ -1944,7 +1965,11 @@ impl ContentStore {
             }
         };
         for (block, editor, message) in deferred {
-            self.0.borrow_mut().editor_sent(block, editor, message);
+            let mut inner = self.0.borrow_mut();
+            match message {
+                Some(message) => inner.editor_sent(block, editor, message),
+                None => inner.detach(block, editor),
+            }
         }
     }
 
@@ -1999,17 +2024,18 @@ impl ContentStore {
 
     pub(crate) fn watch_content(&self, instance: EditorInstanceId, block: Uuid, watched: bool) {
         let mut inner = self.0.borrow_mut();
-        if inner.own == Some(block) {
+        let running = inner.editors.entry(instance.0).or_default();
+        if running.own == Some(block) {
             return;
         }
         match watched {
             true => {
-                if inner.watched_content.insert(block) {
+                if running.watched_content.insert(block) {
                     inner.attach(block, instance.0);
                 }
             }
             false => {
-                if inner.watched_content.remove(&block) {
+                if running.watched_content.remove(&block) {
                     inner.detach(block, instance.0);
                 }
             }
@@ -2104,12 +2130,12 @@ impl ContentStore {
         }
     }
 
-    pub(crate) fn watch_heads(&self, blocks: BTreeSet<Uuid>) {
-        self.0.borrow_mut().watched_heads = blocks;
+    pub(crate) fn watch_heads(&self, instance: EditorInstanceId, blocks: BTreeSet<Uuid>) {
+        self.running(instance).watched_heads = blocks;
     }
 
-    pub(crate) fn watch_queries(&self, queries: Vec<BlockQuery>) {
-        self.0.borrow_mut().watched_queries = queries;
+    pub(crate) fn watch_queries(&self, instance: EditorInstanceId, queries: Vec<BlockQuery>) {
+        self.running(instance).watched_queries = queries;
     }
 
     fn head_bytes(inner: &mut Inner, block: Uuid) -> Option<(Uuid, Vec<u8>)> {
@@ -2145,10 +2171,12 @@ impl ContentStore {
                     inner.outbox.push((block, editor, frame));
                 }
             }
-            let watched: Vec<Uuid> = inner.watched_heads.iter().copied().collect();
+            let running = inner.editors.entry(instance.0).or_default();
+            let watched = running.watched_heads.clone();
             for block in watched {
                 let revision = inner.blocks.get(&block).map_or(0, |held| held.revision);
-                if inner.heads_sent.insert(block, revision) == Some(revision) {
+                let running = inner.editors.entry(instance.0).or_default();
+                if running.heads_sent.insert(block, revision) == Some(revision) {
                     continue;
                 }
                 let head = Self::head_bytes(&mut inner, block).map(|(content_type, bytes)| {
@@ -2163,17 +2191,17 @@ impl ContentStore {
                 outgoing.heads.push((block, Ok(head)));
             }
         }
-        let queries = self.0.borrow().watched_queries.clone();
+        let queries = self.running(instance).watched_queries.clone();
         for query in queries {
-            if self.leaves_to_the_test(query) {
+            if self.leaves_to_the_test(instance, query) {
                 continue;
             }
             let listed = self.query(query);
-            let mut inner = self.0.borrow_mut();
-            if inner.answered.get(&query) == Some(&listed) {
+            let mut running = self.running(instance);
+            if running.answered.get(&query) == Some(&listed) {
                 continue;
             }
-            inner.answered.insert(query, listed.clone());
+            running.answered.insert(query, listed.clone());
             outgoing
                 .listings
                 .push((query, listed.iter().map(BlockInfo::encode).collect()));
@@ -2181,43 +2209,71 @@ impl ContentStore {
         outgoing
     }
 
-    pub(crate) fn pending(&self) -> bool {
+    /// Whether the store has something for `instance` it was not sent.
+    pub(crate) fn pending(&self, instance: EditorInstanceId) -> bool {
         let owed = {
             let inner = self.0.borrow();
-            !inner.outbox.is_empty()
-                || inner.watched_heads.iter().any(|block| {
-                    let revision = inner.blocks.get(block).map_or(0, |held| held.revision);
-                    inner.heads_sent.get(block) != Some(&revision)
+            inner.outbox.iter().any(|(_, to, _)| *to == instance.0)
+                || inner.editors.get(&instance.0).is_some_and(|running| {
+                    running.watched_heads.iter().any(|block| {
+                        let revision = inner.blocks.get(block).map_or(0, |held| held.revision);
+                        running.heads_sent.get(block) != Some(&revision)
+                    })
                 })
         };
         owed || {
-            let queries = self.0.borrow().watched_queries.clone();
+            let queries = self.running(instance).watched_queries.clone();
             queries.into_iter().any(|query| {
-                if self.leaves_to_the_test(query) {
+                if self.leaves_to_the_test(instance, query) {
                     return false;
                 }
                 let listed = self.query(query);
-                self.0.borrow().answered.get(&query) != Some(&listed)
+                self.running(instance).answered.get(&query) != Some(&listed)
             })
         }
     }
 
-    /// Runs under `host`, for an app that declares the block types `types`.
-    pub(crate) fn runs_under(&self, host: EditorHost, types: Vec<Uuid>) {
-        let mut inner = self.0.borrow_mut();
-        inner.editing = Some(host);
-        inner.types = types;
+    /// The instance of an editor to run on the store beside those it has.
+    pub(crate) fn next_instance(&self) -> EditorInstanceId {
+        EditorInstanceId(self.0.borrow().editors.len() as u64 + 1)
     }
 
-    pub(crate) fn know_elsewhere(&self, known: impl Fn(Uuid) -> bool + 'static) {
-        self.0.borrow_mut().known_elsewhere = Some(Rc::new(known));
+    fn running(&self, instance: EditorInstanceId) -> std::cell::RefMut<'_, Running> {
+        std::cell::RefMut::map(self.0.borrow_mut(), |inner| {
+            inner.editors.entry(instance.0).or_default()
+        })
+    }
+
+    pub(crate) fn may_edit(&self, instance: EditorInstanceId, block: Uuid) -> bool {
+        self.0.borrow().editable(block, instance.0)
+    }
+
+    /// Runs `instance` under `host`, as the editor of `own` where it is one, for an app that
+    /// declares the block types `types`. The test answers itself for the blocks `known` in its
+    /// graph.
+    pub(crate) fn runs_under(
+        &self,
+        instance: EditorInstanceId,
+        host: EditorHost,
+        own: Option<Uuid>,
+        types: Vec<Uuid>,
+        known: impl Fn(Uuid) -> bool + 'static,
+    ) {
+        if let Some(own) = own {
+            self.own(own, host.block_type().unwrap_or_default());
+        }
+        let mut running = self.running(instance);
+        running.host = Some(host);
+        running.own = own;
+        running.types = types;
+        running.known_elsewhere = Some(Rc::new(known));
     }
 
     pub fn leave_listing(&self, query: BlockQuery) {
         self.0.borrow_mut().left.insert(query);
     }
 
-    fn leaves_to_the_test(&self, query: BlockQuery) -> bool {
+    fn leaves_to_the_test(&self, instance: EditorInstanceId, query: BlockQuery) -> bool {
         if self.0.borrow().left.contains(&query) {
             return true;
         }
@@ -2228,7 +2284,8 @@ impl ContentStore {
         if inner.graph.contains_key(&block) {
             return false;
         }
-        let known = inner.known_elsewhere.clone();
+        let running = inner.editors.get(&instance.0);
+        let known = running.and_then(|running| running.known_elsewhere.clone());
         drop(inner);
         known.is_some_and(|known| known(block))
     }
