@@ -50,8 +50,8 @@ click 'Button "Read selection"'
 wait 'value="Selection 5..10 caret 5"'
 # Without keyboard_on_focus the browser's keyboard waits for a press: its policy is
 # manual until one lands, and again once focus leaves.
-#web attribute '[data-testid~="text_input.lazy"] input' virtualkeyboardpolicy manual
+#web attribute 'input[data-testid~="text_input.lazy"]' virtualkeyboardpolicy manual
 click '#text_input.lazy'
-#web attribute '[data-testid~="text_input.lazy"] input' virtualkeyboardpolicy none
+#web attribute 'input[data-testid~="text_input.lazy"]' virtualkeyboardpolicy none
 click 'Button "Read selection"'
-#web attribute '[data-testid~="text_input.lazy"] input' virtualkeyboardpolicy manual
+#web attribute 'input[data-testid~="text_input.lazy"]' virtualkeyboardpolicy manual

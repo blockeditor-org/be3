@@ -10,7 +10,7 @@ use crate::text_input::{FieldFace, field_geometry};
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CommandPaletteApi, CommandRowHandle, PaletteItems, TextInputHandle, TextRow,
+    CommandPaletteApi, PaletteItems, PaletteRowHandle, TextInputHandle, TextRow,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -38,8 +38,7 @@ pub fn CommandPalette(
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
     on_choose: Callback<String>,
 ) -> NodeId {
-    let search_id = format!("{id}.search");
-    let row_id = id.clone();
+    let id = store(id);
     view! {
         <unstyled::CommandPalette
             api
@@ -49,30 +48,28 @@ pub fn CommandPalette(
             label
             shown_in
             on_choose={move |key: String| on_choose.call(key)}
-            list_height=LIST_HEIGHT
-            spacing={PADDING.px()}
-            search_placeholder={placeholder}
-            search_content={move |handle| view! {
-                <PaletteSearch @test_id={search_id.clone()} handle />
-            }}
-            search_geometry={field_geometry()}
-            search_text={|row: TextRow| view! {
-                <FieldText row />
-            }}
-            scroll={|rows: NodeId| view! {
-                <Scroll fit=true>{rows}</Scroll>
-            }}
-            row={move |handle: CommandRowHandle| {
-                let row_test_id = format!("{row_id}.item.{}", handle.key);
-                view! {
-                    <PaletteRow @test_id={row_test_id} handle />
-                }
-            }}
-        >|content| {
-            let id = id.clone();
+        >|shown: Memo<Vec<String>>| {
+            let placeholder = placeholder.clone();
             view! {
                 <Backdrop scrim=Scrim::Soft>
-                    <PalettePanel @test_id={id}>{content}</PalettePanel>
+                    <PalettePanel @test_id={id.with(String::clone)}>
+                        <List spacing=PADDING>
+                            <PaletteField
+                                @test_id={id.with(|id| format!("{id}.search"))}
+                                placeholder
+                            />
+                            <ListItem max=LIST_HEIGHT shrink=1.0>
+                                <Scroll fit=true>
+                                    <ForEach value={shown}>|key: String|
+                                        <PaletteRow
+                                            @test_id={id.with(|id| format!("{id}.item.{key}"))}
+                                            key={key.clone()}
+                                        />
+                                    </ForEach>
+                                </Scroll>
+                            </ListItem>
+                        </List>
+                    </PalettePanel>
                 </Backdrop>
             }
         }</unstyled::CommandPalette>
@@ -97,61 +94,61 @@ fn PalettePanel(children: Child) -> NodeId {
 }
 
 #[component]
-pub(crate) fn PaletteSearch(handle: TextInputHandle) -> NodeId {
-    let TextInputHandle { field, .. } = handle;
+pub(crate) fn PaletteField(placeholder: Prop<String>) -> NodeId {
     view! {
-        <FieldFace handle>
-            <Frame
-                height=SEARCH_HEIGHT
-                fill=ColorRole::Surface
-                border={Border::new(ColorRole::Accent)}
-                radius=Radius::Md
-                padding={Padding::horizontal(PADDING_HORIZONTAL)}
-            >
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                    <Text color=TextColor::Muted align=TextAlign::Center>
-                        <Icon glyph=ICON_SEARCH />
-                    </Text>
-                    <ListItem grow=1.0>
-                        <Frame>{field}</Frame>
-                    </ListItem>
-                </List>
-            </Frame>
-        </FieldFace>
+        <unstyled::SearchField
+            placeholder
+            geometry={field_geometry()}
+            text={|row: TextRow| view! {
+                <FieldText row />
+            }}
+        >|handle: TextInputHandle|
+            <FieldFace handle>
+                <Frame
+                    height=SEARCH_HEIGHT
+                    fill=ColorRole::Surface
+                    border={Border::new(ColorRole::Accent)}
+                    radius=Radius::Md
+                    padding={Padding::horizontal(PADDING_HORIZONTAL)}
+                >
+                    <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                        <Text color=TextColor::Muted align=TextAlign::Center>
+                            <Icon glyph=ICON_SEARCH />
+                        </Text>
+                        <ListItem grow=1.0>
+                            <Frame>{handle.field}</Frame>
+                        </ListItem>
+                    </List>
+                </Frame>
+            </FieldFace>
+        </unstyled::SearchField>
     }
 }
 
 #[component]
-pub(crate) fn PaletteRow(handle: CommandRowHandle) -> NodeId {
-    let CommandRowHandle {
-        label,
-        detail,
-        glyph,
-        image,
-        shortcut,
-        checked,
-        disabled,
-        highlighted,
-        hovered,
-        ..
-    } = handle;
-    let trailing = create_memo(move || match checked.get() {
-        Some(true) => RowTrailing::Check,
-        _ => RowTrailing::None,
-    });
+pub(crate) fn PaletteRow(key: String) -> NodeId {
     view! {
-        <RowFace
-            hovered
-            selected={highlighted}
-            disabled
-            size=RowSize::Large
-            label
-            detail
-            glyph
-            image
-            leading=true
-            shortcut
-            trailing
-        />
+        <unstyled::PaletteRow key>|row: PaletteRowHandle| {
+            let checked = row.checked;
+            let trailing = create_memo(move || match checked.get() {
+                Some(true) => RowTrailing::Check,
+                _ => RowTrailing::None,
+            });
+            view! {
+                <RowFace
+                    hovered={row.hovered}
+                    selected={row.highlighted}
+                    disabled={row.disabled}
+                    size=RowSize::Large
+                    label={row.label}
+                    detail={row.detail}
+                    glyph={row.glyph}
+                    image={row.image}
+                    leading=true
+                    shortcut={row.shortcut}
+                    trailing
+                />
+            }
+        }</unstyled::PaletteRow>
     }
 }

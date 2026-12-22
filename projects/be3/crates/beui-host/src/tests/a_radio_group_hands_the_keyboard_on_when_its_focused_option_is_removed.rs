@@ -2,7 +2,7 @@ use super::*;
 use crate::native::with_reactive_scope;
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::{ChoiceKind, ChoiceOption, ChoiceOptionHandle};
+use crate::unstyled::{ChoiceButton, ChoiceButtonHandle, ChoiceKind};
 
 /// A radio group (any `Choice` but a dock's tab bar) whose focused option is taken away hands
 /// the keyboard to the option now in its place.
@@ -13,21 +13,18 @@ fn a_radio_group_hands_the_keyboard_on_when_its_focused_option_is_removed() {
     let selected = create_signal(Some(1usize));
     let document = build_node(move || {
         view! {
-            <unstyled::Choice
-                options={view! {
+            <unstyled::Choice values selected={selected} kind=ChoiceKind::Radio>
+                <List spacing=4.0>
                     <ForEach value={values}>|value: usize|
-                        <ChoiceOption
+                        <ChoiceButton
                             @test_id={format!("radio.{value}")}
                             value
                             label={format!("Option {value}")}
-                        />
+                        >|_: ChoiceButtonHandle|
+                            <Frame width=80.0 height=24.0 />
+                        </ChoiceButton>
                     </ForEach>
-                }}
-                selected={selected}
-                kind=ChoiceKind::Radio
-                spacing=4.0
-            >|_: ChoiceOptionHandle<usize>|
-                <Frame width=80.0 height=24.0 />
+                </List>
             </unstyled::Choice>
         }
     });
