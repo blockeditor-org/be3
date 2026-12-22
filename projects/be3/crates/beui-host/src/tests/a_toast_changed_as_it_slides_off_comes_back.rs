@@ -1,0 +1,45 @@
+use super::*;
+use crate::primitives::Frame;
+use crate::styled::*;
+
+#[test]
+fn a_toast_changed_as_it_slides_off_comes_back() {
+    let _root = crate::reactive::RootScope::new();
+    let toast = |message: &str| Toast {
+        id: 1,
+        message: message.to_owned(),
+        ..Toast::default()
+    };
+    let toasts = create_signal(vec![toast("Copying 1 of 2")]);
+    let document = build_node(move || {
+        let area = NodeRef::new();
+        view! {
+            <Frame @node_ref=&area width={VIEWPORT.x} height={VIEWPORT.y}>
+                <Toasts
+                    anchor={area}
+                    toasts={toasts}
+                    on_dismiss={move |id: u64| {
+                        toasts.update(|toasts| toasts.retain(|toast| toast.id != id))
+                    }}
+                />
+            </Frame>
+        }
+    });
+    let mut harness = Harness::new(document);
+    harness.settle();
+    let rests = harness.frame(Vec::new()).test_id_rect("toast.1");
+    let dismiss = harness.find("toast.1.dismiss");
+    harness.click(harness.center(dismiss));
+    harness.advance(Duration::from_millis(30));
+    let sliding = harness.frame(Vec::new()).test_id_rect("toast.1");
+    assert!(sliding.is_some());
+    assert_ne!(sliding, rests, "it is on its way off");
+
+    toasts.set(vec![toast("Copying 2 of 2")]);
+    harness.settle();
+    assert_eq!(
+        harness.frame(Vec::new()).test_id_rect("toast.1"),
+        rests,
+        "what it says now is new"
+    );
+}

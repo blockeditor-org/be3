@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use be_sdk_beui::beui::styled::LEVEL_TOAST_DURATION;
+use crate::root::osd::OSD_DURATION;
 
 use super::*;
 
@@ -83,9 +83,7 @@ fn a_volume_key_shows_the_level_the_host_reports_until_it_fades() {
     assert!(fixture.test.shown("desktop.osd.0"));
     fixture.test.snapshot("a_mute_key_shows_the_volume_muted");
 
-    fixture
-        .test
-        .advance(LEVEL_TOAST_DURATION + Duration::from_secs(1));
+    fixture.test.advance(OSD_DURATION + Duration::from_secs(1));
     fixture.test.run();
     fixture.settle();
     assert!(

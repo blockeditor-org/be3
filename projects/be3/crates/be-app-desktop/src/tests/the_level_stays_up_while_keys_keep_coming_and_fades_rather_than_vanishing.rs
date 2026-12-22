@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use be_sdk_beui::beui::styled::LEVEL_TOAST_DURATION;
+use crate::root::osd::OSD_DURATION;
 
 use super::*;
 
@@ -22,7 +22,7 @@ fn the_level_stays_up_while_keys_keep_coming_and_fades_rather_than_vanishing() {
 
     fixture
         .test
-        .advance(LEVEL_TOAST_DURATION - Duration::from_millis(100));
+        .advance(OSD_DURATION - Duration::from_millis(100));
     fixture.test.run();
     fixture.settle();
     assert!(
@@ -33,7 +33,7 @@ fn the_level_stays_up_while_keys_keep_coming_and_fades_rather_than_vanishing() {
     assert!(fixture.test.host_key(Modifiers::NONE, Key::VolumeUp));
     fixture
         .test
-        .advance(LEVEL_TOAST_DURATION - Duration::from_millis(100));
+        .advance(OSD_DURATION - Duration::from_millis(100));
     fixture.test.run();
     fixture.settle();
     assert!(

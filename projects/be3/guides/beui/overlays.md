@@ -421,10 +421,8 @@ toast is dismissed or taken away before it looks for it gone, and before it
 presses one that has just come in.
 A toast its owner changes under the same `id` changes in place, and its time begins again.
 
-`styled::LevelToast` (on `unstyled::BriefToast`) shows the volume, brightness or other level a
-key just changed, low in the middle of an area: it shows a moment each time its `shown` trigger
-fires and fades, takes no press and no focus, and covers only its card, so program windows show
-and are pressed around it.
+A stack given no `on_dismiss` asks something: its toasts' own buttons are the only way out, so
+they have no X and are not swiped. A toast its owner changes as it slides off comes back.
 
 `unstyled::Floating` pins a child
 to the top or bottom edge of another node, taking no space (`styled::Tree`'s

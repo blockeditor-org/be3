@@ -10,11 +10,13 @@ fn power_messages_round_trip() {
         log_out: true,
         session: true,
         ending: None,
+        too_late: false,
     };
     watched_round_trips::<PowerWatch>(available);
     for end in SessionEnd::ALL {
         watched_round_trips::<PowerWatch>(PowerAvailability {
             ending: Some(end),
+            too_late: true,
             ..available
         });
     }

@@ -1,10 +1,11 @@
+use super::osd::{Level, LevelOsd};
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
     ICON_MIC, ICON_MIC_OFF, ICON_PLAY, ICON_SKIP_BACK, ICON_SKIP_FORWARD, ICON_SQUARE, ICON_SUN,
     ICON_SUN_DIM, ICON_VOLUME_1, ICON_VOLUME_2, ICON_VOLUME_X,
 };
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::{Frame, Level, LevelToast};
+use be_sdk_beui::beui::styled::Frame;
 use be_sdk_beui::beui::{Key, NodeId, Rect};
 use be_sdk_beui::desktop;
 use be_sdk_beui::{Editor, MediaLevel, MediaLevels, MediaRequest, MediaWatch, PlayerCommand};
@@ -230,12 +231,6 @@ pub(super) fn MediaKeys(editor: Editor, osd: Osd) -> NodeId {
 #[component]
 pub(super) fn LevelDisplay(osd: Osd, area: Memo<Rect>, display: u32) -> NodeId {
     view! {
-        <LevelToast
-            level={osd.level}
-            shown={osd.shows}
-            area
-            most={MediaLevel::LOUDEST}
-            id={format!("desktop.osd.{display}")}
-        />
+        <LevelOsd level={osd.level} shown={osd.shows} area display />
     }
 }

@@ -26,6 +26,10 @@ fn the_ending_toast_waits_for_the_programs_still_open_and_answers() {
         "the program asking about unsaved changes is named"
     );
     assert!(fixture.says("Log out now"));
+    assert!(
+        !fixture.test.shown("toast.0.dismiss"),
+        "only its buttons answer it"
+    );
     fixture
         .test
         .desk_snapshot("logging_out_waits_for_a_program_still_open", 0);
@@ -55,10 +59,13 @@ fn the_ending_toast_waits_for_the_programs_still_open_and_answers() {
         "each program is named once, in the order of its tabs"
     );
 
-    fixture.allow_power(EVERYTHING);
+    fixture.allow_power(PowerAvailability {
+        too_late: true,
+        ..ending(SessionEnd::PowerOff)
+    });
     fixture.test.settle();
     assert!(
         !fixture.test.shown("toast.0"),
-        "the toast goes once the session goes on"
+        "the toast goes once the ending can no longer be stopped"
     );
 }

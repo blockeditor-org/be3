@@ -202,8 +202,8 @@ pub use time_list::{
     TimeList, TimeListApi, TimeListHandle, TimeOption, TimeOptionHandle, grid_columns,
 };
 pub use toast::{
-    BriefToast, TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, ToastItem, ToastLog,
-    Toasts, ToastsHandle,
+    TOAST_DURATION, TOAST_LIMIT, Toast, ToastAction, ToastHandle, ToastItem, ToastLog, Toasts,
+    ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use toolbar::Toolbar;
