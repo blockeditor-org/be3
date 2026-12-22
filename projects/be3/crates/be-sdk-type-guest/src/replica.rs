@@ -30,12 +30,34 @@ use crate::{
 /// pause, which is the state retention prefers to keep.
 pub const QUIET_INTERVAL: u64 = 30_000;
 
-/// How long a replica waits before it puts again the part of an edit whose put failed.
-const PUT_RETRY_INTERVAL: u64 = 5_000;
+/// How long a replica waits before it tries again what failed (`Retry`), doubling up to
+/// `RETRY_CEILING`.
+const RETRY_INTERVAL: u64 = 5_000;
+pub(crate) const RETRY_CEILING: u64 = 60_000;
 
-/// The longest a replica waits between puts of an edit's part, which double from
-/// `PUT_RETRY_INTERVAL`.
-const PUT_RETRY_CEILING: u64 = 60_000;
+/// When what failed is tried again, and how often it failed since it last went through.
+#[derive(Clone, Copy, Default)]
+struct Retry {
+    at: Option<u64>,
+    failures: u8,
+}
+
+impl Retry {
+    fn failed(&mut self, now: u64) {
+        let wait = (RETRY_INTERVAL << self.failures.min(4)).min(RETRY_CEILING);
+        self.failures = self.failures.saturating_add(1);
+        self.at = Some(now + wait);
+    }
+
+    /// Whether its time has come, which it then waits for no more.
+    fn take_due(&mut self, now: u64) -> bool {
+        self.at.take_if(|at| now >= *at).is_some()
+    }
+
+    fn settled(&mut self) {
+        *self = Self::default();
+    }
+}
 
 /// How long the first wait is before a part that could not be read is read again; it doubles up
 /// to `READ_RETRY_CEILING`. The order waits behind it: every replica applies the entry, so none
@@ -694,16 +716,6 @@ enum MergeThen<C> {
 /// How often a part read of a merge is tried before the merge gives up and reports it.
 const MERGE_READ_TRIES: u8 = 3;
 
-/// How long a merge that could not read its parts waits to be tried again, doubling up to the
-/// ceiling.
-const MERGE_RETRY_INTERVAL: u64 = 5_000;
-pub(crate) const MERGE_RETRY_CEILING: u64 = 60_000;
-
-/// How long a holder whose seal failed (its block's key not on this device while offline, say)
-/// waits before it seals again, doubling up to `SEAL_RETRY_CEILING`.
-const SEAL_RETRY_INTERVAL: u64 = 5_000;
-const SEAL_RETRY_CEILING: u64 = 60_000;
-
 enum Wait<C> {
     /// Whether a seal heard is news on this replica's head, or one the head holds already.
     Judged {
@@ -957,15 +969,14 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The seal made on the head it opened at, which the server took before the journal was
     /// trimmed (`opening.sealed-head`): taken once the journal is replayed.
     sealed_head: Option<be_sdk_type_api::SealedHead>,
-    /// When a replica puts again the part of an operation whose put failed.
-    put_retry_at: Option<u64>,
-    /// When a merge that could not read its parts or be published is tried again, and how often
-    /// it failed since one was.
-    merge_retry_at: Option<u64>,
-    merge_failures: u8,
-    /// When a holder whose seals failed seals again, and how many failed in a row.
-    seal_retry_at: Option<u64>,
-    seal_failures: u8,
+    /// The part of an operation whose put failed.
+    put_retry: Retry,
+    /// A merge that could not read its parts or be published.
+    merge_retry: Retry,
+    /// A holder's seal that failed (its block's key not on this device while offline, say).
+    seal_retry: Retry,
+    /// A start over the server's journal is not heard to have taken (`start_over`).
+    start_over_retry: Retry,
     /// The order's last number in a seal the server refused for good: no other is made until
     /// the order goes past it, as it would hold the same.
     seal_refused_at: Option<u64>,
@@ -1063,7 +1074,6 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     read_failures: HashMap<PartRef, u32>,
     read_retry: HashMap<PartRef, u64>,
     /// How many times in a row a put failed.
-    put_failures: u32,
     /// What the server lacks of the edits made here (`ToEditor::Lacking`).
     lacking: Lacking,
     /// The journal opened on is this device's own, numbered offline (`opening.journal-kept`).
@@ -1197,15 +1207,16 @@ where
             self.read_retry.remove(&part);
         }
         self.resume_load();
-        if self.put_retry_at.is_some_and(|at| self.now >= at) {
-            self.put_retry_at = None;
+        if self.put_retry.take_due(self.now) {
             self.flush();
+        }
+        if self.start_over_retry.take_due(self.now) {
+            self.start_over();
         }
         if self.seal_read_at.is_some_and(|at| self.now >= at) {
             self.seal_read_at = None;
         }
-        if self.merge_retry_at.is_some_and(|at| self.now >= at) {
-            self.merge_retry_at = None;
+        if self.merge_retry.take_due(self.now) {
             // The holder reconciles; any other replica leaves that to the holder.
             if self.is_holder() {
                 self.jobs.push_back(Job::Reconcile);
@@ -1238,8 +1249,9 @@ where
             false => self.commit_at(),
         };
         seal.into_iter()
-            .chain(self.put_retry_at)
-            .chain(self.merge_retry_at)
+            .chain(self.put_retry.at)
+            .chain(self.start_over_retry.at)
+            .chain(self.merge_retry.at)
             .chain(self.seal_read_at)
             .chain(self.closing.map(|since| since + CLOSING_PATIENCE))
             .min()
@@ -1475,11 +1487,10 @@ where
             },
             opened_journal: opened.journal,
             sealed_head: opened.sealed_head,
-            put_retry_at: None,
-            merge_retry_at: None,
-            merge_failures: 0,
-            seal_retry_at: None,
-            seal_failures: 0,
+            put_retry: Retry::default(),
+            merge_retry: Retry::default(),
+            seal_retry: Retry::default(),
+            start_over_retry: Retry::default(),
             seal_refused_at: None,
             merge_refused_onto: None,
             told_refused: false,
@@ -1523,7 +1534,6 @@ where
             reading: BTreeMap::new(),
             read_failures: HashMap::new(),
             read_retry: HashMap::new(),
-            put_failures: 0,
             lacking: Lacking::default(),
             journal_kept: opened.journal_kept,
             commits_kept: opened.commits_kept,
@@ -1762,7 +1772,7 @@ where
     fn put_answered(&mut self, hash: Hash, result: Result<PartRef, String>) {
         match result {
             Ok(part) => {
-                self.put_failures = 0;
+                self.put_retry.failures = 0;
                 self.uploads.insert(hash, Upload::Put(part));
                 self.jobs.push_back(Job::Unblocked);
             }
@@ -1773,10 +1783,7 @@ where
                 ));
                 // Kept, and put again after a while, when it next goes out.
                 if !self.unsent.is_empty() || !self.reloads_putting.is_empty() {
-                    let wait =
-                        (PUT_RETRY_INTERVAL << self.put_failures.min(4)).min(PUT_RETRY_CEILING);
-                    self.put_failures += 1;
-                    self.put_retry_at = Some(self.now + wait);
+                    self.put_retry.failed(self.now);
                 }
             }
         }
@@ -1789,12 +1796,12 @@ where
         // and be rejected at each tick until the merge's timer fires. The work stays in the
         // journal.
         // Nor one the server refused as it stands (`seal_refused`).
-        if self.merge_failures > 0 || self.seal_refused_at == Some(self.applied) {
+        if self.merge_retry.failures > 0 || self.seal_refused_at == Some(self.applied) {
             return None;
         }
         let since = self.owes_since?;
         // A seal that failed is tried again on its own timer, not at each pause.
-        if let Some(at) = self.seal_retry_at {
+        if let Some(at) = self.seal_retry.at {
             return Some(at);
         }
         if self.ordered_bytes >= JOURNAL_BYTES || !self.keep.is_empty() {
@@ -1834,8 +1841,9 @@ where
     /// The holder starts the order over from its head, without what the journal holds that it
     /// could not read, under a name no order had: a seal of the one before that waits on a device
     /// away is then merged, not taken for held by its number. Tried again on each head it
-    /// publishes until the server's journal is heard to start there, which takes no such trim
-    /// once its head moved.
+    /// publishes, and on a timer, until the server's journal is heard to start there: the server
+    /// takes no such trim once its head moved, and one may not reach it, or the device not have
+    /// the base's parts at hand to send it. What is typed waits meanwhile (`flush`).
     fn start_over(&mut self) {
         if !self.starts_over || !self.is_holder() {
             return;
@@ -1845,6 +1853,10 @@ where
             self.merges += 1;
         }
         self.rebase_journal();
+        // On no commit, or in a session the host made up, no server is asked.
+        if self.base.is_some() && !self.state.is_made_up() {
+            self.start_over_retry.failed(self.now);
+        }
     }
 
     /// `content`, the type's session state, with how far the order holds each origin as of
@@ -2555,9 +2567,8 @@ where
                 // A new lease is a new chance for a failed seal, and for a merge that failed: it
                 // may have gone to a session this device has left, and what it brings in would be
                 // missing from what is shown until its timer.
-                self.seal_failures = 0;
-                self.seal_retry_at = None;
-                if self.merge_retry_at.take().is_some() {
+                self.seal_retry.settled();
+                if self.merge_retry.at.take().is_some() {
                     self.jobs.push_back(Job::Reconcile);
                 }
                 self.seal_refused_at = None;
@@ -2750,7 +2761,7 @@ where
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
         self.heard_seals.push_front(seal);
-        self.seal_read_at = Some(self.now + MERGE_RETRY_INTERVAL);
+        self.seal_read_at = Some(self.now + RETRY_INTERVAL);
     }
 
     /// Whether the order waits for a seal heard, whose content is still read: what it numbers
@@ -2772,8 +2783,7 @@ where
         self.confirmed = content;
         self.settle_at(head, through);
         self.sealed_state = state;
-        self.merge_failures = 0;
-        self.merge_retry_at = None;
+        self.merge_retry.settled();
         self.landed_anew(shown);
     }
 
@@ -3198,12 +3208,10 @@ where
     /// A seal that failed leaves the work unsealed, journaled, and is tried again on a timer that
     /// doubles up to a ceiling: until then the replica owes no seal (`seal_would_settle`), or a
     /// host that seals what is owed on every frame would fail it on every frame. Once the time
-    /// passes, `seal_retry_at` stays set until a seal settles or fails again: `commit_at` makes
+    /// passes, `seal_retry.at` stays set until a seal settles or fails again: `commit_at` makes
     /// the retry due, and `sealing` keeps a second one from starting while it is on its way.
     fn seal_failed(&mut self) {
-        let wait = (SEAL_RETRY_INTERVAL << self.seal_failures.min(4)).min(SEAL_RETRY_CEILING);
-        self.seal_failures = self.seal_failures.saturating_add(1);
-        self.seal_retry_at = Some(self.now + wait);
+        self.seal_retry.failed(self.now);
     }
 
     /// A merge that could not have its parts, or be published, is dropped, so the replica goes
@@ -3211,7 +3219,7 @@ where
     /// resolves only with its parts, and is done only once it is published. The failure is
     /// reported once, not at each try.
     fn merge_failed(&mut self, error: String) {
-        if self.merge_failures == 0 {
+        if self.merge_retry.failures == 0 {
             self.error(error);
         }
         self.merge_waits();
@@ -3219,9 +3227,7 @@ where
 
     /// The merge is made again on its timer.
     fn merge_waits(&mut self) {
-        let wait = (MERGE_RETRY_INTERVAL << self.merge_failures.min(4)).min(MERGE_RETRY_CEILING);
-        self.merge_failures = self.merge_failures.saturating_add(1);
-        self.merge_retry_at = Some(self.now + wait);
+        self.merge_retry.failed(self.now);
     }
 
     /// A part the merge asked for was read, or could not be: a read that failed is tried again,
@@ -3529,8 +3535,7 @@ where
         let unsealed = self.has_unsealed_work();
         // A resume that needs no merge settles any merge that was failing.
         if !matches!(resume, Resume::Merge { .. } | Resume::FastForward { .. }) {
-            self.merge_failures = 0;
-            self.merge_retry_at = None;
+            self.merge_retry.settled();
         }
         match resume {
             Resume::Empty | Resume::UpToDate | Resume::Publish { .. } => {}
@@ -3703,8 +3708,7 @@ where
                 ..
             } => {
                 self.sealing = rest.is_some();
-                self.seal_failures = 0;
-                self.seal_retry_at = None;
+                self.seal_retry.settled();
                 self.seal_refused_at = None;
                 self.told_refused = false;
                 if let Some(kept) = kept {
@@ -3736,8 +3740,7 @@ where
             }
             // The order waited for it (`sealing_out`), so it holds all this replica applied.
             AfterPublish::Merged { value, through, .. } => {
-                self.merge_failures = 0;
-                self.merge_retry_at = None;
+                self.merge_retry.settled();
                 self.seal_refused_at = None;
                 self.told_refused = false;
                 let state = value.session_state();
@@ -3785,8 +3788,7 @@ where
                 }
             }
             AfterPublish::Merged { onto, through, .. } => {
-                self.merge_failures = 0;
-                self.merge_retry_at = None;
+                self.merge_retry.settled();
                 self.seal_refused_at = Some(through);
                 self.merge_refused_onto = Some(onto);
             }
@@ -3804,7 +3806,7 @@ where
             _ if behind => self.publish_failed(then),
             AfterPublish::Seal {
                 retry: true, reply, ..
-            } if self.merge_failures == 0 => {
+            } if self.merge_retry.failures == 0 => {
                 self.jobs.push_front(Job::Seal {
                     sealing: Sealing::Once,
                     reply,
@@ -4608,7 +4610,7 @@ where
             self.keep_stash(commit);
         }
         // A barrier landed: what was refused for being beneath it goes now.
-        if self.merge_retry_at.take().is_some() && self.is_holder() {
+        if self.merge_retry.at.take().is_some() && self.is_holder() {
             self.jobs.push_back(Job::Reconcile);
         }
         if let Some(id) = sent.and_then(|sent| sent.reply) {
@@ -4728,10 +4730,10 @@ where
     fn seal_would_settle(&self) -> bool {
         self.owes()
             && !self.diverged
-            && self.merge_failures == 0
+            && self.merge_retry.failures == 0
             && self.reloading.is_empty()
             && self.reloads_putting.is_empty()
-            && self.seal_retry_at.is_none_or(|at| self.now >= at)
+            && self.seal_retry.at.is_none_or(|at| self.now >= at)
             && self.seal_refused_at != Some(self.applied)
     }
 
@@ -4987,9 +4989,12 @@ where
             self.submit_reloads();
         }
         // A put that failed goes again on its timer (`tick`), whatever asks meanwhile.
+        // Of an order about to be started over, the server may hold a submission it then drops,
+        // or number one it does. (None is told that it was on a block with no commit.)
         if !self.loaded
             || self.released
-            || self.put_retry_at.is_some()
+            || (self.starts_over && self.base.is_some() && !self.state.is_made_up())
+            || self.put_retry.at.is_some()
             || self.diverged
             || self.putting()
             || self.pending.iter().any(|sent| sent.operation.is_some())
@@ -5241,7 +5246,7 @@ where
     /// reload on its way.
     fn submit_reloads(&mut self) {
         while let Some(reload) = self.reloads_putting.front() {
-            if self.put_retry_at.is_some() {
+            if self.put_retry.at.is_some() {
                 return;
             }
             let Some(state) = self.payload_of(reload.state.clone()) else {
@@ -6106,10 +6111,10 @@ where
             unsent: count(self.unsent.len()),
             doubtful: count(self.doubtful.len()),
             putting: self.putting(),
-            put_retry_at: self.put_retry_at,
-            merge_retry_at: self.merge_retry_at,
-            seal_retry_at: self.seal_retry_at,
-            merge_failures: self.merge_failures,
+            put_retry_at: self.put_retry.at,
+            merge_retry_at: self.merge_retry.at,
+            seal_retry_at: self.seal_retry.at,
+            merge_failures: self.merge_retry.failures,
             resubmits_through: self
                 .unsent
                 .front()
@@ -6398,8 +6403,7 @@ where
         }
         if was_holder && !self.is_holder() {
             // A merge that was failing is the new holder's to do.
-            self.merge_failures = 0;
-            self.merge_retry_at = None;
+            self.merge_retry.settled();
             self.reloading.clear();
             self.reconcile_after_restart = false;
         }
@@ -6465,7 +6469,7 @@ where
             // The merge it waited behind failed or was refused: it would be rejected again.
             Sealing::Once => {
                 !self.is_holder()
-                    || self.merge_failures > 0
+                    || self.merge_retry.failures > 0
                     || self.seal_refused_at == Some(self.applied)
             }
         };

@@ -857,7 +857,7 @@ leaving them all costs what that client joined, and forgets an empty session.
 After a restart every session is empty and rebuilds from joins.
 
 Each block's journal (projects/be3/guides/blocks/client.md, "The journal") is two tables,
-`block_journals` (tag, run, base, the order's last number and barrier, and its last number
+`block_journals` (tag, the order's name and run, base, the order's last number and barrier, and its last number
 as the run started) and
 `journal_entries` (an id unique per block), written by `be_server::journal` and
 deleted with the block. It is kept whether or not anyone is in the session, so
@@ -877,7 +877,7 @@ one order: of two devices that both take themselves for the holder, the
 compare-and-swap takes one, and the other is rejected and trims nothing, so a
 trim never outruns its commit, nor a sealing commit its trim, and a sealing publish needs no holder check. A
 trim with no new commit (the last one out restarting the session, a new build
-starting the journal over: a publish of the head on itself) needs the head to be
+or one that cannot read an entry starting the journal over: a publish of the head on itself) needs the head to be
 the base's commit and the caller to be the holder at the order's tip, by the
 server's derivation, checked with the registry held while the trim is written
 (`SessionRegistry::holding`). A seal names the build that made it and the run of
@@ -888,7 +888,10 @@ head as it is, and its publish with it (`journal::refuses`): of an earlier run (
 numbers are reused once the order starts over), below the journal's base, past
 the order's last number, before a barrier, or short of what the order had numbered as its
 run started. Its holder merges the newest head, or tries again once it heard more; the
-outbox sends it once more without the seal (`Peer::send_waiting`). A seal by another build
+outbox sends it once more without the seal (`Peer::send_waiting`). A trim with no new
+commit that names another order than the journal's (another build's, or its own started over
+without entries that no longer read) is taken whatever run it names: it drops the entries and
+marks the journal `lost`. A seal of another order
 than the journal's, or a merge's that starts the journal from a commit it brings in, is no
 reason to refuse the publish, which goes through untrimmed and untold. Only a later run's
 base, with nothing numbered past the journal's base, goes back, starting the

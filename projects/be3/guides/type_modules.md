@@ -679,7 +679,9 @@ order: presence, channel messages and held layers. The rules an agent most needs
   by another build is handed over without its entries, at its last number, and
   `lost` (`Journal::lost`, the one place a replica learns it), and the replica
   reports them lost (`status.undo.lost-edits`); its holder starts the journal
-  over (`start_over`), under a new name (projects/be3/guides/blocks/client.md, "Runs"). It reads the parts the journal names first, again on a timer while reads
+  over (`start_over`), under a new name (projects/be3/guides/blocks/client.md, "Runs"), and
+  submits nothing until it hears the journal starts there, as the trim would drop it. It trims again on
+  each head it publishes and on a timer (`start_over_retry`), as a trim may be refused or lost. It reads the parts the journal names first, again on a timer while reads
   fail, its editors showing it loading meanwhile; one it could not read in
   `JOURNAL_PART_TRIES` (about a minute) is given up, and a journal needing a
   part it gave up (its base's state, an operation's, a restart's state) opens
@@ -718,7 +720,8 @@ order: presence, channel messages and held layers. The rules an agent most needs
   before it replays it. A read that fails is tried again after 1 s, doubling to a
   minute, for as long as it fails, since every replica applies the entry; a part
   longer than `LARGEST_PART` is passed over by every replica unread. A put that
-  fails is tried again after 5 s, doubling to a minute (`put_retry_at`). No
+  fails is tried again after 5 s, doubling to a minute (`Retry`, as for a seal or a merge
+  that failed). No
   commit holds the part until the holder seals, so the server's hold on it
   lasts the whole upload grace. `replay`, for a reader outside the session,
   reads the parts the journal names (its base state's, an operation's) under

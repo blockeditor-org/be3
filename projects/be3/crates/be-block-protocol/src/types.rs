@@ -350,13 +350,14 @@ pub struct JournalBase {
 /// build of the block's type that sealed it, and the run of the order it seals: a new one starts each
 /// time the session starts over, which reuses sequence numbers, and each time it merges in a head,
 /// which no sequence number brings in. The server trims only with a seal of the journal's build and
-/// run or a later run, at or past its base, and in a run only with what holds all the order had
-/// numbered as the run started.
+/// order, of its run or a later one, at or past its base, and in a run only with what holds all the
+/// order had numbered as the run started. A trim by the session's holder that names another order
+/// starts the journal over without the entries it had.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct JournalSeal {
     pub tag: Hash,
-    pub run: u64,
+    pub run: be_block_commit::Run,
     pub base: JournalBase,
 }
 
@@ -368,7 +369,8 @@ pub struct Journal {
     pub tag: Hash,
     pub base: JournalBase,
     pub entries: Vec<JournalEntry>,
-    /// A rebase by another build dropped entries since the base's commit: edits made with the build
-    /// before were lost, which every device opening the block is told until the next commit.
+    /// The order was started over without entries numbered since the base's commit, which another
+    /// build wrote or which no longer read: every device opening the block is told so until the next
+    /// commit.
     pub lost: bool,
 }

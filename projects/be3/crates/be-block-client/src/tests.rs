@@ -1807,7 +1807,7 @@ fn sealing<C: BlockContent>(
         SealsJournal {
             commit: None,
             tag: BUILD,
-            run: 0,
+            run: be_block_commit::Run::FIRST,
             through,
             state: format!("state through {through}").into_bytes(),
             parts: Vec::new(),

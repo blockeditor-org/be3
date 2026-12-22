@@ -33,7 +33,7 @@ async fn a_seal_whose_journal_base_the_server_never_takes_goes_without_it() {
         .seals_journal(Some(SealsJournal {
             commit: None,
             tag: BUILD,
-            run: be_block_commit::Run::FIRST.number,
+            run: be_block_commit::Run::FIRST,
             through: 1,
             state: vec![0; 5 * 1024 * 1024],
             parts: Vec::new(),

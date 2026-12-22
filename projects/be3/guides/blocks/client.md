@@ -360,7 +360,8 @@ arrives.
   too large), again without its trim (`send_waiting`), as nothing would make it
   anew. A merge is a seal too (projects/be3/decisions/a_merge_is_a_seal.md). A base that goes back while nothing after the
   journal's own base was numbered (the last one out, sequence zero) starts the
-  order afresh. Entries of another build are dropped, and the journal marked
+  order afresh. A trim that starts the order over under another name (`JournalSeal::run`) drops the
+  entries it had, another build's or ones that no longer read, and the journal is marked
   `lost` until it moves to another commit, so every device opening the block
   meanwhile is told.
 - This device's journal in the refs database copies what it heard

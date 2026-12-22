@@ -4,7 +4,7 @@
 //! session's replicas submit here (`submit`), and the lease holder's seals trim it (`rebase`) in
 //! the transaction of the publish that seals it.
 
-use be_block_commit::CommitId;
+use be_block_commit::{CommitId, Run};
 use be_block_protocol::{ErrorCode, Journal, JournalBase, JournalEntry};
 use be_block_session::{OpId, Sequencer, Submission};
 use be_lib_parts::Hash;
@@ -31,7 +31,7 @@ struct Head {
     lost: bool,
     /// The run of the order its base is in, as the seal that wrote the base said
     /// (`JournalSeal::run`).
-    run: u64,
+    run: Run,
     /// The order's last number as that run's first base was written.
     run_starts: u64,
 }
@@ -43,8 +43,8 @@ fn head(
 ) -> Result<Option<Head>, ServerError> {
     database
         .query_row(
-            "SELECT tag, base_commit, base_sequence, base_state, sequence, barrier, lost, run,
-                    run_starts
+            "SELECT tag, base_commit, base_sequence, base_state, sequence, barrier, lost, run_order,
+                    run, run_starts
              FROM block_journals WHERE organization_id = ?1 AND block_id = ?2",
             params![organization.to_string(), block.to_string()],
             |row| {
@@ -56,14 +56,15 @@ fn head(
                     row.get::<_, i64>(4)?,
                     row.get::<_, i64>(5)?,
                     row.get::<_, bool>(6)?,
-                    row.get::<_, i64>(7)?,
+                    row.get::<_, Option<i64>>(7)?,
                     row.get::<_, i64>(8)?,
+                    row.get::<_, i64>(9)?,
                 ))
             },
         )
         .optional()?
         .map(
-            |(tag, commit, base_sequence, state, sequence, barrier, lost, run, run_starts)| {
+            |(tag, commit, base_sequence, state, sequence, barrier, lost, order, run, run_starts)| {
                 Ok(Head {
                     tag: Hash::from_bytes(tag.try_into().map_err(|_| ServerError::Corrupt)?),
                     base: JournalBase {
@@ -77,7 +78,10 @@ fn head(
                         barrier: barrier as u64,
                     },
                     lost,
-                    run: run as u64,
+                    run: Run {
+                        order: order.map(|order| order as u64),
+                        number: run as u64,
+                    },
                     run_starts: run_starts as u64,
                 })
             },
@@ -212,11 +216,17 @@ pub fn submit(
             transaction.execute(
                 "INSERT INTO block_journals
                      (organization_id, block_id, tag, base_commit, base_sequence, base_state,
-                      sequence, barrier)
+                      sequence, barrier, run_order, run)
                  VALUES (?1, ?2, ?3,
                          (SELECT head FROM blocks WHERE organization_id = ?1 AND id = ?2),
-                         0, x'', 0, 0)",
-                params![org, id, tag.as_bytes().as_slice()],
+                         0, x'', 0, 0, ?4, ?5)",
+                params![
+                    org,
+                    id,
+                    tag.as_bytes().as_slice(),
+                    Run::FIRST.order.map(|order| order as i64),
+                    Run::FIRST.number as i64
+                ],
             )?;
             Sequencer::starting(0)
         }
@@ -286,7 +296,7 @@ pub fn submit(
 /// (`commit == expected`); a seal publishes one.
 pub struct Seal {
     pub tag: Hash,
-    pub run: u64,
+    pub run: Run,
     pub base: JournalBase,
     /// The commit the seal goes on: its own for a trim with no new commit, and for one that
     /// starts the journal from a commit it merges.
@@ -299,7 +309,7 @@ pub struct Seal {
 /// lease (`SessionRegistry::holding`).
 pub struct Asked {
     pub tag: Hash,
-    pub run: u64,
+    pub run: Run,
     pub base: JournalBase,
     pub holding: Box<dyn FnOnce() -> Option<crate::sessions::Holding> + Send>,
 }
@@ -314,7 +324,16 @@ pub struct Trimmed {
     pub state: Option<Vec<u8>>,
 }
 
-/// Whether the journal's own build made `seal` before something it holds: of an earlier run
+impl Head {
+    /// Whether a seal by the build `tag` in `run` counts another order than the journal's:
+    /// another build's, or one started over without entries the journal's holds. An order with
+    /// no name is never known to be the same.
+    fn other_order(&self, tag: Hash, run: Run) -> bool {
+        self.tag != tag || run.order.is_none() || self.run.order != run.order
+    }
+}
+
+/// Whether the journal's own order made `seal` before something it holds: of an earlier run
 /// than the journal's base (sequence numbers are reused once the order starts over, so its
 /// numbers name other entries), below the journal's base, past the order's last number,
 /// before a barrier (a replacement or a restart, which only what holds the entries before it
@@ -322,14 +341,14 @@ pub struct Trimmed {
 /// seals, the one of the later run then holds all the other does. Only the last one out
 /// restarting goes back, to no number at all, while nothing after the journal's own base was
 /// numbered: it starts the order afresh.
-fn behind(before: &Head, tag: Hash, run: u64, base: &JournalBase) -> bool {
-    let afresh = run > before.run
+fn behind(before: &Head, tag: Hash, run: Run, base: &JournalBase) -> bool {
+    let afresh = run.number > before.run.number
         && base.sequence == 0
         && before.order.sequence <= before.base.sequence;
-    before.tag == tag
-        && (run < before.run
+    !before.other_order(tag, run)
+        && (run.number < before.run.number
             || base.sequence > before.order.sequence
-            || (run == before.run && base.sequence < before.run_starts)
+            || (run.number == before.run.number && base.sequence < before.run_starts)
             || (!afresh && base.sequence < before.base.sequence.max(before.order.barrier)))
 }
 
@@ -349,10 +368,11 @@ pub fn refuses(
 /// after it, and the order goes on from the number answered; none when the seal is stale and
 /// the journal stays as it was.
 ///
-/// A seal is stale when it is `behind` the journal, or, with a new commit, of another build. A
-/// trim with no new commit by another build (a new build starting the journal over) drops the
-/// entries of the build before, since the holder could not have applied them, and every device
-/// opening the block is told so until the journal moves to another commit.
+/// A seal is stale when it is `behind` the journal, or, with a new commit, of another order
+/// (`Head::other_order`). A trim with no new commit that names another order starts the journal
+/// over: it drops the entries numbered before, which the holder could not have applied (another
+/// build's, or ones that no longer read), whatever run they were in, and every device opening the
+/// block is told so until the journal moves to another commit.
 pub fn rebase(
     transaction: &Connection,
     organization: Uuid,
@@ -368,9 +388,9 @@ pub fn rebase(
     } = *seal;
     let (org, id) = (organization.to_string(), block.to_string());
     let before = head(transaction, organization, block)?;
-    let other = before.as_ref().is_some_and(|head| head.tag != tag);
+    let other = before.as_ref().is_some_and(|head| head.other_order(tag, run));
     if let Some(head) = &before {
-        if (other && (new_commit || run < head.run)) || behind(head, tag, run, base) {
+        if (other && new_commit) || behind(head, tag, run, base) {
             return Ok(None);
         }
     }
@@ -383,7 +403,7 @@ pub fn rebase(
         _ => Sequencer::starting(base.sequence),
     };
     let run_starts = match &before {
-        Some(head) if head.run == run => head.run_starts.min(order.sequence),
+        Some(head) if !other && head.run == run => head.run_starts.min(order.sequence),
         _ => order.sequence,
     };
     let restarted = before
@@ -416,8 +436,8 @@ pub fn rebase(
     transaction.execute(
         "INSERT OR REPLACE INTO block_journals
              (organization_id, block_id, tag, base_commit, base_sequence, base_state, sequence,
-              barrier, lost, run, run_starts)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+              barrier, lost, run_order, run, run_starts)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             org,
             id,
@@ -428,7 +448,8 @@ pub fn rebase(
             order.sequence as i64,
             order.barrier as i64,
             lost,
-            run as i64,
+            run.order.map(|order| order as i64),
+            run.number as i64,
             run_starts as i64
         ],
     )?;

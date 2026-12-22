@@ -215,7 +215,7 @@ pub struct Write<'a> {
 #[derive(Clone, Debug)]
 pub struct SealsJournal {
     pub tag: Hash,
-    pub run: u64,
+    pub run: be_block_commit::Run,
     /// The commit the journal starts from, when it is one this write goes over rather than the
     /// one it makes: a merge made offline holds entries this device numbered itself, and the
     /// server's order numbers others there.

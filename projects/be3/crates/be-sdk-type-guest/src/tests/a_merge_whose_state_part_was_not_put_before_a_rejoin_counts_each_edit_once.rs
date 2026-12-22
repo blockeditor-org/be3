@@ -22,7 +22,7 @@ fn a_merge_whose_state_part_was_not_put_before_a_rejoin_counts_each_edit_once() 
     sim.reopen(0);
     sim.settle();
     sim.fail_puts = 0;
-    sim.advance(crate::replica::MERGE_RETRY_CEILING);
+    sim.advance(crate::replica::RETRY_CEILING);
     sim.advance(crate::QUIET_INTERVAL);
 
     assert_eq!(prose(&sim.content(0)), "AoBne\ntwo\nTHREE");

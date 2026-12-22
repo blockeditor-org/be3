@@ -4,7 +4,7 @@ use be_block_session::Membership;
 use super::*;
 
 /// A build's entries the holder of another build cannot read are dropped when it starts the
-/// journal over, and every reader is told edits were lost until the
+/// journal over, whatever run they were in, and every reader is told edits were lost until the
 /// journal moves to another commit.
 #[tokio::test]
 async fn a_trim_by_another_build_marks_the_journal_lost_until_the_next_commit() {
@@ -28,7 +28,7 @@ async fn a_trim_by_another_build_marks_the_journal_lost_until_the_next_commit() 
     };
 
     phone.try_join_as(block, old_build).await.unwrap();
-    let later = in_run(base(first.0, 0), old_build, 0);
+    let later = in_run(base(first.0, 0), old_build, 2);
     let trimmed = phone.trim(&author, block, first.clone(), later).await;
     assert!(trimmed.is_ok(), "{trimmed:?}");
     phone

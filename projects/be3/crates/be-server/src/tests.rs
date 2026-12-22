@@ -171,6 +171,7 @@ mod a_trashed_block_reaches_its_reader_as_detached;
 mod a_trim_by_another_build_marks_the_journal_lost_until_the_next_commit;
 mod a_trim_from_other_than_the_holder_is_not_kept;
 mod a_trim_past_the_orders_last_entry_is_not_kept;
+mod a_trim_that_starts_the_order_over_marks_the_journal_lost_whoever_made_its_entries;
 mod a_type_with_a_short_retention_keeps_only_its_recent_states;
 mod a_vanished_client_is_given_up_though_the_server_still_writes_to_it;
 mod a_viewer_neither_holds_nor_claims_the_lease_and_its_presence_still_reaches_the_others;
@@ -3645,5 +3646,12 @@ fn in_run(
     tag: Hash,
     run: u64,
 ) -> be_block_protocol::JournalSeal {
-    be_block_protocol::JournalSeal { tag, run, base }
+    be_block_protocol::JournalSeal {
+        tag,
+        run: be_block_commit::Run {
+            number: run,
+            ..be_block_commit::Run::FIRST
+        },
+        base,
+    }
 }

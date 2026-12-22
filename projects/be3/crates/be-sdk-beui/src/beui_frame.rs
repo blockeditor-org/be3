@@ -572,7 +572,7 @@ pub(crate) fn FrameMenu(
                 watched.with(|watched| {
                     watched.tell(Toast {
                         id: EDITS_LOST,
-                        message: "Edits made with an older version of this app were lost"
+                        message: "Some edits were lost"
                             .to_owned(),
                         sticky: true,
                         ..Toast::default()

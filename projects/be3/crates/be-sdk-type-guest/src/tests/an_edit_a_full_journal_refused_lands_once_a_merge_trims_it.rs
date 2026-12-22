@@ -25,7 +25,7 @@ fn an_edit_a_full_journal_refused_lands_once_a_merge_trims_it() {
     assert_eq!(sim.lacking(0, 1), 1, "and told to be on this device alone");
 
     sim.largest_submission = room;
-    sim.advance(crate::replica::MERGE_RETRY_CEILING);
+    sim.advance(crate::replica::RETRY_CEILING);
     sim.advance(crate::QUIET_INTERVAL);
     assert_eq!(prose(&sim.content(0)), "BAone\ntwo\nTHREE\nfour");
     assert_eq!(prose(&sim.head_content()), "BAone\ntwo\nTHREE\nfour");

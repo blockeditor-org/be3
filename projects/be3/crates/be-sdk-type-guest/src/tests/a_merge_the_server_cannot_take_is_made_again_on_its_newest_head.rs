@@ -28,7 +28,7 @@ fn a_merge_the_server_cannot_take_is_made_again_on_its_newest_head() {
         sim.devices[0].status
     );
 
-    sim.advance(crate::replica::MERGE_RETRY_CEILING);
+    sim.advance(crate::replica::RETRY_CEILING);
     sim.advance(crate::QUIET_INTERVAL);
     assert_eq!(prose(&sim.content(0)), "AoBne\ntwo\nTHREE\nFOUR");
     assert_eq!(sim.errors.len(), 1, "told once: {:?}", sim.errors);

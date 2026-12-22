@@ -87,7 +87,7 @@ impl<S: ObjectStore> Peer<S> {
         &self,
         block: Uuid,
         tag: Hash,
-        run: u64,
+        run: be_block_commit::Run,
         base: JournalBase,
     ) -> Result<bool, ClientError> {
         let Some(head) = base.commit else {

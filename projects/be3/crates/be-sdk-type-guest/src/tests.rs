@@ -165,6 +165,7 @@ mod a_second_undo_before_the_drags_editor_hears_undoes_the_step_before;
 mod a_session_whose_state_outgrows_a_base_still_seals_by_its_part;
 mod a_small_edit_after_a_large_one_lands_in_order_when_the_holder_reads_late;
 mod a_snapshot_counts_an_editors_refused_operation;
+mod a_start_over_the_server_never_took_is_sent_again_with_nothing_else_moving;
 mod a_status_counts_the_local_edits_its_replica_took_since_it_opened;
 mod a_submission_stuck_unnumbered_says_what_its_replica_heard;
 mod a_typed_edit_during_a_held_drag_reaches_peers_at_once;
@@ -184,6 +185,7 @@ mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
 mod an_edit_refused_as_this_account_may_not_edit_fails_and_stops_showing;
 mod an_edit_still_unsent_when_its_replicas_merge_landed_lands_after_a_crash;
 mod an_edit_this_build_does_not_know_locks_the_block_and_stays_in_the_journal;
+mod an_edit_waits_for_a_start_over_the_server_refused_until_it_lands;
 mod an_edit_whose_first_copy_is_passed_over_is_given_again_after_a_crash;
 mod an_edit_whose_origin_aged_out_of_the_base_fails_as_possibly_sent;
 mod an_editor_cancels_a_gesture_the_replica_ended_so_its_late_frames_never_count;
@@ -756,6 +758,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// A seal or trim leaves the journal where it was, as a server that lost its rebase does:
     /// the journal stays on an earlier seal.
     lose_rebases: bool,
+    /// Takes no trim that comes with no new commit, as the server does once the head moved.
+    refuse_trims: bool,
     journal_tag: SessionTag,
     /// The order's last number as the run it is in began, below which no seal of it is taken.
     run_starts: u64,
@@ -851,6 +855,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             written: 0,
             journal: None,
             lose_rebases: false,
+            refuse_trims: false,
             journal_tag: TAG,
             run_starts: 0,
             log: Vec::new(),
@@ -2028,7 +2033,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 self.to(device, |host| reply.send(host, &()));
                 let base = journal.base;
                 // As the server: a trim with no new commit is the holder's, on the head.
-                if self.lease.is_holder(client) && base.commit == self.head {
+                if self.lease.is_holder(client) && base.commit == self.head && !self.refuse_trims {
                     self.base_parts = journal.parts;
                     let head = base.commit;
                     self.trim(device, base, head);

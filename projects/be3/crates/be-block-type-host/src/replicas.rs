@@ -7652,7 +7652,7 @@ impl<H: Host> Replicas<H> {
                     let peer = Arc::clone(peer);
                     let trimmed = async move {
                         // Refused, it leaves the journal to the next seal.
-                        peer.trim_journal(block, tag, run.number, base).await?;
+                        peer.trim_journal(block, tag, run, base).await?;
                         Ok(())
                     };
                     self.relay(shared, Ok(trimmed));
@@ -7921,7 +7921,7 @@ impl<H: Host> Replicas<H> {
                         .clone();
                     Some(be_block_client::SealsJournal {
                         tag,
-                        run: run.number,
+                        run,
                         commit: base.commit,
                         through: base.sequence,
                         state: base.state,
@@ -8026,7 +8026,7 @@ impl<H: Host> Replicas<H> {
                         && !made_up
                         && !peer.pending_commits(block).contains(&head)
                     {
-                        match peer.trim_journal(block, tag, run.number, base(head)).await {
+                        match peer.trim_journal(block, tag, run, base(head)).await {
                             Ok(true) => {}
                             Ok(false) => saved = Some(Ok(Saved::Rejected { head: Some(head) })),
                             Err(error) if unreachable(&error) => {}
@@ -8725,7 +8725,7 @@ async fn started_from_mirror<S: be_block_store::ObjectStore>(
     }
     let run = run_of(peer, &mirror.base);
     peer
-        .trim_journal(block, tag, run.number, mirror.base)
+        .trim_journal(block, tag, run, mirror.base)
         .await
         .ok()?
         .then_some(())?;
