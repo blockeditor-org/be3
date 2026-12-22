@@ -215,7 +215,13 @@ impl Link {
 
     /// `author` is the account the editor's host is signed in to, which the blocks it makes
     /// are by. Each call is answered at once, as be-host's runtime answers it.
-    pub(crate) fn call(&mut self, call: Call, store: &ContentStore, wire: &mut EditorWire, author: Uuid) {
+    pub(crate) fn call(
+        &mut self,
+        call: Call,
+        store: &ContentStore,
+        wire: &mut EditorWire,
+        author: Uuid,
+    ) {
         let instance = self.instance;
         match blocks::call(&mut self.linked(store, Some(author)), instance, call).reply {
             Some(Reply::Answer(op, outcome)) => wire.answer(op, outcome),

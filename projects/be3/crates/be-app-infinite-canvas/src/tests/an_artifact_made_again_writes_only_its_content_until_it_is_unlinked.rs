@@ -31,7 +31,7 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
     let artifact = image.metadata.get(&ARTIFACT).expect("an artifact");
     let made = dialog.content::<ImageContent>(Some(image.id));
 
-    let mut keeping = BeuiTest::<CanvasRoot>::settings(
+    let mut keeping = BeuiTest::<CanvasRoot>::keeping(
         Artifacts::new(
             EditorHost::default(),
             Artifact {

@@ -40,7 +40,7 @@ fn an_artifact_waiting_on_its_source_is_made_with_newer_settings() {
         exporter: "notes".to_owned(),
     };
     let with_image = |with: bool| be_wasm_schema::encode(&with).expect("a bool encodes");
-    let mut keeping = BeuiTest::<SlowRoot>::settings(
+    let mut keeping = BeuiTest::<SlowRoot>::keeping(
         Artifacts::new(EditorHost::default(), artifact),
         with_image(true),
     );
