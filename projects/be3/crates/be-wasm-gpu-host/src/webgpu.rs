@@ -340,6 +340,20 @@ impl Gpu {
         scope.pending = scope.pending.saturating_add_signed(more);
     }
 
+    /// How many adapters, devices, queues, limits' records, pipelines and errors the host holds.
+    #[cfg(test)]
+    pub(crate) fn objects_held(&self) -> [usize; 7] {
+        [
+            self.web.adapters.values().count(),
+            self.web.devices.values().count(),
+            self.web.queues.values().count(),
+            self.web.sizes.values().count(),
+            self.compute_pipelines.values().count(),
+            self.web.labels.len(),
+            self.errors_held(),
+        ]
+    }
+
     /// How many errors the host holds for the app to read.
     #[cfg(test)]
     pub(crate) fn errors_held(&self) -> usize {
@@ -667,8 +681,11 @@ impl Gpu {
         }
         let dropped: HashSet<u32> = dropped.iter().copied().collect();
         let web = &mut self.web;
-        web.settled
-            .retain(|settled| !dropped.contains(&settled.ticket));
+        let settled = std::mem::take(&mut web.settled);
+        let (unheard, settled): (Vec<_>, Vec<_>) = settled
+            .into_iter()
+            .partition(|settled| dropped.contains(&settled.ticket));
+        web.settled = settled;
         web.compiling
             .retain(|(_, ticket)| !dropped.contains(ticket));
         web.pipelines
@@ -686,6 +703,45 @@ impl Gpu {
             for scope in &mut device.popped {
                 scope.popped = scope.popped.filter(|ticket| !dropped.contains(ticket));
             }
+        }
+        for Settled { answer, .. } in unheard {
+            self.unanswered(answer);
+        }
+    }
+
+    /// Lets go of what an answer the app never hears names, which it holds no handle to drop.
+    fn unanswered(&mut self, answer: Answer) {
+        use web::Host as _;
+        match answer {
+            Answer::Adapter(Some(adapter)) => self.gpu_adapter_drop(adapter),
+            Answer::Device(Ok(device)) => {
+                // Nothing was made on it.
+                if let Ok(Device { queue, .. }) = self.web.devices.take(device.0, "device") {
+                    self.web.queues.remove(queue);
+                    self.forget(Kind::Queue, queue);
+                }
+                self.forget(Kind::Device, device.0);
+            }
+            Answer::ComputePipeline(Ok(pipeline)) => self.gpu_compute_pipeline_drop(pipeline),
+            Answer::RenderPipeline(Ok(pipeline)) => self.gpu_render_pipeline_drop(pipeline),
+            Answer::Lost(info) => self.gpu_device_lost_info_drop(info),
+            Answer::Popped(Ok(Some(error))) | Answer::Uncaptured(Some(error)) => {
+                self.gpu_error_drop(error);
+            }
+            Answer::CompilationInfo(info) => {
+                for message in self.gpu_compilation_info_messages(info) {
+                    self.gpu_compilation_message_drop(message);
+                }
+                self.gpu_compilation_info_drop(info);
+            }
+            Answer::Adapter(None)
+            | Answer::Device(Err(_))
+            | Answer::Mapped(_)
+            | Answer::ComputePipeline(Err(_))
+            | Answer::RenderPipeline(Err(_))
+            | Answer::Popped(_)
+            | Answer::Uncaptured(None)
+            | Answer::WorkDone => {}
         }
     }
 
@@ -797,6 +853,11 @@ impl Gpu {
         descriptor: Option<web::GpuDeviceDescriptor>,
     ) -> Result<web::GpuDevice, web::RequestDeviceError> {
         let refuse = |kind, message: String| web::RequestDeviceError { kind, message };
+        // The record is the host's to let go of, whether it makes the device or refuses.
+        let record = descriptor
+            .as_ref()
+            .and_then(|descriptor| descriptor.required_limits.as_ref())
+            .map(|record| self.web.sizes.take(record.0, "record"));
         let offered = self.device.features();
         let mut features = wgpu::Features::empty();
         let mut names = vec![web::GpuFeatureName::CoreFeaturesAndLimits];
@@ -827,11 +888,8 @@ impl Gpu {
         }
         let host = self.device.limits();
         let mut limits = floor(&host);
-        if let Some(record) = descriptor.required_limits {
-            let asked = self
-                .web
-                .sizes
-                .take(record.0, "record")
+        if let Some(asked) = record {
+            let asked = asked
                 .map_err(|message| refuse(web::RequestDeviceErrorKind::TypeError, message))?;
             for (name, value) in asked {
                 let Some(value) = value else {

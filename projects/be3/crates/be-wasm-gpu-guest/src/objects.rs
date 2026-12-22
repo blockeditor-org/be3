@@ -19,6 +19,7 @@ use wgpu::custom::*;
 
 use crate::convert::{self, custom, to_web};
 use crate::passes::{CommandEncoder, RenderBundleEncoder};
+use crate::pieces::{MOST, Rows, pieces, texture_pieces};
 
 /// What waits for the host to settle it, each answered by `settle`, and the app's error scopes.
 #[derive(Default)]
@@ -455,9 +456,15 @@ impl Drop for MappedRange {
         }
         // What is written back is the host's now: a later range reads it, not zeros.
         self.mapped.fresh.store(false, Ordering::Relaxed);
-        let length = self.bytes.len() as u64;
-        // A range outside what is mapped was refused when it was got.
-        let _ = self.mapped.buffer.get_mapped_range_set_with_copy(&self.bytes, Some(self.offset), Some(length));
+        for piece in pieces(self.bytes.len() as u64, MOST) {
+            let bytes = &self.bytes[piece.start as usize..piece.end as usize];
+            // A range outside what is mapped was refused when it was got.
+            let _ = self.mapped.buffer.get_mapped_range_set_with_copy(
+                bytes,
+                Some(self.offset + piece.start),
+                Some(bytes.len() as u64),
+            );
+        }
     }
 }
 
@@ -870,15 +877,17 @@ impl DeviceInterface for Device {
 
 impl QueueInterface for Queue {
     fn write_buffer(&self, buffer: &DispatchBuffer, offset: wgpu::BufferAddress, data: &[u8]) {
-        // The data is whole, so only the host's own checks can refuse it, into the device's
-        // error scopes.
-        let _ = self.0.write_buffer_with_copy(
-            custom::<Buffer>(buffer.as_custom()).web(),
-            offset,
-            data,
-            None,
-            None,
-        );
+        for piece in pieces(data.len() as u64, MOST) {
+            // The data is whole, so only the host's own checks can refuse it, into the device's
+            // error scopes.
+            let _ = self.0.write_buffer_with_copy(
+                custom::<Buffer>(buffer.as_custom()).web(),
+                offset + piece.start,
+                &data[piece.start as usize..piece.end as usize],
+                None,
+                None,
+            );
+        }
     }
 
     fn create_staging_buffer(&self, size: wgpu::BufferSize) -> Option<DispatchQueueWriteBuffer> {
@@ -915,12 +924,37 @@ impl QueueInterface for Queue {
         data_layout: wgpu::TexelCopyBufferLayout,
         size: wgpu::Extent3d,
     ) {
-        self.0.write_texture_with_copy(
-            &convert::texel_copy_texture(texture),
-            data,
-            convert::texel_copy_buffer_layout(data_layout),
-            convert::extent(size),
-        );
+        let write = |texture, data, layout, size| {
+            self.0.write_texture_with_copy(
+                &convert::texel_copy_texture(texture),
+                data,
+                convert::texel_copy_buffer_layout(layout),
+                convert::extent(size),
+            );
+        };
+        let block = texture.texture.format().block_dimensions().1;
+        let pieces = match data.len() as u64 > MOST {
+            true => texture_pieces(data_layout, size, block, data.len(), MOST),
+            false => None,
+        };
+        let Some(pieces) = pieces else {
+            return write(texture, data, data_layout, size);
+        };
+        for Rows { rows, layer, data: at } in pieces {
+            let mut texture = texture.clone();
+            texture.origin.y += rows.start;
+            texture.origin.z += layer;
+            let layout = wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                ..data_layout
+            };
+            let size = wgpu::Extent3d {
+                height: rows.end - rows.start,
+                depth_or_array_layers: 1,
+                ..size
+            };
+            write(texture, &data[at], layout, size);
+        }
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -1023,10 +1057,21 @@ impl BufferInterface for Buffer {
         let length = sub_range.end.saturating_sub(sub_range.start);
         let bytes = match self.0.fresh.load(Ordering::Relaxed) {
             true => vec![0u8; length as usize],
-            false => self
-                .web()
-                .get_mapped_range_get_with_copy(Some(sub_range.start), Some(length))
-                .unwrap_or_else(|error| panic!("{}", error.message)),
+            false => {
+                let mut read = Vec::new();
+                for piece in pieces(length, MOST) {
+                    let start = Some(sub_range.start + piece.start);
+                    let bytes = self
+                        .web()
+                        .get_mapped_range_get_with_copy(start, Some(piece.end - piece.start))
+                        .unwrap_or_else(|error| panic!("{}", error.message));
+                    match read.is_empty() {
+                        true => read = bytes,
+                        false => read.extend_from_slice(&bytes),
+                    }
+                }
+                read
+            }
         };
         Ok(DispatchBufferMappedRange::custom(MappedRange {
             mapped: Arc::clone(&self.0),

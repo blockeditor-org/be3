@@ -1,7 +1,7 @@
 //! What the generated code lifts with: a value in memory is read whole and taken apart from its
 //! bytes, and a flat one is taken from the bits of the core values it came in.
 
-use crate::{LONGEST, Memory, check};
+use crate::{Guest, Memory, check};
 
 /// A core wasm value's bits, as the canonical ABI carries a variant's payload: an i32 or f32 is
 /// the low half.
@@ -47,24 +47,22 @@ pub fn value<const SIZE: usize>(
 
 /// The bytes of a list of `length` elements of `size` bytes at `at`.
 pub fn list(
-    memory: &mut impl Memory,
+    guest: &mut impl Guest,
     at: u32,
     length: u32,
     size: u32,
     align: u32,
 ) -> Result<Vec<u8>, String> {
     let bytes = u64::from(length) * u64::from(size);
-    if bytes > LONGEST {
-        return Err(format!("a list or string of {bytes} bytes is too long"));
-    }
-    check(memory, at, bytes, align)?;
+    check(guest, at, bytes, align)?;
+    guest.budget().spend(bytes)?;
     let mut read = vec![0; bytes as usize];
-    memory.read(at, &mut read);
+    guest.read(at, &mut read);
     Ok(read)
 }
 
-pub fn string(memory: &mut impl Memory, at: u32, length: u32) -> Result<String, String> {
-    String::from_utf8(list(memory, at, length, 1, 1)?)
+pub fn string(guest: &mut impl Guest, at: u32, length: u32) -> Result<String, String> {
+    String::from_utf8(list(guest, at, length, 1, 1)?)
         .map_err(|error| format!("a string is not UTF-8: {error}"))
 }
 

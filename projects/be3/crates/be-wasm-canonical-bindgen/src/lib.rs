@@ -63,7 +63,8 @@ impl Parse for Options {
 ///   of its functions: `resource_method`, `resource_new` and `resource_drop`, or a function's own
 ///   name. A type that holds no handle is the guest's own, which wit-bindgen generated in the
 ///   module of the same name in `types`, so both sides share it. A handle a parameter owns is the
-///   host's to drop, as one it answers is the guest's.
+///   host's to drop, as one it answers is the guest's. A resource's `NAME` is its WIT's, and
+///   `names` holds each import's, as `Guest::host` is told it;
 /// - `glue`, a function per import that lifts, calls the `Host` and lowers;
 /// - `<world>_imports!`, which hands a macro every import: its glue, its module and name, the two
 ///   as `module#name`, whether its result may hold lists (`be_wasm_canonical::Guest::owe`), and
