@@ -6,7 +6,6 @@
 //! (projects/be3/decisions/beui_a_move_between_drop_sites_is_the_apps.md).
 
 use crate::CarryFace;
-use be_lib_motion::Spring;
 use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::hash::Hash;
@@ -63,7 +62,6 @@ struct State<K: 'static, P: 'static> {
     lifts_on_long_press: bool,
     text: Callback<K, String>,
     on_move: Callback<ReorderMove<K, P>>,
-    on_drag_change: Callback<Option<K>>,
     on_outside: Callback<(P, DragPoint)>,
     /// The row of this list that is carried.
     carried: Signal<Option<K>>,
@@ -390,7 +388,6 @@ where
         state.carried.set(Some(key.clone()));
         state.own.set(Some(payload.clone()));
         state.raised.set(Some(key.clone()));
-        state.on_drag_change.call(Some(key.clone()));
         // The list draws the row's preview itself, at its root, while it floats: the row is
         // collapsed by then.
         let on_outside = state.on_outside;
@@ -406,7 +403,6 @@ where
 #[component]
 pub fn Reorder<K, P>(
     value: Prop<Vec<K>>,
-    spring: Spring,
     #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
     /// The payload a row's carry holds, which names it on the board: unique among the rows of
     /// every list it can move between (a row arriving from another list is found by it).
@@ -421,7 +417,6 @@ pub fn Reorder<K, P>(
     lifts_on_long_press: bool,
     text: Callback<K, String>,
     on_move: Callback<ReorderMove<K, P>>,
-    on_drag_change: Callback<Option<K>>,
     /// Heard when a carried row is let go outside every window (a dock floats a tab there).
     on_outside: Callback<(P, DragPoint)>,
     preview: RenderFn<P, NodeId>,
@@ -482,7 +477,7 @@ where
         marks.track();
         was.map_or(0, |was| was + 1)
     });
-    let parting = Parting::new(order, Some(moved), spring, direction);
+    let parting = Parting::new(order, Some(moved), direction);
     let state = store(State {
         parting,
         keys,
@@ -494,7 +489,6 @@ where
         lifts_on_long_press,
         text,
         on_move,
-        on_drag_change,
         on_outside,
         carried,
         own,
@@ -516,7 +510,6 @@ where
             own.set(None);
             if carried.with_untracked(Option::is_some) {
                 carried.set(None);
-                on_drag_change.call(None);
             }
         }
     });
@@ -642,7 +635,6 @@ fn ReorderStatus(announcement: ReadSignal<String>) -> NodeId {
 pub fn ReorderItem<K, P>(
     reorder: ReorderHandle<K, P>,
     item: Prop<K>,
-    #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = CursorIcon::Default)] cursor: Prop<CursorIcon>,
     on_click: Callback<()>,
     #[prop(children)] content: Render<ReorderItemHandle, NodeId>,
@@ -808,7 +800,6 @@ where
                     false => FingerClaim::none(),
                 })}
                 cursor
-                capture_presses
             >
                 <CarryFace carried={drag_source.clone()}>{face}</CarryFace>
             </Interactive>

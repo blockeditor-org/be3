@@ -1,11 +1,9 @@
-# A back slide that is closed slides its page away and says so once it's
-# gone, and comes back when it opens again.
+# Back carries the page off the edge, does what it is for once it's gone, and brings the next
+# page in to rest.
 clock stop
-wait 'value="Open true gone 0"'
+wait 'value="Back 0"'
 wait '#back_slide.page'
-click 'Button "Close"'
+back
 pause 400
-wait 'value="Open false gone 1"'
-click 'Button "Reopen"'
-wait 'value="Open true gone 1"'
+wait 'value="Back 1"'
 wait '#back_slide.page'

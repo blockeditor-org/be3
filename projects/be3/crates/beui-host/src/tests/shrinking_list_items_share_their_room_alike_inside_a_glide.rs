@@ -1,7 +1,6 @@
 use super::*;
 use crate::reactive::*;
 use crate::unstyled::Glide;
-use be_lib_motion::Spring;
 
 /// Two items that shrink, each a scroll that fits its content as far as there is room, in a
 /// row too narrow for both; laid out with and without a `Glide` around each.
@@ -19,7 +18,7 @@ fn widths(glided: bool) -> [f32; 2] {
             };
             match glided {
                 true => view! {
-                    <Glide spring={Spring { stiffness: 300.0, damping: 30.0 }}>{content}</Glide>
+                    <Glide>{content}</Glide>
                 },
                 false => content,
             }

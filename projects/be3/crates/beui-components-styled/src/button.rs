@@ -9,7 +9,9 @@ use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
-use beui_components_unstyled::{self as unstyled, Picture};
+use beui_components_unstyled as unstyled;
+
+use crate::picture::Picture;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
