@@ -39,13 +39,14 @@ fn an_artifact_waiting_on_its_source_is_made_with_newer_settings() {
         source: Uuid::from_u128(2),
         exporter: "notes".to_owned(),
     };
+    let with_image = |with: bool| be_wasm_schema::encode(&with).expect("a bool encodes");
     let mut keeping = BeuiTest::<SlowRoot>::settings(
         Artifacts::new(EditorHost::default(), artifact),
-        b"true".to_vec(),
+        with_image(true),
     );
-    keeping.regenerate(b"true".to_vec());
+    keeping.regenerate(with_image(true));
     assert_eq!(keeping.take_answers(), []);
-    keeping.regenerate(b"false".to_vec());
+    keeping.regenerate(with_image(false));
     assert_eq!(keeping.take_answers(), [EditorAnswer::Regenerated(Ok(()))]);
 }
 
