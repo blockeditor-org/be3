@@ -75,7 +75,7 @@ Each fails a whole `./scripts/verify` when it flakes.
   `a_push_shows_who_wrote_what_where_once_and_signing_out_forgets_its_endpoint.mjs`). It failed 1
   of 5 fresh runs in December 2026 with "page.evaluate: Target crashed" in the settle of Ada's
   page's setup (`ready`), while Dev's page was open, before any press. It has not crashed since,
-  in 35 fresh runs on the build server (about 2.4 GB resident at most). The cause is not known.
+  in 42 fresh runs on the build server (about 2.4 GB resident at most). The cause is not known.
   It is not two pages booting at once or a browser shared between tests: Ada's page opens once
   Dev's has settled, the sign-in portal's page is closed by then, each account has a browser
   context of its own, and each test a browser. Memory is suspected: two pages' renderers peak
