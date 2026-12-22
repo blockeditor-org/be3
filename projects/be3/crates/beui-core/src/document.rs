@@ -401,16 +401,6 @@ impl Document {
         self.zone
     }
 
-    pub fn dispose(&mut self) {
-        if let Some(ctx) = self.context() {
-            ctx.actions().forget_document(self.accessibility_id);
-        }
-        self.actions.detach();
-        let scope = std::mem::replace(&mut self.reactive_scope, ::beui_reactive::Scope::detached());
-        crate::current::with_reactive_scope(self, || scope.dispose());
-        ::beui_reactive::forget_zone(self.zone);
-    }
-
     pub fn dragging(&self) -> bool {
         self.drags.as_ref().is_some_and(|drags| drags.carrying())
     }
@@ -1747,6 +1737,19 @@ pub fn trim_bottom(rect: Rect, height: f32) -> (Rect, Rect) {
 impl Default for Document {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// What it left outside itself goes with it: the actions its context lists, and what the
+/// reactive runtime holds for its zone once nothing in its scope is left to run.
+impl Drop for Document {
+    fn drop(&mut self) {
+        self.actions.detach(self.accessibility_id);
+        drop(std::mem::replace(
+            &mut self.reactive_scope,
+            ::beui_reactive::Scope::detached(),
+        ));
+        ::beui_reactive::forget_zone(self.zone);
     }
 }
 
