@@ -2,8 +2,7 @@
 
 Depends on: none at the plan level; see each step.
 
-Implements projects/be3/decisions/beui_styled_api_is_semantic.md and the `beui::canvas` half of
-projects/be3/decisions/beui_outside_crates_use_only_the_styled_layer.md.
+Implements projects/be3/decisions/beui_styled_api_is_semantic.md.
 
 ## Where it stands
 
@@ -23,8 +22,7 @@ radius, border, translate, rotate, opacity):
 **Parallel forms:**
 - 11 button kinds: `MenuButton`, `SplitButton` and `Popover` each repeat the button's `variant`,
   `size`, `glyph` and `icon_only`;
-- 8 row kinds: `RowFace`, `ListRow`, `ActionRow`, `SettingsRow`, `SettingsLink`, `TreeRowFace`,
-  `MenuRows`, `TableRow`. Two roles stay apart
+- 6 row kinds: `ListRow`, `ActionRow`, `SettingsRow`, `SettingsLink`, `MenuRows`, `TableRow`. Two roles stay apart
   (projects/be3/decisions/an_action_row_and_a_list_row_stay_two_components.md): an action row does something
   (a button shaped as a row), a list row is an item selected in a list or collection. The rest
   are repeats within one of those roles;
@@ -36,7 +34,6 @@ radius, border, translate, rotate, opacity):
 - `SearchList`'s `list_height: f32`, `Sheet`'s `stops: Vec<f32>`;
 - `bounds: Rect` on `Popover`, `Tooltip`, `Select` and `ContextMenu`, and `Popover`'s `at: Pos2`;
 - exported pixel consts (`DIALOG_WIDTH`, `PICKER_WIDTH`, `SHEET_STOPS`, ...);
-- `RowFace`'s `hovered`, `ButtonVariant::fill(disabled, hovered, active)`;
 - `ColorRole::AccentHover`, `DangerFillActive`, `ScrollThumbHover`;
 - Button's `capture_presses` and `press_focus`.
 
@@ -73,31 +70,26 @@ radius, border, translate, rotate, opacity):
     that opened them, with no coordinates; a popover on a spot in a canvas takes a point in that
     canvas's coordinates;
   - a search list fills or takes a `Size`;
-  - interaction state is never a prop (`RowFace`'s `hovered`, Button's `capture_presses` and
-    `press_focus`).
+  - interaction state is never a prop (Button's `capture_presses` and `press_focus`).
 
   Props whose number is the honest value stay as they are.
 - Spacing names a relationship: related, group, section. Every `Space`-taking public prop takes
   it.
-- `ColorRole` is intent only, plus `Custom` for content colours. The state shades, and faces such
-  as `RowFace`, `ButtonFace`, `TreeRowFace` and `ButtonVariant::fill`, are private.
-- A test in beui-components-styled walks the public API (rustdoc JSON, or a list each module
-  registers) and fails on what this plan removed from it: the faces, the state shades and the
-  primitives' re-exports.
+- `ColorRole` is intent only, plus `Custom` for content colours. The state shades are private, and
+  be-tool-fix-rust-source's `styled_api.rs`, which rejects primitives and faces in styled's API,
+  rejects them too.
+- Nothing is left in the last part of be-tool-fix-rust-source's `CANVAS_USERS`, the files on
+  `beui::canvas` only because styled lacks a component:
+  - a surface over the page anchored to nothing (be-app-desktop's level display and ending
+    notice, the workspace's picker card);
+  - a bar whose presses leave the keyboard focus where it is (be-app-text's format bar);
+  - a picture viewer (be-tool-launcher).
 - be-app-map's `SELECTION_COLOR` uses `Accent`; `TextStyle::PARAGRAPH` is renamed for what it is.
 - `projects/be3/guides/beui/components.md`'s styled sections and `projects/be3/guides/adding_an_app.md` describe the API of
   intent.
 
 ## Steps
 
-1. **Close the lint holes.** (The lint already rejects `unstyled::` outside beui's crates.)
-   - `beui::canvas` exists and styled stops re-exporting the primitives.
-   - Outside crates move to `beui::canvas` or to styled components; each one that cannot is a
-     missing component, noted in the PR.
-2. **Faces private.** `RowFace`, `TreeRowFace` and `ButtonVariant::fill` leave the
-   public API.
-3. **The public API test,** for the faces and the primitives' re-exports, extended to the
-   state shades by step 8. Depends on: steps 1 and 2.
 5. **Rows by role.** `ItemList` and `Item` on `CollectionList`, and the action row with its
    accessories and grouped `Section`s. Move every app; delete `ListRow`, `SettingsLink` (if
    merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
@@ -116,7 +108,7 @@ radius, border, translate, rotate, opacity):
    and 5 (`Select` and `Choice` as parts).
 8. **Semantic sizes, anchors and detents.** Dialog sizes, detents, anchoring to a node, at the
    pointer or at a canvas point; relationship spacing and intent-only colour roles, with the
-   state shades added to step 3's test; be-app-map's `SELECTION_COLOR` and
+   state shades added to `styled_api.rs`; be-app-map's `SELECTION_COLOR` and
    `TextStyle::PARAGRAPH` with them.
    Depends on: projects/be3/plans/beui_unstyled_parts.md steps 2 and 3 (anchored popups, dialogs and sheets
    as parts).
