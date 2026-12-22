@@ -19,7 +19,7 @@ use crate::tiles::{TileId, TileWorker};
 use be_type_image::{ImageContent, ImageFile};
 use be_worker_map::{TILE_PIXELS, TileLabel};
 use beui::ClipItem;
-use beui::clipboard::{ClipBlock, formats};
+use beui::clipboard::formats;
 
 pub(crate) const WORLD_POINTS: f32 = 1024.0;
 pub(crate) const MAX_SCALE: f32 = 32768.0;
@@ -455,8 +455,8 @@ impl MapState {
 
     /// Whether what is dragged in from elsewhere can go on the map.
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
-        let own = |blocks: Vec<ClipBlock>| blocks.iter().any(|block| block.id == self.block_id());
-        arrival.files().is_some() || arrival.blocks().is_some_and(|blocks| !own(blocks))
+        self.editor.editable().get_untracked()
+            && (arrival.files().is_some() || arrival.blocks_into(self.block_id()).is_some())
     }
 
     /// The place on the map at `at`, in the window's points.
@@ -482,7 +482,10 @@ impl MapState {
             self.add_point(block.id, stepped(index));
         }
         for (index, file) in arrival.files().into_iter().flatten().enumerate() {
-            self.import(ImageFile::from_stored(file.name, file.stored), stepped(index));
+            self.import(
+                ImageFile::from_stored(file.name, file.stored),
+                stepped(index),
+            );
         }
     }
 

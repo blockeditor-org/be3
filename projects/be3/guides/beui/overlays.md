@@ -463,7 +463,10 @@ what a row lifts, a `Carry`, floating as the row itself. `drops` lists what land
 after }`, the shape of be-block-model's `Anchor`; `parent` is always `None` in a grid, which
 shows one container's children) near its start and end, or up to its middle where the row takes
 no drop into it. The rows part where it would go among them, and `commit` moves it there at
-once, so the gap closes with it in it. `allows` turns down a place that would change nothing.
+once, so the gap closes with it in it. `allows` is given
+what is carried once, as it is lifted, and answers what turns down a place that would change
+nothing, which it asks of each place the pointer comes to: work out there what is the same for
+every place.
 
 ## Claiming presses
 

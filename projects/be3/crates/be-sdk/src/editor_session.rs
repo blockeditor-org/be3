@@ -494,6 +494,7 @@ impl EditorSession {
     }
 
     pub fn commit(&mut self, commit: &mut be_sdk_api::LayoutCommit) {
+        self.host.refuse_owed_drop();
         commit.sizes.extend(self.view_sizes());
         commit.reports.extend(self.frame_reports());
         commit.windows.extend(self.windows());

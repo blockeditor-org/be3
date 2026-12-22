@@ -21,6 +21,7 @@ APPS = {
     "a_block_added_to_my_files_from_a_slow_server_stays_in_it": ["text"],
     "a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops": ["checklist", "infinite-canvas"],
     "a_block_dragged_onto_a_folder_in_the_files_moves_into_it": ["text"],
+    "a_drop_an_app_never_answers_is_let_go_of_by_the_next_press": ["checklist", "infinite-canvas"],
     "a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it": ["image", "infinite-canvas"],
     "a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside": ["infinite-canvas"],
     "a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones": ["infinite-canvas"],

@@ -343,8 +343,10 @@ impl OpenEditor {
                     session.drag_heard(crate::DragHeard::Over(drag));
                 });
             }
-            EditorEvent::DragEnded => {
-                wire.heard(instance, |session| session.drag_heard(crate::DragHeard::Ended));
+            EditorEvent::DragEnded { taken } => {
+                wire.heard(instance, move |session| {
+                    session.drag_heard(crate::DragHeard::Ended { taken });
+                });
             }
             EditorEvent::ShowDialog(DialogRequest { block, dialog }) => {
                 let block = uuid::Uuid::from_bytes(block);

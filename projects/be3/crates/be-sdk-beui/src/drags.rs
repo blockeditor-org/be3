@@ -15,6 +15,7 @@ use beui::drag::{Carry, CarryId, DragPoint, Driver};
 use beui::native::Document;
 use beui::unstyled::{Leaving, drag_board};
 use beui::{Modifiers, NodeId, PointerId, Pos2, Rect, WindowId};
+use uuid::Uuid;
 
 /// What another editor, or a program outside the host, drags over this app: the payload its
 /// carry has here, which a drop site accepts by what it can read of it.
@@ -41,6 +42,16 @@ impl Arrival {
     /// The blocks dragged, when that is what is dragged.
     pub fn blocks(&self) -> Option<Vec<ClipBlock>> {
         Some(self.read::<Blocks>()?.blocks)
+    }
+
+    /// The blocks dragged, for the editor of `block` to take: nothing when it is one of them,
+    /// which cannot go into itself.
+    pub fn blocks_into(&self, block: Uuid) -> Option<Vec<ClipBlock>> {
+        let blocks = self.blocks()?;
+        blocks
+            .iter()
+            .all(|dragged| dragged.id != block)
+            .then_some(blocks)
     }
 
     /// The files dragged in from outside the host, stored for the editor, when that is what is
@@ -120,6 +131,24 @@ impl Drags {
         }
     }
 
+    /// Puts down what is carried in or out of an editor that is not `open` any more.
+    pub(crate) fn let_go_of_closed(
+        &mut self,
+        document: &mut Document,
+        open: impl Fn(EditorInstanceId) -> bool,
+    ) {
+        let closed = |instance: &EditorInstanceId| !open(*instance);
+        beui::native::with_reactive_scope(document, || {
+            if let Some((_, carry, _)) = self.arrived.take_if(|(over, ..)| closed(over)) {
+                drag_board().put_down(carry);
+            }
+            if let Some((_, carry)) = self.left.get().filter(|(from, _)| closed(from)) {
+                self.left.set(None);
+                drag_board().put_down(carry);
+            }
+        });
+    }
+
     /// Moves the carries as `host` said they were, in the view its `window_of` shows with its
     /// points to one of the host's, and answers what was dropped.
     pub(crate) fn hear(
@@ -147,7 +176,11 @@ impl Drags {
                     }
                 }
                 DragHeard::Over(None) => {
-                    if self.arrived.as_ref().is_some_and(|(at, ..)| *at == instance) {
+                    if self
+                        .arrived
+                        .as_ref()
+                        .is_some_and(|(at, ..)| *at == instance)
+                    {
                         self.arrived = None;
                         drag_board().release(PointerId::Arriving, true, &order_of);
                     } else if self.left.get().is_some_and(|(from, _)| from == instance) {
@@ -155,10 +188,14 @@ impl Drags {
                         drag_board().track(at.by(PointerId::Relayed), &order_of);
                     }
                 }
-                DragHeard::Ended => {
-                    if self.left.get().is_some_and(|(from, _)| from == instance) {
+                DragHeard::Ended { taken } => {
+                    if let Some((_, carry)) = self.left.get().filter(|(from, _)| *from == instance)
+                    {
                         self.left.set(None);
-                        drag_board().release(PointerId::Relayed, true, &order_of);
+                        match taken {
+                            true => drag_board().taken(carry),
+                            false => drag_board().put_down(carry),
+                        }
                     }
                 }
             });
@@ -172,7 +209,11 @@ impl Drags {
         let (carry, pointer) = match over.own {
             true => (self.left.get()?.1, PointerId::Relayed),
             false => {
-                if self.arrived.as_ref().is_some_and(|(at, ..)| *at != instance) {
+                if self
+                    .arrived
+                    .as_ref()
+                    .is_some_and(|(at, ..)| *at != instance)
+                {
                     self.arrived = None;
                     board.release(PointerId::Arriving, true, &order_of);
                 }
@@ -216,7 +257,11 @@ impl Drags {
     pub(crate) fn tell(&self, document: &mut Document, hosts: &[(EditorInstanceId, EditorHost)]) {
         beui::native::with_reactive_scope(document, || {
             let board = drag_board();
-            let taken = |carry| board.frame(carry).is_some_and(|frame| frame.chosen.is_some());
+            let taken = |carry| {
+                board
+                    .frame(carry)
+                    .is_some_and(|frame| frame.chosen.is_some())
+            };
             for (instance, host) in hosts {
                 let left = self.left.get().filter(|(from, _)| from == instance);
                 let arrived = self.arrived.as_ref().filter(|(at, ..)| at == instance);
@@ -237,3 +282,6 @@ impl Drags {
 fn order_of(node: NodeId) -> (Vec<usize>, WindowId) {
     beui::native::with_document(|document| (document.paint_order(node), document.window_of(node)))
 }
+
+#[cfg(test)]
+mod tests;

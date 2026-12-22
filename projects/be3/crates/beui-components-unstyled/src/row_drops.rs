@@ -30,19 +30,22 @@ pub enum RowDrop<K> {
     Among { parent: Option<K>, after: Option<K> },
 }
 
-type Allows<K> = Rc<dyn Fn(&RowDrop<K>) -> bool>;
+type Allows<K> = Box<dyn Fn(&RowDrop<K>) -> bool>;
+
+/// Where the item carried may go, as the rows are now.
+type AllowsNow<K> = Rc<dyn Fn() -> Allows<K>>;
 
 /// What a site needs of the rows: the places they give, and what to run around a commit.
 struct Site<K: 'static> {
-    spec: Func<Allows<K>, DragSpec<RowDrop<K>>>,
+    spec: Func<AllowsNow<K>, DragSpec<RowDrop<K>>>,
     settling: StoredCell<bool>,
 }
 
-/// The items of one type a `Tree` or a `TileGrid` takes: `allows` says where an item may go,
-/// asked for the place under the pointer as it moves, and `commit` puts one there. A place that
-/// leaves everything as it is is no place, so `allows` turns it down: once a place among the
-/// rows is committed, the gap parted for the item stays open until the rows change to show it
-/// there.
+/// The items of one type a `Tree` or a `TileGrid` takes: `allows` says of an item, as it is
+/// lifted and as the rows change under it, where it may go, which is asked of each place the
+/// pointer comes to; `commit` puts one there. A place that leaves everything as it is is no
+/// place, so `allows` turns it down: once a place among the rows is committed, the gap parted
+/// for the item stays open until the rows change to show it there.
 pub struct RowDrops<K: 'static>(Rc<dyn Fn(Site<K>) -> ReadSignal<Option<RowDrop<K>>>>);
 
 impl<K> Clone for RowDrops<K> {
@@ -52,8 +55,8 @@ impl<K> Clone for RowDrops<K> {
 }
 
 impl<K: Clone + PartialEq + 'static> RowDrops<K> {
-    pub fn new<P: Clone + 'static>(
-        allows: impl Fn(&P, &RowDrop<K>) -> bool + 'static,
+    pub fn new<P: Clone + 'static, A: Fn(&RowDrop<K>) -> bool + 'static>(
+        allows: impl Fn(&P) -> A + 'static,
         commit: impl Fn(P, RowDrop<K>) + 'static,
     ) -> Self {
         let (allows, commit) = (Rc::new(allows), Rc::new(commit));
@@ -62,7 +65,7 @@ impl<K: Clone + PartialEq + 'static> RowDrops<K> {
             let Site { spec, settling } = site;
             let spec = move |carried: P| {
                 let allows = Rc::clone(&allows);
-                spec.call(Rc::new(move |drop: &RowDrop<K>| allows(&carried, drop)))
+                spec.call(Rc::new(move || Box::new(allows(&carried)) as Allows<K>))
             };
             let commit = move |(carried, drop): (P, RowDrop<K>)| {
                 // Before the commit, which may change the rows at once.
@@ -84,6 +87,7 @@ impl<K: Clone + PartialEq + 'static> RowDrops<K> {
 /// places at its start and end. The gap the rows part for the carry moves none of them.
 struct Laid<K> {
     keys: Vec<K>,
+    allows: Allows<K>,
     rows: Vec<(Rect, usize)>,
     ends: Vec<(RowDrop<K>, RowDrop<K>)>,
 }
@@ -151,7 +155,7 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         }));
     }
 
-    fn laid(self) -> Laid<K> {
+    fn laid(self, allows: &AllowsNow<K>) -> Laid<K> {
         let keys = self.keys.get_untracked();
         let list = self
             .list
@@ -168,32 +172,36 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
                 })
                 .collect()
         });
-        let ends = untrack(|| self.ends.call(keys.clone()));
-        Laid { keys, rows, ends }
+        let (ends, allows) = untrack(|| (self.ends.call(keys.clone()), allows()));
+        Laid {
+            keys,
+            allows,
+            rows,
+            ends,
+        }
     }
 
-    fn spec(self, allows: Allows<K>) -> DragSpec<RowDrop<K>> {
-        let laid = Rc::new(std::cell::RefCell::new(self.laid()));
-        let (stepped, allowed) = (Rc::clone(&laid), Rc::clone(&allows));
+    fn spec(self, allows: AllowsNow<K>) -> DragSpec<RowDrop<K>> {
+        let laid = Rc::new(std::cell::RefCell::new(self.laid(&allows)));
+        let stepped = Rc::clone(&laid);
         let place = move |at: Pos2, _| {
-            if self
-                .keys
-                .with_untracked(|keys| *keys != laid.borrow().keys)
-            {
-                *laid.borrow_mut() = self.laid();
+            if self.keys.with_untracked(|keys| *keys != laid.borrow().keys) {
+                *laid.borrow_mut() = self.laid(&allows);
             }
             let laid = laid.borrow();
-            untrack(|| laid.at(at, self.along, &*allows))
+            untrack(|| laid.at(at, self.along))
         };
-        custom(self.list, place)
-            .stepping(move |_| untrack(|| self.stops(&stepped.borrow(), &*allowed)))
+        custom(self.list, place).stepping(move |_| untrack(|| self.stops(&stepped.borrow())))
     }
 
     /// The places a keyboard carry steps between, from the first row on.
-    fn stops(self, laid: &Laid<K>, allows: &dyn Fn(&RowDrop<K>) -> bool) -> Vec<Stop> {
+    fn stops(self, laid: &Laid<K>) -> Vec<Stop> {
         let mut stops: Vec<(RowDrop<K>, Rect)> = Vec::new();
-        for (rect, _) in &laid.rows {
-            let (start, length) = (self.along.main(rect.min.to_vec2()), self.along.main(rect.size()));
+        for (rect, row) in &laid.rows {
+            let (start, length) = (
+                self.along.main(rect.min.to_vec2()),
+                self.along.main(rect.size()),
+            );
             let slice = |from: f32, to: f32| {
                 let (from, to) = (start + from * length, start + to * length);
                 match self.along {
@@ -208,14 +216,15 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
                 }
             };
             let bands = [
-                slice(0.0, EDGE_BAND),
-                slice(EDGE_BAND, 1.0 - EDGE_BAND),
-                slice(1.0 - EDGE_BAND, 1.0),
+                (0.0, EDGE_BAND),
+                (EDGE_BAND, 1.0 - EDGE_BAND),
+                (1.0 - EDGE_BAND, 1.0),
             ];
-            for band in bands {
-                let Some(drop) = laid.at(band.center(), self.along, allows) else {
+            for (from, to) in bands {
+                let Some(drop) = laid.in_row(*row, (from + to) / 2.0) else {
                     continue;
                 };
+                let band = slice(from, to);
                 // A place a row's end and the next one's start both give is one stop.
                 match stops.last_mut() {
                     Some((last, rect)) if *last == drop => *rect = rect.union(band),
@@ -229,10 +238,15 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
             .map(|(drop, rect)| {
                 let label = match drop {
                     RowDrop::Into(key) => self.label.call(key),
-                    RowDrop::Among { after: Some(after), .. } => {
+                    RowDrop::Among {
+                        after: Some(after), ..
+                    } => {
                         format!("the place after {}", self.label.call(after))
                     }
-                    RowDrop::Among { parent: Some(parent), .. } => {
+                    RowDrop::Among {
+                        parent: Some(parent),
+                        ..
+                    } => {
                         format!("the first place in {}", self.label.call(parent))
                     }
                     RowDrop::Among { .. } => "the first place".to_owned(),
@@ -250,15 +264,9 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
 }
 
 impl<K: Clone> Laid<K> {
-    /// The place at `at`: into the row there from its middle (all of it but `EDGE_BAND` at each
-    /// end), where the row takes the item, else beside it on the nearer side. Past the last
-    /// tile, along its row or below it, it is after it.
-    fn at(
-        &self,
-        at: Pos2,
-        along: Direction,
-        allows: &dyn Fn(&RowDrop<K>) -> bool,
-    ) -> Option<RowDrop<K>> {
+    /// The place at `at`: the one in the row there (`in_row`). Past the last tile, along its row
+    /// or below it, it is after it.
+    fn at(&self, at: Pos2, along: Direction) -> Option<RowDrop<K>> {
         let found = self.rows.iter().find(|(rect, _)| match along {
             Direction::Vertical => rect.top() <= at.y && at.y < rect.bottom(),
             Direction::Horizontal => rect.contains_half_open(at),
@@ -268,11 +276,21 @@ impl<K: Clone> Laid<K> {
             let past = along == Direction::Horizontal
                 && (at.y >= last.bottom() || (at.y >= last.top() && at.x >= last.right()));
             let (_, end) = &self.ends[*row];
-            return (past && allows(end)).then(|| end.clone());
+            return (past && (self.allows)(end)).then(|| end.clone());
         };
-        let fraction = along.main(at - rect.min) / along.main(rect.size()).max(1.0);
-        let (start, end) = &self.ends[*row];
-        let into = Some(RowDrop::Into(self.keys[*row].clone())).filter(|into| allows(into));
+        self.in_row(
+            *row,
+            along.main(at - rect.min) / along.main(rect.size()).max(1.0),
+        )
+    }
+
+    /// The place `fraction` of the way along the row of the key at `row`: into it from its middle
+    /// (all of it but `EDGE_BAND` at each end), where it takes the item, else beside it on the
+    /// nearer side.
+    fn in_row(&self, row: usize, fraction: f32) -> Option<RowDrop<K>> {
+        let (start, end) = &self.ends[row];
+        let into = RowDrop::Into(self.keys[row].clone());
+        let into = Some(into).filter(|into| (self.allows)(into));
         let band = match into {
             Some(_) => EDGE_BAND,
             None => 0.5,
@@ -283,7 +301,7 @@ impl<K: Clone> Laid<K> {
             _ => None,
         };
         beside
-            .filter(|beside| allows(beside))
+            .filter(|beside| (self.allows)(beside))
             .cloned()
             .or(into)
     }

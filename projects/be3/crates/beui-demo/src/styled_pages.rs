@@ -4045,8 +4045,10 @@ fn ProjectTree() -> NodeId {
     });
     // A row lifts its own key, which the tree takes back wherever moving it there changes it.
     let drops = RowDrops::new(
-        move |row: &usize, drop: &RowDrop<usize>| {
-            nodes.with(|nodes| moved_tree_row(nodes, *row, drop).is_some())
+        move |&row: &usize| {
+            move |drop: &RowDrop<usize>| {
+                nodes.with(|nodes| moved_tree_row(nodes, row, drop).is_some())
+            }
         },
         move |row: usize, drop: RowDrop<usize>| {
             let moved = nodes.with_untracked(|nodes| moved_tree_row(nodes, row, &drop));

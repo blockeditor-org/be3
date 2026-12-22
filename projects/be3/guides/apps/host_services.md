@@ -91,7 +91,9 @@ Notes on particular calls:
   (`drag-over.own`) and draws the item again itself. `EditorHost::accept_drag`
   says whether it goes there, for the cursor, and `shell-message.dropped`
   answers each drop with where it was put, where the label glides, or none,
-  when it glides home. The source hears `drag-ended` either way.
+  when it glides home. be-sdk answers none for a drop its editor did not take in
+  the frame that heard it, and a drop its app never answers is let go of by the
+  next press. The source hears `drag-ended`, with whether it was taken.
 - It ends with nothing dropped on Escape, once the source takes it back
   (its row went: `drag` with none), and when the source's app stops; a target
   that stops before it answers took nothing.
