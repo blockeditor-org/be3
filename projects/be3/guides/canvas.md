@@ -175,7 +175,11 @@ deletes or reselects what is carried. The
 canvas is a `free(..).unbounded()` site whose place is the world point under the
 pointer, applied to the move through the hold; the board's drop commits it, and
 a put-down (Escape, a cancelled press) drops it. While the board carries a move
-the release leaves it to the board, and `gesture_ended` puts the carry down. The
+the release leaves it to the board, and `gesture_ended` puts the carry down. Out
+of the canvas's view it leaves as the `be3/canvas-items` a copy makes, and shows
+at home meanwhile. Another canvas shows the room it takes under the pointer
+(`root/arrival.rs`) and takes a drop as a paste there (`paste_items`); a plain
+drop then removes the items from the first canvas, if that one may be edited. The
 surface is an edge scroller: a carry held in its band pans the camera, and the
 site chooses again as the camera moves. The carried move goes through the hold
 like any other, so peers preview it from their replicas, as they do a resize.

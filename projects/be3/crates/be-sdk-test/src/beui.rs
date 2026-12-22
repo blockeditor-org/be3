@@ -947,10 +947,23 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 title: String::new(),
             }],
         };
+        let items = vec![be_sdk_api::clipboard::ClipFormat::encode(&blocks)];
+        self.drag_items(position, items, dropped, action);
+    }
+
+    /// Drags `items`, a clip as another editor drags out of itself, over the editor as the
+    /// host does, with `action` the modifiers held picked.
+    pub fn drag_items(
+        &mut self,
+        position: Pos2,
+        items: Vec<be_sdk_api::ClipItem>,
+        dropped: bool,
+        action: be_sdk_api::DropAction,
+    ) {
         let drag = be_sdk_api::shell_types::DragOver {
             view: self.view().id,
             pos: position,
-            items: vec![be_sdk_api::clipboard::ClipFormat::encode(&blocks)],
+            items: Some(items),
             action,
             dropped,
             own: false,
@@ -980,7 +993,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let drag = be_sdk_api::shell_types::DragOver {
             view: self.view().id,
             pos: position,
-            items: Vec::new(),
+            items: None,
             action: be_sdk_api::DropAction::Move,
             dropped,
             own: true,
@@ -988,6 +1001,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let mut events = vec![EditorEvent::Drag(Some(drag))];
         events.extend(dropped.then_some(EditorEvent::DragEnded));
         self.tell(events);
+    }
+
+    /// Ends the drag of what the editor dragged out of itself, as the host does once it was put
+    /// down or landed.
+    pub fn drag_ended(&mut self) {
+        self.tell(vec![EditorEvent::DragEnded]);
     }
 
     /// Drags `files`, each a name and its bytes, over the editor as the host does with files
@@ -1008,7 +1027,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let drag = be_sdk_api::shell_types::DragOver {
             view: self.view().id,
             pos: position,
-            items: vec![be_sdk_api::clipboard::ClipFormat::encode(&files)],
+            items: Some(vec![be_sdk_api::clipboard::ClipFormat::encode(&files)]),
             action: be_sdk_api::DropAction::Copy,
             dropped,
             own: false,

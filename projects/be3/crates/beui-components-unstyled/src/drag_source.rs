@@ -1,5 +1,5 @@
 //! A drag source: a node whose drag lifts a carry onto the drag board
-//! (projects/be3/plans/declarative_dragging.md), by the pointer or the keyboard
+//! (projects/be3/decisions/beui_drags_are_reachable_places.md), by the pointer or the keyboard
 //! (projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md).
 
 use std::cell::RefCell;
@@ -335,7 +335,7 @@ struct Carrying {
 /// them clips it), pinned by its top left corner and in this node's window, and they draw
 /// nothing where they are laid out, keeping their place. A `face` that is a `preview` floats in
 /// the same way instead while the carry floats (a carry crossing windows waits for the frame to
-/// name one, projects/be3/plans/declarative_dragging.md), or `Site` (`Carry::drawn_by_site`), when nothing is
+/// name one), or `Site` (`Carry::drawn_by_site`), when nothing is
 /// drawn here for it. The source hears the carry keys while the focus is on it or within it
 /// (`carry_keys`, `step_keys`, `held_keys`). If this node goes while its carry is held, the
 /// carry is put down, dropping nothing.
