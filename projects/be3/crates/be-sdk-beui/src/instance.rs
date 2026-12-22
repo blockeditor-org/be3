@@ -269,7 +269,7 @@ impl<A: BeuiRoot> Parts<A> {
                                 let settings = artifacts.settings();
                                 let value = beui::reactive::create_memo(move || settings.get());
                                 let edit = beui::reactive::Callback::new(move |data: Vec<u8>| {
-                                    artifacts.edit_settings(data);
+                                    artifacts.edit_settings(&data);
                                 });
                                 match crate::export::named(&A::exporters(), inner.exporter()) {
                                     Some(exporter) => beui::reactive::view! {
@@ -492,11 +492,9 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             }
             ViewPlacement::Host(_) | ViewPlacement::Anchored => {}
             ViewPlacement::Parent(ParentView::ArtifactSettings) => {
-                if let (Some(artifacts), Some(settings)) =
-                    (views.artifacts.as_ref(), self.host.settings_draft())
-                {
+                if let Some(artifacts) = views.artifacts.as_ref() {
                     beui::native::with_reactive_scope(document, || {
-                        artifacts.receive_settings(&settings.saved, &settings.draft);
+                        artifacts.receive_settings(&self.host.saved_settings());
                     });
                 }
                 steer(document, self.settings_control.get(), &self.host, view);
@@ -557,12 +555,6 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 }
             }
             ViewPlacement::Parent(ParentView::ArtifactSettings) => {
-                if let Some(artifacts) = self.views.borrow().artifacts.as_ref() {
-                    let draft = artifacts
-                        .take_settings_edit()
-                        .unwrap_or_else(|| artifacts.settings().get_untracked());
-                    self.host.set_settings_draft(draft);
-                }
                 context.want_keyboard();
                 Report {
                     content: measured(document, context, self.settings.get(), view.size.x),

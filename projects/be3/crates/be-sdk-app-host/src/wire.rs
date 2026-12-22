@@ -1,7 +1,7 @@
 //! One app's connection, from the host that runs it: what the host sends it (`AppCall`, the
 //! editors it opens and closes) and what it hears back (`Heard`), with the watches it serves the
 //! app itself. What the app asks for an editor is on that editor's own (`EditorWire`).
-use be_lib_stable_hash::HashMap;
+use be_lib_stable_hash::{HashMap, HashSet};
 use std::collections::BTreeMap;
 
 use crate::calls::{AppCall, Heard};
@@ -35,6 +35,8 @@ pub struct Wire {
     connection: Connection,
     connecting: Option<Reply<be_sdk_api::HelloAccepted, wire::Schema>>,
     editors: HashMap<EditorInstanceId, Editor>,
+    /// The editors open in it that the host shows, whose calls of the shell it answers.
+    shown: HashSet<EditorInstanceId>,
     /// The editors it closed whose close the app has yet to answer (`Heard::Closed`).
     closing: HashMap<OpId, EditorInstanceId>,
     draws: BTreeMap<OpId, Awaited>,
@@ -64,6 +66,7 @@ impl Default for Wire {
             connection: Connection::new(Side::Host),
             connecting: None,
             editors: HashMap::default(),
+            shown: HashSet::default(),
             closing: HashMap::default(),
             draws: BTreeMap::new(),
             painting: HashMap::default(),
@@ -91,8 +94,12 @@ impl Wire {
     }
 
     /// Opens an editor in the app as `instance`, which reads what it opens as from what serves
-    /// it under the grant `grant`.
-    pub fn open(&mut self, instance: EditorInstanceId, grant: String) {
+    /// it under the grant `grant`. One the host shows nowhere (`shown` false) has no shell
+    /// around it, and what it tells one is refused.
+    pub fn open(&mut self, instance: EditorInstanceId, grant: String, shown: bool) {
+        if shown {
+            self.shown.insert(instance);
+        }
         let editor = Editor::new(&mut self.connection, instance, grant);
         self.editors.insert(instance, editor);
     }
@@ -100,6 +107,7 @@ impl Wire {
     /// Closes the editor `instance`, heard once the app sent the last of what the editor had to
     /// say (`Heard::Closed`).
     pub fn close(&mut self, instance: EditorInstanceId) {
+        self.shown.remove(&instance);
         if let Some(editor) = self.editors.remove(&instance) {
             self.closing.insert(editor.op(), instance);
             editor.resource_drop(&mut self.connection);
@@ -151,6 +159,9 @@ impl Wire {
             }
             AppCall::NodeAction { screen, request } => {
                 app::node_action(connection, screen, request);
+            }
+            AppCall::Surface(instance, event) => {
+                app::surface_event(connection, instance, event);
             }
             AppCall::Paintings => {
                 let painted = paintings::paintings(connection);
@@ -246,7 +257,7 @@ impl Wire {
                 reply,
                 instance,
                 messages,
-            })) => {
+            })) if self.shown.contains(&instance) => {
                 reply.send(connection, &());
                 heard.push(Heard::Told(instance, messages));
                 return Ok(());
@@ -267,7 +278,7 @@ impl Wire {
                 self.debug_templates.next(connection, reply);
                 return Ok(());
             }
-            // An editor's, asked under no editor's grant.
+            // An editor's, asked under no editor's grant, or of a shell it has none of.
             Some(_) => {
                 connection.complete(op, Outcome::Err(OpError::Denied));
                 return Ok(());

@@ -108,12 +108,6 @@ pub trait ViewHandler: std::any::Any {
     fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Vec<SurfaceRect>;
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SettingsDraft {
-    pub saved: Vec<u8>,
-    pub draft: Vec<u8>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShownView {
     pub instance: EditorInstanceId,

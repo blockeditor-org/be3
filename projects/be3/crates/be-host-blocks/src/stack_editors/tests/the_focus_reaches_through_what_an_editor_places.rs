@@ -8,9 +8,9 @@ const APP: u64 = 7;
 const TYPE: Uuid = Uuid::from_u128(1);
 
 /// The focus is where the shell says, on into the child it places showing that block that says
-/// a block of its own; and what an editor that presents places is presented, the rest not.
+/// a block of its own.
 #[test]
-fn the_focus_and_presenting_reach_through_what_an_editor_places() {
+fn the_focus_reaches_through_what_an_editor_places() {
     let mut editors = StackEditors::default();
     let app: Arc<AppManifest> = Arc::new(app());
     let mut served = ServedApp::with_host(
@@ -66,7 +66,7 @@ fn the_focus_and_presenting_reach_through_what_an_editor_places() {
         });
         editors.show_children(APP, placer, 0, children.into_iter().collect(), None);
     };
-    let says = |editors: &mut StackEditors, editor, focus: Option<u64>, presents| {
+    let says = |editors: &mut StackEditors, editor, focus: Option<u64>| {
         let state = EditorState {
             focus: focus.map(|focused| Focus {
                 block_id: Some(block(focused).into_bytes()),
@@ -74,7 +74,6 @@ fn the_focus_and_presenting_reach_through_what_an_editor_places() {
                 editor: None,
                 via: Vec::new(),
             }),
-            presents,
             ..EditorState::default()
         };
         editors.report_editor(
@@ -87,34 +86,12 @@ fn the_focus_and_presenting_reach_through_what_an_editor_places() {
         let focus = editors.shared.focus.borrow();
         focus.as_ref().and_then(|focus| focus.block_id)
     };
-    let presented = |editors: &StackEditors| {
-        [shell, canvas, text].map(|editor| {
-            let blocks = &editors.served[&APP].serving.blocks;
-            blocks[&EditorInstanceId(editor)].state.presented
-        })
-    };
-
     places(&mut editors, shell, Some(canvas));
     places(&mut editors, canvas, Some(text));
-    says(&mut editors, canvas, Some(text), false);
+    says(&mut editors, canvas, Some(text));
     assert_eq!(focused(&editors), None, "the shell says none");
-    says(&mut editors, shell, Some(canvas), false);
+    says(&mut editors, shell, Some(canvas));
     assert_eq!(focused(&editors), Some(block(text).into_bytes()));
-    says(&mut editors, canvas, None, true);
+    says(&mut editors, canvas, None);
     assert_eq!(focused(&editors), Some(block(canvas).into_bytes()));
-    assert_eq!(presented(&editors), [false, false, true]);
-
-    places(&mut editors, canvas, None);
-    assert_eq!(
-        presented(&editors),
-        [false; 3],
-        "placed no more, it is presented no more"
-    );
-    places(&mut editors, canvas, Some(text));
-    says(&mut editors, canvas, None, false);
-    assert_eq!(
-        presented(&editors),
-        [false; 3],
-        "the canvas presents no more"
-    );
 }

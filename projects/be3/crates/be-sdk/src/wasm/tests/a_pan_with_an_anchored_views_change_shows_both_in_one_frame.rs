@@ -1,6 +1,6 @@
 use super::*;
 
-/// The view of its world the host hands with its screens (`screen-request.view-frame`), a
+/// The view of its world the host hands with its screens (`editor-shown.view-frame`), a
 /// camera's move, delays nothing else: an anchored view resized, then closed, in the same
 /// delivery as a pan shows so in that frame.
 #[test]
@@ -8,7 +8,7 @@ fn a_pan_with_an_anchored_views_change_shows_both_in_one_frame() {
     let mut rig = Rig::new(Some(space()));
     let small = Rect::from_min_size(pos2(220.0, 130.0), vec2(60.0, 40.0));
     let pan = |rig: &mut Rig, x: f32| {
-        rig.requests[0].view_frame = Some(be_sdk_api::ViewFrame {
+        rig.requests[0].shown.view_frame = Some(be_sdk_api::ViewFrame {
             view: Rect::from_min_size(pos2(x, 0.0), vec2(100.0, 80.0)),
             scale: 1.0,
         });

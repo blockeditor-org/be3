@@ -29,6 +29,7 @@ use be_sdk_api::shell::guest as shell;
 use be_sdk_api::shell_types::DialogRequest;
 use be_sdk_api::shell_types::DragOver;
 use be_sdk_api::shell_types::EditorEvent;
+use be_sdk_api::shell_types::SurfaceEvent;
 
 use be_wasm_sandbox_api::held::guest::Held;
 
@@ -285,6 +286,29 @@ impl Guest for Exports {
         Box::pin(std::future::ready(()))
     }
 
+    fn surface_event(&self, instance: EditorInstanceId, event: SurfaceEvent) -> LocalFuture<()> {
+        let wire = &self.0;
+        match event {
+            SurfaceEvent::Dismiss => wire.call(instance, |session| session.dismiss()),
+            SurfaceEvent::StopPresenting => {
+                wire.call(instance, |session| session.stop_presenting());
+            }
+            SurfaceEvent::ChildDetails(child) => {
+                wire.call(instance, move |session| session.child_details(child));
+            }
+            SurfaceEvent::ChildFocused(child) => {
+                wire.call(instance, move |session| session.child_focused(child));
+            }
+            SurfaceEvent::Drag(drag) => {
+                let dragged = drag.map(|drag| (drag.view, dragged(&drag)));
+                wire.call(instance, move |session| {
+                    session.set_drag(dragged.and_then(|(view, dragged)| dragged.map(|d| (view, d))))
+                });
+            }
+        }
+        Box::pin(std::future::ready(()))
+    }
+
     fn configure(&self, serial: u64) -> LocalFuture<()> {
         self.0.push(Delivery::Configure(serial));
         Box::pin(std::future::ready(()))
@@ -367,22 +391,6 @@ impl Shared {
     /// answered once the session did it, which what happens next does not wait for.
     fn happened(&self, editor: OpId, instance: EditorInstanceId, event: EditorEvent) {
         match event {
-            EditorEvent::Dismiss => self.call(instance, |session| session.dismiss()),
-            EditorEvent::StopPresenting => {
-                self.call(instance, |session| session.stop_presenting());
-            }
-            EditorEvent::ChildDetails(child) => {
-                self.call(instance, move |session| session.child_details(child));
-            }
-            EditorEvent::ChildFocused(child) => {
-                self.call(instance, move |session| session.child_focused(child));
-            }
-            EditorEvent::Drag(drag) => {
-                let dragged = drag.map(|drag| (drag.view, dragged(&drag)));
-                self.call(instance, move |session| {
-                    session.set_drag(dragged.and_then(|(view, dragged)| dragged.map(|d| (view, d))))
-                });
-            }
             EditorEvent::ShowDialog(DialogRequest { block, dialog }) => {
                 let block = uuid::Uuid::from_bytes(block);
                 self.call(instance, move |session| session.show_dialog(block, dialog));

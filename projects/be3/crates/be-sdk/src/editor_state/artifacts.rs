@@ -20,7 +20,6 @@ struct Inner {
     artifact: Artifact,
     settings: RefCell<Vec<u8>>,
     saved: RefCell<Vec<u8>>,
-    edit: RefCell<Option<Vec<u8>>>,
     // Callbacks keyed by `Changed`, each handed the artifact's new bytes.
     #[allow(clippy::type_complexity)]
     changed: Callbacks<Changed, dyn Fn(&[u8])>,
@@ -33,7 +32,6 @@ impl ArtifactsCore {
             artifact,
             settings: RefCell::default(),
             saved: RefCell::default(),
-            edit: RefCell::new(None),
             changed: Callbacks::default(),
         }))
     }
@@ -54,32 +52,36 @@ impl ArtifactsCore {
         self.0.changed.add(Changed::Saved, Rc::new(run))
     }
 
-    fn change(&self, which: Changed, data: &[u8]) {
+    /// Whether `data` changed what is held.
+    fn change(&self, which: Changed, data: &[u8]) -> bool {
         let held = match which {
             Changed::Settings => &self.0.settings,
             Changed::Saved => &self.0.saved,
         };
         if held.borrow().as_slice() == data {
-            return;
+            return false;
         }
         *held.borrow_mut() = data.to_vec();
         for run in self.0.changed.of([&which]) {
             run(data);
         }
+        true
     }
 
-    pub fn edit_settings(&self, data: Vec<u8>) {
-        self.change(Changed::Settings, &data);
-        *self.0.edit.borrow_mut() = Some(data);
+    pub fn edit_settings(&self, data: &[u8]) {
+        self.change(Changed::Settings, data);
     }
 
-    pub fn receive_settings(&self, saved: &[u8], draft: &[u8]) {
-        self.change(Changed::Saved, saved);
-        self.change(Changed::Settings, draft);
+    /// Takes the settings as they are saved: once they changed, they take the place of any edit.
+    pub fn receive_settings(&self, saved: &[u8]) {
+        if self.change(Changed::Saved, saved) {
+            self.change(Changed::Settings, saved);
+        }
     }
 
-    pub fn take_settings_edit(&self) -> Option<Vec<u8>> {
-        self.0.edit.borrow_mut().take()
+    /// Closes the settings dialog, saving the settings as they were edited.
+    pub fn apply_settings(&self) {
+        self.0.host.apply_settings(self.settings());
     }
 
     pub fn host(&self) -> &EditorHost {

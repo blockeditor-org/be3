@@ -1,7 +1,6 @@
 //! What the host keeps of an instance apart from its screens and its blocks
 //! (`InstanceState`), with no beui, so an instance a root runs is served without them.
 
-use be_lib_geometry::Vec2;
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{
     BlockPick, ChildId, ChildStatus, DialogAnswer, EditorContext, EditorState, ViewId,
@@ -26,10 +25,6 @@ pub struct InstanceState {
     /// The exporter of the artifact it was opened on, and that artifact's settings as saved.
     pub exporter: String,
     pub settings: Vec<u8>,
-    /// Whether it shows within an editor that presents.
-    pub presented: bool,
-    /// The size its root laid it out at, for one its placer sizes.
-    pub size: Option<Vec2>,
     /// The statuses last reported of the children it placed in each view.
     pub statuses: HashMap<ViewId, HashMap<ChildId, ChildStatus>>,
     pub published: Watched,

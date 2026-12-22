@@ -73,7 +73,7 @@ fn main_screen(windows: bool) -> ScreenRequest {
         }),
         fit: false,
         origin: None,
-        view_frame: None,
+        shown: be_sdk_api::EditorShown::default(),
     }
 }
 

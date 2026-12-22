@@ -5,18 +5,18 @@
 //! calls, host services, the network, debug and the published interfaces.
 
 use be_lib_stable_hash::HashMap;
+use be_sdk_api::BlockIdRole;
 use be_sdk_api::ChildStatus;
 use be_sdk_api::DockUpdate;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::EditorState;
 use be_sdk_api::ViewId;
 use be_sdk_api::ops::{OpId, Outcome};
-use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_manifest::AppManifest;
 use uuid::Uuid;
 
-use be_sdk_app_host::calls::{EditorCall, EditorHeard, Outbound};
+use be_sdk_app_host::calls::{BlockIds, EditorCall, EditorHeard, Outbound, Visit};
 use be_sdk_app_host::editor_wire::EditorWire;
 
 use crate::serving::{InstanceRole, Serving, ServingHost};
@@ -80,8 +80,7 @@ impl<H: ServingHost + Default> ServedApp<H> {
 
     /// Serves an editor of an artifact (`InstanceRole::Artifact`) as `instance`, as `open` does,
     /// made by the source's exporter `exporter` with the settings `data`, which it opens with:
-    /// its settings view shows them, and what it changes is its draft
-    /// (`EditorState::artifact_draft`).
+    /// its settings view shows them, for a copy of its own the person edits.
     pub fn open_artifact(
         &mut self,
         instance: EditorInstanceId,
@@ -176,29 +175,10 @@ impl<H: ServingHost + Default> ServedApp<H> {
         self.send(told);
     }
 
-    /// Tells the editor `instance` what its root saw that the app protocol says as an event,
-    /// sent with the next `step`: the keyboard went into a child of it (`child-focused`), a
-    /// child asked for its details (`child-details`), a block dragged over one of its views (`drag`), a
-    /// dismissal its placer asked of it shown as a dialog that answers one itself (`dismiss`,
-    /// Escape in a picker over the creation it shows), or the person ending the full screen it
-    /// asked for (`stop-presenting`). Any other event is the host's to send, and is dropped.
-    pub fn tell(&mut self, instance: EditorInstanceId, event: EditorEvent) {
-        if matches!(
-            event,
-            EditorEvent::ChildFocused(_)
-                | EditorEvent::ChildDetails(_)
-                | EditorEvent::Drag(_)
-                | EditorEvent::Dismiss
-                | EditorEvent::StopPresenting
-        ) {
-            self.send(vec![Outbound::Event(instance, event)]);
-        }
-    }
-
-    /// Whether the editor `instance` shows within an editor that presents, which it hears
-    /// with the next `step`.
-    pub fn set_presented(&mut self, instance: EditorInstanceId, presented: bool) {
-        self.serving.set_presented(instance, presented);
+    /// Turns the id `block` the editor `instance` knows a block by into the block's own
+    /// (`inward`), or the block's own into the one the editor knows it by.
+    pub fn translate(&self, instance: EditorInstanceId, block: &mut [u8; 16], inward: bool) {
+        self.serving.translate(&mut Known(instance, block), inward);
     }
 
     /// Takes what the editor `instance` told the shell that the host acts on, as its root relays
@@ -321,12 +301,6 @@ impl<H: ServingHost + Default> ServedApp<H> {
         self.serving.set_shell(None);
         self.wires.clear();
         self.serving.close_all();
-    }
-
-    /// The size the editor `instance` is laid out at as a child placed with an intrinsic size,
-    /// which it hears with the next `step` (`editor-context.size`).
-    pub fn resized(&mut self, instance: EditorInstanceId, size: be_lib_geometry::Vec2) {
-        self.serving.resized(instance, size);
     }
 
     /// Tells the editor `instance` where in its block it was opened (`editor-event.reveal`), as
@@ -524,6 +498,15 @@ impl ServedWatching {
         part.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .watching(opens);
+    }
+}
+
+/// The id `1` the editor `0` knows a block by, or the block's own.
+struct Known<'a>(EditorInstanceId, &'a mut [u8; 16]);
+
+impl BlockIds for Known<'_> {
+    fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
+        visit(self.0, BlockIdRole::Existing, self.1);
     }
 }
 

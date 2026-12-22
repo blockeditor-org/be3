@@ -258,7 +258,7 @@ impl Desk {
                     bounds: display.rect,
                 }),
                 fit: false,
-                view_frame: None,
+                shown: be_sdk_api::EditorShown::default(),
             });
         let windows = self.windows.iter().map(|window| {
             let display = owner(&self.displays, window.rect);
@@ -281,7 +281,7 @@ impl Desk {
                     bounds: display.rect,
                 }),
                 fit: false,
-                view_frame: None,
+                shown: be_sdk_api::EditorShown::default(),
             }
         });
         displays.chain(windows).collect()
