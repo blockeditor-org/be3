@@ -16,6 +16,7 @@ mod an_instance_holds_the_union_of_its_open_editors_grants;
 mod anchored_views_hang_in_chains_from_their_editors_views;
 mod only_a_session_editor_is_granted_the_shell;
 mod the_roots_tree_grafts_each_surface_where_its_layer_shows_it;
+mod the_roots_tree_leaves_out_what_a_layer_that_captures_presses_covers;
 mod the_systems_back_reaches_nothing_beneath_the_lock_screen;
 
 /// A screen painted at `raster` pixels per point, shown a point to a point with its top left at
