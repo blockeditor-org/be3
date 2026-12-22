@@ -49,7 +49,7 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
     ));
     let host = test.host().clone();
     let listing = host.graph().watch(BlockQuery::Children(folder));
-    host.watch_history([history]);
+    let _history = host.watch_history(history);
     host.watch_artifacts([kept, dropped]);
     test.run();
     let before = test.block_watches();

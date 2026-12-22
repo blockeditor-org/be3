@@ -6,6 +6,7 @@ use be_sdk_test::HostCall;
 fn revision_history_on_a_phone_and_late_replies() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(1100.0, 720.0)));
     show(&mut fixture, opened, None);
+    fixture.show_history();
     let request = fixture
         .test
         .take_requests()
@@ -26,7 +27,6 @@ fn revision_history_on_a_phone_and_late_replies() {
         }])),
     );
     fixture.settle();
-    fixture.show_history();
     fixture
         .test
         .click(format!("workspace.revision.{}", "03".repeat(32)));

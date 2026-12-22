@@ -680,9 +680,10 @@ impl Editor {
 
     pub fn history(&self, block: Uuid) -> Memo<BlockHistory> {
         let host = self.host();
-        host.watch_history([block]);
+        let watch = host.watch_history(block);
         let changed = self.pushed(Pushed::Histories);
         create_memo(move || {
+            let _held = &watch;
             changed.track();
             host.history(block)
         })

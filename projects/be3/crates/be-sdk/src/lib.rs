@@ -106,10 +106,11 @@ pub use graph::{
 };
 pub use host::{
     Artifact, ArtifactState, BlockDrag, BlockHistory, BlockMember, ClipRender, EditorHost,
-    ExportDialogRequest, FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent,
-    OpenRequest, Pasted, PeerMessage, PeerPresence, PerformanceMeasurementGuard,
-    PerformanceReporter, PickerRequest, Pushed, RenameRequest, RevisionPreview, SavedFile,
-    SeededContent, SentToPeers, ShowRequest, ShownPresence, StoredFile, StoredHead, Waker,
+    ExportDialogRequest, FileDrop, FileFilter, FocusedBlock, HeadRead, HistoryRequest,
+    HistoryWatch, HostContent, OpenRequest, Pasted, PeerMessage, PeerPresence,
+    PerformanceMeasurementGuard, PerformanceReporter, PickerRequest, Pushed, RenameRequest,
+    RevisionPreview, SavedFile, SeededContent, SentToPeers, ShowRequest, ShownPresence, StoredFile,
+    StoredHead, Waker,
 };
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget,
