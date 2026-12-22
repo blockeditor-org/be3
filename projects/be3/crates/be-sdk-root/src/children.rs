@@ -188,6 +188,8 @@ pub struct Children {
     /// The bodies of joined docks' tabs and bars its editors place (`ChildContent::DockTab`),
     /// each by the path to the editor that owns it.
     bodies: Vec<TabAsk>,
+    /// How each child placed stacks among the others of its view, whatever it shows.
+    stacking: HashMap<(EditorInstanceId, ViewId, ChildId), Stacked>,
     /// The children placed that the root shows nothing of, by the view placing each, as the
     /// host is told them.
     unshown: Vec<((EditorInstanceId, ViewId), ShownChild)>,
@@ -245,6 +247,15 @@ enum HandOn {
     Ends,
     /// Its placements have yet to come: it may yet place a child filling it.
     Waits,
+}
+
+/// How a child stacks among the others its view places.
+#[derive(Clone, Debug, Default)]
+struct Stacked {
+    /// Its place in their order: those placed later show over it.
+    at: usize,
+    /// The occluders of the view that hide it (`occluders_of`), in the view's points.
+    occluders: Vec<Rect>,
 }
 
 /// A body of a joined dock's tab or bar an editor placed (`ChildContent::DockTab`): the view
@@ -348,9 +359,6 @@ struct Child {
     /// Whether it took input as the last settle placed it: a placer that makes it take input
     /// promotes it, which hands it the press under way.
     took: bool,
-    /// The occluders of its placer's view placed after it, which hide it there: rects in the
-    /// view's points where presses reach its placer.
-    occluders: Vec<Rect>,
 }
 
 /// The editor a place shows, its own: a block placed in several places gets one in each.
@@ -996,7 +1004,6 @@ impl Child {
         view: ViewId,
         raster: f32,
         placement: ChildPlacement,
-        occluders: Vec<Rect>,
         sheet: bool,
     ) -> Option<Self> {
         if !runs_editor(placement.mode) {
@@ -1045,7 +1052,6 @@ impl Child {
             placed: true,
             framing: false,
             took: false,
-            occluders,
         })
     }
 
@@ -1682,6 +1688,7 @@ impl Children {
         let mut asking: HashMap<EditorInstanceId, (u64, ChildId)> = HashMap::default();
         let mut docked = docked_children(&placed);
         self.bodies.clear();
+        self.stacking.clear();
         self.unresolved_bodies.clear();
         self.unshown.clear();
         self.panels.clear();
@@ -1694,6 +1701,13 @@ impl Children {
             let space = placer.and_then(|screen| screen.anchor_space);
             for (index, placement) in placements.children.iter().enumerate() {
                 let child = placement.child;
+                self.stacking.insert(
+                    (placements.instance, placements.view, child),
+                    Stacked {
+                        at: index,
+                        occluders: occluders_of(placements, index),
+                    },
+                );
                 let ask = asking.entry(placements.instance).or_insert((0, child));
                 if placement.keyboard_ask > ask.0 {
                     *ask = (placement.keyboard_ask, child);
@@ -1803,13 +1817,11 @@ impl Children {
                     ));
                     continue;
                 }
-                let occluders = occluders_of(placements, index);
                 match Child::placed(
                     placements.instance,
                     placements.view,
                     raster,
                     in_view(placement, placements.view),
-                    occluders,
                     sheets.contains(&(placements.instance, placements.view)),
                 ) {
                     Some(child) => wanted.push(child),
@@ -3230,7 +3242,8 @@ impl Children {
 
     /// The layers showing `screen` of the app these are the children of, with its children:
     /// those placed below it, then `layer`, the placer's own, hit where it was but where a child
-    /// that takes input shows, then those placed above it and the child taking its frame over.
+    /// that takes input shows, then those placed above it and the child taking its frame over,
+    /// each of them in the order it placed them, whatever they show.
     /// Each child is clipped to what its placement shows of it within what shows of its placer,
     /// and shows its own children the same way. The bodies of joined docks the placer places
     /// show the views of the editors owning them there.
@@ -3245,13 +3258,34 @@ impl Children {
         let pixels = 1.0 / layer.transform.across().length().max(f32::EPSILON);
         let to_window = Affine::scaling(pixels).then(&layer.transform);
         let shown = layer.transform.bounds(layer.clip);
-        let mut below = Vec::new();
-        let mut over = Vec::new();
+        // Each child's layers by its place in the view's order, below the placer's and over it.
+        let mut below: Vec<(usize, Vec<Layer>)> = Vec::new();
+        let mut over: Vec<(usize, Vec<Layer>)> = Vec::new();
         // Where children that take input are, in the placer's pixels, each with the occluders
         // that hide it, where the placer is hit still.
         let mut holes: Vec<Hole> = Vec::new();
         let placed_in = |editor: EditorInstanceId, view: ViewId| {
             (editor, view) == (screen.instance, screen.view)
+        };
+        let unstacked = Stacked::default();
+        let stacked = |child: ChildId| {
+            self.stacking
+                .get(&(screen.instance, screen.view, child))
+                .unwrap_or(&unstacked)
+        };
+        // Where a layer shown through `from_window` takes the presses, and the hole it makes in
+        // its placer: neither on the occluders placed after it, where its placer takes them.
+        let uncovered = |size: (u32, u32), from_window: &Affine, stacked: &Stacked| {
+            let covered = |rect: &Rect| from_window.bounds(to_window.bounds(*rect));
+            let covered: Vec<Rect> = stacked.occluders.iter().map(covered).collect();
+            without(size, &covered)
+        };
+        let hole = |placement: &ChildPlacement, room: be_lib_geometry::Vec2, stacked: &Stacked| {
+            let scaled = |rect: &Rect| scaled(*rect, pixels);
+            Hole {
+                occluders: stacked.occluders.iter().map(scaled).collect(),
+                ..hole(placement, room, pixels, layer.clip)
+            }
         };
         for child in &self.shown {
             // A preview is a picture its placer draws (`Child::picture`), not a layer.
@@ -3298,6 +3332,7 @@ impl Children {
                 continue;
             }
             let placement = &child.placement;
+            let stacked = stacked(child.child);
             // Its place shows the backdrop its app clears its view to, not what lies under it,
             // until its app draws there: under its surface in the room it grew into, or alone
             // before its app first draws it, in its placer's backdrop while its app has said
@@ -3390,18 +3425,14 @@ impl Children {
             }
             if waiting {
                 match (framing, placement.layer) {
-                    (false, ChildLayer::Below) => below.push(shown_child),
-                    (true, _) | (false, ChildLayer::Above) => over.push(shown_child),
+                    (false, ChildLayer::Below) => below.push((stacked.at, vec![shown_child])),
+                    (true, _) | (false, ChildLayer::Above) => {
+                        over.push((stacked.at, vec![shown_child]))
+                    }
                 }
                 continue;
             }
             let active = child.takes_input(&self.revoked);
-            // The occluders placed after it, in its pixels: presses there reach its placer.
-            let occluded: Vec<Rect> = child
-                .occluders
-                .iter()
-                .map(|occluder| from_window.bounds(to_window.bounds(*occluder)))
-                .collect();
             shown_child.input.hit = match (framing, active) {
                 (true, _) => framing_hit(
                     shown_child.size,
@@ -3412,7 +3443,7 @@ impl Children {
                         .shown_content()
                         .unwrap_or_else(|| placement.rect.intersect(placement.clip)),
                 ),
-                (false, true) => without(shown_child.size, &occluded),
+                (false, true) => uncovered(shown_child.size, &from_window, stacked),
                 (false, false) => Area::Nowhere,
             };
             if active && !framing && placement.layer == ChildLayer::Below {
@@ -3420,23 +3451,16 @@ impl Children {
                 let room = child.fitted().map_or(placement.rect.size(), |room| {
                     be_lib_geometry::vec2(room.width, room.height)
                 });
-                let mut hole = hole(placement, room, pixels, layer.clip);
-                hole.occluders = child
-                    .occluders
-                    .iter()
-                    .map(|occluder| scaled(*occluder, pixels))
-                    .collect();
-                holes.push(hole);
+                holes.push(hole(placement, room, stacked));
             }
             let into = match (framing, placement.layer) {
                 (false, ChildLayer::Below) => &mut below,
                 (true, _) | (false, ChildLayer::Above) => &mut over,
             };
-            child
-                .editor
-                .nested
-                .borrow()
-                .layers(&request, shown_child, into, escaping);
+            let mut shown = Vec::new();
+            let nested = child.editor.nested.borrow();
+            nested.layers(&request, shown_child, &mut shown, escaping);
+            into.push((stacked.at, shown));
         }
         // The host panels placed here, each the root's own surface (`show_panels`), placed
         // as a child is: at its place, within its clip, taking the presses where it is.
@@ -3459,16 +3483,18 @@ impl Children {
             shown_panel.clip = shown_panel.clip.intersect(from_window.bounds(clip));
             shown_panel.opacity = layer.opacity * placement.opacity.clamp(0.0, 1.0);
             shown_panel.input.placer = Some(layer.id);
+            let stacked = stacked(place.child);
             let active = takes_input(placement.mode);
-            if !active {
-                shown_panel.input.hit = Area::Nowhere;
-            }
+            shown_panel.input.hit = match active {
+                true => uncovered(shown_panel.size, &from_window, stacked),
+                false => Area::Nowhere,
+            };
             if active && placement.layer == ChildLayer::Below {
-                holes.push(hole(placement, placement.rect.size(), pixels, layer.clip));
+                holes.push(hole(placement, placement.rect.size(), stacked));
             }
             match placement.layer {
-                ChildLayer::Below => below.push(shown_panel),
-                ChildLayer::Above => over.push(shown_panel),
+                ChildLayer::Below => below.push((stacked.at, vec![shown_panel])),
+                ChildLayer::Above => over.push((stacked.at, vec![shown_panel])),
             }
         }
         // The program windows placed here, each a surface the host owns (`Surface::Host`),
@@ -3494,9 +3520,10 @@ impl Children {
             let clip = to_window
                 .bounds(placement.clip.intersect(to_placer.bounds(whole)))
                 .intersect(shown);
+            let stacked = stacked(placement.child);
             let active = takes_input(placement.mode);
             if active && placement.layer == ChildLayer::Below {
-                holes.push(hole(placement, placement.rect.size(), pixels, layer.clip));
+                holes.push(hole(placement, placement.rect.size(), stacked));
             }
             let shown_window = Layer {
                 id: place.layer(),
@@ -3510,7 +3537,7 @@ impl Children {
                 shown: true,
                 input: LayerInput {
                     hit: match active {
-                        true => Area::Whole,
+                        true => uncovered(size, &from_window, stacked),
                         false => Area::Nowhere,
                     },
                     placer: Some(layer.id),
@@ -3529,7 +3556,10 @@ impl Children {
                         id: place.popup_layer(at),
                         clip: *popup,
                         input: LayerInput {
-                            hit: shown_window.input.hit.clone(),
+                            hit: match active {
+                                true => Area::Whole,
+                                false => Area::Nowhere,
+                            },
                             placer: Some(layer.id),
                             ..LayerInput::default()
                         },
@@ -3538,8 +3568,8 @@ impl Children {
                     .collect()
             });
             match placement.layer {
-                ChildLayer::Below => below.push(shown_window),
-                ChildLayer::Above => over.push(shown_window),
+                ChildLayer::Below => below.push((stacked.at, vec![shown_window])),
+                ChildLayer::Above => over.push((stacked.at, vec![shown_window])),
             }
             escaping.popups.extend(popups);
         }
@@ -3574,21 +3604,28 @@ impl Children {
                 continue;
             };
             body.clip = body.clip.intersect(from_window.bounds(clip));
+            let stacked = stacked(ask.body);
+            body.input.hit = uncovered(body.size, &from_window, stacked);
             body.input.placer = Some(layer.id);
             if placement.layer == ChildLayer::Below {
-                holes.push(hole(placement, placement.rect.size(), pixels, layer.clip));
+                holes.push(hole(placement, placement.rect.size(), stacked));
             }
             let request = tab_screen(screen, editor, ask, false);
             let into = match placement.layer {
                 ChildLayer::Below => &mut below,
                 ChildLayer::Above => &mut over,
             };
-            owner.nested.borrow().layers(&request, body, into, escaping);
+            let mut shown = Vec::new();
+            let nested = owner.nested.borrow();
+            nested.layers(&request, body, &mut shown, escaping);
+            into.push((stacked.at, shown));
         }
         layer.input.holes.extend(holes);
-        layers.extend(below);
+        below.sort_by_key(|(at, _)| *at);
+        over.sort_by_key(|(at, _)| *at);
+        layers.extend(below.into_iter().flat_map(|(_, layers)| layers));
         layers.push(layer);
-        layers.extend(over);
+        layers.extend(over.into_iter().flat_map(|(_, layers)| layers));
     }
 }
 

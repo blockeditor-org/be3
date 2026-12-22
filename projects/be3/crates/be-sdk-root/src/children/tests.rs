@@ -43,6 +43,7 @@ mod a_view_holding_the_editors_content_is_the_one_whose_frame_a_child_takes;
 mod a_view_settled_with_nothing_filling_it_hands_the_keyboard_on_to_nothing_after;
 mod an_active_child_that_gave_its_frame_back_reads_inactive_to_its_placer;
 mod at_most_renders_at_once_thumbnails_are_drawn_at_a_time;
+mod children_stack_in_the_order_they_were_placed_whatever_they_show;
 mod each_placer_above_a_child_hears_the_keyboard_went_into_it;
 mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
 mod taking_the_frame_back_takes_it_from_every_child_of_that_view;
@@ -79,15 +80,8 @@ fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
 
 /// The child `placement` places in editor 1's main view, as `settle` takes it in.
 fn wanted(placement: ChildPlacement) -> Child {
-    Child::placed(
-        EditorInstanceId(1),
-        ViewId::MAIN,
-        1.0,
-        placement,
-        Vec::new(),
-        false,
-    )
-    .expect("a block child placed to run its editor is shown")
+    Child::placed(EditorInstanceId(1), ViewId::MAIN, 1.0, placement, false)
+        .expect("a block child placed to run its editor is shown")
 }
 
 /// The layer showing editor 1's main view, in app 5.
