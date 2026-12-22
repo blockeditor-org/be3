@@ -4,6 +4,7 @@ use be_wasm_ops::{Connection, OpId, Started};
 
 use super::*;
 
+mod a_call_dropped_in_the_step_it_is_answered_reaches_no_spawner;
 mod a_step_that_changes_what_granted_interfaces_do_wakes_the_spawner;
 
 /// A guest that sends nothing and never wakes itself.
