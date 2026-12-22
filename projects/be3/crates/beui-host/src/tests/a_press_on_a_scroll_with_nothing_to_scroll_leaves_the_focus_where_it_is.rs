@@ -31,12 +31,12 @@ fn a_press_on_a_scroll_with_nothing_to_scroll_leaves_the_focus_where_it_is() {
 
     harness.click(harness.center(field));
     harness.frame(Vec::new());
-    assert_eq!(harness.document().focused_node(), Some(field));
+    assert_eq!(harness.document().input().focused(), Some(field));
 
     harness.click(harness.center(blank));
     harness.frame(Vec::new());
     assert_eq!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(field),
         "a press on a scroll with nothing to scroll keeps the field focused"
     );
@@ -44,7 +44,7 @@ fn a_press_on_a_scroll_with_nothing_to_scroll_leaves_the_focus_where_it_is() {
     harness.click(harness.center(scrolling));
     harness.frame(Vec::new());
     assert_ne!(
-        harness.document().focused_node(),
+        harness.document().input().focused(),
         Some(field),
         "a scroll that scrolls takes the focus, so its keys scroll it"
     );

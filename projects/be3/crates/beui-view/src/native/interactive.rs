@@ -135,7 +135,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
                 }
                 with_document(|document| match wanted {
                     true => document.focus_focusable(interactive.id()),
-                    false if document.focused_node() == Some(interactive.id()) => {
+                    false if document.input().focused() == Some(interactive.id()) => {
                         document.update_focus(None)
                     }
                     false => {}

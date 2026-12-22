@@ -43,7 +43,7 @@ fn escape_with_the_focus_in_no_layer_passes_over_a_layer_that_never_closes() {
     harness.frame(Vec::new());
     toasts.set(true);
     harness.frame(Vec::new());
-    assert_eq!(harness.document().focused_node(), None);
+    assert_eq!(harness.document().input().focused(), None);
 
     harness.key(Key::Escape, Modifiers::NONE);
     assert_eq!(

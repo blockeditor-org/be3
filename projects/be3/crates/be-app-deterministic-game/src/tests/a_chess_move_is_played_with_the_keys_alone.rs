@@ -7,8 +7,8 @@ fn a_chess_move_is_played_with_the_keys_alone() {
     let mut editor = editor(CHESS.to_vec());
     let focused_on = |editor: &BeuiTest<DeterministicGameRoot>, test_id: &str| {
         let document = editor.document();
-        document.focused_node().is_some()
-            && document.focused_node() == document.find_test_id(test_id)
+        document.input().focused().is_some()
+            && document.input().focused() == document.find_test_id(test_id)
     };
     let mut reached = false;
     for _ in 0..40 {

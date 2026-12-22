@@ -1,4 +1,4 @@
-pub(crate) mod hosted;
+pub mod hosted;
 
 /// What a window with `WindowSpec::fit` is sized to (`Document::fit_window_to`): its frame's
 /// content, another node (an overlay's content, such as an app's menu), or a given size.

@@ -48,7 +48,7 @@ fn a_window_given_the_keyboard_leaves_another_windows_focus_kept_until_it_return
     press_in(&mut harness, one, at, true);
     press_in(&mut harness, one, at, false);
     assert!(harness.document().focus_is_within(notes));
-    let held_notes = harness.document().focused_node();
+    let held_notes = harness.document().input().focused();
     let first_window = harness.find("one");
 
     let focus = |harness: &mut Harness, window: WindowId, focused: bool| {
@@ -64,7 +64,7 @@ fn a_window_given_the_keyboard_leaves_another_windows_focus_kept_until_it_return
         harness.document().focus_is_within(search),
         "the second window's field has the focus"
     );
-    let held_search = harness.document().focused_node();
+    let held_search = harness.document().input().focused();
     assert_eq!(
         harness.document().kept_focus_within(first_window),
         held_notes,

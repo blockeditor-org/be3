@@ -45,7 +45,7 @@ fn the_space_host_opens_the_keyboard_as_a_panel_lasers_type_on_only_while_contro
     }
     space.settle();
     assert!(
-        space.document.borrow().focused_node().is_some(),
+        space.document.borrow().input().focused().is_some(),
         "the mouse focuses the field"
     );
     assert_eq!(
@@ -91,7 +91,7 @@ fn the_space_host_opens_the_keyboard_as_a_panel_lasers_type_on_only_while_contro
             "in front of the field's panel"
         );
     }
-    let focused = space.document.borrow().focused_node();
+    let focused = space.document.borrow().input().focused();
     assert!(focused.is_some());
 
     let keys = Rect::from_min_size(Pos2::ZERO, beui_host::native::KEYBOARD_WINDOW_SIZE);
@@ -107,5 +107,5 @@ fn the_space_host_opens_the_keyboard_as_a_panel_lasers_type_on_only_while_contro
         Some(beui_host::WindowId::MAIN),
         "and the focus stays on the field's panel"
     );
-    assert_eq!(space.document.borrow().focused_node(), focused);
+    assert_eq!(space.document.borrow().input().focused(), focused);
 }

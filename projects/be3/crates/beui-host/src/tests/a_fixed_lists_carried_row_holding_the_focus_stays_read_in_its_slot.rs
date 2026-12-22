@@ -58,7 +58,7 @@ fn a_fixed_lists_carried_row_holding_the_focus_stays_read_in_its_slot() {
     harness.frame(vec![Input::PointerMoved(grab + vec2(0.0, 40.0))]);
     harness.settle();
     assert!(
-        harness.document().focused_node().is_some(),
+        harness.document().input().focused().is_some(),
         "the press focused the row"
     );
     assert_eq!(

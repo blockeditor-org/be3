@@ -33,7 +33,8 @@ fn a_color_input_opens_its_picker_from_the_swatch() {
     assert!(open(&harness), "clicking the swatch opens the picker");
     let focused = harness
         .document()
-        .focused_node()
+        .input()
+        .focused()
         .expect("the picker took the focus");
     let area = harness.rect(focused);
     assert!(
@@ -55,7 +56,8 @@ fn a_color_input_opens_its_picker_from_the_swatch() {
     assert!(!open(&harness), "escape closes the picker");
     let trigger = harness
         .document()
-        .focused_node()
+        .input()
+        .focused()
         .map(|focused| harness.rect(focused))
         .expect("the focus went back to the swatch");
     assert!(trigger.contains(pos2(swatch.left() + 8.0, swatch.center().y)));

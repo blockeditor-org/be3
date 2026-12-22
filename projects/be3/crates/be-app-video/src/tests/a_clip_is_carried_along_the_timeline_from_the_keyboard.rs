@@ -36,8 +36,8 @@ fn a_clip_is_carried_along_the_timeline_from_the_keyboard() {
     for _ in 0..40 {
         fixture.editor.key(Key::Tab, Modifiers::NONE);
         let document = fixture.editor.document();
-        if document.focused_node().is_some()
-            && document.focused_node() == document.find_test_id(&first)
+        if document.input().focused().is_some()
+            && document.input().focused() == document.find_test_id(&first)
         {
             reached = true;
             break;
