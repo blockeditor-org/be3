@@ -21,7 +21,7 @@ const FIRST_DAY: Weekday = Weekday::Sunday;
 const NEW_EVENT_HOUR: u8 = 9;
 const GUTTER: Space = Space::Lg;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 enum Layout {
     Day,
     Week,

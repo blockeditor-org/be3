@@ -58,8 +58,8 @@ radius, border, translate, rotate, opacity):
   placed. Density comes from `provide_density`.
 - One `Toolbar` of actions with a placement (top, floating, docked), replacing `ToolPill`,
   `ActionBar` and be-sdk-beui's `Toolbar`.
-- `Tabs`, `SegmentedControl` and `RadioGroup` stay components of their own, on shared parts
-  (projects/be3/plans/beui_unstyled_parts.md step 5). None changes into another with the width
+- `Tabs`, `SegmentedControl` and `RadioGroup` stay components of their own, on the parts of
+  `unstyled::Choice`. None changes into another with the width
   (projects/be3/decisions/beui_tabs_do_not_collapse.md): `Collapsing` and `FirstFit` are gone, tabs that
   don't fit scroll along their row, and segments ellipsize their labels.
 - Semantic forms replace the geometry where a concept has one:
@@ -103,8 +103,8 @@ radius, border, translate, rotate, opacity):
    beui-demo, beui-host's tests.
 7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
    and the toolbar with a placement; every app moves. `Tabs`, `SegmentedControl` and
-   `RadioGroup` stay, rebuilt on the shared parts of projects/be3/plans/beui_unstyled_parts.md step 5.
-   Depends on: step 6; projects/be3/plans/beui_unstyled_parts.md step 5 (`Select` and `Choice` as parts).
+   `RadioGroup` stay, on the shared parts of `unstyled::Choice`.
+   Depends on: step 6.
 8. **Semantic sizes, anchors and detents.** Dialog sizes, detents, anchoring to a node, at the
    pointer or at a canvas point; relationship spacing and intent-only colour roles, with the
    state shades added to `styled_api.rs`; be-app-map's `SELECTION_COLOR` and
