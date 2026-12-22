@@ -11,7 +11,6 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 be-wasm-gpu-abi = { path = "../be-wasm-gpu-abi" }
 be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
-be-wasm-ops = { path = "../be-wasm-ops" }
 
 [lints]
 workspace = true

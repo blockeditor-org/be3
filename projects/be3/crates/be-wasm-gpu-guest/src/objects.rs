@@ -3,46 +3,42 @@ use core::{
     future::Future,
     ops::Range,
     pin::Pin,
-    task::{Context, Poll, Waker},
 };
-use std::{cell::RefCell, collections::HashMap, collections::HashSet, sync::Arc};
+use std::{
+    cell::RefCell,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
-use be_wasm_gpu_abi::guest::webgpu as gpu;
-use be_wasm_gpu_abi::webgpu::webgpu as web;
-use be_wasm_ops::local::{Items, Ticket};
+use be_wasm_gpu_abi::tickets::{self, Ticket};
+use be_wasm_gpu_abi::webgpu as web;
+use be_wasm_gpu_convert::Convert;
 use wgpu::custom::*;
 
 use crate::convert::{self, custom, to_web};
 use crate::passes::{CommandEncoder, RenderBundleEncoder};
 
-/// What waits for the host to settle it: each is answered by `settle`, from the tickets
-/// wasi:webgpu's calls answer, so the futures wgpu is handed hold only numbers.
+/// What waits for the host to settle it, each answered by `settle`, and the app's error scopes.
 #[derive(Default)]
 struct Waiting {
     maps: Vec<(
         Ticket<Result<(), web::MapAsyncError>>,
-        web::GpuBuffer,
+        Arc<Mapped>,
         BufferMapCallback,
     )>,
     work: Vec<(Ticket<()>, BoxSubmittedWorkDoneCallback)>,
-    pops: HashMap<u32, Ticket<Result<Option<web::GpuError>, web::PopErrorScopeError>>>,
-    popped: HashMap<u32, Option<wgpu::Error>>,
-    compiling: HashMap<u32, Ticket<web::GpuCompilationInfo>>,
-    compiled: HashMap<u32, wgpu::CompilationInfo>,
-    wakers: Vec<Waker>,
     lost: Option<(Ticket<web::GpuDeviceLostInfo>, BoxDeviceLostCallback)>,
-    uncaptured: Option<(Items<web::GpuError>, Arc<dyn wgpu::UncapturedErrorHandler>)>,
+    uncaptured: Option<(Ticket<Option<web::GpuError>>, Arc<dyn wgpu::UncapturedErrorHandler>)>,
     handler: Option<Arc<dyn wgpu::UncapturedErrorHandler>>,
     /// The app's open error scopes, as the host has them, each with an error the guest raised
     /// itself (where WebGPU throws and wgpu reports a validation error instead).
     scopes: Vec<(wgpu::ErrorFilter, Option<wgpu::Error>)>,
-    next: u32,
 }
 
 thread_local! {
     static WAITING: RefCell<Waiting> = RefCell::new(Waiting::default());
-    /// Buffers mapped at creation, whose mapped range starts zeroed rather than read back.
-    static FRESH: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
 }
 
 fn waiting<R>(act: impl FnOnce(&mut Waiting) -> R) -> R {
@@ -53,30 +49,18 @@ fn waiting<R>(act: impl FnOnce(&mut Waiting) -> R) -> R {
 /// place of compiling it again (`crate::create_render_pipeline_async`).
 #[derive(Default)]
 struct Prepared {
-    render: Option<gpu::GpuRenderPipeline>,
-    compute: Option<gpu::GpuComputePipeline>,
+    render: Option<web::GpuRenderPipeline>,
+    compute: Option<web::GpuComputePipeline>,
 }
 
 thread_local! {
     static PREPARED: RefCell<Prepared> = RefCell::new(Prepared::default());
 }
 
-/// A pipeline descriptor in wasi:webgpu's terms, with the constants it names, which must live
-/// until the pipeline is made.
-struct Described<D> {
-    descriptor: D,
-    _constants: [Option<gpu::RecordGpuPipelineConstantValue>; 2],
-}
-
-fn render_descriptor(
-    desc: &wgpu::RenderPipelineDescriptor<'_>,
-) -> Described<web::GpuRenderPipelineDescriptor> {
-    let vertex_constants = convert::constants(&desc.vertex.compilation_options);
-    let fragment_constants = desc
-        .fragment
-        .as_ref()
-        .and_then(|fragment| convert::constants(&fragment.compilation_options));
-    let descriptor = web::GpuRenderPipelineDescriptor {
+fn render_descriptor<'a>(
+    desc: &wgpu::RenderPipelineDescriptor<'a>,
+) -> web::GpuRenderPipelineDescriptor<'a> {
+    web::GpuRenderPipelineDescriptor {
         vertex: web::GpuVertexState {
             buffers: Some(
                 desc.vertex
@@ -99,9 +83,9 @@ fn render_descriptor(
                     })
                     .collect(),
             ),
-            module: convert::module_handle(desc.vertex.module),
+            module: convert::module(desc.vertex.module),
             entry_point: desc.vertex.entry_point.map(str::to_owned),
-            constants: vertex_constants.as_ref().map(|record| record.handle()),
+            constants: convert::constants(&desc.vertex.compilation_options),
         },
         primitive: Some(web::GpuPrimitiveState {
             topology: Some(to_web(desc.primitive.topology)),
@@ -160,69 +144,66 @@ fn render_descriptor(
                                     color: component(blend.color),
                                     alpha: component(blend.alpha),
                                 }),
-                                write_mask: Some(web::GpuColorWrite::from_bits(
-                                    target.write_mask.bits(),
+                                write_mask: Some(web::GpuColorWrite::from_bits_truncate(
+                                    target.write_mask.bits() as u8,
                                 )),
                             }
                         })
                     })
                     .collect(),
-                module: convert::module_handle(fragment.module),
+                module: convert::module(fragment.module),
                 entry_point: fragment.entry_point.map(str::to_owned),
-                constants: fragment_constants.as_ref().map(|record| record.handle()),
+                constants: convert::constants(&fragment.compilation_options),
             }),
         layout: convert::layout(desc.layout),
         label: convert::label(desc.label),
-    };
-    Described {
-        descriptor,
-        _constants: [vertex_constants, fragment_constants],
     }
 }
 
-fn compute_descriptor(
-    desc: &wgpu::ComputePipelineDescriptor<'_>,
-) -> Described<web::GpuComputePipelineDescriptor> {
-    let constants = convert::constants(&desc.compilation_options);
-    let descriptor = web::GpuComputePipelineDescriptor {
+fn compute_descriptor<'a>(
+    desc: &wgpu::ComputePipelineDescriptor<'a>,
+) -> web::GpuComputePipelineDescriptor<'a> {
+    web::GpuComputePipelineDescriptor {
         compute: web::GpuProgrammableStage {
-            module: convert::module_handle(desc.module),
+            module: convert::module(desc.module),
             entry_point: desc.entry_point.map(str::to_owned),
-            constants: constants.as_ref().map(|record| record.handle()),
+            constants: convert::constants(&desc.compilation_options),
         },
         layout: convert::layout(desc.layout),
         label: convert::label(desc.label),
-    };
-    Described {
-        descriptor,
-        _constants: [constants, None],
     }
 }
 
 /// The app's device behind `device`, which this backend made.
-fn device_of(device: &wgpu::Device) -> &gpu::GpuDevice {
+fn device_of(device: &wgpu::Device) -> &web::GpuDevice {
     &custom::<Device>(device.as_custom()).device
 }
 
-/// Polls the host once when `ticket` is not yet in, as `Settled` does.
-async fn answered<T>(mut ticket: Ticket<T>) -> T {
-    if let Some(value) = ticket.take() {
-        return value;
-    }
-    settle(false);
-    ticket.await
+/// `ticket`'s answer, polling the host when it is not yet in: a native host settles what
+/// it was asked at once, so a pop or compilation info is ready on the first poll there, as wgpu's
+/// own backends' are.
+fn answered<T>(mut ticket: Ticket<T>) -> impl Future<Output = T> {
+    core::future::poll_fn(move |context| {
+        let polled = Pin::new(&mut ticket).poll(context);
+        if polled.is_ready() {
+            return polled;
+        }
+        settle(false);
+        Pin::new(&mut ticket).poll(context)
+    })
 }
 
 pub(crate) async fn render_pipeline_async(
     device: &wgpu::Device,
     desc: &wgpu::RenderPipelineDescriptor<'_>,
 ) -> Result<(), String> {
-    let described = render_descriptor(desc);
-    let ticket = device_of(device).create_render_pipeline_async(&described.descriptor);
-    let made = answered(ticket).await.map_err(|error| error.message)?;
-    PREPARED.with(|prepared| {
-        prepared.borrow_mut().render = Some(gpu::GpuRenderPipeline::from_handle(made))
-    });
+    let made = answered(tickets::create_render_pipeline_async(
+        device_of(device),
+        render_descriptor(desc),
+    ))
+    .await
+    .map_err(|error| error.message)?;
+    PREPARED.with_borrow_mut(|prepared| prepared.render = Some(made));
     Ok(())
 }
 
@@ -230,12 +211,13 @@ pub(crate) async fn compute_pipeline_async(
     device: &wgpu::Device,
     desc: &wgpu::ComputePipelineDescriptor<'_>,
 ) -> Result<(), String> {
-    let described = compute_descriptor(desc);
-    let ticket = device_of(device).create_compute_pipeline_async(&described.descriptor);
-    let made = answered(ticket).await.map_err(|error| error.message)?;
-    PREPARED.with(|prepared| {
-        prepared.borrow_mut().compute = Some(gpu::GpuComputePipeline::from_handle(made))
-    });
+    let made = answered(tickets::create_compute_pipeline_async(
+        device_of(device),
+        compute_descriptor(desc),
+    ))
+    .await
+    .map_err(|error| error.message)?;
+    PREPARED.with_borrow_mut(|prepared| prepared.compute = Some(made));
     Ok(())
 }
 
@@ -279,8 +261,7 @@ pub(crate) fn raise(message: String) {
 }
 
 /// A wasi:webgpu error as wgpu's.
-fn error(handle: web::GpuError) -> wgpu::Error {
-    let error = gpu::GpuError::from_handle(handle);
+fn error(error: web::GpuError) -> wgpu::Error {
     let message = error.message();
     match error.kind() {
         web::GpuErrorKind::OutOfMemoryError => wgpu::Error::OutOfMemory {
@@ -307,14 +288,13 @@ pub(crate) fn settle(wait: bool) -> bool {
 /// `settle`, also answering how many map and work callbacks it called.
 fn settle_counted(wait: bool) -> (bool, usize) {
     // An app that never reached the gpu (one whose surfaces are not rendered) never polls it.
-    if gpu::waiting() {
-        gpu::settle(wait);
+    if tickets::waiting() {
+        tickets::settle(wait);
     }
     let mut maps = Vec::new();
     let mut work = Vec::new();
     let mut lost = None;
     let mut uncaptured = Vec::new();
-    let mut wakers = Vec::new();
     let pending = waiting(|waiting| {
         for (mut ticket, buffer, callback) in std::mem::take(&mut waiting.maps) {
             match ticket.take() {
@@ -328,34 +308,16 @@ fn settle_counted(wait: bool) -> (bool, usize) {
                 None => waiting.work.push((ticket, callback)),
             }
         }
-        let pops: Vec<u32> = waiting.pops.keys().copied().collect();
-        for id in pops {
-            let settled = waiting.pops.get_mut(&id).and_then(Ticket::take);
-            if let Some(popped) = settled {
-                waiting.pops.remove(&id);
-                let caught = popped.ok().flatten().map(error);
-                waiting.popped.insert(id, caught);
-            }
-        }
-        let compiling: Vec<u32> = waiting.compiling.keys().copied().collect();
-        for id in compiling {
-            let settled = waiting.compiling.get_mut(&id).and_then(Ticket::take);
-            if let Some(info) = settled {
-                waiting.compiling.remove(&id);
-                waiting.compiled.insert(id, compilation_info(info));
-            }
-        }
         if let Some((ticket, _)) = &mut waiting.lost
             && let Some(info) = ticket.take()
         {
             lost = waiting.lost.take().map(|(_, callback)| (info, callback));
         }
-        if let Some((items, handler)) = &mut waiting.uncaptured {
-            while let Some(raised) = items.try_next() {
+        if let Some((ticket, handler)) = &mut waiting.uncaptured {
+            while let Some(Some(raised)) = ticket.take() {
                 uncaptured.push((raised, Arc::clone(handler)));
             }
         }
-        wakers = std::mem::take(&mut waiting.wakers);
         !waiting.maps.is_empty() || !waiting.work.is_empty()
     });
     let answered = maps.len() + work.len();
@@ -366,7 +328,6 @@ fn settle_counted(wait: bool) -> (bool, usize) {
         callback();
     }
     if let Some((info, callback)) = lost {
-        let info = gpu::GpuDeviceLostInfo::from_handle(info);
         let reason = match info.reason() {
             web::GpuDeviceLostReason::Destroyed => wgpu::DeviceLostReason::Destroyed,
             web::GpuDeviceLostReason::Unknown => wgpu::DeviceLostReason::Unknown,
@@ -376,23 +337,18 @@ fn settle_counted(wait: bool) -> (bool, usize) {
     for (raised, handler) in uncaptured {
         handler(error(raised));
     }
-    for waker in wakers {
-        waker.wake();
-    }
     (!pending, answered)
 }
 
 fn compilation_info(info: web::GpuCompilationInfo) -> wgpu::CompilationInfo {
-    let info = gpu::GpuCompilationInfo::from_handle(info);
     let messages = info
         .messages()
         .into_iter()
         .map(|message| {
-            let message = gpu::GpuCompilationMessage::from_handle(message);
             let length = message.length();
             wgpu::CompilationMessage {
                 message: message.message(),
-                message_type: match message.r#type() {
+                message_type: match message.type_() {
                     web::GpuCompilationMessageType::Error => wgpu::CompilationMessageType::Error,
                     web::GpuCompilationMessageType::Warning => {
                         wgpu::CompilationMessageType::Warning
@@ -411,11 +367,11 @@ fn compilation_info(info: web::GpuCompilationInfo) -> wgpu::CompilationInfo {
     wgpu::CompilationInfo { messages }
 }
 
-fn abort_maps(buffer: web::GpuBuffer) {
+fn abort_maps(buffer: &Arc<Mapped>) {
     let aborted: Vec<BufferMapCallback> = waiting(|waiting| {
         let (aborted, kept) = std::mem::take(&mut waiting.maps)
             .into_iter()
-            .partition(|(_, mapped, _)| *mapped == buffer);
+            .partition(|(_, mapped, _)| Arc::ptr_eq(mapped, buffer));
         waiting.maps = kept;
         aborted
             .into_iter()
@@ -430,13 +386,12 @@ fn abort_maps(buffer: web::GpuBuffer) {
 macro_rules! resource {
     ($name:ident, $owner:ident) => {
         #[derive(Debug)]
-        pub(crate) struct $name(pub(crate) gpu::$owner);
+        pub(crate) struct $name(pub(crate) web::$owner);
     };
 }
 
 pub(crate) use resource;
 
-resource!(Buffer, GpuBuffer);
 resource!(Texture, GpuTexture);
 resource!(TextureView, GpuTextureView);
 resource!(Sampler, GpuSampler);
@@ -450,42 +405,33 @@ resource!(QuerySet, GpuQuerySet);
 resource!(RenderBundle, GpuRenderBundle);
 resource!(ShaderModule, GpuShaderModule);
 
-impl Drop for Buffer {
-    fn drop(&mut self) {
-        let handle = self.0.handle();
-        FRESH.with(|fresh| fresh.borrow_mut().remove(&handle.0));
-        abort_maps(handle);
+/// A buffer, which what it maps keeps as long as it needs it.
+#[derive(Debug)]
+pub(crate) struct Buffer(Arc<Mapped>);
+
+#[derive(Debug)]
+struct Mapped {
+    buffer: web::GpuBuffer,
+    /// Whether it is mapped since its creation and unwritten: its range starts zeroed rather
+    /// than read back.
+    fresh: AtomicBool,
+}
+
+impl Buffer {
+    pub(crate) fn web(&self) -> &web::GpuBuffer {
+        &self.0.buffer
+    }
+
+    /// Gives up its mapping, and any map still waited for.
+    fn unmapped(&self) {
+        self.0.fresh.store(false, Ordering::Relaxed);
+        abort_maps(&self.0);
     }
 }
 
-/// A future answered once `settle` has the value its id names.
-struct Settled<F> {
-    id: u32,
-    take: F,
-}
-
-impl<T, F: Fn(&mut Waiting, u32) -> Option<T> + Unpin> Future for Settled<F> {
-    type Output = T;
-
-    /// Polls the host once when the value is not yet in: a native host settles what it was
-    /// asked at once, so a pop or compilation info is ready on the first poll there, as wgpu's
-    /// own backends' are.
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<T> {
-        if let Some(value) = waiting(|waiting| (self.take)(waiting, self.id)) {
-            return Poll::Ready(value);
-        }
-        settle(false);
-        let found = waiting(|waiting| match (self.take)(waiting, self.id) {
-            Some(value) => Some(value),
-            None => {
-                waiting.wakers.push(context.waker().clone());
-                None
-            }
-        });
-        match found {
-            Some(value) => Poll::Ready(value),
-            None => Poll::Pending,
-        }
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        abort_maps(&self.0);
     }
 }
 
@@ -496,7 +442,7 @@ pub(crate) struct StagingBuffer {
 
 #[derive(Debug)]
 pub(crate) struct MappedRange {
-    buffer: web::GpuBuffer,
+    mapped: Arc<Mapped>,
     offset: u64,
     bytes: Vec<u8>,
     written: bool,
@@ -508,16 +454,15 @@ impl Drop for MappedRange {
             return;
         }
         // What is written back is the host's now: a later range reads it, not zeros.
-        FRESH.with(|fresh| fresh.borrow_mut().remove(&self.buffer.0));
-        let buffer = core::mem::ManuallyDrop::new(gpu::GpuBuffer::from_handle(self.buffer));
+        self.mapped.fresh.store(false, Ordering::Relaxed);
         let length = self.bytes.len() as u64;
         // A range outside what is mapped was refused when it was got.
-        let _ = buffer.get_mapped_range_set_with_copy(&self.bytes, Some(self.offset), Some(length));
+        let _ = self.mapped.buffer.get_mapped_range_set_with_copy(&self.bytes, Some(self.offset), Some(length));
     }
 }
 
 pub(crate) struct Device {
-    device: gpu::GpuDevice,
+    device: Arc<web::GpuDevice>,
     features: wgpu::Features,
     limits: wgpu::Limits,
 }
@@ -532,13 +477,13 @@ impl fmt::Debug for Device {
 }
 
 #[derive(Debug)]
-pub(crate) struct Queue(pub(crate) gpu::GpuQueue);
+pub(crate) struct Queue(pub(crate) web::GpuQueue);
 
 impl Device {
     /// A new device starts with none of an earlier one's error scopes or callbacks: what waits
     /// on the gpu is kept per app, and an app has one device at a time.
     pub(crate) fn new(
-        device: gpu::GpuDevice,
+        device: Arc<web::GpuDevice>,
         features: wgpu::Features,
         limits: wgpu::Limits,
     ) -> Self {
@@ -630,7 +575,7 @@ impl DeviceInterface for Device {
 
     fn create_bind_group(&self, desc: &wgpu::BindGroupDescriptor<'_>) -> DispatchBindGroup {
         let descriptor = web::GpuBindGroupDescriptor {
-            layout: convert::group_layout_handle(desc.layout),
+            layout: convert::group_layout(desc.layout),
             entries: desc
                 .entries
                 .iter()
@@ -652,7 +597,7 @@ impl DeviceInterface for Device {
             bind_group_layouts: desc
                 .bind_group_layouts
                 .iter()
-                .map(|layout| layout.map(convert::group_layout_handle))
+                .map(|layout| layout.map(convert::group_layout))
                 .collect(),
             immediate_size: (desc.immediate_size > 0).then_some(desc.immediate_size),
             label: convert::label(desc.label),
@@ -666,11 +611,9 @@ impl DeviceInterface for Device {
         &self,
         desc: &wgpu::RenderPipelineDescriptor<'_>,
     ) -> DispatchRenderPipeline {
-        let made = PREPARED.with(|prepared| prepared.borrow_mut().render.take());
-        let pipeline = made.unwrap_or_else(|| {
-            let described = render_descriptor(desc);
-            self.device.create_render_pipeline(&described.descriptor)
-        });
+        let made = PREPARED.with_borrow_mut(|prepared| prepared.render.take());
+        let pipeline =
+            made.unwrap_or_else(|| self.device.create_render_pipeline(render_descriptor(desc)));
         DispatchRenderPipeline::custom(RenderPipeline(pipeline))
     }
 
@@ -685,11 +628,9 @@ impl DeviceInterface for Device {
         &self,
         desc: &wgpu::ComputePipelineDescriptor<'_>,
     ) -> DispatchComputePipeline {
-        let made = PREPARED.with(|prepared| prepared.borrow_mut().compute.take());
-        let pipeline = made.unwrap_or_else(|| {
-            let described = compute_descriptor(desc);
-            self.device.create_compute_pipeline(&described.descriptor)
-        });
+        let made = PREPARED.with_borrow_mut(|prepared| prepared.compute.take());
+        let pipeline =
+            made.unwrap_or_else(|| self.device.create_compute_pipeline(compute_descriptor(desc)));
         DispatchComputePipeline::custom(ComputePipeline(pipeline))
     }
 
@@ -705,15 +646,14 @@ impl DeviceInterface for Device {
     fn create_buffer(&self, desc: &wgpu::BufferDescriptor<'_>) -> DispatchBuffer {
         let descriptor = web::GpuBufferDescriptor {
             size: desc.size,
-            usage: web::GpuBufferUsage::from_bits(desc.usage.bits() & 0x3ff),
+            usage: desc.usage.convert(),
             mapped_at_creation: Some(desc.mapped_at_creation),
             label: convert::label(desc.label),
         };
-        let buffer = Buffer(self.device.create_buffer(&descriptor));
-        if desc.mapped_at_creation {
-            FRESH.with(|fresh| fresh.borrow_mut().insert(buffer.0.handle().0));
-        }
-        DispatchBuffer::custom(buffer)
+        DispatchBuffer::custom(Buffer(Arc::new(Mapped {
+            buffer: self.device.create_buffer(&descriptor),
+            fresh: AtomicBool::new(desc.mapped_at_creation),
+        })))
     }
 
     fn create_texture(&self, desc: &wgpu::TextureDescriptor<'_>) -> DispatchTexture {
@@ -723,7 +663,7 @@ impl DeviceInterface for Device {
             sample_count: Some(desc.sample_count),
             dimension: Some(to_web(desc.dimension)),
             format: to_web(desc.format),
-            usage: web::GpuTextureUsage::from_bits(desc.usage.bits() & 0x3f),
+            usage: desc.usage.convert(),
             view_formats: Some(
                 desc.view_formats
                     .iter()
@@ -773,7 +713,7 @@ impl DeviceInterface for Device {
             max_anisotropy: Some(desc.anisotropy_clamp),
             label: convert::label(desc.label),
         };
-        DispatchSampler::custom(Sampler(self.device.create_sampler(&Some(descriptor))))
+        DispatchSampler::custom(Sampler(self.device.create_sampler(Some(&descriptor))))
     }
 
     fn create_query_set(&self, desc: &wgpu::QuerySetDescriptor<'_>) -> DispatchQuerySet {
@@ -784,21 +724,23 @@ impl DeviceInterface for Device {
                 unimplemented!("pipeline statistics queries are not in browser WebGPU")
             }
         };
-        let descriptor = web::GpuQuerySetDescriptor {
-            r#type: kind,
-            count: desc.count,
-            label: convert::label(desc.label),
+        let make = |kind| {
+            self.device.create_query_set(&web::GpuQuerySetDescriptor {
+                type_: kind,
+                count: desc.count,
+                label: convert::label(desc.label),
+            })
         };
         // A query set the device's features do not allow is WebGPU's TypeError: an exception
-        // in a browser, a panic here.
-        let set = match self.device.create_query_set(&descriptor) {
-            Ok(set) => set,
-            Err(error) => {
-                raise(error.message);
-                web::GpuQuerySet(0)
-            }
-        };
-        DispatchQuerySet::custom(QuerySet(gpu::GpuQuerySet::from_handle(set)))
+        // in a browser, an error here. An occlusion set, which needs no feature, stands in for it:
+        // using it as what was asked for is an error too.
+        let set = make(kind).or_else(|error| {
+            raise(error.message);
+            make(web::GpuQueryType::Occlusion)
+        });
+        DispatchQuerySet::custom(QuerySet(set.unwrap_or_else(|error| {
+            panic!("the host made no occlusion query set: {}", error.message)
+        })))
     }
 
     fn create_command_encoder(
@@ -809,7 +751,7 @@ impl DeviceInterface for Device {
             label: convert::label(desc.label),
         };
         DispatchCommandEncoder::custom(CommandEncoder(
-            self.device.create_command_encoder(&Some(descriptor)),
+            self.device.create_command_encoder(Some(&descriptor)),
         ))
     }
 
@@ -838,15 +780,15 @@ impl DeviceInterface for Device {
     }
 
     fn set_device_lost_callback(&self, device_lost_callback: BoxDeviceLostCallback) {
-        let ticket = self.device.lost();
+        let ticket = tickets::lost(&self.device);
         waiting(|waiting| waiting.lost = Some((ticket, device_lost_callback)));
     }
 
     fn on_uncaptured_error(&self, handler: Arc<dyn wgpu::UncapturedErrorHandler>) {
-        let items = self.device.on_uncaptured_error();
+        let ticket = tickets::on_uncaptured_error(&self.device);
         waiting(|waiting| {
             waiting.handler = Some(Arc::clone(&handler));
-            waiting.uncaptured = Some((items, handler));
+            waiting.uncaptured = Some((ticket, handler));
         });
     }
 
@@ -864,23 +806,13 @@ impl DeviceInterface for Device {
 
     /// The scope's error: one the guest raised itself first, else what the host caught.
     fn pop_error_scope(&self, _index: u32) -> Pin<Box<dyn PopErrorScopeFuture>> {
-        let ticket = self.device.pop_error_scope();
-        let id = waiting(|waiting| {
-            waiting.next += 1;
-            let raised = waiting.scopes.pop().and_then(|(_, raised)| raised);
+        let ticket = tickets::pop_error_scope(&self.device);
+        let raised = waiting(|waiting| waiting.scopes.pop().and_then(|(_, raised)| raised));
+        Box::pin(async move {
             match raised {
-                Some(error) => {
-                    waiting.popped.insert(waiting.next, Some(error));
-                }
-                None => {
-                    waiting.pops.insert(waiting.next, ticket);
-                }
+                Some(raised) => Some(raised),
+                None => answered(ticket).await.ok().flatten().map(error),
             }
-            waiting.next
-        });
-        Box::pin(Settled {
-            id,
-            take: |waiting: &mut Waiting, id: u32| waiting.popped.remove(&id),
         })
     }
 
@@ -941,7 +873,7 @@ impl QueueInterface for Queue {
         // The data is whole, so only the host's own checks can refuse it, into the device's
         // error scopes.
         let _ = self.0.write_buffer_with_copy(
-            &custom::<Buffer>(buffer.as_custom()).0,
+            custom::<Buffer>(buffer.as_custom()).web(),
             offset,
             data,
             None,
@@ -1003,7 +935,7 @@ impl QueueInterface for Queue {
 
     fn submit(&self, command_buffers: &mut dyn Iterator<Item = DispatchCommandBuffer>) -> u64 {
         let buffers: Vec<DispatchCommandBuffer> = command_buffers.collect();
-        let owned: Vec<&gpu::GpuCommandBuffer> = buffers
+        let owned: Vec<&web::GpuCommandBuffer> = buffers
             .iter()
             .map(|buffer| &custom::<CommandBuffer>(buffer.as_custom()).0)
             .collect();
@@ -1016,7 +948,7 @@ impl QueueInterface for Queue {
     }
 
     fn on_submitted_work_done(&self, callback: BoxSubmittedWorkDoneCallback) {
-        let ticket = self.0.on_submitted_work_done();
+        let ticket = tickets::on_submitted_work_done(&self.0);
         waiting(|waiting| waiting.work.push((ticket, callback)));
     }
 
@@ -1031,16 +963,8 @@ impl QueueInterface for Queue {
 
 impl ShaderModuleInterface for ShaderModule {
     fn get_compilation_info(&self) -> Pin<Box<dyn ShaderCompilationInfoFuture>> {
-        let ticket = self.0.get_compilation_info();
-        let id = waiting(|waiting| {
-            waiting.next += 1;
-            waiting.compiling.insert(waiting.next, ticket);
-            waiting.next
-        });
-        Box::pin(Settled {
-            id,
-            take: |waiting: &mut Waiting, id: u32| waiting.compiled.remove(&id),
-        })
+        let ticket = tickets::get_compilation_info(&self.0);
+        Box::pin(async move { compilation_info(answered(ticket).await) })
     }
 }
 
@@ -1080,12 +1004,13 @@ impl BufferInterface for Buffer {
             wgpu::MapMode::Read => web::GpuMapMode::READ,
             wgpu::MapMode::Write => web::GpuMapMode::WRITE,
         };
-        let ticket = self.0.map_async(
+        let ticket = tickets::map_async(
+            self.web(),
             mode,
             Some(range.start),
             Some(range.end.saturating_sub(range.start)),
         );
-        waiting(|waiting| waiting.maps.push((ticket, self.0.handle(), callback)));
+        waiting(|waiting| waiting.maps.push((ticket, Arc::clone(&self.0), callback)));
     }
 
     /// Copies the range out of the host's map once. A buffer mapped at creation starts zeroed
@@ -1096,16 +1021,15 @@ impl BufferInterface for Buffer {
         sub_range: Range<wgpu::BufferAddress>,
     ) -> Result<DispatchBufferMappedRange, wgpu::MapRangeError> {
         let length = sub_range.end.saturating_sub(sub_range.start);
-        let fresh = FRESH.with(|fresh| fresh.borrow().contains(&self.0.handle().0));
-        let bytes = match fresh {
+        let bytes = match self.0.fresh.load(Ordering::Relaxed) {
             true => vec![0u8; length as usize],
             false => self
-                .0
+                .web()
                 .get_mapped_range_get_with_copy(Some(sub_range.start), Some(length))
                 .unwrap_or_else(|error| panic!("{}", error.message)),
         };
         Ok(DispatchBufferMappedRange::custom(MappedRange {
-            buffer: self.0.handle(),
+            mapped: Arc::clone(&self.0),
             offset: sub_range.start,
             bytes,
             written: false,
@@ -1113,15 +1037,13 @@ impl BufferInterface for Buffer {
     }
 
     fn unmap(&self) {
-        FRESH.with(|fresh| fresh.borrow_mut().remove(&self.0.handle().0));
-        abort_maps(self.0.handle());
-        let _ = self.0.unmap();
+        self.unmapped();
+        let _ = self.web().unmap();
     }
 
     fn destroy(&self) {
-        FRESH.with(|fresh| fresh.borrow_mut().remove(&self.0.handle().0));
-        abort_maps(self.0.handle());
-        self.0.destroy();
+        self.unmapped();
+        self.web().destroy();
     }
 }
 
@@ -1130,9 +1052,7 @@ impl TextureInterface for Texture {
         let descriptor = web::GpuTextureViewDescriptor {
             format: desc.format.map(to_web),
             dimension: desc.dimension.map(to_web),
-            usage: desc
-                .usage
-                .map(|usage| web::GpuTextureUsage::from_bits(usage.bits() & 0x3f)),
+            usage: desc.usage.map(Convert::convert),
             aspect: Some(to_web(desc.aspect)),
             base_mip_level: Some(desc.base_mip_level),
             mip_level_count: desc.mip_level_count,
@@ -1141,7 +1061,7 @@ impl TextureInterface for Texture {
             swizzle: None,
             label: convert::label(desc.label),
         };
-        DispatchTextureView::custom(TextureView(self.0.create_view(&Some(descriptor))))
+        DispatchTextureView::custom(TextureView(self.0.create_view(Some(&descriptor))))
     }
 
     fn destroy(&self) {

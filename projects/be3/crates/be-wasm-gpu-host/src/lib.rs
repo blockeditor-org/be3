@@ -1,4 +1,5 @@
 mod bundles;
+pub mod canonical;
 mod looks;
 mod queries;
 mod settling;
@@ -20,7 +21,6 @@ use tables::Table;
 
 pub use settling::Wake;
 
-pub use be_wasm_gpu_abi;
 pub use wgpu;
 
 /// What an app's surface textures are made for: drawn on, shown by the host, read and copied
@@ -31,7 +31,7 @@ const SURFACE_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMEN
     .union(wgpu::TextureUsages::COPY_DST);
 
 /// A part of a canvas, in its pixels from its top left (be3:gpu's `canvas-rect`).
-pub use be_wasm_gpu_abi::host::CanvasRect;
+pub use canonical::host::CanvasRect;
 
 /// What a surface showed when it was last presented.
 #[derive(Clone, Debug)]
@@ -449,12 +449,12 @@ impl Gpu {
     }
 
     pub fn report(&mut self, message: String) {
-        if self.error.is_none() && !self.lost() {
+        if self.error.is_none() && !self.is_lost() {
             self.error = Some(message);
         }
     }
 
-    fn lost(&self) -> bool {
+    fn is_lost(&self) -> bool {
         self.settling.is_lost()
     }
 }

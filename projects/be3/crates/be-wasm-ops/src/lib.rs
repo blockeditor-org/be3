@@ -20,7 +20,6 @@ pub mod guest;
 
 pub mod ids;
 
-pub mod local;
 
 pub mod net;
 

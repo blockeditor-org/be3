@@ -19,12 +19,17 @@ The `be3:gpu` interface beside it holds:
 - `import-texture`, a `gpu-texture` for an image the host shares under an image id.
 
 `take-error`, `poll`'s hand-written `settled` record and the free functions go: errors are
-wasi:webgpu's error scopes and uncaptured-error stream, and its async funcs, futures and
-streams settle as the canonical ABI's async does.
+wasi:webgpu's error scopes and uncaptured-error stream. Its async funcs, futures and
+streams are to settle as the canonical ABI's async does; until that ABI stops changing they are
+the plain funcs of a second interface of ours, `be3:gpu/tickets`, which answer tickets that one
+`poll` settles.
 
 Apps bind it with upstream `wit-bindgen`, and the hosts answer the component model's canonical
-ABI, natively and in the browser, with no component runtime and nothing wrapping the guest
-(projects/be3/plans/be3_gpu_is_wasi_webgpu.md, step 1).
+ABI, natively and in the browser, with no component runtime and nothing wrapping the guest.
+The hosts' side is generated from the same WIT, once for both (be-wasm-canonical-bindgen).
+wit-bindgen's generator runs from a macro of ours rather than its own `generate!`, which writes
+the absolute path of the WIT into the crate: buck2 compiles a crate's metadata and its code in
+different directories, so the two did not match and nothing linked.
 
 ## Why
 
@@ -43,8 +48,9 @@ ABI, natively and in the browser, with no component runtime and nothing wrapping
 - **Its shape costs no more per draw.** Per-draw calls (`draw`, `set-vertex-buffer`,
   `set-pipeline`) take scalars, borrows and options of them, which the canonical ABI passes as
   flat wasm values, natively as V8 fast-API calls. `set-bind-group`'s `option<list<u32>>`
-  flattens to a tag, a pointer and a length, and its `result` returns through a pointer the
-  error alone fills. What is
+  flattens to a tag, a pointer and a length, and its `result` returns through a pointer. Its
+  error holds a string, which only the guest's `cabi_realloc` has room for, so natively it is an
+  ordinary V8 call. What is
   shaped differently (limits and features as resources with a getter each, pipeline
   constants as a resource) runs only when an app starts or creates a pipeline.
 
@@ -61,10 +67,10 @@ ABI, natively and in the browser, with no component runtime and nothing wrapping
   built-ins (waitable sets, subtasks, streams, futures, `task.return`) that a component runtime
   provides and V8 does not: both hosts are to implement them
   (projects/be3/plans/deferred/wasi_webgpu_async.md, set aside until that ABI stops changing). Until they
-  do, async calls keep a ticket lowering of our own, so until then an app's binary runs only on
+  do, `be3:gpu/tickets` stands in for them, so until then an app's binary runs only on
   our hosts.
 - Lifting and lowering by the canonical ABI is ours to write and keep to the spec, natively
-  and in the shim's JS.
+  and in the shim.
 - It has no `copyExternalImageToTexture` or external textures. Both stay deferred
   (projects/be3/plans/deferred/app_libraries.md, "External textures"), and when they come they belong in
   the `be3:gpu` interface beside it.

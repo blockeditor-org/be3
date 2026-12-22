@@ -1,5 +1,4 @@
-use be_wasm_gpu_abi::guest::webgpu as gpu;
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use be_wasm_gpu_abi::webgpu as web;
 use be_wasm_gpu_convert::TryConvert;
 
 use crate::objects::{
@@ -22,15 +21,14 @@ pub(crate) fn label(value: Option<&str>) -> Option<String> {
     value.map(str::to_owned)
 }
 
-/// A pipeline stage's constants, as the record resource wasi:webgpu takes, which must live until
-/// the pipeline is made.
+/// A pipeline stage's constants, as the record resource wasi:webgpu takes.
 pub(crate) fn constants(
     options: &wgpu::PipelineCompilationOptions<'_>,
-) -> Option<gpu::RecordGpuPipelineConstantValue> {
+) -> Option<web::RecordGpuPipelineConstantValue> {
     if options.constants.is_empty() {
         return None;
     }
-    let record = gpu::RecordGpuPipelineConstantValue::new();
+    let record = web::RecordGpuPipelineConstantValue::new();
     for &(key, value) in options.constants {
         record.add(key, value);
     }
@@ -56,9 +54,9 @@ pub(crate) fn color(value: wgpu::Color) -> web::GpuColor {
 
 pub(crate) fn texel_copy_texture(
     value: wgpu::TexelCopyTextureInfo<'_>,
-) -> web::GpuTexelCopyTextureInfo {
+) -> web::GpuTexelCopyTextureInfo<'_> {
     web::GpuTexelCopyTextureInfo {
-        texture: texture_handle(value.texture),
+        texture: texture(value.texture),
         mip_level: Some(value.mip_level),
         origin: Some(web::GpuOrigin3D {
             x: Some(value.origin.x),
@@ -71,9 +69,9 @@ pub(crate) fn texel_copy_texture(
 
 pub(crate) fn texel_copy_buffer(
     value: wgpu::TexelCopyBufferInfo<'_>,
-) -> web::GpuTexelCopyBufferInfo {
+) -> web::GpuTexelCopyBufferInfo<'_> {
     web::GpuTexelCopyBufferInfo {
-        buffer: custom::<Buffer>(value.buffer.as_custom()).0.handle(),
+        buffer: custom::<Buffer>(value.buffer.as_custom()).web(),
         offset: Some(value.layout.offset),
         bytes_per_row: value.layout.bytes_per_row,
         rows_per_image: value.layout.rows_per_image,
@@ -94,20 +92,22 @@ pub(crate) fn size(value: Option<wgpu::BufferSize>) -> Option<u64> {
     value.map(wgpu::BufferSize::get)
 }
 
-pub(crate) fn binding_resource(value: &wgpu::BindingResource<'_>) -> web::GpuBindingResource {
+pub(crate) fn binding_resource<'a>(
+    value: &wgpu::BindingResource<'a>,
+) -> web::GpuBindingResource<'a> {
     match value {
         wgpu::BindingResource::Buffer(binding) => {
             web::GpuBindingResource::GpuBufferBinding(web::GpuBufferBinding {
-                buffer: custom::<Buffer>(binding.buffer.as_custom()).0.handle(),
+                buffer: custom::<Buffer>(binding.buffer.as_custom()).web(),
                 offset: Some(binding.offset),
                 size: size(binding.size),
             })
         }
         wgpu::BindingResource::Sampler(sampler) => {
-            web::GpuBindingResource::GpuSampler(custom::<Sampler>(sampler.as_custom()).0.handle())
+            web::GpuBindingResource::GpuSampler(&custom::<Sampler>(sampler.as_custom()).0)
         }
         wgpu::BindingResource::TextureView(view) => web::GpuBindingResource::GpuTextureView(
-            custom::<TextureView>(view.as_custom()).0.handle(),
+            &custom::<TextureView>(view.as_custom()).0,
         ),
         other => unsupported("binding resource", &other),
     }
@@ -117,7 +117,7 @@ pub(crate) fn binding_resource(value: &wgpu::BindingResource<'_>) -> web::GpuBin
 pub(crate) fn layout_entry(entry: &wgpu::BindGroupLayoutEntry) -> web::GpuBindGroupLayoutEntry {
     let mut web_entry = web::GpuBindGroupLayoutEntry {
         binding: entry.binding,
-        visibility: web::GpuShaderStage::from_bits(entry.visibility.bits() & 0x7),
+        visibility: web::GpuShaderStage::from_bits_truncate(entry.visibility.bits() as _),
         buffer: None,
         sampler: None,
         texture: None,
@@ -133,7 +133,7 @@ pub(crate) fn layout_entry(entry: &wgpu::BindGroupLayoutEntry) -> web::GpuBindGr
             min_binding_size,
         } => {
             web_entry.buffer = Some(web::GpuBufferBindingLayout {
-                r#type: Some(match ty {
+                type_: Some(match ty {
                     wgpu::BufferBindingType::Uniform => web::GpuBufferBindingType::Uniform,
                     wgpu::BufferBindingType::Storage { read_only: false } => {
                         web::GpuBufferBindingType::Storage
@@ -148,7 +148,7 @@ pub(crate) fn layout_entry(entry: &wgpu::BindGroupLayoutEntry) -> web::GpuBindGr
         }
         wgpu::BindingType::Sampler(kind) => {
             web_entry.sampler = Some(web::GpuSamplerBindingLayout {
-                r#type: Some(to_web(kind)),
+                type_: Some(to_web(kind)),
             });
         }
         wgpu::BindingType::Texture {
@@ -195,33 +195,29 @@ pub(crate) fn custom<T>(value: Option<&T>) -> &T {
     }
 }
 
-pub(crate) fn texture_handle(value: &wgpu::Texture) -> web::GpuTexture {
-    custom::<Texture>(value.as_custom()).0.handle()
+pub(crate) fn texture(value: &wgpu::Texture) -> &web::GpuTexture {
+    &custom::<Texture>(value.as_custom()).0
 }
 
-pub(crate) fn view_handle(value: &wgpu::TextureView) -> web::GpuTextureView {
-    custom::<TextureView>(value.as_custom()).0.handle()
+pub(crate) fn view(value: &wgpu::TextureView) -> &web::GpuTextureView {
+    &custom::<TextureView>(value.as_custom()).0
 }
 
-pub(crate) fn layout_handle(value: &wgpu::PipelineLayout) -> web::GpuPipelineLayout {
-    custom::<PipelineLayout>(value.as_custom()).0.handle()
+pub(crate) fn group_layout(value: &wgpu::BindGroupLayout) -> &web::GpuBindGroupLayout {
+    &custom::<BindGroupLayout>(value.as_custom()).0
 }
 
-pub(crate) fn group_layout_handle(value: &wgpu::BindGroupLayout) -> web::GpuBindGroupLayout {
-    custom::<BindGroupLayout>(value.as_custom()).0.handle()
+pub(crate) fn module(value: &wgpu::ShaderModule) -> &web::GpuShaderModule {
+    &custom::<ShaderModule>(value.as_custom()).0
 }
 
-pub(crate) fn module_handle(value: &wgpu::ShaderModule) -> web::GpuShaderModule {
-    custom::<ShaderModule>(value.as_custom()).0.handle()
+pub(crate) fn query_set(value: &wgpu::QuerySet) -> &web::GpuQuerySet {
+    &custom::<QuerySet>(value.as_custom()).0
 }
 
-pub(crate) fn query_set_handle(value: &wgpu::QuerySet) -> web::GpuQuerySet {
-    custom::<QuerySet>(value.as_custom()).0.handle()
-}
-
-pub(crate) fn layout(value: Option<&wgpu::PipelineLayout>) -> web::GpuLayoutMode {
+pub(crate) fn layout(value: Option<&wgpu::PipelineLayout>) -> web::GpuLayoutMode<'_> {
     match value {
-        Some(layout) => web::GpuLayoutMode::Specific(layout_handle(layout)),
+        Some(layout) => web::GpuLayoutMode::Specific(&custom::<PipelineLayout>(layout.as_custom()).0),
         None => web::GpuLayoutMode::Auto,
     }
 }

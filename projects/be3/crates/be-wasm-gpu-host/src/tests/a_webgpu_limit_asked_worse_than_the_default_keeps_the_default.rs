@@ -1,13 +1,11 @@
-use be_wasm_ops::local::Promise;
-
 use super::web::*;
 use super::*;
 
 /// A device asking for `limits`, by WebGPU's names.
 fn asking(gpu: &mut Gpu, limits: &[(&str, u64)]) -> Result<GpuDevice, RequestDeviceError> {
     let instance = gpu.get_gpu();
-    gpu.gpu_request_adapter(instance, None, Promise::new(TICKET));
-    let adapter: Option<GpuAdapter> = settled(gpu, TICKET);
+    let asked = gpu.request_adapter(instance, None);
+    let adapter: Option<GpuAdapter> = settled(gpu, asked);
     let record = gpu.record_option_gpu_size64_new();
     for (name, value) in limits {
         gpu.record_option_gpu_size64_add(RecordOptionGpuSize64(record.0), name, Some(*value));
@@ -18,8 +16,8 @@ fn asking(gpu: &mut Gpu, limits: &[(&str, u64)]) -> Result<GpuDevice, RequestDev
         default_queue: None,
         label: None,
     };
-    gpu.gpu_adapter_request_device(adapter.unwrap(), Some(descriptor), Promise::new(TICKET + 1));
-    settled(gpu, TICKET + 1)
+    let asked = gpu.request_device(adapter.unwrap(), Some(descriptor));
+    settled(gpu, asked)
 }
 
 #[test]
@@ -45,11 +43,7 @@ fn a_webgpu_limit_asked_worse_than_the_default_keeps_the_default() {
     );
 
     let refused = asking(&mut gpu, &[("minStorageBufferOffsetAlignment", 300)]);
-    assert_eq!(
-        refused.map_err(|error| error.kind),
-        Err(RequestDeviceErrorKind::OperationError),
-        "an alignment is a power of two"
-    );
+    assert!(matches!(refused.map_err(|error| error.kind), Err(RequestDeviceErrorKind::OperationError)), "an alignment is a power of two");
 
     gpu.gpu_device_push_error_scope(device, GpuErrorFilter::Validation);
     let _layers = gpu.gpu_device_create_texture(
@@ -70,7 +64,7 @@ fn a_webgpu_limit_asked_worse_than_the_default_keeps_the_default() {
             label: None,
         },
     );
-    let caught = pop(&mut gpu, device, TICKET + 2)
+    let caught = pop(&mut gpu, device)
         .expect("the scope pops")
         .expect("a texture with more layers than the device allows is refused");
     let message = gpu.gpu_error_message(caught);

@@ -1,29 +1,31 @@
-#[cfg(test)]
-mod tests;
+//! A guest's bindings to the gpu its host serves (projects/be3/decisions/be3_gpu_is_wasi_webgpu.md),
+//! which wit-bindgen generates from `wit/`: wasi:webgpu as `webgpu`, what be3 adds to it as
+//! `host`, and `tickets` over the calls wasi:webgpu makes asynchronous. A host's side of the same
+//! WIT (be-wasm-gpu-host) shares the types here that hold no handle.
 
-be_wasm_ops_bindgen::generate!({
-    path: "wit",
-    world: "gpu",
-    deps: ["../be-wasm-ops/wit"],
-    with: {"uuid": [u8; 16], "hash": [u8; 32]},
-    encodings: {"uuid": ::be_wasm_ops::wire::Bytes, "hash": ::be_wasm_ops::wire::Bytes},
-    local: [
-        "wasi:webgpu/webgpu@0.3.0-rc.2",
-        "be3:gpu/host@0.1.0",
-    ],
-});
+pub mod tickets;
+
+#[allow(warnings, clippy::all)]
+mod bindings {
+    // What it leaves out a guest calls through `tickets`.
+    be_wasm_canonical_bindgen::guest!(path: "wit", world: "gpu");
+}
+
+use std::{cell::RefCell, sync::Arc};
+
+pub use bindings::be3::gpu::host;
+pub use bindings::wasi::webgpu::webgpu;
 
 thread_local! {
-    static APP_DEVICE: core::cell::Cell<Option<webgpu::webgpu::GpuDevice>> =
-        const { core::cell::Cell::new(None) };
+    static APP_DEVICE: RefCell<Option<Arc<webgpu::GpuDevice>>> = const { RefCell::new(None) };
 }
 
 /// The device an app's surfaces are configured with: the one its wgpu backend
 /// (be-wasm-gpu-guest) or a root drawing through these bindings itself requested last.
-pub fn app_device() -> Option<webgpu::webgpu::GpuDevice> {
-    APP_DEVICE.with(core::cell::Cell::get)
+pub fn app_device() -> Option<Arc<webgpu::GpuDevice>> {
+    APP_DEVICE.with_borrow(Option::clone)
 }
 
-pub fn set_app_device(device: webgpu::webgpu::GpuDevice) {
-    APP_DEVICE.with(|current| current.set(Some(device)));
+pub fn set_app_device(device: Arc<webgpu::GpuDevice>) {
+    APP_DEVICE.with_borrow_mut(|current| *current = Some(device));
 }
