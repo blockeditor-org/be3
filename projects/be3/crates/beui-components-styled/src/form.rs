@@ -4,6 +4,7 @@ use beui_view::reactive::*;
 use beui_view::types::{Justify, Vec2};
 
 use crate::list::List;
+use crate::stack::Stack;
 use crate::text::{Text, TextColor, TextSize, TextStyle};
 use crate::tokens::Space;
 
@@ -96,11 +97,11 @@ pub(crate) fn Labelled(
     let note = create_memo(move || note.get());
     let (label_grow, control_grow) = weights;
     let spacing = create_memo(move || match stacked.get() {
-        true => STACKED_SPACING.px(),
-        false => BESIDE_SPACING.px(),
+        true => STACKED_SPACING,
+        false => BESIDE_SPACING,
     });
     view! {
-        <unstyled::Stack spacing={spacing} narrow={stacked}>
+        <Stack spacing={spacing} narrow={stacked}>
             <ListItem grow=label_grow>
                 <List justify=Justify::Center spacing=LABEL_SPACING>
                     <Text>{label}</Text>
@@ -113,6 +114,6 @@ pub(crate) fn Labelled(
                 </List>
             </ListItem>
             <ListItem grow=control_grow>{children}</ListItem>
-        </unstyled::Stack>
+        </Stack>
     }
 }

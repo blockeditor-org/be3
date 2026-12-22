@@ -2,7 +2,7 @@ use super::*;
 use crate::image::{Image, ImageFit};
 use crate::primitives::*;
 use crate::reactive::*;
-use crate::unstyled::Picture;
+use crate::styled::Picture;
 
 fn painted(output: &crate::native::FrameOutput) -> Vec<(Rect, Image, bool)> {
     output

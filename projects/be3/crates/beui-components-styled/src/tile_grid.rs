@@ -48,6 +48,7 @@ where
     let content = content.expect("a tile grid requires a `content` builder");
     let spacing = spacing.px();
     let outline = outline.unwrap_or_else(|| Func::new(|_| None));
+    unstyled::provide_settle(Movement::Settle.spring());
     view! {
         <Scroll bleed>
             <Frame padding={padding.map(Padding::all)}>
@@ -64,7 +65,7 @@ where
                         }),
                         menu,
                     ))}
-                    reorder={reorder.then(|| Movement::Settle.spring())}
+                    reorder
                     pastes
                     on_paste={on_paste}
                     on_select={on_select}

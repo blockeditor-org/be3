@@ -10,12 +10,8 @@ fn a_parting_opens_a_gap_before_a_row_and_closes_it() {
     let holding = std::rc::Rc::clone(&held);
     let document = build_node(move || {
         let keys = create_memo(|| vec![1_u32, 2, 3]);
-        let parting = Parting::new(
-            keys,
-            None,
-            crate::styled::Movement::Settle.spring(),
-            Prop::Static(Direction::Vertical),
-        );
+        unstyled::provide_settle(crate::styled::Movement::Settle.spring());
+        let parting = Parting::new(keys, None, Prop::Static(Direction::Vertical));
         holding.set(Some(parting));
         view! {
             <List spacing=0.0>

@@ -23,7 +23,7 @@ fn a_stack_built_inside_a_show_still_measures_the_container_above_it() {
                         <Text>"toggle"</Text>
                     </Button>
                     <Show value={visible}>
-                        <Stack spacing=Space::None breakpoint=BREAKPOINT>
+                        <Stack spacing=Space::None narrow={narrower_than(BREAKPOINT)}>
                             <ListItem grow=0.5>
                                 <Frame @node_ref=&left height=ITEM_HEIGHT>
                                     <Frame />

@@ -25,7 +25,6 @@ pub fn Reorder<K, P>(
     #[prop(default = false)] lifts_on_long_press: bool,
     text: Callback<K, String>,
     on_move: Callback<ReorderMove<K, P>>,
-    on_drag_change: Callback<Option<K>>,
     preview: RenderFn<P, NodeId>,
     #[prop(children)] content: Render<ReorderHandle<K, P>, NodeId>,
 ) -> NodeId
@@ -33,10 +32,10 @@ where
     K: Clone + Eq + Hash + 'static,
     P: Clone + PartialEq + 'static,
 {
+    beui_components_unstyled::provide_settle(Movement::Settle.spring());
     view! {
         <beui_components_unstyled::Reorder
             value
-            spring={Movement::Settle.spring()}
             direction
             payload
             accepts
@@ -46,7 +45,6 @@ where
             lifts_on_long_press
             text={text}
             on_move={on_move}
-            on_drag_change={on_drag_change}
             preview
         >|handle: ReorderHandle<K, P>| {
             content.call(handle)
@@ -60,7 +58,6 @@ pub fn ReorderItem<K, P>(
     item: Prop<K>,
     #[prop(default = Radius::Md)] radius: Prop<Radius>,
     #[prop(default = Padding::ZERO)] margin: Prop<Padding>,
-    #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = CursorIcon::Default)] cursor: Prop<CursorIcon>,
     on_click: Callback<()>,
     #[prop(children)] content: Render<ReorderItemHandle, NodeId>,
@@ -73,7 +70,6 @@ where
         <beui_components_unstyled::ReorderItem
             reorder
             item
-            capture_presses
             cursor
             on_click
         >|handle: ReorderItemHandle| {

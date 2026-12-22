@@ -54,7 +54,7 @@ pub struct TreemapHandle<K: 'static> {
 /// What a tile's face paints from.
 pub struct TreemapTileHandle<K: 'static> {
     pub tile: Memo<TreemapTile<K>>,
-    /// Its laid-out size, once laid out: for showing a label only where it fits.
+    /// Its laid-out size, once laid out, any margin its face keeps included: for showing a label only where it fits.
     pub size: Memo<Option<Vec2>>,
     pub focused: ReadSignal<bool>,
     pub hovered: ReadSignal<bool>,
@@ -104,8 +104,6 @@ pub fn Treemap<K>(
     path: Binding<Vec<TreemapItem<K>>>,
     /// Says a size in words, for each tile's accessible name.
     describe: Func<u64, String>,
-    /// The room between neighbouring tiles.
-    gap: Prop<f32>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::from("treemap.tile"))] tile_test_id: String,
     tile: RenderFn<TreemapTileHandle<K>, NodeId>,
@@ -149,7 +147,6 @@ where
         let key = state.hovered.get().or_else(|| state.roving.focused())?;
         tiles.with(|tiles| tiles.iter().find(|tile| tile.key == key).cloned())
     });
-    let gap = create_memo(move || gap.get());
     let arrangement = create_memo(move || {
         let sizes = tiles.with(|tiles| {
             tiles
@@ -157,7 +154,6 @@ where
                 .map(|tile| (tile.key.clone(), tile.size as f64))
                 .collect::<Vec<_>>()
         });
-        let gap = gap.get();
         let placed = state.placed.value();
         let ids = state.ids;
         Some(CanvasArrangement::new(move |size| {
@@ -173,7 +169,6 @@ where
                 .iter()
                 .zip(rects)
                 .filter_map(|((key, _), rect)| {
-                    let rect = rect.shrink(gap / 2.0);
                     placed.push((key.clone(), rect));
                     Some((*ids.of.get(key)?, rect))
                 })
