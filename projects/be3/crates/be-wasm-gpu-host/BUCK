@@ -2,7 +2,10 @@ load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_pack
 
 cargo_package()
 
-cargo_library()
+# Its side of the WIT is generated (src/canonical.rs).
+WIT = {"foreign_resources": {"//projects/be3/crates/be-wasm-gpu-abi:wit": "projects/be3/crates/be-wasm-gpu-abi"}}
+
+cargo_library(**WIT)
 
 # Most tests answer on wgpu's noop device; those that read back what the host shows draw
 # through lavapipe, Mesa's software Vulkan, from third-party/sysroot's Vulkan set, as
@@ -12,4 +15,5 @@ cargo_test(
         "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
         "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
     },
+    **WIT
 )

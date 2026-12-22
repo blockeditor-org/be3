@@ -17,6 +17,7 @@ write_package_value("rust.crate", {
         "wasm32-bindgen": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-wasm-canonical:be-wasm-canonical",
                 "//projects/be3/crates/be-wasm-dylink:be-wasm-dylink",
                 "//projects/be3/crates/be-wasm-gpu-host:be-wasm-gpu-host",
                 "//third-party/rust:js-sys-0.3.107",

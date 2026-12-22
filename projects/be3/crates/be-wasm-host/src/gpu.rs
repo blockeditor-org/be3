@@ -1,5 +1,7 @@
 //! The gpu and transport imports, one host function each, generated from the ABI's own lists
-//! (`gpu_local_imports!`, `transport_functions!`) as the browser's are.
+//! (`gpu_imports!`, `transport_functions!`) as the browser's are. The gpu's lift and lower the
+//! canonical ABI (be-wasm-canonical), and an import whose result may hold lists is always made the
+//! ordinary way: writing one calls the guest (`pay`), which a fast-API function may not.
 //!
 //! Where memories stay put (`engine::memories_stay_put`, `Memory::Fixed`), each is a fast-API
 //! function that V8 calls straight from the guest's code with the import's own arguments and its
@@ -8,17 +10,19 @@
 //! the ordinary way, which read where the memory is through a scope on every call
 //! (`State::view_in`).
 //!
-//! A host call that must stop the guest (it reached the gpu and none could be opened) leaves why in
+//! A host call that must stop the guest (a trap of the canonical ABI's, or a gpu that could not be
+//! opened) leaves why in
 //! `State::fatal`: an ordinary function throws, and a fast one, which may not throw, terminates its
 //! isolate, which stops the guest at its next call or loop.
 
 use std::ffi::c_void;
 
+use be_wasm_canonical::Realloc;
 use be_wasm_gpu_host::transport;
 use v8::fast_api::{CFunction, CFunctionInfo, FastApiCallbackOptions, Int64Representation, Type};
 
 use crate::engine::Defined;
-use crate::state::{Guest, state_of};
+use crate::state::{Guest, State, View, state_of};
 
 /// A wasm value as a fast-API call and an ordinary call each carry it.
 pub(crate) trait Wasm: Sized {
@@ -115,17 +119,97 @@ pub(crate) fn throw(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     scope.throw_exception(error);
 }
 
-/// After a host call: stops the guest where the call left why.
-fn stop_fast(state: &mut crate::state::State) {
-    if state.fatal.is_some() {
-        state.isolate.terminate_execution();
+/// Runs a host call's body for the guest, leaving in its State why it must stop, if it must.
+fn answered<R: Default>(
+    state: &mut State,
+    view: View,
+    call: impl FnOnce(&mut Guest<'_>) -> Result<R, String>,
+) -> R {
+    let result = match state.reallocating {
+        true => Err("the app called its host from cabi_realloc".to_owned()),
+        false => contained(|| call(&mut Guest::new(&mut *state, view))).flatten(),
+    };
+    result.unwrap_or_else(|trap| {
+        state.fatal.get_or_insert(trap);
+        R::default()
+    })
+}
+
+/// The guest while a result's lists are written into it, which its `cabi_realloc` finds room for.
+struct Owing<'a, 's, 'i> {
+    scope: &'a mut v8::PinScope<'s, 'i>,
+    /// The State, held only between calls into the guest.
+    data: v8::Local<'s, v8::Value>,
+    view: View,
+    /// Whether the guest stopped in `cabi_realloc`, which V8 passes on to its caller.
+    stopped: bool,
+}
+
+impl be_wasm_canonical::Memory for Owing<'_, '_, '_> {
+    fn size(&mut self) -> u64 {
+        self.view.size() as u64
+    }
+
+    fn read(&mut self, at: u32, into: &mut [u8]) {
+        self.view.read_into(at, into);
+    }
+
+    fn write(&mut self, at: u32, bytes: &[u8]) {
+        self.view.write_from(at, bytes);
     }
 }
 
-fn stop_slow(scope: &mut v8::PinScope<'_, '_>, state: &mut crate::state::State) {
-    if let Some(fatal) = &state.fatal {
-        let fatal = fatal.clone();
-        throw(scope, &fatal);
+impl Realloc for Owing<'_, '_, '_> {
+    fn realloc(&mut self, align: u32, size: u32) -> Result<u32, String> {
+        // the function's data is its State (state_of), let go of before the guest runs.
+        let state = unsafe { state_of(self.data) };
+        let realloc = state
+            .realloc
+            .as_ref()
+            .ok_or("the app exports no cabi_realloc")?;
+        let realloc = v8::Local::new(self.scope, realloc);
+        state.reallocating = true;
+        let receiver = v8::undefined(self.scope).into();
+        let arguments = [0, 0, align, size]
+            .map(|argument| v8::Integer::new_from_unsigned(self.scope, argument).into());
+        let place = realloc.call(self.scope, receiver, &arguments);
+        // as above.
+        let state = unsafe { state_of(self.data) };
+        state.reallocating = false;
+        self.stopped = place.is_none();
+        self.view = state.view_in(self.scope);
+        place
+            .and_then(|place| place.int32_value(self.scope))
+            .map(|place| place as u32)
+            .ok_or_else(|| "the app stopped in cabi_realloc".to_owned())
+    }
+}
+
+/// After an ordinary host call: writes what it owes the guest, and throws where it must stop.
+fn finish<'s>(scope: &mut v8::PinScope<'s, '_>, data: v8::Local<'s, v8::Value>, view: View) {
+    // as in Owing.
+    let state = unsafe { state_of(data) };
+    if state.fatal.is_none()
+        && let Some(owed) = state.owed.take()
+    {
+        let mut guest = Owing {
+            scope: &mut *scope,
+            data,
+            view,
+            stopped: false,
+        };
+        let paid = contained(|| owed.pay(&mut guest)).flatten();
+        if guest.stopped {
+            return;
+        }
+        if let Err(trap) = paid {
+            // as above.
+            unsafe { state_of(data) }.fatal.get_or_insert(trap);
+        }
+    }
+    // as above.
+    if let Some(fatal) = &unsafe { state_of(data) }.fatal {
+        throw(scope, &fatal.clone());
     }
 }
 
@@ -151,9 +235,12 @@ fn define<'s>(
     Ok(())
 }
 
-macro_rules! bind_gpu {
-    ($($glue:path, $module:literal, $name:literal, $export:literal, ($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
-        fn define_gpu<'s>(
+/// A function making a host function of each `call`, which takes the guest and the import's own
+/// arguments: fast-API when asked, except where one `owes` lists.
+macro_rules! bind {
+    ($define:ident: $($call:path, $module:expr, $name:expr, $owes:literal,
+        ($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
+        pub(crate) fn $define<'s>(
             scope: &mut v8::PinScope<'s, '_>,
             defined: &mut Defined<'s>,
             data: v8::Local<'s, v8::Value>,
@@ -169,18 +256,16 @@ macro_rules! bind_gpu {
                     // data is its State (state_of).
                     let state = unsafe { state_of(options.data) };
                     let view = state.view();
-                    let result = contained(|| $glue(&mut Guest::new(&mut *state, view), $($argument),*));
-                    let result = result.unwrap_or_else(|panic| {
-                        state.fatal.get_or_insert(panic);
-                        Default::default()
-                    });
-                    stop_fast(state);
+                    let result = answered(state, view, |guest| $call(guest, $($argument),*));
+                    if state.fatal.is_some() {
+                        state.isolate.terminate_execution();
+                    }
                     result
                 }
                 #[allow(unused_assignments)]
-                fn slow_call(
-                    scope: &mut v8::PinScope,
-                    arguments: v8::FunctionCallbackArguments,
+                fn slow_call<'s>(
+                    scope: &mut v8::PinScope<'s, '_>,
+                    arguments: v8::FunctionCallbackArguments<'s>,
                     mut returned: v8::ReturnValue<v8::Value>,
                 ) {
                     // the function's data is its State (state_of).
@@ -192,12 +277,8 @@ macro_rules! bind_gpu {
                         index += 1;
                     )*
                     let view = state.view_in(scope);
-                    let result = contained(|| $glue(&mut Guest::new(&mut *state, view), $($argument),*));
-                    let result: returns!($($result)?) = result.unwrap_or_else(|panic| {
-                        state.fatal.get_or_insert(panic);
-                        Default::default()
-                    });
-                    stop_slow(scope, state);
+                    let result = answered(state, view, |guest| $call(guest, $($argument),*));
+                    finish(scope, arguments.data(), view);
                     result.give(scope, &mut returned);
                 }
                 const INFO: CFunctionInfo = CFunctionInfo::new(
@@ -210,79 +291,33 @@ macro_rules! bind_gpu {
                     Int64Representation::BigInt,
                 );
                 const FAST: [CFunction; 1] = [CFunction::new(fast_call as *const c_void, &INFO)];
-                define(scope, defined, $module, $name, data, slow_call, fast.then_some(&FAST))?;
+                let fast = (fast && !$owes).then_some(&FAST[..]);
+                define(scope, defined, $module, $name, data, slow_call, fast)?;
             })*
             Ok(())
         }
     };
 }
 
+macro_rules! bind_gpu {
+    ($($glue:path, $module:literal, $name:literal, $export:literal, $owes:literal,
+        ($($argument:ident: $kind:ty),*) $(-> $result:ty)?;)*) => {
+        bind! { define_gpu: $($glue, $module, $name, $owes, ($($argument: $kind),*) $(-> $result)?;)* }
+    };
+}
+
 macro_rules! bind_transport {
     ($(fn $name:ident($($argument:ident: $kind:ty),* $(,)?) $(-> $result:ty)?;)+) => {
-        pub(crate) fn define_transport<'s>(
-            scope: &mut v8::PinScope<'s, '_>,
-            defined: &mut Defined<'s>,
-            data: v8::Local<'s, v8::Value>,
-            fast: bool,
-        ) -> Result<(), String> {
-            $({
-                extern "C" fn fast_call(
-                    _receiver: v8::Local<v8::Value>,
-                    $($argument: $kind,)*
-                    options: &FastApiCallbackOptions,
-                ) -> returns!($($result)?) {
-                    // as in define_gpu.
-                    let state = unsafe { state_of(options.data) };
-                    let view = state.view();
-                    let result = contained(|| transport::$name(&mut Guest::new(&mut *state, view), $($argument),*));
-                    let result = result.unwrap_or_else(|panic| {
-                        state.fatal.get_or_insert(panic);
-                        Default::default()
-                    });
-                    stop_fast(state);
-                    result
-                }
-                #[allow(unused_assignments)]
-                fn slow_call(
-                    scope: &mut v8::PinScope,
-                    arguments: v8::FunctionCallbackArguments,
-                    mut returned: v8::ReturnValue<v8::Value>,
-                ) {
-                    // as in define_gpu.
-                    let state = unsafe { state_of(arguments.data()) };
-                    #[allow(unused_mut, unused_variables, unused_assignments)]
-                    let mut index = 0;
-                    $(
-                        let $argument = <$kind as Wasm>::from_value(scope, arguments.get(index));
-                        index += 1;
-                    )*
-                    let view = state.view_in(scope);
-                    let result = contained(|| transport::$name(&mut Guest::new(&mut *state, view), $($argument),*));
-                    let result: returns!($($result)?) = result.unwrap_or_else(|panic| {
-                        state.fatal.get_or_insert(panic);
-                        Default::default()
-                    });
-                    stop_slow(scope, state);
-                    result.give(scope, &mut returned);
-                }
-                const INFO: CFunctionInfo = CFunctionInfo::new(
-                    <returns!($($result)?) as Wasm>::TYPE.as_info(),
-                    &[
-                        Type::V8Value.as_info(),
-                        $(<$kind as Wasm>::TYPE.as_info(),)*
-                        Type::CallbackOptions.as_info(),
-                    ],
-                    Int64Representation::BigInt,
-                );
-                const FAST: [CFunction; 1] = [CFunction::new(fast_call as *const c_void, &INFO)];
-                define(scope, defined, be_wasm_guest_abi::HOST_MODULE, stringify!($name), data, slow_call, fast.then_some(&FAST))?;
-            })+
-            Ok(())
+        bind! {
+            define_transport: $(
+                transport::$name, be_wasm_guest_abi::HOST_MODULE, stringify!($name), false,
+                ($($argument: $kind),*) $(-> $result)?;
+            )*
         }
     };
 }
 
-be_wasm_gpu_abi::gpu_local_imports!(bind_gpu);
+be_wasm_gpu_host::gpu_imports!(bind_gpu);
 be_wasm_guest_abi::transport_functions!(bind_transport);
 
 /// Every gpu and transport import of an app: fast-API where memories stay put.

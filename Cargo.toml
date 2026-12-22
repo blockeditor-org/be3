@@ -164,7 +164,12 @@ wgpu = { version = "30", default-features = false }
 windows = "0.62.2"
 windows-sys = "0.61"
 winit = "=0.31.0-beta.3"
-wit-parser = { version = "0.254", default-features = false }
+# The guest's wasi:webgpu bindings (be-wasm-canonical-bindgen), pinned to one version, whose
+# wit-parser the host's are generated with.
+wit-bindgen = { version = "=0.64.1", default-features = false }
+wit-bindgen-core = { version = "=0.64.1", default-features = false }
+wit-bindgen-rust = { version = "=0.64.1", default-features = false }
+wit-parser = { version = "0.264", default-features = false }
 x11rb = "0.13"
 x25519-dalek = "2"
 x509-cert = "0.2"

@@ -3356,6 +3356,12 @@ downloads = {
         "size_bytes": 72033,
         "version": "0.2.37",
     },
+    "prettyplease-0.3.0": {
+        "name": "prettyplease",
+        "sha256": "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0",
+        "size_bytes": 72002,
+        "version": "0.3.0",
+    },
     "primefield-0.14.0": {
         "name": "primefield",
         "sha256": "c555a6e4eb7d4e158fcb028c835c3b8642206ddc279b5c6b202ef9a8bdb592f4",
@@ -5036,11 +5042,23 @@ downloads = {
         "size_bytes": 92126,
         "version": "0.257.1",
     },
+    "wasm-encoder-0.264.0": {
+        "name": "wasm-encoder",
+        "sha256": "574848c680febb315739f766586b322da8ef271572c495ff5504c780d5de40ad",
+        "size_bytes": 92164,
+        "version": "0.264.0",
+    },
     "wasm-metadata-0.244.0": {
         "name": "wasm-metadata",
         "sha256": "bb0e353e6a2fbdc176932bbaab493762eb1255a7900fe0fea1a2f96c296cc909",
         "size_bytes": 21500,
         "version": "0.244.0",
+    },
+    "wasm-metadata-0.264.0": {
+        "name": "wasm-metadata",
+        "sha256": "7835b37c16a0fb026135e368a75fd555c75329e38650fc2fb8f39bd34e2941f3",
+        "size_bytes": 26235,
+        "version": "0.264.0",
     },
     "wasmi-1.1.0": {
         "name": "wasmi",
@@ -5083,6 +5101,12 @@ downloads = {
         "sha256": "d92fc335fb6d48f46bda1d8b26b69e28320c15ac3272208333833d6e217e2b4a",
         "size_bytes": 278931,
         "version": "0.257.1",
+    },
+    "wasmparser-0.264.0": {
+        "name": "wasmparser",
+        "sha256": "fef67d509e777f18cd3854c71b8ed194dec928860e306f620077d9b7c9b32224",
+        "size_bytes": 301927,
+        "version": "0.264.0",
     },
     "wast-257.0.1": {
         "name": "wast",
@@ -5756,17 +5780,35 @@ downloads = {
         "size_bytes": 71227,
         "version": "0.57.1",
     },
+    "wit-bindgen-0.64.1": {
+        "name": "wit-bindgen",
+        "sha256": "6e39ee55f27363e394170791f507cfad3e6168c0ac7bd14a243c08f410855b46",
+        "size_bytes": 83538,
+        "version": "0.64.1",
+    },
     "wit-bindgen-core-0.51.0": {
         "name": "wit-bindgen-core",
         "sha256": "ea61de684c3ea68cb082b7a88508a8b27fcc8b797d738bfc99a82facf1d752dc",
         "size_bytes": 35048,
         "version": "0.51.0",
     },
+    "wit-bindgen-core-0.64.1": {
+        "name": "wit-bindgen-core",
+        "sha256": "f47b523ab185873fcbfdad6782663bbf88288a54629c54b98e469d47e8b5e72a",
+        "size_bytes": 40608,
+        "version": "0.64.1",
+    },
     "wit-bindgen-rust-0.51.0": {
         "name": "wit-bindgen-rust",
         "sha256": "b7c566e0f4b284dd6561c786d9cb0142da491f46a9fbed79ea69cdad5db17f21",
         "size_bytes": 57051,
         "version": "0.51.0",
+    },
+    "wit-bindgen-rust-0.64.1": {
+        "name": "wit-bindgen-rust",
+        "sha256": "060be78dcf606c34c6bdd867382a5684d9b5a1b1d458ec4e2f6681b7fafd0eb9",
+        "size_bytes": 66385,
+        "version": "0.64.1",
     },
     "wit-bindgen-rust-macro-0.51.0": {
         "name": "wit-bindgen-rust-macro",
@@ -5780,17 +5822,23 @@ downloads = {
         "size_bytes": 256882,
         "version": "0.244.0",
     },
+    "wit-component-0.264.0": {
+        "name": "wit-component",
+        "sha256": "098639bb161401c9ad8b97ba20203cbb016a4b11af5fdaa10c30c6801baf16e7",
+        "size_bytes": 363617,
+        "version": "0.264.0",
+    },
     "wit-parser-0.244.0": {
         "name": "wit-parser",
         "sha256": "ecc8ac4bc1dc3381b7f59c34f00b67e18f910c2c0f50015669dde7def656a736",
         "size_bytes": 159371,
         "version": "0.244.0",
     },
-    "wit-parser-0.254.0": {
+    "wit-parser-0.264.0": {
         "name": "wit-parser",
-        "sha256": "1655131e4f7d3f0cb141f6eca71315ca40eff0f3d4de7cff0a82bacedd8c89b4",
-        "size_bytes": 188327,
-        "version": "0.254.0",
+        "sha256": "c62a5e118a3aa2d08948efed16b3ee18dfe5290bffdd8a6239f004e655c9e334",
+        "size_bytes": 204179,
+        "version": "0.264.0",
     },
     "wnaf-0.14.1": {
         "name": "wnaf",

@@ -2,8 +2,8 @@
 //! app chooses their size with `resize`, as a page sets a canvas's width and height, and
 //! their format and usage with `configure`.
 
-use be_wasm_gpu_abi::embed::host::Host;
-use be_wasm_gpu_abi::webgpu::webgpu as web;
+use crate::canonical::host::Host;
+use crate::canonical::webgpu as web;
 use be_wasm_gpu_convert::Convert;
 
 use super::{Canvas, Failure, Kind};
@@ -261,7 +261,7 @@ impl Host for Gpu {
         self.remake(context.0, false);
     }
 
-    fn present(&mut self, context: web::GpuCanvasContext, changed: Option<Vec<CanvasRect>>) {
+    fn present(&mut self, context: web::GpuCanvasContext, changed: Option<&[CanvasRect]>) {
         let Some(surface) = self.context_surface(context.0) else {
             return;
         };
@@ -293,7 +293,7 @@ impl Host for Gpu {
                     canvas: target.canvas,
                     serial,
                     previous,
-                    changed,
+                    changed: changed.map(<[CanvasRect]>::to_vec),
                 },
             );
         }

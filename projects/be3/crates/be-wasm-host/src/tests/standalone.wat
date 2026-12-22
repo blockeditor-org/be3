@@ -6,99 +6,128 @@
 ;; and block-gpu-shim.
 ;;
 ;; app_start asks for the adapter and a device, waiting for each through
-;; [poll], takes surface 7's context and gives it a 4 by 4 rgba8unorm target.
+;; be3:gpu/tickets, takes surface 7's context and gives it a 4 by 4 rgba8unorm target.
 ;; The first app_step clears it to orange in a render pass, presents it and
-;; sends the frame [1]; later steps send [2] and draw nothing. Each handle it
-;; is given is the first of its kind, 1, which the descriptors below name.
-;; Descriptors are on the wire as be_wasm_ops::wire::Plain (postcard) has them.
+;; sends the frame [1]; later steps send [2] and draw nothing. Its calls are
+;; flattened, and its parameters and results laid out in memory, as the
+;; component model's canonical ABI says.
 (module
   (import "wasi:webgpu/webgpu@0.3.0-rc.2" "get-gpu" (func $get_gpu (result i32)))
-  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu.request-adapter" (func $request_adapter (param i32 i32 i32) (result i32)))
-  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-adapter.request-device" (func $request_device (param i32 i32 i32) (result i32)))
-  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[poll]" (func $poll (param i32 i32 i32 i32 i32) (result i32)))
+  (import "be3:gpu/tickets@0.1.0" "request-adapter" (func $request_adapter (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
+  (import "be3:gpu/tickets@0.1.0" "request-device" (func $request_device (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
+  (import "be3:gpu/tickets@0.1.0" "poll" (func $poll (param i32 i32 i32 i32)))
   (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-device.queue" (func $queue (param i32) (result i32)))
-  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-canvas-context.configure" (func $configure (param i32 i32 i32)))
+  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-canvas-context.configure" (func $configure (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32)))
   (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-canvas-context.get-current-texture" (func $current (param i32) (result i32)))
-  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-texture.create-view" (func $create_view (param i32 i32 i32) (result i32)))
-  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-device.create-command-encoder" (func $create_encoder (param i32 i32 i32) (result i32)))
-  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-command-encoder.begin-render-pass" (func $begin (param i32 i32 i32) (result i32)))
+  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-texture.create-view" (func $create_view (param i32) (result i32)))
+  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-device.create-command-encoder" (func $create_encoder (param i32 i32 i32 i32 i32) (result i32)))
+  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-command-encoder.begin-render-pass" (func $begin (param i32) (result i32)))
   (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-render-pass-encoder.end" (func $end (param i32)))
-  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-command-encoder.finish" (func $finish (param i32 i32 i32) (result i32)))
+  (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-command-encoder.finish" (func $finish (param i32 i32 i32 i32 i32) (result i32)))
   (import "wasi:webgpu/webgpu@0.3.0-rc.2" "[method]gpu-queue.submit" (func $submit (param i32 i32 i32)))
   (import "be3:gpu/host@0.1.0" "surface" (func $surface (param i32) (result i32)))
   (import "be3:gpu/host@0.1.0" "resize" (func $resize (param i32 i32 i32)))
-  (import "be3:gpu/host@0.1.0" "present" (func $present (param i32 i32 i32)))
+  (import "be3:gpu/host@0.1.0" "present" (func $present (param i32 i32 i32 i32)))
   (import "be3_host" "host_send" (func $send (param i32 i32)))
 
   (memory (export "memory") 1)
 
-  ;; None: no adapter options, device descriptor, view descriptor, encoder
-  ;; descriptor or command buffer descriptor.
-  (data (i32.const 16) "\00")
-  ;; A render-pass-descriptor: one color attachment, on view 1, with no depth
-  ;; slice or resolve target, cleared to (1, 0.5, 0, 1) and stored; no
-  ;; depth-stencil attachment, occlusion query set, timestamp writes, max draw
-  ;; count or label.
-  (data (i32.const 48)
-    "\01\01\01\00\00\01"
+  ;; create-view's parameters: the texture, set before the call, and no
+  ;; descriptor.
+  (data (i32.const 64) "\00\00\00\00" "\00")
+  ;; begin-render-pass's parameters: the encoder, set before the call; a
+  ;; list of one color attachment; and, all zero, no depth-stencil
+  ;; attachment, occlusion query set, timestamp writes, max draw count or
+  ;; label.
+  (data (i32.const 256) "\00\00\00\00\00\00\00\00" "\00\02\00\00" "\01\00\00\00")
+  ;; The attachment, an option that is some: its view, set before the call,
+  ;; at 520; no depth slice or resolve target; at 544 some clear value,
+  ;; (1, 0.5, 0, 1); and at 584 a load op of clear and a store op of store.
+  (data (i32.const 512) "\01")
+  (data (i32.const 544)
+    "\01\00\00\00\00\00\00\00"
     "\00\00\00\00\00\00\f0\3f" "\00\00\00\00\00\00\e0\3f"
     "\00\00\00\00\00\00\00\00" "\00\00\00\00\00\00\f0\3f"
-    "\01\00" "\00\00\00\00\00")
+    "\01\00")
   ;; The frames it sends.
   (data (i32.const 112) "\01\02")
-  ;; A gpu-canvas-configuration: device 1, rgba8unorm (21 in wasi:webgpu's
-  ;; gpu-texture-format), nothing else.
-  (data (i32.const 144) "\01\15\00\00\00\00\00")
-  ;; What [poll] settles a ticket with: the adapter, Some(1), and the device,
-  ;; Ok(1), each as a byte string.
-  (data (i32.const 176) "\01\02\01\01")
-  (data (i32.const 184) "\01\02\00\01")
 
+  (global $device (mut i32) (i32.const 0))
   (global $context (mut i32) (i32.const 0))
   (global $queue (mut i32) (i32.const 0))
   (global $painted (mut i32) (i32.const 0))
+  (global $room (mut i32) (i32.const 4096))
 
-  (func $expect (param $handle i32) (result i32)
-    (if (i32.ne (local.get $handle) (i32.const 1)) (then unreachable))
-    (local.get $handle))
+  ;; Room for a result's lists, which nothing gives back.
+  (func (export "cabi_realloc") (param $old i32) (param $old_size i32) (param $align i32) (param $size i32) (result i32)
+    (local $at i32)
+    (local.set $at
+      (i32.and
+        (i32.add (global.get $room) (i32.sub (local.get $align) (i32.const 1)))
+        (i32.sub (i32.const 0) (local.get $align))))
+    (global.set $room (i32.add (local.get $at) (local.get $size)))
+    (local.get $at))
 
-  ;; Polls until the host settles `ticket`, alone, with the 4 bytes at
-  ;; `expected`: [poll] answers a list of (ticket, option<bytes>).
-  (func $settled (param $ticket i32) (param $expected i32)
-    (if (i32.ne (call $poll (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 512) (i32.const 64)) (i32.const 6))
-      (then unreachable))
-    (if (i32.ne (i32.load8_u (i32.const 512)) (i32.const 1)) (then unreachable))
-    (if (i32.ne (i32.load8_u (i32.const 513)) (local.get $ticket)) (then unreachable))
-    (if (i32.ne (i32.load (i32.const 514)) (i32.load (local.get $expected)))
-      (then unreachable)))
+  ;; Polls until the host settles `ticket`, alone, with a handle in the
+  ;; answer's case `case`, and answers it. poll writes its list's pointer and
+  ;; length at 128; a settled has its ticket, its answer's case, then for both
+  ;; cases asked for (option<own<gpu-adapter>> and result<own<gpu-device>, _>)
+  ;; one more discriminant and the handle.
+  (func $settled (param $ticket i32) (param $case i32) (param $held i32) (result i32)
+    (local $at i32)
+    (call $poll (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 128))
+    (if (i32.ne (i32.load (i32.const 132)) (i32.const 1)) (then unreachable))
+    (local.set $at (i32.load (i32.const 128)))
+    (if (i32.ne (i32.load (local.get $at)) (local.get $ticket)) (then unreachable))
+    (if (i32.ne (i32.load8_u offset=4 (local.get $at)) (local.get $case)) (then unreachable))
+    (if (i32.ne (i32.load8_u offset=8 (local.get $at)) (local.get $held)) (then unreachable))
+    (i32.load offset=12 (local.get $at)))
 
   (func (export "app_start")
-    (call $settled
-      (call $request_adapter (call $expect (call $get_gpu)) (i32.const 16) (i32.const 1))
-      (i32.const 176))
-    (call $settled
-      (call $request_device (i32.const 1) (i32.const 16) (i32.const 1))
-      (i32.const 184))
-    (global.set $queue (call $expect (call $queue (i32.const 1))))
-    (global.set $context (call $expect (call $surface (i32.const 7))))
+    (local $adapter i32)
+    ;; With no options, whose own parts are zero: some adapter.
+    (local.set $adapter
+      (call $settled
+        (call $request_adapter (call $get_gpu) (i32.const 0)
+          (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+          (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+        (i32.const 0) (i32.const 1)))
+    ;; With no descriptor: ok, a device.
+    (global.set $device
+      (call $settled
+        (call $request_device (local.get $adapter) (i32.const 0)
+          (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+          (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
+          (i32.const 0) (i32.const 0) (i32.const 0))
+        (i32.const 1) (i32.const 0)))
+    (global.set $queue (call $queue (global.get $device)))
+    (global.set $context (call $surface (i32.const 7)))
     (call $resize (global.get $context) (i32.const 4) (i32.const 4))
-    (call $configure (global.get $context) (i32.const 144) (i32.const 7)))
+    ;; rgba8unorm is 21 in wasi:webgpu's gpu-texture-format, and nothing else
+    ;; is given: no usage, view formats, color space, tone mapping or alpha mode.
+    (call $configure (global.get $context) (global.get $device) (i32.const 21)
+      (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0)))
 
   (func (export "app_step")
     (local $encoder i32)
-    (local $pass i32)
     (if (global.get $painted)
       (then
         (call $send (i32.const 113) (i32.const 1))
         (return)))
-    (drop (call $expect
-      (call $create_view (call $expect (call $current (global.get $context))) (i32.const 16) (i32.const 1))))
-    (local.set $encoder (call $expect (call $create_encoder (i32.const 1) (i32.const 16) (i32.const 1))))
-    (local.set $pass (call $expect (call $begin (local.get $encoder) (i32.const 48) (i32.const 45))))
-    (call $end (local.get $pass))
-    (i32.store (i32.const 128) (call $expect (call $finish (local.get $encoder) (i32.const 16) (i32.const 1))))
-    (call $submit (global.get $queue) (i32.const 128) (i32.const 1))
-    (call $present (global.get $context) (i32.const 16) (i32.const 1))
+    (i32.store (i32.const 64) (call $current (global.get $context)))
+    (i32.store (i32.const 520) (call $create_view (i32.const 64)))
+    (local.set $encoder
+      (call $create_encoder (global.get $device) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
+    (i32.store (i32.const 256) (local.get $encoder))
+    (call $end (call $begin (i32.const 256)))
+    (i32.store (i32.const 144)
+      (call $finish (local.get $encoder) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
+    (call $submit (global.get $queue) (i32.const 144) (i32.const 1))
+    (call $present (global.get $context) (i32.const 0) (i32.const 0) (i32.const 0))
     (global.set $painted (i32.const 1))
     (call $send (i32.const 112) (i32.const 1)))
 

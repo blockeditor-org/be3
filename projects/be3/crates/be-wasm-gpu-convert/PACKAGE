@@ -22,10 +22,7 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:serde-1.0.228",
-            ],
+            "test_deps": [],
             "test_features": [],
         },
         "linux-arm64": {
@@ -36,10 +33,7 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:serde-1.0.228",
-            ],
+            "test_deps": [],
             "test_features": [],
         },
         "linux-x86_64": {
@@ -50,10 +44,7 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:serde-1.0.228",
-            ],
+            "test_deps": [],
             "test_features": [],
         },
         "macos-arm64": {
@@ -64,10 +55,7 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:serde-1.0.228",
-            ],
+            "test_deps": [],
             "test_features": [],
         },
         "macos-x86_64": {
@@ -78,10 +66,7 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:serde-1.0.228",
-            ],
+            "test_deps": [],
             "test_features": [],
         },
         "wasi-guest": {
@@ -114,10 +99,7 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:serde-1.0.228",
-            ],
+            "test_deps": [],
             "test_features": [],
         },
         "windows-x86_64": {
@@ -128,10 +110,7 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [
-                "//projects/be3/crates/be-wasm-ops:be-wasm-ops",
-                "//third-party/rust:serde-1.0.228",
-            ],
+            "test_deps": [],
             "test_features": [],
         },
     },

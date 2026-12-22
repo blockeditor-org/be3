@@ -9,31 +9,34 @@ fn escaped(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("\\{byte:02x}")).collect()
 }
 
-/// A guest whose `$ask_adapter` asks wasi:webgpu for an adapter with the options at a pointer
-/// (none, at 0): a gpu call that reads the guest's memory, answering a ticket.
+/// A guest whose `$ask_adapter` asks for an adapter of the feature level named by the string at a
+/// pointer, `$level`'s at 0: a gpu call that reads the guest's memory, answering a ticket.
 fn guest(body: &str) -> String {
-    let options =
-        be_wasm_ops::encode(&None::<be_wasm_gpu_abi::webgpu::webgpu::GpuRequestAdapterOptions>);
     format!(
         r#"(module
             (import "env" "memory" (memory 1 4))
             (import "{webgpu}" "get-gpu" (func $get_gpu (result i32)))
-            (import "{webgpu}" "[method]gpu.request-adapter" (func $request_adapter (param i32 i32 i32) (result i32)))
+            (import "{tickets}" "request-adapter" (func $request_adapter
+                (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)))
             (import "be3_host" "host_send" (func $host_send (param i32 i32)))
             (import "be3_host" "host_receive" (func $host_receive (param i32 i32) (result i64)))
-            (data (i32.const 0) "{options}")
+            (data (i32.const 0) "{LEVEL}")
             (global $length i32 (i32.const {length}))
             (func $ask_adapter (param $at i32) (param $length i32) (result i32)
-                (call $request_adapter (call $get_gpu) (local.get $at) (local.get $length)))
+                (call $request_adapter (call $get_gpu) (i32.const 1)
+                    (i32.const 1) (local.get $at) (local.get $length)
+                    (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
             (func (export "app_start"))
             (func (export "app_shutdown"))
             (func (export "app_step") {body})
         )"#,
-        options = escaped(&options),
-        length = options.len(),
-        webgpu = be_wasm_gpu_abi::embed::webgpu::MODULE,
+        length = LEVEL.len(),
+        webgpu = be_wasm_gpu_host::canonical::webgpu::MODULE,
+        tickets = be_wasm_gpu_host::canonical::tickets::MODULE,
     )
 }
+
+const LEVEL: &str = "core";
 
 /// A root library: the memory it imports, its table and stack pointer, and what the app above
 /// it reaches through it.

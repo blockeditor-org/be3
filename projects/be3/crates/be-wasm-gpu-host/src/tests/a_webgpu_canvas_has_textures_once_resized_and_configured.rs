@@ -1,4 +1,4 @@
-use be_wasm_gpu_abi::embed::host::Host as _;
+use crate::canonical::host::Host as _;
 
 use super::web::*;
 use super::*;
@@ -20,7 +20,7 @@ fn a_webgpu_canvas_has_textures_once_resized_and_configured() {
     let mut gpu = gpu();
     let device = device(&mut gpu, Vec::new()).unwrap();
     gpu.gpu_device_push_error_scope(device, GpuErrorFilter::Validation);
-    let context = be_wasm_gpu_abi::embed::host::Host::surface(&mut gpu, 7);
+    let context = crate::canonical::host::Host::surface(&mut gpu, 7);
     gpu.gpu_canvas_context_configure(
         context,
         configured(device, vec![GpuTextureFormat::Rgba8unormSrgb]),
@@ -31,7 +31,7 @@ fn a_webgpu_canvas_has_textures_once_resized_and_configured() {
         "no size, no texture"
     );
     assert!(
-        pop(&mut gpu, device, 1).unwrap().is_some(),
+        pop(&mut gpu, device).unwrap().is_some(),
         "and an error says why"
     );
 
@@ -62,7 +62,7 @@ fn a_webgpu_canvas_has_textures_once_resized_and_configured() {
         configured(device, vec![GpuTextureFormat::Bgra8unorm]),
     );
     assert!(
-        pop(&mut gpu, device, 2).unwrap().is_some(),
+        pop(&mut gpu, device).unwrap().is_some(),
         "a view format other than its sRGB twin is refused"
     );
     gpu.gpu_device_push_error_scope(device, GpuErrorFilter::Validation);
@@ -70,7 +70,7 @@ fn a_webgpu_canvas_has_textures_once_resized_and_configured() {
     float.format = GpuTextureFormat::Rgba8unormSrgb;
     gpu.gpu_canvas_context_configure(context, float);
     assert!(
-        pop(&mut gpu, device, 3).unwrap().is_some(),
+        pop(&mut gpu, device).unwrap().is_some(),
         "a canvas is never an sRGB format"
     );
 
@@ -81,7 +81,7 @@ fn a_webgpu_canvas_has_textures_once_resized_and_configured() {
         gpu.gpu_device_push_error_scope(device, GpuErrorFilter::Validation);
         gpu.resize(context, width, height);
         assert!(
-            pop(&mut gpu, device, 4).unwrap().is_some(),
+            pop(&mut gpu, device).unwrap().is_some(),
             "a {width} by {height} canvas is refused"
         );
         assert!(Gpu::surface(&gpu, 7).is_none(), "and has no textures");

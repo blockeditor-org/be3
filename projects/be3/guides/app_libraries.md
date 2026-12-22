@@ -165,10 +165,10 @@ each only if used:
 
 - `be3_host`: `host_send` and `host_receive` (the frames of its world,
   postcard, projects/be3/guides/type_modules.md), `host_wake` and `host_panic`;
-- wasi:webgpu's and `be3:gpu/host`'s imports (`gpu_local_imports!` in
-  be-wasm-gpu-abi lists them; `standalone.wat` shows how a module without the
-  generated bindings asks for a device through `[poll]` and passes descriptors
-  as postcard);
+- the gpu's imports (The gpu, below) in the component model's canonical ABI, as
+  any wit-bindgen lowers them; one whose results hold lists or strings exports
+  `cabi_realloc` too. `standalone.wat` shows how a module with no generated
+  bindings makes them;
 - one memory, not shared (a guest is single-threaded,
   projects/be3/decisions/guests_are_single_threaded.md), and `wasi_snapshot_preview1`.
 
@@ -258,24 +258,38 @@ wasi.js): random from the browser, the page's clocks.
 ## The gpu
 
 An editor's wgpu calls are wasi:webgpu, with `be3:gpu/host` (`wit/host.wit`:
-surfaces as canvas contexts and shared images) beside it in the `be3:gpu` world
-(`projects/be3/crates/be-wasm-gpu-abi/wit`; projects/be3/decisions/be3_gpu_is_wasi_webgpu.md), generated
-as `local` interfaces
-(projects/be3/guides/type_modules.md, Local interfaces): its imports are answered on the
-app's own thread and a per-draw call takes only wasm values.
+surfaces as canvas contexts and shared images) and `be3:gpu/tickets` (`wit/tickets.wit`:
+wasi:webgpu's async calls) beside it in the `be3:gpu` world
+(`projects/be3/crates/be-wasm-gpu-abi/wit`; projects/be3/decisions/be3_gpu_is_wasi_webgpu.md). Its
+imports are answered on the app's own thread, in the canonical ABI
+(github.com/WebAssembly/component-model, `design/mvp/CanonicalABI.md`), and a per-draw call
+takes only wasm values.
 
+- `be-wasm-gpu-abi` is the guest's bindings, which wit-bindgen generates, at a pinned version,
+  through be-wasm-canonical-bindgen's `guest!`, and what waits on tickets (`tickets.rs`).
+- `be-wasm-canonical-bindgen`'s `host!` generates the host's side of the same WIT, used once,
+  in be-wasm-gpu-host (`canonical`): a `Host` trait per interface, and for each import the glue
+  that lifts its parameters, calls the trait and lowers the result. `gpu_imports!` hands that list to be-wasm-host and be-wasm-gpu-shim,
+  which add only how their engine reaches a guest.
+- `be-wasm-canonical` is what the glue runs over: a guest's handles, one table for all its
+  resources as the ABI has it, and lifting and lowering over any memory. A call that breaks
+  the ABI (a bad pointer, handle, case or string) is a trap, which stops the app.
 - `be-wasm-gpu-guest` is wgpu's custom backend over the guest bindings. What
   wgpu has no call for is reached through the bindings, or through
   `be_wasm_gpu_guest` functions such as `create_render_pipeline_async`.
 - `be-wasm-gpu-host`'s `Gpu` implements it over a real wgpu device.
 - be-wasm-host links the glue natively; `be-wasm-gpu-shim` is the same in a
-  browser worker.
+  browser worker. `be-wasm-guest-webgpu` passes every shape the WIT uses, on both
+  (be-wasm-host's tests and its `:webgpu-web-test`).
+
+A result that holds lists or strings is written through the guest's `cabi_realloc` once the
+call into the `Gpu` is over (`be_wasm_canonical::Owed`), since the guest runs then.
 
 `Gpu` answers both in `src/webgpu.rs`. wasi:webgpu's WIT is not in
 the repository: buck2 fetches it pinned by its hash (`:webgpu.wit` in
 `projects/be3/crates/be-wasm-gpu-abi/BUCK`) and maps it to `wit/deps/webgpu/webgpu.wit`
-for the generator: in be-wasm-gpu-abi itself, and in its `:wit` filegroup,
-which every crate whose WIT uses `be3:gpu` maps. Read it with
+for both generators: in be-wasm-gpu-abi itself, and in its `:wit` filegroup,
+which be-wasm-gpu-host maps. Read it with
 `./scripts/buck build -M all //projects/be3/crates/be-wasm-gpu-abi:webgpu.wit --show-output`.
 On wasi:webgpu, each app device keeps the features and limits it asked for
 and its own error scopes: the host wraps creates, queue calls, `finish` and
@@ -321,12 +335,19 @@ Traps when changing it:
   (`features.rs`) refuses one its adapter lacks before asking, and the host
   checks the app's calls against the device it gave.
 - Async calls (adapters, devices, maps, `on-submitted-work-done`, pops,
-  compilation info, async pipelines) answer tickets; the host wakes the app
-  when one settles or the device is lost, and the guest's `[poll]` takes
-  everything that settled and answers callbacks (`be_wasm_gpu_guest::poll`,
-  which be-sdk calls each step). The guest polls only while a ticket waits:
-  `[poll]` reaches the gpu, and a host with none stops a guest that does, so
-  an app whose surfaces are not rendered must never poll.
+  compilation info, async pipelines, a device's loss and its uncaptured errors)
+  are `be3:gpu/tickets`' until the canonical ABI's async settles
+  (projects/be3/plans/deferred/wasi_webgpu_async.md); the generators leave out the
+  WIT's own. Each answers a ticket, which `poll` settles: it takes the tickets
+  the app dropped, which the host lets go of, and answers what settled since the
+  last; with `wait` it blocks, natively, until something the app waits for
+  settles (a stream or a device's loss never holds it). The host wakes the app
+  when one settles or the device is lost, and
+  `be_wasm_gpu_abi::tickets::settle` hands what settled to the futures waiting
+  and answers callbacks (`be_wasm_gpu_guest::poll`, which be-sdk calls each
+  step). The guest polls only while a ticket waits: `poll` reaches the gpu, and
+  a host with none stops a guest that does, so an app whose surfaces are not
+  rendered must never poll.
   `be_wasm_gpu_guest::wait` polls after blocking until submitted gpu work
   finishes or an async pipeline is made; nothing else (a device's `lost`, a
   stream) holds it.

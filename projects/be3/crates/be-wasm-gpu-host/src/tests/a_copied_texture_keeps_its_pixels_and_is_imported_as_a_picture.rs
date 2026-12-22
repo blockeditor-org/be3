@@ -93,7 +93,7 @@ fn a_copied_texture_keeps_its_pixels_and_is_imported_as_a_picture() {
     );
 
     gpu.imports().lock().unwrap().insert(7, picture);
-    let imported = be_wasm_gpu_abi::embed::host::Host::import_texture(&mut gpu, 7)
+    let imported = crate::canonical::host::Host::import_texture(&mut gpu, 7)
         .expect("the picture is offered");
     assert_eq!(
         gpu.gpu_texture_format(GpuTexture(imported.0)),
