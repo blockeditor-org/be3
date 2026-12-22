@@ -24,10 +24,10 @@ struct FormLayout {
 
 /// Fields and the buttons that send them. A form that is sent (it has `on_submit` or an `action`)
 /// has each `Field`'s label above its control, which fills the form; one whose fields apply as
-/// they change has it beside the control once the form is wide enough. `on_submit` runs on Enter in a field
-/// and on a button with `submit`; without one, Enter is left to what is around the form (a
-/// dialog's confirm). A server-rendered page posts the `name`d fields and `hidden`
-/// to `action`, before its script has loaded too.
+/// they change has it beside the control once the form is wide enough. `on_submit` runs on Enter
+/// in a field and on a button with `submit`; without one, Enter is left to what is around the
+/// form (a dialog's confirm). A server-rendered page posts the `name`d fields and `hidden` to
+/// `action`, before its script has loaded too.
 #[component]
 pub fn Form(
     #[prop(default = String::new())] action: Prop<String>,

@@ -40,7 +40,8 @@ fn stack_owners(shown: &StackShown) -> Vec<(u8, String)> {
     ]
 }
 
-/// The lines a Block Stack State panel shows of `shown` under its owners, each with how far it is indented.
+/// The lines a Block Stack State panel shows of `shown` under its owners, each with how far it
+/// is indented.
 pub(super) fn stack_lines(shown: &StackShown) -> Vec<(u8, String)> {
     let Some(state) = &shown.state else {
         return vec![(0, "The block stack has not said how it is yet.".to_owned())];
