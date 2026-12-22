@@ -13,8 +13,7 @@ fn on_e_paper_a_line_parts_the_files_from_the_editors() {
     host.click("Tab \"Settings\"");
     host.click("#settings.display");
     host.click("#display.theme");
-    host.key("End");
-    host.key("Enter");
+    host.click("ListBoxOption \"E-paper\"");
     host.wait("Theme now applies on your devices");
     host.run(&["settle"]);
     host.crop("#desktop.dock");
