@@ -70,6 +70,7 @@ struct SheetRoot {
     drag: Callback<DragGesture>,
     grip_taken: Callback<bool>,
     grip: Signal<f32>,
+    panel: NodeRef,
     close: Callback<()>,
 }
 
@@ -239,6 +240,9 @@ pub fn Sheet(
     /// Told the height its grip takes.
     #[prop(default = create_signal(0.0))]
     grip: Signal<f32>,
+    /// Filled with its panel.
+    #[prop(default = NodeRef::new())]
+    panel: NodeRef,
     on_presence: Callback<f32>,
     on_gone: Callback<()>,
     on_close: Callback<()>,
@@ -332,10 +336,13 @@ pub fn Sheet(
         }
     });
     let enter = move || {
+        let turned_back = leaving.get_untracked() && laid_out();
         gone.set(false);
         leaving.set(false);
         kept.set(0.0);
         match take_offer() {
+            // The offer is its own, made as it set out: it rises back from where it is.
+            _ if turned_back => return settle_on(Aim::Rest, None),
             Some(Offer::Leaving { from, vanish, .. }) => {
                 vanish.call(());
                 take.call(from);
@@ -558,6 +565,7 @@ pub fn Sheet(
         drag,
         grip_taken,
         grip,
+        panel,
         close,
     });
     view! {
@@ -582,8 +590,13 @@ pub fn Sheet(
 #[component]
 pub fn SheetPanel(children: Child) -> NodeId {
     let SheetRoot {
-        height, top, close, ..
+        height,
+        top,
+        panel,
+        close,
+        ..
     } = SheetRoot::of("SheetPanel");
+    panel.fill(children);
     let measured = measure(children);
     create_effect(move || {
         if let Some(measured) = measured.get() {
@@ -740,6 +753,7 @@ pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> No
         on_outside,
     } = use_context().expect("a `ModalSheetBody` is placed in a `ModalSheet`");
     let stops = stops.with(Clone::clone);
+    let panel = NodeRef::new();
     let gone = create_signal(false);
     let reopened = open;
     create_effect(move || {
@@ -748,7 +762,7 @@ pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> No
         }
     });
     if let Some(presence) = use_overlay_presence() {
-        presence.linger_while(create_memo(move || !gone.get()));
+        presence.linger_while(create_memo(move || !gone.get()), panel);
     }
     let scroll = ComponentRef::<ScrollApi>::new();
     let extent = room.extent;
@@ -789,6 +803,7 @@ pub fn ModalSheetBody(#[prop(children)] face: Render<SheetHandle, NodeId>) -> No
                     on_presence={presence}
                     on_gone={move || gone.set(true)}
                     grip={room.grip}
+                    panel
                     on_close={on_close}
                 >|sheet: SheetHandle| {
                     face.call(sheet)

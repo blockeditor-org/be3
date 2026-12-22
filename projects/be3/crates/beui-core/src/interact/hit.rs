@@ -119,6 +119,9 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
     for index in (0..layers.len()).rev() {
         let layer = &layers[index];
         if layer.kind == LayerKind::Inert {
+            if shut_out(rects, layer, pos) {
+                break;
+            }
             continue;
         }
         if blocking {
@@ -203,6 +206,14 @@ pub fn hit(doc: &mut Document, rects: &Rects, window: WindowId, pos: Pos2, touch
     }
 }
 
+/// Whether `layer`, which takes no input, keeps a press at `pos` from what is beneath it.
+fn shut_out(rects: &Rects, layer: &crate::layer::Layer, pos: Pos2) -> bool {
+    layer
+        .shuts_out
+        .and_then(|node| rects.visible(&node))
+        .is_some_and(|rect| rect.contains_half_open(pos))
+}
+
 fn window_layers(doc: &Document, window: WindowId) -> Option<(crate::layer::Layers, NodeId)> {
     let layers = doc.window_layers(window)?;
     let root = layers[0].content?;
@@ -230,6 +241,9 @@ pub fn claimant(
     for index in (0..layers.len()).rev() {
         let layer = &layers[index];
         if layer.kind == LayerKind::Inert {
+            if shut_out(rects, layer, pos) {
+                return None;
+            }
             continue;
         }
         let top = match index {
