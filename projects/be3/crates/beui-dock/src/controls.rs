@@ -326,6 +326,8 @@ pub trait DockBarDriver {
 pub struct DockBarControl {
     bar: TabId,
     backing: BarBacking,
+    /// Where it is until what holds it says.
+    declared: DockBarPlacement,
     menu: Memo<Vec<MenuNode>>,
     surface: NodeRef,
 }
@@ -366,18 +368,25 @@ struct Carry {
     at: Pos2,
 }
 
+/// Where a bar is whose dock says no place for it.
+const UNPLACED: DockBarPlacement = DockBarPlacement::Over(DockEdge::Top, DockAlign::Center);
+
 impl DockBarControl {
     pub fn local(bar: TabId, driver: Rc<dyn DockBarDriver>, menu: Memo<Vec<MenuNode>>) -> Self {
         Self {
             bar,
             backing: BarBacking::Local(store(driver)),
+            declared: UNPLACED,
             menu,
             surface: NodeRef::new(),
         }
     }
 
+    /// A bar a host shows, `declared` where its editor declared it, which it is until the host
+    /// says.
     pub fn hosted(
         bar: TabId,
+        declared: DockBarPlacement,
         hosted: Memo<Option<DockHosted>>,
         request: Callback<DockRequest>,
     ) -> Self {
@@ -394,6 +403,7 @@ impl DockBarControl {
                 request,
                 last: create_signal(None),
             },
+            declared,
             menu: bar_menu(placement, place, hide, None),
             surface: NodeRef::new(),
         }
@@ -417,6 +427,7 @@ impl DockBarControl {
                 request,
                 last: create_signal(None),
             },
+            declared: UNPLACED,
             menu,
             surface: NodeRef::new(),
         }
@@ -478,7 +489,7 @@ impl DockBarControl {
                 hosted.with(|hosted| hosted.as_ref()?.state.bar_placement(bar))
             }
         };
-        placement.unwrap_or(DockBarPlacement::Over(DockEdge::Top, DockAlign::Center))
+        placement.unwrap_or(self.declared)
     }
 
     pub fn edge(&self) -> DockEdge {
