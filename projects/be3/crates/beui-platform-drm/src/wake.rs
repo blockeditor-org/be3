@@ -12,6 +12,8 @@ pub(crate) enum Input {
     Press(Held),
     Continue(Held),
     Release(Held),
+    /// A turn of a wheel, or fingers scrolling on a touchpad.
+    Scroll,
     Other,
 }
 
@@ -57,7 +59,7 @@ impl WakeGate {
                 }
                 false
             }
-            Input::Press(_) | Input::Other => !guarded,
+            Input::Press(_) | Input::Scroll | Input::Other => !guarded,
         };
         Pass { deliver, woke }
     }
