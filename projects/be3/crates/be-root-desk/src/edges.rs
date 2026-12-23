@@ -240,8 +240,7 @@ fn HiddenBandEdge(
     let id = edge_id(display, edge);
     let band = create_memo(move || band_of(layout, edge));
     let around = edges.around;
-    let screen =
-        create_memo(move || around.with(|around| around.displays.get(display as usize).copied()));
+    let screen = create_memo(move || around.with(|around| around.displays.get(&display).copied()));
     let heard = create_memo(move || {
         let corner = edges.corner();
         edges.input.with(|input| {

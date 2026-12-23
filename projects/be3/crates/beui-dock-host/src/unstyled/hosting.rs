@@ -27,7 +27,8 @@ use super::{
     DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle, DockTabKeys,
 };
 use beui_components_unstyled::PopupHandle;
-pub use manager::{DockArea, DockWindowActions, holding_area};
+pub(crate) use manager::holding_area;
+pub use manager::{DockArea, DockWindowActions};
 use snap::Snapped;
 
 #[derive(PartialEq)]
@@ -134,6 +135,7 @@ pub struct DockHostLayout {
     area: Signal<Rect>,
     snaps: Signal<HashMap<TabId, Snapped>>,
     areas: Signal<Vec<DockArea>>,
+    pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,
     declared: Signal<Option<Rc<Declared>>>,
     /// What each declared tab says of itself, on a signal of its own, so one renamed derives
@@ -197,6 +199,7 @@ impl DockHostLayout {
             area: create_signal(Rect::ZERO),
             snaps: create_signal(HashMap::default()),
             areas: create_signal(Vec::new()),
+            pointed: create_signal(None),
             cleared: create_signal(None),
             declared: create_signal(None),
             tabs: KeyedStore::new(),
@@ -251,10 +254,7 @@ impl DockHostLayout {
     }
 
     pub fn window_rect(&self, tab: TabId) -> Option<Rect> {
-        let rect = self.state.with(|state| {
-            let surface = state.find(standing_in(state, tab))?.surface;
-            state.window_rect(surface)
-        })?;
+        let rect = self.own_rect(tab)?;
         Some(rect.translate(self.area.get().min.to_vec2()))
     }
 
@@ -415,8 +415,9 @@ impl DockHostLayout {
         let covers = self.covers.get();
         let above = self.inner().bars_hosted.get();
         let windows = self.window_places();
-        let corner = self.display(0).map_or(Pos2::ZERO, |(corner, _)| corner);
+        let corner = self.display(0).map_or(Pos2::ZERO, |area| area.screen.min);
         let area = self.area.get().translate(-corner.to_vec2());
+        let pointed = self.pointed.get();
         let (calls, called) = self.attention.get();
         self.state.with(|state| {
             let mut shared = state.clone();
@@ -449,6 +450,7 @@ impl DockHostLayout {
                     .collect(),
                 area: Some(area),
                 windows,
+                pointed,
                 called: called.map(|tab| (tab, calls)),
                 state: shared,
             }
@@ -1036,6 +1038,11 @@ pub fn DockHost(
         });
     });
     create_effect(move || layout.refresh_dialogs());
+    let areas = create_memo(move || layout.areas());
+    create_effect(move || {
+        areas.track();
+        untrack(|| layout.snap_again());
+    });
     let hosted = create_memo(move || Some(layout.hosted_now()));
     let bars = bars.or_else(|| use_context::<BarsAbove>().map(|above| above.0));
     if let Some(bars) = &bars {

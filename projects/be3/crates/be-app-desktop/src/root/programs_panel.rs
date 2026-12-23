@@ -88,8 +88,17 @@ impl ProgramsPanel {
 }
 
 #[component]
-pub(crate) fn ProgramsPanelKey(programs_panel: ProgramsPanel, windows: DeskWindows) -> NodeId {
+pub(crate) fn ProgramsPanelKey(
+    programs_panel: ProgramsPanel,
+    windows: DeskWindows,
+    layout: DockingLayout<TabId>,
+) -> NodeId {
     let pointed = move || {
+        // Whoever shows the desktop hears the pointer over what is not the desktop's own: its
+        // windows and their tabs. A desktop shown on its own hears it itself.
+        if let Some(display) = layout.pointed_display() {
+            return display;
+        }
         let pointer = last_pointer().and_then(|sample| {
             let at = window_origin(sample.window)? + sample.pos.to_vec2();
             let displays = windows.displays();

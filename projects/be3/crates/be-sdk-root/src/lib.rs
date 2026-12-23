@@ -191,6 +191,8 @@ pub struct Embedding {
     /// What was routed to surfaces the host owns (`Surface::Host`: program windows) since it
     /// was last taken (`take_host_input`), in order.
     host_input: Vec<ToHost>,
+    /// Where the pointer or a finger last was on the desktop.
+    pointer: Option<Pos2>,
     /// The chords taken ahead of the focus: the root's own, and the session's editor's
     /// (`Embedding::intercept_for`).
     intercepting: intercept::Intercepting,
@@ -435,6 +437,7 @@ impl Embedding {
             own_surfaces: Vec::new(),
             grafted: Default::default(),
             host_input: Vec::new(),
+            pointer: None,
             intercepting: intercept::Intercepting::default(),
             paste_shortcut: false,
             owned_paste: None,
@@ -679,6 +682,11 @@ impl Embedding {
         Ok(self.route(self.space(window), events))
     }
 
+    /// Where the pointer or a finger last was on the desktop.
+    pub fn pointer(&self) -> Option<Pos2> {
+        self.pointer
+    }
+
     /// Routes `events`, in the points of `window`, whose layers are its own (`space`), as `input`
     /// says.
     fn route(&mut self, window: Option<u64>, mut events: Vec<input::Timed>) -> Routed {
@@ -698,6 +706,7 @@ impl Embedding {
                 | input::Input::Touch { pos: at, .. }
                 | input::Input::Pen { pos: at, .. } = &event.input
                 {
+                    self.pointer = Some(*at);
                     for app in &self.apps {
                         app.note_pointer(*at);
                     }

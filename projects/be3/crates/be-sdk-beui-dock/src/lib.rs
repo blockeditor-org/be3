@@ -116,7 +116,7 @@ fn hosting_tab(nodes: &api::DockNodes, owner: &[ChildId]) -> Option<DockTabPath>
 
 /// The docks of the children an instance placed, as it hosts them (be-sdk-api's `ChildDocks`).
 pub trait HostsChildren {
-    fn declared(&self, child: ChildId) -> Option<api::DockDeclaration>;
+    fn declared(&self, child: ChildId) -> Option<Rc<api::DockDeclaration>>;
     /// `ChildDocks::take_requests`.
     fn take_requests(
         &self,

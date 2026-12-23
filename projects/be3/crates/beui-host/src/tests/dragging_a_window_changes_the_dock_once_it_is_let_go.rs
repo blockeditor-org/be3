@@ -4,7 +4,7 @@ use crate::dock_host::unstyled::DockApi;
 use crate::reactive::*;
 
 #[test]
-fn a_frame_of_moves_dragging_a_window_changes_the_dock_once() {
+fn dragging_a_window_changes_the_dock_once_it_is_let_go() {
     let _root = crate::reactive::RootScope::new();
     let dock = NodeRef::new();
     let layout = DockingLayout::<u64>::new();
@@ -60,10 +60,18 @@ fn a_frame_of_moves_dragging_a_window_changes_the_dock_once() {
             .map(|step| Input::PointerMoved(held + vec2(10.0 * step as f32, 5.0 * step as f32)))
             .collect(),
     );
+    let shown = harness
+        .document()
+        .node_rect(dock_tab(harness.document(), dock, "Program"));
+    assert_eq!(
+        shown.map(|shown| shown.min),
+        Some(tab.min + vec2(80.0, 40.0)),
+        "the window follows the pointer"
+    );
     assert_eq!(
         changes.get() - settled,
-        1,
-        "every move a frame brings is taken into one change of the dock, not one change each"
+        0,
+        "and nothing that goes by the dock is woken by it"
     );
     harness.frame(vec![Input::PointerButton {
         pos: held + vec2(80.0, 40.0),
@@ -71,6 +79,7 @@ fn a_frame_of_moves_dragging_a_window_changes_the_dock_once() {
         pressed: false,
     }]);
     harness.frame(Vec::new());
+    assert_eq!(changes.get() - settled, 1, "let go, it is told of once");
     let state = harness.document().api::<DockApi>(dock).state();
     assert_eq!(
         state.window_rect(window),

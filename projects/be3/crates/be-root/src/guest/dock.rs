@@ -8,7 +8,7 @@
 //! its view of a further display declares, that display's bars, is hosted there: be-root-desk's
 //! `Desk`, the session's window manager whatever it shows.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use be_lib_layers::{Layer, Surface};
 use be_lib_ui_types::{ScreenInputState, WatchedScreen, WindowEdge};
@@ -62,7 +62,7 @@ struct Held {
     /// The body its dock gave the keyboard.
     asked: Cell<Option<ChildId>>,
     /// What its bars leave of each display.
-    works: RefCell<Vec<Rect>>,
+    works: RefCell<BTreeMap<u32, Rect>>,
     /// What it watches the pointer and fingers at.
     watching: RefCell<WatchedScreen>,
 }
@@ -77,8 +77,8 @@ struct Body {
 }
 
 impl HostsChildren for Held {
-    fn declared(&self, child: ChildId) -> Option<DockDeclaration> {
-        self.docks.borrow().declared(child).cloned()
+    fn declared(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
+        self.docks.borrow().declared(child)
     }
 
     fn take_requests(
@@ -124,11 +124,12 @@ fn pixels(area: Rect, raster: f32) -> (u32, u32) {
     (side(area.width()), side(area.height()))
 }
 
-/// The areas of `shown` from the corner of `whole`.
-fn within(shown: &[DisplayShown], whole: Rect) -> Vec<Rect> {
-    let areas = shown.iter().map(DisplayShown::clear);
+/// The areas of `shown` from the corner of `whole`, by the displays' numbers.
+fn within(shown: &[DisplayShown], whole: Rect) -> BTreeMap<u32, Rect> {
+    let corner = whole.min.to_vec2();
+    let areas = shown.iter();
     areas
-        .map(|area| area.translate(-whole.min.to_vec2()))
+        .map(|shown| (shown.display, shown.clear().translate(-corner)))
         .collect()
 }
 
@@ -172,7 +173,7 @@ impl RootDock {
     /// What its bars leave of the display `display`, on the desktop.
     pub(super) fn work(&self, display: u32) -> Option<Rect> {
         let works = self.held.works.borrow();
-        let work = works.get(display as usize)?;
+        let work = works.get(&display)?;
         Some(work.translate(self.at.to_vec2()))
     }
 
@@ -234,13 +235,12 @@ impl RootDock {
                     Some(tab) => tab.handle().and_then(|tab| document.node_rect(tab)),
                 };
                 let middle = rect.center() + corner;
-                let on = shown
-                    .iter()
-                    .position(|shown| shown.clear().contains(middle));
-                let on = on.unwrap_or(0);
-                let display = shown.get(on);
+                let on = shown.iter().find(|shown| shown.clear().contains(middle));
+                let display = on.or(shown.first());
                 // What a bar opens keeps clear of every bar at the display's edges.
-                let work = works.get(on).filter(|_| body.tab.is_none());
+                let work = display
+                    .filter(|_| body.tab.is_none())
+                    .and_then(|shown| works.get(&shown.display));
                 let bounds = work
                     .map(|work| work.translate(corner))
                     .or(display.map(DisplayShown::clear))
@@ -368,12 +368,25 @@ fn watch_screen(watched: WatchedScreen) {
 }
 
 impl Root {
+    /// Notes which display the pointer is on, for the frame it asks for once that changes to tell
+    /// the session's dock.
+    pub(super) fn follow_pointer(&self) {
+        let pointer = self.embedding.borrow().pointer();
+        let windows = self.windows.borrow();
+        let on = pointer.and_then(|at| windows.iter().find(|shown| shown.area().contains(at)));
+        let pointed = on.map(|shown| shown.display);
+        if self.pointed.replace(pointed) != pointed {
+            self.waker.wake();
+        }
+    }
+
     /// What the root's dock goes by while the session `hosted` shows on `shown`.
     fn around(&self, hosted: &Hosted, shown: &[DisplayShown]) -> Around {
         let (whole, _) = span(shown);
         Around {
             displays: within(shown, whole),
             corner: whole.min + self.displays.borrow().origin(),
+            pointed: self.pointed.get(),
             programs: hosted.hosts_windows,
             keeps_super: self.core.borrow().host.keeps_super,
             locked: self.lock.borrow().is_some(),
@@ -516,10 +529,10 @@ fn SessionDesk(
     let declaring = Rc::clone(&held);
     let further = create_memo(move || {
         heard.track();
-        let shown = around.with(|around| around.displays.len()) as u32;
+        let mut shown = around.with(|around| around.displays.keys().copied().collect::<Vec<_>>());
         let docks = declaring.docks.borrow();
-        let declares = |display: &u32| docks.declared(child_on(*display)).is_some();
-        (1..shown).filter(declares).collect::<Vec<_>>()
+        shown.retain(|&display| display > 0 && docks.declared(child_on(display)).is_some());
+        shown
     });
     let (told, watching) = (Rc::clone(&held), Rc::clone(&held));
     let on_works = Callback::new(move |works| *told.works.borrow_mut() = works);

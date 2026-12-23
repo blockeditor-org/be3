@@ -130,6 +130,8 @@ pub struct DockHosted {
     /// Where the floating window of each tab in one is, for the dock hosted itself as `area` is:
     /// a joined one hears nothing of the moves of the window it is in.
     pub windows: Vec<(TabId, DockWindowPlace)>,
+    /// The display the pointer is on, over whatever is shown there, for the dock hosted itself.
+    pub pointed: Option<u32>,
     /// The tab the user was last called back to (a modal dialog, by a press on what it blocks),
     /// and how many calls there were.
     pub called: Option<(TabId, u64)>,
@@ -597,6 +599,7 @@ impl Registry {
                     .collect(),
                 area: None,
                 windows: Vec::new(),
+                pointed: None,
                 called: above
                     .called
                     .and_then(|(tab, count)| Some((inner(tab)?, count))),

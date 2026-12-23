@@ -58,6 +58,7 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
         restored: 0,
         area: Some(area),
         windows: vec![placed(side.clone()), placed(second)],
+        pointed: None,
         called: Some(DockCalled {
             tab: side.clone(),
             count: 2,

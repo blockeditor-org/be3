@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use be_lib_stable_hash::HashMap;
 
 use be_sdk_api::{
@@ -73,8 +75,8 @@ impl EditorHost {
         taken
     }
 
-    pub fn child_dock(&self, child: ChildId) -> Option<DockDeclaration> {
-        self.child_docks.borrow().declared(child).cloned()
+    pub fn child_dock(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
+        self.child_docks.borrow().declared(child)
     }
 
     /// Hands `take` what `child` and its descendants ask (`ChildDocks::take_requests`).

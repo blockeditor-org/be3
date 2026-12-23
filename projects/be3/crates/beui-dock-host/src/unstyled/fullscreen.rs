@@ -42,9 +42,10 @@ impl super::State {
             Some(window.translate(origin.to_vec2()))
         });
         self.areas.with(|areas| {
-            let work: Vec<Rect> = areas.iter().map(|area| area.work).collect();
-            let at = window.map_or(Some(0), |window| holding_area(window, &work))?;
-            areas.get(at).map(|area| area.screen)
+            let Some(window) = window else {
+                return areas.first().map(|area| area.screen);
+            };
+            holding_area(window, areas.iter().map(|area| (area.screen, area.work)))
         })
     }
 

@@ -699,6 +699,7 @@ pub fn hosted_from_api(hosted: &api::DockHosted, tab: TabOf<'_>) -> DockHosted {
         covers,
         area: hosted.area,
         windows,
+        pointed: hosted.pointed,
         called,
     }
 }
@@ -730,6 +731,7 @@ pub(crate) fn hosted_to_api(hosted: &DockHosted, names: &dyn Names) -> api::Dock
         // The host counts restores (`EditorHost::take_child_dock_requests`).
         restored: 0,
         area: hosted.area,
+        pointed: hosted.pointed,
         windows: hosted
             .windows
             .iter()

@@ -21,10 +21,12 @@ use window_keys::{WindowShortcuts, tab_keys};
 /// What the desk goes by of what it runs on.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Around {
-    /// The displays it shows on, from its own corner.
-    pub displays: Vec<Rect>,
+    /// The displays it shows on by their numbers, from its own corner.
+    pub displays: BTreeMap<u32, Rect>,
     /// Where that corner is on the host's desktop.
     pub corner: Pos2,
+    /// The display the pointer is on.
+    pub pointed: Option<u32>,
     /// Whether the session shows the windows of programs, which keep Ctrl+Tab.
     pub programs: bool,
     /// Whether the system keeps Super's chords for itself.
@@ -40,7 +42,7 @@ pub fn Desk(
     input: Signal<Option<ScreenInputState>>,
     further: Memo<Vec<u32>>,
     /// Hears what the bars leave of each display.
-    on_works: Callback<Vec<Rect>>,
+    on_works: Callback<BTreeMap<u32, Rect>>,
     /// Hears where the pointer and fingers are to be watched.
     on_watch: Callback<WatchedScreen>,
     #[prop(children)] dock: RenderFn<u32, NodeId>,
@@ -51,13 +53,17 @@ pub fn Desk(
     let areas = create_memo(move || {
         let displays = around.with(|around| around.displays.clone());
         works.with(|works| {
-            let areas = (0..).zip(displays).map(|(at, screen)| {
-                let work = match at {
+            let areas = displays.into_iter().map(|(display, screen)| {
+                let work = match display {
                     0 => Some(layout.area()),
-                    _ => works.get(&at).copied(),
+                    _ => works.get(&display).copied(),
                 };
                 let work = work.filter(Rect::is_positive).unwrap_or(screen);
-                DockArea { screen, work }
+                DockArea {
+                    display,
+                    screen,
+                    work,
+                }
             });
             areas.collect::<Vec<_>>()
         })
@@ -65,10 +71,19 @@ pub fn Desk(
     create_effect(move || {
         let areas = areas.get();
         untrack(|| {
-            on_works.call(areas.iter().map(|area| area.work).collect());
+            let works = areas.iter().map(|area| (area.display, area.work));
+            on_works.call(works.collect());
             layout.set_areas(areas);
         });
     });
+    let pointed = create_memo(move || around.with(|around| around.pointed));
+    let tell_pointed = move |layout: DockHostLayout| {
+        create_effect(move || {
+            let pointed = pointed.get();
+            untrack(|| layout.set_pointed_display(pointed));
+        });
+    };
+    tell_pointed(layout);
     let programs = create_memo(move || around.with(|around| around.programs));
     let keeps_super = create_memo(move || around.with(|around| around.keeps_super));
     let locked = create_memo(move || around.with(|around| around.locked));
@@ -79,6 +94,7 @@ pub fn Desk(
             <ForEach value={further}>|display: u32| {
                 let bars = DockHostLayout::new();
                 cover_under_fullscreen(layout, bars, display);
+                tell_pointed(bars);
                 create_effect(move || {
                     let area = bars.area();
                     works.update(|works| works.insert(display, area));
@@ -115,7 +131,7 @@ pub fn Desk(
 
 fn display_area(around: Signal<Around>, display: u32) -> Memo<Rect> {
     create_memo(move || {
-        let area = around.with(|around| around.displays.get(display as usize).copied());
+        let area = around.with(|around| around.displays.get(&display).copied());
         area.unwrap_or(Rect::ZERO)
     })
 }
@@ -125,8 +141,8 @@ fn cover_under_fullscreen(windows: DockHostLayout, bars: DockHostLayout, display
     let covered = create_memo(move || {
         windows
             .fullscreen()
-            .and_then(|tab| windows.area_of_window(tab))
-            .is_some_and(|area| area == display as usize)
+            .and_then(|tab| windows.display_of_window(tab))
+            .is_some_and(|on| on == display)
     });
     create_effect(move || {
         let covered = covered.get();

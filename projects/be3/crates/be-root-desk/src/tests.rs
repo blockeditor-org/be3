@@ -14,7 +14,9 @@ use super::*;
 mod a_band_opened_another_way_mid_swipe_goes_all_the_way_once_let_go;
 mod a_band_opened_with_the_pointer_already_away_goes_once_the_host_says_so;
 mod a_band_over_a_full_screen_window_comes_out_only_for_a_long_push;
+mod a_display_is_known_by_its_number_where_one_before_it_shows_nothing;
 mod a_finger_swiping_in_from_a_hidden_bands_edge_brings_it_out;
+mod a_maximized_window_fills_whatever_becomes_of_its_display;
 mod a_window_and_its_tab_are_dragged_from_one_display_to_another;
 mod a_window_covers_only_the_bars_of_the_display_it_fills;
 mod alt_tab_switches_to_the_window_two_back_once_alt_is_let_go;
@@ -137,7 +139,7 @@ impl Fixture {
     fn on(displays: &[Rect], windows: &[u64]) -> Self {
         let root = RootScope::new();
         let around = create_signal(Around {
-            displays: displays.to_vec(),
+            displays: (0..).zip(displays.iter().copied()).collect(),
             programs: true,
             ..Around::default()
         });
@@ -150,16 +152,18 @@ impl Fixture {
             closed: create_signal(Vec::new()),
             asking: create_signal(None),
         };
-        let further = (1..displays.len() as u32).collect::<Vec<_>>();
         let document = build(move || {
-            let further = create_memo(move || further.clone());
+            let further = create_memo(move || {
+                let displays = around.with(|around| around.displays.clone());
+                displays.into_keys().filter(|on| *on > 0).collect()
+            });
             view! {
                 <Root clear_color=ColorRole::Background>
                     <Desk
                         around
                         input
                         further
-                        on_works={|_: Vec<Rect>| {}}
+                        on_works={|_: BTreeMap<u32, Rect>| {}}
                         on_watch={move |asked| watched.set(asked)}
                     >|display: u32|
                         <ShellDock shell display />
@@ -187,6 +191,16 @@ impl Fixture {
             fixture.test.settle();
         }
         fixture
+    }
+
+    fn show_on(&mut self, displays: impl IntoIterator<Item = (u32, Rect)>) {
+        let displays = displays.into_iter().collect();
+        self.around.update(|around| around.displays = displays);
+        self.test.settle();
+    }
+
+    fn display_of(&self, window: u64) -> Option<u32> {
+        self.layout.window_place(&window)?.display()
     }
 
     /// Has the host say what happens at the edges of the display, auto-hides the band along its

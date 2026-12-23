@@ -52,7 +52,7 @@ fn a_dock_tab_made_fullscreen_from_inside_covers_only_its_display() {
     );
     let bar = harness.rect(harness.find("bar"));
 
-    host.set_areas(vec![DockArea::whole(left)]);
+    host.set_areas(vec![DockArea::whole(0, left)]);
     control.enter_fullscreen();
     harness.settle();
     assert!(control.fullscreen());

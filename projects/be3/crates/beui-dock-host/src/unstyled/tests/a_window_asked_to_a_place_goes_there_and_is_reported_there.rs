@@ -14,8 +14,9 @@ fn a_window_asked_to_a_place_goes_there_and_is_reported_there() {
     let right = Rect::from_min_size(Pos2::new(1000.0, 0.0), Vec2::new(500.0, 400.0));
     let work = Rect::from_min_max(Pos2::new(1000.0, 50.0), right.max);
     layout.set_areas(vec![
-        DockArea::whole(left),
+        DockArea::whole(0, left),
         DockArea {
+            display: 1,
             screen: right,
             work,
         },
@@ -70,7 +71,7 @@ fn a_window_asked_to_a_place_goes_there_and_is_reported_there() {
         },
     );
     assert_eq!(
-        layout.area_of_window(tab(2)),
+        layout.display_of_window(tab(2)),
         Some(1),
         "a display there is none of leaves the window where it is"
     );

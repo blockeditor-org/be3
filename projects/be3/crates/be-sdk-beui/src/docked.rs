@@ -802,7 +802,7 @@ impl ProtocolLink {
 struct EditorDocks(EditorHost);
 
 impl HostsChildren for EditorDocks {
-    fn declared(&self, child: ChildId) -> Option<api::DockDeclaration> {
+    fn declared(&self, child: ChildId) -> Option<Rc<api::DockDeclaration>> {
         self.0.child_dock(child)
     }
 

@@ -150,6 +150,7 @@ fn DisplayBody(desktop: Desktop, display: u32) -> NodeId {
                     <ProgramsPanelKey
                         programs_panel={shell.programs_panel}
                         windows={shell.windows}
+                        layout
                     />
                 </Show>
                 <ProgramsPanelOverlay programs_panel={shell.programs_panel} display layout area />
@@ -252,7 +253,7 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
                 </Show>
                 <media::LevelDisplay osd area display=0 />
                 <Show value={launches}>
-                    <ProgramsPanelKey programs_panel windows />
+                    <ProgramsPanelKey programs_panel windows layout />
                 </Show>
                 <ProgramsPanelOverlay programs_panel display=0 layout area />
                 <DesktopToasts notifications area={toasts} corner />

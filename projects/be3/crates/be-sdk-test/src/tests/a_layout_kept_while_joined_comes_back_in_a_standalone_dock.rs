@@ -98,6 +98,7 @@ fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
             restored: 0,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: None,
         }),
     })]);

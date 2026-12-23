@@ -501,6 +501,7 @@ impl DockHosted {
             restored: 0,
             area: self.area,
             windows: self.windows_as(&path),
+            pointed: self.pointed,
             called: self.called_as(&path),
         })
     }
@@ -564,6 +565,7 @@ impl DockHosted {
             restored: 0,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: None,
         }
     }
@@ -650,6 +652,7 @@ impl DockHosted {
             restored: 0,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: self.called_as(&within),
         }))
     }

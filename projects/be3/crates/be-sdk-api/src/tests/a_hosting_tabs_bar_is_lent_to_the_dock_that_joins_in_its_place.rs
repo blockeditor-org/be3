@@ -61,6 +61,7 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         restored: 0,
         area: None,
         windows: Vec::new(),
+        pointed: None,
         called: None,
     };
     assert_eq!(

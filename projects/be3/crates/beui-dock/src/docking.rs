@@ -553,6 +553,12 @@ impl AnyDockingLayout {
         self.hosted(|hosted| hosted.area)?.filter(Rect::is_positive)
     }
 
+    /// The display the pointer is on, over whatever is shown there; `None` where the dock's host
+    /// does not say.
+    pub fn pointed_display(&self) -> Option<u32> {
+        self.hosted(|hosted| hosted.pointed)?
+    }
+
     pub fn is_edge_auto_hidden(&self, edge: DockEdge) -> bool {
         self.state.with(|state| state.is_edge_auto_hidden(edge))
     }

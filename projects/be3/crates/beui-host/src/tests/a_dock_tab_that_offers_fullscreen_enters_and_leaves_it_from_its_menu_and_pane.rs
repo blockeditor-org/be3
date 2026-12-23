@@ -72,7 +72,7 @@ fn a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pane
         pos2(0.0, WIDE_VIEWPORT.y - 100.0),
         vec2(WIDE_VIEWPORT.x, 100.0),
     );
-    host.set_areas(vec![DockArea::whole(screen)]);
+    host.set_areas(vec![DockArea::whole(0, screen)]);
     harness.settle();
     assert!(
         harness.rect(harness.find("dock.away.leave")).max.y <= screen.min.y,

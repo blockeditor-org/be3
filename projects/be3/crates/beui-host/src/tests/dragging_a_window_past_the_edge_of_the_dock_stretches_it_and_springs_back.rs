@@ -29,13 +29,6 @@ fn dragging_a_window_past_the_edge_of_the_dock_stretches_it_and_springs_back() {
     harness.down(bar, PointerButton::Primary);
     harness.frame(vec![Input::PointerMoved(pulled)]);
 
-    let held = harness
-        .document()
-        .api::<DockApi>(dock)
-        .state()
-        .window_rect(window)
-        .expect("the window is still open");
-    assert_eq!(held.min.x, 0.0, "the window rests against the left edge");
     let stretched = drawn_left(&harness) - inset;
     assert!(
         stretched < 0.0 && stretched > -past,

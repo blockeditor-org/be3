@@ -273,6 +273,8 @@ struct Root {
     lock_state: Rc<RefCell<Option<LockState>>>,
     /// What the host said last happened at the edges of its displays the root's dock watches.
     screen_input: Rc<RefCell<Option<ScreenInputState>>>,
+    /// The display the pointer is on.
+    pointed: Rc<Cell<Option<u32>>>,
     /// Whether the host can lock the session and it is not locked, as the host said last: Super+L
     /// asks it to lock then (`host.lock-session`).
     lockable: Rc<Cell<bool>>,
@@ -602,6 +604,7 @@ impl Root {
             stack_following: Rc::default(),
             lock_state: Rc::default(),
             screen_input: Rc::default(),
+            pointed: Rc::default(),
             lockable: Rc::default(),
             lock: Rc::default(),
             session: Rc::default(),
@@ -3060,6 +3063,7 @@ impl input::exports::Guest for Root {
             .borrow_mut()
             .input(window, scale, &events)
             .unwrap_or_default();
+        self.follow_pointer();
         self.heard(&routed.own);
         self.revoke_children(&routed.pressed);
         // A press that took the keyboard tells the placers where it landed again, even in the

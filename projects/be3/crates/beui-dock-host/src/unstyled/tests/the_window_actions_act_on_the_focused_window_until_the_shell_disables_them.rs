@@ -21,7 +21,11 @@ fn acts_on_the_focused_window() {
     layout.restore(state);
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
     let area = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 760.0));
-    layout.set_areas(vec![DockArea { screen, work: area }]);
+    layout.set_areas(vec![DockArea {
+        display: 0,
+        screen,
+        work: area,
+    }]);
     let locked = create_signal(false);
     let actions = layout.window_actions(create_memo(move || locked.get()));
     let maximize = actions.maximize.detached();

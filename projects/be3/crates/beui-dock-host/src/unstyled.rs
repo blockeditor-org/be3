@@ -66,7 +66,8 @@ use dialog::{DialogParts, DockDialogs};
 pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
 use fullscreen::DockAway;
 pub use fullscreen::DockAwayHandle;
-pub use hosting::{DockArea, DockHost, DockHostLayout, DockWindowActions, holding_area};
+use hosting::holding_area;
+pub use hosting::{DockArea, DockHost, DockHostLayout, DockWindowActions};
 use modifier_drag::{Resized, modifier_resize};
 pub use reveal::HiddenBand;
 pub use switch::DockSwitchHandle;
@@ -370,6 +371,9 @@ struct State {
     bars_lent: Option<BarsLent>,
     bar_band: RenderFn<DockBarBandHandle, NodeId>,
     lifting: Lifting,
+    /// The floating window being dragged or resized, and where it is. The state hears of it once it
+    /// is let go, so a drag moves the window and wakes nobody else.
+    dragged_window: Signal<Option<(SurfaceId, Rect)>>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
 
@@ -558,6 +562,19 @@ impl State {
             return;
         }
         self.state.set(next);
+    }
+
+    fn drag_window(&self, window: SurfaceId, to: Rect) {
+        self.dragged_window.set(Some((window, to)));
+    }
+
+    /// Lets go of `window` where it was dragged to.
+    fn drop_window(&self, window: SurfaceId) {
+        let dragged = self.dragged_window.get_untracked();
+        if let Some((_, rect)) = dragged.filter(|(dragged, _)| *dragged == window) {
+            self.edit(|state| state.set_window_rect(window, rect));
+            self.dragged_window.set(None);
+        }
     }
 
     fn drag_edit(&self, change: impl FnOnce(&mut DockState) + 'static) {
@@ -1763,6 +1780,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
         lifting: Lifting::new(state, carried_bar),
+        dragged_window: create_signal(None),
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
         reach: splitter_reach,
@@ -3642,8 +3660,8 @@ fn fitted(size: Vec2, bounds: Vec2) -> Vec2 {
 
 /// The one of `grounds` that `rect` is mostly on.
 fn ground_of(rect: Rect, grounds: &[Rect]) -> Rect {
-    let at = holding_area(rect, grounds).unwrap_or(0);
-    grounds.get(at).copied().unwrap_or(rect)
+    let grounds = grounds.iter().map(|ground| (*ground, *ground));
+    holding_area(rect, grounds).unwrap_or(rect)
 }
 
 /// Where a window at `rect` goes for its grip, `bar` tall, to be on one of `grounds`.
@@ -3763,9 +3781,17 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
     });
     let state = dock.state;
     let hosted = dock.opens;
+    let dragged = dock.dragged_window;
+    on_cleanup(move || {
+        if dragged.is_alive() && dragged.get_untracked().is_some_and(|(of, _)| of == surface) {
+            dragged.set(None);
+        }
+    });
     let rect = create_memo(move || {
-        state
-            .with(|state| state.window_rect(surface))
+        let dragged = dragged.get().filter(|(dragged, _)| *dragged == surface);
+        dragged
+            .map(|(_, rect)| rect)
+            .or_else(|| state.with(|state| state.window_rect(surface)))
             .unwrap_or(Rect::ZERO)
     });
     let area = dock.rect;
@@ -3777,7 +3803,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             return rect.get();
         }
         let grounds = dock.grounds();
-        let size = fitted(rect.get().size(), area.get().size());
+        let size = fitted(rect.get().size(), ground_of(rect.get(), &grounds).size());
         let rect = Rect::from_min_size(rect.get().min, size);
         let origin = reachable_origin(rect, &grounds, reach());
         Rect::from_min_size(origin, rect.size())
@@ -4011,7 +4037,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     };
                                                     if let Some(grip) = grip {
                                                         let resized = grip.resized(start, press.pos - from);
-                                                        dock.drag_edit(move |state| state.set_window_rect(surface, resized));
+                                                        dock.drag_window(surface, resized);
                                                         return;
                                                     }
                                                     let placed =
@@ -4024,13 +4050,11 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     let mut band = band.borrow_mut();
                                                     band.stretch(origin, placed.min - origin, bounds, banding, beui_view::reactive::now().saturating_duration_since(started));
                                                     overshoot.set(band.offset);
-                                                    dock.drag_edit(move |state| {
-                                                        state.set_window_rect(
-                                                            surface,
-                                                            Rect::from_min_size(origin, start.size()),
-                                                        );
-                                                    });
+                                                    dock.drag_window(surface, Rect::from_min_size(origin, start.size()));
                                                 }).press(press.on_pressed_change(move |active: bool| {
+                                                    if !active {
+                                                        dock.drop_window(surface);
+                                                    }
                                                     if active || handle.is_window() {
                                                         return;
                                                     }
@@ -4185,13 +4209,17 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                 if let Some(leaf) = leaf {
                                                     dock.chrome_pressed(leaf, None);
                                                 }
+                                            }).on_pressed_change(move |active: bool| {
+                                                if !active {
+                                                    dock.drop_window(surface);
+                                                }
                                             });
                                 let gesture = beui_components_unstyled::Drag::new().on_drag(move |press: PointerPress| {
                                                 let Some((start, from)) = held.get() else {
                                                     return;
                                                 };
                                                 let resized = grip.resized(start, press.pos - from);
-                                                dock.drag_edit(move |state| state.set_window_rect(surface, resized));
+                                                dock.drag_window(surface, resized);
                                             }).press(press);
                                 view! {
                                     <CanvasItem x={x} y={y} width={width} height={height}>

@@ -59,6 +59,7 @@ fn hosted(bar: u64, placement: DockBarPlacement) -> DockUpdate {
             restored: 0,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: None,
         }),
     })

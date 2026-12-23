@@ -1614,6 +1614,9 @@ pub mod types {
         /// Where the floating window of each tab in one is, empty for a dock
         /// joined in place of a tab of another app's.
         pub windows: Vec<DockPlacedWindow>,
+        /// The number of the display the pointer is on, over whatever is shown there. `none` for
+        /// a dock joined in place of a tab of another app's.
+        pub pointed: Option<u32>,
         /// The tab the user was last called back to, such as a modal dialog
         /// by a press on what it blocks.
         pub called: Option<DockCalled>,
