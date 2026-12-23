@@ -464,7 +464,9 @@ places its parts, which find it through context: a `CollectionEntryArea` where a
 given its handle's `entries` and, as its `node_ref`, `virtual_list`: a `CollectionEntry` builds its
 face anew for each key its row is handed, and the focus sent to a row not built, or
 `CollectionApi::reveal`, scrolls to it. `CollectionReveal` goes after a tree. Styled's arrangements are given
-`leading` and `content` for an entry, each called with its `CollectionEntryHandle`.
+`leading` and `content` for an entry, each called with its `CollectionEntryHandle`. A tree's rows
+end in a button for the entry's menu; elsewhere `content` places a `CollectionEntryMenuButton`
+where it wants one (the filmstrip's, on the slide's name line).
 
 A collection behaves one way, whatever its arrangement:
 
@@ -519,7 +521,8 @@ item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `
 place the sort has for it, wherever over the collection it is (`RowPlaces::sorted`). Entries that
 change under a carry give it its place anew. `CollectionApi::visited` is whether what is
 carried has a place there (a board outlines that column). A finger lifts an entry by holding it,
-unless the collection has a `menu`, which a held finger opens.
+or where that opens its `menu`, by dragging it across the way the entries scroll; along it, the
+finger scrolls.
 
 ## Claiming presses
 

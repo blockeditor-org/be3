@@ -20,7 +20,7 @@ fn a_slide_dragged_along_a_wide_filmstrip_passes_the_slide_beside_it() {
     );
 
     let grab = test.point_of(&format!("presentation.slide.{}", ids[1]));
-    let past = first.center() - Vec2::new(30.0, 0.0);
+    let past = first.center() - Vec2::new(5.0, 0.0);
     let picture = format!("presentation.slide.{}.picture", ids[0]);
     let rested = test.rect_of(&picture);
     test.down(grab, PointerButton::Primary);

@@ -105,7 +105,7 @@ impl ScrollRoot {
     }
 
     fn near_bar(&self, press: PointerPress) -> bool {
-        let across = across(self.direction.get_untracked());
+        let across = self.direction.get_untracked().across();
         let bar = untrack(|| self.bar.last()).and_then(|bar| bar.try_get());
         !press.touch
             && self.position.get_untracked().max_offset() > self.bar_from.get_untracked().max(0.0)
@@ -1642,13 +1642,6 @@ fn scroll_view(position: Option<ScrollPosition>, direction: Direction) -> Node {
         node.add_action(Action::SetScrollOffset);
     }
     node
-}
-
-fn across(direction: Direction) -> Direction {
-    match direction {
-        Direction::Horizontal => Direction::Vertical,
-        Direction::Vertical => Direction::Horizontal,
-    }
 }
 
 fn navigates(key: Key) -> bool {

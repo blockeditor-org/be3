@@ -169,7 +169,7 @@ where
     let roving = arrangement.roving;
     let handle_key = entry_key.clone();
     view! {
-        <DraggedRow lift has_menu dragged>
+        <DraggedRow lift has_menu across={arrangement.across} dragged>
             <CompositeEntry
                 roving
                 item_key={entry_key.clone()}
@@ -293,7 +293,7 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
     }
 }
 
-/// A button opening the menu of the [`CollectionEntry`] it is placed in, for one that has a menu.
+/// A button opening the menu of the [`CollectionEntry`] it is placed in, which has one.
 #[component]
 pub fn CollectionEntryMenuButton(
     #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,

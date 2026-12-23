@@ -742,10 +742,7 @@ where
             every_sample={drag_source.every_sample()}
             on_pointer={drag_source.on_pointer()}
             takes={drag_source.takes(move || match draggable.get() {
-                true => FingerClaim::along(match direction.get() {
-                    Direction::Horizontal => Direction::Vertical,
-                    Direction::Vertical => Direction::Horizontal,
-                }),
+                true => FingerClaim::along(direction.get().across()),
                 false => FingerClaim::none(),
             })}
             cursor

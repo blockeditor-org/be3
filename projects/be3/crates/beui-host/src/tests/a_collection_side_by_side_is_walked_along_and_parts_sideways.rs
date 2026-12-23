@@ -32,8 +32,13 @@ fn a_collection_side_by_side_is_walked_along_and_parts_sideways() {
                         keys={vec![0usize, 1, 2]}
                         direction=Direction::Horizontal
                         entry_test_id={|key: usize| format!("slide.{key}")}
-                    >|_: CollectionEntryHandle<usize>|
-                        <Frame width=80.0 height=40.0 />
+                    >|slide: CollectionEntryHandle<usize>|
+                        <List direction=Direction::Horizontal align=Align::Center spacing=0.0>
+                            <Frame width=80.0 height=40.0 />
+                            <CollectionEntryMenuButton
+                                @test_id={format!("slide.{}.more", slide.key)}
+                            />
+                        </List>
                     </CollectionList>
                 </Collection>
             </Frame>

@@ -135,6 +135,8 @@ struct Layout<K: 'static> {
 /// What the arrangement shown gives the root and its entries.
 struct Arrangement<K: 'static> {
     along: Memo<Direction>,
+    /// Across the way the entries scroll.
+    across: Memo<Direction>,
     list: NodeRef,
     /// The `VirtualList` that shows the entries, if one does.
     virtual_list: NodeRef,
@@ -219,6 +221,10 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         });
         let arrangement = Arrangement {
             along,
+            across: create_memo(move || match wraps {
+                true => Direction::Horizontal,
+                false => along.get().across(),
+            }),
             list,
             virtual_list,
             rows,

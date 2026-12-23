@@ -107,10 +107,7 @@ fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
 /// A scroll's bar along its far edge, over what it scrolls.
 #[component]
 pub(crate) fn ScrollbarLane(direction: Prop<Direction>) -> NodeId {
-    let across = direction.map(|direction| match direction {
-        Direction::Horizontal => Direction::Vertical,
-        Direction::Vertical => Direction::Horizontal,
-    });
+    let across = direction.map(Direction::across);
     view! {
         <List direction={across} justify=Justify::End spacing=Space::None>
             <ListItem length=SCROLLBAR_WIDTH>
