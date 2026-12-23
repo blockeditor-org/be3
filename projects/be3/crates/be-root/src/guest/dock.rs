@@ -190,8 +190,9 @@ impl RootDock {
         self.surface.enter(|| heard.notify());
     }
 
+    /// Whether the session's editor declares a dock in any of its views.
     fn declared(&self) -> bool {
-        self.held.docks.borrow().declared(OUTERMOST).is_some()
+        self.held.docks.borrow().declares()
     }
 
     fn take_messages(&self) -> Vec<DockMessage> {

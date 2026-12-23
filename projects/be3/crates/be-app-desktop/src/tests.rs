@@ -766,7 +766,7 @@ impl Fixture {
 
     fn display_bar_menu(&mut self, display: u64, bar: u64, on: Rect, rows: &[&str]) {
         self.desk_click(
-            &format!("dock.bar.{}.grip", SHELL_BARS + 3 * display + bar),
+            &format!("dock.bar.{}.grip", SHELL_BARS - 3 * display + bar),
             on,
         );
         for row in rows {

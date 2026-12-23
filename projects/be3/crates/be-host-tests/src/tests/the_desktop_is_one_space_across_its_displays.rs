@@ -42,9 +42,11 @@ fn the_desktop_is_one_space_across_its_displays() {
     let holds = |(x, y, width, height): (f32, f32, f32, f32), at: (f32, f32)| {
         x <= at.0 && at.0 <= x + width && y <= at.1 && at.1 <= y + height
     };
+    // The root's dock is described in the first display's window, with the second display 1100
+    // points to its right.
     let held = host.place(&grip);
     assert!(
-        holds(held, (300.0, 150.0)),
+        holds(held, (1400.0, 150.0)),
         "the window's grip is where the pointer let go of it on the second display: {held:?}"
     );
 
@@ -114,10 +116,8 @@ fn the_desktop_is_one_space_across_its_displays() {
     host.run(&["up"]);
     host.run(&["settle"]);
     host.pause(1000);
-    // Described where most of it shows, on the second, which starts 1100 points right of the
-    // first.
     let back = host.place(&grip);
-    assert!(holds(back, (-100.0, 300.0)), "back on the first: {back:?}");
+    assert!(holds(back, (1000.0, 300.0)), "back on the first: {back:?}");
     host.paint_window(&second);
     host.snapshot("the_desktop_is_one_space_across_its_displays");
 
@@ -133,7 +133,7 @@ fn the_desktop_is_one_space_across_its_displays() {
     host.click(&format!("{chip}.display.1"));
     host.run(&["settle"]);
     let sent = host.place(&grip);
-    assert!(sent.0 >= 0.0, "on the second display again: {sent:?}");
+    assert!(sent.0 >= 1100.0, "on the second display again: {sent:?}");
     host.close();
     let _ = std::fs::remove_dir_all(&folder);
 }

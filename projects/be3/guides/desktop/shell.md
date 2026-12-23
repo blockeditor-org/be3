@@ -36,7 +36,8 @@ Things that place relative to the bars:
 - Toasts gather in the corner of the windows' area nearest the Status bar (`bar::toast_corner`,
   `Shell::clear_of_status`). The level display (`desktop.osd.{n}`) is centred low on each display.
 
-**Displays.** Bar ids are `bar::Bars::of(display)` (be-sdk-shell's `SHELL_BARS + 3 * display`).
+**Displays.** Bar ids are `bar::Bars::of(display)` (be-sdk-shell's `SHELL_BARS - 3 * display`, so that the
+ids the main dock gives joined tabs, past its own, are no other display's bar's).
 Display 0's bars are dock bars of the main dock. Each further display's `Display` view holds a
 pane-less dock of its own (`desktop.dock.{n}`, `bar::display_layout`), saved under the session
 view's `display-bars-by-monitor` state as a `SavedDockLayout` naming display 0's bar ids

@@ -1733,15 +1733,18 @@ impl Embedding {
         let before = self.grafted.remove(&window).unwrap_or_default();
         let mut grafted_now = be_lib_stable_hash::HashSet::default();
         let space = self.space(window);
-        let focused = self.focused(space).map(|layer| layer.id);
+        let focused = self.focused(space).map(|layer| layer.surface);
         // Of the desktop, the layers this window shows most of, in its points; but those a press
         // could not reach, as the lock screen is over them.
         let origin = self.origin(window);
+        // A surface drawn in several layers is all in the window of its first.
+        let mut told = be_lib_stable_hash::HashSet::default();
         let layers: Vec<Layer> = self
             .windows
             .layers(space)
             .iter()
             .filter(|layer| layer.shown && self.windows.keyable(space, layer.id))
+            .filter(|layer| told.insert(layer.surface))
             .filter(|layer| !self.desktop.shows(window) || self.desktop.describes(window, layer))
             .cloned()
             .map(|mut layer| {
@@ -1762,11 +1765,6 @@ impl Embedding {
         // those, the one grafted last, drawn over the rest, holds it.
         let mut inner = None;
         for layer in &layers {
-            // A surface drawn again over others (a screen's overlays,
-            // `Embedded::overlay_layers`) is described once, where its first layer shows it.
-            if grafted_now.contains(&layer.surface) {
-                continue;
-            }
             // A surface's pixel (0, 0) is drawn at its layer's origin: each screen and each of
             // the root's own surfaces is a surface of its own.
             let placing = Placing {
@@ -1779,7 +1777,7 @@ impl Embedding {
             let grafted = match layer.surface {
                 Surface::Root(surface) => self.own_trees.get_mut(&surface).map(|(_, graft)| {
                     let full = left_out || !graft.grafted_yet();
-                    graft.grafted(placing, focused == Some(layer.id), full)
+                    graft.grafted(placing, focused == Some(layer.surface), full)
                 }),
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     self.apps
@@ -1799,7 +1797,7 @@ impl Embedding {
             );
             children.push(grafted.root);
             nodes.extend(grafted.nodes);
-            if focused == Some(layer.id) {
+            if focused == Some(layer.surface) {
                 focus = grafted.focus.or(Some(grafted.root));
             }
             inner = grafted.focus.or(inner);

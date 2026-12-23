@@ -42,6 +42,11 @@ impl ChildDocks {
         self.declared.get(&child)
     }
 
+    /// Whether any child declares a dock.
+    pub fn declares(&self) -> bool {
+        !self.declared.is_empty()
+    }
+
     /// Hands `take` the requests `child` and its descendants made, in order, with the owner
     /// each came from. `take` answers whether it took one: one it leaves waits for the next
     /// call, and so does every later one from the same owner or a descendant of it, while

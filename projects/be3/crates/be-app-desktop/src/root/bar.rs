@@ -84,8 +84,10 @@ pub(crate) struct Bars {
 }
 
 impl Bars {
+    /// Those of the further displays come before the first's, as its dock numbers the tabs of the
+    /// docks that join it from after its own, and every dock's tabs are views of the one editor.
     pub(crate) const fn of(display: u32) -> Self {
-        let first = SHELL_BARS + 3 * display as u64;
+        let first = SHELL_BARS - 3 * display as u64;
         Self {
             programs: TabId::new(first),
             windows: TabId::new(first + 1),

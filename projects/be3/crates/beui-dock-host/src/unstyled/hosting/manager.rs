@@ -197,13 +197,25 @@ impl DockHostLayout {
         }
     }
 
-    /// Where the floating window of each tab in one is (`DockHosted::windows`).
+    /// Where the floating window of each tab in one is (`DockHosted::windows`), a tab a joined
+    /// dock stands in for too.
     pub(crate) fn window_places(&self) -> Vec<(TabId, DockWindowPlace)> {
         let windows: Vec<(Vec<TabId>, bool)> = self.state.with(|state| {
-            state
-                .windows()
-                .into_iter()
-                .map(|window| (state.surface_tabs(window), state.is_hidden(window)))
+            let joined = state.joined_groups();
+            let hosts = |window| {
+                let hosts = joined.iter().map(|(_, host)| *host);
+                hosts.filter(move |host| {
+                    let place = state.find(standing_in(state, *host));
+                    place.is_some_and(|place| place.surface == window)
+                })
+            };
+            let windows = state.windows().into_iter();
+            windows
+                .map(|window| {
+                    let mut tabs = state.surface_tabs(window);
+                    tabs.extend(hosts(window));
+                    (tabs, state.is_hidden(window))
+                })
                 .collect()
         });
         let mut places = Vec::new();
