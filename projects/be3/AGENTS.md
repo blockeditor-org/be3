@@ -36,6 +36,7 @@ Guides:
 - projects/be3/guides/desktop/linux_services.md: the D-Bus services in be-host-services: notifications, the tray, media and hardware keys, Wi-Fi
 - projects/be3/guides/desktop/windows.md: the Windows host, its crates (be-host-win32, be-host-win32-capture, be-host-win32-input) and focus mode
 - projects/be3/guides/pan_and_zoom.md: the camera an editor is handed by its host: fitting, gestures, who owns the camera, drawing and scaled items on a Canvas
+- projects/be3/guides/parallel_agents.md: what a pool of builders working on be3 does beside projects/monorepo/guides/parallel_agents.md: reviews, the backlog's flaky tests, plans
 - projects/be3/guides/performance.md: benchmarks, comparing builds, profiling with perf, keeping verify cheap on the build server (what tests and compiles cost in CPU, how to measure it), and ideas already set aside
 - projects/be3/guides/app_libraries.md: the libraries apps are linked against, how they are linked and loaded, and the raw app interface
 - projects/be3/guides/pinenote.md: be-host's session on the PineNote: e-paper, a display device that cannot draw, building for it
