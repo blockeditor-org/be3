@@ -41,6 +41,7 @@ APPS = {
     "a_deleted_joined_block_says_so_on_each_of_its_tabs": ["example-beui-gallery"],
     "a_demo_tab_unlocked_from_its_grip_moves_beside_the_files_with_its_page": ["example-beui-gallery"],
     "a_desktop_session_whose_app_is_not_staged_says_its_block_could_not_be_opened": [],
+    "a_desktop_whose_gpu_is_lost_goes_on_on_a_new_one_on_each_display": ["desktop"],
     "a_desktop_whose_lock_time_is_later_than_its_displays_locks_at_its_own": ["desktop", "settings"],
     "a_desktop_window_moves_by_super_drag_and_keeps_its_bar_on_the_screen": ["desktop"],
     "a_device_restarted_offline_catches_up_once_it_reconnects": ["text"],
