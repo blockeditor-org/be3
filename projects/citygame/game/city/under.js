@@ -67,8 +67,8 @@ const hullSteps = d => d.hull ??= (() => {
   const cx = PLAT[d.p].cx, o = [[RIM[d.p].map(([x, z], j) => { const k = .86 * (1 + .03 * Math.sin(j * 2.3)); return [cx + (x - cx) * k, z * k]; }), -4, -10]]; let k = 1;
   for (let i = 0; i < 6; i++) { const y1 = -10 - i * 6.5, n = 12, ap = 29 * k; o.push([Array.from({ length: n }, (_, j) => { const a = (j + .5) / n * 6.28319, r = ap / Math.cos(Math.PI / n) * (j === 0 || j === n - 1 ? 1 : 1 + .06 * Math.sin(j * 2.7 + i)); return [cx + Math.cos(a) * r, Math.sin(a) * r]; }), y1, y1 - (i ? 6.5 : 7.5)]); k *= .8 - i * .02; } for (let i = 2; i < o.length; i++) { o[i][1] = o[i - 1][2]; o[i][2] = o[i][1] - 6 + i * .4; } return o;
 })();
-/** How far out the first step of the hull reaches along z. */
-const hullEdge = (d, z) => { const P = hullSteps(d)[0][0]; let u = 60; while (inPoly(P, ...underW(d, u, z))) u += .05; return u; };
+/** How far out the first step of the hull reaches from the line u = 0, starting at z and going in direction a. */
+const hullEdge = (d, z, a = 0) => { const P = hullSteps(d)[0][0], c = Math.cos(a), s = Math.sin(a); let q = 45; while (inPoly(P, ...underW(d, c * q, z + s * q))) q += .05; return q; };
 /** The way along the outside, in the platform's metres, finely enough to follow: {at: [u, y, z], rail: [u, y, z] of the handrail, s: metres from the start}. */
 function hullWay(d) {
   if (d.way) return d.way; const e = d.rail.some(q => q[0] === 'edge') ? hullEdge(d, -5.5) : 0, Q = d.rail.map(q => [q[0] === 'edge' ? e + .85 : q[0] === 'edge-' ? e - .3 : q[0], ...q.slice(1)]), out = []; let s = 0;

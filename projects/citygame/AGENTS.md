@@ -11,13 +11,13 @@ Layout:
   - `page/`: drawing, light, displays, input, sound, menu.
 - `checks/`: what `./scripts/verify` runs. projects/citygame/checks.json lists each check, its file and its arguments; a check with parts is one entry a part. A check's directory is the layer it needs: `page/` checks run the game in Chromium with nothing drawn (checks/page.mjs), all others in Node (checks/world.mjs), which is faster and takes a third of the memory. Use Chromium only for what is on the page. Each reports with `ok(what, passed, seen)`; `H` in checks/walking.js moves the player.
 - `tools/`: what makes tables/busy.js (how long lifts keep people waiting) and tables/flow.js (how many pass each door) by simulating three days. They are built, never checked in.
-  projects/citygame/tools/look.mjs is separate: it takes pictures of any place at any hour, to see what a change looks like.
+  projects/citygame/tools/look.mjs is separate: it takes pictures of any place at any hour, to see what a change looks like. Without `--light` it skips tracing the light, and whatever is outdoors in the shade comes out black; with it, a run takes a few minutes.
 
 A change reruns only what its layer reaches: `page/` two checks, `player/` those of the player, `life/` also those of the residents; only `city/` and `days/` simulate the days again, which takes most of a minute. Put new code in the last layer that can hold it.
 
 Commands (with `BE3_BUILD_SERVER=local` they run on this machine, which is quick enough here):
 - `./scripts/buck build //projects/citygame:game --out DIR`: the game as it is served, to update the artifact from or to open in a browser.
-- `./scripts/buck build //projects/citygame:checks`: every check that a change reaches; `'//projects/citygame:NAME[run]'` is one, by its name in projects/citygame/checks.json. `./scripts/buck test` runs them again even if nothing changed.
+- `./scripts/buck build //projects/citygame:checks`: every check that a change reaches; `'//projects/citygame:NAME[run]'` is one, by its name in projects/citygame/checks.json. `./scripts/buck test` runs them again even if nothing changed. When running checks/world.mjs by hand, first build the game again for its tables: they decide where street furniture stands, so a check can pass with old tables and fail with new ones.
 
 The city is the same for everybody: planning uses only its own seeded `rng`, never `Math.random`. A change that should not alter the city must leave every tower, door and post where it was, and a change that does shifts everything planned after it.
 
