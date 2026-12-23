@@ -81,8 +81,9 @@ Design principles:
 - Sharing:
   - No in-app reach to strangers: every sharing or messaging relationship starts with an out-of-band contact link.
 - Testing:
-  - Don't sleep in tests. Wait on an explicit signal, and read time from the frame clock (`ctx.now()` or `timer::now()`), never `Instant::now()`, so tests can advance time instead.
+  - Don't sleep in tests. Wait on an explicit signal, and read time from the frame clock (`ctx.clock().now()` or `timer::now()`), never `Instant::now()`, so tests can advance time instead.
   - Add a painting that demonstrates each visual change or feature (see projects/be3/guides/testing_a_gui.md). If an existing painting already shows the change, that's enough.
+  - Code for a platform you can't test on (a headset, Windows, macOS, Android) is complete once you've done your best to get it right and it compiles there. Don't defer it, or keep the code it replaces, until someone tests it on the platform: what that finds is fixed later.
 - beui:
   - beui is retained-mode and fine-grained reactive, like SolidJS. It is not like React or an immediate-mode UI: a component runs once, and changes reach the UI through signals. Use that reactivity rather than working around it: push changes, never poll for them, and don't rebuild trees to update them.
   - Keep a full layout from scratch O(n) in the number of nodes. Incremental relayout may do less, but don't add anything that makes a full layout worse than linear.
