@@ -48,7 +48,7 @@ fn a_fullscreen_tabs_content_taking_the_keyboard_counts() {
             .map(|(_, control)| control)
             .expect("each tab's content has its control")
     };
-    layout.enter_fullscreen(&1, None);
+    layout.enter_fullscreen(&1);
     harness.settle();
     harness.frame(vec![Input::Focus(false)]);
     control(1).content_focused();

@@ -196,8 +196,6 @@ impl Platform {
         self.desktop = true;
         be_host_grants::published::run_as_desktop(true);
         be_host_base::watches::publish::<be_sdk_api::DesktopBarWatch>(&true);
-        #[cfg(windows)]
-        be_host_base::watches::publish::<be_sdk_api::SuperKeptWatch>(&true);
         #[cfg(target_os = "linux")]
         {
             memory::start();
@@ -276,7 +274,6 @@ impl Platform {
         self.run_media();
         self.run_wifi();
         display::run_epaper();
-        display::run_screen_input();
         input::run_layout_requests();
     }
 

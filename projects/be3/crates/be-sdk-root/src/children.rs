@@ -226,8 +226,9 @@ pub struct Children {
     /// meanwhile (a press, another ask) keeps it.
     restood: Option<Ask>,
     /// The bodies of joined docks' tabs its editors place that the docks do not show yet, by
-    /// placer and id: an ask naming one waits until they do.
-    unresolved_bodies: Vec<(EditorInstanceId, ChildId)>,
+    /// placer, view and id: an ask naming one waits until they do, and so does a view handing
+    /// the keyboard on.
+    unresolved_bodies: Vec<(EditorInstanceId, ViewId, ChildId)>,
     /// The layer an ask moved the keyboard into, while it holds it and the view it shows has no
     /// child filling it yet to hand it on to (`keyboard`): the outermost `Children`' alone.
     handing: Option<LayerId>,
@@ -1474,6 +1475,15 @@ impl WindowPlace {
             ("window popup", self.window.0, at),
         ))
     }
+
+    /// Whether `layer` shows it or one of its popups.
+    fn shows(&self, layer: LayerId) -> bool {
+        let popups = HOST_POPUPS.with_borrow(|held| {
+            let of_window = held.iter().filter(|(window, _)| *window == self.window.0);
+            of_window.count()
+        });
+        layer == self.layer() || (0..popups).any(|at| layer == self.popup_layer(at))
+    }
 }
 
 /// Whether `shown` is an artifact's settings (`ChildContent::ArtifactSettings`), a dialog its
@@ -1630,11 +1640,20 @@ impl Children {
     /// Hands the press each program window that asked to be moved or resized by it holds to the
     /// editor that placed the window, told first what it is for. An ask of a window that holds
     /// none any more does nothing.
-    fn hand_grabs(&self, embedding: &mut Embedding) {
+    fn hand_grabs(&mut self, embedding: &mut Embedding) {
         for (window, edge) in windows::take_grabs() {
             let layer = window_layer(window);
-            if let Some(&(instance, editor, child)) = self.focused_into(layer).first() {
-                embedding.hand_over(layer, || {
+            if let Some(body) = self.docked_window(layer) {
+                let grab = DockGrab { layer, body, edge };
+                self.root_dock.grabs.push(grab);
+                continue;
+            }
+            let placer = embedding.windows.layer(None, layer);
+            let placer = placer.and_then(|layer| layer.input.placer);
+            if let (Some(&(instance, editor, child)), Some(placer)) =
+                (self.focused_into(layer).first(), placer)
+            {
+                embedding.hand_over(layer, placer, || {
                     let grab = be_sdk_api::shell_types::ChildGrab { child, edge };
                     tell_editor(instance, editor, SurfaceEvent::ChildGrabbed(grab));
                 });
@@ -1700,6 +1719,7 @@ impl Children {
         let sheets = parent.sheet_views();
         let mut placed = parent.placed();
         placed.retain(|placements| ours(placements.instance));
+        self.root_dock.anchor(&mut placed);
         self.placing = placed
             .iter()
             .map(|placements| (placements.instance, placements.view))
@@ -1747,7 +1767,8 @@ impl Children {
                             space,
                         });
                     } else {
-                        self.unresolved_bodies.push((placements.instance, child));
+                        self.unresolved_bodies
+                            .push((placements.instance, placements.view, child));
                     }
                     continue;
                 }
@@ -2423,6 +2444,18 @@ impl Children {
         }
     }
 
+    /// Runs the command `id` the person picked from the menu of the tab `tab` of the root's dock,
+    /// `parent` running the session's editor.
+    pub fn pick_docked(&self, parent: &Embedded, tab: be_sdk_api::DockTabPath, id: String) {
+        let Some((key, view)) = self.docks.outermost_view(tab) else {
+            return;
+        };
+        let apps = self.every_app(parent);
+        if let Some(app) = apps.iter().find(|app| app_key(app.instance()) == key) {
+            app.pick_menu(view, id, None);
+        }
+    }
+
     /// The editor `placer` placed as `child`, any number of levels deep.
     fn editor_of(&self, placer: EditorInstanceId, child: ChildId) -> Option<Rc<Editor>> {
         self.shown.iter().find_map(
@@ -2550,7 +2583,7 @@ impl Children {
     /// so does every child of that view that could take it, as be-host's
     /// `revoke_frame_child` does, so the frame goes to none of its siblings. Their own
     /// children's likewise. A press also ends an ask still waiting for a body the docks do not
-    /// show yet.
+    /// show yet, and the handing on of the keyboard by a view nothing fills yet.
     pub fn revoke(&mut self, pressed: &[Pressed]) {
         let mut frames_back = Vec::new();
         for child in &self.shown {
@@ -2588,9 +2621,10 @@ impl Children {
         // A press decides where the keyboard goes: an ask still waiting for its child (a tab's
         // body the docks do not show yet) gives way to it.
         if pressed.iter().any(|press| !press.escape) {
-            let unresolved = &self.unresolved_bodies;
-            self.asks
-                .retain(|ask| !unresolved.contains(&(ask.editor, ask.child)));
+            let mut asks = std::mem::take(&mut self.asks);
+            asks.retain(|ask| !self.unresolved(ask.editor, ask.child));
+            self.asks = asks;
+            self.handing = None;
         }
         for child in &self.shown {
             child.editor.nested.borrow_mut().revoke(pressed);
@@ -2685,6 +2719,14 @@ impl Children {
         moved
     }
 
+    /// The keyboard went somewhere: the ask standing again as it had gone (`restood`) ends.
+    fn end_restood(&mut self) {
+        if let Some(restood) = self.restood.take() {
+            self.asks
+                .retain(|held| (held.editor, held.child) != (restood.editor, restood.child));
+        }
+    }
+
     /// At the level of these children and those below it, the move an ask makes (`keyboard`).
     fn keyboard_at(
         &mut self,
@@ -2693,12 +2735,8 @@ impl Children {
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
         let mut moved = None;
-        if let Some(restood) = self.restood
-            && focused.is_some()
-        {
-            self.restood = None;
-            self.asks
-                .retain(|held| (held.editor, held.child) != (restood.editor, restood.child));
+        if focused.is_some() {
+            self.end_restood();
         }
         // A child shows its content in another layer once it lays out anew (a text whose dock
         // joined its placer's moves it from its main view to its tab's body): the keyboard it
@@ -2747,16 +2785,10 @@ impl Children {
                 .find(|body| body.editor == ask.editor && body.body == ask.child)
                 .cloned()
             {
-                let owner = self.owner(body.editor, &body.via);
-                // Already within the editor that owns it (its views, or a child it places, which
-                // a press on it gave the keyboard), the keyboard stays, as under be-host.
-                if let (Some(owner), Some(focused)) = (&owner, focused)
-                    && (owner.tab_layers().contains(&focused)
-                        || owner.nested.borrow().holds(focused))
-                {
+                if focused.is_some_and(|focused| self.owner_holds(&body, focused)) {
                     continue;
                 }
-                let layer = owner.and_then(|owner| {
+                let layer = self.owner(body.editor, &body.via).and_then(|owner| {
                     let (app, _) = owner.hosted()?;
                     let tabs = owner.tabs.borrow();
                     let tab = tabs.iter().find(|tab| tab.tab == body.tab)?;
@@ -2768,7 +2800,7 @@ impl Children {
                 }
                 continue;
             }
-            if self.unresolved_bodies.contains(&(ask.editor, ask.child)) {
+            if self.unresolved(ask.editor, ask.child) {
                 self.asks.push(ask);
                 continue;
             }
@@ -2842,15 +2874,39 @@ impl Children {
                 });
                 HandOn::Ends
             }
-            // Settled with nothing filling it: there is nothing to hand it on to.
-            None if self.placing.contains(&(editor, view)) => HandOn::Ends,
+            // Settled with nothing filling it: there is nothing to hand it on to. A body of the
+            // root's dock waits on, as a block opened in it does not show at once, and its app
+            // hears of no keyboard given to the tab.
+            None if !self.is_docked(layer)
+                && self.placing.contains(&(editor, view))
+                && !self
+                    .unresolved_bodies
+                    .iter()
+                    .any(|(placer, shows, _)| (*placer, *shows) == (editor, view)) =>
+            {
+                HandOn::Ends
+            }
             None => HandOn::Waits,
         }
     }
 
+    /// Whether `body`, which `editor` places, is one the docks do not show yet.
+    fn unresolved(&self, editor: EditorInstanceId, body: ChildId) -> bool {
+        self.unresolved_bodies
+            .iter()
+            .any(|(placer, _, child)| (*placer, *child) == (editor, body))
+    }
+
+    /// Whether what `layer`, one of these children's editors' views, shows is a child that fills
+    /// it.
+    pub fn is_filled(&self, layer: LayerId) -> bool {
+        self.filling(layer).is_some()
+    }
+
     /// Of the view `layer` shows, if one of these children's editors': the child that fills it,
-    /// as be-host finds it (`filling_child`): the one child placed live with a frame of its own,
-    /// showing over at least four fifths of the view.
+    /// as be-host finds it (`filling_child`): the one child placed live with a frame of its own, or
+    /// the one body of its joined dock's (a text's tab in the workspace's dock), host panel or
+    /// program's window, showing over at least four fifths of the view.
     fn filling(&self, layer: LayerId) -> Option<(EditorInstanceId, ChildId)> {
         let (_, editor, view) = *self.placers.iter().find(|(placer, ..)| *placer == layer)?;
         let size = self
@@ -2860,22 +2916,43 @@ impl Children {
             .metrics
             .logical;
         let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.x, size.y));
-        let live: Vec<&Child> = self
+        let children = self
             .shown
             .iter()
             .filter(|child| {
                 (child.placer, child.view) == (editor, view)
                     && child.placed
                     && child.placement.own_frame
-                    && child.placement.mode == ChildMode::Live
             })
+            .map(|child| (child.child, &child.placement));
+        let bodies = self
+            .bodies
+            .iter()
+            .filter(|body| (body.editor, body.view) == (editor, view))
+            .map(|body| (body.body, &body.placement));
+        let placed_here = |place: &PanelPlace| (place.editor, place.view) == (editor, view);
+        let panels = self
+            .panels
+            .iter()
+            .filter(|(place, ..)| placed_here(place))
+            .map(|(place, placement, _)| (place.child, placement));
+        let windows = self
+            .windows
+            .iter()
+            .filter(|(place, _)| (place.editor, place.view) == (editor, view))
+            .map(|(_, placement)| (placement.child, placement));
+        let live: Vec<_> = children
+            .chain(bodies)
+            .chain(panels)
+            .chain(windows)
+            .filter(|(_, placement)| placement.mode == ChildMode::Live)
             .collect();
-        let [child] = live[..] else {
+        let [(child, placement)] = live[..] else {
             return None;
         };
         let area = |rect: Rect| rect.width() * rect.height();
-        let shown = child.placement.clip.intersect(whole);
-        (area(shown) >= area(whole) * 0.8).then_some((editor, child.child))
+        let shown = placement.clip.intersect(whole);
+        (area(shown) >= area(whole) * 0.8).then_some((editor, child))
     }
 
     /// Whether the layer `layer` shows one of `editor`'s views or a child it placed, any number
@@ -2886,11 +2963,20 @@ impl Children {
             .any(|(placer, shows, _)| *shows == editor && *placer == layer)
             || self
                 .surface_of(layer)
-                .is_some_and(|(placer, _)| placer == editor)
+                .is_some_and(|(placer, ..)| placer == editor)
             || self
                 .shown
                 .iter()
                 .any(|child| child.placer == editor && child.holds(layer))
+    }
+
+    /// Whether `layer` is within the editor that owns the joined dock `body` is of: one of its
+    /// views, or a child it places, which a press on it gave the keyboard. The keyboard stays
+    /// there while the tab is asked to take it: that editor moves it on itself.
+    fn owner_holds(&self, body: &TabAsk, layer: LayerId) -> bool {
+        self.owner(body.editor, &body.via).is_some_and(|owner| {
+            owner.tab_layers().contains(&layer) || owner.nested.borrow().holds(layer)
+        })
     }
 
     /// Whether `layer` shows a view of the app these are the children of, or of a child of it.
@@ -2919,23 +3005,25 @@ impl Children {
             .find_map(|(at, layer)| (at == (editor, child)).then_some(layer))
     }
 
-    /// The host panel or program window `layer` shows, by its placer and its id there.
-    fn surface_of(&self, layer: LayerId) -> Option<(EditorInstanceId, ChildId)> {
-        let panel = self.panels.iter().filter_map(|(place, _, shown)| {
-            let shown = shown.as_ref()?;
-            (shown.id == layer).then_some((place.editor, place.child))
-        });
-        let window = self.windows.iter().filter_map(|(place, placement)| {
-            (place.layer() == layer).then_some((place.editor, placement.child))
-        });
-        panel.chain(window).next()
+    /// The host panel or program's window at this level that `layer` shows: its placer, its view
+    /// and its id there.
+    fn surface_of(&self, layer: LayerId) -> Option<(EditorInstanceId, ViewId, ChildId)> {
+        let mut panels = self.panels.iter();
+        let panel = panels
+            .find(|(.., shown)| shown.as_ref().is_some_and(|shown| shown.id == layer))
+            .map(|(place, ..)| place.key());
+        let mut windows = self.windows.iter();
+        let window = windows
+            .find(|(place, _)| place.shows(layer))
+            .map(|(place, placement)| (place.editor, place.view, placement.child));
+        panel.or(window)
     }
 
     /// The children the keyboard went into when it went to the layer `layer`: for each placer
     /// from the innermost out, the handle of its app, the editor and the child of it that holds
     /// the layer. Empty for a layer that shows none of these children.
     pub fn focused_into(&self, layer: LayerId) -> Vec<(u64, EditorInstanceId, ChildId)> {
-        if let Some((editor, child)) = self.surface_of(layer) {
+        if let Some((editor, _, child)) = self.surface_of(layer) {
             return vec![(self.instance, editor, child)];
         }
         for child in &self.shown {
@@ -3468,7 +3556,7 @@ impl Children {
                         .shown_content()
                         .unwrap_or_else(|| placement.rect.intersect(placement.clip)),
                 ),
-                (false, true) => stack.uncovered(shown_child.size, &from_window, stacked),
+                (false, true) => Area::Whole,
                 (false, false) => Area::Nowhere,
             };
             if active && !framing && placement.layer == ChildLayer::Below {
@@ -3478,13 +3566,16 @@ impl Children {
                 });
                 stack.holes.push(stack.hole(placement, room, stacked));
             }
+            let mut shown = Vec::new();
+            let nested = child.editor.nested.borrow();
+            nested.layers(&request, shown_child, &mut shown, escaping);
+            if !framing {
+                stack.cover(&mut shown, stacked);
+            }
             let into = match (framing, placement.layer) {
                 (false, ChildLayer::Below) => &mut stack.below,
                 (true, _) | (false, ChildLayer::Above) => &mut stack.over,
             };
-            let mut shown = Vec::new();
-            let nested = child.editor.nested.borrow();
-            nested.layers(&request, shown_child, &mut shown, escaping);
             into.push((stacked.at, shown));
         }
         // The host panels placed here, each the root's own surface (`show_panels`), placed
@@ -3511,17 +3602,19 @@ impl Children {
             let stacked = stacked(place.child);
             let active = takes_input(placement.mode);
             shown_panel.input.hit = match active {
-                true => stack.uncovered(shown_panel.size, &from_window, stacked),
+                true => Area::Whole,
                 false => Area::Nowhere,
             };
+            let mut shown_panel = [shown_panel];
+            stack.cover(&mut shown_panel, stacked);
             if active && placement.layer == ChildLayer::Below {
                 stack
                     .holes
                     .push(stack.hole(placement, placement.rect.size(), stacked));
             }
             match placement.layer {
-                ChildLayer::Below => stack.below.push((stacked.at, vec![shown_panel])),
-                ChildLayer::Above => stack.over.push((stacked.at, vec![shown_panel])),
+                ChildLayer::Below => stack.below.push((stacked.at, shown_panel.into())),
+                ChildLayer::Above => stack.over.push((stacked.at, shown_panel.into())),
             }
         }
         // The program windows placed here, each a surface the host owns (`Surface::Host`),
@@ -3566,7 +3659,7 @@ impl Children {
                 shown: true,
                 input: LayerInput {
                     hit: match active {
-                        true => stack.uncovered(size, &from_window, stacked),
+                        true => Area::Whole,
                         false => Area::Nowhere,
                     },
                     placer: Some(stack.layer.id),
@@ -3598,9 +3691,11 @@ impl Children {
                     })
                     .collect()
             });
+            let mut shown_window = [shown_window];
+            stack.cover(&mut shown_window, stacked);
             match placement.layer {
-                ChildLayer::Below => stack.below.push((stacked.at, vec![shown_window])),
-                ChildLayer::Above => stack.over.push((stacked.at, vec![shown_window])),
+                ChildLayer::Below => stack.below.push((stacked.at, shown_window.into())),
+                ChildLayer::Above => stack.over.push((stacked.at, shown_window.into())),
             }
             escaping.popups.extend(popups);
         }
@@ -3668,15 +3763,25 @@ impl Stack {
         }
     }
 
-    /// Where a layer `size` pixels big shown through `from_window` takes the presses, and the
-    /// hole it makes in its placer: neither on the occluders placed after it, where its placer
-    /// takes them.
-    fn uncovered(&self, size: (u32, u32), from_window: &Affine, stacked: &Stacked) -> Area {
-        let covered = |rect: &Rect| from_window.bounds(self.to_window.bounds(*rect));
-        let covered: Vec<Rect> = stacked.occluders.iter().map(covered).collect();
-        without(size, &covered)
+    /// Has `shown`, the layers of something placed here with all placed in it, leave the presses
+    /// on the occluders placed after it to the placer.
+    fn cover(&self, shown: &mut [Layer], stacked: &Stacked) {
+        if stacked.occluders.is_empty() {
+            return;
+        }
+        for layer in shown {
+            let Some(from_window) = layer.transform.inverse() else {
+                continue;
+            };
+            let covered = |rect: &Rect| from_window.bounds(self.to_window.bounds(*rect));
+            let covered: Vec<Rect> = stacked.occluders.iter().map(covered).collect();
+            let hit = std::mem::take(&mut layer.input.hit);
+            layer.input.hit = without(hit, layer.size, &covered);
+        }
     }
 
+    /// The hole what is placed as `placement` makes in its placer, which takes the presses on
+    /// the occluders placed after it.
     fn hole(
         &self,
         placement: &ChildPlacement,
@@ -3713,11 +3818,12 @@ impl Stack {
             return;
         };
         body.clip = body.clip.intersect(from_window.bounds(clip));
-        body.input.hit = self.uncovered(body.size, &from_window, stacked);
+        body.input.hit = Area::Whole;
         body.input.placer = Some(self.layer.id);
         let request = tab_screen(screen, editor, ask, false);
         let mut shown = Vec::new();
         nested.layers(&request, body, &mut shown, escaping);
+        self.cover(&mut shown, stacked);
         match placement.layer {
             ChildLayer::Below => {
                 self.holes
@@ -3813,14 +3919,17 @@ fn occluders_of(placements: &ChildPlacements, index: usize) -> Vec<Rect> {
         .collect()
 }
 
-/// Where a child's layer `size` pixels big is hit with `occluded` (in its pixels) hidden by its
-/// placer's occluders: everywhere else.
-fn without(size: (u32, u32), occluded: &[Rect]) -> Area {
-    if occluded.is_empty() {
-        return Area::Whole;
-    }
+/// Where a layer `size` pixels big that is hit in `hit` is hit with `occluded` (in its pixels)
+/// hidden by a placer's occluders: everywhere else.
+fn without(hit: Area, size: (u32, u32), occluded: &[Rect]) -> Area {
     let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32));
-    Area::Region(whole.subtract(occluded))
+    let rects = match hit {
+        Area::Whole => vec![whole],
+        Area::Region(rects) => rects,
+        Area::Nowhere => return Area::Nowhere,
+    };
+    let left = rects.into_iter().flat_map(|rect| rect.subtract(occluded));
+    Area::Region(left.collect())
 }
 
 /// From the points of a child's view to its placer's: at its place as `placement` says, scaled
@@ -4437,7 +4546,7 @@ pub(crate) mod thumbnails;
 
 pub use pictures::settle_pictures;
 use root_dock::RootDock;
-pub use root_dock::{OUTERMOST, RootBody};
+pub use root_dock::{DockGrab, OUTERMOST, RootBody, outermost_in};
 pub(crate) mod windows;
 
 #[cfg(test)]

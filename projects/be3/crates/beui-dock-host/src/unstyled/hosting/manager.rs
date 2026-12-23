@@ -30,7 +30,7 @@ pub struct DockWindowActions {
     pub switch_cancel: ActionBuilder,
 }
 
-/// One display the dock's floating windows live on, in the dock's coordinates.
+/// One display the dock's floating windows live on, in the points of the dock's window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DockArea {
     /// The whole display, which a fullscreen window covers, bars and all.
@@ -55,17 +55,22 @@ fn overlap(left: Rect, right: Rect) -> f32 {
     shared.width().max(0.0) * shared.height().max(0.0)
 }
 
+/// The area most of `window` is on, or the nearest where it is on none (let go over the bars, say).
 pub fn holding_area(window: Rect, areas: &[Rect]) -> Option<usize> {
-    let mut best = None;
-    let mut most = 0.0;
+    let away = |area: Rect| {
+        let gap = |low: f32, high: f32| low.max(high).max(0.0);
+        let x = gap(area.left() - window.right(), window.left() - area.right());
+        let y = gap(area.top() - window.bottom(), window.top() - area.bottom());
+        x.hypot(y)
+    };
+    let mut best = None::<(usize, (f32, f32))>;
     for (at, area) in areas.iter().enumerate() {
-        let shared = overlap(window, *area);
-        if shared > most {
-            best = Some(at);
-            most = shared;
+        let held = (overlap(window, *area), -away(*area));
+        if best.is_none_or(|(_, most)| held > most) {
+            best = Some((at, held));
         }
     }
-    best.or_else(|| (!areas.is_empty()).then_some(0))
+    best.map(|(at, _)| at)
 }
 
 fn moved_onto(window: Rect, from: Rect, to: Rect) -> Pos2 {
@@ -118,14 +123,6 @@ impl DockHostLayout {
         self.areas().get(area).copied()
     }
 
-    /// The whole display the window overlaps most; `None` for a dock given no areas, whose
-    /// fullscreen fills the dock.
-    fn window_screen(&self, tab: TabId) -> Option<Rect> {
-        let area = self.area_of_window(tab)?;
-        self.areas
-            .with(|areas| areas.get(area).map(|area| area.screen))
-    }
-
     /// Keeps the window's place in proportion, inside the area, and keeps a snapped window snapped.
     pub fn move_to_area(&self, tab: TabId, area: usize) {
         let areas = untrack(|| self.areas());
@@ -148,8 +145,8 @@ impl DockHostLayout {
         }
     }
 
-    /// The display `display` in the dock's coordinates: whole, for a dock given no areas.
-    fn display(&self, display: u32) -> Option<DockArea> {
+    /// The display `display` in the points of the dock's window: whole, for a dock given no areas.
+    pub(super) fn display(&self, display: u32) -> Option<DockArea> {
         match self.areas.with(Vec::is_empty) {
             true => (display == 0).then(|| DockArea {
                 screen: Rect::from_min_size(Pos2::ZERO, self.area().max.to_vec2()),
@@ -390,10 +387,7 @@ impl DockHostLayout {
     pub fn toggle_window_fullscreen(&self, tab: TabId) {
         match untrack(|| self.fullscreen()) == Some(tab) {
             true => self.leave_fullscreen(),
-            false => {
-                let screen = untrack(|| self.window_screen(tab));
-                self.enter_fullscreen(tab, screen);
-            }
+            false => self.enter_fullscreen(tab),
         }
     }
 

@@ -202,6 +202,7 @@ fn host_seen(docks: &mut Docks, hold: DockHold, seen: u64) {
 }
 
 mod a_child_in_a_hidden_tab_stays_open_until_its_placer_lets_the_tab_go;
+mod a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed;
 mod a_closed_instance_withdraws_its_dock_from_the_root;
 mod a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it;
 mod a_docked_child_let_go_while_its_tab_shows_closes_and_in_a_hidden_tab_stays;
@@ -223,6 +224,7 @@ mod a_tab_the_root_closes_is_closed_at_its_owner;
 mod a_tab_two_levels_down_is_its_owners_view;
 mod messages_about_another_apps_instances_are_ignored;
 mod the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks;
+mod the_outermost_instances_docks_of_further_displays_are_hosted_beside_its_own;
 mod the_root_places_a_descendants_dialog_and_empty_pane_bodies;
 mod the_root_places_only_visible_tabs_of_its_docked_descendants;
 mod what_the_root_hosts_is_split_into_each_instances_own_tabs;

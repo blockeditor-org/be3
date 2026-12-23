@@ -33,6 +33,7 @@
 use std::{
     any::Any,
     cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
     rc::Rc,
     sync::{
         Arc,
@@ -50,6 +51,7 @@ use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::platform::{Lost, PlatformHandle};
 use be_sdk_root::{Delivery, OwnSurface};
 use be_wasm_root_api::host::guest as host;
+use beui_core::accesskit::TreeUpdate;
 use beui_core::context::{Context, RendererInfo};
 use beui_core::frame_output::WindowOutput;
 use beui_core::painting::{Painting, Punches};
@@ -60,7 +62,7 @@ use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
-use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
+use beui_types::{ActionInfo, Color32, Modifiers, Preferences, Rect, Vec2, WindowId, vec2};
 
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
@@ -256,17 +258,19 @@ pub struct BeuiSurface {
     /// The frame clock's time the document wants its next frame at: none until it hears
     /// input or is woken.
     due: Option<Duration>,
-    /// Where its overlays took the pointer in its last frame, in its points.
-    overlays: Rc<RefCell<Vec<Rect>>>,
+    /// Where its document took input in its last frame.
+    areas: Rc<RefCell<Areas>>,
     /// Whether the root asks it for its accessibility tree (`set_describing`).
     describing: bool,
     /// What its frames changed of its tree since the root last took it (`take_description`).
-    described: Option<beui_core::accesskit::TreeUpdate>,
+    described: Option<TreeUpdate>,
     /// Which surface this is among every one made on its thread: a surface made in place of
     /// another keeps its id (`id`) but not this.
     serial: u64,
     /// The end of its document Tab went past since the root last took it (`take_tabbed_past`).
     tabbed_past: Option<TabEnd>,
+    /// The chords nothing in it took since the root last took them (`take_unheard_keys`).
+    unheard_keys: Vec<be_lib_ui_types::KeyChord>,
 }
 
 thread_local! {
@@ -348,14 +352,26 @@ impl PlatformHandle for Window {
 /// A program that shows one document, filling its window.
 struct Showing {
     document: beui_core::document::Document,
-    /// Where the document's overlays took the pointer in its last frame, in its points.
-    overlays: Rc<RefCell<Vec<Rect>>>,
+    areas: Rc<RefCell<Areas>>,
+}
+
+/// Where a document took input in its last frame, in its points.
+#[derive(Default)]
+struct Areas {
+    /// Its overlays (`BeuiSurface::overlay_area`).
+    overlays: Vec<Rect>,
+    /// Where it takes a press while the modifiers are held, ahead of what is placed over it
+    /// (`LayerInput::claims`).
+    claims: Vec<(Modifiers, Rect)>,
 }
 
 impl Program for Showing {
     fn update(&mut self, context: &Context, rect: Rect) {
         self.document.show(context, rect);
-        *self.overlays.borrow_mut() = self.document.overlay_rects(WindowId::MAIN);
+        *self.areas.borrow_mut() = Areas {
+            overlays: self.document.overlay_rects(WindowId::MAIN),
+            claims: self.document.press_claims(WindowId::MAIN),
+        };
     }
 }
 
@@ -379,12 +395,12 @@ impl BeuiSurface {
         // Built at the host's time, so a timer the document starts counts from it.
         root.pin(&context);
         let document = beui_host::native::build(build);
-        let overlays = Rc::<RefCell<Vec<Rect>>>::default();
+        let areas = Rc::<RefCell<Areas>>::default();
         let mut runner = Runner::new(
             context,
             Box::new(Showing {
                 document,
-                overlays: Rc::clone(&overlays),
+                areas: Rc::clone(&areas),
             }),
         );
         runner.windows()[0].reports.resized(width, height);
@@ -437,11 +453,12 @@ impl BeuiSurface {
             woken,
             wake,
             due: Some(Duration::ZERO),
-            overlays,
+            areas,
             describing: false,
             described: None,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
             tabbed_past: None,
+            unheard_keys: Vec::new(),
         })
     }
 
@@ -472,7 +489,7 @@ impl BeuiSurface {
     /// describes itself (`set_describing`): an AccessKit update in the surface's pixels (its
     /// root scaled from its points by its raster), with beui's ids, which the root grafts into
     /// the tree it hands its host (`Embedding::describe`). None while nothing changed.
-    pub fn take_description(&mut self) -> Option<beui_core::accesskit::TreeUpdate> {
+    pub fn take_description(&mut self) -> Option<TreeUpdate> {
         self.described.take()
     }
 
@@ -480,6 +497,20 @@ impl BeuiSurface {
     /// window's platform hands beui one, at its next frame, which is due at once.
     pub fn act(&mut self, request: beui_core::accesskit::ActionRequest) {
         self.runner.accessibility_action(request);
+        self.due = Some(Duration::ZERO);
+        (self.wake)();
+    }
+
+    /// The actions of its document that answer where its focus is, for the root's palette.
+    pub fn actions(&self) -> Vec<ActionInfo> {
+        let groups = self.runner.context().actions().every_document_action();
+        let actions = groups.into_iter().flat_map(|group| group.actions);
+        actions.filter(|action| action.live).collect()
+    }
+
+    /// Runs its document's action `id` at its next frame, which is due at once.
+    pub fn run_action(&mut self, id: String) {
+        self.runner.context().actions().request(id);
         self.due = Some(Duration::ZERO);
         (self.wake)();
     }
@@ -559,9 +590,11 @@ impl BeuiSurface {
         };
         let frame = self.runner.frame(&mut window, SafeArea::default());
         self.runner.present();
-        if let Some(past) = self.runner.windows()[0].state.requests.tabbed_past {
+        if let Some(past) = self.requests().tabbed_past {
             self.tabbed_past = Some(past);
         }
+        let unheard = self.requests().unheard_keys.clone();
+        self.unheard_keys.extend(unheard);
         if self.describing {
             self.keep_description();
         }
@@ -578,7 +611,7 @@ impl BeuiSurface {
     }
 
     /// Keeps what the frame just run changed of the document's tree, after what earlier frames
-    /// changed that the root has yet to take: a node changed again replaces its earlier change.
+    /// changed that the root has yet to take (`merged`).
     fn keep_description(&mut self) {
         let (width, height) = self.drawn.surface.borrow().size();
         let points = beui_types::Vec2::new(width as f32, height as f32) / self.raster;
@@ -586,16 +619,10 @@ impl BeuiSurface {
             return;
         };
         let update = output.accessibility_tree("", points);
-        match &mut self.described {
-            Some(kept) => {
-                kept.nodes.extend(update.nodes);
-                kept.focus = update.focus;
-                if update.tree.is_some() {
-                    kept.tree = update.tree;
-                }
-            }
-            None => self.described = Some(update),
-        }
+        self.described = Some(match self.described.take() {
+            Some(kept) => merged(kept, update),
+            None => update,
+        });
     }
 
     /// Runs `change` in the document, as its own code runs, at the host's frame clock's time the
@@ -625,18 +652,22 @@ impl BeuiSurface {
     /// or while it shows none.
     pub fn overlay_area(&self) -> Area {
         let rects: Vec<Rect> = self
-            .overlays
+            .areas
             .borrow()
+            .overlays
             .iter()
-            .map(|rect| {
-                let pixels = |at: Pos2| Pos2::new(at.x * self.raster, at.y * self.raster);
-                Rect::from_min_max(pixels(rect.min), pixels(rect.max))
-            })
+            .map(|rect| self.pixels(*rect))
             .collect();
         match rects.is_empty() {
             true => Area::Nowhere,
             false => Area::Region(rects),
         }
+    }
+
+    /// `rect` of the document in the surface's pixels.
+    fn pixels(&self, rect: Rect) -> Rect {
+        let pixels = |at: Pos2| Pos2::new(at.x * self.raster, at.y * self.raster);
+        Rect::from_min_max(pixels(rect.min), pixels(rect.max))
     }
 
     /// The input method's area in the window `layer` shows the surface in, in its points: where
@@ -660,6 +691,11 @@ impl BeuiSurface {
         self.tabbed_past.take()
     }
 
+    /// The chords pressed in it since this was last asked that nothing in its document took.
+    pub fn take_unheard_keys(&mut self) -> Vec<be_lib_ui_types::KeyChord> {
+        std::mem::take(&mut self.unheard_keys)
+    }
+
     /// Focuses the document's first Tab stop, or its last from `TabEnd::Last`, as Tab or
     /// Shift+Tab into it from the surface before or after it does. Whether it has a stop to
     /// focus. Its next frame is due at once.
@@ -681,17 +717,27 @@ impl BeuiSurface {
             .expect("a root's surface runs only the program that shows its document")
     }
 
-    /// The clipboard formats the document's focus takes a paste in, preferred first, as its
-    /// last frame asked: what the root hands its host as `frame-done`'s `pastes` while the
-    /// surface has the focus.
-    pub fn pastes(&self) -> Vec<String> {
-        self.runner.windows()[0].state.requests.pastes.clone()
+    /// What its last frame asked of its window: the cursor, the formats its focus takes a paste
+    /// in, the chords it takes ahead of what it shows of others (`KeyAt::Window`'s `capture`).
+    pub fn requests(&self) -> &be_lib_ui_types::WindowRequests {
+        &self.runner.windows()[0].state.requests
+    }
+
+    /// Reads the document as its last frame laid it out.
+    pub fn read<R>(&mut self, read: impl FnOnce(&beui_core::document::Document) -> R) -> R {
+        read(&self.showing().document)
     }
 
     /// The layer `id` showing the whole surface with its top left at `origin` in its window's
     /// points. It takes input over all of it.
     pub fn layer(&self, id: LayerId, origin: Pos2) -> Layer {
-        self.drawn.surface.borrow().layer(id, origin, self.raster)
+        let mut layer = self.drawn.surface.borrow().layer(id, origin, self.raster);
+        let areas = self.areas.borrow();
+        let claims = areas.claims.iter();
+        layer.input.claims = claims
+            .map(|(modifiers, rect)| (*modifiers, self.pixels(*rect)))
+            .collect();
+        layer
     }
 
     /// What the document painted in its last frame, in the surface's pixels, as beui-paint-format
@@ -865,6 +911,35 @@ impl Renderer for OwnRenderer {
             }
         }
         false
+    }
+}
+
+/// What two frames changed of a document's tree, `earlier` then `later`, as one change: a node
+/// changed again is as `later` has it, and one only `earlier` has that `later` cut off is in
+/// neither, as no node of the tree lists it.
+fn merged(earlier: TreeUpdate, later: TreeUpdate) -> TreeUpdate {
+    let mut nodes: HashMap<_, _> = earlier.nodes.into_iter().collect();
+    let listed: HashSet<_> = later
+        .nodes
+        .iter()
+        .flat_map(|(_, node)| node.children().iter().copied())
+        .collect();
+    let mut cut = Vec::new();
+    for (id, _) in &later.nodes {
+        cut.extend(nodes.remove(id));
+    }
+    while let Some(node) = cut.pop() {
+        let gone = node
+            .children()
+            .iter()
+            .filter(|child| !listed.contains(child));
+        cut.extend(gone.filter_map(|child| nodes.remove(child)));
+    }
+    nodes.extend(later.nodes);
+    TreeUpdate {
+        nodes: nodes.into_iter().collect(),
+        tree: later.tree.or(earlier.tree),
+        ..later
     }
 }
 

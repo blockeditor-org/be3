@@ -8,74 +8,19 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_lib_ui_types::{
+    ScreenInputState, ScreenRegion, ScreenRegionState, ScreenSide, ScreenWall, ScreenWallState,
+    WatchedScreen,
+};
 
 use crate::layout::{inside, moved};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Side {
-    Top,
-    Bottom,
-    Left,
-    Right,
-}
-
-/// A stretch of `side` of `display`, from `start` to `end` along it, in desktop points, that
-/// relative pointer motion cannot cross, whether the desktop ends there or another display begins.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Wall {
-    pub id: u32,
-    pub display: Rect,
-    pub side: Side,
-    pub start: f32,
-    pub end: f32,
-}
-
-/// A rect of the desktop where the program hears the pointer and fingers. With `captures_touch`,
-/// a finger landing in it is the program's until it lifts and never reaches a window.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Region {
-    pub id: u32,
-    pub rect: Rect,
-    pub captures_touch: bool,
-}
-
-/// `against`: the pointer rests against the wall. `pushed`: how far relative motion that began
-/// with the pointer against it has run on past it, in all, in points; it only grows, so a reader
-/// that misses changes still sees all of it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct WallState {
-    pub id: u32,
-    pub against: bool,
-    pub pushed: f32,
-}
-
-/// `pointer`: the pointer is in the region. `touch_downs` counts fingers that landed in it.
-/// `touch` is where the finger it captured is, while one is down; when that finger lifts,
-/// `lifts` counts one more and `lifted` is where it lifted (nothing when it was cancelled).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct RegionState {
-    pub id: u32,
-    pub pointer: bool,
-    pub touch_downs: u32,
-    pub touch: Option<Pos2>,
-    pub lifts: u32,
-    pub lifted: Option<Pos2>,
-}
-
-/// Every wall and region as it stands, and `touch_downs`, every finger that landed.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ScreenInputState {
-    pub walls: Vec<WallState>,
-    pub regions: Vec<RegionState>,
-    pub touch_downs: u32,
-}
 
 /// The walls and regions and what they heard, without the platform: the runner feeds it pointer
 /// motion and touches, and it says where the pointer goes and which touches it took.
 #[derive(Debug, Default)]
 pub(crate) struct Input {
-    walls: Vec<(Wall, WallState)>,
-    regions: Vec<(Region, RegionState)>,
+    walls: Vec<(ScreenWall, ScreenWallState)>,
+    regions: Vec<(ScreenRegion, ScreenRegionState)>,
     touch_downs: u32,
     /// Fingers a region captured, with the region's id. A finger stays captured until it lifts
     /// even if its region goes meanwhile, so a window never hears the rest of a touch whose start
@@ -106,23 +51,24 @@ fn kept<T, S: Default>(
 }
 
 impl Input {
-    pub(crate) fn set(&mut self, walls: Vec<Wall>, regions: Vec<Region>) {
+    pub(crate) fn set(&mut self, watched: WatchedScreen) {
+        let WatchedScreen { walls, regions } = watched;
         self.walls = kept(
             walls,
             std::mem::take(&mut self.walls),
             |wall| wall.id,
-            |id| WallState {
+            |id| ScreenWallState {
                 id,
-                ..WallState::default()
+                ..ScreenWallState::default()
             },
         );
         self.regions = kept(
             regions,
             std::mem::take(&mut self.regions),
             |region| region.id,
-            |id| RegionState {
+            |id| ScreenRegionState {
                 id,
-                ..RegionState::default()
+                ..ScreenRegionState::default()
             },
         );
         if let Some(pointer) = self.pointer {
@@ -132,12 +78,8 @@ impl Input {
 
     pub(crate) fn state(&self) -> ScreenInputState {
         ScreenInputState {
-            walls: self.walls.iter().map(|(_, state)| state.clone()).collect(),
-            regions: self
-                .regions
-                .iter()
-                .map(|(_, state)| state.clone())
-                .collect(),
+            walls: self.walls.iter().map(|(_, state)| *state).collect(),
+            regions: self.regions.iter().map(|(_, state)| *state).collect(),
             touch_downs: self.touch_downs,
         }
     }
@@ -152,17 +94,17 @@ impl Input {
             let resting = against(wall, position);
             let limit = limit(wall);
             let excess = match wall.side {
-                Side::Top => limit - target.y,
-                Side::Bottom => target.y - limit,
-                Side::Left => limit - target.x,
-                Side::Right => target.x - limit,
+                ScreenSide::Top => limit - target.y,
+                ScreenSide::Bottom => target.y - limit,
+                ScreenSide::Left => limit - target.x,
+                ScreenSide::Right => target.x - limit,
             };
             if excess <= 0.0 {
                 continue;
             }
             match wall.side {
-                Side::Top | Side::Bottom => target.y = limit,
-                Side::Left | Side::Right => target.x = limit,
+                ScreenSide::Top | ScreenSide::Bottom => target.y = limit,
+                ScreenSide::Left | ScreenSide::Right => target.x = limit,
             }
             if resting {
                 state.pushed += excess;
@@ -231,7 +173,7 @@ impl Input {
     }
 
     /// Whether a region captured `finger`, and that region's state while it is still set.
-    fn capturing(&mut self, finger: i32) -> Option<Option<&mut RegionState>> {
+    fn capturing(&mut self, finger: i32) -> Option<Option<&mut ScreenRegionState>> {
         let id = self
             .touches
             .iter()
@@ -247,28 +189,28 @@ impl Input {
 }
 
 /// The last row or column of the display along the wall, where the pointer stops.
-fn limit(wall: &Wall) -> f32 {
+fn limit(wall: &ScreenWall) -> f32 {
     let display = wall.display;
     match wall.side {
-        Side::Top => display.top(),
-        Side::Bottom => (display.bottom() - 1.0).max(display.top()),
-        Side::Left => display.left(),
-        Side::Right => (display.right() - 1.0).max(display.left()),
+        ScreenSide::Top => display.top(),
+        ScreenSide::Bottom => (display.bottom() - 1.0).max(display.top()),
+        ScreenSide::Left => display.left(),
+        ScreenSide::Right => (display.right() - 1.0).max(display.left()),
     }
 }
 
-fn on_wall(wall: &Wall, at: Pos2) -> bool {
+fn on_wall(wall: &ScreenWall, at: Pos2) -> bool {
     let along = match wall.side {
-        Side::Top | Side::Bottom => at.x,
-        Side::Left | Side::Right => at.y,
+        ScreenSide::Top | ScreenSide::Bottom => at.x,
+        ScreenSide::Left | ScreenSide::Right => at.y,
     };
     inside(wall.display, at) && along >= wall.start && along < wall.end
 }
 
-fn against(wall: &Wall, at: Pos2) -> bool {
+fn against(wall: &ScreenWall, at: Pos2) -> bool {
     let across = match wall.side {
-        Side::Top | Side::Bottom => at.y,
-        Side::Left | Side::Right => at.x,
+        ScreenSide::Top | ScreenSide::Bottom => at.y,
+        ScreenSide::Left | ScreenSide::Right => at.x,
     };
     on_wall(wall, at) && (across - limit(wall)).abs() < 0.01
 }
@@ -285,8 +227,8 @@ pub struct ScreenInput(Rc<Shared>);
 
 impl ScreenInput {
     /// Replaces every wall and region. Each keeps what it heard while its `id` stays.
-    pub fn set(&self, walls: Vec<Wall>, regions: Vec<Region>) {
-        self.change(|input| input.set(walls, regions));
+    pub fn set(&self, watched: WatchedScreen) {
+        self.change(|input| input.set(watched));
     }
 
     pub fn state(&self) -> ScreenInputState {

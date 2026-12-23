@@ -179,7 +179,6 @@ pub struct Frame {
     pub scrims: Vec<be_sdk_api::Scrim>,
     pub drawing: Vec<Rect>,
     pub claims: Vec<Claim>,
-    pub work_area: Option<Rect>,
     pub window: WindowRequests,
     pub description: Option<be_sdk_api::Description>,
     /// The view's actions when they changed since its last frame, whether or not the host asks

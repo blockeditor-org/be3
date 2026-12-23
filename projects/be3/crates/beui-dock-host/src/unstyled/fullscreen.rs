@@ -1,9 +1,9 @@
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::Rect;
 use beui_view::types::icons::Glyph;
-use beui_view::types::{Pos2, Rect};
 
-use super::{State, TabId};
+use super::{DockState, State, TabId, holding_area};
 
 pub struct DockAwayHandle {
     pub title: Memo<String>,
@@ -13,28 +13,39 @@ pub struct DockAwayHandle {
 
 impl super::State {
     pub(super) fn fullscreen_tab(&self) -> Option<TabId> {
-        self.state
-            .with(|state| state.fullscreen().map(|fullscreen| fullscreen.tab))
+        self.state.with(DockState::fullscreen)
     }
 
     pub(super) fn fullscreen_in_front(&self) -> bool {
         self.state.with(|state| {
             state
                 .fullscreen()
-                .is_some_and(|fullscreen| state.focused_tab() == Some(fullscreen.tab))
+                .is_some_and(|fullscreen| state.focused_tab() == Some(fullscreen))
         })
     }
 
     pub(super) fn fullscreen_over_bars(&self) -> bool {
-        let outer = Rect::from_min_size(Pos2::ZERO, self.outer.get().size());
-        let over = self.state.with(|state| {
-            state.fullscreen().is_none_or(|fullscreen| {
-                fullscreen
-                    .area
-                    .is_none_or(|area| area.intersect(outer).is_positive())
-            })
-        });
+        let outer = self.outer.get();
+        let over = self
+            .fullscreen_area()
+            .is_none_or(|area| area.intersect(outer).is_positive());
         over && self.fullscreen_in_front()
+    }
+
+    /// What the full screen tab covers, in the dock's window: the whole display its window is on
+    /// (`DockHostLayout::set_areas`), or `None`, the dock, for a dock given none.
+    pub(super) fn fullscreen_area(&self) -> Option<Rect> {
+        let origin = self.rect.get().min;
+        let window = self.state.with(|state| {
+            let tab = state.fullscreen()?;
+            let window = state.window_rect(state.find(tab)?.surface)?;
+            Some(window.translate(origin.to_vec2()))
+        });
+        self.areas.with(|areas| {
+            let work: Vec<Rect> = areas.iter().map(|area| area.work).collect();
+            let at = window.map_or(Some(0), |window| holding_area(window, &work))?;
+            areas.get(at).map(|area| area.screen)
+        })
     }
 
     pub(super) fn offers_fullscreen(&self, tab: TabId) -> bool {

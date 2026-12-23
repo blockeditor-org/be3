@@ -90,6 +90,11 @@ fn a_docked_editors_nested_dock_and_dialog_join_its_declaration() {
         "whose group names it"
     );
     assert!(
+        !nodes.tabs().contains(&&DockTabPath::own(1)),
+        "the tab that holds the nested dock gives way to it: {:?}",
+        nodes.tabs()
+    );
+    assert!(
         nodes
             .panes()
             .iter()

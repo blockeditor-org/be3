@@ -55,13 +55,6 @@ fn acts_on_the_focused_window() {
         Some(tab(3)),
         "full screen shows the focused window's tab full screen"
     );
-    assert_eq!(
-        layout
-            .state()
-            .with_untracked(|state| state.fullscreen().and_then(|shown| shown.area)),
-        Some(screen),
-        "over its whole display, the bars kept clear of windows included"
-    );
     assert!(fullscreen.run());
     assert_eq!(layout.fullscreen(), None, "and again takes it out");
 

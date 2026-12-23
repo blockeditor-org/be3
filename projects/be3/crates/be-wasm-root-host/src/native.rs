@@ -708,6 +708,22 @@ impl Root {
         }
     }
 
+    /// Shows the root what happened at the walls and regions it watches (`host.screen-input`),
+    /// which a host that does not move the pointer itself never calls. If the root waits on it
+    /// and it changed, it is stepped for it.
+    pub fn show_screen_input(&mut self, state: be_lib_ui_types::ScreenInputState) {
+        let answered = self.core.show_screen_input(state);
+        if answered {
+            self.bell.ring();
+        }
+    }
+
+    /// The walls and regions the root last asked to watch, if it asked since the last call
+    /// (`host.watch-screen`).
+    pub fn take_watched_screen(&mut self) -> Option<be_lib_ui_types::WatchedScreen> {
+        self.core.take_watched_screen()
+    }
+
     /// How the root answered the display questions since the last call (`host.answer-display`),
     /// oldest first: each round and whether it was kept, which the host does if it still asks
     /// that round.

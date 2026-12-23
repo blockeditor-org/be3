@@ -1028,9 +1028,6 @@ impl EditorSession {
                     }
                 }),
                 anchored: state.anchored,
-                work_area: frame
-                    .work_area
-                    .map(|area| be_sdk_api::Insets::between(host, area)),
                 laid_view: self
                     .host
                     .view()

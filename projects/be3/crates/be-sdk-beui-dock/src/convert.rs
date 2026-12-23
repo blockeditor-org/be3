@@ -362,6 +362,21 @@ pub(crate) fn declaration_from_api(
 ) -> Option<DockDeclaration> {
     let nodes = declaration.nest().ok()?;
     let spec = nodes_spec(&nodes, &mut |path| Some(paths.tab(path)));
+    let bars = declaration.bars.iter().map(|bar| DockSpecBar {
+        bar: paths.tab(&bar.tab),
+        owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
+        placement: placement_from_api(&bar.placement),
+        hidden: false,
+        pane: bar
+            .pane
+            .as_ref()
+            .map(|pane| DockBarPane::own(paths.tab(pane))),
+        slot: None,
+    });
+    let spec = DockSpec {
+        bars: bars.collect(),
+        ..spec
+    };
     let spec = DockSpec {
         focus: declaration
             .tree
@@ -741,12 +756,7 @@ pub fn request_to_api(request: &DockRequest, names: &dyn Names) -> Option<api::D
             api::DockRequest::Restore(spec_to_layout(&state.spec(), names))
         }
         DockRequest::Fullscreen(None) => api::DockRequest::Fullscreen(None),
-        DockRequest::Fullscreen(Some((tab, area))) => {
-            api::DockRequest::Fullscreen(Some(api::DockFullscreen {
-                tab: names.path(*tab)?,
-                area: *area,
-            }))
-        }
+        DockRequest::Fullscreen(Some(tab)) => api::DockRequest::Fullscreen(Some(names.path(*tab)?)),
         DockRequest::PlaceBar(bar, placement) => api::DockRequest::PlaceBar(api::DockBarPlace {
             bar: names.path(*bar)?,
             placement: placement.map(placement_to_api),
@@ -785,9 +795,7 @@ pub(crate) fn request_from_api(
             })))
         }
         api::DockRequest::Fullscreen(None) => DockRequest::Fullscreen(None),
-        api::DockRequest::Fullscreen(Some(fullscreen)) => {
-            DockRequest::Fullscreen(Some((paths.tab(&fullscreen.tab), fullscreen.area)))
-        }
+        api::DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(paths.tab(tab))),
         api::DockRequest::PlaceBar(place) => DockRequest::PlaceBar(
             paths.tab(&place.bar),
             place.placement.as_ref().map(placement_from_api),

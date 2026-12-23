@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use be_sdk_api::{ChildLayer, ChildMode, ChildPreview, DialogFrame, TopBar, shell_types::ActionOf};
-use be_sdk_beui_dock::{MenuMirror, RunAction};
+use be_sdk_beui_dock::{MenuMirror, RunAction, keyboard_asks};
 use uuid::Uuid;
 
 use crate::{ChildState, ChildTarget, Editor, SubregionContent, watch_block_label};
@@ -335,22 +335,15 @@ fn growths(count: Prop<u64>) -> ReadSignal<u64> {
     grown.read_only()
 }
 
-/// Counts the times the dock gives `tab` the keyboard, or brings its window forward, while the
-/// child it shows takes input (an active or live block, a dock tab's body, a program window, a
-/// host panel) and
-/// no popover or keyboard-taking layer of the editor's is open: each is an ask that the child
-/// take the keyboard, which the child's placement carries (`keyboard-asks`).
+/// The dock's asks that the child `tab` shows take the keyboard (`keyboard_asks`), while the child
+/// takes input (an active or live block, a dock tab's body, a program window, a host panel) and
+/// no popover of the editor's is open: its placement carries them (`keyboard-asks`).
 fn tab_keyboard_asks(
     editor: Editor,
     tab: beui::dock::DockTabControl,
     placed: Memo<Option<SubregionContent>>,
     mode: Memo<ChildMode>,
 ) -> Memo<u64> {
-    let given = create_memo(move || {
-        let given = tab.keyboard().map(|count| (false, count));
-        let forward = tab.brought_forward().map(|count| (true, count));
-        given.into_iter().chain(forward).collect::<Vec<_>>()
-    });
     let interactive = create_memo(move || {
         matches!(mode.get(), ChildMode::Active | ChildMode::Live)
             && placed.with(|placed| {
@@ -365,22 +358,9 @@ fn tab_keyboard_asks(
                 )
             })
     });
-    let asks = create_signal(0_u64);
-    let asked = StoredCell::new(Vec::<(bool, u64)>::new());
-    create_effect(move || {
-        let given = given.get();
-        if !interactive.get() {
-            return;
-        }
-        let held = asked.replace(given.clone());
-        let trapped = editor.popped().with_untracked(Option::is_some)
-            || beui::native::try_with_document(|document| document.layers().takes_keyboard())
-                .unwrap_or(false);
-        if !trapped && given.iter().any(|given| !held.contains(given)) {
-            untrack(|| asks.update(|asks| *asks += 1));
-        }
-    });
-    create_memo(move || asks.get())
+    keyboard_asks(tab, interactive, move || {
+        editor.popped().with_untracked(Option::is_some)
+    })
 }
 
 #[component]

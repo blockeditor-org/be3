@@ -4,7 +4,7 @@
 //! said.
 
 use be_lib_stable_hash::{HashMap, HashSet};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use be_sdk_api::{
     ChildId, DockBarPlacement, DockChild, DockChildRequest, DockClosedTab, DockDeclaration,
@@ -15,7 +15,13 @@ use be_sdk_api::{
 use uuid::Uuid;
 
 /// The child the outermost instance (`Docks::set_outermost`) is to the dock hosting its dock.
-pub const OUTERMOST: ChildId = ChildId(0);
+pub const OUTERMOST: ChildId = outermost_in(ViewId::MAIN);
+
+/// The child the outermost instance's view `view` (its view of a further display) is to the dock
+/// hosting the one declared there.
+pub const fn outermost_in(view: ViewId) -> ChildId {
+    ChildId(view.0)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DockedChild {
@@ -63,6 +69,9 @@ pub struct Docks {
     blocks: HashMap<Uuid, EditorInstanceId>,
     children: HashMap<EditorInstanceId, BTreeMap<ChildId, Placed>>,
     declared: HashMap<EditorInstanceId, DockDeclaration>,
+    /// The docks instances declare in views of theirs besides their main one: heard only of the
+    /// outermost, in its views of further displays, as no other's joins one.
+    beside: HashMap<(EditorInstanceId, ViewId), DockDeclaration>,
     hosting: HashMap<(EditorInstanceId, ChildId), Hosting>,
     /// The children whose placer holds the tab they are placed in (`DockHold`, until `Released`):
     /// each stays open while that tab is hidden. A placer that joins another dock holds none of
@@ -94,11 +103,11 @@ pub struct Docks {
 }
 
 /// The instance no other placed, whose dock the holder of these docks hosts in one of its own,
-/// and what that is yet to hear: updates of its child `OUTERMOST`, as a placer hears its
-/// children's.
+/// and what that is yet to hear: updates of its child `OUTERMOST` and those of the instance's
+/// further views (`outermost_in`), as a placer hears its children's.
 struct Outermost {
     instance: EditorInstanceId,
-    declared: Option<DockDeclaration>,
+    declared: BTreeMap<ViewId, DockDeclaration>,
     updates: Vec<DockUpdate>,
 }
 
@@ -112,7 +121,7 @@ impl Docks {
         }
     }
 
-    /// Has the dock `instance` declares hosted by whoever holds these docks (`take_outermost`,
+    /// Has the docks `instance` declares hosted by whoever holds these docks (`take_outermost`,
     /// `hear_outermost`). The docks of the children it places still join its own, which it hosts
     /// them in.
     pub fn set_outermost(&mut self, instance: EditorInstanceId) {
@@ -120,7 +129,7 @@ impl Docks {
         if held != Some(instance) {
             self.outermost = Some(Outermost {
                 instance,
-                declared: None,
+                declared: BTreeMap::new(),
                 updates: Vec::new(),
             });
             self.declare_outermost();
@@ -143,14 +152,14 @@ impl Docks {
         for message in messages {
             let update = match message {
                 DockMessage::Host(host) => DockUpdate::Hosted(DockHostedView {
-                    view: ViewId::MAIN,
+                    view: ViewId(host.child.child.0),
                     hosted: match host.hold {
                         DockHold::Hosted(hosted) => Some(hosted),
                         DockHold::Placing | DockHold::Released => None,
                     },
                 }),
                 DockMessage::Close(close) => DockUpdate::Close(DockClosedTab {
-                    view: ViewId::MAIN,
+                    view: ViewId(close.child.child.0),
                     tab: close.tab,
                 }),
                 DockMessage::Declare(_) | DockMessage::Request(_) => continue,
@@ -164,30 +173,50 @@ impl Docks {
         let Some(instance) = self.outermost.as_ref().map(|held| held.instance) else {
             return;
         };
-        let declaration = self.with_menus(instance);
+        let beside = self.beside.iter().filter(|((of, _), _)| *of == instance);
+        let declared: BTreeMap<ViewId, DockDeclaration> = beside
+            .map(|((_, view), declaration)| (*view, declaration))
+            .chain(
+                self.declared
+                    .get(&instance)
+                    .map(|main| (ViewId::MAIN, main)),
+            )
+            .map(|(view, declaration)| (view, self.with_menus(instance, declaration)))
+            .collect();
         let Some(outermost) = &mut self.outermost else {
             return;
         };
-        if outermost.declared == declaration {
-            return;
+        let held = std::mem::replace(&mut outermost.declared, declared);
+        let views: BTreeSet<ViewId> = held
+            .keys()
+            .chain(outermost.declared.keys())
+            .copied()
+            .collect();
+        for view in views {
+            let declaration = outermost.declared.get(&view);
+            if held.get(&view) != declaration {
+                self.epoch += 1;
+                outermost.updates.push(DockUpdate::Child(DockDeclaredChild {
+                    child: outermost_in(view),
+                    declaration: declaration.cloned(),
+                    epoch: self.epoch,
+                }));
+            }
         }
-        outermost.declared = declaration.clone();
-        self.epoch += 1;
-        outermost.updates.push(DockUpdate::Child(DockDeclaredChild {
-            child: OUTERMOST,
-            declaration,
-            epoch: self.epoch,
-        }));
     }
 
-    /// What `instance` declares, each of its tabs with the menu its view has.
-    fn with_menus(&self, instance: EditorInstanceId) -> Option<DockDeclaration> {
-        let mut declaration = self.declared.get(&instance)?.clone();
+    /// `declaration`, which `instance` made, each of its tabs with the menu its view has.
+    fn with_menus(
+        &self,
+        instance: EditorInstanceId,
+        declaration: &DockDeclaration,
+    ) -> DockDeclaration {
+        let mut declaration = declaration.clone();
         for tab in declaration.tabs.iter_mut().filter(|tab| tab.tab.is_own()) {
             let menu = self.menus.get(&(instance, ViewId(tab.tab.tab)));
             tab.view = menu.cloned().unwrap_or_default();
         }
-        Some(declaration)
+        declaration
     }
 
     /// The editor registered for `block`, if one is (`register`): the docks know one editor of
@@ -203,6 +232,7 @@ impl Docks {
         self.children.remove(&instance);
         self.offscreen.remove(&instance);
         self.declared.remove(&instance);
+        self.beside.retain(|(held, _), _| *held != instance);
         self.hosted.remove(&instance);
         self.hosting.retain(|(root, _), _| *root != instance);
         self.held.retain(|(placer, _)| *placer != instance);
@@ -280,27 +310,33 @@ impl Docks {
             match message {
                 DockMessage::Declare(declare) => {
                     let instance = declare.view.instance;
-                    if declare.view.view != ViewId::MAIN || !self.owns(app, instance) {
+                    if !self.owns(app, instance) {
                         continue;
                     }
-                    match declare.declaration {
-                        Some(declaration) => self.declared.insert(instance, declaration),
-                        None => self.declared.remove(&instance),
+                    let further = (instance, declare.view.view);
+                    match (declare.view.view.is_main(), declare.declaration) {
+                        (true, Some(declaration)) => self.declared.insert(instance, declaration),
+                        (true, None) => self.declared.remove(&instance),
+                        (false, Some(declaration)) => self.beside.insert(further, declaration),
+                        (false, None) => self.beside.remove(&further),
                     };
                     self.refresh();
                 }
                 DockMessage::Request(request) => {
                     let instance = request.view.instance;
-                    if request.view.view == ViewId::MAIN && self.owns(app, instance) {
+                    if self.owns(app, instance) {
                         if let Some(outermost) = &mut self.outermost
                             && outermost.instance == instance
                         {
                             let asked = DockChildRequest {
-                                child: OUTERMOST,
+                                child: outermost_in(request.view.view),
                                 owner: Vec::new(),
                                 request: request.request,
                             };
                             outermost.updates.push(DockUpdate::ChildRequest(asked));
+                            continue;
+                        }
+                        if !request.view.view.is_main() {
                             continue;
                         }
                         let restore = matches!(request.request, DockRequest::Restore(_));
@@ -434,6 +470,18 @@ impl Docks {
             child: tab.child,
         };
         let (instance, tab) = self.owner(child, tab.tab)?;
+        self.view_of(instance, tab)
+    }
+
+    /// The view shown as the tab `tab` of the outermost instance's dock, and the app of its
+    /// editor.
+    pub fn outermost_view(&self, tab: DockTabPath) -> Option<(&str, ViewRef)> {
+        let outermost = self.outermost.as_ref()?.instance;
+        let (instance, tab) = self.owner_from(outermost, tab)?;
+        self.view_of(instance, tab)
+    }
+
+    fn view_of(&self, instance: EditorInstanceId, tab: DockTabPath) -> Option<(&str, ViewRef)> {
         let app = self.apps.get(&instance)?;
         let view = ViewId(tab.tab);
         Some((app, ViewRef { instance, view }))
@@ -446,9 +494,13 @@ impl Docks {
 
     /// Whether the instance's view `view` is one of the bars its dock declares.
     pub fn is_bar(&self, instance: EditorInstanceId, view: u64) -> bool {
-        self.declared
+        let further = self.beside.iter().filter(|((of, _), _)| *of == instance);
+        let mut declared = self
+            .declared
             .get(&instance)
-            .is_some_and(|declaration| declaration.bar(&DockTabPath::own(view)).is_some())
+            .into_iter()
+            .chain(further.map(|(_, declaration)| declaration));
+        declared.any(|declaration| declaration.bar(&DockTabPath::own(view)).is_some())
     }
 
     fn owns(&self, app: &str, instance: EditorInstanceId) -> bool {
@@ -551,7 +603,11 @@ impl Docks {
         if record.placed || self.offscreen.contains(&placer) {
             return true;
         }
-        match docked.contains(&placer) {
+        // The outermost's dock is hosted beside it, as a docked child's is.
+        let beside = self.outermost.as_ref().is_some_and(|held| {
+            held.instance == placer && held.declared.contains_key(&ViewId::MAIN)
+        });
+        match beside || docked.contains(&placer) {
             // The root holds its tabs, so its own declaration says whether it still has this one,
             // unless the tab shows another child by now.
             true => {
@@ -698,7 +754,7 @@ impl Docks {
         if depth > MAX_DOCK_NESTING {
             return None;
         }
-        let mut declaration = self.with_menus(instance)?;
+        let mut declaration = self.with_menus(instance, self.declared.get(&instance)?);
         for bar in &mut declaration.bars {
             if let Some(parked) = self.returning(instance, &bar.tab) {
                 bar.placement = parked.placement;
@@ -992,6 +1048,8 @@ impl Docks {
         }
     }
 
+    /// Keeps where `own` has `instance`'s bars, and adds to it, where they last were, those it
+    /// lacks: a child took the frame they show in, or the root has yet to hear of them.
     fn park(&mut self, instance: EditorInstanceId, own: &mut DockHosted) {
         self.shown_bars.retain(|(held, _)| *held != instance);
         for bar in &own.layout.bars {
@@ -1005,22 +1063,13 @@ impl Docks {
                 },
             );
         }
-        let Some((_, record)) = self.frame_record(instance) else {
-            return;
-        };
         let Some(declaration) = self.declared.get(&instance) else {
             return;
         };
-        let taken = (record.tab != ViewId::MAIN.0).then(|| DockTabPath::own(record.tab));
         let hidden: Vec<DockPlacedBar> = declaration
             .bars
             .iter()
             .filter(|bar| bar.tab.is_own())
-            .filter(|bar| {
-                taken
-                    .as_ref()
-                    .is_none_or(|taken| bar.owner.as_ref() == Some(taken))
-            })
             .filter(|bar| !self.shown_bars.contains(&(instance, bar.tab.tab)))
             .map(|bar| {
                 let parked = self.parked.get(&(instance, bar.tab.tab));
@@ -1056,8 +1105,16 @@ impl Docks {
         if self.joins(root) {
             return None;
         }
-        let mut placer = root;
-        let mut path = tab.through(child);
+        let (owner, path) = self.owner_from(root, tab.through(child))?;
+        (owner != root).then_some((owner, path))
+    }
+
+    /// The instance declaring the tab `path` of `placer`'s dock leads to, and the tab there.
+    fn owner_from(
+        &self,
+        mut placer: EditorInstanceId,
+        mut path: DockTabPath,
+    ) -> Option<(EditorInstanceId, DockTabPath)> {
         while let Some(first) = path.via.first().copied() {
             let record = self.children.get(&placer)?.get(&first)?;
             let instance = self.instance_of(placer, record)?;
@@ -1065,7 +1122,7 @@ impl Docks {
             placer = instance;
             path = within;
         }
-        (placer != root).then_some((placer, path))
+        Some((placer, path))
     }
 }
 

@@ -2431,7 +2431,9 @@ dependencies = [
  "be-lib-ui-types",
  "be-lib-window-system",
  "be-root-accounts-ui",
+ "be-root-desk",
  "be-sdk-api",
+ "be-sdk-beui-dock",
  "be-sdk-beui-root",
  "be-sdk-manifest",
  "be-sdk-root",
@@ -2458,6 +2460,16 @@ name = "be-root-accounts-ui"
 version = "0.1.0"
 dependencies = [
  "be-lib-window-system",
+ "beui",
+ "beui-host",
+]
+
+[[package]]
+name = "be-root-desk"
+version = "0.1.0"
+dependencies = [
+ "be-lib-ui-types",
+ "be-sdk-test",
  "beui",
  "beui-host",
 ]

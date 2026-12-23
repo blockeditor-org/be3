@@ -75,8 +75,8 @@ impl RevisionHistory {
         let target = create_signal(None::<TabItem>);
         // Listed only while the panel shows: every edit saved in the file adds a revision.
         let listed = create_memo(move || {
-            let shown = workspace.on_dock_host(REVISIONS, |host, tab| host.is_shown(tab));
-            target.get().filter(|_| shown == Some(true))
+            let shown = workspace.layout().is_shown(&REVISIONS);
+            target.get().filter(|_| shown)
         });
         let history = create_memo(move || {
             let item = listed.get()?;

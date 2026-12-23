@@ -46,7 +46,7 @@ fn closing_a_fullscreen_tab_leaves_the_tab_beside_it_in_its_window() {
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     harness.settle();
 
-    layout.enter_fullscreen(&1, Some(Rect::from_min_size(Pos2::ZERO, WIDE_VIEWPORT)));
+    layout.enter_fullscreen(&1);
     harness.settle();
     assert_eq!(layout.fullscreen(), Some(1));
 

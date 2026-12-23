@@ -6,10 +6,12 @@
 //! settle (`Children::hear_root_dock`).
 
 use super::*;
+use be_lib_ui_types::WindowEdge;
 use be_sdk_api::{DockMessage, Occluder};
 
-/// The child the session's editor is to the root's dock.
-pub use be_sdk_app_host::docks::OUTERMOST;
+/// The child the session's editor is to the root's dock, and its view of a further display to the
+/// one there.
+pub use be_sdk_app_host::docks::{OUTERMOST, outermost_in};
 
 /// A body the root's dock shows: the view of its tab, dialog or bar
 /// (`ChildContent::DockTab`).
@@ -34,6 +36,17 @@ pub(super) struct RootDock {
     ask: Option<ChildId>,
     pub(super) said: Vec<DockMessage>,
     pub(super) updates: Vec<DockUpdate>,
+    pub(super) grabs: Vec<DockGrab>,
+}
+
+/// A program window in a body of the root's dock asked to be moved, or resized by an edge, by the
+/// press it holds: the dock's to do, once the press is handed to it (`Embedding::hand_over`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DockGrab {
+    /// The layer showing the window.
+    pub layer: LayerId,
+    pub body: ChildId,
+    pub edge: Option<WindowEdge>,
 }
 
 impl RootDock {
@@ -46,19 +59,39 @@ impl RootDock {
         let (app, _) = self.session.as_ref()?;
         Some(app.layer_id(self.screen(body)?))
     }
+
+    /// Has what `placed` places in its bodies point at the bodies' tabs, which are out of the
+    /// session's sight: what fills a tab points there (`child-placement.anchor`).
+    pub(super) fn anchor(&self, placed: &mut [ChildPlacements]) {
+        let Some((_, session)) = &self.session else {
+            return;
+        };
+        let docked = placed.iter_mut().filter(|held| held.instance == *session);
+        for placements in docked {
+            let mut bodies = self.bodies.iter();
+            let Some(body) = bodies.find(|body| ViewId(body.tab) == placements.view) else {
+                continue;
+            };
+            let origin = body.placement.rect.min.to_vec2();
+            let tab = body.placement.anchor.map(|tab| tab.translate(-origin));
+            for child in &mut placements.children {
+                child.anchor = child.anchor.or(tab);
+            }
+        }
+    }
 }
 
 impl Children {
     /// Places `bodies`, bottom first with `occluders` over them, in the root's dock, for the
-    /// session's editor `editor` of `app`. Answers the screens to ask that editor for besides
-    /// its views.
+    /// session `hosted`. Answers the screens to ask its editor for besides its views, which open
+    /// windows where those do.
     pub fn place_docked(
         &mut self,
-        app: &Embedded,
-        editor: EditorInstanceId,
+        hosted: &Hosted,
         bodies: Vec<RootBody>,
         occluders: Vec<Occluder>,
     ) -> Vec<ScreenRequest> {
+        let (app, editor) = (&hosted.app, hosted.editor);
         self.docks.set_outermost(editor);
         let placements = ChildPlacements {
             instance: editor,
@@ -96,7 +129,10 @@ impl Children {
             root.stacking.insert(ask.body, stacked);
             let screen = tab_screen_of(&mut root.tabs, &mut root.given, editor, ask.tab);
             app.note_bar(screen, self.docks.is_bar(editor, ask.tab));
-            screens.push(tab_screen(screen, editor, &ask, false));
+            screens.push(ScreenRequest {
+                windows: hosted.hosts_windows,
+                ..tab_screen(screen, editor, &ask, false)
+            });
             root.bodies.push(ask);
         }
         root.tabs.retain(|tab| tab.asked);
@@ -113,22 +149,66 @@ impl Children {
         std::mem::take(&mut self.root_dock.updates)
     }
 
-    /// Moves the keyboard into `body` of the root's dock once it shows.
-    pub fn focus_docked(&mut self, body: ChildId) {
-        self.root_dock.ask = Some(body);
+    /// The windows in the root's dock's bodies that asked to be moved since this was last asked.
+    pub fn take_dock_grabs(&mut self) -> Vec<DockGrab> {
+        std::mem::take(&mut self.root_dock.grabs)
     }
 
-    /// The body of the root's dock `layer` shows, or shows a child of.
+    /// The body of the root's dock the window `layer` shows is placed in.
+    pub(super) fn docked_window(&self, layer: LayerId) -> Option<ChildId> {
+        let (editor, view, _) = self.surface_of(layer)?;
+        let mut bodies = self.root_dock.bodies.iter();
+        bodies
+            .find(|body| (body.editor, ViewId(body.tab)) == (editor, view))
+            .map(|body| body.body)
+    }
+
+    /// Moves the keyboard into `body` of the root's dock once it shows; none takes the ask back.
+    pub fn focus_docked(&mut self, body: Option<ChildId>) {
+        self.root_dock.ask = body;
+    }
+
+    /// Whether `layer` shows a body of the root's dock.
+    pub(super) fn is_docked(&self, layer: LayerId) -> bool {
+        let mut bodies = self.root_dock.bodies.iter();
+        bodies.any(|body| self.root_dock.layer(body) == Some(layer))
+    }
+
+    /// The body of the root's dock `layer` shows, or shows something placed in.
     pub fn docked_into(&self, layer: LayerId) -> Option<ChildId> {
         let bodies = &self.root_dock.bodies;
-        let holding = |body: &&TabAsk| {
-            self.root_dock.layer(body) == Some(layer)
-                || self
-                    .shown
-                    .iter()
-                    .any(|child| child.view == ViewId(body.tab) && child.holds(layer))
+        let holding = |body: &&TabAsk| self.root_dock.layer(body) == Some(layer);
+        bodies
+            .iter()
+            .find(holding)
+            .or_else(|| {
+                let view = self.view_placing(layer)?;
+                bodies.iter().find(|body| ViewId(body.tab) == view)
+            })
+            .map(|body| body.body)
+    }
+
+    /// The view of the editors these are the children of that `layer` shows something placed in:
+    /// the body of a joined dock's tab, a panel of the host's, a program's window, or a child.
+    fn view_placing(&self, layer: LayerId) -> Option<ViewId> {
+        let shows = |body: &&TabAsk| {
+            self.owner(body.editor, &body.via).is_some_and(|owner| {
+                let tabs = owner.tabs.borrow();
+                let screen = tabs.iter().find(|tab| tab.tab == body.tab);
+                let own = owner
+                    .hosted()
+                    .zip(screen)
+                    .is_some_and(|((app, _), tab)| app.layer_id(tab.screen) == layer);
+                own || owner.nested.borrow().view_placing(layer) == Some(ViewId(body.tab))
+            })
         };
-        bodies.iter().find(holding).map(|body| body.body)
+        let body = self.bodies.iter().find(shows).map(|body| body.view);
+        let surface = || self.surface_of(layer).map(|(_, view, _)| view);
+        let child = || {
+            let child = self.shown.iter().find(|child| child.holds(layer))?;
+            Some(child.view)
+        };
+        body.or_else(surface).or_else(child)
     }
 
     /// Where the root's dock's ask for the keyboard moves it.
@@ -138,14 +218,26 @@ impl Children {
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
         let asked = self.root_dock.ask?;
-        if focused.is_some_and(|focused| self.docked_into(focused) == Some(asked)) {
+        let bodies = &self.root_dock.bodies;
+        let body = bodies.iter().find(|body| body.body == asked)?;
+        let shown = |held: &&TabAsk| (held.editor, held.view) == (body.editor, ViewId(body.tab));
+        let holds = |focused| {
+            let mut joined = self.bodies.iter().filter(shown);
+            self.docked_into(focused) == Some(asked)
+                || joined.any(|held| self.owner_holds(held, focused))
+        };
+        if focused.is_some_and(holds) {
             self.root_dock.ask = None;
             return None;
         }
-        let bodies = &self.root_dock.bodies;
-        let body = bodies.iter().find(|body| body.body == asked)?;
+        // Who owns the tab of a joined dock it shows is known once the docks place it.
+        let mut unresolved = self.unresolved_bodies.iter();
+        if unresolved.any(|(editor, view, _)| (*editor, *view) == (body.editor, ViewId(body.tab))) {
+            return None;
+        }
         let layer = self.root_dock.layer(body).filter(|layer| drawn(*layer))?;
         self.root_dock.ask = None;
+        self.end_restood();
         Some(KeyboardMove::Into(layer))
     }
 

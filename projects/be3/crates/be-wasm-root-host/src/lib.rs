@@ -265,6 +265,14 @@ struct Core<G> {
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
     display_watchers: Vec<Reply<be_wasm_root_api::DisplayState>>,
+    /// What happened at the walls and regions the root watches, which `host.screen-input`
+    /// answers: none where the host does not move the pointer itself.
+    screen_input: Option<be_wasm_root_api::ScreenInput>,
+    /// The root's `host.screen-input` calls waiting for it to change from what they saw.
+    screen_input_watchers: Vec<Reply<be_wasm_root_api::ScreenInput>>,
+    /// The walls and regions the root last asked to watch (`host.watch-screen`), until the host
+    /// takes them.
+    watched_screen: Option<be_lib_ui_types::WatchedScreen>,
     /// How the root answered the display question asked (`host.answer-display`), each round
     /// and whether kept, until the host takes them: only answers to the round asked when the
     /// answer came.
@@ -572,6 +580,9 @@ impl<G: Inline> Core<G> {
                 asking: None,
             },
             display_watchers: Vec::new(),
+            screen_input: None,
+            screen_input_watchers: Vec::new(),
+            watched_screen: None,
             display_answers: Vec::new(),
             core: be_wasm_root_api::HostView {
                 generation: 1,
@@ -931,6 +942,31 @@ impl<G: Inline> Core<G> {
             reply.send(&mut self.connection, &self.displays);
         }
         answered
+    }
+
+    /// Shows the root what happened at the walls and regions it watches (`host.screen-input`),
+    /// in place of what it showed. Answers whether a root's call waited for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn show_screen_input(&mut self, state: be_lib_ui_types::ScreenInputState) -> bool {
+        let generation = match &self.screen_input {
+            Some(shown) if shown.state == state => return false,
+            Some(shown) => shown.generation + 1,
+            None => 1,
+        };
+        let input = be_wasm_root_api::ScreenInput { generation, state };
+        let watching = std::mem::take(&mut self.screen_input_watchers);
+        let answered = !watching.is_empty();
+        for reply in watching {
+            reply.send(&mut self.connection, &input);
+        }
+        self.screen_input = Some(input);
+        answered
+    }
+
+    /// The walls and regions the root last asked to watch, if it asked since the last call.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_watched_screen(&mut self) -> Option<be_lib_ui_types::WatchedScreen> {
+        self.watched_screen.take()
     }
 
     /// Shows the root what the host shows the person of itself (`host.core`), in place of what it
@@ -1568,6 +1604,14 @@ impl<G: Inline> Core<G> {
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
+                        .screen_input_watchers
+                        .iter()
+                        .position(|reply| reply.op() == op)
+                    {
+                        self.screen_input_watchers
+                            .remove(at)
+                            .fail(&mut self.connection, OpError::Canceled);
+                    } else if let Some(at) = self
                         .idling
                         .iter()
                         .position(|idling| idling.reply.op() == op)
@@ -1731,6 +1775,16 @@ impl<G: Inline> Core<G> {
                 true => self.display_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.displays),
             },
+            host::embed::Call::ScreenInput { seen, reply } => match &self.screen_input {
+                Some(input) if input.generation != seen => {
+                    reply.send(&mut self.connection, input);
+                }
+                _ => self.screen_input_watchers.push(reply),
+            },
+            host::embed::Call::WatchScreen { watched, reply } => {
+                self.watched_screen = Some(watched);
+                reply.send(&mut self.connection, &());
+            }
             host::embed::Call::Core { seen, reply } => match seen == self.core.generation {
                 true => self.core_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.core),

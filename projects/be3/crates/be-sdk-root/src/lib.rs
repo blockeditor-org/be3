@@ -82,17 +82,18 @@ mod unheard;
 mod windows;
 
 pub use children::{
-    ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, OUTERMOST,
-    PanelPlace, PanelReport, RootBody, Spawning, apps_in_use, child_screen, closes_answered,
-    closing_app, display_screen, embed_pooled, framing_screen, let_go_of_apps, main_screen,
-    preview_screen, preview_screen_of, release_pooled, set_host_popups, set_memory_pressure,
-    set_window, settle_pictures, stop_idle_apps, warm_app,
+    ALREADY_OPEN_ABOVE, Around, Children, DockGrab, Escaping, KeyboardMove, NOT_SHOWN_YET,
+    OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, apps_in_use, child_screen,
+    closes_answered, closing_app, display_screen, embed_pooled, framing_screen, let_go_of_apps,
+    main_screen, outermost_in, preview_screen, preview_screen_of, release_pooled, set_host_popups,
+    set_memory_pressure, set_window, settle_pictures, stop_idle_apps, warm_app,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants, describing,
     next_document, next_frame, now, phone, set_clock, set_describing, set_drive, set_preferences,
     staged_apps, take_in_deferred, tell_editor, when_apps_change,
 };
+pub use intercept::Interceptor;
 pub use own::OwnSurface;
 use unheard::Unheard;
 pub use windows::{Delivery, Windows};
@@ -552,14 +553,16 @@ impl Embedding {
         self.forward(replay);
     }
 
-    /// The program window `layer` has its placer go on with the press it holds, if it holds one:
-    /// `tell` tells the placer what for before the press reaches it.
-    pub(crate) fn hand_over(&mut self, layer: LayerId, tell: impl FnOnce()) {
-        let told = self.windows.hand_over(layer);
-        if !told.is_empty() {
-            tell();
-            self.forward(told);
+    /// The program window `layer` has `to`, which it is placed in, go on with the press it holds,
+    /// if it holds one: `tell` tells that what for before the press reaches it. Answers what the
+    /// root's own surfaces hear.
+    pub fn hand_over(&mut self, layer: LayerId, to: LayerId, tell: impl FnOnce()) -> Vec<Delivery> {
+        let told = self.windows.hand_over(layer, to);
+        if told.is_empty() {
+            return told;
         }
+        tell();
+        self.forward(told).own
     }
 
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
@@ -756,7 +759,8 @@ impl Embedding {
 
     /// Hands the system's back (`Input::Back`), which the router gives the root's own layer, to
     /// the topmost screen shown in `window` whose app takes it (`window-requests.handles-back`),
-    /// as be-host gives it to the topmost view that handles it. A surface of the root's own that
+    /// as be-host gives it to the topmost view that handles it, or to the root's own surface that
+    /// shows what the apps are in (`intercept_by`), which goes back once nothing in it does. A surface of the root's own that
     /// captures presses (a dialog, the lock screen) takes it from everything beneath, and while an
     /// editor presents, the root's layer answers for it.
     fn hand_back(&self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
@@ -780,7 +784,12 @@ impl Embedding {
                                 .is_some_and(|requests| requests.handles_back)
                         })
                 });
-                match over.or(taker.filter(|_| !presenting)) {
+                let around = self.intercepting.by.as_ref().filter(|by| by.handles_back);
+                let around = around.and_then(|by| {
+                    let mut shown = self.windows.layers(window).iter();
+                    shown.find(|layer| layer.shown && layer.id == by.layer)
+                });
+                match over.or(taker.or(around).filter(|_| !presenting)) {
                     Some(layer) => Delivery {
                         target: layer.id,
                         surface: layer.surface,
@@ -1445,12 +1454,12 @@ impl Embedding {
     }
 
     /// The editor whose view has the keyboard in `window`, with the app running it and the
-    /// screen showing that view: what the root's command palette lists the actions of first.
+    /// screen showing that view, the session's own while the root's dock has it: what the root's command palette lists the actions of first.
     pub fn focused_editor(
         &self,
         window: Option<u64>,
     ) -> Option<(Embedded, EditorInstanceId, be_sdk_api::ScreenId)> {
-        let focused = self.focused(window)?.id;
+        let focused = self.acting_for(window, self.focused(window)?.id);
         self.apps.iter().find_map(|app| {
             let (editor, screen) = app.screen_at(focused)?;
             Some((app.clone(), editor, screen))
@@ -1915,10 +1924,16 @@ impl Embedding {
     /// What `window` asks of its host for the apps it shows, as `be3:root`'s `frame-done`
     /// carries it: the cursor shape of the screen under the pointer, the pointer lock while the
     /// focused screen holds it (`drew` grants it), and every sample of the pointer's moves while
-    /// a screen it shows asks for them. Over the root's own surfaces the cursor is the default
-    /// one: a root that draws its own controls sets its own.
-    pub fn requests(&self, window: Option<u64>) -> Requests {
-        let mut requests = requests(&self.windows, window, |surface| asks(&self.apps, *surface));
+    /// a screen it shows asks for them. `own` says what a surface of the root's own asks.
+    pub fn requests(
+        &self,
+        window: Option<u64>,
+        own: impl Fn(u32) -> Option<WindowRequests>,
+    ) -> Requests {
+        let mut requests = requests(&self.windows, window, |surface| match surface {
+            Surface::Root(surface) => own(*surface),
+            surface => asks(&self.apps, *surface),
+        });
         // Something carried over an editor that takes it shows that it would land there.
         let accepted = self.carried.as_ref().is_some_and(|carried| {
             carried.over.as_ref().is_some_and(|(over, _)| {

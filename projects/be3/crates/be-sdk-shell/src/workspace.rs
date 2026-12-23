@@ -8,18 +8,17 @@ use std::rc::Rc;
 
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockNode, DockPane, DockTab, DockWindow, DockingLayout, TabId,
+    DockEntry, DockNode, DockPane, DockTab, DockWindow, DockWindowPlace, DockingLayout, TabId,
 };
-use be_sdk_beui::beui::dock_host::styled::DockHostLayout;
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Rect};
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, DisplaysWatch, Editor,
-    EditorHost, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
-    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
-    ShareLink, ShellDialog, WindowsWatch,
+    AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
+    Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId, LoadingPane,
+    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, ShareLink,
+    ShellDialog, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -46,7 +45,6 @@ pub struct Focus {
 
 struct State {
     layout: DockingLayout<TabId>,
-    host: DockHostLayout,
     /// The saved layout was put back, or there was none: what `save` waits for.
     restored: Signal<bool>,
     handles: RefCell<HashMap<Uuid, BlockList>>,
@@ -103,7 +101,6 @@ pub struct Workspace {
     pub(crate) ending: Signal<bool>,
     pub(crate) catalog: Memo<Vec<HostProgram>>,
     pub(crate) launchable: Memo<bool>,
-    pub(crate) screens: Memo<Vec<Rect>>,
     unreadable: Signal<Option<String>>,
     panels: Signal<Vec<HostPanel>>,
     history_request: Signal<Option<be_sdk_beui::HistoryRequest>>,
@@ -167,15 +164,10 @@ impl Workspace {
         let windows = create_memo(move || entries.with(|entries| listed_windows(entries)));
         let listing = editor.watch::<ProgramsWatch>();
         let catalog = create_memo(move || listing.with(|listing| listing.programs.clone()));
-        let displays = editor.watch::<DisplaysWatch>();
-        let screens = create_memo(move || {
-            displays.with(|displays| displays.iter().map(|display| display.rect).collect())
-        });
         let default_editors = editor.effective_settings::<EditorSettings>();
         let workspace = Self {
             state: store(State {
                 layout: DockingLayout::new(),
-                host: DockHostLayout::new(),
                 restored: create_signal(false),
                 handles: RefCell::new(HashMap::new()),
                 block_types: RefCell::new(HashMap::new()),
@@ -225,7 +217,6 @@ impl Workspace {
             ending: create_signal(false),
             catalog,
             launchable: editor.offered::<ProgramsWatch>(),
-            screens,
             unreadable: create_signal(None),
             panels,
             history_request: create_signal(None),
@@ -368,20 +359,6 @@ impl Workspace {
         self.history_request.read_only()
     }
 
-    pub fn dock_host(&self) -> DockHostLayout {
-        let inner = self.state.value();
-        inner.host
-    }
-
-    pub fn on_dock_host<R>(
-        &self,
-        tab: TabId,
-        act: impl FnOnce(DockHostLayout, TabId) -> R,
-    ) -> Option<R> {
-        let placed = self.layout().tab_of(&tab)?;
-        Some(act(self.dock_host(), placed))
-    }
-
     pub fn phone(&self) -> ReadSignal<bool> {
         self.phone.read_only()
     }
@@ -431,22 +408,15 @@ impl Workspace {
         })
     }
 
-    pub fn window_rect(&self, tab: TabId) -> Option<Rect> {
-        self.on_dock_host(tab, |host, tab| host.window_rect(tab))
-            .flatten()
-    }
-
     pub fn is_hidden(&self, tab: TabId) -> bool {
-        self.on_dock_host(tab, |host, tab| host.is_hidden(tab))
-            .unwrap_or(false)
+        self.layout().window_place(&tab) == Some(DockWindowPlace::Hidden)
     }
 
     pub fn hide(&self, tab: TabId) {
-        self.on_dock_host(tab, |host, tab| {
-            if untrack(|| host.window_rect(tab)).is_some() {
-                host.hide_window(tab);
-            }
-        });
+        let layout = self.layout();
+        if untrack(|| layout.window_place(&tab)).is_some() {
+            layout.place_window(&tab, DockWindowPlace::Hidden);
+        }
     }
 
     pub fn show(&self, tab: TabId) {
