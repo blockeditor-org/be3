@@ -286,19 +286,19 @@ impl Compare<'_> {
     }
 
     fn node(&mut self, id: NodeId, was: &Node, now: &Node) {
-        let reach = |shapes: &[&[(usize, Shape)]]| {
-            shapes
-                .iter()
-                .flat_map(|shapes| shapes.iter())
-                .fold(Rect::NOTHING, |reach, (_, shape)| {
-                    reach.union(bounds(shape))
-                })
+        // Where the shapes were and where they are, apart: a node far from where it was (one drawn
+        // by a `Replica` until now) changed nothing between the two.
+        let reach = |shapes: &[(usize, Shape)]| {
+            shapes.iter().fold(Rect::NOTHING, |reach, (_, shape)| {
+                reach.union(bounds(shape))
+            })
         };
         if was.fades != now.fades {
-            let reach = reach(&[&was.shapes, &now.shapes]);
-            for fade in fade_changes(&was.fades, &now.fades) {
-                let rects = self.outside(fade.intersect(reach));
-                self.need(rects, Why::Faded(id));
+            for reach in [reach(&was.shapes), reach(&now.shapes)] {
+                for fade in fade_changes(&was.fades, &now.fades) {
+                    let rects = self.outside(fade.intersect(reach));
+                    self.need(rects, Why::Faded(id));
+                }
             }
         }
         for rect in shape_changes(&was.shapes, &now.shapes, |old, new| old.same_look(new)) {
@@ -327,9 +327,10 @@ impl Compare<'_> {
                 })
                 .collect();
             if shifted_fades != now.fades {
-                let reach = reach(&[&shifted, &shown]);
-                for fade in fade_changes(&shifted_fades, &now.fades) {
-                    self.need([fade.intersect(reach).intersect(landed)], Why::Faded(id));
+                for reach in [reach(&shifted), reach(&shown)] {
+                    for fade in fade_changes(&shifted_fades, &now.fades) {
+                        self.need([fade.intersect(reach).intersect(landed)], Why::Faded(id));
+                    }
                 }
             }
             for rect in shape_changes(&shifted, &shown, |old, new| moved_same(old, new, landed)) {

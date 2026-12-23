@@ -26,6 +26,10 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
                 parts: keys,
                 ends: Func::new(move |keys: Vec<K>| ends(container.get_untracked(), &keys)),
                 gap: Func::new(move |drop| keys.with(|keys| gap_before(keys, &drop))),
+                last: Func::new(move |keys: Vec<K>| RowDrop::Among {
+                    parent: container.get_untracked(),
+                    after: keys.last().cloned(),
+                }),
                 shown: create_memo(move || {
                     current
                         .get()

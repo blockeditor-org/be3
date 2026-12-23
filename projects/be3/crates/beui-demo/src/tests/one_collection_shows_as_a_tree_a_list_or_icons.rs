@@ -18,6 +18,20 @@ fn one_collection_shows_as_a_tree_a_list_or_icons() {
     test.click("demo.disk.4");
     press_key(&mut test, beui::Key::ArrowDown);
     test.snapshot("a_collection_as_a_list");
+    test.click("demo.disk.groups");
+    test.settle();
+    test.click("demo.disk.6");
+    test.snapshot("a_collection_as_rows_under_headers");
+    press_key(&mut test, beui::Key::ArrowLeft);
+    press_key(&mut test, beui::Key::ArrowLeft);
+    test.settle();
+    assert!(
+        !test.shown("demo.disk.6"),
+        "Left goes to the row's header, and folds it"
+    );
+    press_key(&mut test, beui::Key::ArrowRight);
+    test.click("demo.disk.list");
+    test.settle();
     test.click("demo.disk.0");
     test.click("demo.disk.small");
     test.settle();

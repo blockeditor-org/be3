@@ -59,6 +59,14 @@ where
                 group.set(siblings);
                 Some(before)
             }),
+            last: Func::new(move |keys: Vec<K>| {
+                let top = keys.iter().rev();
+                let mut top = top.filter(|key| item.call((*key).clone()).depth == 0);
+                RowDrop::Among {
+                    parent: None,
+                    after: top.next().cloned(),
+                }
+            }),
             shown,
             key_press: Func::new(move |(key, press): (K, KeyPress)| {
                 key_press(item, roving, on_expand, &key, press)
