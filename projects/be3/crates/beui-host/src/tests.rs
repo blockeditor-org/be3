@@ -964,6 +964,7 @@ mod escape_with_the_focus_in_no_layer_passes_over_a_layer_that_never_closes;
 mod escaping_a_pick_clears_its_highlight;
 mod every_coalesced_sample_drags_and_the_last_carries_its_prediction;
 mod every_movement_comes_to_rest_where_it_is_going;
+mod every_overlay_leaves_a_window_its_host_covers;
 mod every_sample_drags_at_the_time_it_happened;
 mod every_srgb_color_has_a_place_in_an_oklch_wheels_triangle;
 mod every_styled_interactive_control_paints_a_keyboard_focus_ring;
@@ -3450,6 +3451,7 @@ pub(crate) const LAYER_SPACE: crate::LayerSpace = crate::LayerSpace {
         scale: Vec2::splat(1.0),
     },
     bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
+    covered: false,
 };
 
 pub(crate) fn give_layer_space(harness: &mut Harness) {

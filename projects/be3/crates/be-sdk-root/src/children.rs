@@ -2368,6 +2368,18 @@ impl Children {
         }
     }
 
+    /// Runs the command `id` the person picked from the menu of the tab `tab` of the root's dock,
+    /// `parent` running the session's editor.
+    pub fn pick_docked(&self, parent: &Embedded, tab: be_sdk_api::DockTabPath, id: String) {
+        let Some((key, view)) = self.docks.outermost_view(tab) else {
+            return;
+        };
+        let apps = self.every_app(parent);
+        if let Some(app) = apps.iter().find(|app| app_key(app.instance()) == key) {
+            app.pick_menu(view, id, None);
+        }
+    }
+
     /// The editor `placer` placed as `child`, any number of levels deep.
     fn editor_of(&self, placer: EditorInstanceId, child: ChildId) -> Option<Rc<Editor>> {
         self.shown.iter().find_map(

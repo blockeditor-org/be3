@@ -49,15 +49,15 @@ impl RootDock {
 
 impl Children {
     /// Places `bodies`, bottom first with `occluders` over them, in the root's dock, for the
-    /// session's editor `editor` of `app`. Answers the screens to ask that editor for besides
-    /// its views.
+    /// session `hosted`. Answers the screens to ask its editor for besides its views, which open
+    /// windows where those do.
     pub fn place_docked(
         &mut self,
-        app: &Embedded,
-        editor: EditorInstanceId,
+        hosted: &Hosted,
         bodies: Vec<RootBody>,
         occluders: Vec<Occluder>,
     ) -> Vec<ScreenRequest> {
+        let (app, editor) = (&hosted.app, hosted.editor);
         self.docks.set_outermost(editor);
         let placements = ChildPlacements {
             instance: editor,
@@ -95,7 +95,10 @@ impl Children {
             root.stacking.insert(ask.body, stacked);
             let screen = tab_screen_of(&mut root.tabs, editor, ask.tab);
             app.note_bar(screen, self.docks.is_bar(editor, ask.tab));
-            screens.push(tab_screen(screen, editor, &ask, false));
+            screens.push(ScreenRequest {
+                windows: hosted.hosts_windows,
+                ..tab_screen(screen, editor, &ask, false)
+            });
             root.bodies.push(ask);
         }
         root.tabs.retain(|tab| tab.asked);

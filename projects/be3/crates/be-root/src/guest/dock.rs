@@ -12,7 +12,7 @@ use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, DockDeclaration,
     DockHold, DockMessage, DockRequest, DockTabPath, DockUpdate, EditorInstanceId, HostTransform,
-    Occluder, TopBar, Vec2 as ViewVec2, ViewId, ViewRef,
+    Occluder, TopBar, Vec2 as ViewVec2,
 };
 use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
@@ -341,7 +341,7 @@ impl Root {
     ) -> Vec<be_sdk_api::ScreenRequest> {
         let mut dock = self.dock.borrow_mut();
         let Some(dock) = &mut *dock else {
-            return children.place_docked(&hosted.app, hosted.editor, Vec::new(), Vec::new());
+            return children.place_docked(hosted, Vec::new(), Vec::new());
         };
         dock.show_on(shown);
         dock.surface
@@ -349,11 +349,7 @@ impl Root {
             .expect("the root draws its dock with beui");
         for (of, id) in dock.held.picked.take() {
             if let ActionOf::DockTab(tab) = of {
-                let view = ViewRef {
-                    instance: hosted.editor,
-                    view: ViewId(tab.tab.tab),
-                };
-                hosted.app.pick_menu(view, id, None);
+                children.pick_docked(&hosted.app, tab.tab, id);
             }
         }
         if let Some(body) = dock.held.asked.take() {
@@ -361,7 +357,7 @@ impl Root {
         }
         children.hear_root_dock(dock.take_messages());
         let (bodies, occluders) = dock.bodies(shown);
-        children.place_docked(&hosted.app, hosted.editor, bodies, occluders)
+        children.place_docked(hosted, bodies, occluders)
     }
 
     /// Hands the root's dock what the docks have for it, made once the session's editor declares

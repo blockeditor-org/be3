@@ -92,10 +92,8 @@ impl Document {
         placement: Placement,
         window: WindowId,
     ) -> Option<LayerSpace> {
-        placement
-            .escapes()
-            .then(|| self.layer_space(window))
-            .flatten()
+        self.layer_space(window)
+            .filter(|space| space.covered || placement.escapes())
     }
 
     pub fn opener_of(&self, node: NodeId) -> NodeId {

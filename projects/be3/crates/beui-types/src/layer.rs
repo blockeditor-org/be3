@@ -341,6 +341,9 @@ impl Default for HostTransform {
 pub struct LayerSpace {
     pub to_host: HostTransform,
     pub bounds: Rect,
+    /// The host draws over the window (the dock it declares, hosted there), so every overlay
+    /// leaves it, not only one that may go past its edges.
+    pub covered: bool,
 }
 
 impl LayerSpace {

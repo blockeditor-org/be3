@@ -1,6 +1,6 @@
 use super::*;
+use crate::KeyChord;
 use crate::reactive::*;
-use beui_core::types::KeyChord;
 
 #[test]
 fn a_chord_nothing_in_the_document_takes_is_said_to_be_unheard() {
@@ -16,14 +16,13 @@ fn a_chord_nothing_in_the_document_takes_is_said_to_be_unheard() {
     });
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    let unheard = |harness: &Harness| {
-        let output = harness.output().expect("a frame ran");
+    let mut unheard = |inputs: Vec<Input>| {
+        let output = harness.frame(inputs);
         output.main().window.requests.unheard_keys.clone()
     };
-    harness.key(Key::Tab, Modifiers::NONE);
-    assert_eq!(unheard(&harness), [], "Tab moved the focus to the button");
-    harness.key(Key::P, Modifiers::CTRL);
-    assert_eq!(unheard(&harness), [KeyChord::new(Key::P, Modifiers::CTRL)]);
-    harness.frame(Vec::new());
-    assert_eq!(unheard(&harness), [], "said once, the frame it happened");
+    let tab = vec![key_event(Key::Tab, true)];
+    assert_eq!(unheard(tab), [], "Tab moved the focus to the button");
+    let chord = KeyChord::new(Key::P, Modifiers::NONE);
+    assert_eq!(unheard(vec![key_event(Key::P, true)]), [chord]);
+    assert_eq!(unheard(Vec::new()), [], "said once, the frame it happened");
 }

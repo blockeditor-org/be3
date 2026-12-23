@@ -426,6 +426,18 @@ impl Docks {
             child: tab.child,
         };
         let (instance, tab) = self.owner(child, tab.tab)?;
+        self.view_of(instance, tab)
+    }
+
+    /// The view shown as the tab `tab` of the outermost instance's dock, and the app of its
+    /// editor.
+    pub fn outermost_view(&self, tab: DockTabPath) -> Option<(&str, ViewRef)> {
+        let outermost = self.outermost.as_ref()?.instance;
+        let (instance, tab) = self.owner_from(outermost, tab)?;
+        self.view_of(instance, tab)
+    }
+
+    fn view_of(&self, instance: EditorInstanceId, tab: DockTabPath) -> Option<(&str, ViewRef)> {
         let app = self.apps.get(&instance)?;
         let view = ViewId(tab.tab);
         Some((app, ViewRef { instance, view }))
@@ -1025,8 +1037,16 @@ impl Docks {
         if self.joins(root) {
             return None;
         }
-        let mut placer = root;
-        let mut path = tab.through(child);
+        let (owner, path) = self.owner_from(root, tab.through(child))?;
+        (owner != root).then_some((owner, path))
+    }
+
+    /// The instance declaring the tab `path` of `placer`'s dock leads to, and the tab there.
+    fn owner_from(
+        &self,
+        mut placer: EditorInstanceId,
+        mut path: DockTabPath,
+    ) -> Option<(EditorInstanceId, DockTabPath)> {
         while let Some(first) = path.via.first().copied() {
             let record = self.children.get(&placer)?.get(&first)?;
             let instance = self.instance_of(placer, record)?;
@@ -1034,7 +1054,7 @@ impl Docks {
             placer = instance;
             path = within;
         }
-        (placer != root).then_some((placer, path))
+        Some((placer, path))
     }
 }
 
