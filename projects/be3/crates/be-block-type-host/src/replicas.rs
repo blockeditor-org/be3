@@ -556,6 +556,11 @@ struct PartWriting {
 /// write fed with nothing unsealed is taken whatever its size, as a whole put is.
 pub(crate) const UNSEALED_WRITES: usize = 8 << 20;
 
+/// How many times in a row the join of a block this device holds nothing of fails for now before
+/// its editors, loading till then, are told why (`Replicas::open_later`): about 15 s after the
+/// first.
+const TOLD_UNOPENED: u8 = 3;
+
 /// How a replica's join came out by `EARLY_OPEN` (`Io::EarlyOpened`): answered, or still going,
 /// which the replica, opened without it, takes once it is (`join_later`).
 pub enum EarlyJoin {
@@ -1977,8 +1982,9 @@ pub struct Replicas<H: Host> {
     /// view: they join their session once it is sent, or the account may (`created`).
     uncreated: HashSet<Uuid>,
     /// Blocks this device holds nothing of to open, whose join failed for now while it was
-    /// connected: the host opens each again when due (`take_openings_due`), until it opens, fails
-    /// for good or closes.
+    /// connected, or which this account may not view: the host opens each again when due
+    /// (`take_openings_due`), after a while or once the account may view it (`created`), until it
+    /// opens, fails for good or closes.
     unopened: HashMap<Uuid, be_sdk_type_guest::Retry>,
     /// Blocks whose replica opens beside the host's commands while its join is out (`open`).
     opening: HashMap<Uuid, EarlyOpening>,
@@ -2707,12 +2713,25 @@ impl<H: Host> Replicas<H> {
             .collect()
     }
 
-    /// Has the host open `block` again after a while (`opens_at`). Not while disconnected:
-    /// reconnecting opens what the host wants.
-    fn open_later(&mut self, peer: &Peer<H::Store>, block: Uuid) {
-        if peer.is_attached() {
-            let now = self.modules.clock().now().as_millis() as u64;
-            self.unopened.entry(block).or_default().failed(now);
+    /// Has the host open `block`, whose join failed for now with `why`, again after a while
+    /// (`opens_at`). Not while disconnected: reconnecting opens what the host wants. The answer
+    /// `open` gives: once it failed `TOLD_UNOPENED` times in a row, why, which its editors show
+    /// until it opens.
+    fn open_later(
+        &mut self,
+        peer: &Peer<H::Store>,
+        block: Uuid,
+        why: String,
+    ) -> Result<(), String> {
+        if !peer.is_attached() {
+            return Ok(());
+        }
+        let now = self.modules.clock().now().as_millis() as u64;
+        let retry = self.unopened.entry(block).or_default();
+        retry.failed(now);
+        match retry.failures() < TOLD_UNOPENED {
+            true => Ok(()),
+            false => Err(why),
         }
     }
 
@@ -2788,7 +2807,7 @@ impl<H: Host> Replicas<H> {
 
     /// Opens `block`'s replica, or says why it gave up: no module serves the type, or opening
     /// failed. A block waiting for a key, or out of reach with nothing here to read yet, has not
-    /// given up. A replica that joins its session waits for the join or `EARLY_OPEN`, whichever
+    /// given up, though one whose join keeps failing says why while it is tried on (`open_later`). A replica that joins its session waits for the join or `EARLY_OPEN`, whichever
     /// comes first, and has opened as this returns: `open_beside` opens it beside the host's
     /// other work instead.
     pub async fn open(
@@ -2870,8 +2889,7 @@ impl<H: Host> Replicas<H> {
                     // Whether the key is here cannot be told: neither locked nor opened, so
                     // the kept edits stay as they are.
                     Err(error) if error.is_unreachable() => {
-                        self.open_later(peer, block);
-                        return Ok(());
+                        return self.open_later(peer, block, error.to_string());
                     }
                     Err(_) => false,
                 },
@@ -3126,6 +3144,7 @@ impl<H: Host> Replicas<H> {
             }
             _ => joined,
         };
+        let why = joined.as_ref().err().map(ToString::to_string);
         let joined = match joined {
             Err(error) if error.is_for_now() && peer.known_summary(block).is_some() => {
                 if !unreachable(&error) {
@@ -3145,9 +3164,16 @@ impl<H: Host> Replicas<H> {
                 if head.is_some() && peer.held_head(block).is_none() {
                     // Nothing to read: the block opens once its join succeeds, and meanwhile
                     // takes no edits it could never journal or publish.
-                    if !joins_later {
-                        self.open_later(peer, block);
+                    if let Some(why) = why {
+                        return self.open_later(peer, block, why);
                     }
+                    // Or once the account may view it (`created`).
+                    match cannot_join(peer, block) {
+                        true => self
+                            .unopened
+                            .insert(block, be_sdk_type_guest::Retry::default()),
+                        false => self.unopened.remove(&block),
+                    };
                     return Ok(());
                 }
                 (client, session_of(client), head, true, None)
@@ -3167,9 +3193,9 @@ impl<H: Host> Replicas<H> {
             // Nothing is kept here to open from: it opens once its join succeeds, and is loading
             // till then.
             Err(error) if error.is_for_now() => {
+                let why = error.to_string();
                 H::record_sync(shared, error);
-                self.open_later(peer, block);
-                return Ok(());
+                return self.open_later(peer, block, why);
             }
             Err(error) => {
                 self.unopened.remove(&block);
@@ -6782,6 +6808,11 @@ impl<H: Host> Replicas<H> {
         for block in sent {
             let Some((replica, open)) = self.replica_of(block) else {
                 self.uncreated.remove(&block);
+                // Nothing of it was here to open: the host opens it now.
+                let now = self.modules.clock().now().as_millis() as u64;
+                if let Some(retry) = self.unopened.get_mut(&block) {
+                    retry.hasten(now);
+                }
                 continue;
             };
             if !open.status.clean || !peer.pending_commits(block).is_empty() {

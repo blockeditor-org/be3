@@ -48,6 +48,16 @@ impl Retry {
         self.at
     }
 
+    /// How often it failed since it last went through.
+    pub fn failures(&self) -> u8 {
+        self.failures
+    }
+
+    /// Has it tried again at once: what it failed for has passed.
+    pub fn hasten(&mut self, now: u64) {
+        self.at = Some(now);
+    }
+
     pub fn failed(&mut self, now: u64) {
         let wait = (RETRY_INTERVAL << self.failures.min(4)).min(RETRY_CEILING);
         self.failures = self.failures.saturating_add(1);

@@ -520,7 +520,9 @@ the connection a stopping stack closed.
   may view it (`created`), and one that lacks a key once keys arrive
   (`unlocked`). A block this device holds nothing of has no replica to ask:
   the worker opens it again on the same waits (`Replicas::take_openings_due`),
-  its editors loading meanwhile.
+  its editors loading meanwhile, and told why from the third failure on
+  (`ToEditor::Failed`, which the snapshot clears once it opens). One this
+  account may not view is opened again once it may.
 - **Stopping**: `be_host_stack::stop`, `stop_and_wait`. Tests stop as a crash
   would with `crash`: the worker ends without keeping the open blocks, so only
   what the device had written survives.

@@ -1,8 +1,9 @@
 use super::*;
 
 /// The server's store fails as this device joins a block it holds nothing of, so there is nothing
-/// to open: its editor waits, told nothing failed, and the block opens when the join is made
-/// again after a while, with no reconnect.
+/// to open. Its editor loads while the join is made again after 5 s and 10 s, and is told why once
+/// the third fails too. The join is made on, with no reconnect, and once it succeeds the block
+/// opens and its editor no longer shows it as failed.
 #[test]
 fn a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds() {
     let harness = Harness::relayed().on_manual_clock();
@@ -23,14 +24,20 @@ fn a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds() {
             .expect("the table is renamed");
     };
     rename("block_journals", "lost_journals");
-    let again = Duration::from_secs(5);
     let mut editor = Editor::<CounterContent>::attach(block);
-    let due = harness.clock.now() + again;
-    wait_until("the join was refused, to be made again", |shared| {
-        shared.parked == Some(Some(due))
-    });
-    rename("lost_journals", "block_journals");
-    harness.clock.advance(again);
+    for (wait, failed) in [(5, false), (10, false), (20, true)] {
+        let due = harness.clock.now() + Duration::from_secs(wait);
+        wait_until("the join was refused, to be made again", |shared| {
+            shared.parked == Some(Some(due))
+        });
+        editor.pump();
+        assert_eq!(editor.mirror.failure().is_some(), failed);
+        if failed {
+            rename("lost_journals", "block_journals");
+        }
+        harness.clock.advance(Duration::from_secs(wait));
+    }
     editor.wait("the block opens", |counter| counter.root().value() == 4);
+    assert_eq!(editor.mirror.failure(), None);
     assert!(status().connected);
 }

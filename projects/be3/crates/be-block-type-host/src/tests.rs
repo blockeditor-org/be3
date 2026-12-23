@@ -17,6 +17,7 @@ use crate::{Host, Replicas, in_process, started};
 
 mod a_block_closed_while_its_rejoin_is_held_and_opened_online_again_holds_its_journaled_edits;
 mod a_block_closed_while_its_rejoin_is_held_lets_go_of_the_join_and_closes;
+mod a_block_opened_without_access_opens_once_the_account_has_it;
 mod a_block_reopened_while_its_rejoin_is_held_opens_again_holding_its_journaled_edits;
 mod a_block_sent_while_its_replica_owes_a_seal_is_asked_for_it_once;
 mod a_block_whose_access_comes_back_joins_again_without_reconnecting;
@@ -1803,10 +1804,11 @@ async fn learn_access(
     summary: &be_block_protocol::BlockSummary,
     access: be_block_graph::Access,
 ) {
-    let known = peer.known_summary(summary.id).expect("the block is known");
+    let known = peer.known_summary(summary.id);
+    let changed = known.map_or(summary.changed, |known| known.changed);
     peer.learn(&[be_block_protocol::BlockSummary {
         access,
-        changed: known.changed + 1_000,
+        changed: changed + 1_000,
         ..summary.clone()
     }])
     .await
