@@ -9,11 +9,9 @@ be-lib-window-system = { path = "../be-lib-window-system" }
 be-lib-failure-budget = { path = "../be-lib-failure-budget" }
 be-host-programs = { path = "../be-host-programs" }
 be-lib-dmabuf = { path = "../be-lib-dmabuf" }
-be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 be-lib-layers = { path = "../be-lib-layers" }
-be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
-beui = { path = "../beui" }
+beui = { package = "beui-documents", path = "../beui-documents" }
 beui-host = { path = "../beui-host" }
 gvdb.workspace = true
 image = { workspace = true, features = ["png"] }
@@ -27,8 +25,7 @@ smithay = { workspace = true, features = [
 wgpu = { workspace = true, features = ["vulkan"] }
 
 [dev-dependencies]
-beui-layer-space = { path = "../beui-layer-space" }
-beui-paint-snapshot = { path = "../beui-paint-snapshot" }
+be-lib-input-router = { path = "../be-lib-input-router" }
 rustix = { workspace = true, features = ["event", "fs", "pipe", "process"] }
 wayland-client.workspace = true
 wayland-protocols = { workspace = true, features = ["client", "staging", "unstable"] }

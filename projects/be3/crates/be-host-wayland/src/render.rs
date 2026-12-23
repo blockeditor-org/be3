@@ -1,14 +1,10 @@
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
 use be_lib_window_system::app::Waker;
 use beui::Rect;
-use beui::native::painting::{
-    Content, Fade, Frame, Painting, Paints, Pixels, Primitive, Triangle, Vertex as PaintVertex,
-};
-use beui::native::{Draw, DrawAt, Drawing};
+use beui::native::painting::Pixels;
 use smithay::backend::allocator::dmabuf::{Dmabuf, WeakDmabuf};
 use smithay::backend::renderer::utils::{Buffer, with_renderer_surface_state};
 use smithay::reexports::wayland_server::Resource;
@@ -27,14 +23,12 @@ pub struct Gpu {
     queue: wgpu::Queue,
     srgb: bool,
     vulkan: Option<Vulkan>,
-    quads: Pipelines,
 }
 
 impl Gpu {
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         let vulkan = Vulkan::of(&device);
         Self {
-            quads: Pipelines::new(&device),
             device,
             queue,
             srgb: format.is_srgb(),
@@ -45,7 +39,6 @@ impl Gpu {
 
 pub struct SurfaceTexture {
     texture: wgpu::Texture,
-    bound: Bound,
     opaque: bool,
 }
 
@@ -119,7 +112,10 @@ impl Textures {
             .import(&gpu.device, dmabuf, gpu.srgb, Usage::Sample)
             .inspect_err(|error| eprintln!("be-wayland: a client buffer did not import: {error}"))
             .ok()?;
-        let texture = Rc::new(gpu.bind(imported.texture, imported.opaque));
+        let texture = Rc::new(SurfaceTexture {
+            texture: imported.texture,
+            opaque: imported.opaque,
+        });
         self.dmabufs.insert(dmabuf.weak(), texture.clone());
         Some(texture)
     }
@@ -298,23 +294,14 @@ impl Gpu {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        self.bind(texture, opaque)
-    }
-
-    fn bind(&self, texture: wgpu::Texture, opaque: bool) -> SurfaceTexture {
-        SurfaceTexture {
-            bound: self.quads.bind(&texture),
-            texture,
-            opaque,
-        }
+        SurfaceTexture { texture, opaque }
     }
 }
 
-/// What a window shows, or its popups: each of its surfaces' textures where it is in the
+/// What a window and its popups show: each of their surfaces' textures where it is in the
 /// window, bottom first, with the buffers they came from, held until the gpu is done with them.
-/// Its `WindowDraw` draws it in the window's view; a host that composites the window itself
-/// (be-host's `RootShell`) draws it from the window store (`Windows::picture`), and says once
-/// it did (`painted`), as the drawing says it, which the program's frame callbacks wait for.
+/// The host draws it from the window store (`Windows::picture`), and says once it did
+/// (`painted`), which the program's frame callbacks wait for.
 pub struct WindowPicture {
     gpu: Rc<Gpu>,
     layers: Vec<(Rc<SurfaceTexture>, Layer)>,
@@ -362,25 +349,19 @@ impl WindowPicture {
 
     /// Its surfaces with something to show, bottom first.
     pub fn surfaces(&self) -> impl Iterator<Item = ShownSurface<'_>> {
-        self.shown().map(|(_, _, surface)| surface)
-    }
-
-    /// `surfaces`, each with its texture and layer, which its drawing draws from.
-    fn shown(&self) -> impl Iterator<Item = (&Rc<SurfaceTexture>, &Layer, ShownSurface<'_>)> {
         self.layers
             .iter()
             .filter(|(_, layer)| layer.buffer.w > 0.0 && layer.buffer.h > 0.0)
             .map(|(texture, layer)| {
                 let (rect, uv) = geometry(layer.rect, layer.source, layer.buffer);
-                let surface = ShownSurface {
+                ShownSurface {
                     texture: &texture.texture,
                     opaque: texture.opaque,
                     rect,
                     uv,
                     alpha: layer.alpha,
                     popup: layer.popup,
-                };
-                (texture, layer, surface)
+                }
             })
     }
 
@@ -415,26 +396,8 @@ impl Drop for WindowPicture {
     }
 }
 
-pub struct WindowDraw {
-    picture: Rc<WindowPicture>,
-    quads: Quads,
-    /// Its surfaces as layers of the window (`Surface::Host`), where its renderer composites.
-    placed: std::cell::RefCell<Vec<beui::native::compose::Placed>>,
-}
-
-impl WindowDraw {
-    pub fn drawing(picture: Rc<WindowPicture>) -> Drawing {
-        beui::native::painted_drawing(Self {
-            picture,
-            quads: Quads::default(),
-            placed: std::cell::RefCell::new(Vec::new()),
-        })
-    }
-}
-
 /// Where a surface shows in its window's logical pixels, `rect`, and the part of its buffer
-/// shown there, from 0 to 1 across and down: what its drawing and a host compositing its window
-/// itself both draw (`WindowPicture::surfaces`).
+/// shown there, from 0 to 1 across and down (`WindowPicture::surfaces`).
 fn geometry(
     rect: Rectangle<f64, Logical>,
     source: Rectangle<f64, Logical>,
@@ -460,166 +423,6 @@ fn geometry(
             ),
         ),
     )
-}
-
-/// The quad drawing a surface where `at` draws its window, its edges on whole pixels.
-fn place(
-    rect: Rectangle<f64, Logical>,
-    source: Rectangle<f64, Logical>,
-    buffer: Size<f64, Logical>,
-    at: &DrawAt,
-) -> Quad {
-    let (rect, uv) = geometry(rect, source, buffer);
-    let scale = at.pixels_per_point;
-    let left = (at.rect[0] + rect.min.x * scale).round();
-    let top = (at.rect[1] + rect.min.y * scale).round();
-    Quad {
-        rect: [
-            left,
-            top,
-            left + (rect.width() * scale).round(),
-            top + (rect.height() * scale).round(),
-        ],
-        uv: [uv.min.x, uv.min.y, uv.max.x, uv.max.y],
-        clip: [
-            at.clip[0].max(at.rect[0]),
-            at.clip[1].max(at.rect[1]),
-            at.clip[2].min(at.rect[2]),
-            at.clip[3].min(at.rect[3]),
-        ],
-        ..Quad::default()
-    }
-}
-
-impl Draw for WindowDraw {
-    fn prepare(
-        &self,
-        _device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        _encoder: &mut wgpu::CommandEncoder,
-        at: DrawAt,
-    ) {
-        let quads: Vec<_> = self
-            .picture
-            .shown()
-            .map(|(texture, layer, surface)| {
-                let quad = Quad {
-                    opaque: surface.opaque,
-                    opacity: surface.alpha,
-                    ..place(layer.rect, layer.source, layer.buffer, &at)
-                };
-                (texture, layer, quad)
-            })
-            .collect();
-        // A program window is a surface the host owns, drawn here so it blends over the host's
-        // UI (client shadows, translucent terminals); where the renderer composites, each of
-        // its surfaces is also listed as a layer for damage and input.
-        let mut placed = self.placed.borrow_mut();
-        placed.clear();
-        if at.composited {
-            for (texture, layer, quad) in &quads {
-                let id = std::hash::BuildHasher::hash_one(
-                    &be_lib_stable_hash::State::default(),
-                    layer.surface.id(),
-                );
-                let size = texture.texture.size();
-                placed.extend(
-                    beui::native::compose::layer_of(
-                        quad,
-                        (size.width, size.height),
-                        at.pixels_per_point,
-                        be_lib_layers::LayerId(id),
-                        be_lib_layers::Surface::Host(id),
-                    )
-                    .map(|layer| beui::native::compose::Placed {
-                        layer,
-                        texture: texture.bound.clone(),
-                        opaque: texture.opaque,
-                        srgb_encoded: quad.srgb_encoded,
-                        inline: true,
-                    }),
-                );
-            }
-        }
-        self.quads.prepare(
-            &self.picture.gpu.quads,
-            queue,
-            at.format,
-            [at.screen.x, at.screen.y],
-            quads
-                .iter()
-                .map(|(texture, _, quad)| (&texture.bound, *quad)),
-        );
-    }
-
-    fn layers(&self) -> Vec<beui::native::compose::Placed> {
-        self.placed.borrow().clone()
-    }
-
-    fn paint(&self, pass: &mut wgpu::RenderPass<'_>, _at: DrawAt) {
-        self.quads.paint(pass);
-        self.picture.painted();
-    }
-}
-
-impl Paints for WindowDraw {
-    fn painting(&self, rect: Rect) -> Option<Painting> {
-        let mut textures = BTreeMap::new();
-        let mut primitives = Vec::new();
-        for (texture, _, surface) in self.picture.shown() {
-            let Some(pixels) = self.picture.pixels(&texture.texture) else {
-                continue;
-            };
-            let key = std::ptr::from_ref(texture.as_ref()) as u64;
-            textures.insert(key, pixels);
-            let left = rect.min.x + surface.rect.min.x;
-            let top = rect.min.y + surface.rect.min.y;
-            let right = left + surface.rect.width();
-            let bottom = top + surface.rect.height();
-            let (u0, v0, u1, v1) = (
-                surface.uv.min.x,
-                surface.uv.min.y,
-                surface.uv.max.x,
-                surface.uv.max.y,
-            );
-            let alpha = (surface.alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-            let corner = |x: f32, y: f32, u: f32, v: f32| PaintVertex {
-                pos: [x, y],
-                uv: [u, v],
-                color: [255, 255, 255, alpha],
-            };
-            let (a, b, c, d) = (
-                corner(left, top, u0, v0),
-                corner(right, top, u1, v0),
-                corner(right, bottom, u1, v1),
-                corner(left, bottom, u0, v1),
-            );
-            primitives.push(Primitive {
-                clip: [rect.min.x, rect.min.y, rect.max.x, rect.max.y],
-                fade: Fade::NONE,
-                rounds: Vec::new(),
-                content: Content::Mesh(vec![
-                    Triangle {
-                        texture: key,
-                        corners: [a, b, c],
-                    },
-                    Triangle {
-                        texture: key,
-                        corners: [a, c, d],
-                    },
-                ]),
-            });
-        }
-        Some(Painting {
-            frame: Frame {
-                size: [1, 1],
-                pixels_per_point: 1.0,
-                background: [0; 4],
-                primitives,
-            },
-            textures,
-        })
-    }
 }
 
 #[cfg(test)]

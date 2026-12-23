@@ -8,7 +8,7 @@ fn a_window_that_copies_keeps_its_own_selection() {
     let _pointer = harness.client.pointer();
     let device = harness.client.data_device();
     let (_window, id) = harness.open();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     let serial = harness
         .client
         .received

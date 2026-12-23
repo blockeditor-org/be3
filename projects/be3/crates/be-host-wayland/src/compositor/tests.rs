@@ -1,33 +1,29 @@
+use std::collections::HashMap;
+
+use be_lib_ui_types::input::KeyChord;
+
 use super::*;
-use beui::KeyAt;
-use beui::canvas::{Interactive, Overlay};
-use beui::native::Document;
 
 mod a_bell_rung_on_a_window_reaches_the_shell;
 mod a_button_beyond_the_five_reaches_the_window_with_its_own_code;
 mod a_cancel_lets_go_of_everything_held_on_a_window;
-mod a_click_on_beui_dismisses_a_grabbed_popup;
+mod a_click_on_the_ui_dismisses_a_grabbed_popup;
 mod a_client_cursor_surface_reaches_the_platform_as_a_cursor_image;
 mod a_closed_window_leaves_the_list;
 mod a_confined_pointer_stays_in_its_region_until_another_window_is_pressed;
 mod a_cursor_shape_a_client_names_is_shown_over_its_window;
 mod a_cursor_surface_without_a_buffer_hides_the_pointer;
-mod a_dialog_that_closes_gives_the_keyboard_back_to_the_window_that_had_it;
 mod a_dmabuf_window_samples_the_clients_pixels;
-mod a_drag_begun_on_the_ui_over_a_window_never_reaches_the_window;
 mod a_drag_does_not_drop_onto_a_window_a_modal_dialog_blocks;
-mod a_drag_from_a_window_a_host_composites_enters_the_window_it_says_is_under_the_pointer;
 mod a_drag_reaches_a_popup_past_its_windows_edge;
 mod a_drawn_window_is_listed_and_fitted_to_where_it_is_shown;
 mod a_fifo_commit_waits_for_the_flip_that_shows_the_one_before;
 mod a_file_dropped_from_outside_reaches_the_window_under_the_pointer;
 mod a_file_taken_back_outside_leaves_the_window_without_a_drop;
-mod a_finger_held_on_one_window_stays_on_it_while_it_moves_over_another;
+mod a_finger_held_on_a_window_stays_on_it_past_its_edge;
 mod a_finger_on_a_window_that_takes_no_touch_moves_and_presses_its_pointer;
-mod a_focused_window_whose_view_moves_keeps_the_keyboard;
 mod a_frame_callback_waits_for_the_flip_of_the_screen_the_window_is_on;
 mod a_fullscreen_window_covers_only_its_own_screen;
-mod a_global_action_that_does_not_intercept_leaves_the_window_its_keys;
 mod a_key_an_action_takes_from_a_window_makes_the_keyboard_leave_and_enter_it_again;
 mod a_key_held_while_the_keyboard_moves_to_another_window_is_released_there;
 mod a_launched_program_is_given_a_token_that_brings_a_window_forward;
@@ -41,16 +37,15 @@ mod a_pen_over_a_window_reaches_it_as_a_tablet_tool_with_its_pressure;
 mod a_pen_over_a_window_that_takes_no_tablets_moves_and_presses_its_pointer;
 mod a_placeholder_commit_is_not_a_size_the_window_picked;
 mod a_popup_reaching_past_its_window_keeps_its_size_and_is_shown_outside_it;
-mod a_press_between_two_popups_reaches_what_is_under_them;
+mod a_press_held_past_its_window_moves_in_its_own_windows_pixels;
 mod a_press_held_when_a_dialog_turns_modal_is_still_released;
 mod a_press_on_a_window_reports_it_raised_even_when_it_has_the_keyboard;
-mod a_press_the_ui_claims_with_super_never_reaches_the_window;
 mod a_process_the_compositor_launched_can_be_ended;
-mod a_program_that_inhibits_shortcuts_gets_super_chords_until_super_escape;
+mod a_program_inhibits_shortcuts_until_they_are_taken_back;
 mod a_program_that_is_not_found_is_reported;
 mod a_programs_move_resize_menu_and_minimize_requests_reach_the_shell;
 mod a_repositioned_popup_is_configured_again;
-mod a_resized_window_is_drawn_unscaled_until_it_commits_the_new_size;
+mod a_resized_window_shows_unscaled_until_it_commits_the_new_size;
 mod a_shown_dmabuf_is_released_once_a_newer_one_is_painted;
 mod a_shown_window_that_inhibits_idle_keeps_the_session_awake;
 mod a_single_pixel_buffer_fills_its_window_with_one_color;
@@ -59,13 +54,10 @@ mod a_surfaces_alpha_multiplier_fades_it;
 mod a_timed_commit_is_applied_on_the_first_frame_at_its_time;
 mod a_token_from_a_click_in_the_focused_window_brings_another_window_forward;
 mod a_token_is_lost_once_the_keyboard_leaves_its_window;
-mod a_toplevel_and_its_popup_are_panels_of_their_own_in_space;
 mod a_turned_wheel_reaches_a_window_as_wheel_notches_and_a_trackpad_as_a_slide;
 mod a_wake_from_the_host_counts_as_activity;
-mod a_window_a_host_composites_itself_hears_its_input_and_lets_go_of_the_keyboard_once_let_go;
 mod a_window_a_host_shows_zoomed_keeps_its_popups_on_the_screen_as_it_shows_there;
 mod a_window_asked_fullscreen_on_an_output_fills_that_monitor;
-mod a_window_asked_to_take_the_focus_by_its_placer_gets_the_keyboard;
 mod a_window_asking_for_fullscreen_before_it_is_shown_is_answered;
 mod a_window_asking_for_fullscreen_covers_the_screen;
 mod a_window_brought_forward_while_it_is_not_shown_is_reported_raised;
@@ -73,6 +65,7 @@ mod a_window_dragged_from_drops_onto_the_window_under_the_pointer;
 mod a_window_given_a_parent_after_its_first_commit_becomes_its_dialog;
 mod a_window_is_asked_for_the_fractional_scale_of_the_monitor_it_is_on;
 mod a_window_is_told_to_draw_again_on_the_frame_clock_while_nothing_presents_the_host;
+mod a_window_let_go_of_lets_go_of_the_keyboard;
 mod a_window_no_shell_owns_gets_no_input_and_is_still_pinged;
 mod a_window_on_no_screen_has_its_presentation_discarded;
 mod a_window_placed_nowhere_is_suspended_until_placed_again;
@@ -81,7 +74,6 @@ mod a_window_that_moves_without_resizing_is_not_configured_again;
 mod a_window_that_picks_its_own_size_reports_it_and_is_told_the_size_it_is_placed_at;
 mod a_window_that_stops_answering_pings_is_not_responding_until_it_answers;
 mod a_window_that_unmaps_leaves_the_list_until_it_maps_again;
-mod a_window_whose_first_focus_was_refused_gets_the_keyboard_when_raised;
 mod a_window_whose_parent_is_not_shown_is_a_window_of_its_own;
 mod a_window_whose_text_field_is_enabled_asks_for_the_keyboard_and_takes_typed_text;
 mod a_windows_surfaces_are_drawn_back_to_front;
@@ -94,19 +86,15 @@ mod closing_a_window_that_is_not_responding_disconnects_its_client;
 mod each_monitor_is_an_output_and_a_window_enters_the_one_it_is_on;
 mod every_format_the_host_copies_is_offered_to_programs;
 mod fingers_lifted_off_a_trackpad_stop_the_windows_scroll;
-mod hiding_the_tab_of_the_window_with_the_keyboard_takes_the_keyboard_from_it;
 mod idle_notifications_tell_clients_when_the_user_idles_and_resumes;
-mod keys_follow_the_focus_between_beui_and_a_window;
+mod keys_follow_the_focus_between_the_ui_and_a_window;
 mod keys_typed_without_a_place_are_found_in_the_active_layout;
 mod leaving_fullscreen_returns_the_window_to_where_it_was_shown;
 mod only_an_input_idle_notification_ignores_inhibitors;
 mod presentation_feedback_carries_the_flip_time;
-mod pressing_a_windows_bar_gives_it_the_keyboard;
-mod raising_a_window_that_does_not_redraw_shows_it_over_the_one_it_covered;
-mod super_escape_lets_go_of_a_locked_pointer_until_its_window_is_clicked;
-mod super_f_toggles_fullscreen_on_the_focused_window;
 mod switching_middle_click_paste_on_again_keeps_the_selection;
 mod switching_the_layout_reaches_programs_and_keys_typed_without_a_place;
+mod taking_back_a_locked_pointer_lasts_until_its_window_is_clicked;
 mod text_a_program_copies_is_offered_to_x11_programs;
 mod text_a_program_copies_reaches_the_host;
 mod text_an_x11_program_copies_reaches_the_host_and_programs;
@@ -114,8 +102,6 @@ mod text_copied_outside_replaces_a_programs_selection_once_the_host_is_focused;
 mod text_copied_outside_the_host_is_offered_to_programs;
 mod text_the_host_copies_is_offered_to_programs;
 mod text_the_host_copies_is_offered_to_x11_programs;
-mod the_f_of_super_f_released_elsewhere_is_not_held_against_the_next;
-mod the_menu_key_reaches_a_focused_window_inside_a_context_menu;
 mod the_pointer_shows_the_cursor_surface_a_client_sets_over_its_window;
 mod the_seat_offers_touch_only_while_a_touchscreen_is_attached;
 mod the_session_idles_from_its_last_input;
@@ -129,70 +115,267 @@ mod with_middle_click_paste_off_x11_keeps_its_primary_selection_to_itself;
 mod with_middle_click_paste_on_a_selection_is_offered_until_it_is_switched_off;
 mod with_middle_click_paste_on_x11_and_wayland_programs_share_the_primary_selection;
 
+use be_lib_input_router::{HitTest, Routed, Router};
 use be_lib_window_system::window::WindowSize;
-use beui::styled::*;
-use beui::{Input, Key, Keystroke, NodeId, native::FrameOutput, pos2};
+use beui::native::{Document, FrameOutput, enter};
+use beui::{Input, Key, Keystroke, pos2};
 use beui_host::native::testing::Stepped;
+use smithay::wayland::selection::SelectionTarget;
 
 use crate::Placed;
 use crate::test_client::{Heard, TestClient, TestWindow};
-use crate::view::WindowView;
-use beui::{LayerLevel, Placement};
-use beui_host::native::build;
-use smithay::wayland::selection::SelectionTarget;
-
-thread_local! {
-    static BEGUN: std::cell::RefCell<Vec<crate::state::Grab>> = const { std::cell::RefCell::new(Vec::new()) };
-    static STEERED: std::cell::RefCell<usize> = const { std::cell::RefCell::new(0) };
-}
-
-#[component]
-fn Carried(windows: Windows) -> NodeId {
-    let ids = create_memo(clone_list(&windows));
-    view! {
-        <Layers>
-            <ForEach value={ids}>|id: WindowId| {
-                let carrier = crate::view::Carrier {
-                    begin: std::rc::Rc::new(|grab| {
-                        BEGUN.with(|begun| begun.borrow_mut().push(grab));
-                        true
-                    }),
-                    steer: std::rc::Rc::new(|input| {
-                        STEERED.with(|steered| *steered.borrow_mut() += input.events.len());
-                        input
-                    }),
-                };
-                view! {
-                    <Frame width={Size::Custom(SHOWN.x)} height={Size::Custom(SHOWN.y)}>
-                        <WindowView windows id carrier={Some(carrier)} />
-                    </Frame>
-                }
-            }</ForEach>
-        </Layers>
-    }
-}
-
-fn begun() -> Vec<crate::state::Grab> {
-    BEGUN.with(|begun| std::mem::take(&mut *begun.borrow_mut()))
-}
 
 const SCREEN: Vec2 = Vec2::new(1000.0, 700.0);
 const SHOWN: Vec2 = Vec2::new(400.0, 300.0);
+/// Where the shell shows UI of its own, over the windows.
+const BAR: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(SCREEN.x, 40.0));
 
+/// A desktop as small as one can be, which shows the compositor's windows as be-host's root
+/// does: it places them, stacked down from the bar, and hands each what a router finds is for it.
 struct Shell {
     compositor: Compositor,
-    document: Document,
+    /// What the compositor's window store lives in.
+    _document: Document,
     copy: Option<be_lib_window_system::clip::Clip>,
+    input: Vec<(Input, Instant)>,
+    router: Router<Target>,
+    catches: HashMap<WindowId, beui::Catch>,
+    /// Each window it places, with how many times it was raised, which gives it the keyboard.
+    shown: Vec<(WindowId, u64)>,
+    /// Where it shows a window it was told to place (`Harness::place`).
+    placed: HashMap<WindowId, Option<Placed>>,
+    /// How many times it took Alt+Tab.
+    switched: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    Shell,
+    Window(WindowId),
+}
+
+/// An input for a window, with the other window the pointer is over.
+type Delivery = (WindowId, Option<WindowId>, (Input, Instant));
+
+/// What the shell shows as input lands on it: the bar over everything while the session is
+/// locked, and the areas each window and its popups take, the topmost first.
+struct Hits {
+    locked: bool,
+    areas: Vec<(WindowId, Rect)>,
+    windows: Windows,
+}
+
+impl HitTest for Hits {
+    type Target = Target;
+
+    fn hit(&self, at: Pos2) -> Option<Target> {
+        if self.locked || BAR.contains(at) {
+            return Some(Target::Shell);
+        }
+        let window = self.areas.iter().find_map(|(id, area)| {
+            let local = self.local(Target::Window(*id), at)?;
+            area.contains(local).then_some(*id)
+        })?;
+        Some(Target::Window(window))
+    }
+
+    fn local(&self, target: Target, at: Pos2) -> Option<Pos2> {
+        match target {
+            Target::Shell => Some(at),
+            Target::Window(id) => Some(self.windows.placed(id)?.to_host.inverse()?.apply(at)),
+        }
+    }
+
+    fn placer(&self, target: Target) -> Option<Target> {
+        matches!(target, Target::Window(_)).then_some(Target::Shell)
+    }
+
+    fn grants_gestures(&self, _target: Target, _at: Pos2) -> bool {
+        false
+    }
+
+    fn takes_focus(&self, _target: Target) -> bool {
+        true
+    }
 }
 
 impl beui::native::Program for Shell {
     fn update(&mut self, context: &Context, rect: Rect) {
         self.compositor.before(context, rect);
-        self.document.show(context, rect);
+        self.place();
+        self.route();
         if let Some(clip) = self.copy.take() {
             context.requests().copy(clip);
         }
         self.compositor.after(context);
+        self.show_pointer(context);
+    }
+
+    fn input(
+        &mut self,
+        _window: beui::WindowId,
+        input: &Input,
+        _scale: f32,
+        time: Option<Instant>,
+    ) -> bool {
+        self.input
+            .push((input.clone(), time.unwrap_or_else(Instant::now)));
+        !matches!(input, Input::Focus(_))
+    }
+}
+
+impl Shell {
+    fn place(&mut self) {
+        let windows = self.compositor.windows();
+        let mut below = BAR.max.y;
+        let mut shown = Vec::new();
+        for info in windows.list().get_untracked() {
+            let area = info.fullscreen.unwrap_or_else(|| {
+                let area = Rect::from_min_size(pos2(0.0, below), SHOWN);
+                below = area.max.y;
+                area
+            });
+            let placed = self.placed.get(&info.id).copied();
+            let placed = placed.unwrap_or(Some(Placed::upright(area)));
+            windows.place(info.id, placed);
+            if placed.is_some() {
+                shown.push((info.id, windows.raised(info.id)));
+            }
+        }
+        let before = std::mem::replace(&mut self.shown, shown);
+        for (id, _) in &before {
+            if !self.shown.iter().any(|(shown, _)| shown == id) {
+                self.router.forget(Target::Window(*id));
+                self.catches.remove(id);
+            }
+        }
+        if self.compositor.locked() {
+            return;
+        }
+        let raised = self.shown.iter().filter(|shown| !before.contains(shown));
+        if let Some((id, _)) = raised.last() {
+            self.focus(Target::Window(*id));
+        }
+    }
+
+    fn hits(&self) -> Hits {
+        let windows = self.compositor.windows();
+        let own = |id: &WindowId| {
+            let size = windows.rect(*id).expect("a shown window is placed").size();
+            Rect::from_min_size(Pos2::ZERO, size)
+        };
+        let popups = self.shown.iter().filter_map(|(id, _)| {
+            let picture = windows.picture(*id)?;
+            let areas = picture.surfaces().filter(|surface| surface.popup);
+            Some(areas.map(|surface| (*id, surface.rect)).collect::<Vec<_>>())
+        });
+        Hits {
+            locked: self.compositor.locked(),
+            areas: (popups.flatten())
+                .chain(self.shown.iter().rev().map(|(id, _)| (*id, own(id))))
+                .collect(),
+            windows,
+        }
+    }
+
+    fn route(&mut self) {
+        let hits = self.hits();
+        let mut delivered: Vec<Delivery> = Vec::new();
+        for (input, time) in std::mem::take(&mut self.input) {
+            let at = position(&input);
+            let mut routed = self.router.route(&hits, input);
+            if let [
+                Routed::Input {
+                    target: Target::Shell,
+                    input: Input::Key(stroke),
+                },
+            ] = routed.as_slice()
+                && stroke.pressed
+                && let Some(focused @ Target::Window(_)) = self.router.focused()
+            {
+                self.switched += 1;
+                routed = vec![Routed::Input {
+                    target: focused,
+                    input: Input::InterceptedKey {
+                        key: stroke.key.expect("a chord names its key"),
+                        pressed: true,
+                        repeat: false,
+                    },
+                }];
+            }
+            for routed in routed {
+                let Routed::Input {
+                    target: Target::Window(id),
+                    input,
+                } = routed
+                else {
+                    continue;
+                };
+                // A window a press holds while the pointer is over another hears which.
+                let over = at.and_then(|at| match hits.hit(at)? {
+                    Target::Window(over) if over != id => Some(over),
+                    _ => None,
+                });
+                delivered.push((id, over, (input, time)));
+            }
+        }
+        self.deliver(delivered);
+    }
+
+    /// Hands each window each run of what is for it, in order.
+    fn deliver(&mut self, delivered: Vec<Delivery>) {
+        let windows = self.compositor.windows();
+        for run in delivered.chunk_by(|left, right| (left.0, left.1) == (right.0, right.1)) {
+            let (id, over, _) = run[0];
+            let size = windows.rect(id).map_or(Vec2::ZERO, |rect| rect.size());
+            let input: Vec<_> = run.iter().map(|(_, _, input)| input.clone()).collect();
+            let catch = self.catches.entry(id).or_default();
+            let caught = catch.caught(input, beui::WindowId::MAIN, size);
+            windows.deliver(id, caught, over);
+        }
+    }
+
+    fn focus(&mut self, target: Target) {
+        let now = Instant::now();
+        let routed = self.router.focus(Some(target));
+        let delivered = routed.into_iter().filter_map(|routed| match routed {
+            Routed::Input {
+                target: Target::Window(id),
+                input,
+            } => Some((id, None, (input, now))),
+            _ => None,
+        });
+        self.deliver(delivered.collect());
+    }
+
+    /// The cursor and the lock of the window the pointer is on.
+    fn show_pointer(&mut self, context: &Context) {
+        let windows = self.compositor.windows();
+        if let Some(Target::Window(_)) = self.router.hovered() {
+            context.cursor().set_icon(windows.cursor().get_untracked());
+            context
+                .cursor()
+                .set_image(windows.cursor_image().get_untracked());
+        }
+        let locked = windows.list().get_untracked().into_iter().find(|info| {
+            info.pointer == Some(crate::HeldPointer::Locked)
+                && self.router.focused() == Some(Target::Window(info.id))
+        });
+        match &locked {
+            Some(info) => drop(self.router.lock(Target::Window(info.id))),
+            None => drop(self.router.unlock()),
+        }
+        context.cursor().set_locked(locked.is_some());
+    }
+}
+
+/// Where the mouse or pen is, whose presses hear which window they are over (`Delivery`).
+fn position(input: &Input) -> Option<Pos2> {
+    match input {
+        Input::PointerMoved(at)
+        | Input::PointerButton { pos: at, .. }
+        | Input::Pen { pos: at, .. } => Some(*at),
+        _ => None,
     }
 }
 
@@ -200,114 +383,6 @@ struct Harness {
     stepped: Stepped<Shell>,
     client: TestClient,
     output: Option<FrameOutput>,
-}
-
-#[component]
-fn Shown(windows: Windows) -> NodeId {
-    {
-        beui::styled::Action::new("test.fullscreen", "Toggle fullscreen", move || {
-            let Some(id) = windows.focused() else {
-                return;
-            };
-            let fullscreen = windows
-                .list()
-                .get_untracked()
-                .iter()
-                .any(|info| info.id == id && info.fullscreen.is_some());
-            windows.request_fullscreen(id, !fullscreen);
-            beui::native::try_with_document(|document| {
-                document.request_repaint_after(std::time::Duration::ZERO);
-            });
-        })
-        .shortcut(beui::styled::Chord::logo(Key::F))
-        .at(KeyAt::Window)
-        .capture()
-        .register();
-        beui::styled::Action::new("test.switch", "Switch", || {
-            SWITCHED.with(|ran| ran.set(ran.get() + 1))
-        })
-        .shortcut(beui::styled::Chord::key(Key::Tab).alt())
-        .at(KeyAt::Window)
-        .capture()
-        .register();
-        beui::styled::Action::new("test.global", "Global", || {
-            GLOBAL_RAN.with(|ran| ran.set(ran.get() + 1))
-        })
-        .shortcut(beui::styled::Chord::logo(Key::G))
-        .at(KeyAt::Window)
-        .register();
-        crate::view::register_restore_shortcuts(windows);
-        let text = create_signal(String::new());
-        let locked = create_signal(false);
-        LOCK.with(|lock| *lock.borrow_mut() = Some(locked));
-        let asking = create_signal(false);
-        DIALOG.with(|dialog| *dialog.borrow_mut() = Some(asking));
-        let moves = create_signal(0u32);
-        MOVES.with(|cell| *cell.borrow_mut() = Some(moves));
-        let listed = clone_list(&windows);
-        let ids = create_memo(move || {
-            let moved = moves.get();
-            listed()
-                .into_iter()
-                .map(|id| (id, moved))
-                .collect::<Vec<_>>()
-        });
-        let press = beui::styled::Press::new().on_press(|press: beui::PointerPress| {
-            if press.modifiers.logo {
-                CLAIMED.with(|claimed| claimed.set(claimed.get() + 1));
-            }
-        });
-        view! {
-            <Interactive
-                claims={vec![beui::Claim::holding(beui::Modifiers::LOGO, true)]}
-                touch_target=false
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-            >
-                <List spacing=Space::None>
-                    <TextInput @test_id={"test.input"} value={text} />
-                    <ForEach value={ids}>|(id, _): (WindowId, u32)| {
-                        let list = windows.list();
-                        let size = create_memo(move || {
-                            list.with(|list| {
-                                list.iter()
-                                    .find(|info| info.id == id)
-                                    .and_then(|info| info.fullscreen)
-                                    .map_or(SHOWN, |area| area.size())
-                            })
-                        });
-                        let width = create_memo(move || Size::Custom(size.get().x));
-                        let height = create_memo(move || Size::Custom(size.get().y));
-                        view! {
-                            <Frame width=width height=height>
-                                <WindowView windows id />
-                            </Frame>
-                        }
-                    }</ForEach>
-                    <Overlay
-                        anchor=OverlayAnchor::Point(Pos2::ZERO)
-                        placement=Placement::Fill
-                        level=LayerLevel::Top
-                        open={locked}
-                    >
-                        <TextInput @test_id={"test.lock"} value="" />
-                    </Overlay>
-                    <Overlay
-                        anchor=OverlayAnchor::Point(Pos2::ZERO)
-                        placement=Placement::Center
-                        open={asking}
-                    >
-                        <TextInput @test_id={"test.dialog"} value="" focused={asking} />
-                    </Overlay>
-                </List>
-            </Interactive>
-        }
-    }
-}
-
-fn clone_list(windows: &Windows) -> impl Fn() -> Vec<WindowId> + use<> {
-    let list = windows.list();
-    move || list.get().iter().map(|info| info.id).collect()
 }
 
 impl Harness {
@@ -322,69 +397,10 @@ impl Harness {
     }
 
     fn started(gpu: Option<(wgpu::Device, wgpu::Queue)>) -> Self {
-        Self::showing(gpu, |windows| {
-            view! {
-                <Shown windows />
-            }
-        })
-    }
-
-    fn showing(
-        gpu: Option<(wgpu::Device, wgpu::Queue)>,
-        view: impl FnOnce(Windows) -> NodeId,
-    ) -> Self {
-        let (shell, client) = Self::shell(gpu, view);
-        Self {
-            stepped: Stepped::new(beui_host::native::context(), shell, Self::screen(), None),
-            client,
-            output: None,
-        }
-    }
-
-    fn in_space(view: impl FnOnce(Windows) -> NodeId) -> Self {
-        let (device, queue) = crate::test_client::vulkan_device();
-        let (shell, client) = Self::shell(Some((device.clone(), queue.clone())), view);
-        let context = beui_host::native::context();
-        let mut setup = be_lib_window_system::app::Setup::new(Waker::new(|| {}));
-        setup.provide(context.clone());
-        setup.provide(beui_host::native::GpuSetup {
-            device,
-            queue,
-            format: wgpu::TextureFormat::Bgra8Unorm,
-            lost: Default::default(),
-        });
-        let space = Box::new(beui_layer_space::Space::new());
-        Self {
-            stepped: Stepped::hosted(context, shell, Self::screen(), space, setup),
-            client,
-            output: None,
-        }
-    }
-
-    fn screen() -> WindowSize {
-        WindowSize {
-            size: SCREEN,
-            scale: 1.0,
-        }
-    }
-
-    fn shell(
-        gpu: Option<(wgpu::Device, wgpu::Queue)>,
-        view: impl FnOnce(Windows) -> NodeId,
-    ) -> (Shell, TestClient) {
-        let mut windows = None;
-        let document = build(|| {
-            let store = Windows::new();
-            windows = Some(store);
-            let content = view(store);
-            view! {
-                <Root>{content}</Root>
-            }
-        });
-        let mut compositor = Compositor::new(
-            Server::headless().expect("a headless display starts"),
-            windows.expect("the windows are made while the document is built"),
-        );
+        let mut document = Document::new();
+        let windows = enter(&mut document, Windows::new);
+        let server = Server::headless().expect("a headless display starts");
+        let mut compositor = Compositor::new(server, windows);
         if let Some((device, queue)) = gpu {
             compositor.start(
                 device,
@@ -394,12 +410,44 @@ impl Harness {
             );
         }
         let client = TestClient::connect(compositor.server());
+        let mut router = Router::new(Target::Shell);
+        router.intercept(vec![KeyChord::new(Key::Tab, beui::Modifiers::ALT)]);
         let shell = Shell {
             compositor,
-            document,
+            _document: document,
             copy: None,
+            input: Vec::new(),
+            router,
+            catches: HashMap::new(),
+            shown: Vec::new(),
+            placed: HashMap::new(),
+            switched: 0,
         };
-        (shell, client)
+        let screen = WindowSize {
+            size: SCREEN,
+            scale: 1.0,
+        };
+        Self {
+            stepped: Stepped::new(beui_host::native::context(), shell, screen, None),
+            client,
+            output: None,
+        }
+    }
+
+    /// Shows `id` as `placed` says from now on, rather than where the shell stacks it.
+    fn place(&mut self, id: WindowId, placed: Option<Placed>) {
+        self.stepped.program_mut().placed.insert(id, placed);
+        self.settle();
+    }
+
+    /// The windows shown are drawn, and what the frame drew with is let go of.
+    fn paint(&mut self) {
+        let windows = self.compositor().windows();
+        for (id, _) in &self.stepped.program_mut().shown {
+            if let Some(picture) = windows.picture(*id) {
+                picture.painted();
+            }
+        }
     }
 
     fn compositor(&mut self) -> &mut Compositor {
@@ -426,27 +474,10 @@ impl Harness {
     }
 
     fn lock(&mut self, locked: bool) {
-        let set = LOCK
-            .with(|lock| *lock.borrow())
-            .expect("the harness has a lock");
-        set.set(locked);
         self.compositor().set_locked(locked);
-        self.settle();
-    }
-
-    fn ask(&mut self, open: bool) {
-        let set = DIALOG
-            .with(|dialog| *dialog.borrow())
-            .expect("the harness has a dialog");
-        set.set(open);
-        self.settle();
-    }
-
-    fn move_views(&mut self) {
-        let moves = MOVES
-            .with(|moves| *moves.borrow())
-            .expect("the harness can move its views");
-        moves.update(|moves| *moves += 1);
+        if locked {
+            self.stepped.program_mut().focus(Target::Shell);
+        }
         self.settle();
     }
 
@@ -487,8 +518,9 @@ impl Harness {
         (window, id)
     }
 
-    fn window(&self, id: WindowId) -> Rect {
-        self.rect(&format!("wayland.window.{}", id.0))
+    fn window(&mut self, id: WindowId) -> Rect {
+        let windows = self.compositor().windows();
+        windows.rect(id).expect("the window is shown")
     }
 
     fn acknowledge(&mut self, window: &TestWindow) {
@@ -498,16 +530,13 @@ impl Harness {
         self.settle();
     }
 
-    fn rect(&self, test_id: &str) -> Rect {
-        self.output
-            .as_ref()
-            .and_then(|output| output.test_id_rect(test_id))
-            .unwrap_or_else(|| panic!("{test_id} was laid out"))
+    fn click(&mut self, id: WindowId) {
+        let center = self.window(id).center();
+        self.click_at(center);
     }
 
-    fn click(&mut self, test_id: &str) {
-        let center = self.rect(test_id).center();
-        self.click_at(center);
+    fn click_ui(&mut self) {
+        self.click_at(BAR.center());
     }
 
     fn click_at(&mut self, center: Pos2) {
@@ -544,75 +573,6 @@ impl Harness {
     }
 }
 
-struct Painter {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    renderer: beui_host::native::Renderer,
-    view: wgpu::TextureView,
-}
-
-impl Painter {
-    fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        let format = wgpu::TextureFormat::Bgra8Unorm;
-        let target = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("screen"),
-            size: wgpu::Extent3d {
-                width: SCREEN.x as u32,
-                height: SCREEN.y as u32,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
-        Self {
-            device: device.clone(),
-            queue: queue.clone(),
-            renderer: beui_host::native::Renderer::new(&beui_host::native::Resources::new(
-                device,
-                format,
-                &Default::default(),
-            )),
-            view: target.create_view(&wgpu::TextureViewDescriptor::default()),
-        }
-    }
-
-    fn paint(&mut self, harness: &Harness) {
-        use beui_host::native::Repainting as _;
-        let output = harness.output.as_ref().expect("a frame ran");
-        let repaint = output.main().repaint(beui::Color32::BLACK);
-        self.renderer.prepare(
-            &self.device,
-            &self.queue,
-            output.main(),
-            SCREEN,
-            1.0,
-            repaint,
-        );
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        self.renderer.render(
-            &self.device,
-            &self.queue,
-            &mut encoder,
-            &self.view,
-            (SCREEN.x as u32, SCREEN.y as u32),
-            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-        );
-        let index = self.queue.submit([encoder.finish()]);
-        self.device
-            .poll(wgpu::PollType::Wait {
-                submission_index: Some(index),
-                timeout: None,
-            })
-            .expect("the frame finishes");
-    }
-}
-
 fn flip(seconds: u64) -> crate::presentation::Presented {
     crate::presentation::Presented {
         time: std::time::Duration::from_secs(seconds),
@@ -623,21 +583,8 @@ fn flip(seconds: u64) -> crate::presentation::Presented {
     }
 }
 
-const KEY_F: u32 = 33;
-const KEY_G: u32 = 34;
-const KEY_ESC: u32 = 1;
-const KEY_LEFTMETA: u32 = 125;
 const KEY_LEFTALT: u32 = 56;
 const KEY_TAB: u32 = 15;
-
-thread_local! {
-    static LOCK: std::cell::RefCell<Option<Signal<bool>>> = const { std::cell::RefCell::new(None) };
-    static DIALOG: std::cell::RefCell<Option<Signal<bool>>> = const { std::cell::RefCell::new(None) };
-    static MOVES: std::cell::RefCell<Option<Signal<u32>>> = const { std::cell::RefCell::new(None) };
-    static GLOBAL_RAN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    static SWITCHED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    static CLAIMED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
 
 fn stroke(key: Option<Key>, code: u32, pressed: bool) -> Input {
     Input::Key(Keystroke {
@@ -651,21 +598,6 @@ fn stroke(key: Option<Key>, code: u32, pressed: bool) -> Input {
 
 fn physical(code: u32, pressed: bool) -> Input {
     stroke(None, code, pressed)
-}
-
-fn super_key(pressed: bool) -> Vec<Input> {
-    let held = match pressed {
-        true => beui::Modifiers::LOGO,
-        false => beui::Modifiers::NONE,
-    };
-    vec![
-        stroke(Some(Key::Logo), KEY_LEFTMETA, pressed),
-        Input::Modifiers(held),
-    ]
-}
-
-fn f_key(pressed: bool) -> Vec<Input> {
-    vec![stroke(Some(Key::F), KEY_F, pressed)]
 }
 
 fn finger(finger: u64, phase: beui::TouchPhase, pos: Pos2) -> Input {

@@ -2,8 +2,7 @@ use super::*;
 use crate::test_client::{PenSeen, PointerSeen, TouchSeen};
 use beui::{Pen, PenPhase, TouchPhase, TouchpadGesture};
 
-/// A host that composites the window tells it its pointers were cancelled as a dialog opens over
-/// it, and the session's lock ends the same.
+/// The host tells a window its pointers were cancelled as a dialog opens over it, and the session's lock ends the same.
 #[test]
 fn a_cancel_lets_go_of_everything_held_on_a_window() {
     for locks in [false, true] {
@@ -12,23 +11,15 @@ fn a_cancel_lets_go_of_everything_held_on_a_window() {
 }
 
 fn lets_go(locks: bool) {
-    let mut store = None;
-    let mut harness = Harness::showing(None, |windows| {
-        store = Some(windows);
-        view! {
-            <Frame />
-        }
-    });
-    let windows = store.expect("the document was built");
+    let mut harness = Harness::new();
     harness.attach_touchscreen(true);
     let pointer = harness.client.pointer();
     let _gestures = harness.client.gestures(&pointer);
     let _touch = harness.client.touch();
     let _tablets = harness.client.tablet_seat();
     let (_window, id) = harness.open();
-    let place = Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(300.0, 200.0));
-    windows.place(id, Some(Placed::upright(place)));
-    harness.settle();
+    let windows = harness.compositor().windows();
+    let size = harness.window(id).size();
 
     let at = Pos2::new(50.0, 40.0);
     let button = PointerButton::Primary;
@@ -36,7 +27,7 @@ fn lets_go(locks: bool) {
     let mut hear = |harness: &mut Harness, inputs: Vec<Input>| {
         let now = harness.context().clock().now();
         let inputs = inputs.into_iter().map(|input| (input, now));
-        let caught = catch.caught(inputs, beui::WindowId::MAIN, place.size());
+        let caught = catch.caught(inputs, beui::WindowId::MAIN, size);
         windows.deliver(id, caught, None);
         harness.settle();
     };

@@ -6,16 +6,15 @@ fn buffer_width(harness: &mut Harness, id: WindowId) -> f64 {
 
 #[test]
 fn a_fifo_commit_waits_for_the_flip_that_shows_the_one_before() {
-    let (mut harness, device, queue) = Harness::with_gpu();
+    let (mut harness, _device, _queue) = Harness::with_gpu();
     harness.compositor().pace_to_flips();
     let (window, id) = harness.open();
-    let mut painter = Painter::new(&device, &queue);
     let fifo = harness.client.fifo(&window.surface);
 
     fifo.set_barrier();
     harness.client.attach_unsent(&window, 300, 200);
     harness.frame(Vec::new());
-    painter.paint(&harness);
+    harness.paint();
     harness.frame(Vec::new());
     assert_eq!(buffer_width(&mut harness, id), 300.0);
 

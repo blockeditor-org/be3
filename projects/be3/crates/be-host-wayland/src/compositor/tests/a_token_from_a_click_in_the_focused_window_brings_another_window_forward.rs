@@ -8,7 +8,7 @@ fn a_token_from_a_click_in_the_focused_window_brings_another_window_forward() {
     let (first, first_id) = harness.open();
     let (second, second_id) = harness.open();
 
-    harness.click(&format!("wayland.window.{}", first_id.0));
+    harness.click(first_id);
     assert_eq!(harness.compositor().windows().focused(), Some(first_id));
     let serial = harness.client.received.serial;
     assert!(serial.is_some(), "the click carried a serial");
@@ -35,7 +35,7 @@ fn a_token_from_a_click_in_the_focused_window_brings_another_window_forward() {
         "and gives it the keyboard"
     );
 
-    harness.click(&format!("wayland.window.{}", first_id.0));
+    harness.click(first_id);
     harness.client.activate(&token, &second.surface);
     harness.settle();
     assert_eq!(

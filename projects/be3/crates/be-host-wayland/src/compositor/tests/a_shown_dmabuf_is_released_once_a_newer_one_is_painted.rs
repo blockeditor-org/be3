@@ -1,6 +1,5 @@
 use super::*;
 
-use beui_host::native::Repainting as _;
 use std::io::Write as _;
 use std::os::fd::AsFd;
 
@@ -10,42 +9,9 @@ use crate::test_client::pattern;
 fn a_shown_dmabuf_is_released_once_a_newer_one_is_painted() {
     let (mut harness, device, queue) = Harness::with_gpu();
     let (window, _) = harness.open();
-    let format = wgpu::TextureFormat::Bgra8Unorm;
-    let mut renderer = beui_host::native::Renderer::new(&beui_host::native::Resources::new(
-        &device,
-        format,
-        &Default::default(),
-    ));
-    let size = (SCREEN.x as u32, SCREEN.y as u32);
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("screen"),
-        size: wgpu::Extent3d {
-            width: size.0,
-            height: size.1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
-    });
-    let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-    let mut paint = |harness: &mut Harness| {
-        let output = harness.output.as_ref().expect("a frame ran");
-        let repaint = output.main().repaint(beui::Color32::BLACK);
-        renderer.prepare(&device, &queue, output.main(), SCREEN, 1.0, repaint);
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        renderer.render(
-            &device,
-            &queue,
-            &mut encoder,
-            &view,
-            size,
-            wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-        );
-        let index = queue.submit([encoder.finish()]);
+    let paint = |harness: &mut Harness| {
+        harness.paint();
+        let index = queue.submit([]);
         device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(index),

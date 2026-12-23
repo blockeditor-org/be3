@@ -41,7 +41,7 @@ fn a_modal_dialog_keeps_presses_and_keys_from_its_parent() {
             .iter()
             .any(|seen| *seen == Seen::Button(surface.clone(), true))
     };
-    harness.click(&format!("wayland.window.{}", parent_id.0));
+    harness.click(parent_id);
     assert!(
         !pressed(&harness, &parent.surface),
         "the parent hears no press"
@@ -64,7 +64,7 @@ fn a_modal_dialog_keeps_presses_and_keys_from_its_parent() {
 
     hint.unset_modal();
     harness.settle();
-    harness.click(&format!("wayland.window.{}", parent_id.0));
+    harness.click(parent_id);
     assert!(
         pressed(&harness, &parent.surface),
         "once the dialog is no longer modal the parent hears presses again"

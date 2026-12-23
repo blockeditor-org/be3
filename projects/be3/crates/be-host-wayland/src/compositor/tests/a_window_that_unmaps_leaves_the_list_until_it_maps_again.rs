@@ -31,15 +31,6 @@ fn a_window_that_unmaps_leaves_the_list_until_it_maps_again() {
         listed(&mut harness).is_none(),
         "a window that attaches no buffer is no longer listed"
     );
-    assert!(
-        harness
-            .output
-            .as_ref()
-            .unwrap()
-            .test_id_rect(&format!("wayland.window.{}", dialog_id.0))
-            .is_none(),
-        "the unmapped window is no longer shown"
-    );
     let serial = harness
         .client
         .received

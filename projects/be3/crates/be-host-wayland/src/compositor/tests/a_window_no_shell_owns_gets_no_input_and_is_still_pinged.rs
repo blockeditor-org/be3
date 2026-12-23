@@ -10,8 +10,7 @@ fn a_window_no_shell_owns_gets_no_input_and_is_still_pinged() {
     let _keyboard = harness.client.keyboard();
     let _pointer = harness.client.pointer();
     let (_window, id) = harness.open();
-    let window = format!("wayland.window.{}", id.0);
-    harness.click(&window);
+    harness.click(id);
     harness.key(KEY_A);
     assert!(harness.client.received.keyboard_entered);
     assert!(harness.client.received.pointer_surface.is_some());
@@ -29,7 +28,7 @@ fn a_window_no_shell_owns_gets_no_input_and_is_still_pinged() {
     assert!(!harness.client.received.activated);
 
     let buttons = harness.client.received.buttons.len();
-    harness.click(&window);
+    harness.click(id);
     harness.key(KEY_B);
     harness.compositor().windows().activate(id);
     harness.settle();
@@ -69,7 +68,7 @@ fn a_window_no_shell_owns_gets_no_input_and_is_still_pinged() {
     );
 
     harness.compositor().set_owned(true);
-    harness.click(&window);
+    harness.click(id);
     harness.key(KEY_B);
     assert!(harness.client.received.keyboard_entered);
     assert_eq!(

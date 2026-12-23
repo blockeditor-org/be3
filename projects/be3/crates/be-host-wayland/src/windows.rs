@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use beui::reactive::*;
-use beui::{CursorIcon, CursorImage, ForwardedInput, Image, NodeId, Rect, Vec2, native::Drawing};
+use beui::{CursorIcon, CursorImage, ForwardedInput, Image, Rect, Vec2};
 
 use crate::render::WindowPicture;
 use crate::state::{Grab, WindowId};
@@ -47,53 +47,25 @@ pub struct Launch {
     pub tag: Option<u64>,
 }
 
-#[derive(Clone, PartialEq)]
-pub struct Popups {
-    pub rect: Rect,
-    pub areas: Vec<Rect>,
-    pub drawing: Drawing,
-}
-
-/// What a window's surfaces drew last (`Compositor::drawing`): its view's drawing, its popups',
-/// and the whole of it for a host that composites it itself (`Windows::picture`).
+/// What a window that is open shows and asks for.
 #[derive(Default)]
-pub(crate) struct Drawn {
-    pub(crate) drawing: Option<Drawing>,
-    pub(crate) popups: Option<Popups>,
-    pub(crate) picture: Option<Rc<WindowPicture>>,
+struct Window {
+    picture: Option<Rc<WindowPicture>>,
+    painted: Rc<Cell<bool>>,
+    /// Where the host shows it; `None` where it no longer does.
+    placed: Option<Placed>,
+    /// Whether the host has shown it (`suspended`).
+    shown: bool,
+    raised: u64,
+    rung: u64,
+    minimized: u64,
+    menu: Option<(u64, Vec2)>,
+    grab: Option<(u64, Grab)>,
 }
 
-#[derive(Clone)]
-pub struct WindowSignals {
-    pub drawing: Signal<Option<Drawing>>,
-    pub popups: Signal<Option<Popups>>,
-    pub focused: Signal<bool>,
-    pub(crate) asks: Signal<u64>,
-    pub(crate) grabs: Signal<(u64, Option<Grab>)>,
-    pub(crate) typing: Signal<Option<u32>>,
-    pub(crate) answered: Rc<Cell<u64>>,
-    pub(crate) painted: Rc<Cell<bool>>,
-    pub(crate) picture: Rc<RefCell<Option<Rc<WindowPicture>>>>,
-    pub(crate) owner: Rc<Scope>,
-}
-
-#[derive(Clone, Default, PartialEq)]
-struct View {
-    rect: Option<Rect>,
-    /// From its own logical pixels to the host window's points, where a host that composites
-    /// it itself shows it zoomed or turned (`place`); else it shows upright at `rect`.
-    to_host: Option<be_lib_layers::Affine>,
-    catchers: Vec<NodeId>,
-    popups: Vec<NodeId>,
-    mounts: u32,
-    /// Placed by a host that composites it itself (`place`), with no view: it keeps a picture
-    /// of the whole window (`picture`).
-    composited: bool,
-}
-
-/// Where a host that composites a window itself shows it (`Windows::place`): its size, in its
-/// own logical pixels, and the transform from them to the host window's points, which moves it
-/// and may zoom or turn it (a root's layer for it).
+/// Where the host shows a window (`Windows::place`): its size, in its own logical pixels, and
+/// the transform from them to the host window's points, which moves it and may zoom or turn it
+/// (a root's layer for it).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placed {
     pub size: Vec2,
@@ -121,20 +93,13 @@ impl Placed {
 }
 
 struct Inner {
-    windows: RefCell<HashMap<WindowId, WindowSignals>>,
-    scope: ScopeContext,
-    views: RefCell<HashMap<WindowId, View>>,
+    windows: RefCell<HashMap<WindowId, Window>>,
     commands: RefCell<Vec<Command>>,
     input: RefCell<Vec<(WindowId, ForwardedInput, Option<WindowId>)>>,
     fullscreen_requests: RefCell<Vec<(WindowId, bool)>>,
     activate: Cell<Option<WindowId>>,
     focused: Cell<Option<WindowId>>,
-    handover: Cell<Option<WindowId>>,
-    raised: RefCell<HashMap<WindowId, u64>>,
-    rung: RefCell<HashMap<WindowId, u64>>,
-    menus: RefCell<HashMap<WindowId, (u64, Vec2)>>,
-    minimized: RefCell<HashMap<WindowId, u64>>,
-    placed: RefCell<Vec<WindowId>>,
+    typing: Cell<Option<u64>>,
     list: Signal<Vec<WindowInfo>>,
     revision: Signal<u64>,
     cursor: Signal<CursorIcon>,
@@ -152,19 +117,12 @@ impl Windows {
         let revision = create_signal(0);
         Self(store(Inner {
             windows: RefCell::new(HashMap::new()),
-            scope: owner_scope().expect("windows are made inside a scope"),
-            views: RefCell::new(HashMap::new()),
             commands: RefCell::new(Vec::new()),
             input: RefCell::new(Vec::new()),
             fullscreen_requests: RefCell::new(Vec::new()),
             activate: Cell::new(None),
             focused: Cell::new(None),
-            handover: Cell::new(None),
-            raised: RefCell::new(HashMap::new()),
-            rung: RefCell::new(HashMap::new()),
-            menus: RefCell::new(HashMap::new()),
-            minimized: RefCell::new(HashMap::new()),
-            placed: RefCell::new(Vec::new()),
+            typing: Cell::new(None),
             list,
             revision,
             cursor,
@@ -192,9 +150,18 @@ impl Windows {
         inner.revision.update(|revision| *revision += 1);
     }
 
-    pub fn signals(&self, id: WindowId) -> Option<WindowSignals> {
+    /// What `read` reads of `id`, while it is open.
+    fn of<T>(&self, id: WindowId, read: impl FnOnce(&Window) -> T) -> Option<T> {
+        self.0.value().windows.borrow().get(&id).map(read)
+    }
+
+    /// `id` asks for something, while it is open, which the host hears as a change.
+    fn asked(&self, id: WindowId, ask: impl FnOnce(&mut Window)) {
         let inner = self.0.value();
-        inner.windows.borrow().get(&id).cloned()
+        let asked = inner.windows.borrow_mut().get_mut(&id).map(ask);
+        if asked.is_some() {
+            self.changed();
+        }
     }
 
     pub fn cursor(&self) -> ReadSignal<CursorIcon> {
@@ -231,84 +198,59 @@ impl Windows {
     }
 
     pub(crate) fn raise(&self, id: WindowId) {
-        let inner = self.0.value();
-        let id = self.blocked_by(id).unwrap_or(id);
-        let Some(signals) = self.signals(id) else {
-            return;
-        };
-        signals.asks.update(|asks| *asks += 1);
-        *inner.raised.borrow_mut().entry(id).or_default() += 1;
-        self.changed();
+        self.pressed(self.blocked_by(id).unwrap_or(id));
     }
 
     pub(crate) fn pressed(&self, id: WindowId) {
-        if self.signals(id).is_none() {
-            return;
-        }
-        let inner = self.0.value();
-        *inner.raised.borrow_mut().entry(id).or_default() += 1;
-        self.changed();
+        self.asked(id, |window| window.raised += 1);
     }
 
     pub fn raised(&self, id: WindowId) -> u64 {
-        let inner = self.0.value();
-        inner.raised.borrow().get(&id).copied().unwrap_or_default()
+        self.of(id, |window| window.raised).unwrap_or_default()
     }
 
     pub(crate) fn ring(&self, id: WindowId) {
-        let inner = self.0.value();
-        *inner.rung.borrow_mut().entry(id).or_default() += 1;
-        self.changed();
+        self.asked(id, |window| window.rung += 1);
     }
 
     pub fn rung(&self, id: WindowId) -> u64 {
-        let inner = self.0.value();
-        inner.rung.borrow().get(&id).copied().unwrap_or_default()
+        self.of(id, |window| window.rung).unwrap_or_default()
     }
 
-    pub(crate) fn grab(&self, id: WindowId, grab: Grab) {
-        if let Some(signals) = self.signals(id) {
-            signals
-                .grabs
-                .update(|(asked, held)| (*asked, *held) = (*asked + 1, Some(grab)));
-        }
+    pub(crate) fn ask_grab(&self, id: WindowId, grab: Grab) {
+        self.asked(id, |window| {
+            window.grab = Some((window.grab.map_or(0, |(asked, _)| asked) + 1, grab));
+        });
+    }
+
+    /// The move or resize `id`'s program last asked for from a press it holds, and how many it
+    /// asked for.
+    pub fn grab(&self, id: WindowId) -> Option<(u64, Grab)> {
+        self.of(id, |window| window.grab).flatten()
     }
 
     pub(crate) fn ask_menu(&self, id: WindowId, at: Vec2) {
-        let inner = self.0.value();
-        let mut menus = inner.menus.borrow_mut();
-        let asked = menus.get(&id).map_or(0, |(asked, _)| *asked) + 1;
-        menus.insert(id, (asked, at));
-        self.changed();
+        self.asked(id, |window| {
+            window.menu = Some((window.menu.map_or(0, |(asked, _)| asked) + 1, at));
+        });
     }
 
     pub fn menu(&self, id: WindowId) -> Option<(u64, Vec2)> {
-        let inner = self.0.value();
-        inner.menus.borrow().get(&id).copied()
+        self.of(id, |window| window.menu).flatten()
     }
 
     pub(crate) fn minimize(&self, id: WindowId) {
-        if self.signals(id).is_none() {
-            return;
-        }
-        let inner = self.0.value();
-        *inner.minimized.borrow_mut().entry(id).or_default() += 1;
-        self.changed();
+        self.asked(id, |window| window.minimized += 1);
     }
 
     pub fn minimized(&self, id: WindowId) -> u64 {
-        let inner = self.0.value();
-        inner
-            .minimized
-            .borrow()
-            .get(&id)
-            .copied()
-            .unwrap_or_default()
+        self.of(id, |window| window.minimized).unwrap_or_default()
     }
 
+    /// Whether the host showed `id` and no longer does.
     pub fn suspended(&self, id: WindowId) -> bool {
-        let inner = self.0.value();
-        inner.placed.borrow().contains(&id) && !inner.views.borrow().contains_key(&id)
+        self.of(id, |window| window.shown && window.placed.is_none())
+            .unwrap_or_default()
     }
 
     pub fn blocked_by(&self, id: WindowId) -> Option<WindowId> {
@@ -340,49 +282,24 @@ impl Windows {
 
     pub(crate) fn open(&self, id: WindowId) {
         let inner = self.0.value();
-        let Some(owner) = inner.scope.child() else {
-            return;
-        };
-        let owner = Rc::new(owner);
-        let signals = owner.run(|| WindowSignals {
-            drawing: create_signal(None),
-            popups: create_signal(None),
-            focused: create_signal(false),
-            asks: create_signal(1),
-            grabs: create_signal((0, None)),
-            typing: create_signal(None),
-            answered: Rc::new(Cell::new(0)),
-            painted: Rc::new(Cell::new(false)),
-            picture: Rc::default(),
-            owner: owner.clone(),
-        });
-        inner.windows.borrow_mut().insert(id, signals);
+        inner.windows.borrow_mut().insert(id, Window::default());
     }
 
-    pub(crate) fn set_typing(&self, typing: Option<(WindowId, u64)>) {
-        let inner = self.0.value();
-        for (id, signals) in inner.windows.borrow().iter() {
-            let asks = typing
-                .filter(|(window, _)| window == id)
-                .map(|(_, asks)| asks as u32);
-            signals.typing.set(asks);
-        }
+    pub(crate) fn set_typing(&self, typing: Option<u64>) {
+        self.0.value().typing.set(typing);
+    }
+
+    /// How many times programs asked for the on-screen keyboard, while the window with the
+    /// keyboard has a text field that takes what it types.
+    pub fn typing(&self) -> Option<u64> {
+        self.0.value().typing.get()
     }
 
     pub(crate) fn forget(&self, id: WindowId) {
         let inner = self.0.value();
         inner.windows.borrow_mut().remove(&id);
-        inner.views.borrow_mut().remove(&id);
-        inner.raised.borrow_mut().remove(&id);
-        inner.rung.borrow_mut().remove(&id);
-        inner.menus.borrow_mut().remove(&id);
-        inner.minimized.borrow_mut().remove(&id);
-        inner.placed.borrow_mut().retain(|held| *held != id);
         if inner.focused.get() == Some(id) {
             inner.focused.set(None);
-        }
-        if inner.handover.get() == Some(id) {
-            inner.handover.set(None);
         }
     }
 
@@ -409,67 +326,49 @@ impl Windows {
         })
     }
 
-    pub(crate) fn draw(&self, id: WindowId, drawn: Drawn) {
-        if let Some(signals) = self.signals(id) {
-            signals.drawing.set(drawn.drawing);
-            signals.popups.set(drawn.popups);
-            *signals.picture.borrow_mut() = drawn.picture;
+    /// `id` drew `picture`, where the host shows it.
+    pub(crate) fn draw(&self, id: WindowId, picture: Option<Rc<WindowPicture>>) {
+        let inner = self.0.value();
+        if let Some(window) = inner.windows.borrow_mut().get_mut(&id) {
+            window.picture = picture;
         }
     }
 
-    /// What `id` shows, its own surfaces and then its popups', where each is in the window: what
-    /// a host that composites the window itself draws, as its `WindowView` draws it, kept while
-    /// it is placed so (`place`). A new picture each time it draws anew.
+    /// What `id` shows, its own surfaces and then its popups', where each is in the window,
+    /// kept while it is placed (`place`). A new picture each time it draws anew.
     pub fn picture(&self, id: WindowId) -> Option<Rc<WindowPicture>> {
-        self.signals(id)?.picture.borrow().clone()
+        self.of(id, |window| window.picture.clone()).flatten()
     }
 
-    /// Shows `id` as `placed` says, as a host that composites it itself places it, with no
-    /// `WindowView`: configured to its size as a view laid out there would be, and its popups
-    /// kept on the screen as it shows there, zoomed or turned. `None` lets go of it, as a view's
-    /// going does. A window is placed this way or by its views, never both: the mount this
-    /// places is its own.
+    /// Shows `id` as `placed` says: configured to its size, and its popups kept on the screen
+    /// as it shows there, zoomed or turned. `None` lets go of it, and of the keyboard, since the
+    /// host's router tells a layer that went nothing: placed again, it has no focus until that
+    /// router gives it one.
     pub fn place(&self, id: WindowId, placed: Option<Placed>) {
-        let composited = {
-            let inner = self.0.value();
-            let views = inner.views.borrow();
-            let view = views.get(&id);
-            debug_assert!(
-                view.is_none_or(|view| view.composited || view.mounts == 0),
-                "a window placed without a view has no view placing it"
-            );
-            view.is_some_and(|view| view.composited)
-        };
-        match (placed, composited) {
-            (Some(at), composited) => {
-                if !composited {
-                    self.mounted(id);
-                    let inner = self.0.value();
-                    inner.views.borrow_mut().entry(id).or_default().composited = true;
-                }
-                self.placed_as(id, at.rect(), Some(at.to_host));
+        let inner = self.0.value();
+        {
+            let mut windows = inner.windows.borrow_mut();
+            let Some(window) = windows
+                .get_mut(&id)
+                .filter(|window| window.placed != placed)
+            else {
+                return;
+            };
+            window.placed = placed;
+            window.shown = true;
+            if placed.is_none() {
+                window.picture = None;
             }
-            // Let go of, it lets go of the keyboard too, as a view going does
-            // (`unmounted_focused`): the host's router tells a layer that went nothing. Placed
-            // again, it starts with no focus, until that router gives it one.
-            (None, true) => {
-                if self.focused() == Some(id) {
-                    self.focus(id, false);
-                }
-                self.unplaced(id, [None, None]);
-                if let Some(signals) = self.signals(id) {
-                    signals.picture.borrow_mut().take();
-                }
-            }
-            (None, false) => {}
         }
+        if placed.is_none() && self.focused() == Some(id) {
+            self.focus(id, false);
+        }
+        self.push(Command::Configure(id));
     }
 
-    /// Hands `id`, placed by a host that composites it itself (`place`), what that host's
-    /// router delivered to it, as its view's catcher hands it what it catches: a focus it got
-    /// or lost, then the rest of the input.
-    /// `over` is another window it places the pointer is over while a press on `id` holds it,
-    /// the input's positions in its pixels: a drag the program began enters it.
+    /// Hands `id` what the host's router delivered to it: a focus it got or lost, then the rest
+    /// of the input. `over` is another window the pointer is over while a press on `id` holds
+    /// it, which a drag the program began enters.
     pub fn deliver(&self, id: WindowId, mut input: ForwardedInput, over: Option<WindowId>) {
         input.events.retain(|event| match event {
             beui::Forwarded::Focus(focused) => {
@@ -484,14 +383,8 @@ impl Windows {
         }
     }
 
-    /// Whether a host that composites `id` itself placed it (`place`).
-    pub(crate) fn composited(&self, id: WindowId) -> bool {
-        let inner = self.0.value();
-        inner
-            .views
-            .borrow()
-            .get(&id)
-            .is_some_and(|view| view.composited)
+    pub(crate) fn painted(&self, id: WindowId) -> Option<Rc<Cell<bool>>> {
+        self.of(id, |window| window.painted.clone())
     }
 
     pub(crate) fn take_painted(&self) -> Vec<WindowId> {
@@ -500,7 +393,7 @@ impl Windows {
             .windows
             .borrow()
             .iter()
-            .filter(|(_, signals)| signals.painted.replace(false))
+            .filter(|(_, window)| window.painted.replace(false))
             .map(|(id, _)| *id)
             .collect()
     }
@@ -515,106 +408,16 @@ impl Windows {
         std::mem::take(&mut *inner.commands.borrow_mut())
     }
 
-    pub(crate) fn placed(&self, id: WindowId, rect: Rect) {
-        self.placed_as(id, rect, None);
-    }
-
-    fn placed_as(&self, id: WindowId, rect: Rect, to_host: Option<be_lib_layers::Affine>) {
-        let inner = self.0.value();
-        let mut views = inner.views.borrow_mut();
-        let view = views.entry(id).or_default();
-        let changed = view.rect != Some(rect) || view.to_host != to_host;
-        view.rect = Some(rect);
-        view.to_host = to_host;
-        drop(views);
-        let mut placed = inner.placed.borrow_mut();
-        if !placed.contains(&id) {
-            placed.push(id);
-        }
-        drop(placed);
-        if changed {
-            self.push(Command::Configure(id));
-        }
-    }
-
-    pub(crate) fn mounted(&self, id: WindowId) {
-        let inner = self.0.value();
-        inner.views.borrow_mut().entry(id).or_default().mounts += 1;
-    }
-
-    pub(crate) fn caught_by(&self, id: WindowId, catcher: NodeId) {
-        let inner = self.0.value();
-        let mut views = inner.views.borrow_mut();
-        let catchers = &mut views.entry(id).or_default().catchers;
-        if !catchers.contains(&catcher) {
-            catchers.push(catcher);
-        }
-    }
-
-    pub(crate) fn popups_caught_by(&self, id: WindowId, catcher: NodeId) {
-        let inner = self.0.value();
-        let mut views = inner.views.borrow_mut();
-        let popups = &mut views.entry(id).or_default().popups;
-        if !popups.contains(&catcher) {
-            popups.push(catcher);
-        }
-    }
-
-    pub(crate) fn caught_at(&self, catcher: NodeId) -> Option<(WindowId, Rect)> {
-        let inner = self.0.value();
-        inner
-            .views
-            .borrow()
-            .iter()
-            .find(|(_, view)| view.catchers.contains(&catcher) || view.popups.contains(&catcher))
-            .and_then(|(id, view)| Some((*id, view.rect?)))
-    }
-
-    pub(crate) fn unplaced(&self, id: WindowId, nodes: [Option<NodeId>; 2]) {
-        let inner = self.0.value();
-        let mut views = inner.views.borrow_mut();
-        let Some(view) = views.get_mut(&id) else {
-            return;
-        };
-        view.mounts = view.mounts.saturating_sub(1);
-        view.catchers.retain(|node| !nodes.contains(&Some(*node)));
-        view.popups.retain(|node| !nodes.contains(&Some(*node)));
-        if view.mounts == 0 {
-            views.remove(&id);
-            drop(views);
-            self.push(Command::Configure(id));
-        }
-    }
-
     pub fn rect(&self, id: WindowId) -> Option<Rect> {
-        let inner = self.0.value();
-        inner.views.borrow().get(&id).and_then(|view| view.rect)
+        Some(self.placed(id)?.rect())
     }
 
-    /// From `id`'s own logical pixels to the host window's points, where it is placed: zoomed or
-    /// turned as its host shows it (`place`), else moved to its rect.
-    pub(crate) fn to_host(&self, id: WindowId) -> Option<be_lib_layers::Affine> {
-        let inner = self.0.value();
-        let views = inner.views.borrow();
-        let view = views.get(&id)?;
-        view.to_host.or_else(|| {
-            view.rect.map(|rect| {
-                be_lib_layers::Affine::from_axes(
-                    beui::vec2(1.0, 0.0),
-                    beui::vec2(0.0, 1.0),
-                    rect.min,
-                )
-            })
-        })
+    pub(crate) fn placed(&self, id: WindowId) -> Option<Placed> {
+        self.of(id, |window| window.placed).flatten()
     }
 
-    pub(crate) fn forward(&self, id: WindowId, input: ForwardedInput) {
-        let inner = self.0.value();
-        inner.input.borrow_mut().push((id, input, None));
-    }
-
-    /// What was forwarded to each window, with the window a host that composites them itself
-    /// said the pointer is over (`deliver`).
+    /// What each window was handed, with the window the host said the pointer is over
+    /// (`deliver`).
     pub(crate) fn take_input(&self) -> Vec<(WindowId, ForwardedInput, Option<WindowId>)> {
         let inner = self.0.value();
         std::mem::take(&mut *inner.input.borrow_mut())
@@ -625,16 +428,8 @@ impl Windows {
         if focused && let Some(dialog) = self.blocked_by(id) {
             self.raise(dialog);
         }
-        if let Some(signals) = self.signals(id) {
-            signals.focused.set(focused);
-        }
         let was = inner.focused.get();
         if focused {
-            if let Some(left) = inner.handover.take().filter(|left| *left != id)
-                && let Some(signals) = self.signals(left)
-            {
-                signals.answered.set(signals.asks.get_untracked());
-            }
             inner.focused.set(Some(id));
         } else if was == Some(id) {
             inner.focused.set(None);
@@ -643,16 +438,6 @@ impl Windows {
             self.changed();
         }
         self.push(Command::Configure(id));
-    }
-
-    pub(crate) fn unmounted_focused(&self, id: WindowId) {
-        self.focus(id, false);
-        let Some(signals) = self.signals(id) else {
-            return;
-        };
-        let inner = self.0.value();
-        inner.handover.set(Some(id));
-        signals.asks.update(|asks| *asks += 1);
     }
 
     pub fn focused(&self) -> Option<WindowId> {

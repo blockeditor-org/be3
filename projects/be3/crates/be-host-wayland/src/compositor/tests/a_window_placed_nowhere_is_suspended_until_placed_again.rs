@@ -1,48 +1,13 @@
 use super::*;
 
-thread_local! {
-    static PLACED: std::cell::Cell<Option<Signal<bool>>> = const { std::cell::Cell::new(None) };
-}
-
-#[component]
-fn Placeable(windows: Windows) -> NodeId {
-    let placed = create_signal(true);
-    PLACED.with(|held| held.set(Some(placed)));
-    let ids = create_memo(clone_list(&windows));
-    view! {
-        <Layers>
-            <Show value={placed}>
-                <List spacing=Space::None>
-                    <ForEach value={ids}>|id: WindowId|
-                        <Frame width={Size::Custom(SHOWN.x)} height={Size::Custom(SHOWN.y)}>
-                            <WindowView windows id />
-                        </Frame>
-                    </ForEach>
-                </List>
-            </Show>
-        </Layers>
-    }
-}
-
-fn place(harness: &mut Harness, placed: bool) {
-    PLACED
-        .with(std::cell::Cell::get)
-        .expect("the view was built")
-        .set(placed);
-    harness.settle();
-}
-
 #[test]
 fn a_window_placed_nowhere_is_suspended_until_placed_again() {
-    let mut harness = Harness::showing(None, |windows| {
-        view! {
-            <Placeable windows />
-        }
-    });
+    let mut harness = Harness::new();
     let (_window, id) = harness.open();
+    let shown = harness.window(id);
     assert!(!harness.client.received.suspended);
 
-    place(&mut harness, false);
+    harness.place(id, None);
     assert!(
         harness.client.received.suspended,
         "a window placed nowhere is suspended, so its program can stop drawing"
@@ -54,7 +19,7 @@ fn a_window_placed_nowhere_is_suspended_until_placed_again() {
         "it keeps the size it was last placed at"
     );
 
-    place(&mut harness, true);
+    harness.place(id, Some(Placed::upright(shown)));
     assert!(
         !harness.client.received.suspended,
         "placed again, it is no longer suspended"

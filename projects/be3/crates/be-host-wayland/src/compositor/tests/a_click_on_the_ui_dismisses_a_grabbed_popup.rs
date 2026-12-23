@@ -3,12 +3,12 @@ use crate::test_client::Seen;
 use super::*;
 
 #[test]
-fn a_click_on_beui_dismisses_a_grabbed_popup() {
+fn a_click_on_the_ui_dismisses_a_grabbed_popup() {
     let mut harness = Harness::new();
     let _keyboard = harness.client.keyboard();
     let _pointer = harness.client.pointer();
     let (window, id) = harness.open();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
 
     let menu = harness.client.grabbing_popup(
         harness.stepped.program_mut().compositor.server(),
@@ -22,7 +22,7 @@ fn a_click_on_beui_dismisses_a_grabbed_popup() {
         Some(&menu.surface)
     );
 
-    harness.click("test.input");
+    harness.click_ui();
     assert!(
         harness
             .client

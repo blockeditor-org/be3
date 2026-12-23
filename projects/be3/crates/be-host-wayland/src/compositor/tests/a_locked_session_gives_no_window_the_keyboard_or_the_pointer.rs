@@ -9,9 +9,8 @@ fn a_locked_session_gives_no_window_the_keyboard_or_the_pointer() {
     let _keyboard = harness.client.keyboard();
     let _pointer = harness.client.pointer();
     let (_window, id) = harness.open();
-    let window = format!("wayland.window.{}", id.0);
 
-    harness.click(&window);
+    harness.click(id);
     harness.key(KEY_A);
     assert!(harness.client.received.keyboard_entered);
     assert!(harness.client.received.pointer_surface.is_some());
@@ -51,7 +50,7 @@ fn a_locked_session_gives_no_window_the_keyboard_or_the_pointer() {
     assert_eq!(harness.client.received.scrolled, 0.0);
 
     harness.lock(false);
-    harness.click(&window);
+    harness.click(id);
     harness.key(KEY_B);
     assert_eq!(
         harness.client.received.keys,

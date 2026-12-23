@@ -8,14 +8,14 @@ fn a_token_is_lost_once_the_keyboard_leaves_its_window() {
     let (first, first_id) = harness.open();
     let (second, _) = harness.open();
 
-    harness.click(&format!("wayland.window.{}", first_id.0));
+    harness.click(first_id);
     let serial = harness.client.received.serial;
     harness.client.request_token(serial, Some(&first.surface));
     harness.settle();
     let token = harness.client.received.token.take().expect("a token");
 
-    harness.click("test.input");
-    harness.click(&format!("wayland.window.{}", first_id.0));
+    harness.click_ui();
+    harness.click(first_id);
     assert_eq!(harness.compositor().windows().focused(), Some(first_id));
     harness.client.activate(&token, &second.surface);
     harness.settle();

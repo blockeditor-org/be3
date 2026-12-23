@@ -1110,9 +1110,8 @@ pub mod frames {
         pub surface: u64,
         pub events: Vec<u8>,
         /// Another surface the host owns the pointer is over while a press
-        /// made on this one holds it, the events' positions in its pixels:
-        /// what a drag the program began (a Wayland data-device drag)
-        /// enters.
+        /// made on this one holds it: what a drag the program began (a
+        /// Wayland data-device drag) enters.
         pub over: Option<u64>,
     }
 

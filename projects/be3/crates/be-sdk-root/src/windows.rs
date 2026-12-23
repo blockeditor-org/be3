@@ -16,10 +16,11 @@ pub struct Delivery {
     /// The modifier keys held as it was routed, which say which of the chords the root
     /// intercepted a key it hears was (its palette's, F6 or Shift+F6).
     pub modifiers: Modifiers,
-    /// Another surface the pointer is over while a press made on this one holds it, the input's
-    /// position in that surface's pixels: another screen of the same app (`timed-input.over`),
-    /// as be-host tells an app, so a tab dragged out of one of an app's windows is over
-    /// another; or another program window, which a program's drag reaches (`host-input.over`).
+    /// Another surface the pointer is over while a press made on this one holds it: another
+    /// screen of the same app (`timed-input.over`), as be-host tells an app, so a tab dragged
+    /// out of one of an app's windows is over another, the input's position in that screen's
+    /// pixels; or another program window, which a program's drag reaches (`host-input.over`),
+    /// the position still in this one's.
     pub over: Option<Surface>,
 }
 
@@ -643,8 +644,8 @@ mod tests;
 
 /// For `input`, a pointer's or a pen's the router sent `target` while a press made on it holds
 /// it, with its position in `target`'s pixels: another surface of its kind the position is
-/// over, with `input`'s position moved into that surface's pixels. For a screen, another screen
-/// of the same app, the nearest among the layer under it and its placers (as be-host's desktop
+/// over. For a screen, with `input`'s position moved into its pixels, another screen of the
+/// same app, the nearest among the layer under it and its placers (as be-host's desktop
 /// `aim` finds it): a tab dragged over another app's editor in one of its app's windows is over
 /// that window. For a program window, another program window under it, which a drag the
 /// program began (a Wayland data-device drag) enters.
@@ -677,6 +678,8 @@ fn over(layers: &WindowLayers, target: LayerId, input: &mut Input) -> Option<Sur
     if under.surface == layer.surface {
         return None;
     }
-    *at = under.local(window)?;
+    if let Surface::Screen { .. } = under.surface {
+        *at = under.local(window)?;
+    }
     Some(under.surface)
 }

@@ -20,14 +20,14 @@ fn a_key_an_action_takes_from_a_window_makes_the_keyboard_leave_and_enter_it_aga
     let mut harness = Harness::new();
     let _keyboard = harness.client.keyboard();
     let (_window, id) = harness.open();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     harness.client.received.keyboard.clear();
 
     harness.frame(alt(true));
     harness.frame([tab(true), tab(false)].concat());
     harness.frame(alt(false));
     harness.settle();
-    assert_eq!(SWITCHED.with(std::cell::Cell::get), 1);
+    assert_eq!(harness.stepped.program_mut().switched, 1);
     assert_eq!(
         harness.client.received.keyboard,
         [

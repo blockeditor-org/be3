@@ -4,15 +4,14 @@ use crate::test_client::Feedback;
 
 #[test]
 fn presentation_feedback_carries_the_flip_time() {
-    let (mut harness, device, queue) = Harness::with_gpu();
+    let (mut harness, _device, _queue) = Harness::with_gpu();
     harness.compositor().pace_to_flips();
     let (window, _) = harness.open();
-    let mut painter = Painter::new(&device, &queue);
 
     let _feedback = harness.client.presentation_feedback(&window.surface);
     harness.client.attach_unsent(&window, 300, 200);
     harness.frame(Vec::new());
-    painter.paint(&harness);
+    harness.paint();
     harness.frame(Vec::new());
     assert_eq!(
         harness.client.received.presented,

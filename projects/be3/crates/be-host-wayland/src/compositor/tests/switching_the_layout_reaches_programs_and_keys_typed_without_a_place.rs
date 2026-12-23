@@ -24,7 +24,7 @@ fn switching_the_layout_reaches_programs_and_keys_typed_without_a_place() {
     let _pointer = harness.client.pointer();
     let (_window, id) = harness.open();
     let text_input = harness.client.text_input();
-    harness.click(&format!("wayland.window.{}", id.0));
+    harness.click(id);
     text_input.enable();
     text_input.commit();
     harness.settle();
