@@ -2507,7 +2507,7 @@ impl Children {
     /// so does every child of that view that could take it, as be-host's
     /// `revoke_frame_child` does, so the frame goes to none of its siblings. Their own
     /// children's likewise. A press also ends an ask still waiting for a body the docks do not
-    /// show yet.
+    /// show yet, and the handing on of the keyboard by a view nothing fills yet.
     pub fn revoke(&mut self, pressed: &[Pressed]) {
         let mut frames_back = Vec::new();
         for child in &self.shown {
@@ -2548,6 +2548,7 @@ impl Children {
             let mut asks = std::mem::take(&mut self.asks);
             asks.retain(|ask| !self.unresolved(ask.editor, ask.child));
             self.asks = asks;
+            self.handing = None;
         }
         for child in &self.shown {
             child.editor.nested.borrow_mut().revoke(pressed);
@@ -2642,6 +2643,14 @@ impl Children {
         moved
     }
 
+    /// The keyboard went somewhere: the ask standing again as it had gone (`restood`) ends.
+    fn end_restood(&mut self) {
+        if let Some(restood) = self.restood.take() {
+            self.asks
+                .retain(|held| (held.editor, held.child) != (restood.editor, restood.child));
+        }
+    }
+
     /// At the level of these children and those below it, the move an ask makes (`keyboard`).
     fn keyboard_at(
         &mut self,
@@ -2650,12 +2659,8 @@ impl Children {
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
         let mut moved = None;
-        if let Some(restood) = self.restood
-            && focused.is_some()
-        {
-            self.restood = None;
-            self.asks
-                .retain(|held| (held.editor, held.child) != (restood.editor, restood.child));
+        if focused.is_some() {
+            self.end_restood();
         }
         // A child shows its content in another layer once it lays out anew (a text whose dock
         // joined its placer's moves it from its main view to its tab's body): the keyboard it
@@ -2799,8 +2804,11 @@ impl Children {
                 });
                 HandOn::Ends
             }
-            // Settled with nothing filling it: there is nothing to hand it on to.
-            None if self.placing.contains(&(editor, view))
+            // Settled with nothing filling it: there is nothing to hand it on to. A body of the
+            // root's dock waits on, as a block opened in it does not show at once, and its app
+            // hears of no keyboard given to the tab.
+            None if !self.is_docked(layer)
+                && self.placing.contains(&(editor, view))
                 && !self
                     .unresolved_bodies
                     .iter()

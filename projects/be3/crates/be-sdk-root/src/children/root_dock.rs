@@ -120,6 +120,12 @@ impl Children {
         self.root_dock.ask = body;
     }
 
+    /// Whether `layer` shows a body of the root's dock.
+    pub(super) fn is_docked(&self, layer: LayerId) -> bool {
+        let mut bodies = self.root_dock.bodies.iter();
+        bodies.any(|body| self.root_dock.layer(body) == Some(layer))
+    }
+
     /// The body of the root's dock `layer` shows, or shows something placed in.
     pub fn docked_into(&self, layer: LayerId) -> Option<ChildId> {
         let bodies = &self.root_dock.bodies;
@@ -172,6 +178,7 @@ impl Children {
         let body = bodies.iter().find(|body| body.body == asked)?;
         let layer = self.root_dock.layer(body).filter(|layer| drawn(*layer))?;
         self.root_dock.ask = None;
+        self.end_restood();
         Some(KeyboardMove::Into(layer))
     }
 
