@@ -6,11 +6,5 @@ use beui::styled::*;
 
 #[component]
 fn Case(count: Signal<u32>) -> NodeId {
-    view! {
-        <List spacing=Space::None>
-            <Show value={count}>
-                <Spacer />
-            </Show>
-        </List>
-    } //~ ERROR u32
+    view! { <List spacing=Space::None><Show value={count}><Spacer /></Show></List> } //~ ERROR u32
 }
