@@ -3,12 +3,12 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn clicking_a_tab_selects_the_panel_it_names() {
+fn clicking_a_segment_selects_it() {
     let _root = crate::reactive::RootScope::new();
     let reported = create_signal("List");
-    let (document, [tabs]) = toolbar_of(|| {
+    let (document, [segments]) = toolbar_of(|| {
         [view! {
-            <Tabs
+            <SegmentedControl
                 options={view! {
                     <unstyled::ChoiceItem value="List" label="List" />
                     <unstyled::ChoiceItem value="Load" label="Load" />
@@ -23,20 +23,19 @@ fn clicking_a_tab_selects_the_panel_it_names() {
     assert_eq!(
         harness
             .document()
-            .api::<styled::ChoiceApi<&str>>(tabs)
+            .api::<styled::ChoiceApi<&str>>(segments)
             .selected(),
         Some("List")
     );
 
-    let list = shown_fit(harness.document(), tabs);
-    let second = harness.document().children(list)[1];
-    harness.click(harness.center(second));
+    let second = text_rects(&harness)[1].1.expect("the second segment shows");
+    harness.click(second.center());
     harness.frame(Vec::new());
 
     assert_eq!(
         harness
             .document()
-            .api::<styled::ChoiceApi<&str>>(tabs)
+            .api::<styled::ChoiceApi<&str>>(segments)
             .selected(),
         Some("Load")
     );

@@ -72,7 +72,7 @@ fn choose_does(editor: &mut BeuiTest<InputRemapsRoot>, rule: &str, does: usize) 
 
 /// Shows the open picker's All keys, the last of its tabs after Press it and Mouse.
 fn all_keys(editor: &mut BeuiTest<InputRemapsRoot>) {
-    let rect = editor.rect_of("input-remaps.picker.tabs");
+    let rect = editor.rect_of("input-remaps.picker.way");
     editor.click(pos2(rect.min.x + 12.0, rect.center().y));
     for _ in 0..2 {
         editor.key(Key::ArrowRight, Modifiers::NONE);

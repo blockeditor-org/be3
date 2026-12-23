@@ -15,7 +15,7 @@ fn a_sheet_rises_as_it_opens_on_a_spring() {
                 <ListItem grow=1.0>
                     <Frame />
                 </ListItem>
-                <ModalSheet open={open} fit=true on_close={move || open.set(false)}>
+                <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
                     <Frame @node_ref=&content height=120.0 />
                 </ModalSheet>
             </List>

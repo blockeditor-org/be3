@@ -32,7 +32,6 @@ const NESTED_SCROLL_HEIGHT: f32 = 160.0;
 const NESTED_SCROLL_ROWS: usize = 30;
 const SWATCH_HEIGHT: Size = Size::Custom(28.0);
 const PROGRESS_WIDTH: Size = Size::Custom(120.0);
-const DIALOG_WIDTH: Size = Size::Dialog;
 const LAUNCHER_ICON_PIXELS: u32 = 64;
 const LAUNCHER_ICON_BORDER: u32 = 6;
 const ROW_COUNT: usize = 10_000;
@@ -299,7 +298,6 @@ fn PointingCard(open: Signal<bool>, control: NodeRef) -> NodeId {
             open={open}
             title="Choose something"
             anchor={DialogAnchor::Control(control)}
-            width={Size::Custom(520.0)}
             on_dismiss={move || open.set(false)}
         >
             <List @test_id="demo.pointing.card" spacing=SECTION_SPACING>
@@ -468,7 +466,6 @@ fn TabSettings() -> NodeId {
                 open={open}
                 title="Tab settings"
                 anchor={move || DialogAnchor::Rect(tab.get())}
-                width={Size::Custom(240.0)}
                 on_dismiss={move || open.set(false)}
             >
                 <Text @test_id="demo.tab-settings.body" style=TextStyle::CAPTION>
@@ -1538,13 +1535,10 @@ pub(crate) fn ChoicesPage() -> NodeId {
             >
                 <PanelSwitches />
             </Sample>
-            <Sample title="Tabs" code={vec![ScaleTabs::SOURCE]}>
-                <ScaleTabs />
-            </Sample>
             <Sample title="Segmented control" code={vec![PeriodSegments::SOURCE]}>
                 <PeriodSegments />
             </Sample>
-            <Sample title="Tabs and segments without room" code={vec![NarrowChoices::SOURCE]}>
+            <Sample title="Segments without room" code={vec![NarrowChoices::SOURCE]}>
                 <NarrowChoices />
             </Sample>
             <Sample title="Tile buttons" code={vec![ShapeTiles::SOURCE]}>
@@ -1616,26 +1610,6 @@ fn FruitSelect() -> NodeId {
 
 #[sample]
 #[component]
-fn ScaleTabs() -> NodeId {
-    let scale = create_signal(2u32);
-    let scale_text = create_memo(move || format!("Drawn at {}x", scale.get()));
-    view! {
-        <List spacing=SECTION_SPACING>
-            <Tabs
-                options={view! {
-                    <ChoiceItem value=1 label="1x" />
-                    <ChoiceItem value=2 label="2x" />
-                    <ChoiceItem value=3 label="3x" />
-                }}
-                selected={scale}
-            />
-            <Text style=TextStyle::CAPTION>{scale_text}</Text>
-        </List>
-    }
-}
-
-#[sample]
-#[component]
 fn PeriodSegments() -> NodeId {
     let period = create_signal("week");
     let period_text = create_memo(move || format!("Showing the {} view", period.get()));
@@ -1692,34 +1666,17 @@ fn ShapeTiles() -> NodeId {
 #[component]
 fn NarrowChoices() -> NodeId {
     view! {
-        <List
-            @test_id="demo.choices.narrow"
-            direction=Direction::Horizontal
-            spacing=SECTION_SPACING
-        >
-            <Frame width=NARROW_CHOICE_WIDTH>
-                <Tabs
-                    label="Section"
-                    options={view! {
-                        <ChoiceItem value="overview" label="Overview" />
-                        <ChoiceItem value="details" label="Details" />
-                        <ChoiceItem value="history" label="History" />
-                    }}
-                    selected="overview"
-                />
-            </Frame>
-            <Frame width=NARROW_CHOICE_WIDTH>
-                <SegmentedControl
-                    label="Sort"
-                    options={view! {
-                        <ChoiceItem value="newest" label="Newest" />
-                        <ChoiceItem value="oldest" label="Oldest" />
-                        <ChoiceItem value="largest" label="Largest" />
-                    }}
-                    selected="largest"
-                />
-            </Frame>
-        </List>
+        <Frame @test_id="demo.choices.narrow" width=NARROW_CHOICE_WIDTH>
+            <SegmentedControl
+                label="Sort"
+                options={view! {
+                    <ChoiceItem value="newest" label="Newest" />
+                    <ChoiceItem value="oldest" label="Oldest" />
+                    <ChoiceItem value="largest" label="Largest" />
+                }}
+                selected="largest"
+            />
+        </Frame>
     }
 }
 
@@ -2966,7 +2923,6 @@ fn DiscardDialog() -> NodeId {
             <Dialog
                 open={dialog}
                 title="Discard changes?"
-                width=DIALOG_WIDTH
                 kind=DialogKind::Alert
                 id="demo.discard"
                 actions={vec![
@@ -3016,7 +2972,6 @@ fn RenameDialog() -> NodeId {
             <Dialog
                 open={dialog}
                 title="Rename"
-                width=DIALOG_WIDTH
                 anchor={DialogAnchor::Control(opener)}
                 id="demo.rename"
                 actions={vec![
@@ -3093,7 +3048,6 @@ fn InviteDialog() -> NodeId {
             <Dialog
                 open={dialog}
                 title="Invite member"
-                width=DIALOG_WIDTH
                 id="demo.invite"
                 actions={vec![
                     DialogAction::secondary("Clear", move || asking.set(true))
@@ -3280,7 +3234,7 @@ fn LongSheet() -> NodeId {
                 "Swipe up on the sheet to raise it, then keep swiping to scroll its rows."
             </Text>
             <Text style=TextStyle::CAPTION>{picked}</Text>
-            <ModalSheet open={sheet} rest=0.5 on_close={move || sheet.set(false)}>
+            <ModalSheet open={sheet} detent=Detent::Middle on_close={move || sheet.set(false)}>
                 <List spacing=Space::None>
                     <ForEach value={(1..=60).collect::<Vec<usize>>()}>|row: usize|
                         <ActionRow

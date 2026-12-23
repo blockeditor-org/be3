@@ -71,6 +71,9 @@ pub(crate) fn PressingPage() -> NodeId {
             <Sample title="Pressable" code={vec![PressCounter::SOURCE]}>
                 <PressCounter />
             </Sample>
+            <Sample title="Pointer over" code={vec![HeldList::SOURCE]}>
+                <HeldList />
+            </Sample>
             <Sample title="Drag" code={vec![DragMeter::SOURCE]}>
                 <DragMeter />
             </Sample>
@@ -115,6 +118,32 @@ fn PressCounter() -> NodeId {
                     </Frame>
                 }
             }</unstyled::Button>
+        </List>
+    }
+}
+
+/// What moves by itself keeps still under a pointer: `PointerOver` tells of a mouse over what it
+/// holds and of a finger pressing on it, and takes no press from the button inside.
+#[sample]
+#[component]
+fn HeldList() -> NodeId {
+    let over = create_signal(false);
+    let state = create_memo(move || {
+        match over.get() {
+            true => "Held: a pointer is over the rows",
+            false => "Free: no pointer is over the rows",
+        }
+        .to_owned()
+    });
+    view! {
+        <List spacing=SECTION_SPACING>
+            <unstyled::PointerOver over>
+                <List spacing=Space::Xs>
+                    <Button label="Newest first" />
+                    <Button label="Oldest first" />
+                </List>
+            </unstyled::PointerOver>
+            <Text color=TextColor::Muted>{state}</Text>
         </List>
     }
 }
@@ -820,7 +849,7 @@ pub(crate) fn PopupsPage() -> NodeId {
 fn PopupBody(popup: PopupHandle, #[prop(children)] content: BuildFn<NodeId>) -> NodeId {
     match popup.sheet {
         true => view! {
-            <beui::styled::ModalSheet open={popup.open} fit=true on_close={popup.close}>||
+            <beui::styled::ModalSheet open={popup.open} detent=Detent::Fit on_close={popup.close}>||
                 <Frame padding=Space::Lg>{content.call()}</Frame>
             </beui::styled::ModalSheet>
         },

@@ -148,16 +148,11 @@ struct Stops {
 impl Stops {
     /// A sheet of `height` (its grip and what it holds) on a screen `extent` tall, with stops
     /// at `shares` of it, never taller than it holds; or, `fit`, one stop at its height, never
-    /// above `rest` (unless it `grows` and is taller, when it rises to its highest share), past
-    /// which what it holds scrolls.
-    fn of(height: f32, extent: f32, shares: &[f32], rest: f32, fit: bool, grows: bool) -> Self {
+    /// above `rest`, past which what it holds scrolls.
+    fn of(height: f32, extent: f32, shares: &[f32], rest: f32, fit: bool) -> Self {
         let highest = shares.iter().copied().fold(0.0, f32::max);
         if fit {
-            let limit = match grows && height > rest * extent {
-                true => highest.max(rest) * extent,
-                false => rest * extent,
-            };
-            let top = height.min(limit).max(0.0);
+            let top = height.min(rest * extent).max(0.0);
             return Self {
                 top,
                 stops: vec![top],
@@ -219,7 +214,7 @@ impl Stops {
 /// A panel rising from the bottom of a narrow screen: a vertical `Scroll` whose one offset
 /// raises it and, past its highest stop, scrolls what it holds (the module's doc). It rests on
 /// `stops` (shares of `extent`), never taller than it holds, and opens at `rest`; or, `fit`,
-/// at its own height up to `rest` (or, `grows`, up to its highest stop when it is taller): past
+/// at its own height up to `rest`: past
 /// that what it holds scrolls. A release that settles below its lowest stop, a tap above it, Escape and a
 /// back gesture ask `on_close`; it goes only when `open` turns false, sliding down out of sight,
 /// and then `on_gone`. `on_presence` hears how far it is up, from 0 to 1 at its lowest stop. A
@@ -235,7 +230,6 @@ pub fn Sheet(
     rest: f32,
     stops: Vec<f32>,
     #[prop(default = false)] fit: bool,
-    #[prop(default = false)] grows: bool,
     #[prop(default = ComponentRef::new())] scroll: ComponentRef<ScrollApi>,
     /// Told the height its grip takes.
     #[prop(default = create_signal(0.0))]
@@ -253,7 +247,7 @@ pub fn Sheet(
     let height = create_signal(0.0_f32);
     let placed = {
         let shares = Rc::clone(&shares);
-        create_memo(move || Stops::of(height.get(), extent.get(), &shares, rest, fit, grows))
+        create_memo(move || Stops::of(height.get(), extent.get(), &shares, rest, fit))
     };
     let snaps = create_memo(move || {
         let mut snaps = vec![0.0];
@@ -681,7 +675,6 @@ struct ModalSheetRoot {
     rest: f32,
     stops: Stored<Vec<f32>>,
     fit: bool,
-    grows: bool,
     room: SheetRoom,
     on_close: Callback<()>,
     on_outside: Callback<()>,
@@ -695,7 +688,6 @@ pub fn ModalSheet(
     rest: f32,
     stops: Vec<f32>,
     #[prop(default = false)] fit: bool,
-    #[prop(default = false)] grows: bool,
     /// Told the room it has as it is laid out, for its owner to size what it holds by.
     #[prop(default = SheetRoom::new())]
     room: SheetRoom,
@@ -714,7 +706,6 @@ pub fn ModalSheet(
         rest,
         stops: store(stops),
         fit,
-        grows,
         room,
         on_close,
         on_outside: outside,
@@ -747,7 +738,6 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<SheetHandle, NodeId>) ->
         rest,
         stops,
         fit,
-        grows,
         room,
         on_close,
         on_outside,
@@ -766,7 +756,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<SheetHandle, NodeId>) ->
     }
     let scroll = ComponentRef::<ScrollApi>::new();
     let extent = room.extent;
-    let highest = match fit && !grows {
+    let highest = match fit {
         true => rest,
         false => stops.iter().copied().fold(rest, f32::max),
     };
@@ -798,7 +788,6 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<SheetHandle, NodeId>) ->
                     rest
                     stops
                     fit
-                    grows
                     scroll
                     on_presence={presence}
                     on_gone={move || gone.set(true)}

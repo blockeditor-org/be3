@@ -5,8 +5,8 @@ use crate::reactive::*;
 use crate::styled::*;
 
 const TAB: Rect = Rect {
-    min: Pos2::new(120.0, 0.0),
-    max: Pos2::new(240.0, 28.0),
+    min: Pos2::new(280.0, 0.0),
+    max: Pos2::new(400.0, 28.0),
 };
 
 #[test]
@@ -25,7 +25,6 @@ fn a_small_dialog_points_at_the_tab_it_is_handed_or_when_its_control_is_gone() {
                     open={handed}
                     title="Text settings"
                     anchor={move || DialogAnchor::Rect(tab.get())}
-                    width={Size::Custom(200.0)}
                     on_dismiss={move || handed.set(false)}
                 >
                     <Frame @node_ref=&handed_body height=40.0 />
@@ -34,7 +33,6 @@ fn a_small_dialog_points_at_the_tab_it_is_handed_or_when_its_control_is_gone() {
                     open={orphaned}
                     title="Inspect"
                     anchor={DialogAnchor::Control(gone)}
-                    width={Size::Custom(200.0)}
                     on_dismiss={move || orphaned.set(false)}
                 >
                     <Frame @node_ref=&orphaned_body height=40.0 />

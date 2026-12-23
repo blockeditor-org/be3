@@ -34,7 +34,7 @@ pub fn DialogsFixture() -> NodeId {
             >
                 <TextInput value={name} label="Name" @test_id="dialogs.name" />
             </Dialog>
-            <ModalSheet open={sheet} rest=0.5 on_close={move || sheet.set(false)}>
+            <ModalSheet open={sheet} detent=Detent::Middle on_close={move || sheet.set(false)}>
                 <List spacing=Space::None>
                     <ForEach value={(1..=3).collect::<Vec<usize>>()}>|row: usize|
                         <ActionRow

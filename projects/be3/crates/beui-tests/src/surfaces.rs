@@ -332,7 +332,7 @@ pub fn SheetFixture() -> NodeId {
             </Interactive>
             <ModalSheet
                 open={open}
-                rest=0.5
+                detent=Detent::Middle
                 on_close={move || {
                     closed.update(|closed| *closed += 1);
                     open.set(false);

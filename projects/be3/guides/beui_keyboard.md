@@ -22,8 +22,7 @@ control's exact keys are in its code and tests. The patterns that span them:
   with arrows inside it; the composites among them build their items as
   `CompositeEntry`s on one `unstyled::Roving` (projects/be3/guides/beui/components.md,
   Controls), whose `navigate` takes their arrows, Home, End and pages. Selecting programmatically moves the stop, and moves the
-  focus only if the group already has it. Tabs and segmented controls without
-  room become a `Select`.
+  focus only if the group already has it.
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
   (`unstyled::Toolbar`); a control that uses the arrows, such as a
   text input, keeps them.

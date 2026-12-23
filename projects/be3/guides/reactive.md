@@ -326,7 +326,7 @@ build; `Prop<Option<T>>` can return to "unset" while alive, such as a `Frame`
 width), empty for a `Callback` or `Children`, an owned signal of the default for
 a `Binding`. Any other prop is required. `#[prop(required)]` requires a prop
 whose type has an absent value anyway: a `Binding` with no sensible default
-(the tab `Tabs` shows).
+(what a `SegmentedControl` picks).
 
 State a control both shows and changes is one `Binding<T>`, not a prop plus an
 `on_change`. Left out, the component owns a signal seeded from its default;

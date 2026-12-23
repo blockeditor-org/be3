@@ -34,7 +34,7 @@ pub(crate) fn DetailsSheet(workspace: Workspace, sheet: Signal<PhoneSheet>) -> N
     view! {
         <ModalSheet
             open={move || shown.get().is_some()}
-            rest={SHEET_STOPS[1]}
+            detent=Detent::Middle
             on_close={move || {
                 if shown.get_untracked().is_some() {
                     sheet.set(PhoneSheet::Closed);

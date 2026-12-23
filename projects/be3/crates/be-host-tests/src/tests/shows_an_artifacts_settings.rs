@@ -1,8 +1,8 @@
 use super::*;
 
 /// The settings dialog's Scale select and Apply button, where the root shows them.
-const SCALE: &str = "600,338";
-const APPLY: &str = "674,419";
+const SCALE: &str = "660,338";
+const APPLY: &str = "735,419";
 
 #[test]
 fn shows_an_artifacts_settings() {

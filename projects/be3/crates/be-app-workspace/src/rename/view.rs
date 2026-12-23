@@ -157,7 +157,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     };
     match sheet {
         true => view! {
-            <ModalSheet open=true fit=true on_close={move || dismiss.call(())}>
+            <ModalSheet open=true detent=Detent::Fit on_close={move || dismiss.call(())}>
                 <Frame width=Length::FILL height=SHEET_HEIGHT>{body}</Frame>
             </ModalSheet>
         },

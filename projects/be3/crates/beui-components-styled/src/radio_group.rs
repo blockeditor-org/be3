@@ -1,6 +1,6 @@
 use std::hash::Hash;
 
-use crate::choice::{ChoiceLine, Kind, OPTION_SPACING, OptionFace};
+use crate::choice::{ChoiceLine, OPTION_SPACING, OptionFace};
 use beui_components_unstyled::{ChoiceItem, ChoiceOptionHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -19,13 +19,12 @@ where
     view! {
         <ChoiceLine
             api
-            options={options.into_run()}
+            options
             selected
-            kind=Kind::Radio
             direction=Direction::Vertical
             spacing=OPTION_SPACING
         >|handle: ChoiceOptionHandle|
-            <OptionFace kind=Kind::Radio handle />
+            <OptionFace handle />
         </ChoiceLine>
     }
 }
