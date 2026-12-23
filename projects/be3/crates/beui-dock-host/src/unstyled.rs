@@ -3777,8 +3777,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             return rect.get();
         }
         let grounds = dock.grounds();
-        let bounds = ground_of(rect.get(), &grounds).size();
-        let rect = Rect::from_min_size(rect.get().min, fitted(rect.get().size(), bounds));
+        let size = fitted(rect.get().size(), area.get().size());
+        let rect = Rect::from_min_size(rect.get().min, size);
         let origin = reachable_origin(rect, &grounds, reach());
         Rect::from_min_size(origin, rect.size())
     });
