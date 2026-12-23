@@ -4910,7 +4910,7 @@ impl<S: ObjectStore> Peer<S> {
         {
             return Ok(Saved::Kept(commit));
         }
-        Ok(match self.send_pending(&pending).await? {
+        Ok(match self.send_sealed(&pending).await? {
             PublishOutcome::Published(head) => {
                 self.settle(block, head)?;
                 Saved::Published(head)

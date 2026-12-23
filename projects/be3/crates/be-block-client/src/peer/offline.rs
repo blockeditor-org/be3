@@ -1228,27 +1228,50 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// Sends a publish that waited in the outbox. One that seals a journal the server's will not
-    /// start from, though its head is the server's (the order numbered a replacement meanwhile,
-    /// say), or whose journal seal may be what the server never takes (a base's state too large, or
-    /// naming a part's object it does not hold), goes without the seal: no replica is there to make
-    /// it again on what the order holds since. Whoever opens the block next counts what it holds of
-    /// the journal by its mark.
+    /// Sends a publish that waited in the outbox (`send_sealed`). One that seals a journal the
+    /// server's will not start from, though its head is the server's (the order numbered a
+    /// replacement meanwhile, say), goes without the seal too: no replica is there to make it
+    /// again on what the order holds since.
     async fn send_waiting(&self, pending: &Pending) -> Result<PublishOutcome, ClientError> {
-        let sent = self.send_pending(pending).await;
-        let refused = match &sent {
-            Ok(PublishOutcome::Rejected(head)) => *head == pending.expected,
-            Err(ClientError::Refused(code, _)) => self.never_taken(*code),
-            _ => false,
-        };
-        if pending.journal.is_none() || !refused {
-            return sent;
+        match self.send_sealed(pending).await {
+            Ok(PublishOutcome::Rejected(head)) if head == pending.expected => {
+                self.send_unsealing(pending)
+                    .await
+                    .unwrap_or(Ok(PublishOutcome::Rejected(head)))
+            }
+            sent => sent,
         }
+    }
+
+    /// Sends a publish. Refused for good, it may be the journal seal it carries that the server
+    /// never takes (a base naming a part's object the block does not hold, or a state too
+    /// large): the commit then goes without the seal, or the edits it holds, and every later
+    /// one's, would be sealed and refused again while the journal fills. Whoever opens the block
+    /// next counts what it holds of the journal by its mark, and the next seal trims the journal.
+    pub(super) async fn send_sealed(
+        &self,
+        pending: &Pending,
+    ) -> Result<PublishOutcome, ClientError> {
+        match self.send_pending(pending).await {
+            Err(ClientError::Refused(code, why)) if self.never_taken(code) => self
+                .send_unsealing(pending)
+                .await
+                .unwrap_or(Err(ClientError::Refused(code, why))),
+            sent => sent,
+        }
+    }
+
+    /// Sends `pending` without the journal seal it carries, or nothing if it carries none.
+    async fn send_unsealing(
+        &self,
+        pending: &Pending,
+    ) -> Option<Result<PublishOutcome, ClientError>> {
+        pending.journal.as_ref()?;
         let unsealing = Pending {
             journal: None,
             ..pending.clone()
         };
-        self.send_pending(&unsealing).await
+        Some(self.send_pending(&unsealing).await)
     }
 
     /// Sends a commit waiting in the outbox. With `reseal`, one sealed offline under a key the
