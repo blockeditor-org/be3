@@ -119,6 +119,7 @@ mod with_middle_click_paste_on_a_selection_is_offered_until_it_is_switched_off;
 mod with_middle_click_paste_on_x11_and_wayland_programs_share_the_primary_selection;
 
 use be_lib_input_router::{HitTest, Routed, Router};
+use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::window::WindowSize;
 use beui::native::{Document, FrameOutput, enter};
 use beui::{Input, Key, Keystroke, pos2};
@@ -225,6 +226,11 @@ impl beui::native::Program for Shell {
         }
         self.input
             .push((input.clone(), time.unwrap_or_else(Instant::now)));
+        true
+    }
+
+    fn file_drag(&mut self, _window: beui::WindowId, drag: &FileDrag) -> bool {
+        self.compositor.windows().drag_files(drag.clone());
         true
     }
 }

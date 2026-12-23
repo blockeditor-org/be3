@@ -78,6 +78,10 @@ enum Heard {
     /// The text it copied was read, and then replaced by another.
     Copied,
     Replaced,
+    /// Something was dragged over it, off it again, and dropped on it: files, each there.
+    Over,
+    Out,
+    Dropped,
 }
 
 impl Heard {
@@ -107,6 +111,9 @@ impl Heard {
             Self::Restored => format!("{APP_ID}.restored"),
             Self::Copied => format!("{APP_ID}.copied"),
             Self::Replaced => format!("{APP_ID}.replaced"),
+            Self::Over => format!("{APP_ID}.over"),
+            Self::Out => format!("{APP_ID}.out"),
+            Self::Dropped => format!("{APP_ID}.dropped"),
         }
     }
 }

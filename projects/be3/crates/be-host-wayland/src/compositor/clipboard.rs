@@ -5,8 +5,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use be_lib_window_system::clip::Clip;
+use be_lib_window_system::event::FileDrag;
+use beui::ClipItem;
 use beui::native::Context;
-use beui::{ClipItem, Event};
 
 use super::Compositor;
 
@@ -101,23 +102,17 @@ impl Compositor {
         true
     }
 
-    pub(super) fn carry_files(&mut self, context: &Context) {
-        let events = context.input(|input| input.events.clone());
+    pub(super) fn carry_files(&mut self) {
         let state = &mut self.server.state;
-        let mut dropped = None;
-        for event in events {
-            match event {
-                Event::FileHovered => state.file_hovered(),
-                Event::FileHoverCancelled => state.file_drag_cancelled(),
-                Event::FileDropped(file) => dropped.get_or_insert_with(Vec::new).extend(file.path),
-                _ => {}
+        let mut dropped = Vec::new();
+        for drag in self.windows.take_files() {
+            match drag {
+                FileDrag::Hovered => state.file_hovered(),
+                FileDrag::Cancelled => state.file_drag_cancelled(),
+                FileDrag::Dropped(file) => dropped.extend(file.path),
             }
         }
-        match dropped {
-            Some(files) if !files.is_empty() => state.files_dropped(files),
-            Some(_) => state.file_drag_cancelled(),
-            None => {}
-        }
+        state.files_dropped(dropped);
     }
 }
 

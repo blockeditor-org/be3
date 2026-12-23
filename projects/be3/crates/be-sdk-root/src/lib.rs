@@ -188,7 +188,7 @@ pub struct Embedding {
     grafted: be_lib_stable_hash::HashMap<Option<u64>, be_lib_stable_hash::HashSet<Surface>>,
     /// What was routed to surfaces the host owns (`Surface::Host`: program windows) since it
     /// was last taken (`take_host_input`), in order.
-    host_input: Vec<Delivery>,
+    host_input: Vec<ToHost>,
     /// The chords taken ahead of the focus: the root's own, and the session's editor's
     /// (`Embedding::intercept_for`).
     intercepting: intercept::Intercepting,
@@ -230,6 +230,13 @@ struct Carried {
     dropped: bool,
 }
 
+/// What a program window the host owns is handed (`Embedding::take_host_input`).
+enum ToHost {
+    Input(Delivery),
+    /// What files dragged from outside do over the window.
+    Files(u64, be_wasm_root_api::input::FileDrag),
+}
+
 /// Where what is carried came from.
 enum Origin {
     /// An app's editor dragged it out of itself: the root draws it (`Embedding::carried`), and
@@ -247,6 +254,9 @@ enum Origin {
     Outside {
         window: Option<u64>,
         files: Vec<be_wasm_root_api::input::DroppedFile>,
+        /// The program window they are over, which hears of them what the root did, and takes
+        /// those dropped on it itself.
+        program: Option<u64>,
     },
 }
 
@@ -1151,6 +1161,7 @@ impl Embedding {
             }
         }
         for dragged in self.windows.take_dragged() {
+            self.over_program(&dragged);
             let (at, dropped) = match dragged.drag {
                 Drag::Over(at) => (at, false),
                 Drag::Dropped(at) => (at, true),
@@ -1185,6 +1196,7 @@ impl Embedding {
             if left {
                 carried.leave();
             }
+            carried.dropped = dropped;
             let Some((mut over, pos)) = at_view else {
                 continue;
             };
@@ -1213,10 +1225,52 @@ impl Embedding {
                 _ => over.tell(drag),
             }
             carried.over = Some((over, pos));
-            carried.dropped = dropped;
         }
         if !self.windows.carrying() {
             self.land();
+        }
+    }
+
+    /// Files from outside the host over a program window are the program's to take: it hears where
+    /// the pointer is with them, and that they came over it or left it.
+    fn over_program(&mut self, dragged: &windows::Dragged) {
+        use be_wasm_root_api::input::FileDrag;
+        let Some(Carried {
+            from: Origin::Outside { program, .. },
+            ..
+        }) = &mut self.carried
+        else {
+            return;
+        };
+        let heard = |input| {
+            ToHost::Input(Delivery {
+                target: dragged.target,
+                surface: dragged.surface,
+                input,
+                time: None,
+                modifiers: dragged.modifiers,
+                over: None,
+            })
+        };
+        let at = match (dragged.surface, &dragged.drag) {
+            (Surface::Host(window), Drag::Over(at) | Drag::Dropped(at)) => Some((window, *at)),
+            (Surface::Host(_), Drag::Left) => {
+                self.host_input.push(heard(be_sdk_api::Input::PointerLeft));
+                None
+            }
+            _ => None,
+        };
+        let was = std::mem::replace(program, at.map(|(window, _)| window));
+        if let Some(was) = was.filter(|was| Some(*was) != *program) {
+            self.host_input
+                .push(ToHost::Files(was, FileDrag::Cancelled));
+        }
+        if let Some((window, at)) = at {
+            self.host_input
+                .push(heard(be_sdk_api::Input::PointerMoved(at)));
+            if was != Some(window) {
+                (self.host_input).push(ToHost::Files(window, FileDrag::Hovered));
+            }
         }
     }
 
@@ -1231,6 +1285,19 @@ impl Embedding {
             carried.leave();
         }
         let (source, editor, home, answer) = match carried.from {
+            Origin::Outside {
+                files,
+                program: Some(program),
+                ..
+            } => {
+                use be_wasm_root_api::input::FileDrag;
+                let drag = match carried.dropped {
+                    true => FileDrag::Dropped(files),
+                    false => FileDrag::Cancelled,
+                };
+                self.host_input.push(ToHost::Files(program, drag));
+                return;
+            }
             Origin::Outside { files, .. } => {
                 if !files.is_empty() {
                     let over = carried.over;
@@ -1320,6 +1387,7 @@ impl Embedding {
                 from: Origin::Outside {
                     window,
                     files: Vec::new(),
+                    program: None,
                 },
                 at: Pos2::ZERO,
                 over: None,
@@ -1443,26 +1511,46 @@ impl Embedding {
     pub fn take_host_input(&mut self) -> Vec<be_wasm_root_api::HostInput> {
         let delivered = std::mem::take(&mut self.host_input);
         delivered
-            .chunk_by(|left, right| (left.surface, left.over) == (right.surface, right.over))
+            .chunk_by(|left, right| match (left, right) {
+                (ToHost::Input(left), ToHost::Input(right)) => {
+                    (left.surface, left.over) == (right.surface, right.over)
+                }
+                _ => false,
+            })
             .filter_map(|run| {
-                let Surface::Host(surface) = run[0].surface else {
+                let first = match &run[0] {
+                    ToHost::Input(first) => first,
+                    ToHost::Files(surface, drag) => {
+                        return Some(be_wasm_root_api::HostInput {
+                            surface: *surface,
+                            events: input::encode(&[]),
+                            over: None,
+                            files: Some(drag.clone()),
+                        });
+                    }
+                };
+                let Surface::Host(surface) = first.surface else {
                     return None;
                 };
-                let over = match run[0].over {
+                let over = match first.over {
                     Some(Surface::Host(over)) => Some(over),
                     _ => None,
                 };
                 let events: Vec<input::Timed> = run
                     .iter()
-                    .map(|delivery| input::Timed {
-                        input: delivery.input.clone(),
-                        time: delivery.time,
+                    .filter_map(|delivered| match delivered {
+                        ToHost::Input(delivery) => Some(input::Timed {
+                            input: delivery.input.clone(),
+                            time: delivery.time,
+                        }),
+                        ToHost::Files(..) => None,
                     })
                     .collect();
                 Some(be_wasm_root_api::HostInput {
                     surface,
                     events: input::encode(&events),
                     over,
+                    files: None,
                 })
             })
             .collect()
@@ -1964,7 +2052,7 @@ impl Embedding {
                 });
             }
             if let Surface::Host(_) = delivery.surface {
-                self.host_input.push(delivery);
+                self.host_input.push(ToHost::Input(delivery));
                 continue;
             }
             let Some((instance, surface)) = app_surface(delivery.surface) else {
