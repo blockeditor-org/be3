@@ -326,6 +326,10 @@ pub struct RootShell {
     origin: Option<Instant>,
     /// When the root wants its next frame, in its time, as its last frame said.
     next: Option<Duration>,
+    /// When it closes whatever is still unsaved, on the frame clock, once the system stops it
+    /// (`stopped_by_the_system`).
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    closes_by: Option<Duration>,
     /// What the root owes now, as its last frame said (`frame-done.owes`): be-host is busy
     /// while it names something.
     owes: Vec<String>,
@@ -713,6 +717,8 @@ impl RootShell {
             time_origin: None,
             origin: None,
             next: None,
+            #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+            closes_by: None,
             owes: Vec::new(),
             clock_held: None,
             held: None,
@@ -1070,6 +1076,11 @@ impl RootShell {
                 Some(Err(why)) => return self.stopped(&format!("it did not start: {why}")),
                 None => {}
             }
+        }
+        #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+        if self.core.stopping && self.stopped_by_the_system(context, time) {
+            context.windows().close();
+            return;
         }
         let Some(root) = &mut self.root else {
             return;
@@ -1820,6 +1831,23 @@ impl RootShell {
 }
 
 impl RootShell {
+    /// Whether the window closes at `time`, as the system stops be-host: the root is asked once,
+    /// which closes it as soon as everything is saved (`host-command.close`), and has
+    /// `stopping::WAIT` to.
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    fn stopped_by_the_system(&mut self, context: &beui::native::Context, time: Duration) -> bool {
+        let Some(root) = &mut self.root else {
+            return true;
+        };
+        let by = *self.closes_by.get_or_insert_with(|| {
+            // Whatever it last said is unsaved: an edit may still be on its way to the stack.
+            root.ask_close();
+            time + crate::stopping::WAIT
+        });
+        context.request_repaint_after(by.saturating_sub(time));
+        time >= by
+    }
+
     /// What `busy` names, in two parts: the rest, and what the root said and the ops awaited
     /// between its guests name, which may all wait behind a server (`InStep::on_server`).
     fn busy_parts(&self) -> (Vec<String>, Vec<String>) {
