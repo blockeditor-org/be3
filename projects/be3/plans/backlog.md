@@ -34,6 +34,10 @@ Fixed items are removed as they land.
 - **A log entry whose new key never comes waits unsaid.** `Peer::seal_waiting` leaves it unsealed
   at every drain, where a commit is set aside after `WITHHELD_DRAINS`. Done when: the person is
   told, and may take the entry back.
+- **A key may be judged while the log that judges it is still being read.** `Peer::read_logs`
+  marks a log read for a key (`Peer::log_reads`) before the read answers, so a second send under
+  that key meanwhile goes by what was kept of the log. Found by reading. Done when: a test holds
+  the read, and the second send waits for it.
 - **A session state over its limit reads as content at fault.** The server answers
   `InvalidRequest` for a journal base over `MAX_BASE_STATE_BYTES` as for metadata over its limit,
   so the person is told an edit may make the block pass. Done when: the two are told apart.

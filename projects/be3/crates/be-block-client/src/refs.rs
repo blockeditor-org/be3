@@ -3921,7 +3921,9 @@ impl Refs {
     }
 
     /// Sets what the outbox holds of `block` aside: all of it, or from the edit at `edit` on
-    /// what goes on that (`set_edit_aside`).
+    /// what goes on that (`set_edit_aside`). Whatever for, a commit set aside is not the block's
+    /// local head: what opens it, or goes on rejoining, stands on what the server has or what
+    /// still waits (`left_aside`).
     fn put_aside(
         &self,
         block: Uuid,
@@ -3986,7 +3988,14 @@ impl Refs {
                     value: None,
                 });
             }
-            let falls_back = edit.is_some() && head.is_some_and(|head| commits.contains(&head));
+            // A block the server does not have is all here, so its head stays.
+            let creates = |op: &Op| matches!(op, Op::Create(creation) if creation.block == block);
+            let uncreated = ops.iter().any(creates)
+                || state
+                    .unsent
+                    .get(&block)
+                    .is_some_and(|unsent| unsent.holds_creation_of(block));
+            let falls_back = !uncreated && head.is_some_and(|head| commits.contains(&head));
             if edit.is_some() && !falls_back {
                 head = ops.iter().rev().find_map(|op| match op {
                     Op::Publish(pending) => Some(pending.commit),
@@ -4128,7 +4137,7 @@ impl Refs {
         Ok(true)
     }
 
-    /// Whether `commit` was set aside from `block` (`set_edit_aside`) or taken back
+    /// Whether `commit` was set aside from `block` (`put_aside`) or taken back
     /// (`withdraw_numbered`), and is not the block's head on this device any more.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
         let state = self.state.lock().unwrap();

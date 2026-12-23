@@ -831,6 +831,9 @@ sends it. `Peer::write` does both.
   changed, a commit set aside onto a block already there or its kept edits
   changing included: the host reads the list again on it, not on the count of
   blocks, which those leave as it was.
+  A commit set aside, whatever for, is not the block's local head any more, unless
+  the server does not have the block: a replica on it rejoins on the server's
+  head (`Refs::left_aside`).
   A create refused for any other reason (over a quota, too large) is set aside
   the same way, so nothing waits behind it, with the code it was refused with
   (`UnsentBlock::refused`, `Drained::SetAside`): the host shows it, an

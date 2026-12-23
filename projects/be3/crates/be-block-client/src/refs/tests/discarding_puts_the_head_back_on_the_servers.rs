@@ -36,6 +36,8 @@ fn discarding_puts_the_head_back_on_the_servers() {
     .unwrap();
     assert_eq!(refs.head(block), Some(discarded));
     assert!(refs.move_to_unsent(block, 0, None).unwrap());
+    assert_eq!(refs.head(block), Some(remote), "nothing goes on it");
+    assert!(refs.left_aside(block, discarded));
     refs.push(Op::Define(Defining {
         block,
         metadata: vec![1],
