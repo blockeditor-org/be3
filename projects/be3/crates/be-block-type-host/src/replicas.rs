@@ -335,6 +335,26 @@ fn unreachable(error: &ClientError) -> bool {
     error.is_unreachable()
 }
 
+/// What a submission that failed is answered, having been `sent` or not (`Replicas::submit`).
+fn failed_submission(error: &ClientError, sent: bool) -> be_sdk_type_api::host::Submitted {
+    let why = error.to_string();
+    match error {
+        // This account may not edit the block: sent again it would be refused again. The server's
+        // refusal and a local `OpError::Denied` both arrive as this (`ClientError::from`).
+        ClientError::Refused(ErrorCode::PermissionDenied, _) => {
+            be_sdk_type_api::host::Submitted::Refused(why)
+        }
+        // This device keeps none of the block's edits until a join says the account may edit it
+        // again, which opens the replica again.
+        ClientError::Discarded(_) => be_sdk_type_api::host::Submitted::Unanswered(why),
+        // Only the server's word says the order lacks what was sent. A connection that went took
+        // the answer with it: the server may have numbered it.
+        ClientError::Refused(..) => be_sdk_type_api::host::Submitted::NotTaken(why),
+        _ if sent => be_sdk_type_api::host::Submitted::Unanswered(why),
+        _ => be_sdk_type_api::host::Submitted::NotTaken(why),
+    }
+}
+
 /// How many times `follow_logs` reads a page again that lost a race with another read of the
 /// log, before it records the failure.
 const FOLLOW_CONTENDED: u32 = 3;
@@ -1894,9 +1914,9 @@ pub struct Replicas<H: Host> {
     /// (`ClientError::Locked` from `Peer::seal`), so a test can make a seal really fail.
     #[cfg(test)]
     pub(crate) failing_seals: usize,
-    /// How many writes ahead of a submission to come fail, as on a full disk.
+    /// What the next write ahead of a submission fails as, if it does.
     #[cfg(test)]
-    pub(crate) failing_keeps: usize,
+    pub(crate) failing_keep: Option<ClientError>,
     /// Every rejoin is answered as one the connection failed.
     #[cfg(test)]
     pub(crate) failing_rejoins: bool,
@@ -2021,7 +2041,7 @@ impl<H: Host> Replicas<H> {
             #[cfg(test)]
             failing_seals: 0,
             #[cfg(test)]
-            failing_keeps: 0,
+            failing_keep: None,
             #[cfg(test)]
             failing_rejoins: false,
             #[cfg(test)]
@@ -7565,12 +7585,12 @@ impl<H: Host> Replicas<H> {
     ///
     /// - `Held`, `Kept`: no one. The server's order holds them, or this device's own, whose seal
     ///   the outbox takes.
-    /// - `NotTaken` (the server refused it, or it failed before it was sent): the replica, the
+    /// - `NotTaken` (the server refused it for now, or it failed before it was sent): the replica, the
     ///   same submission again, once it hears a seal, its timer fires or the device goes offline.
     /// - `Unanswered` (the connection went before the answer, or before now with the edits sent
     ///   (`Open::went`), or the block's edits were discarded): the opening the next join makes,
     ///   unless the order it joins holds them.
-    /// - `Refused` (this account may not edit the block): no one; the replica gives them up.
+    /// - `Refused` (this account may not edit the block, sent or not): no one; the replica gives them up.
     /// - None, as its replica opened again since: that opening, which was given its edits.
     ///
     /// One refused for a key this device does not hold yet (a share's grant reached it before the
@@ -7650,11 +7670,8 @@ impl<H: Host> Replicas<H> {
         {
             kept = open.keep(peer).await.map(|_| ());
             #[cfg(test)]
-            if let Some(left) = self.failing_keeps.checked_sub(1) {
-                self.failing_keeps = left;
-                kept = Err(ClientError::Store(be_block_store::StoreError::Io(
-                    std::io::Error::other("a test"),
-                )));
+            if let Some(failing) = self.failing_keep.take() {
+                kept = Err(failing);
             }
             if kept.is_ok() {
                 open.edits_changed = false;
@@ -7689,31 +7706,12 @@ impl<H: Host> Replicas<H> {
                 self.answer_later(replica, module, async move {
                     let answered = match answer.await {
                         Ok(()) => be_sdk_type_api::host::Submitted::Held,
-                        // This account may not edit the block: sent again it would be refused
-                        // again, so the replica gives the edit up. The server's refusal and a
-                        // local `OpError::Denied` both arrive as this (`ClientError::from`), and
-                        // both mean give it up.
-                        Err(error @ ClientError::Refused(ErrorCode::PermissionDenied, _)) => {
-                            let refused =
-                                be_sdk_type_api::host::Submitted::Refused(error.to_string());
-                            H::record_sync(&shared, error);
-                            refused
-                        }
-                        // Only the server's word says the order lacks it. A connection that
-                        // went took the answer with it: the server may have numbered it.
-                        Err(error @ ClientError::Refused(..)) => {
-                            let not_taken =
-                                be_sdk_type_api::host::Submitted::NotTaken(error.to_string());
-                            H::record_sync(&shared, error);
-                            not_taken
-                        }
                         Err(error) => {
-                            let unanswered =
-                                be_sdk_type_api::host::Submitted::Unanswered(error.to_string());
+                            let answered = failed_submission(&error, true);
                             if !unreachable(&error) {
                                 H::record_sync(&shared, error);
                             }
-                            unanswered
+                            answered
                         }
                     };
                     let _ = io.send(Io::Relayed);
@@ -7751,16 +7749,9 @@ impl<H: Host> Replicas<H> {
                 }
             }
             Err(error) => {
-                let unsent = match error {
-                    // This device keeps none of the block's edits until a join says the account
-                    // may edit it again, which opens the replica again without this one.
-                    ClientError::Discarded(_) => {
-                        be_sdk_type_api::host::Submitted::Unanswered(error.to_string())
-                    }
-                    _ => be_sdk_type_api::host::Submitted::NotTaken(error.to_string()),
-                };
+                let unsent = failed_submission(&error, false);
                 if !unreachable(&error) {
-                    H::record(shared, error);
+                    H::record_sync(shared, error);
                 }
                 self.modules
                     .call(module, |connection| reply.send(connection, &unsent));

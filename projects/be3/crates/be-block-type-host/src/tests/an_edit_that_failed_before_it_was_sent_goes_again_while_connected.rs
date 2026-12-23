@@ -7,7 +7,8 @@ use super::*;
 fn an_edit_that_failed_before_it_was_sent_goes_again_while_connected() {
     let clock = be_block_client::Clock::manual();
     with_test_types_on(clock.clone(), |peer, shared, mut replicas| async move {
-        let block = edit_that_failed_before_it_was_sent(&peer, &shared, &mut replicas).await;
+        let block =
+            edit_that_failed_before_it_was_sent(&peer, &shared, &mut replicas, full_disk()).await;
         assert_eq!(heard_entries_of(&peer, block), 0, "it never went");
         clock.advance(std::time::Duration::from_secs(5));
         add_to_counter(&mut replicas, block, 7, 10);

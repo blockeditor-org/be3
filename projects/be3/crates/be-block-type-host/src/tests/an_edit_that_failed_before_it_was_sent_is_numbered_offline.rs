@@ -6,7 +6,8 @@ use super::*;
 fn an_edit_that_failed_before_it_was_sent_is_numbered_offline() {
     let clock = be_block_client::Clock::manual();
     with_test_types_on(clock, |peer, shared, mut replicas| async move {
-        let block = edit_that_failed_before_it_was_sent(&peer, &shared, &mut replicas).await;
+        let block =
+            edit_that_failed_before_it_was_sent(&peer, &shared, &mut replicas, full_disk()).await;
         peer.detach();
         replicas.disconnected();
         add_to_counter(&mut replicas, block, 7, 10);
