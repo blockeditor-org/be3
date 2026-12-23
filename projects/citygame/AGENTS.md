@@ -31,6 +31,8 @@ The platforms are a list (`PLAT`, `PS`), and the line calls at them in order of 
 
 The width code: a public way is at least 1.5 m wide and 2.3 m high, may pinch to 0.9 m for up to a metre, and has a lift or a level way round any stairs. checks/city/widths.js measures the widths and heights.
 
+Below the deck (game/city/under.js): `UNDER` has one entry a platform that has a service level: its rooms, stairs, lifts, airlocks, handrail and the ways people walk, in coordinates of its own (`underW`, `underL`). game/city/under-build.js carves the rooms out of the deck and dresses them, with its own `rng`, so nothing above moves. game/days/under-days.js gives it crews and keeps the air's accounts (`airDay`), game/player/spacewalk.js has the lifts, airlocks and the walk along the rail outside, where the player's place is a distance along the rail and so can't be lost. game/page/under-page.js draws either the city or what is below it, whichever can be seen.
+
 Design principles:
 - Do not edit this list.
 - Interfaces are diegetic where they can be.
