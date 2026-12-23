@@ -7,13 +7,10 @@ use std::rc::{Rc, Weak};
 
 use be_sdk::{EditorHost, Pushed, ViewId, ViewRef};
 use be_sdk_api as api;
-use be_sdk_api::{
-    ChildId, DockTabPath, ViewState,
-    shell_types::{ActionOf, DockedTab},
-};
+use be_sdk_api::{ChildId, DockTabPath, ViewState};
 use be_sdk_beui_dock::{
-    BodyOf, ChildBody, HostsChildren, declaration_to_api, host_child, hosted_from_api,
-    layout_to_spec, own_path, request_to_api, spec_panes, spec_to_layout,
+    BodyOf, ChildBody, DockBarRoom, HostsChildren, declaration_to_api, host_child, hosted_from_api,
+    layout_to_spec, own_path, request_to_api, spec_panes, spec_to_layout, tab_menu,
 };
 use beui::NodeId;
 use beui::dock::{
@@ -25,14 +22,13 @@ use beui::reactive::*;
 use beui::styled::WindowHandle;
 use uuid::Uuid;
 
-use crate::child::{ChildDockTab, MenuMirror};
+use crate::child::{ChildDockTab, run_actions};
 use crate::{Editor, Subregion};
 
 mod saved;
 
 const EMPTY_BODIES: u64 = 1 << 62;
 const BAR_ROOM: f32 = 4096.0;
-const EMPTY_BAR: beui::Vec2 = beui::vec2(1.0, 1.0);
 
 pub(crate) struct DockedTabs {
     link: RefCell<Option<Rc<ProtocolLink>>>,
@@ -751,16 +747,20 @@ pub(crate) fn bridge_child_dock(
             child.set(placed);
         }
     });
-    let docks = Rc::new(EditorDocks(host.clone()));
+    let docks: Rc<dyn HostsChildren> = Rc::new(EditorDocks(host));
+    let bars = Rc::clone(&docks);
     let body = RenderFn::new(move |ChildBody { shown, of, owner }: ChildBody| {
         if let (BodyOf::Bar, Some(shown)) = (of, shown.clone()) {
-            let host = host.clone();
+            let body = view! {
+                <DockTabBody editor shown={Some(shown.clone())} />
+            };
+            let docks = Rc::clone(&bars);
             return view! {
-                <DockBarBody editor host pushed shown />
+                <DockBarRoom docks heard=pushed shown body />
             };
         }
-        let menu =
-            (of == BodyOf::Tab).then(|| tab_menu(editor, host.clone(), pushed, shown.clone()));
+        let menu = (of == BodyOf::Tab)
+            .then(|| tab_menu(Rc::clone(&bars), pushed, run_actions(editor), shown.clone()));
         let body = view! {
             <DockTabBody editor shown />
         };
@@ -780,58 +780,6 @@ pub(crate) fn bridge_child_dock(
 }
 
 #[component]
-fn DockBarBody(
-    editor: Editor,
-    host: EditorHost,
-    pushed: Trigger,
-    shown: (ChildId, DockTabPath),
-) -> NodeId {
-    let (child, path) = shown.clone();
-    // The bar's size as it measured, and whether it runs across (along a top or bottom edge) where
-    // it docks at an edge.
-    let declared = create_memo(move || {
-        pushed.track();
-        let bar = untrack(|| host.child_dock(child))
-            .and_then(|declaration| declaration.bar(&path).cloned());
-        let size = bar
-            .as_ref()
-            .map(|bar| bar.size)
-            .filter(|size| size.x > 0.0 && size.y > 0.0)
-            .unwrap_or(EMPTY_BAR);
-        let across = bar.and_then(|bar| match bar.placement {
-            api::DockBarPlacement::Over(at) | api::DockBarPlacement::Beside(at) => Some(matches!(
-                at.edge,
-                api::DockEdge::Top | api::DockEdge::Bottom
-            )),
-            api::DockBarPlacement::Window(_) => None,
-        });
-        (size, across)
-    });
-    let shown = Some(shown);
-    // Along the edge it docks at, the bar is at most as long as it measured, so a band shorter
-    // than the bar (a phone's) squeezes it and its surface scrolls, rather than cutting it off;
-    // across, and in a window of its own, it is the size it measured.
-    let length = move |extent: f32, squeezed: bool| match squeezed {
-        true => beui::styled::Length::Extent(beui::Extent::at_most(extent)),
-        false => beui::styled::Length::Size(beui::styled::Size::Custom(extent)),
-    };
-    view! {
-        <beui::styled::Frame
-            width={move || {
-                let (size, across) = declared.get();
-                length(size.x, across == Some(true))
-            }}
-            height={move || {
-                let (size, across) = declared.get();
-                length(size.y, across == Some(false))
-            }}
-        >
-            <DockTabBody editor shown />
-        </beui::styled::Frame>
-    }
-}
-
-#[component]
 fn DockTabBody(editor: Editor, shown: Option<(ChildId, DockTabPath)>) -> NodeId {
     let placed = shown.map(|(child, path)| crate::SubregionContent::DockTab(path.through(child)));
     view! {
@@ -845,31 +793,6 @@ fn DockTabBody(editor: Editor, shown: Option<(ChildId, DockTabPath)>) -> NodeId 
             </ListItem>
         </beui::styled::List>
     }
-}
-
-fn tab_menu(
-    editor: Editor,
-    host: EditorHost,
-    pushed: Trigger,
-    shown: Option<(ChildId, DockTabPath)>,
-) -> Memo<Vec<MenuNode>> {
-    let nodes = create_signal(Vec::<MenuNode>::new());
-    let mirror = RefCell::new(MenuMirror::new(editor));
-    create_effect(move || {
-        pushed.track();
-        let Some((child, path)) = shown.clone() else {
-            return;
-        };
-        let view = untrack(|| host.child_dock(child))
-            .and_then(|declaration| declaration.tab(&path).map(|tab| tab.view.clone()))
-            .unwrap_or_default();
-        let of = ActionOf::DockTab(DockedTab { child, tab: path });
-        let updated = mirror.borrow_mut().update(Some(of), &view);
-        if let Some(updated) = updated {
-            untrack(|| nodes.set(updated));
-        }
-    });
-    create_memo(move || nodes.get())
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)]

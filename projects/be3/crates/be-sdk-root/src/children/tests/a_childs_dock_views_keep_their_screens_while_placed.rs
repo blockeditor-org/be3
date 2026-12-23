@@ -4,7 +4,7 @@ use super::*;
 fn a_childs_dock_views_keep_their_screens_while_placed() {
     let child = up(1, ChildMode::Live);
     let editor = EditorInstanceId(1);
-    let tab = |tab| child.editor.tab_screen(editor, tab);
+    let tab = |tab| tab_screen_of(&mut child.editor.tabs.borrow_mut(), editor, tab);
     let first = tab(4);
     let second = tab(6);
     assert_eq!(
@@ -18,5 +18,8 @@ fn a_childs_dock_views_keep_their_screens_while_placed() {
     assert_eq!(tab(8), screen_of(editor, 5));
     assert_eq!(tab(6), second);
     // Each editor's screens are its own, numbered from its instance.
-    assert_ne!(child.editor.tab_screen(EditorInstanceId(2), 4), first);
+    assert_ne!(
+        tab_screen_of(&mut child.editor.tabs.borrow_mut(), EditorInstanceId(2), 4),
+        first
+    );
 }

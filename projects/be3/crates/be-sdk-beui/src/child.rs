@@ -1,16 +1,13 @@
-use be_lib_stable_hash::HashMap;
 use beui::NodeId;
 use beui::canvas::Drawing;
-use beui::icons::Glyph;
 use beui::native::{Embed, EmbedSlot};
 use beui::reactive::*;
 use beui::styled::*;
 use std::cell::RefCell;
+use std::rc::Rc;
 
-use be_sdk_api::{
-    ChildLayer, ChildMode, ChildPreview, DialogFrame, KeyChord, MenuEntry, MenuPin, TopBar,
-    ViewState, shell_types::ActionOf,
-};
+use be_sdk_api::{ChildLayer, ChildMode, ChildPreview, DialogFrame, TopBar, shell_types::ActionOf};
+use be_sdk_beui_dock::{MenuMirror, RunAction};
 use uuid::Uuid;
 
 use crate::{ChildState, ChildTarget, Editor, SubregionContent, watch_block_label};
@@ -209,24 +206,17 @@ fn SubregionView(
     let turn = create_memo(move || rotation.get());
     let fade = create_memo(move || opacity.get());
     let docked = beui::dock::use_dock_tab().filter(|tab| tab.is_hosted());
-    let join = match docked {
-        Some(_) => None,
-        None => beui::dock::use_dock_join(),
-    };
+    let join = beui::dock::use_dock_join();
     let dock_tab = docked
         .as_ref()
         .map(|docked| docked.tab().value())
         .or_else(|| join.as_ref().map(|join| join.host().value()));
     let claims = claims && own_frame.get_untracked();
-    let (docks, link) = match (claims, &docked, &join) {
-        (false, _, _) => (false, None),
-        (true, Some(docked), _) => (docked.claim_body(), None),
-        (true, None, Some(join)) => match join.claim() {
-            Some(link) => (true, Some(link)),
-            None => (false, None),
-        },
-        (true, None, None) => (false, None),
-    };
+    // In a tab of a dock hosted elsewhere the host joins the child's dock to that one, unless this
+    // editor's is the outermost: then it hears what the child declares, and hosts it here.
+    let docks = claims && docked.is_none_or(|docked| docked.claim_body());
+    let link = join.filter(|_| docks).and_then(|join| join.claim());
+    let docks = docks && (docked.is_some() || link.is_some());
     let tab = beui::dock::use_dock_tab();
     let pane = beui::dock::use_dock_pane();
     let on_focus = Callback::new(move |()| {
@@ -281,7 +271,7 @@ fn SubregionView(
     });
     let punch = create_memo(move || below.get() && punch.get() && !pictured.get());
     let entries = create_memo(move || state.with(|state| (state.child, state.frame.clone())));
-    let mirror = store(RefCell::new(MenuMirror::new(editor)));
+    let mirror = store(RefCell::new(MenuMirror::new(run_actions(editor))));
     let nodes = create_signal(Vec::<MenuNode>::new());
     create_effect(move || {
         let (child, frame) = entries.get();
@@ -472,167 +462,10 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
     }
 }
 
-#[derive(Clone, PartialEq)]
-enum Shape {
-    Command {
-        id: String,
-        glyph: Option<Glyph>,
-        check: Option<bool>,
-        shortcut: Option<KeyChord>,
-        pin: MenuPin,
-    },
-    Submenu {
-        id: String,
-        label: String,
-        glyph: Option<Glyph>,
-        entries: Vec<Shape>,
-    },
-    Separator,
-}
-
-struct Mirrored {
-    label: OwnedSignal<String>,
-    enabled: OwnedSignal<bool>,
-    checked: OwnedSignal<bool>,
-}
-
-/// The menu of something the editor placed, as nodes of its own menus whose actions run there.
-pub(crate) struct MenuMirror {
-    editor: Editor,
-    commands: HashMap<String, Mirrored>,
-    shape: Option<(Option<ActionOf>, Vec<Shape>)>,
-}
-
-impl MenuMirror {
-    pub(crate) fn new(editor: Editor) -> Self {
-        Self {
-            editor,
-            commands: HashMap::default(),
-            shape: None,
-        }
-    }
-
-    /// The nodes of the menu `view` says `of` has, if they are others than it last gave.
-    pub(crate) fn update(
-        &mut self,
-        of: Option<ActionOf>,
-        view: &ViewState,
-    ) -> Option<Vec<MenuNode>> {
-        let shape = match of {
-            Some(_) => self.shape_of(&view.menu, &view.actions),
-            None => Vec::new(),
-        };
-        let shape = (of, shape);
-        if self.shape.as_ref() == Some(&shape) {
-            return None;
-        }
-        let nodes = match &shape.0 {
-            Some(of) => self.nodes(of, &shape.1),
-            None => Vec::new(),
-        };
-        self.shape = Some(shape);
-        Some(nodes)
-    }
-
-    fn shape_of(&mut self, entries: &[MenuEntry], actions: &[be_sdk::Action]) -> Vec<Shape> {
-        entries
-            .iter()
-            .filter_map(|entry| match entry {
-                MenuEntry::Action(named) => {
-                    let action = actions.iter().find(|action| action.id == named.id)?;
-                    let mirrored =
-                        self.commands
-                            .entry(action.id.clone())
-                            .or_insert_with(|| Mirrored {
-                                label: OwnedSignal::new(String::new()),
-                                enabled: OwnedSignal::new(false),
-                                checked: OwnedSignal::new(false),
-                            });
-                    let label = named.label.as_ref().unwrap_or(&action.label);
-                    mirrored.label.handle().set(label.clone());
-                    mirrored.enabled.handle().set(action.enabled);
-                    mirrored.checked.handle().set(action.checked == Some(true));
-                    Some(Shape::Command {
-                        id: action.id.clone(),
-                        glyph: beui::icons::named(&action.glyph),
-                        check: action.checked.map(|_| named.radio),
-                        shortcut: action.shortcut,
-                        pin: named.pin,
-                    })
-                }
-                MenuEntry::Submenu(submenu) => Some(Shape::Submenu {
-                    id: submenu.id.clone(),
-                    label: submenu.label.clone(),
-                    glyph: beui::icons::named(&submenu.glyph),
-                    entries: self.shape_of(&submenu.entries, actions),
-                }),
-                MenuEntry::Separator => Some(Shape::Separator),
-            })
-            .collect()
-    }
-
-    fn nodes(&self, of: &ActionOf, shape: &[Shape]) -> Vec<MenuNode> {
-        shape
-            .iter()
-            .filter_map(|shape| match shape {
-                Shape::Command {
-                    id,
-                    glyph,
-                    check,
-                    shortcut,
-                    pin,
-                } => {
-                    let mirrored = self.commands.get(id)?;
-                    let (label, enabled, checked) = (
-                        mirrored.label.handle(),
-                        mirrored.enabled.handle(),
-                        mirrored.checked.handle(),
-                    );
-                    let host = self.editor.host();
-                    let (of, picked) = (of.clone(), id.clone());
-                    // A child's menu shows in the frame of the view placing it, which may offer an
-                    // action of the same name (both have File details). One child's shows there
-                    // at a time, so its name needs no id of the child's.
-                    let named = match &of {
-                        ActionOf::Child(_) => format!("child.{id}"),
-                        ActionOf::DockTab(_) => id.clone(),
-                    };
-                    let mut action = Action::new(named, label, move || {
-                        host.run_action_of(of.clone(), picked.clone())
-                    })
-                    .glyph(*glyph)
-                    .enabled(enabled);
-                    action = match check {
-                        None => action,
-                        Some(false) => action.checked(checked),
-                        Some(true) => action.radio(checked),
-                    };
-                    if let Some(shortcut) = shortcut {
-                        action = action.shortcut(Chord::from(*shortcut));
-                    }
-                    action = match pin {
-                        MenuPin::None => action,
-                        MenuPin::Icon => action.pin(Pin::Icon),
-                        MenuPin::Label => action.pin(Pin::Label),
-                        MenuPin::Title => action.pin(Pin::Title),
-                    };
-                    Some(MenuNode::action(&action.detached()))
-                }
-                Shape::Submenu {
-                    id,
-                    label,
-                    glyph,
-                    entries,
-                } => Some(MenuNode::submenu(
-                    id.clone(),
-                    label.clone(),
-                    *glyph,
-                    self.nodes(of, entries),
-                )),
-                Shape::Separator => Some(MenuNode::Separator),
-            })
-            .collect()
-    }
+/// Runs an action of what `editor` placed, for a menu mirrored of it.
+pub(crate) fn run_actions(editor: Editor) -> RunAction {
+    let host = editor.host();
+    Rc::new(move |of, id| host.run_action_of(of, id))
 }
 
 fn framing_key() -> u64 {
