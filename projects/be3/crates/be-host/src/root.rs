@@ -202,7 +202,7 @@ const ROOT_PASSES: usize = 8;
 /// after which it shows what it has and what is still to come shows in the frames after. Everything
 /// else in the window (a scroll, a drag, what an app animates) is held with it.
 #[cfg(not(target_arch = "wasm32"))]
-const SETTLING_PATIENCE: Duration = Duration::from_millis(50);
+const SETTLING_PATIENCE: Duration = Duration::from_millis(30);
 
 /// How long after a frame was held the next may be: of a burst of openings (a restored session's
 /// tabs) one frame is held, not one after another.

@@ -59,7 +59,9 @@ bringing a window to the front, which no test judges.
      100 ms later, then a text's or a canvas's header and its tool bar in a frame or two. After the
      editor's first word come three rounds between it, the session and the desktop, one of which
      has the desktop lay out for about 24 ms of CPU; without a GPU, drawing the pictures before it
-     fills the rest. A longer hold shows no fewer. Done when: opening an existing text in a session,
+     fills the rest. The way to whole is fewer rounds and a cheaper layout, not a longer wait: 100 ms
+     shows a text and a canvas in as many pieces as 30 ms. First find what of that layout is laid
+     out again though nothing in it changed. Done when: opening an existing text in a session,
      live, changes the picture twice at most, the tab and then the editor whole.
    - **A view open already that takes another size is drawn at the old one first**: More blocks'
      card shows for a frame before its placer hears its size.
