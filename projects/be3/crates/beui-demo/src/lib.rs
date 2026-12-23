@@ -759,8 +759,8 @@ fn PageView(page: Page) -> NodeId {
 }
 
 /// The demo's top bar. Its theme choice is a select where there is room and, on a narrow
-/// window, a submenu under More beside the bar's other actions, which an action bar shows as
-/// icons there rather than labels, so the bar fits a phone-wide window.
+/// window, a submenu under More beside the bar's other actions, and a labelled action is an icon
+/// there, so the bar fits a phone-wide window.
 #[component]
 fn DemoToolbar(pages: Pages) -> NodeId {
     let program_layer = use_preference_layer(PreferenceSource::Program);
@@ -778,10 +778,12 @@ fn DemoToolbar(pages: Pages) -> NodeId {
         .enabled(beui::can_open_inspector())
         .pin(Pin::Icon)
         .detached();
-    let reset = Action::new("demo.reset", "Reset layout", move || pages.reset())
-        .glyph(ICON_ROTATE_CCW)
-        .pin(Pin::Label)
-        .detached();
+    let [reset, reset_icon] = [Pin::Label, Pin::Icon].map(|pin| {
+        Action::new("demo.reset", "Reset layout", move || pages.reset())
+            .glyph(ICON_ROTATE_CCW)
+            .pin(pin)
+            .detached()
+    });
     let theme_choice = move |id: String, label: &'static str, kind: Option<ThemeKind>| {
         Action::new(id, label, move || choose(kind))
             .radio(create_memo(move || theme.get() == kind))
@@ -798,8 +800,10 @@ fn DemoToolbar(pages: Pages) -> NodeId {
             }))
             .collect();
     let menu = move || {
-        let mut menu = vec![MenuNode::action(&inspector), MenuNode::action(&reset)];
-        if narrow.get() {
+        let narrow = narrow.get();
+        let reset = if narrow { &reset_icon } else { &reset };
+        let mut menu = vec![MenuNode::action(&inspector), MenuNode::action(reset)];
+        if narrow {
             menu.push(MenuNode::Separator);
             menu.push(MenuNode::submenu(
                 "demo.theme",
@@ -810,16 +814,17 @@ fn DemoToolbar(pages: Pages) -> NodeId {
         }
         menu
     };
-    let labels = move || match narrow.get() {
-        true => ActionLabels::Icons,
-        false => ActionLabels::Shown,
+    let room = move || match narrow.get() {
+        true => ToolbarRoom::Narrow,
+        false => ToolbarRoom::Wide,
     };
     view! {
-        <List
+        <Toolbar
             @test_id={"demo.toolbar"}
-            direction=Direction::Horizontal
-            align=Align::Center
             spacing=TOOLBAR_SPACING
+            actions={menu}
+            room
+            test_prefix={"demo.bar".to_owned()}
         >
             <Text style=TextStyle::TITLE>"beui"</Text>
             <Show value={move || !narrow.get()}>
@@ -841,8 +846,7 @@ fn DemoToolbar(pages: Pages) -> NodeId {
                     })}
                 />
             </Show>
-            <ActionBar menu labels test_prefix={"demo.bar".to_owned()} />
-        </List>
+        </Toolbar>
     }
 }
 

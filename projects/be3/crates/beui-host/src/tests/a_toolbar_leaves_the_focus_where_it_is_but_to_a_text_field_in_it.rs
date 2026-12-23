@@ -1,20 +1,20 @@
 use super::*;
 use crate::primitives::Frame;
-use crate::styled::{Button, TextInput, ToolPill};
+use crate::styled::{Button, TextInput, Toolbar};
 
 #[test]
-fn a_tool_pill_leaves_the_focus_where_it_is_but_to_a_text_field_in_it() {
+fn a_toolbar_leaves_the_focus_where_it_is_but_to_a_text_field_in_it() {
     let document = build_node(|| {
         view! {
             <Frame width={VIEWPORT.x} height={VIEWPORT.y}>
                 <List spacing=8.0>
                     <TextInput @test_id="text" value="" label="Text" />
-                    <ToolPill>
+                    <Toolbar>
                         <Button @test_id="bold" label="Bold" />
                         <Frame width=80.0>
                             <TextInput @test_id="size" value="" label="Size" />
                         </Frame>
-                    </ToolPill>
+                    </Toolbar>
                 </List>
             </Frame>
         }

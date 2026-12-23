@@ -1,6 +1,6 @@
 use super::*;
 use crate::WindowHandle;
-use crate::styled::{Button, ToolPill};
+use crate::styled::{Button, Toolbar};
 use crate::unstyled::Window;
 use crate::{WindowId, WindowReport};
 
@@ -13,9 +13,9 @@ fn a_window_with_a_bar_over_a_field_leaves_the_field_alone() {
             <List spacing=0.0>
                 <Window id={window} size={vec2(300.0, 120.0)}>|_: WindowHandle|
                     <List spacing=0.0>
-                        <ToolPill>
+                        <Toolbar>
                             <Button @test_id="bold" label="Bold" />
-                        </ToolPill>
+                        </Toolbar>
                         <styled::TextInput @test_id="body" value="" label="Body" />
                     </List>
                 </Window>

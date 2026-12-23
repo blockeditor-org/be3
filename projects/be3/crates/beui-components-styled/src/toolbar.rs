@@ -1,8 +1,9 @@
 use accesskit::Role;
 use beui_components_unstyled as unstyled;
-pub use beui_components_unstyled::ActionLabels;
+pub use beui_components_unstyled::ToolbarRoom;
 use beui_components_unstyled::actions::{Action, MenuNode};
-use beui_components_unstyled::{ActionBarHandle, MenuNodes, ToggleHandle};
+use beui_components_unstyled::{MenuNodes, ToggleHandle, ToolbarActionsHandle};
+use beui_view::primitives::Interactive;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::ICON_ELLIPSIS_VERTICAL;
@@ -19,33 +20,63 @@ const DIVIDER_HEIGHT: Size = Size::Custom(18.0);
 const DIVIDER_MARGIN: Space = Space::Xs;
 const LABEL_MARGIN: Space = Space::Xs2;
 
+/// A line of tools: its `children`, then the `actions` pinned to it that it has `room` for and
+/// the rest under More. A press on it leaves the focus where it was (a text field in it takes
+/// it), so its tools act on what is being edited; arrow keys move the focus along it. What it
+/// lies on is its place's to draw.
 #[component]
-pub fn ActionBar(
-    menu: Prop<Vec<MenuNode>>,
-    #[prop(default = ActionLabels::Shown)] labels: Prop<ActionLabels>,
-    #[prop(default = false)] title: Prop<bool>,
-    #[prop(default = Direction::Horizontal)] direction: Direction,
-    #[prop(default = ButtonSize::Toolbar)] size: ButtonSize,
+pub fn Toolbar(
+    #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
+    #[prop(default = Space::Xs2)] spacing: Prop<Space>,
+    children: Children<ListItem>,
+    actions: Option<Prop<Vec<MenuNode>>>,
+    #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
     #[prop(default = String::from("actions"))] test_prefix: String,
 ) -> NodeId {
+    let direction = create_memo(move || direction.get());
+    let room = create_memo(move || room.get());
+    let size = create_memo(move || match room.get() {
+        ToolbarRoom::Phone => ButtonSize::Regular,
+        ToolbarRoom::Wide | ToolbarRoom::Narrow => ButtonSize::Toolbar,
+    });
     view! {
-        <unstyled::ActionBar menu labels title>|handle: ActionBarHandle|
-            <ActionBarFace handle labels direction size test_prefix />
-        </unstyled::ActionBar>
+        <Interactive press_focus=false>
+            <unstyled::Toolbar direction={direction}>
+                <List direction={direction} align=Align::Center spacing={spacing}>
+                    {children}
+                    {actions.map(|actions| view! {
+                        <unstyled::ToolbarActions
+                            actions
+                            direction={direction}
+                            room={room}
+                        >|handle: ToolbarActionsHandle|
+                            <Dynamic value={size}>|size: ButtonSize|
+                                <ToolbarActionsFace
+                                    handle
+                                    direction
+                                    size
+                                    test_prefix={test_prefix.clone()}
+                                />
+                            </Dynamic>
+                        </unstyled::ToolbarActions>
+                    })}
+                </List>
+            </unstyled::Toolbar>
+        </Interactive>
     }
 }
 
 #[component]
-fn ActionBarFace(
-    handle: ActionBarHandle,
-    labels: Prop<ActionLabels>,
-    direction: Direction,
+fn ToolbarActionsFace(
+    handle: ToolbarActionsHandle,
+    direction: Memo<Direction>,
     size: ButtonSize,
     test_prefix: String,
 ) -> NodeId {
-    let ActionBarHandle {
+    let ToolbarActionsHandle {
         icons,
         labels: labelled,
+        named,
         overflow,
     } = handle;
     let keys = |actions: Memo<Vec<Action>>| {
@@ -57,7 +88,7 @@ fn ActionBarFace(
     // Keyed by whether they show their labels too, so a bar whose labels change (a window
     // that narrows) builds its labelled pins again as icons, and back.
     let label_keys = create_memo(move || {
-        let shown = labels.get() == ActionLabels::Shown;
+        let shown = named.get();
         labelled.with(|actions| {
             actions
                 .iter()
@@ -82,11 +113,11 @@ fn ActionBarFace(
     let labelled_pin = pin;
     let menu_id = format!("{test_prefix}.menu");
     view! {
-        <List direction=direction align=Align::Center spacing=SPACING>
+        <List direction={direction} align=Align::Center spacing=SPACING>
             <ForEach value={icon_keys}>|key: u64| { icon_pin(icons, key, false) }</ForEach>
             <Show
                 value={move || {
-                    labels.get() == ActionLabels::Shown
+                    named.get()
                         && icons.with(|icons| !icons.is_empty())
                         && labelled.with(|labelled| !labelled.is_empty())
                 }}
