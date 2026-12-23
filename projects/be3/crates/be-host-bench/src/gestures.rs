@@ -39,10 +39,6 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
         &["upload", &file.to_string_lossy(), "#picker.import"],
         Some(&[&format!("TreeItem \"{FOLDER}\"")]),
     )?;
-    // Idle, and in step with the server: what the device still does after an import would
-    // otherwise be timed with every gesture.
-    host.within(LONG, &["synced"])?;
-
     for size in ["Small", "Large"] {
         for (kind, shows) in KINDS {
             let block = format!("{size} {kind}");
@@ -69,16 +65,20 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
         host.twice(
             &format!("into {size} folder"),
             &["click", &row],
-            Some(&["TreeItem \"Item 0\""]),
+            Some(&["#file-tree.back"]),
             &[
                 &["click", "#file-tree.back"],
-                &["wait", "TreeItem \"Item 0\""],
+                &["wait", "not", "#file-tree.back"],
             ],
         )?;
     }
     host.around()?;
+    let started = Instant::now();
     host.driven().restart()?;
-    host.gesture("restart", &["focus"], Some(&["TreeItem \"My files\""]))?;
+    host.within(LONG, &["wait", "TreeItem \"My files\""])?;
+    be_tool_bench::time("restart.shown", started.elapsed());
+    host.within(LONG, &["settle"])?;
+    be_tool_bench::time("restart.settled", started.elapsed());
     host.close()
 }
 
