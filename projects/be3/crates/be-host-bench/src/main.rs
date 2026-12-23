@@ -10,6 +10,7 @@ use beui_paint_format::Painting;
 use beui_paint_snapshot::Snapshot;
 
 mod cores;
+mod documents;
 mod server;
 
 const SIZE: &str = "1100x720";
@@ -38,6 +39,13 @@ fn main() -> ExitCode {
         [serve, build_info, data] if serve == server::SERVE => {
             server::serve(Path::new(build_info), Path::new(data))
         }
+        [documents, file, items] if documents == "documents" => items
+            .parse()
+            .map_err(|_| format!("{items} is no count of items"))
+            .and_then(|items| {
+                std::fs::write(file, documents::large_and_small(items))
+                    .map_err(|error| error.to_string())
+            }),
         _ => {
             // unsafe(env)
             unsafe { std::env::set_var("BE_LATENCY", LATENCY) };

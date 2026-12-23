@@ -1673,12 +1673,17 @@ dependencies = [
  "be-server",
  "be-tool-bench",
  "be-tool-drive",
+ "be-type-chat",
+ "be-type-database",
  "be-type-infinite-canvas",
+ "be-type-text",
+ "be-type-workspace",
  "beui-layer-drive",
  "beui-paint-format",
  "beui-paint-snapshot",
  "libc",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

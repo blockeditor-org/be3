@@ -1,0 +1,157 @@
+use be_block_client::ExportedEntry;
+use be_block_client::transfer::{SavedBlock, encode};
+use be_block_content::{BlockContent, BlockMetadata};
+use be_type_chat::{ChatContent, ChatEntry};
+use be_type_database::{
+    Database, DatabaseContent, DatabaseSchema, DatabaseSchemaContent, DatabaseView,
+    DatabaseViewContent, database::DatabaseValue, database_schema::DatabaseFieldType,
+};
+use be_type_infinite_canvas::{
+    Canvas, CanvasContent, CanvasEntity, CanvasPoint, CanvasShape, CanvasTransform,
+};
+use be_type_text::{TextBlock, TextContent};
+use be_type_workspace::FolderContent;
+use uuid::Uuid;
+
+/// The folder `large_and_small` puts everything in.
+pub const FOLDER: &str = "Documents";
+const COLUMNS: usize = 100;
+
+/// A block file of a folder holding a small and a large block of each kind people open most:
+/// what a gesture is timed in.
+pub fn large_and_small(items: usize) -> Vec<u8> {
+    let mut file = File::default();
+    let folder = file.add::<FolderContent>(None, FOLDER, None);
+    for (size, [bytes, shapes, rows, messages, children]) in [
+        ("Small", [1_000, 100, 20, 20, 10]),
+        ("Large", [1_000_000, 10_000, 10_000, 10_000, items]),
+    ] {
+        let named = |kind: &str| format!("{size} {kind}");
+        file.add(
+            Some(folder),
+            &named("text"),
+            Some(TextContent::new(&TextBlock::of(&crate::text(bytes)).root())),
+        );
+        let canvas = Canvas::with_entities((0..shapes).map(shape));
+        file.add(
+            Some(folder),
+            &named("canvas"),
+            Some(CanvasContent::new(&canvas)),
+        );
+        file.add_database(folder, &named("database"), rows);
+        let chat = file.add::<ChatContent>(Some(folder), &named("chat"), None);
+        file.0[chat].log = messages_in(file.0[chat].id, messages);
+        let inner = file.add::<FolderContent>(Some(folder), &named("folder"), None);
+        for item in 0..children {
+            file.add::<FolderContent>(Some(inner), &format!("Item {item}"), None);
+        }
+    }
+    file.fill_folders();
+    encode(&file.0)
+}
+
+#[derive(Default)]
+struct File(Vec<SavedBlock>);
+
+impl File {
+    fn add<C: BlockContent>(
+        &mut self,
+        parent: Option<usize>,
+        name: &str,
+        content: Option<C>,
+    ) -> usize {
+        self.0.push(SavedBlock {
+            id: Uuid::now_v7(),
+            block_type: C::CONTENT_TYPE,
+            parent,
+            metadata: BlockMetadata::named(name),
+            references: content.as_ref().map_or(Vec::new(), C::references),
+            content: content.as_ref().map(C::encode),
+            log: Vec::new(),
+        });
+        self.0.len() - 1
+    }
+
+    fn add_database(&mut self, folder: usize, name: &str, rows: usize) {
+        let view = self.add::<DatabaseViewContent>(Some(folder), name, None);
+        let database = self.add::<DatabaseContent>(Some(view), name, None);
+        let mut columns = DatabaseSchemaContent::default();
+        let (title, add_title) = DatabaseSchema::add_field("Title", DatabaseFieldType::String);
+        let (count, add_count) = DatabaseSchema::add_field("Count", DatabaseFieldType::Number);
+        columns.apply(&add_title);
+        columns.apply(&add_count);
+        let schema = self.add(Some(database), "", Some(columns));
+
+        let mut held = DatabaseContent::new(&Database::with_schema(self.0[schema].id));
+        for row in 0..rows {
+            let values = [
+                (title, DatabaseValue::String(format!("Row {row}"))),
+                (count, DatabaseValue::Number(row as f64)),
+            ];
+            held.apply(&Database::add_row(values).1);
+        }
+        let shown = DatabaseViewContent::new(&DatabaseView::of(self.0[database].id));
+        self.fill(view, &shown);
+        self.fill(database, &held);
+    }
+
+    /// Has each folder list what was put in it.
+    fn fill_folders(&mut self) {
+        for folder in 0..self.0.len() {
+            if self.0[folder].block_type != FolderContent::CONTENT_TYPE {
+                continue;
+            }
+            let mut listed = FolderContent::default();
+            for child in self.0.iter().filter(|block| block.parent == Some(folder)) {
+                listed.apply(&listed.root().add(child.id));
+            }
+            self.fill(folder, &listed);
+        }
+    }
+
+    fn fill<C: BlockContent>(&mut self, block: usize, content: &C) {
+        self.0[block].references = content.references();
+        self.0[block].content = Some(content.encode());
+    }
+}
+
+/// The log of `chat`, its entries signed by nobody: an import keeps them, shown as such.
+fn messages_in(chat: Uuid, count: usize) -> Vec<ExportedEntry> {
+    let author = Uuid::now_v7();
+    let start = 1_770_000_000_000;
+    (0..count)
+        .map(|message| {
+            let time = start + message as i64 * 60_000;
+            let body = format!("Message {message}: the quick brown fox jumps over the lazy dog");
+            let entry = ChatEntry::Message {
+                time,
+                body,
+                reply_to: None,
+                attachments: Vec::new(),
+            };
+            ExportedEntry {
+                block: chat,
+                seq: message as u64,
+                id: Uuid::now_v7(),
+                author,
+                arrival: time,
+                said: Some(be_block_client::Said {
+                    salt: Default::default(),
+                    bytes: entry.encode(),
+                }),
+                signature: vec![0; 64],
+            }
+        })
+        .collect()
+}
+
+fn shape(index: usize) -> CanvasEntity {
+    let (row, column) = (index / COLUMNS, index % COLUMNS);
+    let kind = match index % 2 {
+        0 => CanvasShape::Rectangle,
+        _ => CanvasShape::Ellipse,
+    };
+    let center = CanvasPoint::new(column as f32 * 80.0, row as f32 * 60.0);
+    let transform = CanvasTransform::new(center, CanvasPoint::new(60.0, 40.0), 0.0);
+    CanvasEntity::new(kind, transform)
+}
