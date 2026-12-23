@@ -2,8 +2,8 @@ use super::*;
 
 /// Whether `ends` may open the shell's own watch now: opened, answered nothing yet.
 fn opens_the_shell_s(ends: &mut Ends) -> bool {
-    let screen = be_sdk_app_host::published::watching(be_sdk_api::ScreenInputWatch::OPEN).unwrap();
-    ends.start(None, screen.open, Vec::new());
+    let windows = be_sdk_app_host::published::watching(be_sdk_api::WindowsWatch::OPEN).unwrap();
+    ends.start(None, windows.open, Vec::new());
     ends.completed().is_empty()
 }
 

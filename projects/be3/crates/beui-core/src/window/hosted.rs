@@ -3,7 +3,6 @@
 //! `Layer` names its window, and every window's rectangle starts at the origin, so
 //! damage, scroll copies and hit testing are kept apart per window.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use be_lib_stable_hash::{HashMap, HashSet};
@@ -60,7 +59,6 @@ pub struct DocumentWindows {
     fit_nodes: HashMap<WindowId, crate::window::WindowFit>,
     fitted: HashMap<WindowId, Vec2>,
     pub(crate) fullscreen: ::beui_reactive::OwnedSignal<bool>,
-    work_areas: RefCell<HashMap<WindowId, Rect>>,
 }
 
 impl Default for DocumentWindows {
@@ -86,7 +84,6 @@ impl Default for DocumentWindows {
             fit_nodes: HashMap::default(),
             fitted: HashMap::default(),
             fullscreen: ::beui_reactive::OwnedSignal::new(false),
-            work_areas: RefCell::default(),
         }
     }
 }
@@ -105,22 +102,6 @@ impl DocumentWindows {
     /// Whether its main window fills its screen, as that changes.
     pub fn watch_fullscreen(&self) -> ::beui_reactive::ReadSignal<bool> {
         self.fullscreen.read_only()
-    }
-
-    /// The part of `window` its windows should stay in, if it said one.
-    pub fn work_area(&self, window: WindowId) -> Option<Rect> {
-        self.work_areas.borrow().get(&window).copied()
-    }
-
-    /// Says the part of `window` its windows should stay in. A root `Docking` whose windows the
-    /// host opens sets it to its area inside its dock-level bands; the app platform reports
-    /// it to the host as the view's `work-area`.
-    pub fn set_work_area(&self, window: WindowId, area: Option<Rect>) {
-        let mut areas = self.work_areas.borrow_mut();
-        match area {
-            Some(area) => areas.insert(window, area),
-            None => areas.remove(&window),
-        };
     }
 
     pub(crate) fn note(&mut self, id: WindowId, overlay: NodeOf<OverlayNode>) {
