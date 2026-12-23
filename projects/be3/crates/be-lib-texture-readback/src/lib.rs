@@ -75,7 +75,9 @@ pub fn read(
             let _ = sender.send(result);
         });
     device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
-    receiver.try_recv().ok()?.ok()?;
+    // The map is done, but another thread using the device may have taken its answer, and still be
+    // about to give it.
+    receiver.recv().ok()?.ok()?;
     let mapped = buffer.slice(..).get_mapped_range().ok()?;
     let mut rgba = Vec::with_capacity((row * height) as usize);
     for line in mapped.chunks(padded as usize) {
@@ -98,3 +100,6 @@ pub fn read(
         rgba,
     })
 }
+
+#[cfg(test)]
+mod tests;

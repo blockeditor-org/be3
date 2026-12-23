@@ -8,6 +8,9 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[dependencies]
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-layers = { path = "../be-lib-layers" }

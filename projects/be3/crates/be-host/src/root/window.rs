@@ -581,11 +581,11 @@ impl Surfaces {
     pub(super) fn show(
         &mut self,
         desktop: bool,
-        root: &mut Root,
+        texture: impl Fn(Surface) -> Option<Shown>,
         list: LayerList,
         document: &mut beui::native::Document,
     ) {
-        let mut shown = resolve(desktop, root, list, |window| match window {
+        let mut shown = resolve(desktop, texture, list, |window| match window {
             None => Some(self.origin(None).unwrap_or_default()),
             opened => self.origin(opened),
         });
@@ -637,15 +637,11 @@ pub(super) fn host_popups<'a>(
     popups
 }
 
-/// The shown layers of `list` by their window, each with what it shows. Under `--desktop` this
-/// places each program window it shows on the desktop, where its window's points start at
-/// `origin`: one in a window with none shows nothing.
-pub(super) fn resolve(
-    desktop: bool,
-    root: &mut Root,
-    list: LayerList,
-    origin: impl Fn(Option<WindowId>) -> Option<beui::Vec2>,
-) -> BTreeMap<WindowId, Vec<(Layer, Shown)>> {
+/// What each surface `list` names of `root` and the apps it embeds shows, which it keeps.
+pub(super) fn textures<'a>(
+    root: &'a mut Root,
+    list: &LayerList,
+) -> impl Fn(Surface) -> Option<Shown> + use<'a> {
     // What a surface of an app the root embeds showed stays while the list names it, shown
     // or not: the last frame the root keeps of a view hidden while its app draws it anew
     // (be-sdk-root's `Embedded::kept_layers`), as be-host keeps its own views'.
@@ -661,6 +657,35 @@ pub(super) fn resolve(
         })
         .collect();
     root.retain(|instance, surface| named.contains(&(instance, surface)));
+    let root = &*root;
+    move |surface| match surface {
+        Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
+            texture(root.surface(instance, surface), root.draws())
+        }
+        Surface::Root(surface) => texture(root.own_surface(surface), root.draws()),
+        Surface::Host(_) | Surface::Fill => None,
+    }
+}
+
+/// What a surface presented as `texture` shows: its painting alone under a host that does not
+/// draw (`draws`), where a surface holds no texture.
+pub(super) fn texture(texture: Option<&PresentedTexture>, draws: bool) -> Option<Shown> {
+    match texture {
+        Some(texture) => Some(Shown::Texture(texture.clone())),
+        None => (!draws).then_some(Shown::Painted),
+    }
+}
+
+/// The shown layers of `list` by their window, each with what it shows, as `texture` says of a
+/// surface a root or an app drew. Under `--desktop` this
+/// places each program window it shows on the desktop, where its window's points start at
+/// `origin`: one in a window with none shows nothing.
+pub(super) fn resolve(
+    desktop: bool,
+    texture: impl Fn(Surface) -> Option<Shown>,
+    list: LayerList,
+    origin: impl Fn(Option<WindowId>) -> Option<beui::Vec2>,
+) -> BTreeMap<WindowId, Vec<(Layer, Shown)>> {
     let mut placed: Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)> = Vec::new();
     let mut windows = BTreeMap::new();
     for window in list.windows {
@@ -672,7 +697,7 @@ pub(super) fn resolve(
             .filter_map(|layer| {
                 let shown = shown_of(
                     &layer,
-                    root,
+                    &texture,
                     at.filter(|_| desktop).map(|at| (&mut placed, at)),
                 )?;
                 Some((layer, shown))
@@ -686,30 +711,18 @@ pub(super) fn resolve(
     windows
 }
 
-/// What `layer` shows: a texture the root or an app it embeds drew, its painting alone under a
-/// host that does not draw, a program window the root placed where `placed` takes them (under
-/// `--desktop`, a window whose points start there on the desktop), or its fill. None for a layer
-/// that shows nothing.
+/// What `layer` shows: what `texture` says of its surface, a program window the root placed where
+/// `placed` takes them (under `--desktop`, a window whose points start there on the desktop), or
+/// its fill. None for a layer that shows nothing.
 fn shown_of(
     layer: &Layer,
-    root: &mut Root,
+    texture: impl Fn(Surface) -> Option<Shown>,
     placed: Option<(
         &mut Vec<(HostWindowId, beui::Vec2, be_lib_layers::Affine)>,
         beui::Vec2,
     )>,
 ) -> Option<Shown> {
-    // Under a host that does not draw, a surface holds no texture: its layer shows only its
-    // painting.
-    let draws = root.draws();
-    let painted = |texture: Option<&PresentedTexture>| match texture {
-        Some(texture) => Some(Shown::Texture(texture.clone())),
-        None => (!draws).then_some(Shown::Painted),
-    };
     let shown = match layer.surface {
-        Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
-            painted(root.surface(instance, surface))
-        }
-        Surface::Root(surface) => painted(root.own_surface(surface)),
         // A program window the root placed, which the desktop host configures to its layer's
         // size (its pixels are the window's logical pixels) and draws once it drew something
         // (`DesktopHost::picture`). It is placed as its layer shows it, zoomed or turned too, so
@@ -731,7 +744,7 @@ fn shown_of(
             }
             Host::picture(window).map(Shown::Window)
         }
-        Surface::Fill => None,
+        surface => texture(surface),
     };
     // A layer whose surface shows nothing yet (a child its app has not drawn) still shows its
     // fill.
@@ -995,13 +1008,7 @@ pub(super) fn start(
     sim: Option<&super::Sim>,
     background: bool,
 ) -> Result<(Root, be_wasm_host::Display), String> {
-    // A window with a GPU renderer has a device, as one under `sim` does (`connect`); the
-    // renderer is chosen before the window opens (`BEUI_RENDERER`).
-    let renders = std::env::var(beui_host::native::environment::RENDERER).as_deref() != Ok("none");
-    let display = match renders || sim.is_some() {
-        true => be_wasm_host::Display::pending(),
-        false => be_wasm_host::Display::none(NO_RENDERER.to_owned()),
-    };
+    let display = display(sim.is_some());
     let net = sim.map_or_else(be_lib_net::Native::default, |sim| sim.net.clone());
     let start = be_host_root::RootStart {
         display: display.clone(),
@@ -1027,12 +1034,34 @@ pub(super) fn start(
     Ok((started, display))
 }
 
+/// What a root and what it spawns draw on, which `connect_display` connects. A window with a GPU
+/// renderer has a device, as one `simulated` does; the renderer is chosen before the window opens
+/// (`BEUI_RENDERER`).
+pub(super) fn display(simulated: bool) -> be_wasm_host::Display {
+    let renders = std::env::var(beui_host::native::environment::RENDERER).as_deref() != Ok("none");
+    match renders || simulated {
+        true => be_wasm_host::Display::pending(),
+        false => be_wasm_host::Display::none(NO_RENDERER.to_owned()),
+    }
+}
+
 /// Connects the root started before the window (`start`) to the window's `setup`: its display
-/// to the window's device, or under `sim` with no renderer to a stand-in for one, which takes
-/// the root's and its apps' work and draws nothing (what they paint is asked of them); and its
-/// wakes to the window's.
+/// to the window's device (`connect_display`), and its wakes to the window's.
 pub(super) fn connect(
     root: &mut Root,
+    display: &be_wasm_host::Display,
+    setup: &be_lib_window_system::app::Setup,
+    simulated: bool,
+) {
+    connect_display(display, setup, simulated);
+    let waker = setup.waker.clone();
+    root.on_wake(move || waker.wake());
+}
+
+/// Connects `display` to the window's device, or under `sim` with no renderer to a stand-in for
+/// one, which takes the root's and its apps' work and draws nothing (what they paint is asked of
+/// them).
+pub(super) fn connect_display(
     display: &be_wasm_host::Display,
     setup: &be_lib_window_system::app::Setup,
     simulated: bool,
@@ -1045,8 +1074,6 @@ pub(super) fn connect(
         }
         None => display.fail(NO_RENDERER.to_owned()),
     }
-    let waker = setup.waker.clone();
-    root.on_wake(move || waker.wake());
 }
 
 /// What a layer of the root's frame shows: what the root or an app presented, or a program

@@ -48,19 +48,27 @@ met its targets: ink and eraser (every sample inked in the frame that delivers i
 panning a canvas, scrolling by finger, typing, pasting, the editors' menus, Quick settings,
 closing the keyboard, and a text's scroll position across a restart.
 
-7. **An opening editor's bars come with it.** Its body stays empty until its first frame, and one
+7. **An opening editor's first frame is whole.** Its body stays empty until that frame, and one
    in a hidden tab is kept, so a switch of tabs draws once. But a text or canvas in a session
-   still changes the picture seven or eight times as it opens, over about two seconds: its tab
-   with an empty body, its header's More button, a loading bar once 300 ms have passed, Undo and
-   Redo, those twice for a frame, its first frame, its tool bar, then the body at the height the
-   bar leaves. Each is an answer the next needs. The app says its menu at once, and its dock only
-   once the dock's saved layout was read (`docked/saved.rs`), so the session shows the menu before
-   the dock joins it and shows it on its tab, and a frame longer. The bar's size is known once the
-   app laid it out, the session's dock lays the body out for it, and the app draws the body again.
-   No app can avoid it alone: what draws on the panel has to know that something is opening
-   (`Children::opening`) and hold what is not yet whole, for a bounded time. Done when: opening an
-   existing text in a session changes the picture twice at most, the tab and then the editor
-   whole. Crates: be-sdk-root, be-root, beui-platform-drm.
+   changes the picture seven or eight times as it opens, over about two seconds, on any display,
+   as each piece is asked for once the one before is answered:
+   - the session opens the tab, with an empty body, and its header's More button;
+   - a loading bar shows once 300 ms have passed (`LoadingPane`);
+   - the app says its menu (`say`), whose Undo and Redo the session shows in its header;
+   - the app reads its dock's saved layout (`docked/saved.rs`) and only then says its dock, with
+     its layout commit; the dock joins the session's, which moves the menu to the tab, and for a
+     frame it shows in both places;
+   - the app draws its first frame, at the size of the body with no tool bar;
+   - it lays its tool bar out, whose size the session then hears (`tell_docks`);
+   - the session lays the body out beside the bar, and the app draws it again at that height.
+
+   Opening a child hands it at once what it now asks for in turn: its dock's saved layout, its
+   place in the dock and the size of its body, with the bar it had. It answers with its menu,
+   its undo state, its dock and its tool bar's size in the commit of its first frame, so that frame
+   is whole, and what can only come later comes in one frame. Nothing is held back by a time
+   limit, which would delay every opening and flash past the limit all the same. Done when: opening
+   an existing text in a session changes the picture twice at most, the tab and then the editor
+   whole. Crates: be-sdk-api, be-sdk, be-sdk-app-host, be-sdk-root, be-root.
 10. **A raised window's grip draws once.** Raising a window from its chip draws each area once but
     its tab bar's grip, which is drawn as focused and a frame later as not, once the dock inside
     the window has the keyboard. Done when: `drive epaper` reports no problem for it. Crates:

@@ -49,13 +49,22 @@ as well (be-wasm-root-host's `Root::showing_compositor`). The host's half is
 - `pictures(seen)` answers each window's latest picture once they differ from those seen: an image
   (`be3:gpu/host`'s `import-texture`), how often it was drawn, and what the compositor asks of the
   window. The host composites a window into its image, mipmaps included, only when it changed.
-- Space never waits for the compositor's apps. The host steps the compositor as far as they have
-  answered (`RootShell::step_compositor`), and Space draws each frame from the latest pictures.
-  Both step on the host's frame thread, so either's own work delays the other, and a trap in
-  either ends be-host. While drive's clock is stopped the compositor draws its whole frame first,
-  so each run is the same; a host test reaches `step_compositor` with `clock run`.
+- Space never waits for the compositor or its apps, nor they for it. The host steps the compositor
+  on its frame thread as far as its apps have answered (`RootShell::step_compositor`), and Space
+  draws from the latest pictures on a thread of its own (`be-host-space`), as it has something to
+  draw and at most once a refresh. The two threads exchange the latest of each kind (pictures,
+  input, the frame drawn) under a lock held only to swap them. While drive's clock is stopped, and
+  always in a host test, they take turns (`Pace::Turns`): the compositor draws its whole frame,
+  then the host waits for Space's, so each run is the same. be-host-space's own tests run the two
+  out of step.
+- A picture is one texture, drawn again in place. Everything is submitted to the device's one
+  queue and a picture is drawn in one submit, so Space samples it as one compositor frame left it.
+  The host frees it once it withdrew it and the GPU is done with it.
+- Space trapping, or its thread ending, leaves the session in the host's window
+  (`RootShell::leave_space`). The compositor stopping ends be-host, as with no Space.
 - The host enforces the lock on the pictures: an image is emptied as it is withdrawn, and as the
-  session locks every one is, with new ones only of frames drawn with the lock screen. Input waits
+  session locks every one is, with new ones only of frames drawn with the lock screen. A frame
+  Space began before then is dropped, and the window shows nothing of the last one. Input waits
   for the first. A root that copied a picture into a texture of its own, or presents an old
   surface of its own again, is not held back.
 
@@ -221,6 +230,13 @@ Windows; elsewhere the `Link` fails at once and space stays the simulator.
   `Gpu::reopen`), the runner hands the new device to the program
   (`Program::renderer_replaced`) and the layers, and `XrSpace::setup` takes the
   `Headset`.
+- **The queue's lock.** Vulkan lets one thread at a time use a queue, and the runtime uses the
+  same one as wgpu, so `queue.rs` has one lock for it. The device is made with functions that take
+  it, so whatever submits, presents or waits for the queue through wgpu or its device takes it
+  with no code of its own. beui-layer-xr alone takes it by hand, around the OpenXR calls that may
+  use the queue (`queue::alone`), one call at a time: never across `xrWaitFrame` or a wait for a
+  swapchain's image, nor around anything of wgpu's, which would lock it twice. A device opened
+  without OpenXR has no such lock, and needs none.
 - **Losing it.** `headset::Lost`: a lost session reopens on the same device, a
   lost instance starts the search again, and an ended session leaves the
   simulator for the rest of the run.

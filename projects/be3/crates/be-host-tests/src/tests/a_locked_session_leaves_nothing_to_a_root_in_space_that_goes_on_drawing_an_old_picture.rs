@@ -18,17 +18,17 @@ fn a_locked_session_leaves_nothing_to_a_root_in_space_that_goes_on_drawing_an_ol
         "the picture withdrawn by the resize holds nothing"
     );
     host.lock();
-    assert_eq!(
-        colors_of_halves(&mut host),
-        [1, 1],
-        "the window shows nothing of the session once it locks"
-    );
-    host.run(&["settle"]);
-    host.wait("TextInput \"Password\"");
+    let locked = host.shot();
     assert_eq!(
         colors_of_halves(&mut host)[0],
         1,
-        "nor once be-root shows its lock"
+        "the picture from before holds nothing of the session once it locks"
+    );
+    host.run(&["settle"]);
+    host.wait("TextInput \"Password\"");
+    assert!(
+        host.shot() == locked,
+        "the frame that locked it showed be-root's lock already, and nothing else"
     );
     host.close();
 }
