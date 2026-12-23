@@ -1597,7 +1597,10 @@ impl Root {
         {
             return;
         }
-        let told = self.embedding.borrow_mut().cycle_focus(None, back);
+        let told = self
+            .embedding
+            .borrow_mut()
+            .cycle_focus(None, DOCK_LAYER, back);
         self.heard(&told);
     }
 

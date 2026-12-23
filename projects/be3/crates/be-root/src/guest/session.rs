@@ -617,6 +617,7 @@ impl Root {
         let mut escaping = be_sdk_root::Escaping::default();
         // Its overlays as the children it placed left its layer, cut where they show.
         let mut overlays = Vec::new();
+        let main: Vec<_> = views.iter().map(|(_, layer)| layer.id).collect();
         for (view, layer) in views {
             let id = layer.id;
             children.layers(&view, layer, &mut layers, &mut escaping);
@@ -625,6 +626,12 @@ impl Root {
             }
         }
         if let Some(dock) = &*self.dock.borrow() {
+            // The dock is over all of the session's views, which no pointer lands on then.
+            for layer in &mut layers {
+                if main.contains(&layer.id) {
+                    layer.input.hit = Area::Nowhere;
+                }
+            }
             children.docked_layers(dock.layer(), &mut layers, &mut escaping);
         }
         // The windows it opened that the root floats, over it, each with the children it

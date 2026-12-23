@@ -1596,18 +1596,18 @@ impl Embedding {
     /// Moves the keyboard in `window` to the next app's screen that takes it, in the order the
     /// layers drawn last show them, or the previous while `back`, wrapping, as F6 and
     /// Shift+F6 move it between the views of be-host's apps (beui's `forward::cycle_focus`):
-    /// from a surface of the root's own, or from none, to the first or the last. Only screens
-    /// count: a view anchored to one (a popup, a menu, a sheet: `Surface::Anchored`) is
+    /// from another surface of the root's own, or from none, to the first or the last. Only
+    /// screens and `dock`, the layer of the root's dock standing in for its session's view, count: a view anchored to one (a popup, a menu, a sheet: `Surface::Anchored`) is
     /// skipped, as is a layer hidden, one that never takes the keyboard or one no pointer
     /// lands on (`Layer::reached`). Over a layer that captures presses (a modal dialog, a menu), only the screens
     /// from it up take part, as beui cycles only the views of its topmost focus-trapping layer.
     /// Nothing moves while no screen takes the keyboard.
-    pub fn cycle_focus(&mut self, window: Option<u64>, back: bool) -> Vec<Delivery> {
+    pub fn cycle_focus(&mut self, window: Option<u64>, dock: LayerId, back: bool) -> Vec<Delivery> {
         let layers = self.windows.layers(window);
         let screens: Vec<LayerId> = layers
             .iter()
             .filter(|layer| {
-                matches!(layer.surface, Surface::Screen { .. })
+                (layer.id == dock || matches!(layer.surface, Surface::Screen { .. }))
                     && self.windows.keyable(window, layer.id)
                     && layer.shown
                     && layer.input.focuses
