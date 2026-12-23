@@ -19,7 +19,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
                 "//projects/be3/crates/be-worker-map:be-worker-map",
-                "//third-party/rust:flate2-1.1.9",
             ],
             "examples": {},
             "features": [],
@@ -31,7 +30,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
                 "//projects/be3/crates/be-worker-map:be-worker-map",
-                "//third-party/rust:flate2-1.1.9",
             ],
             "examples": {},
             "features": [],
@@ -43,7 +41,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
                 "//projects/be3/crates/be-worker-map:be-worker-map",
-                "//third-party/rust:flate2-1.1.9",
             ],
             "examples": {},
             "features": [],
@@ -55,7 +52,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
                 "//projects/be3/crates/be-worker-map:be-worker-map",
-                "//third-party/rust:flate2-1.1.9",
             ],
             "examples": {},
             "features": [],
@@ -67,7 +63,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
                 "//projects/be3/crates/be-worker-map:be-worker-map",
-                "//third-party/rust:flate2-1.1.9",
             ],
             "examples": {},
             "features": [],
@@ -79,7 +74,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
                 "//projects/be3/crates/be-worker-map:be-worker-map",
-                "//third-party/rust:flate2-1.1.9",
             ],
             "examples": {},
             "features": [],
@@ -91,7 +85,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
                 "//projects/be3/crates/be-worker-map:be-worker-map",
-                "//third-party/rust:flate2-1.1.9",
             ],
             "examples": {},
             "features": [],
@@ -103,7 +96,6 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-sdk-worker:be-sdk-worker",
                 "//projects/be3/crates/be-worker-map:be-worker-map",
-                "//third-party/rust:flate2-1.1.9",
             ],
             "examples": {},
             "features": [],

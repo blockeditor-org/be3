@@ -4,7 +4,6 @@
 //! instance, depend on this crate, so the app itself links no rasterizer.
 
 use std::collections::VecDeque;
-use std::io::Read;
 use std::rc::Rc;
 
 use be_sdk_worker::Work;
@@ -15,7 +14,6 @@ mod raster;
 use be_worker_map::{Job, TileId, TileRaster};
 use raster::Window;
 
-const MAX_TILE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_DECODED: usize = 4;
 
 /// Where tile `id` lies within its `source`, an ancestor of it or itself.
@@ -54,25 +52,13 @@ impl Tiles {
         if let Some((_, tile)) = self.decoded.iter().find(|(held, _)| *held == source) {
             return Rc::clone(tile);
         }
-        let tile = Rc::new(decode(body));
+        let tile = Rc::new(mvt::decode(body));
         self.decoded.push_back((source, Rc::clone(&tile)));
         if self.decoded.len() > MAX_DECODED {
             self.decoded.pop_front();
         }
         tile
     }
-}
-
-fn decode(body: &[u8]) -> Result<mvt::Tile, String> {
-    if body.starts_with(&[0x1f, 0x8b]) {
-        let mut decompressed = Vec::new();
-        flate2::read::GzDecoder::new(body)
-            .take(MAX_TILE_BYTES)
-            .read_to_end(&mut decompressed)
-            .map_err(|error| format!("tile decompression failed: {error}"))?;
-        return mvt::decode(&decompressed);
-    }
-    mvt::decode(body)
 }
 
 #[cfg(test)]
