@@ -38,8 +38,9 @@ impl WindowStatus {
             rung: window.rung,
             minimized: window.minimized,
             fullscreen: window.fullscreen.is_some(),
-            notice: (window.note.clone())
-                .or_else(|| (!window.responding).then(|| "Not responding".to_owned())),
+            notice: (!window.responding)
+                .then(|| "Not responding".to_owned())
+                .or_else(|| window.note.clone()),
             menu: window.menu,
             grab: window.grab,
             size: window.size,

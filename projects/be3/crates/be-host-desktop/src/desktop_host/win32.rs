@@ -435,9 +435,15 @@ impl DesktopHost for Win32 {
         let Some(entry) = snapshot.entry(entry_id(window)) else {
             return;
         };
-        if entry.kind == EntryKind::Window
-            && let Err(error) = be_host_win32::close_window(entry.handle)
-        {
+        if entry.kind != EntryKind::Window {
+            return;
+        }
+        // One that stopped responding would never hear it was asked to close.
+        let closed = match entry.responding {
+            true => be_host_win32::close_window(entry.handle),
+            false => be_host_win32::end_process(entry.process_id),
+        };
+        if let Err(error) = closed {
             eprintln!("be-host: {} did not close: {error}", entry.title);
         }
     }
