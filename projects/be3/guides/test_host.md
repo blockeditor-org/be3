@@ -97,7 +97,7 @@ rather than waiting on wall time, and a frame's deadline passes once nothing is 
   holds within the frame (`holds within-frame`): no frame then has a deadline in rounds, and what a
   frame held is released as it ends (`Pacer::frame_done`). Seeds still reorder what lands within a
   frame, and the frames a test counts hold under every seed
-  (`a_keystroke_into_a_text_settles_in_one_frame_under_every_seed`, seeds 1 to 100).
+  (`a_keystroke_into_a_text_settles_in_two_frames_under_every_seed`, seeds 1 to 100).
 - Tests assert on settled outcomes (`paint`, `wait`), which a correct program reaches under any
   schedule. A test that counts frames or steps changes when a hop is added, which is the point of
   it; keep such tests few.
