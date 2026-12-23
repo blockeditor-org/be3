@@ -53,6 +53,7 @@ mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
 mod a_chat_message_notifies_the_members_away_who_want_it_through_the_server;
 mod a_chat_message_redacted_while_this_device_was_offline_is_not_found_once_it_reconnects;
 mod a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat;
+mod a_chat_message_refused_once_the_chat_is_closed_is_told_until_it_is_let_go;
 mod a_chat_message_sent_offline_into_a_closed_chat_notifies_once_as_the_outbox_drains;
 mod a_chat_message_sent_with_two_editors_open_notifies_once;
 mod a_chat_message_still_sending_shows_as_sending_after_a_restart;
@@ -155,8 +156,9 @@ mod a_restore_on_a_peer_keeps_the_state_it_replaced;
 mod a_saved_change_is_undone_and_later_edits_stay;
 mod a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once;
 mod a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once;
+mod a_seal_refused_for_a_long_name_is_saved_once_the_name_is_short_and_holds_no_other_block_up;
 mod a_seal_the_connection_loses_is_kept_and_published_after_reconnect;
-mod a_seal_the_server_refuses_as_the_outbox_drains_is_not_sent_again_and_stays_told;
+mod a_seal_the_server_refuses_as_the_outbox_drains_is_told_until_the_edit_is_undone;
 mod a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_on;
 mod a_seal_whose_publish_was_lost_trims_the_journal_when_the_outbox_drains_it;
 mod a_search_finds_what_another_device_indexes_while_this_one_is_online;
@@ -224,6 +226,7 @@ mod an_edit_to_a_block_made_editable_again_after_its_edits_were_discarded_lands_
 mod an_edit_two_devices_seal_counts_once_as_their_seals_merge;
 mod an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled;
 mod an_edit_typed_here_while_a_switch_writes_its_block_is_merged_in;
+mod an_edit_waiting_behind_one_refused_for_now_still_shows_as_sending;
 mod an_editor_of_a_block_no_module_opens_is_told_it_failed;
 mod an_empty_message_reaches_the_host_on_the_open_channel;
 mod an_empty_search_request_is_not_a_change;
@@ -2245,4 +2248,134 @@ impl HostedPlayer {
             events,
         }
     }
+}
+
+/// A chat shared with this device's account, open in an editor, and a message written in it
+/// offline, which the server will refuse: the sharer made the account a viewer meanwhile. The
+/// device is still offline.
+fn said_as_made_a_viewer(
+    harness: &Harness,
+) -> (
+    Uuid,
+    Editor<be_type_chat::ChatContent>,
+    be_type_chat::ChatEntry,
+) {
+    let sharer = Someone::register(
+        harness.server.directory(),
+        &harness.url,
+        "sharer@example.com",
+        "Sharer",
+    );
+    let personal = harness.connect_personal();
+    let code = made_link(None);
+    let runtime = runtime();
+    let peer = runtime.block_on(sharer.peer(&harness.url, personal));
+    runtime
+        .block_on(be_block_client::contacts::accept_link(
+            &peer.connection(),
+            &sharer.phrase.secret(),
+            &sharer.me().card(),
+            &code,
+            be_block_client::contacts::Expected::Contact,
+            &Default::default(),
+        ))
+        .expect("the sharer accepts the link");
+    runtime
+        .block_on(peer.refresh_contacts())
+        .expect("the sharer lists its contacts");
+    let public = peer
+        .verified_identity(harness.account)
+        .expect("the sharer verified this account through the link");
+    let chat = runtime.block_on(async {
+        let chat = peer
+            .create::<be_type_chat::ChatContent>(be_block_graph::BlockParent::Root)
+            .await
+            .unwrap();
+        peer.share(chat, harness.account, be_block_graph::Access::Edit, &public)
+            .await
+            .unwrap();
+        chat
+    });
+
+    ask_for(vec![Query::Shared]);
+    wait_until("listed the shared chat", |held| {
+        held.graph
+            .get(chat)
+            .is_some_and(|node| node.access.can_edit())
+    });
+    let mut editor = Editor::<be_type_chat::ChatContent>::attach_as(chat, "be3.chat");
+    // Joined before the connection goes, so the refusal is the server's, not a key this device
+    // never got (`a_message_written_after_a_late_join_is_cut_off_shows_as_sending`).
+    wait_until("joined the chat's session", |held| {
+        held.joined.contains(&chat)
+    });
+    editor.wait("was sent the chat", |_| true);
+    let (_, read) = editor.mirror.read_log(0, 100);
+    editor.send(read);
+
+    harness.relay().offline(true);
+    wait_until("noticed it is offline", |held| !held.connected);
+    let message = be_type_chat::ChatEntry::Message {
+        time: 0,
+        body: "Can I still write here?".to_owned(),
+        reply_to: None,
+        attachments: Vec::new(),
+    };
+    let (_, append) = editor.mirror.append(message.encode(), Default::default());
+    editor.send(append);
+    editor.until("shows the message as sending", |editor| {
+        !editor.kept().is_empty()
+    });
+    runtime
+        .block_on(peer.grant(chat, harness.account, be_block_graph::Access::View))
+        .expect("the sharer makes this account a viewer");
+    (chat, editor, message)
+}
+
+/// Gives the organization a policies block with `policy` alone, answering it with the peer that
+/// made it.
+async fn with_policy(
+    harness: &Harness,
+    policy: &be_block_content::Edit,
+) -> (
+    std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    Uuid,
+) {
+    use be_block::{OrganizationPolicies, OrganizationPoliciesContent, Settings, SettingsContent};
+    use be_block_content::Root;
+
+    let peer = harness.outside_peer().await;
+    let settings = peer.organization_settings();
+    let policies = peer
+        .create_with_id::<OrganizationPoliciesContent>(
+            Uuid::now_v7(),
+            be_block_graph::BlockParent::Block(settings),
+        )
+        .await
+        .expect("the policies are made");
+    let mut content = OrganizationPoliciesContent::default();
+    content.apply(policy);
+    peer.save(policies, &content, None)
+        .await
+        .expect("the policies are saved");
+    let head = peer
+        .summary(settings)
+        .await
+        .expect("the settings are read")
+        .head;
+    let mut held = peer
+        .open::<SettingsContent>(settings)
+        .await
+        .expect("the settings open")
+        .unwrap_or_default();
+    held.apply(&Settings::set_policy(
+        OrganizationPolicies::CONTENT_TYPE,
+        policies,
+    ));
+    peer.save(settings, &held, head)
+        .await
+        .expect("the settings are saved")
+        .published()
+        .expect("the settings are published");
+    (peer, policies)
 }

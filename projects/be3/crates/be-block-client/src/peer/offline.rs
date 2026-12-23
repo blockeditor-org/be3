@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use be_block_commit::{CommitId, Descent, MergeBase, SealedThrough, now_milliseconds};
+use be_block_commit::{CommitId, Descent, MergeBase, now_milliseconds};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{BlockSummary, ErrorCode, Listing, PublishOutcome};
 use be_block_store::ObjectStore;
@@ -53,24 +53,6 @@ impl<S: ObjectStore> Peer<S> {
     /// server's (`set_edit_aside`): nothing more is to go on it.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
         self.refs.left_aside(block, commit)
-    }
-
-    /// The code the server refused a seal on `expected` of the order through `through` with, when
-    /// one was taken back (`Drained::TakenBack`) and the same made again would be refused again.
-    pub fn seal_refused_before(
-        &self,
-        expected: Option<CommitId>,
-        through: SealedThrough,
-    ) -> Option<ErrorCode> {
-        self.refs
-            .never_taken()
-            .into_iter()
-            .find_map(|(commit, code)| {
-                let refused = self.commits.try_get(commit).ok()??;
-                (refused.sealed_through == Some(through)
-                    && refused.parents.iter().eq(expected.iter()))
-                .then_some(code)
-            })
     }
 
     /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it

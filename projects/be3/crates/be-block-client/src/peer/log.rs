@@ -318,8 +318,9 @@ impl<S: ObjectStore> Peer<S> {
     /// One sealed under a key outdated since, which someone who lost access may
     /// hold, is taken for unsealed again first: it goes under the key there is now, or waits.
     /// Of an account that may append no more, it is refused here, never sent; so are all of the
-    /// block's once the key of one stayed out of reach through `WITHHELD_DRAINS` drains, for the
-    /// person to send again or let go.
+    /// block's once the log that outdates their key stayed short of what gives a new one through
+    /// `WITHHELD_DRAINS` drains, for the person to send again or let go. A key merely on its way
+    /// here is waited for.
     async fn seal_waiting(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
         let mut outcomes = Vec::new();
         let sealed: Vec<(u64, Appending)> = self.refs.pending_for(block, |ops| {
@@ -363,7 +364,12 @@ impl<S: ObjectStore> Peer<S> {
                 Ok(key) => key,
                 Err(error) if error.is_unreachable() => return Err(error),
                 Err(error) => {
-                    if !error.is_for_now() && self.withheld_again(unsealed.id) {
+                    // With no key here yet, one is on its way. With one, it is outdated, and
+                    // the log that says so stays short.
+                    let holds =
+                        !error.is_for_now() && matches!(self.holds_key(block).await, Ok(true));
+                    if holds && self.withheld_again(unsealed.id) {
+                        self.withheld_drains.lock().unwrap().remove(&unsealed.id);
                         outcomes.extend(self.refuse_unsealed(block)?);
                     }
                     return Ok(outcomes);
@@ -390,6 +396,7 @@ impl<S: ObjectStore> Peer<S> {
                 redacts: unsealed.redacts,
             });
             self.refs.replace_op(sequence, sealed)?;
+            self.withheld_drains.lock().unwrap().remove(&unsealed.id);
         }
         Ok(outcomes)
     }
@@ -418,7 +425,8 @@ impl<S: ObjectStore> Peer<S> {
             refused.push(RefusedEntry {
                 id: unsealed.id,
                 payload: [&[SAID][..], &unsealed.salt, &unsealed.bytes].concat(),
-                why: "the key to lock it with has not reached this device".to_owned(),
+                why: "the server did not show who may see this now, so it could not be locked"
+                    .to_owned(),
             });
         }
         self.refs.refuse_appends(block, &sequences, refused)?;
@@ -1006,6 +1014,11 @@ impl<S: ObjectStore> Peer<S> {
                 Some(be_block_content::KeptEntry { id, payload })
             })
             .collect()
+    }
+
+    /// The blocks with entries `refused_entries` keeps, each with why the first was refused.
+    pub fn not_appended(&self) -> Vec<(Uuid, String)> {
+        self.refs.blocks_not_appended()
     }
 
     /// The entries this device appended to `block`'s log that the server refused and the app

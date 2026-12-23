@@ -435,6 +435,8 @@ struct Unanswered {
     epoch: u64,
     reply: Reply<Result<Publication, String>>,
     publishing: Arc<Publishing>,
+    /// The block's metadata as this device knew it when it asked.
+    described: Option<Vec<u8>>,
 }
 
 /// A submission refused for a key this device does not hold yet (`ClientError::Locked`): its
@@ -1372,6 +1374,10 @@ struct Open {
     held: Option<Io>,
     /// Why its last publish failed, if it did: what a host stuck owing a seal names.
     publish_error: Option<String>,
+    /// The block's metadata when the server was asked for what it refused last
+    /// (`PublishOutcome::Refused`), until it takes something: with another it may take that too
+    /// (`Replicas::described_anew`).
+    refused_described: Option<Vec<u8>>,
 }
 
 /// What keeping an open replica's edits writes (`Open::keeping`).
@@ -3569,6 +3575,7 @@ impl<H: Host> Replicas<H> {
                 reporting: None,
                 held: None,
                 publish_error: None,
+                refused_described: None,
             },
         );
         if reader {
@@ -4969,6 +4976,7 @@ impl<H: Host> Replicas<H> {
             epoch,
             reply,
             publishing,
+            described,
         } = unanswered;
         let delivered = self.modules.generation(module) == generation;
         if delivered {
@@ -4997,6 +5005,10 @@ impl<H: Host> Replicas<H> {
         open.publish_error = match &result {
             Err(why) | Ok(PublishOutcome::Refused(why)) => Some(why.clone()),
             Ok(_) => None,
+        };
+        open.refused_described = match &result {
+            Ok(PublishOutcome::Refused(_)) => described,
+            _ => None,
         };
         if delivered
             && let Ok(PublishOutcome::Published(head) | PublishOutcome::Kept(head)) = result
@@ -5648,7 +5660,7 @@ impl<H: Host> Replicas<H> {
     /// (`Peer::set_uncombined_aside`): its replica leaves them too, and opens again on the server's
     /// head.
     fn uncombined(&mut self, ctx: Ctx<'_, H>, block: Uuid) {
-        self.drained(ctx, block, true, refused_commits(ctx.0, block));
+        self.drained(ctx, block, true, unsent_commits(ctx.0, block));
         self.rejoin_block(ctx, block);
     }
 
@@ -6650,6 +6662,23 @@ impl<H: Host> Replicas<H> {
             self.seal_later(block, false);
         }
         self.rejoin(peer, replica, rejoin);
+    }
+
+    /// Has each replica the server refused a seal of ask again where the block's metadata, which
+    /// the server bounds with the seal's, changed since: that of a block with nothing saved
+    /// changes without its head moving, which would have it ask by itself.
+    pub(crate) fn described_anew(&mut self, ctx: Ctx<'_, H>) {
+        let anew = self.open.values_mut().filter_map(|open| {
+            let refused = open.refused_described.as_ref()?;
+            let known = ctx.0.known_summary(open.block)?;
+            (known.metadata != *refused).then(|| {
+                open.refused_described = None;
+                open.block
+            })
+        });
+        for block in anew.collect::<Vec<_>>() {
+            self.rejoin_block(ctx, block);
+        }
     }
 
     /// Opens again the replicas of `block` (or of every block) whose load found its objects not
@@ -8450,11 +8479,6 @@ impl<H: Host> Replicas<H> {
                     Some(seals) => bases.is_ok() && !seals.offline,
                     None => current && !made_up,
                 };
-                // The drain heard it refused, and the replica, opened again on what it went on,
-                // seals the same: told as if the server were asked again, it makes no other.
-                let refused_before = seals
-                    .filter(|_| merging.is_none())
-                    .and_then(|seals| peer.seal_refused_before(expected, seals));
                 // A bookmark asked of this opening goes on its own seal.
                 let bookmark = current.then(|| self.bookmarks.remove(&block)).flatten();
                 let publishing = Arc::new(Publishing::default());
@@ -8469,6 +8493,7 @@ impl<H: Host> Replicas<H> {
                         epoch,
                         reply,
                         publishing: Arc::clone(&publishing),
+                        described: peer.known_summary(block).map(|known| known.metadata),
                     },
                 );
                 #[cfg(test)]
@@ -8511,9 +8536,6 @@ impl<H: Host> Replicas<H> {
                     };
                     let mut saved = match reached {
                         Ok(true) if failing => Some(Err(ClientError::Locked(block))),
-                        Ok(true) if let Some(code) = refused_before => Some(Err(
-                            ClientError::Refused(code, "it refused the same before".to_owned()),
-                        )),
                         Ok(true) => Some(
                             commit::<H>(
                                 &peer,
@@ -9054,7 +9076,10 @@ async fn reset<H: Host>(
 
 /// The commits of `block` the server refused that this device set aside in the unsent area, and
 /// those each was sealed again in the place of, which are what a replica kept.
-fn unsent_commits<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> Vec<CommitId> {
+pub(crate) fn unsent_commits<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+) -> Vec<CommitId> {
     peer.unsent()
         .into_iter()
         .filter(|unsent| unsent.block == block)
@@ -9064,21 +9089,12 @@ fn unsent_commits<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -
 }
 
 /// `commit` and those it was sealed again in the place of (`Peer::resealed_as`).
-fn as_kept<S: be_block_store::ObjectStore>(peer: &Peer<S>, commit: CommitId) -> Vec<CommitId> {
+pub(crate) fn as_kept<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    commit: CommitId,
+) -> Vec<CommitId> {
     let mut commits = peer.resealed_as(commit);
     commits.push(commit);
-    commits
-}
-
-/// The commits of `block` the server just refused: those set aside in the unsent area, and
-/// those a refusal left in the outbox to be tried again.
-pub(crate) fn refused_commits<S: be_block_store::ObjectStore>(
-    peer: &Peer<S>,
-    block: Uuid,
-) -> Vec<CommitId> {
-    let mut commits = unsent_commits(peer, block);
-    let waiting = peer.pending_commits(block);
-    commits.extend(waiting.into_iter().flat_map(|commit| as_kept(peer, commit)));
     commits
 }
 

@@ -9,7 +9,10 @@ use be_block_commit::CommitId;
 use be_block_store::ObjectStore;
 use uuid::Uuid;
 
-use crate::{Ctx, Host, Replicas, replicas::refused_commits};
+use crate::{
+    Ctx, Host, Replicas,
+    replicas::{as_kept, unsent_commits},
+};
 
 /// What drains ended with that the replicas have yet to hear.
 #[derive(Default)]
@@ -19,7 +22,8 @@ pub struct Sent {
     diverged: Vec<(Uuid, CommitId, Option<CommitId>)>,
     /// Each commit the server took, by its block; none for a block only created.
     published: Vec<(Uuid, Option<CommitId>)>,
-    /// Blocks the server refused a commit of, or this device set one aside of.
+    /// Blocks a commit of was set aside or taken back, as the server refused it or this device
+    /// could not send it.
     refused: BTreeSet<Uuid>,
     /// Blocks with entries of their log the server refused.
     not_appended: BTreeSet<Uuid>,
@@ -40,14 +44,16 @@ impl Sent {
             .filter_map(|outcome| match outcome {
                 // No commit: a move or a definition.
                 Drained::Refused { restored: true, .. } => None,
-                Drained::Refused { block, .. }
-                | Drained::SetAside { block, .. }
+                Drained::SetAside { block, .. }
                 | Drained::TakenBack { block, .. }
                 | Drained::Unsent { block } => {
                     self.refused.insert(*block);
                     Some(*block)
                 }
-                Drained::Diverged { block, .. } | Drained::Failed { block } => Some(*block),
+                // One refused for now waits still, and goes again.
+                Drained::Diverged { block, .. }
+                | Drained::Failed { block }
+                | Drained::Refused { block, .. } => Some(*block),
                 _ => None,
             })
             .collect();
@@ -102,8 +108,9 @@ impl<H: Host> Replicas<H> {
                 self.heard_head((peer, shared), block, head);
             }
         }
+        self.described_anew((peer, shared));
         for block in sent.refused {
-            self.drained((peer, shared), block, true, refused_commits(peer, block));
+            self.drained((peer, shared), block, true, unsent_commits(peer, block));
         }
         // Only what was published drains: a seal kept since stays sending.
         for (block, head) in sent.published {
@@ -119,7 +126,9 @@ impl<H: Host> Replicas<H> {
                 // The server holds what left the outbox: the replica's kept commits among them
                 // are sent. One kept behind the merge stays sending.
                 Ok(_) => {
-                    let left = refused_commits(peer, block);
+                    let mut left = unsent_commits(peer, block);
+                    let still = peer.pending_commits(block).into_iter();
+                    left.extend(still.flat_map(|commit| as_kept(peer, commit)));
                     let sent: Vec<CommitId> = waiting
                         .into_iter()
                         .chain([local])
