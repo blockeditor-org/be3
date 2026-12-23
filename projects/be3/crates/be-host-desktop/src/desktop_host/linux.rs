@@ -10,7 +10,7 @@ use be_host_programs::{DesktopEntry, Entries, Environment, IconThemes, NamedIcon
 use be_host_wayland::{Compositor, Launch, Server, WindowId, Windows};
 use be_lib_window_system::app::Setup;
 use be_sdk_api::{
-    HostImage, HostProgram, HostWindow, HostWindowId, MenuAsk, Picture, WindowKind, WindowOrigin,
+    HostImage, HostProgram, HostWindow, HostWindowId, Picture, WindowKind, WindowOrigin,
 };
 use beui::Rect;
 use beui::native::Context;
@@ -505,10 +505,7 @@ fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWin
         raised: windows.raised(info.id),
         rung: windows.rung(info.id),
         minimized: windows.minimized(info.id),
-        menu: windows.menu(info.id).map(|(asked, at)| MenuAsk {
-            asked,
-            at: beui::Pos2::ZERO + at,
-        }),
+        menu: windows.menu(info.id),
         grab: windows.grab(info.id).map(|(asked, grab)| {
             let edge = match grab {
                 be_host_wayland::Grab::Move => None,

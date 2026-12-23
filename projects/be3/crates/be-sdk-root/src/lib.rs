@@ -82,8 +82,8 @@ mod unheard;
 mod windows;
 
 pub use children::{
-    ALREADY_OPEN_ABOVE, Around, Children, DockGrab, Escaping, KeyboardMove, NOT_SHOWN_YET,
-    OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, apps_in_use, child_screen,
+    ALREADY_OPEN_ABOVE, Around, Children, DockAsk, Escaping, KeyboardMove, NOT_SHOWN_YET,
+    OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, WindowAsk, apps_in_use, child_screen,
     closes_answered, closing_app, display_screen, embed_pooled, framing_screen, input_taken,
     let_go_of_apps, main_screen, outermost_in, preview_screen, preview_screen_of, release_pooled,
     set_host_popups, set_memory_pressure, set_window, settle_pictures, stop_idle_apps,

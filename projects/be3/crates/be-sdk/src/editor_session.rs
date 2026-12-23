@@ -780,10 +780,6 @@ impl EditorSession {
         self.host.push_child_focus(child);
     }
 
-    pub(crate) fn child_grabbed(&self, grab: be_sdk_api::shell_types::ChildGrab) {
-        self.host.push_child_grab(grab);
-    }
-
     pub(crate) fn set_child_statuses(&self, statuses: Vec<ChildStatus>) {
         self.host.set_child_statuses(statuses);
     }

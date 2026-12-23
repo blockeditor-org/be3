@@ -616,10 +616,10 @@ fn window_state(
         minimized: status.minimized,
         fullscreen: status.fullscreen,
         notice: status.notice,
-        menu_asked: status.menu.map(|ask| be_wasm_host_types::WindowMenuAsk {
-            asked: ask.asked,
-            x: ask.at.x,
-            y: ask.at.y,
+        menu_asked: (status.menu).map(|(asked, at)| be_wasm_host_types::WindowMenuAsk {
+            asked,
+            x: at.x,
+            y: at.y,
         }),
         grab_asked: (status.grab)
             .map(|(asked, edge)| be_wasm_host_types::WindowGrabAsk { asked, edge }),

@@ -980,10 +980,8 @@ status also carries what any child may say about itself for the tab, chip or
 header its placer shows it in: its title, icon and group (the children of one
 app, which the placer cycles together), what the host wants said about it now
 (`notice`), and counters that count up each
-time it asks to be brought forward (`raised`, the placer shows its tab), asks
-for attention (`rung`, the placer flashes its tab), asks to be hidden
-(`minimized`, the placer hides its window) or asks for its tab's menu at a
-point (`menu-asked`). A block editor reports none of these yet; the host fills
+time it asks to be brought forward (`raised`, the placer shows its tab) or asks
+for attention (`rung`, the placer flashes its tab). A block editor reports none of these yet; the host fills
 them for a program window. A child reports its status only while it is placed,
 so a placer that hides a window child keeps it placed with the `hidden` mode:
 it takes no room, the host draws nothing of it and treats the window as placed

@@ -152,17 +152,6 @@ pub mod types {
         pub rgba: Vec<u8>,
     }
 
-    /// A child's ask for its tab's menu.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct MenuAsk {
-        /// Counts up each time the child asks, so a placer tells a new ask
-        /// from the one it already answered.
-        pub asked: u64,
-        /// Where to open the menu, in the child's points.
-        pub at: be_lib_geometry::Pos2,
-    }
-
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum SurfaceSupport {
@@ -2430,7 +2419,6 @@ pub mod shell_types {
     pub use super::types::EditorId;
     pub use super::types::EditorState;
     pub use super::types::ExportRequest;
-    pub use super::types::MenuAsk;
     pub use super::types::PaletteMode;
     pub use super::types::Picture;
     pub use super::types::ViewState;
@@ -2608,15 +2596,9 @@ pub mod shell_types {
         /// Counts up each time the child asks for attention (a program's
         /// bell). The placer flashes its tab and chip.
         pub rung: u64,
-        /// Counts up each time the child asks to be hidden (a program
-        /// minimizing its window). The placer hides the child's window.
-        pub minimized: u64,
         /// What the host wants said about the child right now; the placer
         /// shows it with the tab's title.
         pub notice: Option<String>,
-        /// The child's last ask for its tab's menu. The placer opens the
-        /// tab's menu there.
-        pub menu_asked: Option<MenuAsk>,
     }
 
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -2826,15 +2808,6 @@ pub mod shell_types {
         pub dialog: ShellDialog,
     }
 
-    /// What the press a child hands its placer does (`surface-event.child-grabbed`).
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ChildGrab {
-        pub child: crate::ChildId,
-        /// The edge or corner it resizes the child by; none moves it.
-        pub edge: Option<super::types::WindowEdge>,
-    }
-
     /// Something the person did with an editor where the host shows it
     /// (`app.surface-event`).
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -2845,10 +2818,6 @@ pub mod shell_types {
         ChildDetails(crate::ChildId),
         /// The user focused a child the editor placed.
         ChildFocused(crate::ChildId),
-        /// A child the editor placed has its placer move or resize it by a press it holds (a
-        /// program's own title bar): the press comes to the editor next, from where it went
-        /// down, and ends cancelled in the child.
-        ChildGrabbed(ChildGrab),
         /// Something is dragged over the editor, or dropped on it; none when what
         /// was dragged over it left without being dropped.
         Drag(Option<DragOver>),
@@ -5359,11 +5328,11 @@ pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
-    HostView, InputBatch, Insets, LayoutCommit, MenuAsk, Occluder, OpenArtifact, OpenBlock,
-    OpenCreation, OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
-    PressClaim, ScreenDamage, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim,
-    SurfaceFormat, SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor,
-    ViewEdge, ViewFrame, ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
+    HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
+    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
+    ScreenDamage, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat,
+    SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
+    ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };
 pub use types::{
     BlockFilter, BlockLocation, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,

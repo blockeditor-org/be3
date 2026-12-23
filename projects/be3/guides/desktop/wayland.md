@@ -58,7 +58,7 @@ that changes only its viewport keeps its old view (`held_view.rs`).
 - A window placed nowhere (its tab hidden) is told it is
   suspended: xdg `suspended` (`xdg_wm_base` v6) or `_NET_WM_STATE_HIDDEN` (`Windows::suspended`).
 - Minimizing (`set_minimized`, X11 iconify) counts up `Windows::minimized`; `show_window_menu`
-  becomes the child's `menu-asked`; `xdg_system_bell_v1` counts up `Windows::rung`.
+  becomes the window's `window-state.menu-asked`; `xdg_system_bell_v1` counts up `Windows::rung`.
 - `xdg_activation_v1` (`activation.rs`) bumps the window's `raised` through `Windows::activate`;
   programs the compositor starts get a token as `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`.
 - The compositor pings a client when its window is clicked, typed into, focused or asked to close;
@@ -87,9 +87,9 @@ window under the pointer or with the keyboard).
 `_NET_WM_MOVERESIZE`) are honoured only while the press they name is still held
 (`ServerEvent::Grabbed`), and counted (`Windows::grab`), which reaches the root as
 `window-state.grab-asked`. While the window holds a primary press, of the mouse, a finger or the pen, the
-root tells its placer what for (`surface-event.child-grabbed`) and hands it the press
-(be-lib-input-router's `hand_over`), which ends cancelled in the program; the dock the window's tab
-is in goes on with it (`DockTabControl::carry_window`). A docked window stays where it is.
+root hands the press to its dock (`Children::take_dock_asks`, be-lib-input-router's `hand_over`),
+which ends cancelled in the program; the dock goes on with it (`DockTabControl::carry_window`). A
+docked window stays where it is.
 
 **Icons and names.** `xdg-toplevel-icon-v1` gives the tab's icon (pixels shrunk to 64, or a theme
 name). Without one, be-host-desktop's `linux.rs` uses the desktop entry the window was launched

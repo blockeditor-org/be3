@@ -282,7 +282,7 @@ impl Root {
                             break;
                         }
                     }
-                    grabbed = self.carry_windows(children, &mut embedding);
+                    grabbed = self.serve_windows(children, &mut embedding);
                 }
             }
         }

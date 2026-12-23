@@ -2780,8 +2780,6 @@ fn available_status(
         group: None,
         raised: 0,
         rung: 0,
-        minimized: 0,
         notice: None,
-        menu_asked: None,
     }
 }
