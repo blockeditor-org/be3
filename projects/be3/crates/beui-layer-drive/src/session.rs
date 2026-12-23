@@ -71,8 +71,9 @@ pub const USAGE: &str = "Session:
                             counts frames; or let a seed's frame deadlines leave it for a later frame
   step on / step off        with the clock stopped, run no frame between commands, so each command
                             runs only its own frames; or run the frames the program asks for
-  frames                    how many frames ran since the last frames, and the longest one's wall time:
-                            the window's, and those the program ran elsewhere, such as an app's
+  frames                    how many frames ran since the last frames, and how long the longest one
+                            took: the window's in wall time, and those the program ran elsewhere,
+                            such as be-host's apps' steps, each in the CPU time of its thread
   record start DIR / record stop   draw every frame and keep each that changes what shows in DIR,
                             with frames.tsv saying when, whether it animated, whether input was
                             held and where the pen touched; `drive epaper DIR` says what an

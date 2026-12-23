@@ -709,7 +709,7 @@ impl Server {
         names
     }
 
-    /// How many steps its instances finished since last asked, and the longest one's wall time,
+    /// How many steps its instances finished since last asked, and the longest one's time,
     /// by name (`Instance::take_stepped`): the frames `drive frames` counts for
     /// each app, as be-host's runtimes count their own.
     pub fn take_steps(&mut self) -> Vec<(String, u64, std::time::Duration)> {

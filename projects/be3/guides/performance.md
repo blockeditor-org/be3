@@ -36,7 +36,7 @@ while working on it.
 - The pen stroke (`drive pen draw`) sends its first and last 400 samples at 4 a frame, as a
   stylus does, and the rest at 1,000 a frame, so `canvas.line-draw` measures the work the samples
   cause rather than 10,000 frames. Each slow stretch reports its longest host frame and canvas
-  app step (`drive frames`) and how long the ink takes to catch up with the pen (`-catch-up`). A
+  app step (`drive frames`, the step in CPU time) and how long the ink takes to catch up with the pen (`-catch-up`). A
   host frame waits for apps only until its deadline (projects/be3/guides/apps/runtime.md, Settling), so the canvas's share shows on the app's
   line. The export must hold exactly the samples the canvas keeps (667 of 10,001,
   `canvas.line-points`).

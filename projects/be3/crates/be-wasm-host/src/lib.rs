@@ -18,6 +18,7 @@ mod interrupt;
 mod owing;
 pub mod sandbox;
 mod state;
+mod thread_time;
 mod wake;
 mod wasi;
 
@@ -31,7 +32,7 @@ use std::{
     path::{Path, PathBuf},
     ptr::NonNull,
     sync::{Arc, Mutex, atomic::AtomicBool},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use be_wasm_guest_host::{
@@ -1088,11 +1089,11 @@ impl Runnable for App {
 
     fn step(&mut self, frames: Vec<Vec<u8>>) -> Result<Produced<Infallible>, String> {
         self.take_wake();
-        let started = Instant::now();
+        let started = thread_time::thread_time();
         self.deliver(frames);
         App::step(self)?;
         let took = StepTime {
-            step: started.elapsed(),
+            step: thread_time::thread_time().saturating_sub(started),
             ..StepTime::default()
         };
         Ok(Produced::sent(self.take_outbound(), took))

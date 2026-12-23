@@ -8,6 +8,8 @@ use std::{
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StepTime {
+    /// The CPU time of the thread that ran it, or its wall time where the platform has no fine
+    /// enough clock of that (Windows, the web).
     pub step: Duration,
     pub gpu: Duration,
     pub submit: Duration,
