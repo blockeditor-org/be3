@@ -13,6 +13,10 @@ Commands:
 
 The city is the same for everybody: planning uses only its own seeded `rng`, never `Math.random`. A change that should not alter the city must leave every tower, door and post where it was, and a change that does shifts everything planned after it.
 
+Buildings (game/layout.js): a tower is one lift core and a rectangle round it for every floor (`ext`), off-centre if need be. A larger building is a group of towers, its blocks (`cluster`), on one grid of window bays: they stand wall to wall, share a name, and have a door wherever the corridor of one block ends at the corridor of the next (`joinBlocks`). `courtyard`, `across` and `stilts` are the plans so far. Whatever hangs out more than two bays needs pillars.
+
+The width code: a public way is at least 1.5 m wide and 2.3 m high, may pinch to 0.9 m for up to a metre, and has a lift or a level way round any stairs. checks/world/widths.js measures the widths and heights.
+
 Design principles:
 - Do not edit this list.
 - Interfaces are diegetic where they can be.

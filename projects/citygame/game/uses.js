@@ -9,7 +9,7 @@ const levelOf = (b, f) => { const t = floorType(b, f); return f === b.hi && b.ro
 /** Skybridges land here: the floor is public right through, whatever is behind the doors along it. */
 const isSky = (b, f) => f !== b.g && !!b.doors[f] && b.doors[f].some(d => d.sky);
 /** A public floor whose doors open into the middle of the rooms, so it has to be one open space. */
-const isHall = (b, f) => isSky(b, f) && b.doors[f].some(d => !d.sky || !b.poly && Math.abs(Math.cos(d.ang)) > 1e-3);
+const isHall = (b, f) => isSky(b, f) && b.doors[f].some(d => !d.sky && !d.join || !b.poly && intoRooms(b, f, d));
 /** Who may go to a place on a floor: behind a room's own door other rules hold than in the corridor. */
 const levelAt = (b, f, u) => { if (u < 0 || !isSky(b, f)) return levelOf(b, f); const t = floorType(b, f); return t[0] === 'priv' ? LEVEL[t[1]] || 'open' : 'open'; };
 const isNet = (b, f) => f === b.g || (b.doors[f] || []).some(d => d.deck || d.sky);

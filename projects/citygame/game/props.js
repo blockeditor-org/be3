@@ -55,7 +55,7 @@ function drawLift() {
     }
   });
 }
-const linkWord = (b, f) => { const d = f === b.g ? [] : b.doors[f] || []; return d.some(o => o.to === 'Trains') ? ', trains' : d.some(o => o.deck) ? ', ' + d.find(o => o.deck).to : d.some(o => o.to !== 'Terrace') ? ', to ' + chipsOf(joinsOf(b, f).T, b.dist, true).map(q => q[0].slice(2)).join(', ') : d.length ? ', terrace' : ''; };
+const linkWord = (b, f) => { const d = f === b.g ? [] : (b.doors[f] || []).filter(o => !o.join || o.sky); return d.some(o => o.to === 'Trains') ? ', trains' : d.some(o => o.deck) ? ', ' + d.find(o => o.deck).to : d.some(o => o.to !== 'Terrace') ? ', to ' + chipsOf(joinsOf(b, f).T, b.dist, true).map(q => q[0].slice(2)).join(', ') : d.length ? ', terrace' : ''; };
 // ---------- station and train displays
 function drawBoards() {
   disp.clock.draw(clockText(), (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffb35a'; font(x, 700, 190); x.textAlign = 'center'; x.fillText(clockText(), w / 2, 192); });

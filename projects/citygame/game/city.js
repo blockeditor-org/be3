@@ -24,10 +24,12 @@ function finish(x0, z0, x1, z1, fc, fm, light, inten = 1, ring = 0) {
 const slabExt = (b, f) => { const a = ext(b, f); if (f === b.g) return a; const c = ext(b, f - 1); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])]; };
 const PITCHED = ['hip', 'gable', 'cone', 'dome', 'spire'], attic = b => PITCHED.includes(b.hat);
 const hsh = (...a) => { let h = 7; for (const v of a) h = Math.imul(h ^ (v + 101), 0x5bd1e995) ^ h >>> 13; return (h >>> 0) % 10007 / 10007; };
+/** Does a door open into the rooms along the corridor, rather than into the corridor itself? */
+const intoRooms = (b, f, d) => Math.abs(Math.cos(d.ang)) > 1e-3 && !(Math.cos(d.ang) < 0 && oneSided(ext(b, f)) && doorAt(b, f, d.ang).r === 2);
 /** What a floor is for (see uses.js): ['priv', use] is a floor of rooms, ['pub', use] one open space. */
 function floorType(b, f) {
-  if (f === b.hi) return [attic(b) ? 'attic' : 'roof']; let t = b.prog?.[f] || (f === b.g ? 'lobby' : 'flat'); if (!PRIVATE[t]) return ['pub', t]; if (b.poly && f !== b.g && b.doors[f]?.length && b.doors[f].every(d => d.sky)) return ['priv', t]; if (!PUBLIC[t]) { const D = b.doors[f] || [];  return D.length && (b.poly || D.some(d => Math.abs(Math.cos(d.ang)) > 1e-3)) ? ['pub', { flat: 'loft', hotel: 'loft' }[t] || 'office'] : ['priv', t]; }
-  return b.poly || (b.doors[f] || []).some(d => Math.abs(Math.cos(d.ang)) > 1e-3) ? ['pub', t] : ['priv', t];
+  if (f === b.hi) return [attic(b) ? 'attic' : 'roof']; let t = b.prog?.[f] || (f === b.g ? 'lobby' : 'flat'); if (!PRIVATE[t]) return ['pub', t]; if (b.poly && f !== b.g && b.doors[f]?.length && b.doors[f].every(d => d.sky)) return ['priv', t]; if (!PUBLIC[t]) { const D = b.doors[f] || []; return D.length && (b.poly || D.some(d => intoRooms(b, f, d))) ? ['pub', { flat: 'loft', hotel: 'loft' }[t] || 'office'] : ['priv', t]; }
+  return b.poly || (b.doors[f] || []).some(d => intoRooms(b, f, d)) ? ['pub', t] : ['priv', t];
 }
 const typeName = t => t[0] === 'roof' ? 'Roof' : t[0] === 'attic' ? 'Attic' : t[0] === 'pub' ? PUBLIC[t[1]][0] : PRIVATE[t[1]][0];
 /** How many bays wide the rooms across the corridor from the core are, by the length of the floor. */
@@ -226,7 +228,7 @@ function buildChunk(b, f, dry = 0) {
       });
       for (const s of [-1, 1]) if (!(b.doors[f] || []).some(d => d.ang * s > 1)) F.plant(s > 0 ? hx - .4 : ax + .4, .6, 1.2);
     }
-    R = b.rooms[f]; for (const d of openings(b, f)) at(d.x, 0, d.z, d.a / HPI, () => { at(0, 2.85, -.306, 2, () => doorBoards(b, f, d)); const lv = levelOf(b, f); door(0, -.15, 0, 1.9, 2.5, { c: 0x9fd0ce, m: 0, lock: lv !== 'open' && { level: lv, side: -1, at: 1.07, off: .2 } }); if (lv !== 'open') at(0, 2.38, .06, 0, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22', em: 1 })); });
+    R = b.rooms[f]; for (const d of openings(b, f)) at(d.x, 0, d.z, d.a / HPI, () => { at(0, 2.85, -.306, 2, () => doorBoards(b, f, d)); const lv = levelOf(b, f), o = d.join && b.grp.find(q => q.name === d.to); if (o && (lv === 'open' || lv === levelOf(o, f))) return; /* the corridor runs on */ door(0, -.15, 0, 1.9, 2.5, { c: 0x9fd0ce, m: 0, lock: lv !== 'open' && { level: lv, side: -1, at: 1.07, off: .2 } }); if (lv !== 'open') at(0, 2.38, .06, 0, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22', em: 1 })); });
     if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.n > 1 && roomOut(b, f, u) && !openings(b, f).some(o => o.r === u.r && o.i === u.i1 - 1)) at(0, 0, 0, u.r, () => { const s = side(E, u.r); door(s.x0 + (u.i1 - .5) * M, s.h - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }); });
   });
   { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } SP = sp0; RBS = null;
@@ -294,6 +296,7 @@ function deck(p) {
   G = ground0; // underside
   if (L) { let y = -4; for (let i = 0; i < 9; i++) { const k = .93 - i * .088 - (i & 1) * .02, k2 = 6 - i * .15, jit = q => 1 + .08 * Math.sin(q * 2.3 + i * 1.7); polySlab(RIM[0].map((q, j) => [P.cx + (q[0] - P.cx) * k * jit(j), q[1] * k * jit(j)]), y - k2, y, [0x8f7a62, 0x7f6b57, 0x9c866c][i % 3], 19, [], 6); y -= k2; } for (let i = 0; i < 60; i++) { const a = rn() * 6.283, r = 60 + rn() * 30; for (let k = 0; k < 4; k++) blob(P.cx + Math.sin(a) * r, -4.3 - k * .8, Math.cos(a) * r, 1.1 - k * .2, pick(LEAF)); } cyl(P.cx, y - 14, 0, .2, 2, 14, 0x3a4a52, 11, 10); blob(P.cx, y - 14.6, 0, 1.4, 0xffb35a, 6); }
   else at(P.cx, 0, 0, 0, () => { let r0 = 19; for (let i = 0; i < 8; i++) { const h = 7 - i * .3, r1 = r0 * .84; cyl(0, -4 - i * 7 - h, 0, r1, r0, h, i & 1 ? 0x2b5a9c : 0xe9eef0, 1, 36); cyl(0, -4 - i * 7 - 7, 0, r1 + .3, r1 + .3, 7 - h + .01, 0xffe2b8, 14, 36); r0 = r1; } cyl(0, -76, 0, .15, 1.4, 16, 0xd8d3c6, 11, 10); blob(0, -76, 0, 1, 0xff6a4a, 6); for (let i = 0; i < 12; i++) at(0, 0, 0, i / 3, () => hex([[-.5, -14, 17], [.5, -14, 17], [-.5, -4.05, 17], [.5, -4.05, 17], [-.35, -5.2, 57], [.35, -5.2, 57], [-.35, -4.05, 57], [.35, -4.05, 57]], 0xaebcc4, 1)); });
+  for (const q of POSTS) if (q.leg && q.p === p) pier(q, acc);
   SPOTS = null;
 }
 // ---------- skybridges: a ribbon through four points, dressed in one of nine styles
