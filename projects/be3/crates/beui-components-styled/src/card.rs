@@ -7,7 +7,7 @@ use beui_view::types::Extent;
 
 use crate::tokens::{Length, Padding, Size, Space};
 
-pub(crate) const PADDING: Space = Space::Xl;
+const PADDING: Space = Space::Xl;
 
 /// A card's corners.
 pub const RADIUS: Radius = Radius::Lg;

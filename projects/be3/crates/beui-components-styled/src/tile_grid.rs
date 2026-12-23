@@ -4,7 +4,7 @@ use std::hash::Hash;
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::scroll::{Bleed, Scroll};
+use crate::scroll::Scroll;
 use crate::tokens::{Movement, Padding, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ItemMenu, PopupHandle, TileHandle, TileItem};
@@ -18,8 +18,7 @@ const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 /// Tiles that wrap into rows, a file manager's icons: the tree's sibling, with its props for
 /// the same things (unstyled `TileGrid` has the keys). Each tile draws its key's `content` on a
 /// highlight that follows `selected` and the pointer, in a focus ring. It owns its `Scroll`,
-/// with `padding` inside (by default enough for the rings of the tiles at its edges) and the
-/// tree's `bleed`. `spacing`, between the tiles, is fixed when it is built. As the tree's
+/// with `padding` inside (by default enough for the rings of the tiles at its edges). `spacing`, between the tiles, is fixed when it is built. As the tree's
 /// rows, a tile takes `outline`'s border (where a carried block would land), and given
 /// `reorder` the tiles part where a carried tile would go among them.
 #[component]
@@ -30,7 +29,6 @@ pub fn TileGrid<K>(
     selected: Prop<Option<K>>,
     #[prop(default = Space::Sm)] spacing: Space,
     #[prop(default = Space::Xs)] padding: Prop<Space>,
-    #[prop(default = Bleed::NONE)] bleed: Bleed,
     tile_test_id: Option<Func<K, String>>,
     outline: Option<Func<K, Option<ColorRole>>>,
     menu: Option<Func<K, Option<ItemMenu>>>,
@@ -51,7 +49,7 @@ where
     let outline = outline.unwrap_or_else(|| Func::new(|_| None));
     unstyled::provide_settle(Movement::Settle.spring());
     view! {
-        <Scroll bleed>
+        <Scroll>
             <Frame padding={padding.map(Padding::all)}>
                 <unstyled::TileGrid
                     api

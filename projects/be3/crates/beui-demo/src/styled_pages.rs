@@ -4287,8 +4287,11 @@ pub(crate) fn LayoutPage() -> NodeId {
             <Sample title="A scroll inside a scroll" code={vec![NestedScroll::SOURCE]}>
                 <NestedScroll />
             </Sample>
-            <Sample title="A scroll that bleeds into its card" code={vec![BleedingScroll::SOURCE]}>
-                <BleedingScroll />
+            <Sample
+                title="A scroll that reaches its card's edges"
+                code={vec![ReachingScroll::SOURCE]}
+            >
+                <ReachingScroll />
             </Sample>
         </ScrollPage>
     }
@@ -4833,12 +4836,12 @@ fn NestedScroll() -> NodeId {
 
 #[sample]
 #[component]
-fn BleedingScroll() -> NodeId {
+fn ReachingScroll() -> NodeId {
     view! {
         <Card>
             <List spacing=Space::None>
                 <ListItem length=NESTED_SCROLL_HEIGHT>
-                    <Scroll bleed=Bleed::CARD>
+                    <Scroll>
                         <List spacing=Space::Md>
                             <ForEach
                                 value={(1..=NESTED_SCROLL_ROWS).collect::<Vec<usize>>()}

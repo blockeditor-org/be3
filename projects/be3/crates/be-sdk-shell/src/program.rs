@@ -1133,7 +1133,7 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                         >|handle: PopupHandle| {
                             let close = handle.close;
                             view! {
-                                <Scroll max_length={Some(PICK_LIST_LENGTH)} bleed=Bleed::POPOVER>
+                                <Scroll max_length={Some(PICK_LIST_LENGTH)}>
                                     <PickableList
                                         editor
                                         prefix={format!("workspace.placeholder.{}.pick", tab.value())}

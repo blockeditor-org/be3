@@ -155,7 +155,7 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
                 />
             </List>
             <Frame height={Length::Size(LIST_HEIGHT)}>
-                <Scroll bleed={Bleed::POPOVER.top(false)}>
+                <Scroll>
                     <Show value={move || !enabled.get()}>
                         <EmptyState title="Wi-Fi is off." />
                     </Show>

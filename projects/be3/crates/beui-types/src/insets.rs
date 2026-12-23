@@ -5,7 +5,7 @@
 use be_lib_stable_hash::HashMap;
 use std::hash::Hash;
 
-use crate::layout::{Direction, Sides};
+use crate::layout::{Direction, Extent, Sides};
 
 /// The sides a `Frame` takes the insets it is offered on (its `takes_insets`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -80,16 +80,17 @@ pub struct FrameInsets {
     /// Whether it is a surface, which passes on nothing from outside it: one given a fill, an
     /// outline, a radius or faded edges, though it may show none now.
     pub surface: bool,
+    pub width: Extent,
+    pub height: Extent,
 }
 
 impl FrameInsets {
-    /// What it offers its child, `offered` insets itself: its padding, and what it leaves of them.
+    /// What it offers its child, `offered` insets itself: its padding, and what it leaves of them
+    /// along a side of its own that is as long as its place.
     pub fn passed(self, offered: Sides) -> Sides {
-        let taken = self.takes.of(offered);
-        let left = match self.surface {
-            true => Sides::ZERO,
-            false => offered + -taken,
-        };
+        let passes = |length: Extent| !self.surface && length.fills();
+        let passes = InsetSides::new(passes(self.width), passes(self.height));
+        let left = kept(offered + -self.takes.of(offered), passes);
         let Sides {
             left,
             top,
