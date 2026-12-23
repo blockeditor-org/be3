@@ -145,16 +145,15 @@ impl DockHostLayout {
         }
     }
 
-    /// The display `display` in the points of the dock's window: whole, for a dock given no areas.
-    pub(super) fn display(&self, display: u32) -> Option<DockArea> {
+    /// The corner of the display `display`, and its work area, in the dock's coordinates. A dock
+    /// given no areas is on one, whose corner is its own.
+    pub(super) fn display(&self, display: u32) -> Option<(Pos2, Rect)> {
         match self.areas.with(Vec::is_empty) {
-            true => (display == 0).then(|| DockArea {
-                screen: Rect::from_min_size(Pos2::ZERO, self.area().max.to_vec2()),
-                work: self.area(),
+            true => (display == 0).then(|| (Pos2::ZERO, self.area())),
+            false => self.areas.with(|areas| {
+                let area = areas.get(display as usize)?;
+                Some((area.screen.min, area.work))
             }),
-            false => self
-                .areas
-                .with(|areas| areas.get(display as usize).copied()),
         }
     }
 
@@ -168,29 +167,29 @@ impl DockHostLayout {
                 snap,
                 display: number,
             } => {
-                let Some(area) = display(number) else {
+                let Some((_, work)) = display(number) else {
                     return;
                 };
                 self.show(tab);
                 if untrack(|| self.area_of_window(tab)) != Some(number as usize) {
                     self.move_to_area(tab, number as usize);
                 }
-                self.snap_window(tab, snap, area.work);
+                self.snap_window(tab, snap, work);
             }
             DockWindowPlace::At {
                 rect,
                 display: number,
             } => {
-                let Some(area) = display(number) else {
+                let Some((corner, work)) = display(number) else {
                     return;
                 };
                 self.show(tab);
-                let rect = rect.translate(area.screen.min.to_vec2());
-                let size = rect.size().min(area.work.size());
-                let room = area.work.max - size;
+                let rect = rect.translate(corner.to_vec2());
+                let size = rect.size().min(work.size());
+                let room = work.max - size;
                 let min = Pos2::new(
-                    rect.min.x.min(room.x).max(area.work.min.x),
-                    rect.min.y.min(room.y).max(area.work.min.y),
+                    rect.min.x.min(room.x).max(work.min.x),
+                    rect.min.y.min(room.y).max(work.min.y),
                 );
                 self.place_window(tab, Rect::from_min_size(min, size));
             }
@@ -240,7 +239,7 @@ impl DockHostLayout {
         if let Some(snap) = tabs.iter().find_map(|tab| self.window_snap(*tab)) {
             return Some(DockWindowPlace::Snapped { snap, display });
         }
-        let corner = self.display(display)?.screen.min;
+        let (corner, _) = self.display(display)?;
         Some(DockWindowPlace::At {
             rect: rect.translate(-corner.to_vec2()),
             display,

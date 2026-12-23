@@ -88,10 +88,7 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
     assert_eq!(inner.visible, [DockTabPath::own(4)]);
     assert_eq!(inner.focused, Some(DockTabPath::own(4)));
     assert_eq!(inner.area, None, "a dock joined to a tab hears none");
-    assert_eq!(
-        inner.windows,
-        [placed(DockTabPath::own(4)), placed(DockTabPath::own(5))]
-    );
+    assert_eq!(inner.windows, [], "nor where the window it is in goes");
     assert_eq!(
         inner.called,
         Some(DockCalled {

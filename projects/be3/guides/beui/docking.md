@@ -85,11 +85,12 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
 it starts declaring is placed (beside the tab declared before it, else the nearest open declared
 tab, else a declared window, else a window of its own). Closing is a request: `on_close` gives the
 tab a close button (the tab's only pointing-hand cursor), a pane or window whose every tab has one
-gets a close button on its bar too, even with a single tab, and the tab goes only when the caller stops declaring it. A tab's
-`unread` shows beside its title as a `CountBadge`, labelled "N unread", when it is not zero (what is
-unread in a block tab's block), and `notice` stands in for the title while there is one. `group` names the tabs whose windows are stepped through
-together, and `may_fullscreen` puts Full screen in the tab's menu. All of it travels across apps
-with the title (`dock-tab`). Two traps follow:
+gets a close button on its bar too, even with a single tab, and the tab goes only when the caller
+stops declaring it. A tab's `unread` shows beside its title as a `CountBadge`, labelled "N unread",
+when it is not zero (what is unread in a block tab's block), and `notice` stands in for the title
+while there is one. `group` names the tabs whose windows are stepped through together, and
+`may_fullscreen` puts Full screen in the tab's menu. All of it travels across apps with the title
+(`dock-tab`). Two traps follow:
 
 - A tab whose declaration disappears for a moment (a `Show` that flips, a `ForEach` rebuilt from new
   keys) is closed and loses its place, history and panel. Keep each tab's declaration in one stable

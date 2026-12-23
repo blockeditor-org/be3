@@ -415,7 +415,7 @@ impl DockHostLayout {
         let covers = self.covers.get();
         let above = self.inner().bars_hosted.get();
         let windows = self.window_places();
-        let corner = self.display(0).map_or(Pos2::ZERO, |first| first.screen.min);
+        let corner = self.display(0).map_or(Pos2::ZERO, |(corner, _)| corner);
         let area = self.area.get().translate(-corner.to_vec2());
         let (calls, called) = self.attention.get();
         self.state.with(|state| {
