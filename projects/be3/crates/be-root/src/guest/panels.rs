@@ -359,8 +359,8 @@ impl Root {
         for place in &places {
             let size = (place.size.x.max(1.0), place.size.y.max(1.0));
             let pixels = (
-                (size.0 * place.raster).ceil().max(1.0) as u32,
-                (size.1 * place.raster).ceil().max(1.0) as u32,
+                be_sdk_root::pixels_over(size.0, place.raster),
+                be_sdk_root::pixels_over(size.1, place.raster),
             );
             {
                 let mut panels = self.panels.borrow_mut();

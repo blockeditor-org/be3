@@ -2318,6 +2318,14 @@ pub(crate) fn requests(
     }
 }
 
+/// How many pixels cover `length` points at `raster` pixels a point. A length laid out on whole
+/// pixels is a hair off them once it was subtracted, and is not to be covered by one more: an app
+/// would lay itself out at a slightly different scale.
+pub fn pixels_over(length: f32, raster: f32) -> u32 {
+    const HAIR: f32 = 1.0 / 64.0;
+    (length * raster - HAIR).ceil().max(1.0) as u32
+}
+
 /// `area`, an input method's area in a surface's points, in the window's points: the surface
 /// is painted at `raster` pixels per point and shown by `layer`. An app's screen's area
 /// (`Embedding::ime`), or a field in a document of the root's own.
