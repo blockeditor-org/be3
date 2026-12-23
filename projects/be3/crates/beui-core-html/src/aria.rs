@@ -195,8 +195,11 @@ pub(crate) fn attributes(node: &accesskit::Node, tag: Option<&str>) -> Vec<(&'st
         ("aria-description", node.description().map(str::to_owned)),
         (
             "aria-level",
-            (node.role() == Role::Heading)
-                .then(|| node.level().unwrap_or(2).clamp(1, 6).to_string()),
+            match node.role() {
+                Role::Heading => Some(node.level().unwrap_or(2).clamp(1, 6)),
+                _ => node.level(),
+            }
+            .map(|level| level.to_string()),
         ),
         ("aria-checked", toggle(Toggle::Checked)),
         ("aria-pressed", toggle(Toggle::Pressed)),
