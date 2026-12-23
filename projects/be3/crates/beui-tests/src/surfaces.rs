@@ -274,6 +274,7 @@ pub fn ToolbarFixture() -> NodeId {
     let undo = action("bar.undo", "Undo")
         .glyph(beui::icons::ICON_UNDO_2)
         .pin(Pin::Icon)
+        .enabled(create_memo(move || ran.with(|ran| ran != "Undo")))
         .detached();
     let share = action("bar.share", "Share").pin(Pin::Label).detached();
     let rename = action("bar.rename", "Rename").detached();

@@ -778,12 +778,10 @@ fn DemoToolbar(pages: Pages) -> NodeId {
         .enabled(beui::can_open_inspector())
         .pin(Pin::Icon)
         .detached();
-    let [reset, reset_icon] = [Pin::Label, Pin::Icon].map(|pin| {
-        Action::new("demo.reset", "Reset layout", move || pages.reset())
-            .glyph(ICON_ROTATE_CCW)
-            .pin(pin)
-            .detached()
-    });
+    let reset = Action::new("demo.reset", "Reset layout", move || pages.reset())
+        .glyph(ICON_ROTATE_CCW)
+        .pin(Pin::Label)
+        .detached();
     let theme_choice = move |id: String, label: &'static str, kind: Option<ThemeKind>| {
         Action::new(id, label, move || choose(kind))
             .radio(create_memo(move || theme.get() == kind))
@@ -801,8 +799,7 @@ fn DemoToolbar(pages: Pages) -> NodeId {
             .collect();
     let menu = move || {
         let narrow = narrow.get();
-        let reset = if narrow { &reset_icon } else { &reset };
-        let mut menu = vec![MenuNode::action(&inspector), MenuNode::action(reset)];
+        let mut menu = vec![MenuNode::action(&inspector), MenuNode::action(&reset)];
         if narrow {
             menu.push(MenuNode::Separator);
             menu.push(MenuNode::submenu(

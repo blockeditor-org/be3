@@ -17,6 +17,15 @@ pub fn children(node: NodeId) -> Vec<NodeId> {
 }
 
 pub fn focusables_within(node: NodeId) -> Vec<NodeId> {
+    with_tabindex(node, |_| true)
+}
+
+/// Those of them that Tab stops at.
+pub fn tab_stops_within(node: NodeId) -> Vec<NodeId> {
+    with_tabindex(node, |tabindex| tabindex != "-1")
+}
+
+fn with_tabindex(node: NodeId, wanted: fn(&str) -> bool) -> Vec<NodeId> {
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::JsCast;
@@ -28,7 +37,7 @@ pub fn focusables_within(node: NodeId) -> Vec<NodeId> {
                 &mut |dom: &web_sys::Node| {
                     dom.dyn_ref::<web_sys::Element>()
                         .and_then(|element| element.get_attribute("tabindex"))
-                        .is_some()
+                        .is_some_and(|tabindex| wanted(&tabindex))
                 },
                 &mut found,
             );
@@ -37,7 +46,7 @@ pub fn focusables_within(node: NodeId) -> Vec<NodeId> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = node;
+        let _ = (node, wanted);
         Vec::new()
     }
 }

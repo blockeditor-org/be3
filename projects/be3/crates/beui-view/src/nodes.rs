@@ -30,6 +30,8 @@ pub trait TreeNode {
     fn focus_is_within(&self) -> bool;
     fn focus_pending_within(&self) -> bool;
     fn focusables_within(&self) -> Vec<NodeId>;
+    /// Those of them that Tab stops at, which a disabled control is not.
+    fn tab_stops_within(&self) -> Vec<NodeId>;
     fn raise_overlay(&self);
     fn close_overlay(&self);
     fn is_overlay_open(&self) -> bool;
@@ -81,6 +83,10 @@ impl TreeNode for NodeId {
 
     fn focusables_within(&self) -> Vec<NodeId> {
         Active::node_focusables_within(*self)
+    }
+
+    fn tab_stops_within(&self) -> Vec<NodeId> {
+        Active::node_tab_stops_within(*self)
     }
 
     fn raise_overlay(&self) {

@@ -1,5 +1,6 @@
 use crate::actions::{Action, MenuNode, Pin, tidy_menu};
-use accesskit::{Node, Role};
+use crate::labelled_node;
+use accesskit::Role;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
@@ -7,11 +8,14 @@ use beui_view::types::Direction;
 /// A line of controls that the arrow keys along it, Home and End move the focus through.
 #[component]
 pub fn Toolbar(
+    /// What its tools are for, where a page has more than one.
+    #[prop(default = String::new())]
+    label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
     children: NodeId,
 ) -> NodeId {
     arrow_focus(component_node(), direction);
-    component_accessibility(Node::new(Role::Toolbar));
+    component_accessibility(labelled_node(Role::Toolbar, None, label));
     children
 }
 
@@ -34,6 +38,8 @@ pub struct ToolbarActionsHandle {
     /// Whether `labels` show their names, or their icons.
     pub named: Memo<bool>,
     pub overflow: Memo<Vec<MenuNode>>,
+    /// Whether the button that opens `overflow` is to take the focus of a pin that went under it.
+    pub inherits_focus: Signal<bool>,
 }
 
 /// The actions of a [`Toolbar`]: those pinned to it that it has room for, and the rest for a menu.
@@ -75,6 +81,35 @@ pub fn ToolbarActions(
         labels: labelled,
         named,
         overflow,
+        inherits_focus: create_signal(false),
+    })
+}
+
+/// A control for one of the [`ToolbarActions`]. Taken away for want of room while it holds the
+/// focus, it leaves it to the button that opens the rest.
+#[component]
+pub fn ToolbarPin(toolbar: ToolbarActionsHandle, action: u64, children: NodeId) -> NodeId {
+    let held = StoredCell::new(false);
+    let holds = holds_focus(component_node());
+    create_effect(move || held.set(holds.get()));
+    on_cleanup(move || {
+        let moved = || {
+            toolbar
+                .overflow
+                .with_untracked(|nodes| holds_action(nodes, action))
+        };
+        if held.get() && moved() {
+            toolbar.inherits_focus.set(true);
+        }
+    });
+    children
+}
+
+fn holds_action(nodes: &[MenuNode], key: u64) -> bool {
+    nodes.iter().any(|node| match node {
+        MenuNode::Action { action, .. } => action.key() == key,
+        MenuNode::Submenu(submenu) => holds_action(&submenu.items, key),
+        MenuNode::Separator => false,
     })
 }
 

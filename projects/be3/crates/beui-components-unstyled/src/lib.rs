@@ -210,7 +210,9 @@ pub use toast::{
     ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
-pub use toolbar::{Toolbar, ToolbarActions, ToolbarActionsHandle, ToolbarRoom, title_action};
+pub use toolbar::{
+    Toolbar, ToolbarActions, ToolbarActionsHandle, ToolbarPin, ToolbarRoom, title_action,
+};
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use treemap::{
     TREEMAP_MOST_TILES, Treemap, TreemapHandle, TreemapItem, TreemapTile, TreemapTileHandle,

@@ -181,6 +181,10 @@ impl crate::contract::Backend for Native {
         nodes::focusables_within(node)
     }
 
+    fn node_tab_stops_within(node: NodeId) -> Vec<NodeId> {
+        nodes::tab_stops_within(node)
+    }
+
     fn node_raise_overlay(node: NodeId) {
         nodes::raise_overlay(node)
     }

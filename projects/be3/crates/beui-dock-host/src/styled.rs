@@ -714,9 +714,10 @@ fn DockTitleBar(
                 <Container>|size: ReadSignal<Vec2>| {
                     let menu_prefix = test_prefix.clone();
                     let room = move || match size.get().x < ROOMY_BAR {
-                        true => BarRoom::Narrow,
-                        false => BarRoom::Wide,
+                        true => ToolbarRoom::Narrow,
+                        false => ToolbarRoom::Wide,
                     };
+                    let tab = title.clone();
                     view! {
                         <List
                             direction=Direction::Horizontal
@@ -739,9 +740,7 @@ fn DockTitleBar(
                                         align=Align::Center
                                         spacing=BAR_SPACING
                                     >
-                                        <Dynamic value={room}>|room: BarRoom|
-                                            <DockMenu menu room test_prefix={menu_prefix.clone()} />
-                                        </Dynamic>
+                                        <DockMenu menu tab room test_prefix=menu_prefix />
                                         <DockClose
                                             closable
                                             close={close}
@@ -779,6 +778,8 @@ fn DockSideBar(
     });
     let narrow = test_prefix.clone();
     let column = test_prefix;
+    let named = title.clone();
+    let column_named = title.clone();
     let trailing = create_memo(move || match titled || icons_only.get() {
         true => Padding::horizontal(BAR_PADDING).bottom(BAR_PADDING),
         false => Padding::horizontal(BAR_PADDING),
@@ -801,7 +802,7 @@ fn DockSideBar(
                             >
                                 {grip}
                                 <Show value={move || !icons_only.get()}>|| {
-                                    let test_prefix = narrow.clone(); view! {
+                                    let (tab, test_prefix) = (named.clone(), narrow.clone()); view! {
                                         <List
                                             direction=Direction::Horizontal
                                             align=Align::Center
@@ -809,7 +810,8 @@ fn DockSideBar(
                                         >
                                             <DockMenu
                                                 menu
-                                                room=BarRoom::Narrow
+                                                tab
+                                                room=ToolbarRoom::Narrow
                                                 test_prefix={test_prefix.clone()}
                                             />
                                             <DockClose closable close={close} test_prefix />
@@ -828,11 +830,12 @@ fn DockSideBar(
                                         <Text overflow=Overflow::Ellipsis>{title}</Text>
                                     })}
                                     <Show value={icons_only}>|| {
-                                        let test_prefix = column.clone(); view! {
+                                        let (tab, test_prefix) = (column_named.clone(), column.clone()); view! {
                                             <List align=Align::Center spacing=BAR_SPACING>
                                                 <DockMenu
                                                     menu
-                                                    room=BarRoom::Column
+                                                    tab
+                                                    direction=Direction::Vertical
                                                     test_prefix={test_prefix.clone()}
                                                 />
                                                 <DockClose closable close={close} test_prefix />
@@ -928,27 +931,27 @@ fn AllTabs(menu: Memo<Vec<MenuNode>>, apart: Padding, id: String) -> NodeId {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BarRoom {
-    Wide,
-    Narrow,
-    Column,
-    Phone,
-}
-
+/// The menu of `tab`, in its bar.
 #[component]
-pub(crate) fn DockMenu(menu: Memo<Vec<MenuNode>>, room: BarRoom, test_prefix: String) -> NodeId {
-    let direction = match room {
-        BarRoom::Column => Direction::Vertical,
-        BarRoom::Wide | BarRoom::Narrow | BarRoom::Phone => Direction::Horizontal,
-    };
-    let room = match room {
-        BarRoom::Wide | BarRoom::Column => ToolbarRoom::Wide,
-        BarRoom::Narrow => ToolbarRoom::Narrow,
-        BarRoom::Phone => ToolbarRoom::Phone,
-    };
+pub(crate) fn DockMenu(
+    menu: Memo<Vec<MenuNode>>,
+    tab: Prop<String>,
+    #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
+    #[prop(default = Direction::Horizontal)] direction: Direction,
+    test_prefix: String,
+) -> DynamicSegment<ListItem> {
+    let label = tab.map(|tab| format!("{tab} tools"));
+    let room = create_memo(move || room.get());
     view! {
-        <Toolbar actions=menu room direction test_prefix />
+        <Show value={move || menu.with(|menu| !menu.is_empty())}>
+            <Toolbar
+                label={label.clone()}
+                actions=menu
+                room={room}
+                direction
+                test_prefix={test_prefix.clone()}
+            />
+        </Show>
     }
 }
 
