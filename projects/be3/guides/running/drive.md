@@ -138,7 +138,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   `record.rs`). `drive epaper DIR` reads it back as an e-paper panel would draw it, paced as
   beui-platform-drm's `epaper.rs` paces it (projects/be3/crates/be-tool-drive's `epaper.rs`): every update
   drawn in the slow four-grey mode, the same place drawn so twice in a row, a state drawn over a
-  frame or two later, and how many frames ink trails the pen; `--strips` saves a picture of each.
+  frame or two later, and pen samples inked in a later frame than theirs; `--strips` saves a
+  picture of each. Under a stopped clock two frames at one time count as drawn apart, the first
+  settled: what lands in the second was late, however soon it came.
   Drawing each frame makes frames slower than a person would see them, so record a release
   build (`-m release`) and repeat a gesture once its apps' code is warm.
 - `actions [all]` lists the command palette's actions where focus is (projects/be3/guides/beui_keyboard.md).

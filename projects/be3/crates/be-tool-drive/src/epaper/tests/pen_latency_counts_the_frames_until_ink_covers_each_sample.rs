@@ -22,11 +22,15 @@ fn pen_latency_counts_the_frames_until_ink_covers_each_sample() {
             picture(&[(5, 5), (6, 5), (20, 5)]),
         ],
     };
-    let report = recording.report(None).unwrap();
+    let report = recording.report(None).unwrap().text;
     assert!(
         report.starts_with(
             "Pen: 2 samples; frames until inked: 1 after 0, 1 after 1; median 20 ms, longest 20 ms; never inked: 0"
         ),
+        "{report}"
+    );
+    assert!(
+        report.contains("#1 late ink: 1 samples are inked only in a later frame than theirs"),
         "{report}"
     );
 }

@@ -310,6 +310,11 @@ space) it takes nothing off the screen and shows in a `Window` with
 `WindowRole::Keyboard` instead; window reports go only to the document holding
 the window, so the keyboard's document hears its own `Rastered`.
 
+A program that lays its windows out before it shows its document, as be-host asks its root for a
+frame, asks for the same before: `software_keyboard().follow()` once it knows what the frame edits,
+then `room` for what is left of each window. be-host steps the root again in the same frame when
+that changed.
+
 **Opening and closing.** `toggle_keyboard()` is the one way to ask for an
 on-screen keyboard, whichever shows it: beui's where enabled, else the platform's
 (Android's keyboard, the web's hidden textarea, or an app's host through

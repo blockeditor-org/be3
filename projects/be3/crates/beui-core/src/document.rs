@@ -907,6 +907,10 @@ impl Document {
         self.keyboard_host = Some(host);
     }
 
+    pub(crate) fn has_keyboard_host(&self) -> bool {
+        self.keyboard_host.is_some()
+    }
+
     pub(crate) fn take_keyboard_host(
         &mut self,
     ) -> Option<Box<dyn crate::software_keyboard::KeyboardHost>> {

@@ -2022,6 +2022,7 @@ dependencies = [
  "be-lib-parts",
  "be-sdk-api",
  "be-sdk-type-api",
+ "be-sim",
  "be-sim-host",
  "be-space-testing",
  "be-tool-drive",

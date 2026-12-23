@@ -14,6 +14,7 @@ use std::{
     time::Duration,
 };
 
+use be_host::testing::WindowSize;
 use be_host_root::BE_ROOT;
 use beui_layer_drive::Reply;
 
@@ -24,8 +25,16 @@ use crate::Options;
 /// of them waits on what never comes.
 const FRAMES_PER_SECOND: u64 = 120;
 
-/// The window's size in points, as `SIZE` gives a host in a process of its own.
-const WINDOW: (f32, f32) = (1100.0, 720.0);
+/// The window, as `SIZE` gives it to a host in a process of its own.
+const WINDOW: WindowSize = WindowSize {
+    size: beui::vec2(1100.0, 720.0),
+    scale: 1.0,
+};
+/// An e-paper tablet's window, as `EPAPER_SIZE` gives it, which fills its screen.
+const EPAPER: WindowSize = WindowSize {
+    size: beui::vec2(936.0, 1248.0),
+    scale: 1.5,
+};
 
 /// The screen's size in points, as drive gives a headless host (be-tool-drive's `SCREEN`).
 const SCREEN: (f32, f32) = (1440.0, 900.0);
@@ -50,9 +59,13 @@ thread_local! {
 }
 
 impl World {
-    fn new() -> Result<Rc<Self>, String> {
+    fn new(seed: Option<u64>) -> Result<Rc<Self>, String> {
+        let mut setup = be_sim_host::Setup::default();
+        if let Some(seed) = seed {
+            setup.schedule = be_sim::Schedule::Seeded(seed);
+        }
         Ok(Rc::new(Self {
-            seams: be_sim_host::Seams::new(&be_sim_host::Setup::default())?,
+            seams: be_sim_host::Seams::new(&setup)?,
             hosts: Arc::default(),
             started: std::cell::Cell::new(0),
         }))
@@ -60,8 +73,8 @@ impl World {
 
     /// A test's server: in memory, in a world of its own that its devices join.
     pub(crate) fn server() -> be_host_server::testing::Server {
-        let world =
-            Self::new().unwrap_or_else(|error| panic!("the test's world did not start: {error}"));
+        let world = Self::new(None)
+            .unwrap_or_else(|error| panic!("the test's world did not start: {error}"));
         let server = world.seams.server().clone();
         WORLDS.with_borrow_mut(|worlds| {
             worlds.push((server.directory().to_owned(), world));
@@ -132,7 +145,7 @@ impl InProcess {
     /// Starts be-host's root path with the dev workspace open, as `--dev-workspace` with no
     /// server's address does, in a world of its own, drawn as `options` says.
     pub(crate) fn start(options: &Options) -> Result<Self, String> {
-        let world = World::new()?;
+        let world = World::new(options.seed)?;
         let arguments = be_host_root::Arguments {
             given: vec!["--dev-workspace".to_owned()],
             secret: None,
@@ -144,7 +157,7 @@ impl InProcess {
     /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
     /// root the module `app`, drawn as `options` says.
     pub(crate) fn root(app: &str, options: &Options) -> Result<Self, String> {
-        let world = World::new()?;
+        let world = World::new(options.seed)?;
         let net = world.seams.net().clone();
         Self::open(world, net, None, app, Default::default(), options)
     }
@@ -186,6 +199,7 @@ impl InProcess {
             app: app.to_owned(),
             arguments,
             gpu: options.gpu,
+            epaper: options.epaper,
             over: options.space.map(str::to_owned),
             share_sheet: false,
             others: Arc::clone(&world.hosts),
@@ -335,6 +349,8 @@ struct Opening {
     over: Option<String>,
     /// Whether its window is drawn (`Options::gpu`).
     gpu: bool,
+    /// Whether it is an e-paper tablet (`Options::epaper`).
+    epaper: bool,
     /// Whether its window has a share sheet (`InProcess::give_share_sheet`).
     share_sheet: bool,
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
@@ -357,8 +373,12 @@ impl Opening {
                 (advance.lock().unwrap_or_else(PoisonError::into_inner))(to);
             }),
             wall: be_sim_host::WALL,
-            window: beui::vec2(WINDOW.0, WINDOW.1),
-            screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
+            window: match self.epaper {
+                true => EPAPER,
+                false => WINDOW,
+            },
+            screen: (!self.epaper).then(|| beui::vec2(SCREEN.0, SCREEN.1)),
+            epaper: self.epaper,
             share_sheet: self.share_sheet,
             gpu: self.gpu,
             arguments: self.arguments.clone(),

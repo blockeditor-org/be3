@@ -61,7 +61,7 @@ APPS = {
     "a_joined_blocks_tabs_carry_its_menu": ["example-beui-gallery"],
     "a_joined_demos_tab_bodies_are_in_the_accessibility_tree": ["example-beui-gallery"],
     "a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace": ["text"],
-    "a_keystroke_into_a_text_settles_in_two_frames_under_every_seed": ["text"],
+    "a_keystroke_into_a_text_settles_in_one_frame_under_every_seed": ["text"],
     "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones": ["image", "infinite-canvas"],
     "a_large_file_picked_into_a_canvas_streams_in_steps_no_longer_than_a_small_ones": ["image", "infinite-canvas"],
     "a_local_accounts_block_menus_offer_no_share": ["text"],
@@ -72,6 +72,7 @@ APPS = {
     "a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size": ["checklist", "infinite-canvas"],
     "a_menu_moves_with_its_view_before_its_app_lays_it_out_again": ["infinite-canvas", "checklist"],
     "a_menu_that_blocks_its_owner_keeps_presses_from_the_children_placed_in_it": ["infinite-canvas", "checklist"],
+    "a_message_sent_in_a_chat_kept_on_the_device_shows_at_once": ["chat"],
     "a_new_folder_is_named_in_the_files_and_opens_no_tab": [],
     "a_new_image_asks_for_its_file_in_the_image_editors_own_dialog": ["image"],
     "a_new_image_made_from_a_picked_file_lands_in_my_files": ["image"],
@@ -214,8 +215,16 @@ APPS = {
     "on_a_phone_renaming_a_canvas_opens_a_sheet": ["infinite-canvas"],
     "on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet": ["text"],
     "on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops": ["text"],
+    "on_e_paper_a_chats_message_shows_above_the_keyboard_typing_it": ["chat"],
     "on_e_paper_a_line_parts_the_files_from_the_editors": ["desktop", "settings"],
+    "on_e_paper_the_desktops_panels_and_a_programs_keys_are_drawn_once": ["desktop"],
     "on_e_paper_the_root_shows_white_where_its_session_shows_nothing": ["settings"],
+    "on_e_paper_what_a_person_does_in_a_chat_and_the_files_is_drawn_once": ["chat"],
+    "on_e_paper_what_a_person_does_on_a_canvas_is_drawn_once_and_ink_keeps_up_with_the_pen": ["infinite-canvas"],
+    "on_e_paper_what_a_person_does_with_a_text_is_drawn_once": ["text"],
+    "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in": ["chat"],
+    "on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in": ["text"],
+    "on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in": ["infinite-canvas"],
     "opens_a_block_its_files_open": ["infinite-canvas"],
     "opens_a_joined_blocks_details_from_its_tab": ["example-beui-gallery"],
     "opens_a_picker_as_a_sheet_on_a_phone": ["infinite-canvas", "checklist"],
@@ -270,6 +279,7 @@ APPS = {
     "the_host_shows_the_cursor_the_root_asks_of_the_window_under_the_pointer": ["//projects/be3/crates/be-wasm-root-testing"],
     "the_inspector_chord_in_the_more_blocks_search_inspects_the_workspace": [],
     "the_inspector_opens_in_the_focused_app_over_its_view_and_keeps_its_children": [],
+    "the_more_blocks_card_opens_at_its_size": [],
     "the_more_card_hangs_on_its_tab_and_leaves_the_files_usable": ["checklist", "infinite-canvas"],
     "the_rename_card_from_the_files_reaches_past_them": ["text"],
     "the_rename_card_takes_the_keyboard_with_its_name_selected": ["text"],
@@ -299,6 +309,11 @@ APPS = {
 THOROUGH = [
     # Drops a file of 32 MiB, sealed and read a chunk at a time: about 25 CPU s.
     "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
+    # Each does everything one of the tests above does on the e-paper tablet, under each of 6
+    # seeds: about 190 CPU s.
+    "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in",
+    "on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in",
+    "on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in",
 ]
 
 cargo_library()

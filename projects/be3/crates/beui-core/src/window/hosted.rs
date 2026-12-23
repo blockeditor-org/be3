@@ -379,7 +379,7 @@ impl Document {
                 .get(&window)
                 .copied()
                 .unwrap_or(crate::window::WindowFit::Content);
-            let measured = match fit {
+            let named = match fit {
                 crate::window::WindowFit::Size(size) => {
                     let size = size.min(max).max(Vec2::splat(1.0));
                     if self.windows.fitted.insert(window, size) != Some(size) {
@@ -387,13 +387,16 @@ impl Document {
                     }
                     continue;
                 }
-                crate::window::WindowFit::Node(node) if self.arena.contains(node) => {
-                    Some(self.content_of_overlay(node).unwrap_or(node))
-                }
-                crate::window::WindowFit::Node(_) | crate::window::WindowFit::Content => self
-                    .overlay_content(overlay)
-                    .and_then(|frame| self.children(frame).first().copied()),
+                crate::window::WindowFit::Node(node) => node
+                    .try_get()
+                    .filter(|node| self.arena.contains(*node))
+                    .map(|node| self.content_of_overlay(node).unwrap_or(node)),
+                crate::window::WindowFit::Content => None,
             };
+            let measured = named.or_else(|| {
+                let frame = self.overlay_content(overlay)?;
+                self.children(frame).first().copied()
+            });
             let Some(measured) = measured else {
                 continue;
             };

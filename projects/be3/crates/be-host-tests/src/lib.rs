@@ -25,6 +25,9 @@ const STILL_STEPS: usize = 50;
 const SIZE: &str = "1100x720";
 /// The PineNote's panel, held upright.
 const EPAPER_SIZE: &str = "936x1248@1.5";
+/// How long the clock goes on after a gesture an e-paper panel is judged by, and before it: past
+/// the wait before a loading bar shows.
+const PANEL_SETTLES: u32 = 400;
 const MISSING_EDITOR: [&str; 2] = ["Unsupported block type", "No block types match."];
 const SLOW_WAIT: Duration = Duration::from_secs(5);
 /// How long a failed test's report waits for the host to say what it is out of step with.
@@ -85,8 +88,13 @@ pub struct Options {
     /// [`Options::desktop`], which shows each display's view.
     pub displays: Option<&'static str>,
     /// An e-paper tablet of the PineNote's size with no keyboard, as `BEUI_HEADLESS_EPAPER` makes
-    /// it (projects/be3/guides/running/drive.md): with [`Options::desktop`], as the PineNote runs.
+    /// it (projects/be3/guides/running/drive.md): with [`Options::desktop`], as the PineNote runs,
+    /// and without it the session it shows, in process.
     pub epaper: bool,
+    /// The seed its rounds hold calls back by, in place of the canonical schedule or the one
+    /// `stress --seeds` names (projects/be3/guides/test_host.md, Seeds): for a thorough test that
+    /// goes through many. In process only.
+    pub seed: Option<u64>,
     /// The root that shows the root's windows in the host's, as be-space does under
     /// `BEUI_LAYERS=space`, by its module; not with [`Options::desktop`].
     pub space: Option<&'static str>,
@@ -601,6 +609,44 @@ impl HostTest {
 
     pub fn type_text(&mut self, text: &str) -> String {
         self.run(&["type", text])
+    }
+
+    /// Does `gesture` with the clock stopped and `step on` while recording each frame, and fails
+    /// when an e-paper panel drawing them would flash, show a state that should not exist, or ink
+    /// a pen late (`drive epaper`, be-tool-drive's `epaper`). It prints the report, which names
+    /// each frame and area, and leaves the recording with a picture of each problem beside it,
+    /// which `stress` keeps. It needs [`Options::gpu`].
+    pub fn settles_at_once<R>(&mut self, gesture: &str, does: impl FnOnce(&mut Self) -> R) {
+        let dir = std::env::var_os(be_tool_drive::KEEP_LOGS)
+            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+            .join(format!(
+                "panel-{}-{}",
+                std::process::id(),
+                gesture.replace(|letter: char| !letter.is_alphanumeric(), "-")
+            ));
+        self.run(&["step", "on"]);
+        self.pause(PANEL_SETTLES);
+        self.run(&["record", "start", &dir.to_string_lossy()]);
+        // The frame the gesture is compared with.
+        self.run(&["state"]);
+        does(self);
+        self.pause(PANEL_SETTLES);
+        self.run(&["record", "stop"]);
+        self.run(&["step", "off"]);
+        let mut judged = be_tool_drive::epaper::report(&dir, false);
+        if matches!(&judged, Ok(report) if report.problems > 0) {
+            judged = be_tool_drive::epaper::report(&dir, true);
+        }
+        let report = judged.unwrap_or_else(|error| self.fail(&format!("{gesture}: {error}")));
+        if report.problems > 0 {
+            self.fail(&format!(
+                "an e-paper panel shows {gesture} with {} problem(s), each drawn before, in and after its frame in {}/problem-N.png (`stress` keeps them under target/stress):\n{}",
+                report.problems,
+                dir.display(),
+                report.text
+            ));
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// How many bytes each guest of a host in process sent so far, by its name and the method

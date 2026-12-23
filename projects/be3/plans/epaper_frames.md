@@ -25,6 +25,11 @@ deleted and be-root is the only root).
 
 ## The method
 
+Host tests hold what is done: `HostTest::settles_at_once` (projects/be3/guides/testing_a_gui.md)
+fails when a gesture on the e-paper tablet would flash, and the `on_e_paper_…_is_drawn_once` tests
+do so for the gestures below that open nothing, the thorough ones over seeds. A step adds its
+gestures to them. To find more, by hand:
+
 Run be-host headless as the PineNote's session runs it, in release
 (projects/be3/guides/pinenote.md, Trying it without one). Drive each gesture with
 `tap`, `touch` and `pen`, not `click`, which moves a mouse there first and draws hover states a
@@ -44,9 +49,7 @@ a restart keeping view state.
 
 The steps are what the method above found over every gesture listed, on a release build
 headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's second recording. What
-met its targets: ink and eraser (every sample inked in the frame that delivers it), pinching and
-panning a canvas, scrolling by finger, typing, pasting, the editors' menus, Quick settings,
-closing the keyboard, and a text's scroll position across a restart.
+met its targets is in the tests above.
 
 7. **An opening editor's first frame is whole.** Its body stays empty until that frame, and one
    in a hidden tab is kept, so a switch of tabs draws once. But a text or canvas in a session
@@ -69,6 +72,14 @@ closing the keyboard, and a text's scroll position across a restart.
    limit, which would delay every opening and flash past the limit all the same. Done when: opening
    an existing text in a session changes the picture twice at most, the tab and then the editor
    whole. Crates: be-sdk-api, be-sdk, be-sdk-app-host, be-sdk-root, be-root.
+
+   Under a stopped clock, in process, making or opening a text, a canvas or a chat takes 2 to 5
+   heavy frames under seeds 1 to 5, and importing a picture 4 to 7. The same cause shows in two
+   smaller openings, which land with it:
+   - under `--desktop`, choosing New in My files… in a session closes the menu's sheet, draws a
+     frame without it, and only then opens the block picker's;
+   - More blocks' card (`picker.more`) is drawn for a frame at the menu's size under seed 5: that
+     it is a card (`editor-state.card`) and its size (`laid-out`) reach its placer apart.
 10. **A raised window's grip draws once.** Raising a window from its chip draws each area once but
     its tab bar's grip, which is drawn as focused and a frame later as not, once the dock inside
     the window has the keyboard. Done when: `drive epaper` reports no problem for it. Crates:

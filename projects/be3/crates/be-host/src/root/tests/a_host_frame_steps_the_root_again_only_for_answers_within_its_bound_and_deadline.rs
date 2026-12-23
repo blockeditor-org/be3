@@ -1,4 +1,4 @@
-use crate::root::another_root_pass;
+use crate::root::{ROOT_PASSES, another_root_pass};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -14,9 +14,9 @@ fn a_host_frame_steps_the_root_again_only_for_answers_within_its_bound_and_deadl
         "nothing to take in"
     );
     assert!(
-        another_root_pass(true, 2, (now, Duration::ZERO), deadline)
-            && !another_root_pass(true, 3, (now, Duration::ZERO), deadline),
-        "an app that answers every answer with another call is stepped at most three times a frame"
+        another_root_pass(true, ROOT_PASSES - 1, (now, Duration::ZERO), deadline)
+            && !another_root_pass(true, ROOT_PASSES, (now, Duration::ZERO), deadline),
+        "an app that answers every answer with another call holds no frame"
     );
     assert!(
         !another_root_pass(true, 1, (deadline, Duration::ZERO), deadline),
