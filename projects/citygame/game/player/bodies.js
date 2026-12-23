@@ -46,7 +46,7 @@ function bodyGeo(fine) {
   if (fine === 2) {
     loft([[HEADY - .036, .017, .016, faceZ(0, -.036) - .002], [HEADY - .028, .016, .022, faceZ(0, -.028)], [HEADY + .012, .008, .01, faceZ(0, .012) - .003], [HEADY + .03, .006, .003, faceZ(0, .03)]], 6);
     for (const s of [-1, 1]) {
-      const eye = (r, h, y = .012) => (u, t) => { const a = u * 6.28319; return [s * .037 + Math.cos(a) * r * t, y + Math.sin(a) * h * t]; }, Z = (x, y) => faceZ(x, y), up = fn => (u, t) => fn(u, t);
+      const eye = (r, h, y = .012) => (u, t) => { const a = u * 6.28319; return [s * .037 + Math.cos(a) * r * t, y + Math.sin(a) * h * t]; }, Z = (x, y) => faceZ(x, y);
       const disc = (n, r, h, lift, y) => { const f = eye(r, h, y); sheet(n, 1, (u, t) => { const [x, yy] = f(u, 1 - t); return [x, HEADY + yy, Z(x, yy) + lift + .0015 * t]; }, true, null, true); };
       own(BONE.head, 0xf6f3ee); code = 1; disc(10, .0172, .0098, .001, .012); as(BONE.head, SLOT.eye, '', 1); disc(10, .0094, .0096, .0026, .0115); own(BONE.head, 0x0c0a0a); code = 1; disc(6, .0048, .0052, .0036, .0115); as(BONE.head, SLOT.skin); lid(s);
       own(BONE.head, 0x1a1412, 'lashes'); code = 1; patch(4, 1, (u, t) => { const x = lerp(-.0195, .0195, u); return [s * .037 + x, HEADY + .0105 + .0098 * Math.sqrt(Math.max(0, 1 - (x / .02) ** 2)) + (t - .3) * .005]; }, (x, y) => faceZ(x, y - HEADY), .0035);
@@ -108,16 +108,16 @@ function bodyGeo(fine) {
   const g = new THREE.BufferGeometry(), A = THREE.BufferAttribute; g.setAttribute('position', new A(new Float32Array(pos), 3)); g.setAttribute('anrm', new A(new Int8Array(nrm), 4, true)); g.setAttribute('acol', new A(new Uint8Array(col), 4, true)); g.setAttribute('part', new A(new Uint8Array(tag), 4)); g.setIndex(new A(new Uint16Array(idx), 1)); return g;
 }
 /** The three meshes of the crowd: `each` is one of them, with its poses, one line of numbers a person. */
-const folk = { each: [], n: [0, 0, 0] };
+const folk = { each: [], n: [0, 0, 0], sun: true }; // sun: does it shine, so that people out of sight cast shadows into the picture?
 function makeFolk() {
   CROWD.forEach((o, k) => { const g0 = bodyGeo(2 - k), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const a in g0.attributes) g.setAttribute(a, g0.attributes[a]); const A = new Float32Array(o.n * POSE_KEYS.length * 4), buf = new THREE.InstancedInterleavedBuffer(A, POSE_KEYS.length * 4, 1); POSE_KEYS.forEach((a, i) => g.setAttribute(a, new THREE.InterleavedBufferAttribute(buf, 4, i * 4))); g.instanceCount = 0; const m = new THREE.Mesh(g, MAT.npc); m.frustumCulled = false; m.layers.mask = k < 2 ? NEAR : BOTH; scene.add(m); folk.each.push({ g, A, buf, m }); });
 }
 /** Put somebody into this frame's picture, in the mesh for the distance. pose: the twenty numbers of game/life/gestures.js. */
-function drawFolk(k, x, y, z, yaw, pose, look, room, ly, extra) {
-  while (k < 2 && folk.n[k] >= CROWD[k].n - 1) k++; const n = folk.n[k]; if (n >= CROWD[k].n - 1) return; const A = folk.each[k].A, o = n * 28; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw; for (let i = 0; i < 20; i++) A[o + 4 + i] = pose[i]; A[o + 24] = look; A[o + 25] = room; A[o + 26] = ly; A[o + 27] = extra; folk.n[k] = n + 1;
+function drawFolk(k, x, y, z, yaw, pose, look, room, ly, extra, me = false) {
+  if (!me) while (k < 2 && folk.n[k] >= CROWD[k].n - 1) k++; const n = folk.n[k]; if (!me && n >= CROWD[k].n - 1) return; /* the last place is the player's */ const A = folk.each[k].A, o = n * 28; A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = yaw; for (let i = 0; i < 20; i++) A[o + 4 + i] = pose[i]; A[o + 24] = look; A[o + 25] = room; A[o + 26] = ly; A[o + 27] = extra; folk.n[k] = n + 1;
 }
 /** Hand the poses to the graphics card. The last one near may be the player, who only casts a shadow. */
 function sendFolk(player) { folk.each.forEach((e, k) => { const n = folk.n[k]; e.g.instanceCount = k ? n : n - player; e.buf.clearUpdateRanges(); if (n) { e.buf.addUpdateRange(0, n * 28); e.buf.needsUpdate = true; } }); }
 /** The player, seen only as a shadow. */
 const SELF = { id: LOOKS / 2 - 1, name: 'You', p: 0, age: 30, segs: [{ act: '', s: {} }], i: 0 };
-function myShadow() { const v = P.bob > .02 ? Math.min(3, Math.hypot(P.vx, P.vz)) : 0; TARGET.fill(0); if (v > .2) gait(SELF, game.bt || 0, v, manner(SELF)); else standing(SELF, 0, manner(SELF)); drawFolk(0, P.x + Math.sin(P.yaw) * .12, P.y, P.z + Math.cos(P.yaw) * .12, P.yaw + Math.PI, TARGET, lookNo(SELF), 0, 0, 0); }
+function myShadow() { const v = P.bob > .02 ? Math.min(3, Math.hypot(P.vx, P.vz)) : 0; TARGET.fill(0); if (v > .2) gait(SELF, game.bt || 0, v, manner(SELF)); else standing(SELF, 0, manner(SELF)); drawFolk(0, P.x + Math.sin(P.yaw) * .12, P.y, P.z + Math.cos(P.yaw) * .12, P.yaw + Math.PI, TARGET, lookNo(SELF), 0, 0, 0, true); }
