@@ -4,8 +4,7 @@
 use std::error::Error;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use accesskit::TreeUpdate;
 use be_lib_ui_types::WindowId;
@@ -72,17 +71,42 @@ pub enum Surface {
 }
 
 /// Whether the device a program draws on is lost: set by whoever opened it, as it hears of the
-/// loss, and read by what draws on it and by a platform that shows its pictures.
+/// loss, and read by what draws on it and by a platform that shows its pictures. The opener may
+/// hear of it on any thread, between frames, so the window drawn on the device is woken for a frame.
 #[derive(Clone, Default, Debug)]
-pub struct Lost(Arc<AtomicBool>);
+pub struct Lost(Arc<Mutex<Loss>>);
+
+#[derive(Default, Debug)]
+struct Loss {
+    lost: bool,
+    wakes: Option<Waker>,
+}
 
 impl Lost {
     pub fn set(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        let wakes = {
+            let mut loss = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            loss.lost = true;
+            loss.wakes.take()
+        };
+        if let Some(waker) = wakes {
+            waker.wake();
+        }
     }
 
     pub fn is_lost(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).lost
+    }
+
+    /// Has the loss wake `waker` once, at once if it came already.
+    pub fn wakes(&self, waker: Waker) {
+        let mut loss = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if !loss.lost {
+            loss.wakes = Some(waker);
+            return;
+        }
+        drop(loss);
+        waker.wake();
     }
 }
 

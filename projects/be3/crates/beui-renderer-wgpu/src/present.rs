@@ -7,6 +7,8 @@ use crate::Repaint;
 use crate::Repainting;
 use crate::renderer_info;
 use crate::wgpu_color_in;
+#[cfg(not(target_arch = "wasm32"))]
+use be_lib_window_system::app::Setup;
 use be_lib_window_system::platform::{Changed, Lost, WindowHandle};
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::{Moved, WindowOutput};
@@ -297,6 +299,24 @@ impl Gpu {
 
     pub fn info(&self) -> RendererInfo {
         renderer_info(&self.adapter.get_info(), self.format)
+    }
+
+    /// Hands the window's program the device, whose loss then wakes the window: with nothing else
+    /// to draw, no frame would come to open another.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn provide(&self, setup: &mut Setup) {
+        self.lost.wakes(setup.waker.clone());
+        setup.provide(self.setup());
+    }
+
+    /// Destroys the device, which is then lost. The poll waits for its last submission, and what
+    /// marks it lost is the callback that poll runs, or another thread's poll of it a moment later:
+    /// it is lost by the time this returns either way.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn lose(&self) {
+        self.device.destroy();
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        self.lost.set();
     }
 
     pub fn setup(&self) -> GpuSetup {
