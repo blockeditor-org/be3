@@ -93,7 +93,13 @@ Each fails a whole `./scripts/verify` when it flakes.
 
 - **Sending many waiting edits costs their square.** Each edit sent reads every one still waiting
   of its block (`Refs::pending_for`), and each read copies every waiting commit with its list of
-  chunks. Done when: sending n waiting edits copies each a bounded number of times.
+  chunks. One read that lends a block's operations and may stop early would take its place:
+  `settle` needs ids and parents alone, up to the commit just taken, `beside` those ahead of its
+  commit, `send_appends` a batch, and `drain_outbox` the sequence numbers. `settle` may stop there
+  only while a commit waits after every one it descends from, which has to hold after edits are
+  sealed again (`replace_publishes`) and restored (`restore_unsent`). Done when: sending n waiting
+  edits copies each a bounded number of times, held by a test that counts what the outbox is read
+  (`Outbox::visited`), for a log's entries too.
 
 ## 64. The focus ring as F6 moves the keyboard
 
