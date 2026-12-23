@@ -634,6 +634,9 @@ struct Boundary<C> {
     origins: BTreeMap<u64, (u64, u64)>,
 }
 
+/// Told of edits that `Resume::Uncombined` leaves unsaved.
+const UNCOMBINED: &str = "others changed this block too, and what was edited here cannot be combined with that without counting some edits twice, so it is not saved. It is tried again with the next edit";
+
 /// What a holder kept of the server's order past its last seal before a merge (`stash_ordered`):
 /// the stash, which stands for that order as a seal does, and the number it holds through.
 #[derive(Clone, Copy)]
@@ -3613,6 +3616,9 @@ where
         }
         match resume {
             Resume::Empty | Resume::UpToDate | Resume::Publish { .. } => {}
+            Resume::Uncombined { theirs } => {
+                self.merge_refused(self.applied, theirs, UNCOMBINED.to_owned());
+            }
             // Asked for again as the head was heard of: refused for good, it would be the same.
             Resume::FastForward { to: onto } | Resume::Merge { theirs: onto, .. }
                 if self.seal_refused_at == Some(self.applied)
@@ -3862,11 +3868,22 @@ where
                 }
             }
             AfterPublish::Merged { onto, through, .. } => {
-                self.merge_retry.settled();
-                self.seal_refused_at = Some(through);
-                self.merge_refused_onto = Some(onto);
+                return self.merge_refused(through, onto, why);
             }
         }
+        self.tell_refused(why);
+    }
+
+    /// No merge into `onto` of the order through `through` is ever made: neither it nor a seal is
+    /// tried again until the order goes past that, or another head comes.
+    fn merge_refused(&mut self, through: u64, onto: CommitId, why: String) {
+        self.merge_retry.settled();
+        self.seal_refused_at = Some(through);
+        self.merge_refused_onto = Some(onto);
+        self.tell_refused(why);
+    }
+
+    fn tell_refused(&mut self, why: String) {
         if !std::mem::replace(&mut self.told_refused, true) {
             self.error(why);
         }

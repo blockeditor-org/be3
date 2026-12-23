@@ -79,6 +79,7 @@ mod a_long_drag_is_told_whole_every_few_frames;
 mod a_merge_a_replica_is_reloaded_from_counts_as_holding_its_edits;
 mod a_merge_by_parts_waits_for_the_parts_it_reads_and_never_resolves_without_them;
 mod a_merge_lost_with_its_connection_is_made_again_at_once_in_the_devices_own_session;
+mod a_merge_that_cannot_be_combined_waits_for_the_next_edit;
 mod a_merge_that_cannot_read_its_parts_is_reported_once_and_tried_again_on_a_timer;
 mod a_merge_that_could_not_be_sent_is_tried_again_on_a_timer;
 mod a_merge_that_failed_is_not_retried_by_a_replica_that_stopped_owning_the_session;
@@ -776,6 +777,10 @@ struct Sim<C: LiveEdit + Clone + Default> {
     /// Every publish is answered as one the server will never take, counted among those that
     /// failed.
     refuse_publishes: bool,
+    /// The host cannot combine heads that diverged (`Resume::Uncombined`).
+    uncombined: bool,
+    /// How often it was asked how heads relate.
+    resumes: usize,
     largest_written: usize,
     written: u64,
     journal: Option<Journal>,
@@ -880,6 +885,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             fail_publishes: 0,
             failed_publishes: 0,
             refuse_publishes: false,
+            uncombined: false,
+            resumes: 0,
             largest_written: 0,
             written: 0,
             journal: None,
@@ -2031,7 +2038,13 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 }
                 let remote = named.or(self.head);
                 let counted = named.is_none().then_some((sealed, run.number));
-                let resume = self.resume(local, on, remote, counted);
+                self.resumes += 1;
+                let resume = match self.resume(local, on, remote, counted) {
+                    Resume::Merge { theirs, .. } if self.uncombined => {
+                        Resume::Uncombined { theirs }
+                    }
+                    resume => resume,
+                };
                 self.end_unnoted = false;
                 match self.stalled_resumes {
                     true => self.held_resumes.push((device, reply, resume)),

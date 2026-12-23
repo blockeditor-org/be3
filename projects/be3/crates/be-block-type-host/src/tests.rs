@@ -65,11 +65,13 @@ mod a_reopened_replica_holds_an_editors_operations_less_those_replayed;
 mod a_replacement_made_in_a_made_up_session_reaches_the_replica_on_joining;
 mod a_replay_on_a_device_that_holds_none_of_its_parts_fetches_only_its_own_blocks;
 mod a_replay_reads_only_parts_of_the_block_whose_journal_it_was_handed;
+mod a_replica_asking_of_a_seal_beside_its_own_has_nothing_replayed;
 mod a_replica_joining_its_session_trades_log_heads_with_the_participants;
 mod a_replica_opened_again_after_a_restart_is_told_it_and_its_edit_lands_once;
 mod a_replica_opened_again_takes_the_servers_journal_and_this_device_keeps_it;
 mod a_replica_opens_again_when_a_seals_state_does_not_open;
 mod a_replica_reaches_no_part_of_a_block_it_was_not_handed;
+mod a_replica_that_cannot_combine_its_edits_says_so_once_and_leaves_them_to_another;
 mod a_replica_that_ended_uncounts_only_the_operations_it_never_took;
 mod a_replica_whose_offline_seal_is_set_aside_as_it_rejoins_opens_on_the_servers_head;
 mod a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again;
@@ -153,6 +155,8 @@ struct Quiet {
     frames: Vec<(EditorId, Vec<u8>)>,
     /// What was recorded as failing.
     errors: Vec<String>,
+    /// What the person was told, in order.
+    reported: Vec<String>,
     /// The blocks whose replicas were let go, in order.
     released: Vec<Uuid>,
     /// How many times the replicas were counted.
@@ -185,8 +189,9 @@ impl Host for Quiet {
         Self::record(shared, error);
     }
 
-    fn report(_: &Arc<Mutex<Self>>, _: Option<Uuid>, message: String) {
+    fn report(shared: &Arc<Mutex<Self>>, _: Option<Uuid>, message: String) {
         eprintln!("{message}");
+        shared.lock().unwrap().reported.push(message);
     }
 
     fn set_locked(shared: &Arc<Mutex<Self>>, block: Uuid, locked: bool) {

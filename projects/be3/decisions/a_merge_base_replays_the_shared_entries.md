@@ -15,9 +15,15 @@ the merge.
 - **Where one commit holds just that** (A and the entries), it is the base and nothing is
   replayed: as when a side is a seal the other holds all of.
 - **Where the device lacks them,** they are of other formats, or they do not replay, nothing is
-  merged: the device's commits are set aside among the unsent edits with a reason of their own
-  (`Aside::Uncombined`), to be restored. A alone as the base could count an edit twice. While no
-  module serves the type, they wait instead.
+  merged, as A alone for the base could count an edit twice. The commits that wait in the outbox
+  are set aside among the unsent edits with a reason of their own (`Aside::Uncombined`). Where
+  none waits, what the replica holds is in the server's journal, and stays there: the replica says
+  so once and neither merges nor seals until the order goes on or the head moves
+  (`Resume::Uncombined`), and another device that holds the lease can still save it. Until one
+  does, the journal is not trimmed. While no module serves the type, nothing is set aside.
+- **Restoring what was set aside** sends the same commits again. Unless the entries came back, or
+  the build that reads them did, they are set aside again, so the person is told that restoring
+  may not help.
 
 ## Why only the last run both sides hold matters, and what is not true of it
 

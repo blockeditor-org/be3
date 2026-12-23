@@ -29,6 +29,12 @@ pub enum Resume {
         /// Whether this device numbered that order, offline; otherwise the server did.
         numbered_here: bool,
     },
+    /// Both sides count entries of the order that this device cannot tell apart from the rest,
+    /// which merged with `theirs` would count twice: nothing is merged. Commits that waited for
+    /// the merge were set aside.
+    Uncombined {
+        theirs: CommitId,
+    },
 }
 
 /// How `local`, the head a replica is on, relates to `remote`, the server's. `left` is the

@@ -119,6 +119,8 @@ pub(super) enum Told {
     Head,
     Connect,
     Drain,
+    /// From now on its journal loses the entries it holds, wherever it has them from.
+    Forget,
 }
 
 /// What a device shows the test.
@@ -133,7 +135,7 @@ pub(super) struct Shown {
     pub(super) status: String,
     /// Whether a seal of its waits in the outbox.
     pub(super) seal_waits: bool,
-    /// The commits set aside among the unsent edits.
+    /// The commits set aside among the unsent edits, as they could not be combined.
     pub(super) set_aside: usize,
     /// How many entries its journal holds that its base, a merge, was made without.
     pub(super) past_a_merge: usize,
@@ -313,6 +315,7 @@ impl Fleet {
                 mirror: EditorMirror::default(),
                 connecting: false,
                 up: first,
+                forgets: false,
             }
             .run()
             .await;
@@ -437,7 +440,13 @@ impl Fleet {
         lines.join("\n")
     }
 
-    /// How many commits the devices keep set aside among the unsent edits.
+    /// What `device` told its person.
+    pub(super) fn told(&self, device: usize) -> Vec<String> {
+        self.devices[device].held.lock().unwrap().reported.clone()
+    }
+
+    /// How many commits the devices keep set aside among the unsent edits, as they could not be
+    /// combined with the server's.
     pub(super) fn set_aside(&self) -> usize {
         self.devices
             .iter()
@@ -504,6 +513,7 @@ struct Process {
     mirror: EditorMirror<Tally>,
     connecting: bool,
     up: bool,
+    forgets: bool,
 }
 
 enum Woken {
@@ -547,6 +557,9 @@ impl Process {
                 EDITOR,
                 &mut self.mirror,
             );
+            if self.forgets {
+                self.forget();
+            }
             self.show();
             let woken = self.woken().await;
             self.shown.lock().unwrap().idle = false;
@@ -679,6 +692,20 @@ impl Process {
             }
             Told::Connect => {}
             Told::Drain => self.drain(),
+            Told::Forget => self.forgets = true,
+        }
+    }
+
+    /// Its journal says it starts past the entries it held.
+    fn forget(&self) {
+        let journal = self.peer.sealed_journal(self.block);
+        if let Some(mut journal) = journal
+            && let Some(last) = std::mem::take(&mut journal.entries).last()
+        {
+            journal.base.sequence = last.sequence;
+            self.peer
+                .keep_journal(self.block, &journal)
+                .expect("the journal is kept");
         }
     }
 
@@ -795,6 +822,7 @@ impl Process {
                 .peer
                 .unsent()
                 .iter()
+                .filter(|unsent| unsent.refused == Some(be_block_client::Aside::Uncombined))
                 .map(|unsent| unsent.commits.len())
                 .sum(),
         };

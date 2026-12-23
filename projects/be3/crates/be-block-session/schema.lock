@@ -17,6 +17,7 @@ enum Resume
   4 Publish
   5 Merge
   6 Sealed
+  7 Uncombined
 
 struct Resume#FastForward
   1 to
@@ -34,6 +35,9 @@ struct Resume#Sealed
   2 through
   3 retired restarts
   4 numbered_here
+
+struct Resume#Uncombined
+  1 theirs
 
 struct Sequencer
   1 sequence

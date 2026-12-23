@@ -7540,21 +7540,21 @@ impl<H: Host> Replicas<H> {
         let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
         self.answer_later(replica, asked.0, async move {
             let resumed = async {
-                match base.keep(&peer, answer, scope).await? {
-                    Some(base) => Ok(Resume::Merge {
+                if let Some(base) = base.keep(&peer, answer, scope).await? {
+                    return Ok(Resume::Merge {
                         base: Some(base),
                         ours,
                         theirs,
-                    }),
-                    None => {
-                        if peer.set_uncombined_aside(base.block).await? {
-                            let _ = io.send(Io::Uncombined { replica, epoch });
-                        }
-                        Err(ClientError::MissingObject(ours.hash()))
-                    }
+                    });
                 }
+                if peer.set_uncombined_aside(base.block).await? {
+                    let _ = io.send(Io::Uncombined { replica, epoch });
+                }
+                Ok(Resume::Uncombined { theirs })
             };
-            let resumed = resumed.await.map_err(|error| error.to_string());
+            let resumed = resumed
+                .await
+                .map_err(|error: ClientError| error.to_string());
             (Answered::Resume(reply, resumed), None)
         });
     }
@@ -8482,16 +8482,8 @@ impl<H: Host> Replicas<H> {
                                 None => peer.remote_head(block).await?,
                             },
                         };
-                        if let Some(remote) = remote {
-                            peer.fetch_history(remote).await?;
-                        }
-                        if let Some(local) = local {
-                            peer.fetch_history(local).await?;
-                        }
-                        // Of a stash the server took no more than of what it was made on.
-                        let left = on.and_then(|on| peer.left_head(block, on));
                         let (resumed, shared) =
-                            be_block_session::resume(peer.commits(), local, remote, left)?;
+                            relates(&peer, block, (local, on), remote, named.is_some()).await?;
                         if let Resume::Merge { base, ours, theirs } = resumed
                             && let Some(shared) = shared
                         {
@@ -8512,7 +8504,7 @@ impl<H: Host> Replicas<H> {
                                     if peer.set_uncombined_aside(block).await? {
                                         let _ = io.send(Io::Uncombined { replica, epoch });
                                     }
-                                    Err(ClientError::MissingObject(ours.hash()))
+                                    Ok(Resumed::As(Resume::Uncombined { theirs }))
                                 }
                             };
                         }
@@ -9106,6 +9098,25 @@ async fn fetched_for_join<S: be_block_store::ObjectStore>(
         | Err(ClientError::Store(be_block_store::StoreError::MissingKey(_))) => Ok(()),
         Err(error) => Err(error),
     }
+}
+
+/// How `local`, the commit `on` a replica of `block` is on or a stash made on it, relates to
+/// `remote`, and the entries to replay on a merge's base. Of a seal it `named`, the replica asks
+/// only whether that holds the commit it is on, and merges nothing: there are none.
+pub(crate) async fn relates<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    (local, on): (Option<CommitId>, Option<CommitId>),
+    remote: Option<CommitId>,
+    named: bool,
+) -> Result<(Resume, Option<be_block_commit::SharedEntries>), ClientError> {
+    for head in [remote, local].into_iter().flatten() {
+        peer.fetch_history(head).await?;
+    }
+    // Of a stash the server took no more than of what it was made on.
+    let left = on.and_then(|on| peer.left_head(block, on));
+    let (resume, shared) = be_block_session::resume(peer.commits(), local, remote, left)?;
+    Ok((resume, shared.filter(|_| !named)))
 }
 
 /// What the replica of `block` on `local`, which holds its order through `sealed` in its run

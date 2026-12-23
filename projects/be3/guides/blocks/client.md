@@ -437,7 +437,8 @@ block's head when the first submission arrives.
   (`MergeBase::Replayed`, `Peer::shared_journal`, be-block-type-host's merge_base.rs;
   projects/be3/decisions/a_merge_base_replays_the_shared_entries.md). Entries trimmed from this
   device's journal stay with the newest commit that waits for that (`Pending::numbered`); where
-  they are gone or of other formats, what waits is set aside (`Aside::Uncombined`). A cut history of the block's head
+  they are gone or of other formats, what waits is set aside (`Aside::Uncombined`), and a replica
+  with nothing waiting is told `Resume::Uncombined`. A cut history of the block's head
   also holds the commit the server last took from this device (`left_head`). A device numbers
   another order each time it leaves the server's, so each has a name (`Peer::own_order`), kept with
   this device's journal until the journal is the server's again, and a seal of one counts in that
