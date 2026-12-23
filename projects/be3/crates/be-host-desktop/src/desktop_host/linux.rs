@@ -496,6 +496,7 @@ fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWin
         maximized: info.maximized,
         fullscreen: info.fullscreen,
         responding: info.responding,
+        close_ends: info.close_ends,
         icon: icon.map(|icon| Picture {
             width: icon.width(),
             height: icon.height(),

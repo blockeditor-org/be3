@@ -533,6 +533,7 @@ impl Compositor {
                     modal: state.modal(id),
                     fullscreen: self.fullscreen_area(id),
                     responding: state.responding(id),
+                    close_ends: state.close_ends(id),
                     icon: state.icon(id),
                     inhibits_shortcuts: state.inhibits_shortcuts(id),
                     pointer: state.held_pointer(id),
@@ -924,11 +925,11 @@ impl Compositor {
                         .state
                         .configure(id, size.into(), configured.activated);
                 }
-                Command::Close(id) if self.server.state.responding(id) => {
+                Command::Close(id) if self.server.state.close_ends(id) => self.force_close(id),
+                Command::Close(id) => {
                     self.server.state.close(id);
                     self.server.state.ping(id, now);
                 }
-                Command::Close(id) => self.force_close(id),
                 Command::Launch(launch) => self.launch(&launch, now),
             }
         }

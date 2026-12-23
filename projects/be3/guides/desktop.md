@@ -169,7 +169,8 @@ arguments are not saved (projects/be3/decisions/kept_windows_store_no_program_ar
 **Drawing.** `RootShell` draws a placed window child from the desktop host's picture of it
 (`DesktopHost::picture`), in its layer's place. Window pictures paint, so paintings and `drive
 paint` show what programs drew. A program that stopped answering has the notice `Not responding`
-in its tab's title, and closing its window ends it. The root asks the host to close a program window its
+in its tab's title. Closing its window asks it, as it may still answer, and the notice then says
+that closing it again ends it. The root asks the host to close a program window its
 session's editor placed (`close-child`, be-sdk-root's `children`, `host.close-window`).
 
 ## Displays

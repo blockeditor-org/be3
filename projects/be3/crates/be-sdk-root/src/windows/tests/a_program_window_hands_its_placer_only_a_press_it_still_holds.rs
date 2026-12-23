@@ -26,7 +26,10 @@ fn a_program_window_hands_its_placer_only_a_press_it_still_holds() {
             .map(|delivery| delivery.target)
             .collect::<Vec<_>>()
     };
-    assert!(handed(true).contains(&ROOT), "the press goes on in its placer");
+    assert!(
+        handed(true).contains(&ROOT),
+        "the press goes on in its placer"
+    );
     assert_eq!(handed(false), [], "one let go of does not");
     // Nor does a later press go the same way unasked, or an ask come late for it.
     windows.route(None, vec![button(50.0, true).into()]);

@@ -17,6 +17,8 @@ pub struct KnownWindow {
     pub maximized: bool,
     pub fullscreen: Option<Rect>,
     pub responding: bool,
+    /// Closing it again ends its program: it stopped responding and was asked to close since.
+    pub close_ends: bool,
     pub icon: Option<Picture>,
     pub raised: u64,
     pub rung: u64,
@@ -46,6 +48,7 @@ impl Default for KnownWindow {
             maximized: false,
             fullscreen: None,
             responding: true,
+            close_ends: false,
             icon: None,
             raised: 0,
             rung: 0,

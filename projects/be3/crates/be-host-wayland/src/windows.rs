@@ -27,6 +27,8 @@ pub struct WindowInfo {
     pub maximized: bool,
     pub fullscreen: Option<Rect>,
     pub responding: bool,
+    /// Closing it again ends it: it stopped responding and was asked to close since.
+    pub close_ends: bool,
     pub icon: Option<Image>,
     pub inhibits_shortcuts: bool,
     pub pointer: Option<crate::pointer::HeldPointer>,
