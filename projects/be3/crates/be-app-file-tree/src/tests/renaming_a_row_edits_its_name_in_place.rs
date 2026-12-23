@@ -50,6 +50,12 @@ fn renaming_a_row_edits_its_name_in_place() {
         vec![(notes, Some("Plans".to_owned()))],
         "Enter names the block what was typed over its old name"
     );
+    let row = format!("file-tree.{notes}.row");
+    assert_eq!(
+        fixture.test.label(&row),
+        "\u{e0cc} Plans \u{e0b6}",
+        "the row shows its new name at once, the host's answer still to come"
+    );
 
     fixture.test.key(Key::F2, Modifiers::NONE);
     fixture.settle();
