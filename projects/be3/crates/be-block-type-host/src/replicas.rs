@@ -1248,6 +1248,10 @@ struct Open {
     /// A flush answered while it held edits no seal took (`Replicas::flushed`): it is asked to
     /// seal once it owes one it can make.
     flush_owed: bool,
+    /// It rejoins to leave a commit set aside or taken back (`Replicas::leave_refused`), and its
+    /// module has yet to say what it holds on the server's head: edits a seal taken back held
+    /// owe another, though its module last said that it is clean.
+    leaving: bool,
     reporting: Option<CommitId>,
     /// Its last host events (the order's entries told it and what became of each, its joins,
     /// its submissions' answers), newest last, at most `TRACED`: said under its module's own
@@ -1414,6 +1418,11 @@ impl Open {
         self.sent > self.status.taken || self.replay.iter().any(Replayed::deferred)
     }
 
+    /// Whether it may hold edits that no commit this device keeps or the server has holds.
+    fn unsealed(&self) -> bool {
+        !self.status.clean || self.unreported() || self.leaving
+    }
+
     /// Gives its module again the local edits it holds, as one opened again counts them
     /// from none: those it took before are in what it opens from or in its journal.
     fn resent(&mut self) {
@@ -1536,6 +1545,9 @@ pub struct Owing {
     #[schema(with = u64)]
     pub publishing: usize,
     pub joining: bool,
+    /// Whether it leaves a commit set aside or taken back, so what it holds is not known yet
+    /// (`Replicas::leave_refused`).
+    pub leaving: bool,
     /// While its rejoin's answer is held because no seal can take the journaled edits it would
     /// lose (`settling`), how many there are.
     pub rejoin_held: Option<u64>,
@@ -1563,6 +1575,7 @@ impl Owing {
             unreported: open.unreported(),
             publishing: open.publishing,
             joining: open.joining,
+            leaving: open.leaving,
             rejoin_held: rejoin_held(open)
                 .then(|| open.status.journaled_taken - open.status.sealed_taken),
             closing: open.closing,
@@ -1632,7 +1645,7 @@ impl std::fmt::Display for Owing {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "{} of type {} (clean: {}, owes a seal: {}, holds the lease: {}, diverged: {}, journaled: {}{}, unreported: {}, publishes unanswered: {}, joining: {}{}, closing: {}, last publish failed: {:?}, last keep failed: {:?})",
+            "{} of type {} (clean: {}, owes a seal: {}, holds the lease: {}, diverged: {}, journaled: {}{}, unreported: {}, publishes unanswered: {}, joining: {}{}, leaving a refused commit: {}, closing: {}, last publish failed: {:?}, last keep failed: {:?})",
             self.block,
             self.content_type,
             self.clean,
@@ -1656,6 +1669,7 @@ impl std::fmt::Display for Owing {
             self.rejoin_held.map_or_else(String::new, |edits| format!(
                 " (rejoin held: a seal cannot take {edits} journaled edit(s))"
             )),
+            self.leaving,
             self.closing,
             self.publish_error,
             self.keep_error
@@ -3331,6 +3345,7 @@ impl<H: Host> Replicas<H> {
                 // Opened while a flush waits on commands sent before it (`flush_waits`), as an
                 // import in the lane does: those may edit it too.
                 flush_owed: self.flush_waits,
+                leaving: false,
                 reporting: None,
                 held: None,
                 publish_error: None,
@@ -4541,6 +4556,7 @@ impl<H: Host> Replicas<H> {
                 handle.drained(connection, refused, commits);
             });
             self.leave_refused(ctx, replica);
+            self.counted(ctx.1);
         }
     }
 
@@ -4548,7 +4564,8 @@ impl<H: Host> Replicas<H> {
     /// again on the server's head (`rejoined`), which what is typed next goes on: with what the
     /// session numbered since and what it was not given yet, when it is in the server's session.
     /// In one the host made up, it seals what it holds first: that goes on the refused commit,
-    /// so goes aside with it. One that waits to join does so as it joins.
+    /// so goes aside with it. One that waits to join does so as it joins. Until its module says
+    /// what it holds there, it counts as unsealed (`Open::leaving`).
     fn leave_refused(&mut self, ctx: Ctx<'_, H>, replica: ReplicaId) {
         let Some(open) = self.open.get(&replica) else {
             return;
@@ -4558,12 +4575,17 @@ impl<H: Host> Replicas<H> {
             .status
             .head
             .is_some_and(|head| ctx.0.left_aside(block, head));
-        if !left || !ctx.0.is_attached() || open.joining || open.closing {
+        if !left || !ctx.0.is_attached() || open.closing {
             return;
         }
-        match made_up {
-            true => self.rejoin_block(ctx, block),
-            false => self.rejoin(ctx.0, replica, self.rejoins),
+        if !open.joining {
+            match made_up {
+                true => self.rejoin_block(ctx, block),
+                false => self.rejoin(ctx.0, replica, self.rejoins),
+            }
+        }
+        if let Some(open) = self.open.get_mut(&replica) {
+            open.leaving = open.joining;
         }
     }
 
@@ -4587,8 +4609,7 @@ impl<H: Host> Replicas<H> {
     pub fn flushed(&mut self, waiting: bool) {
         self.flush_waits |= waiting;
         for open in self.open.values_mut() {
-            open.flush_owed =
-                waiting || !open.status.clean || open.unreported() || !open.status.holder;
+            open.flush_owed = waiting || open.unsealed() || !open.status.holder;
         }
     }
 
@@ -4621,7 +4642,7 @@ impl<H: Host> Replicas<H> {
         // Settled only once it is clean and holds the lease. One that does not hold it keeps its
         // mark until a later flush, so should the lease come to it, it seals what it then owes at
         // once.
-        if open.status.clean && !open.unreported() && open.status.holder && !self.flush_waits {
+        if !open.unsealed() && open.status.holder && !self.flush_waits {
             open.flush_owed = false;
             return;
         }
@@ -6571,6 +6592,7 @@ impl<H: Host> Replicas<H> {
                     H::set_locked(shared, block, true);
                 }
                 H::record(shared, error);
+                open.leaving = false;
                 // Still in the session it rejoined, it takes what was parked. A made-up one takes
                 // only its own order.
                 let (ordered, lost) = match open.made_up {
@@ -6881,6 +6903,10 @@ impl<H: Host> Replicas<H> {
         }
         let became_unreadable = status.unreadable.is_some() && open.status.unreadable.is_none();
         open.status = status.clone();
+        // It loaded, or never will: from here its module says what it holds.
+        if !open.joining && (status.undo.is_some() || status.unreadable.is_some()) {
+            open.leaving = false;
+        }
         if became_unreadable {
             let owned = H::owned(shared, block);
             if let Some(kind) = types::kind_of(content_type)
@@ -8081,7 +8107,7 @@ impl<H: Host> Replicas<H> {
         let unsealed = self
             .open
             .values()
-            .filter(|open| !open.status.clean || open.unreported())
+            .filter(|open| open.unsealed())
             .map(|open| Owing::of(open, now))
             .collect();
         let owing = self

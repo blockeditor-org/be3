@@ -2339,7 +2339,9 @@ impl Session<'_> {
             }
         }
         // Only what was published drains: a seal kept since stays sending.
+        let mut settled = false;
         for (block, head, refused) in self.tasks.0.take_published() {
+            settled |= refused;
             let commits = match refused {
                 true => be_block_type_host::replicas::refused_commits(peer, block),
                 false => head.into_iter().collect(),
@@ -2380,9 +2382,10 @@ impl Session<'_> {
         if self.replicas.take_kept() {
             self.tasks.0.sync(peer, shared);
         }
-        // The drain that met them left `draining` to the merge (`Tasks::sync`): with the merge
-        // written, and no drain sending it yet, the outbox is settled.
-        if merged && !self.tasks.0.syncing() {
+        // The drain that met them left `draining` to this (`Tasks::sync`): with the merge
+        // written and each replica told what was refused, and no drain under way, the outbox is
+        // settled.
+        if (merged || settled) && !self.tasks.0.syncing() {
             set_draining(shared, false);
         }
         if !self.rejoin || self.tasks.0.syncing() {
@@ -5828,6 +5831,14 @@ struct Outbox {
     signalled: bool,
 }
 
+impl Outbox {
+    /// Whether what a drain met waits for the loop to settle it (`settle_outbox`) before the
+    /// device is in step: a merge to write, or a refusal to tell a replica.
+    fn unsettled(&self) -> bool {
+        !self.diverged.is_empty() || self.published.iter().any(|(.., refused)| *refused)
+    }
+}
+
 impl Tasks {
     fn new(shared: &Arc<Mutex<Shared>>) -> (Self, UnboundedReceiver<()>) {
         let (finished, receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -5902,9 +5913,10 @@ impl Tasks {
                 }
             }
             // Publishes that met another device's head left the outbox, and their merge is
-            // written once the loop settles the outbox (`settle_outbox`): the device is still
-            // sending until then, though its outbox may stand empty meanwhile.
-            if outbox.borrow().diverged.is_empty() {
+            // written once the loop settles the outbox (`settle_outbox`), which also has the
+            // replica of a commit refused leave it, and owe again what a seal taken back held:
+            // the device is still sending until then, though its outbox may stand empty meanwhile.
+            if !outbox.borrow().unsettled() {
                 set_draining(&shared, false);
             }
             drained.send_modify(|drains| *drains += 1);

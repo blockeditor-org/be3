@@ -847,7 +847,9 @@ sends it. `Peer::write` does both.
   (`Refs::set_edit_aside`), a commit sealed on it before its maker heard so included
   (`Refs::goes_on_refused`): the local head goes back to the newest commit still waiting, or
   the server's, and a move or an edit made beside it is sent. An open replica on such a
-  commit rejoins on the server's head (`Replicas::leave_refused`). A merge refused so takes
+  commit rejoins on the server's head (`Replicas::leave_refused`), and counts as unsealed until
+  its module says what it holds there (`Open::leaving`), so the device is not in step without
+  edits a seal taken back held. A merge refused so takes
   the waiting commits it brings in aside with it, as they would be merged the same way again,
   and while it waits the drain sends it in their place (`Refs::merged_by_waiting`). Only the
   drain settles what a merge outside a session is refused for (`Replicas::merge_diverged`).
