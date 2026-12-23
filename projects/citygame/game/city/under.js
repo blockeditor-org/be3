@@ -76,3 +76,8 @@ function hullWay(d) {
   for (let k = 0; k < 6; k++) for (const w of ['at', 'rail']) { const o = out.map(q => q[w]); for (let i = 1; i < out.length - 1; i++) out[i][w] = o[i].map((v, j) => (o[i - 1][j] + 2 * v + o[i + 1][j]) / 4); }
   out.forEach((q, i) => { if (i) s += Math.hypot(...q.at.map((v, j) => v - out[i - 1].at[j])); q.s = s; }); return d.way = out;
 }
+/** On the signposts of the streets nearby, the way down. It is no place the posts are put up for, so it stays out of their tables. */
+function lowSign(w, i, add) {
+  const t = 'Service level', d = !w.u && underOf(w.p); if (!d) return; if (!w.low) { w.add(t, d.stairs.map(q => [underW(d, q.u + RUN9 * STEPS9 + 1.4, q.z), 0])); w.low = w.tab.get(t) || { d: [] }; }
+  if (w.low.d[i] < 40) { w.tab.set(t, w.low); add(t, [t, { bg: d.p ? '#2a5c8a' : '#7a4a2c' }]); } w.tab.delete(t);
+}
