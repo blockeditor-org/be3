@@ -228,11 +228,17 @@ impl Stack {
         self.ask(|connection| stack::start(connection, config))
     }
 
-    /// Stops its stack once it settled (`settled`), answering with what it left once what its
-    /// open blocks held is kept, so the root may let it go.
+    /// Stops its stack once the apps answered every close asked of them (`closes_answered`) and it
+    /// settled (`settled`), answering with what it left once what its open blocks held is kept, so
+    /// the root may let it go.
     pub async fn stop(&self) -> Result<be_wasm_stack_api::StackStopped, String> {
+        let closed = crate::closes_answered().await;
         self.settled().await;
-        self.ask(stack::stop).await
+        let left = self.ask(stack::stop).await?;
+        match closed {
+            true => Ok(left),
+            false => Err("an app did not finish closing an editor".to_owned()),
+        }
     }
 
     /// Answers once it did all it was sent until now, what the apps sent it over the grants of
@@ -280,7 +286,6 @@ impl Stack {
         self.send();
         Box::pin(waiting.answer(ticket))
     }
-
 
     /// Sends what was called of it since: outside an executor's step, where nothing can be
     /// sent, it goes with the next send.
@@ -1208,8 +1213,40 @@ struct InStepRelay {
     /// Counts each change of the reach, which starts the relay's watch, and `relay_editor_asks`'s,
     /// afresh.
     reach_epoch: u64,
+    /// What the stack last said, which `value` is made of.
+    said: InStep,
+    /// How many closes the apps have yet to answer (`UnansweredClose`): what their editors have
+    /// left to say is not saved.
+    closes: usize,
     /// What waits on it to change.
     wakers: Vec<Waker>,
+}
+
+/// A close an app has yet to answer: while there is one, the root's host is told something is
+/// unsaved, so a close of it asks the root, which waits (`crate::closes_answered`).
+pub(crate) struct UnansweredClose(());
+
+impl UnansweredClose {
+    pub(crate) fn new() -> Self {
+        count_closes(|closes| closes + 1);
+        Self(())
+    }
+}
+
+impl Drop for UnansweredClose {
+    fn drop(&mut self) {
+        count_closes(|closes| closes - 1);
+    }
+}
+
+fn count_closes(count: impl FnOnce(usize) -> usize) {
+    change_in_step(|relay| {
+        relay.closes = count(relay.closes);
+        // Before the stack said anything, the host is told nothing yet.
+        if relay.value.is_some() {
+            relay.publish();
+        }
+    });
 }
 
 thread_local! {
@@ -1240,23 +1277,31 @@ fn until_in_step(done: impl Fn(&InStepRelay) -> bool) -> impl Future<Output = ()
     })
 }
 
-/// Takes in what the stack the root reached in `epoch` said, unless it reaches another since,
-/// counting a change in the root's generations.
+/// Takes in what the stack the root reaches said.
 fn publish_in_step(said: InStep) {
     change_in_step(|relay| {
-        let generation = relay.value.as_ref().map_or(0, |value| value.generation);
-        if relay.value.as_ref()
-            != Some(&InStep {
-                generation,
-                ..said.clone()
-            })
-        {
-            relay.value = Some(InStep {
+        relay.said = said;
+        relay.publish();
+    });
+}
+
+impl InStepRelay {
+    /// Makes its value of what the stack said and the closes unanswered, counting a change in the
+    /// root's generations.
+    fn publish(&mut self) {
+        let generation = self.value.as_ref().map_or(0, |value| value.generation);
+        let said = InStep {
+            generation,
+            unsaved: self.said.unsaved || self.closes > 0,
+            ..self.said.clone()
+        };
+        if self.value.as_ref() != Some(&said) {
+            self.value = Some(InStep {
                 generation: generation + 1,
                 ..said
             });
         }
-    });
+    }
 }
 
 /// Watches what drive waits on of the stack's instance the root reaches, for the root's life,

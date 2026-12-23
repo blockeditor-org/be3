@@ -414,7 +414,7 @@ impl Root {
     }
 
     /// Says in a toast that an app the session's editor's children run stopped, unless it was
-    /// killed.
+    /// killed, and that its last changes may be lost if an editor had yet to finish closing.
     fn tell_stopped(&self) {
         let session_app = self.session_app();
         // Those it let go of once they stopped too, which the children showing them may have
@@ -443,7 +443,13 @@ impl Root {
                 was
             };
             if !killed {
-                self.toast_stopped(&app.name, &app.why);
+                match app.lost_a_close {
+                    true => self.toast_failure(
+                        &format!("{} stopped, so its last changes may be lost", app.name),
+                        &app.why,
+                    ),
+                    false => self.toast_stopped(&app.name, &app.why),
+                }
             }
         }
     }

@@ -104,8 +104,8 @@ pub struct InStep {
     pub unsynced: Vec<String>,
     /// Whether it is connected to its server.
     pub connected: bool,
-    /// Whether some change is not saved to this device yet: a
-    /// close asks the person first, which a host that must answer at once (a
+    /// Whether some change is not saved to this device yet, or may not be, as an app has yet to
+    /// finish closing an editor: a close asks the person first, which a host that must answer at once (a
     /// browser tab's) answers from this.
     pub unsaved: bool,
     /// Each thing it runs, as drive's `running` lists it.

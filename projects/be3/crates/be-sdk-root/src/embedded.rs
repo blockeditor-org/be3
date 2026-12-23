@@ -65,6 +65,7 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::{OpenedEditor, Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
+use crate::stack::UnansweredClose;
 use be_wasm_sandbox_api::sandbox::{
     Config, ExtensionGrant, Grant, GrantName, Module, SandboxGrant, SiblingGrant, guest::Instance,
 };
@@ -226,6 +227,9 @@ struct State {
     /// The grant the stack serves each of its editors by, from the opening of the editor until
     /// the app closed it (`Embedded::open`).
     served: HashMap<EditorInstanceId, String>,
+    /// The editors the root closed that the app has yet to answer for, by when on the frame clock
+    /// the root gives up on each.
+    closing: HashMap<EditorInstanceId, (Duration, UnansweredClose)>,
     /// What the instance was last granted (`Embedded::regrant`).
     grants: GrantsHeld,
     /// The app's name, once its host opened an editor in it (`open_editor`): the label of the
@@ -536,6 +540,7 @@ impl Embedded {
             extensions,
             kinds: HashMap::default(),
             served: HashMap::default(),
+            closing: HashMap::default(),
             grants: GrantsHeld {
                 audio: true,
                 extensions: None,
@@ -775,6 +780,8 @@ impl Embedded {
         state.opening.retain(|opening| *opening != editor);
         match state.opening.len() == told {
             true => {
+                let due = crate::now() + crate::children::IDLE_TIMEOUT;
+                state.closing.insert(editor, (due, UnansweredClose::new()));
                 state.wire.close(editor);
                 state.flush();
             }
@@ -990,7 +997,7 @@ impl Embedded {
 
     /// Marks it idle, kept running with no editor open in it until the root stops it
     /// (`children::stop_idle_apps`): asked for no screens, it wants no frame and owes the root
-    /// nothing, whatever it lays out or places meanwhile.
+    /// nothing but its answers to the closes asked of it, whatever it lays out or places meanwhile.
     pub(crate) fn set_idle(&self, idle: bool) {
         self.state.borrow_mut().idle = idle;
     }
@@ -999,6 +1006,38 @@ impl Embedded {
     /// is still held.
     pub(crate) fn serves_any(&self) -> bool {
         !self.state.borrow().served.is_empty()
+    }
+
+    /// Whether an editor of it that the root closed has yet to answer that, so what it had left to
+    /// say may not have reached the stack: never to, once the app stopped.
+    pub(crate) fn closes_any(&self) -> bool {
+        !self.state.borrow().closing.is_empty()
+    }
+
+    /// Answers once it answered every close asked of it, or stopped, or one is given up on
+    /// (`closes_due`), which leaves it still closing some (`closes_any`).
+    pub(crate) async fn closes_answered(&self) {
+        std::future::poll_fn(|context| {
+            let mut state = self.state.borrow_mut();
+            let due = state.closing.values().map(|(due, _)| *due).min();
+            if state.failure.is_some() || due.is_none_or(|due| due <= crate::now()) {
+                return Poll::Ready(());
+            }
+            state.waiting.push(context.waker().clone());
+            Poll::Pending
+        })
+        .await;
+    }
+
+    /// When on the frame clock the next of its closes unanswered is given up on, past `now`: what
+    /// waits for one given up on by then is woken.
+    pub(crate) fn closes_due(&self, now: Duration) -> Option<Duration> {
+        let mut state = self.state.borrow_mut();
+        if state.closing.values().any(|(due, _)| *due <= now) {
+            state.wake();
+        }
+        let dues = state.closing.values().map(|(due, _)| *due);
+        dues.filter(|due| *due > now).min()
     }
 
     /// The root let go of the app: it is framed no more, and stops once nothing holds it. What
@@ -1395,9 +1434,17 @@ impl Embedded {
     /// stopped.
     pub fn wants(&self) -> Wants {
         let state = self.state.borrow();
-        // Held back, it counts as settled until the hold ends; idle, it shows nothing.
-        if state.failure.is_some() || state.held() || state.idle {
+        // Held back, it counts as settled until the hold ends.
+        if state.failure.is_some() || state.held() {
             return Wants::default();
+        }
+        // Idle, it shows nothing, and owes only its answers to the closes asked of it.
+        if state.idle {
+            let owed = !state.owes().is_empty();
+            return Wants {
+                next: owed.then(|| crate::now().saturating_add(FRAME_TIMEOUT)),
+                owed,
+            };
         }
         let mut wants = wants(
             state.run.session.state(),
@@ -2564,8 +2611,12 @@ impl State {
 
     /// What the app owes the root now, each in words (`Embedded::owes`).
     fn owes(&self) -> Vec<&'static str> {
-        if self.failure.is_some() || self.held() || self.idle {
+        if self.failure.is_some() || self.held() {
             return Vec::new();
+        }
+        let closing = (!self.closing.is_empty()).then_some("is closing an editor");
+        if self.idle {
+            return closing.into_iter().collect();
         }
         let mut owes = match self.run.session.state() {
             SessionState::Idle | SessionState::Starting => vec!["is starting"],
@@ -2575,6 +2626,7 @@ impl State {
             }
             _ => Vec::new(),
         };
+        owes.extend(closing);
         owes.extend(self.read_owed());
         owes
     }
@@ -2896,6 +2948,11 @@ impl State {
     fn closed(&mut self, editor: EditorInstanceId) {
         if let Some(grant) = self.served.remove(&editor) {
             self.take_back(grant);
+        }
+        if self.closing.remove(&editor).is_some() {
+            // It owed that, which the root's host is told with its next frame.
+            apps_changed();
+            self.wake();
         }
     }
 
@@ -3707,6 +3764,10 @@ pub fn take_in_deferred() {
         let deferred = state.deferred.next_frame();
         if !deferred.is_empty() && state.failure.is_none() {
             state.receive(deferred);
+        }
+        // What a hold kept (`set_drive`) of one with no frame of its own to take it in with.
+        if state.idle {
+            state.take_in(Vec::new(), false);
         }
     }
 }

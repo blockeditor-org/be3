@@ -103,6 +103,7 @@ mod adds_a_local_account_with_only_a_display_name;
 mod adds_an_account_on_a_local_or_custom_server;
 mod adds_an_image_a_canvas_picks_through_the_root;
 mod an_active_child_pans_in_the_frame_its_canvas_pans;
+mod an_app_that_never_finishes_closing_an_editor_says_its_changes_may_be_lost;
 mod an_app_under_the_root_plays_sound_through_its_host;
 mod an_app_with_no_editor_open_stops_once_idle_for_a_while;
 mod an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens;
@@ -205,6 +206,7 @@ mod pressing_the_files_after_a_text_block_moves_the_focus_to_them;
 mod puts_a_contact_offer_aside_and_removes_a_contact;
 mod quick_opens_a_file_from_the_workspace;
 mod quick_opens_a_text_by_a_word_inside_it;
+mod quitting_right_after_closing_a_tab_waits_for_its_last_edits;
 mod reopening_a_block_keeps_the_view_the_person_moved;
 mod resizing_the_window_draws_the_workspace_and_its_files_at_the_new_size_in_the_same_frame;
 mod revision_history_previews_and_restores_a_text_file;
@@ -279,6 +281,9 @@ fn share_link(host: &mut HostTest) -> String {
         })
         .expect("the share dialog shows the link it made")
 }
+
+/// The question the root asks before it closes with changes not saved.
+const DISCARD: &str = "AlertDialog \"Discard unsaved changes?\"";
 
 fn add_to_my_files(host: &mut HostTest, label: &str) {
     start_adding_to_my_files(host, label);

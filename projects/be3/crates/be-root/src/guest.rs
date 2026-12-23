@@ -999,9 +999,7 @@ impl Root {
                     lost => Err(format!("{lost} changes could not be kept and are lost")),
                 }
             }
-            Err(why) => Err(format!(
-                "the last changes may be lost, as the block stack stopped: {why}"
-            )),
+            Err(why) => Err(format!("the last changes may be lost: {why}")),
         });
     }
 
@@ -1173,20 +1171,24 @@ impl Root {
     }
 
     /// Closes the host once the person no longer needs asking: at once if every change is saved
-    /// to the stack the root reaches (`saving`), else once they discard the rest
-    /// (`close_discards`).
+    /// to the stack the root reaches (`saving`) and every editor closed before finished closing
+    /// (`be_sdk_root::closes_answered`), else once they discard the rest (`close_discards`).
     fn ask_close(&self) {
         self.closing.set(true);
         let root = self.clone();
         be_wasm_ops::guest::spawn(async move {
-            // The stack takes the editors' last edits before it counts what is unsaved.
+            // The stack takes the editors' last edits before it counts what is unsaved, those of
+            // the ones being closed too. The apps owe those meanwhile, unless held back.
+            root.closing.set(false);
+            let closed = be_sdk_root::closes_answered().await;
+            root.closing.set(true);
             if let Some(stack) = be_sdk_root::stack::reach() {
                 stack.settled().await;
             }
             let unsaved = be_sdk_root::stack::reached(|stack| stack.saving(0))
                 .await
                 .is_ok_and(|saving| saving.unsaved);
-            match unsaved {
+            match unsaved || !closed {
                 true => root.close_discards.set(true),
                 // A host that cannot hear it has stopped, which the root hears from its frames.
                 false => {
@@ -3162,10 +3164,8 @@ pub struct Embedder {
 impl Guest for Embedder {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         let root = Root::new(waker);
-        let executor = be_wasm_root_api::executor(
-            root.clone(),
-            be_wasm_root_api::status::exports::dispatch,
-        );
+        let executor =
+            be_wasm_root_api::executor(root.clone(), be_wasm_root_api::status::exports::dispatch);
         // What it does as it starts goes out with its first step, which its host may take
         // before its window exists (`begin`).
         let starting = root.clone();

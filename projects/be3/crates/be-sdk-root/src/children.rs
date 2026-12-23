@@ -759,8 +759,12 @@ struct Pool {
 }
 
 /// How long an app the root runs keeps running once no editor is open in it, so an editor
-/// opened again soon finds it running, as be-host's runtime kept one.
-const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+/// opened again soon finds it running, as be-host's runtime kept one, and how long the root waits
+/// for one to finish closing an editor.
+pub(crate) const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Why an app stopped that had yet to answer the close of an editor once it idled that long.
+const NOT_CLOSED: &str = "It did not finish closing an editor within 30 seconds.";
 
 /// An app the root runs for its children's editors.
 struct PooledApp {
@@ -858,12 +862,15 @@ fn goes_at(now: Duration, idle_since: Duration, serves: bool) -> Duration {
 /// Lets go of the apps that held no editor for `IDLE_TIMEOUT`, or once they answered the closes of
 /// those they held while the host's system is short of memory (`set_memory_pressure`), or that
 /// stopped holding none, which stop once nothing else holds them. Answers when on the frame clock
-/// the next idle one is due to go.
+/// the next idle one is due to go, or the next close an app has yet to answer is given up on.
 fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
     let now = crate::now();
     let mut due: Option<Duration> = None;
     POOL.with_borrow_mut(|pool| {
         pool.apps.retain(|_, pooled| {
+            if let Some(closes) = pooled.app.closes_due(now) {
+                due = Some(due.map_or(closes, |due| due.min(closes)));
+            }
             if pooled.editors > 0 {
                 if pooled.idle_since.take().is_some() {
                     pooled.app.set_idle(false);
@@ -878,15 +885,35 @@ fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
             let idle_since = *pooled.idle_since.get_or_insert(now);
             let goes = goes_at(now, idle_since, pooled.app.serves_any());
             let keep = goes > now && pooled.app.failure().is_none();
-            match keep {
-                true => due = Some(due.map_or(goes, |due| due.min(goes))),
-                false if pooled.embedded => embedding.remove(pooled.app.instance()),
-                false => {}
+            if keep {
+                due = Some(due.map_or(goes, |due| due.min(goes)));
+                return true;
             }
-            keep
+            if pooled.app.closes_any() {
+                pooled.app.stop(NOT_CLOSED.to_owned());
+            }
+            if pooled.embedded {
+                embedding.remove(pooled.app.instance());
+            }
+            false
         });
     });
     due
+}
+
+/// Answers once every app the root runs answered the closes asked of it, whether they all did: one
+/// that stops first, or is given up on after `IDLE_TIMEOUT` (`sweep_apps`), did not.
+pub async fn closes_answered() -> bool {
+    let closing: Vec<Embedded> = POOL.with_borrow(|pool| {
+        let apps = pool.apps.values().map(|pooled| &pooled.app);
+        apps.filter(|app| app.failure().is_none() && app.closes_any())
+            .cloned()
+            .collect()
+    });
+    for app in &closing {
+        app.closes_answered().await;
+    }
+    closing.iter().all(|app| !app.closes_any())
 }
 
 /// Starts the staged app `app` from its entry point ahead of its first use, as be-host
