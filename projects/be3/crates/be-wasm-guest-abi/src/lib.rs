@@ -31,12 +31,7 @@ pub enum Flow {
 pub trait Guest: Sized + 'static {
     fn start(waker: Waker, outbound: &mut Vec<Vec<u8>>) -> Result<Self, String>;
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        woken: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String>;
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String>;
 }
 
 #[macro_export]

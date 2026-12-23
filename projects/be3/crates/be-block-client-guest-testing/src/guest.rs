@@ -33,12 +33,7 @@ impl Guest for BlockClient {
         Ok(guest)
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         let (asks, frames): (Vec<_>, Vec<_>) = inbound
             .into_iter()
             .partition(|frame| frame.starts_with(ASK));

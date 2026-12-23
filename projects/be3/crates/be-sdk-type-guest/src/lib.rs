@@ -1563,7 +1563,6 @@ macro_rules! be_block_types {
             fn step(
                 &mut self,
                 inbound: ::std::vec::Vec<::std::vec::Vec<u8>>,
-                _: bool,
                 outbound: &mut ::std::vec::Vec<::std::vec::Vec<u8>>,
             ) -> ::std::result::Result<$crate::abi::Flow, ::std::string::String> {
                 self.0.step(inbound, outbound);

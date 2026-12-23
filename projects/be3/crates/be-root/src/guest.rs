@@ -3173,12 +3173,7 @@ impl Guest for Embedder {
         Ok(Self { executor, root })
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         // What the gpu settled since the last step, as be-sdk polls for an app.
         be_wasm_gpu_guest::poll();
         self.executor.step(inbound, outbound)?;

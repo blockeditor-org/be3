@@ -89,16 +89,11 @@ impl Guest for Crashing {
         )?))
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        woken: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         if CRASH.swap(false, std::sync::atomic::Ordering::SeqCst) {
             return Err("the test stopped the type module".to_owned());
         }
-        self.0.step(inbound, woken, outbound)
+        self.0.step(inbound, outbound)
     }
 }
 

@@ -141,12 +141,7 @@ impl Guest for HostStack {
         Ok(guest)
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         let (commands, frames): (Vec<_>, Vec<_>) = inbound
             .into_iter()
             .partition(|frame| frame.first().is_some_and(u8::is_ascii_lowercase));

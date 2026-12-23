@@ -23,7 +23,6 @@ macro_rules! answering {
             fn step(
                 &mut self,
                 inbound: Vec<Vec<u8>>,
-                _: bool,
                 outbound: &mut Vec<Vec<u8>>,
             ) -> Result<Flow, String> {
                 self.0.receive(inbound);

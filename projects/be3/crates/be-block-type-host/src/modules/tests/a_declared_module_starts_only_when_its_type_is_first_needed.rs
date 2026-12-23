@@ -14,12 +14,7 @@ impl Guest for Counted {
         Ok(Self(Answering::new(LAZY)))
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         self.0.receive(inbound);
         outbound.extend(self.0.connection.take_outbound());
         Ok(Flow::Running)

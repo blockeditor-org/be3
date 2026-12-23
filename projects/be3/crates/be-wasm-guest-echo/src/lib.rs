@@ -21,28 +21,31 @@ const GROWTH: usize = 1 << 30;
 
 pub struct Echo {
     waker: Waker,
+    /// It woke itself in the last step, which this one says.
+    woken: bool,
 }
 
 impl Guest for Echo {
     fn start(waker: Waker, outbound: &mut Vec<Vec<u8>>) -> Result<Self, String> {
         outbound.push(STARTED.to_vec());
-        Ok(Self { waker })
+        Ok(Self {
+            waker,
+            woken: false,
+        })
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        woken: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
-        if woken {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
+        if std::mem::take(&mut self.woken) {
             outbound.push(WOKEN.to_vec());
         }
         for frame in inbound {
             match frame.as_slice() {
                 PANIC => panic!("{PANIC_MESSAGE}"),
                 HANG => hang(),
-                WAKE => self.waker.wake(),
+                WAKE => {
+                    self.woken = true;
+                    self.waker.wake();
+                }
                 GROW => {
                     let grown = std::hint::black_box(vec![1u8; GROWTH]);
                     outbound.push(vec![grown[GROWTH - 1]]);

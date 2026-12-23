@@ -20,7 +20,7 @@ fn a_module_answers_stateless_requests() {
     let mut host = Connection::new(Side::Host);
     let started = replicas::start(&mut host);
     assert_eq!(
-        crate::abi::Guest::step(&mut guest, host.take_outbound(), false, &mut outbound),
+        crate::abi::Guest::step(&mut guest, host.take_outbound(), &mut outbound),
         Ok(crate::abi::Flow::Running)
     );
     let mut types = None;
@@ -98,7 +98,7 @@ fn a_module_answers_stateless_requests() {
     );
 
     let content = replicas::Replica::from_op(9).content(&mut host);
-    crate::abi::Guest::step(&mut guest, host.take_outbound(), false, &mut outbound).unwrap();
+    crate::abi::Guest::step(&mut guest, host.take_outbound(), &mut outbound).unwrap();
     for frame in outbound.drain(..) {
         host.receive(&frame).unwrap();
     }

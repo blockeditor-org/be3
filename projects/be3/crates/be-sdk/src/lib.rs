@@ -214,10 +214,9 @@ macro_rules! platform_entry {
             fn step(
                 &mut self,
                 inbound: Vec<Vec<u8>>,
-                woken: bool,
                 outbound: &mut Vec<Vec<u8>>,
             ) -> Result<$crate::__private::Flow, String> {
-                self.0.step(inbound, woken, outbound)
+                self.0.step(inbound, outbound)
             }
         }
 

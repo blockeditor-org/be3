@@ -593,12 +593,7 @@ impl Guest for Shown {
         })
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         be_wasm_gpu_guest::poll();
         self.executor.step(inbound, outbound)?;
         Ok(Flow::Running)
