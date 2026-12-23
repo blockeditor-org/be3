@@ -50,6 +50,8 @@ const spiralAt = i => SPIRAL.a0 - i * SPIRAL.step - Math.floor(i / SPIRAL.per) *
 const underOf = p => UNDER.find(u => u.p === p);
 /** From the platform's own metres to the world and back; a place of city/sites.js has a frame of its own instead. */
 const underW = (d, u, z) => { if (d.F) return toW(d.F, u, z); const P = PLAT[d.p]; return [P.cx + P.s * u, P.s * z]; }, underL = (d, x, z) => { if (d.F) return toL(d.F, x, z); const P = PLAT[d.p]; return [(x - P.cx) * P.s, z * P.s]; };
+/** How far a point of the street is from the ways down to the service level, the step in front of them included: no house may stand there. */
+const belowD = (p, x, z) => { const d = UNDER.find(q => q.p === p); if (!d) return 1e9; const [u, v] = underL(d, x, z), to = (a, b, c, e) => Math.max(a - u, u - c, b - v, v - e); return Math.min(...d.stairs.map(q => to(q.u - .2, q.z - 1, q.u + RUN9 * STEPS9 + 2, q.z + 1)), ...d.hoists.filter(h => h.y[1] === 0).map(h => { const [a, b] = [[0, 1], [1, 0], [0, -1], [-1, 0]][h.side]; return to(h.u - .95 + Math.min(0, a * 1.5), h.z - .95 + Math.min(0, b * 1.5), h.u + .95 + Math.max(0, a * 1.5), h.z + .95 + Math.max(0, b * 1.5)); })); };
 /** Which piece of air below the deck holds this point of the world: its name, box and flags, or null. `e` lets the floor lie a little higher. */
 function underAir(x, y, z, e = 0) {
   if (y > .02 || y < -20) return null; for (const d of UNDER) { const [u, w] = underL(d, x, z); if (Math.abs(u) > 100) continue; const r = d.round; if (r && y >= r.y0 - e && y <= r.y1 && Math.hypot(u, w) < r.r) return r.air ??= ['hall', -r.r, -r.r, r.r, r.r, r.y0, r.y1];
