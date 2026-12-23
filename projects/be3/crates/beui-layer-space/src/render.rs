@@ -984,7 +984,7 @@ impl Gpu {
                 true => (Repaint::Everything, None),
                 false => output.repaint_moving(background),
             };
-            let repaint = brush.renderer.prepare(
+            brush.renderer.prepare(
                 &self.device,
                 &self.queue,
                 output,

@@ -236,9 +236,7 @@ impl Gpu {
         format: wgpu::TextureFormat,
         open_device: OpenDevice,
     ) -> Self {
-        let mut renderer =
-            Renderer::new(&crate::Resources::new(&opened.device, format, &opened.lost));
-        renderer.set_window(true);
+        let renderer = Renderer::new(&crate::Resources::new(&opened.device, format, &opened.lost));
         Self {
             renderer,
             instance,
@@ -253,8 +251,7 @@ impl Gpu {
 
     /// This device for another window, drawn by a renderer of its own over the same `Resources`.
     pub fn beside(&self) -> Self {
-        let mut renderer = Renderer::new(self.renderer.resources());
-        renderer.set_window(true);
+        let renderer = Renderer::new(self.renderer.resources());
         Self {
             instance: self.instance.clone(),
             adapter: self.adapter.clone(),
@@ -625,7 +622,7 @@ impl Target {
         };
         if !unpainted.encoded {
             let physical = vec2(self.config.width as f32, self.config.height as f32);
-            let effective = gpu.renderer.prepare(
+            gpu.renderer.prepare(
                 &gpu.device,
                 &gpu.queue,
                 output,
@@ -633,10 +630,6 @@ impl Target {
                 scale,
                 unpainted.repaint,
             );
-            if matches!(effective, Repaint::Everything) {
-                unpainted.moved = None;
-            }
-            unpainted.repaint = effective;
             unpainted.encoded = true;
         }
         true

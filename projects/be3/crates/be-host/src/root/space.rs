@@ -425,7 +425,6 @@ impl Image {
             pixels_per_point,
             format: SRGB,
             renderer: gpu.renderer,
-            composited: false,
         };
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.layers

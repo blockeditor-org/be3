@@ -138,13 +138,9 @@ pub(crate) fn paint(
     let background = painter
         .look
         .map_or(Color32::TRANSPARENT, |(_, _, background)| background);
-    let whole = Repaint::Region {
-        region: Region::from(frame),
+    let repaint = Repaint::Region {
+        region: region.unwrap_or(Region::from(frame)),
         background,
-    };
-    let repaint = match region {
-        Some(region) => Repaint::Region { region, background },
-        None => whole,
     };
     let resources =
         beui_renderer_wgpu::Resources::shared(&gpu.device, gpu.format, &watched(&gpu.device));
@@ -178,7 +174,7 @@ pub(crate) fn paint(
         &gpu.queue,
         output,
         (screen, scale),
-        (repaint, whole),
+        repaint,
         target.view,
         target.texture,
     );

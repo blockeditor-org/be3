@@ -1816,11 +1816,6 @@ impl beui::native::Program for RootShell {
         let waker = setup.waker.clone();
         be_host_base::host::install_waker(move || waker.wake());
         be_host_base::host::install_clock(beui::reactive::now);
-        // The window is composited from its layers (be-lib-layers): the root's UI is painted into
-        // its surfaces, with each anchored view a layer between them. The web places its canvases
-        // from the frame's layers instead (`canvases`).
-        #[cfg(not(target_arch = "wasm32"))]
-        beui::native::compose::composite_windows();
         if self.core.desktop {
             Host::start(setup);
         }

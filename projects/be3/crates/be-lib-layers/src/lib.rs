@@ -9,7 +9,6 @@
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_input_router::HitTest;
-use be_lib_stable_hash::HashMap;
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::input::Modifiers;
 use be_wasm_schema::Schema;
@@ -21,15 +20,6 @@ use be_wasm_schema::Schema;
 pub struct LayerId(pub u64);
 
 impl LayerId {
-    /// The layer showing the root's surface `Surface::Root(index)`: hashed from its index under
-    /// a tag of its own, as the host hashes a drawing's pieces, so it is no other layer's id.
-    pub fn root(index: u32) -> Self {
-        Self(std::hash::BuildHasher::hash_one(
-            &be_lib_stable_hash::State::default(),
-            ("root", index),
-        ))
-    }
-
     /// The layer showing only the fill of `layer`'s place before `layer` shows (`Surface::Fill`):
     /// hashed from it under a tag of its own, so it is no other layer's id and never `layer`'s,
     /// which the keyboard may already be handed to.
@@ -350,19 +340,6 @@ impl Layer {
         let bottom = self.clip.max.y >= height;
         [left && top, right && top, right && bottom, left && bottom]
     }
-
-    /// Whether this layer and `other` place their surfaces alike: same surface, transform,
-    /// clip, rounding, opacity, fill and visibility.
-    fn placed_as(&self, other: &Self) -> bool {
-        self.surface == other.surface
-            && self.size == other.size
-            && self.transform == other.transform
-            && self.clip == other.clip
-            && self.corner_radius == other.corner_radius
-            && self.opacity == other.opacity
-            && self.fill == other.fill
-            && self.shown == other.shown
-    }
 }
 
 /// One window's layers, bottom first.
@@ -434,76 +411,6 @@ impl WindowLayers {
 
     pub fn layer(&self, id: LayerId) -> Option<&Layer> {
         self.layers.iter().find(|layer| layer.id == id)
-    }
-
-    /// What changed on the window between `self` and `next`, in its points, for a display that
-    /// redraws only part of itself (e-paper's `FB_DAMAGE_CLIPS`): each shown surface's own
-    /// damage (`damage`, in its pixels) through its layer, the old and new bounds of every layer
-    /// that moved, appeared, went or changed its opacity, clip or visibility, and where two layers
-    /// that both lists place alike overlap and swapped order. `damage` answers `None` for a
-    /// surface redrawn whole.
-    pub fn damage(
-        &self,
-        next: &WindowLayers,
-        damage: impl Fn(&Layer) -> Option<Vec<Rect>>,
-    ) -> Vec<Rect> {
-        let before: HashMap<LayerId, (usize, &Layer)> = self
-            .layers
-            .iter()
-            .enumerate()
-            .map(|(rank, layer)| (layer.id, (rank, layer)))
-            .collect();
-        let after: HashMap<LayerId, &Layer> =
-            next.layers.iter().map(|layer| (layer.id, layer)).collect();
-        let mut out = Vec::new();
-        let whole = |out: &mut Vec<Rect>, layer: &Layer| {
-            if layer.shown && layer.bounds().is_positive() {
-                out.push(layer.bounds());
-            }
-        };
-        // The shown layers placed alike in both lists, in their new order, with their old rank.
-        let mut kept: Vec<(usize, &Layer)> = Vec::new();
-        for layer in &next.layers {
-            match before.get(&layer.id) {
-                None => whole(&mut out, layer),
-                Some((_, old)) if !old.placed_as(layer) => {
-                    whole(&mut out, old);
-                    whole(&mut out, layer);
-                }
-                Some((rank, _)) => {
-                    if layer.shown {
-                        kept.push((*rank, layer));
-                    }
-                }
-            }
-        }
-        for layer in &self.layers {
-            if !after.contains_key(&layer.id) {
-                whole(&mut out, layer);
-            }
-        }
-        // A pair that swapped order shows differently only where both show. A layer that moved
-        // or changed is damaged whole already, which covers any pair it is in.
-        for (index, (rank, lower)) in kept.iter().enumerate() {
-            for (other, upper) in &kept[index + 1..] {
-                if other < rank {
-                    let overlap = lower.bounds().intersect(upper.bounds());
-                    if overlap.is_positive() {
-                        out.push(overlap);
-                    }
-                }
-            }
-        }
-        for (_, layer) in kept {
-            match damage(layer) {
-                None => whole(&mut out, layer),
-                Some(rects) => out.extend(rects.into_iter().filter_map(|rect| {
-                    let shown = rect.intersect(layer.clip);
-                    shown.is_positive().then(|| layer.to_window(shown))
-                })),
-            }
-        }
-        out
     }
 }
 

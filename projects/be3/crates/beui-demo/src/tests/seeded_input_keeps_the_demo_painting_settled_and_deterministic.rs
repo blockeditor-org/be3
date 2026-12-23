@@ -211,8 +211,8 @@ fn same_across_runs(shape: &beui::native::Shape, other: &beui::native::Shape) ->
         },
     ) = (shape, other)
     {
-        return (rect, clip, drawing.identity().1)
-            == (other_rect, other_clip, other_drawing.identity().1);
+        return (rect, clip, drawing.revision())
+            == (other_rect, other_clip, other_drawing.revision());
     }
     let image = |shape: &Shape| match shape {
         Shape::Image {
