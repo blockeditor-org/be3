@@ -7,7 +7,8 @@ guide is for what that does not cover.
 
 An argument be-host does not know goes to its root unread (`host.arguments`): `--dev-workspace` is
 be-root's (projects/be3/crates/be-root/src/lib.rs, `dev_workspace_server`), and one be-root does not know either
-ends be-host with an error.
+ends be-host with an error, unless a be-host already runs on its data directory: that one only
+raises its window, and reads no argument of the second's.
 
 - `--dev-workspace`: sign in to the first local account, making one named Dev if there is none
   (a local account has no server: projects/be3/guides/hosting.md, Local accounts and the default server),
