@@ -2535,7 +2535,7 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
         apps_in_use: None,
         window_requests: Vec::new(),
         locked: false,
-        unsettled: false,
+        unsettled: Default::default(),
     }
 }
 

@@ -108,6 +108,7 @@ use be_sdk_api::{
     shell_types::{DragOver, DragPointer, DragStart, SurfaceEvent},
 };
 use be_sdk_app_host::anchored::{Hung, dismissed_by_press};
+use be_wasm_root_api::Unsettled;
 
 /// One of the root's own surfaces as `Embedding::describe` hears it: its id, which its layers
 /// name (`Surface::Root`), its serial, which a surface made in place of another under the same
@@ -601,11 +602,12 @@ impl Embedding {
         std::mem::take(&mut self.given_up)
     }
 
-    /// Whether an editor shown as an editor, not a preview, said its first word, which it does once
-    /// its content is in, or a view sized by its content took another size, since this was last
-    /// asked (`frame-done.unsettled`).
-    pub fn take_unsettled(&self) -> bool {
-        (self.apps.iter()).fold(false, |unsettled, app| app.take_unsettled() || unsettled)
+    /// What its apps showed since this was last asked that their placers have yet to make room for
+    /// (`frame-done.unsettled`): an editor shown as an editor, not a preview, says its first word
+    /// once its content is in.
+    pub fn take_unsettled(&self) -> Unsettled {
+        let apps = self.apps.iter();
+        apps.map(Embedded::take_unsettled).max().unwrap_or_default()
     }
 
     /// The apps embedded, in the order they were.

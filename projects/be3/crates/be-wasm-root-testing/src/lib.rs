@@ -629,7 +629,7 @@ impl Frames {
             apps_in_use: None,
             window_requests: opened.take_requests(),
             locked: false,
-            unsettled: false,
+            unsettled: Default::default(),
         }
     }
 

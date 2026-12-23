@@ -95,6 +95,8 @@ use be_lib_window_system::window::SystemBars;
 use be_sdk_api::HostWindowId;
 use be_sdk_app_host::pacing::FrameClock;
 use be_wasm_root_api::FrameRequest;
+#[cfg(not(target_arch = "wasm32"))]
+use be_wasm_root_api::Unsettled;
 use be_wasm_root_host::Root;
 use beui::color::{Color, Color32};
 use beui::reactive::*;
@@ -1185,10 +1187,13 @@ impl RootShell {
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
                 let waited = root.waited();
-                // What led up to it showed nothing of it, so what follows has all the passes.
-                if done.unsettled && settling.is_none() && !request.presents_late {
-                    settling = Some(Instant::now() + SETTLING_PATIENCE);
-                    passes = 0;
+                if done.unsettled != Unsettled::Nothing && !request.presents_late {
+                    settling.get_or_insert_with(|| Instant::now() + SETTLING_PATIENCE);
+                    // What led up to an editor's opening showed nothing of it, so what follows has
+                    // all the passes.
+                    if done.unsettled == Unsettled::Opened {
+                        passes = 0;
+                    }
                 }
                 let wants_more = done
                     .next
