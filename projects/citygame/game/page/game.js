@@ -105,7 +105,7 @@ let slow = 0, fastN = 0;
 function frame(dt) {
   if (!dt) return; stepTime(dt); U.uTime.value = game.time % 1000; { const h = clk / HOUR; U.uLit.value = litAt(h); if (!bench && game.clock !== false) dayT = DAYLIGHT(h); if (lapse > 1) U.uDay.value = dayT; } U.uDay.value += clamp(dayT - U.uDay.value, -dt * .45, dt * .45);
   if (bench && stepBench(dt)) { } else if (started) stepPlayer(dt); else if (!game.free) { const a = game.time * .035 + .75, r = 165; camera.position.set(-300 + Math.sin(a) * r, 82 + Math.sin(a * 1.7) * 14, Math.cos(a) * r); camera.lookAt(-300, 30, 0); camera.rotateY(innerWidth > 700 ? .3 : 0); }
-  stepAround(dt); sendRooms();
+  folk.sun = U.uDay.value >= .01; stepAround(dt); sendRooms();
   drawBoards(); if (started) { stepProps(dt); sound.step(dt); } talkStep(dt); sky.position.copy(camera.position); post.render(dt); if (insp.on) { stepInspect(dt); drawInspectLines(); }
   if (game.time > 4 && !game.eager && !bench) { if (dt > .027) { slow++; } else slow = Math.max(0, slow - .5); if (slow > 45 && post.q > .5) { post.q *= .84; slow = 0; resize(); } }
 }

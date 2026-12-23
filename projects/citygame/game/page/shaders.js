@@ -69,8 +69,8 @@ void main(){
 #ifndef NPC
   rm=room;
 #else
-  int bone=int(part.x+.5),bit=int(part.y+.5),slot=int(part.z+.5),code=int(part.w+.5); vec4 M7=lk(7),M8=lk(8); int heads=int(M7.a+.5); float ly=iA.z,h=lk(0).a; bool bed=ly>.5&&bone!=5;
-  if(bit>0&&((((bit>24?int(M8.a+.5):heads)>>((bit-1)%24))&1)==0||bed||ly>.5&&(bit>24||bit>15&&bit!=22))){gl_Position=vec4(2.,2.,2.,1.);return;}
+  int bone=int(part.x+.5),bit=int(part.y+.5),slot=int(part.z+.5),code=int(part.w+.5); vec4 M7=lk(7),M8=lk(8); int heads=int(M7.a); float ly=iA.z,h=lk(0).a; bool bed=ly>.5&&bone!=5;
+  if(bit>0&&((((bit>24?int(M8.a):heads)>>((bit-1)%24))&1)==0||bed||ly>.5&&(bit>24||bit>15&&bit!=22))){gl_Position=vec4(2.,2.,2.,1.);return;}
   float y0=p.y,bw=lk(2).a,wide=mix(lk(4).a,lk(3).a,smoothstep(.98,1.28,y0))*bw,li=lk(9).a,ft=smoothstep(-.01,.05,p.z),up=bone==0?smoothstep(.9,1.1,y0):bone==3||bone==4||bone==5?1.:0.;
   if(bone==0||bone==6){float t=(y0-1.07)/.115,b=(y0-1.255)/.062;p.z*=mix(1.,bw,.7);p.z+=ft*(lk(5).a*exp(-t*t)+lk(6).a*exp(-b*b)*smoothstep(.17,.08,abs(p.x)));p.x*=wide;}
   if(bone==1||bone==2){float s=bone==1?-.08:.08;p.xz=vec2(s*wide+(p.x-s)*(y0<.12?1.:li),p.z*(y0<.12?1.:li));vec3 q=p-vec3(0,.9,0);vec2 a=bone==1?iL.xy:iL.zw;limb(q,n,.43,a.x,-a.y);p=q+vec3(0,.9,0);}

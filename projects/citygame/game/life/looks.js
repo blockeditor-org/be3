@@ -31,7 +31,7 @@ const DRESS = [
 /** Height, as a share of a grown person's, at an age in years. */
 const growth = a => a < 18 ? .4 + .56 * Math.pow(clamp(a / 17, 0, 1), .85) : a > 60 ? 1 - (a - 60) * .0012 : 1;
 const ageOf = c => c.age ??= (r => c.role === 'kid' ? 6 + Math.floor(r() * 10) : c.role === 'old' ? 64 + Math.floor(r() * 22) : 20 + Math.floor(r() * 43))(rng(c.id * 57 + 5));
-/** The traits somebody is born with, and their taste. Always the same for the same person. */
+/** The traits somebody is born with. Always the same for the same person. */
 function traits(c) {
   if (c.traits) return c.traits; const r = rng(c.id * 97 + 13), age = ageOf(c), first = c.name.split(' ')[0], w = SHE.has(first) ? 1 : HE.has(first) ? 0 : r() < .5 ? .75 : .25, grown = clamp((age - 11) / 6, 0, 1), fem = w > .5, rnd = (a, b) => a + r() * (b - a), bell = () => (r() + r() + r()) / 1.5 - 1;
   const kin = c.kin?.seed !== undefined ? rng(c.kin.seed * 31 + 7) : r, tone = clamp(kin() * 10 + (c.kin ? rnd(-.8, .8) : 0), 0, 9.99) | 0, dark = tone > 5, root = kin() * (dark ? 3 : HAIRS.length) | 0;
@@ -42,7 +42,7 @@ function traits(c) {
   if (fem) style = age < 12 ? P(['braids', 'tail', 'bob', 'long', 'fringe']) : age > 62 ? P(['bun', 'bob', 'curls', 'short', 'sweep']) : P(['long', 'tail', 'bun', 'bob', 'curls', 'sweep', 'fringe', 'longf', 'short', 'cloth']); else style = bald ? P(['ring', 'crop', 'ring', 'shaved']) : age < 12 ? P(['fringe', 'short', 'curls', 'sweep']) : P(['short', 'quiff', 'sweep', 'crop', 'fringe', 'curls', 'short', 'quiff', 'tail', 'bun']);
   cut.push(...{ braids: ['cap', 'braids', 'fringe'], tail: ['cap', 'tail'], bob: ['cap', 'bob', r() < .5 ? 'fringe' : 'sweep'], long: ['cap', 'long', 'sweep'], longf: ['cap', 'long', 'fringe'], fringe: ['cap', 'fringe'], bun: ['cap', 'bun'], curls: ['curls'], short: ['cap'], sweep: ['cap', 'sweep'], quiff: ['cap', 'quiff'], crop: ['crop'], ring: ['ring'], shaved: [], cloth: ['cloth'] }[style]);
   if (!fem && age > 19) { const k = r(); if (k < .2) cut.push('beard'); else if (k < .28) cut.push('tache'); else if (k < .36) cut.push('goatee'); } if (fem && age > 13) cut.push('lashes'); if (r() < (age > 55 ? .6 : age < 13 ? .12 : .24)) cut.push('glasses');
-  return c.traits = { age, fem, w, h, heavy, tone, style, cut, hair, skin: mixCol(SKINS[tone], SKINS[Math.min(9, tone + 1)], r()), eye: P(dark ? EYES.slice(0, 2) : EYES), grown, r2: r() * 1e6 | 0, taste: r(), shoulders: bell(), frame: bell(), legs: r() };
+  c.h = h; return c.traits = { age, fem, w, h, heavy, tone, style, cut, hair, skin: mixCol(SKINS[tone], SKINS[Math.min(9, tone + 1)], r()), eye: P(dark ? EYES.slice(0, 2) : EYES), grown, r2: r() * 1e6 | 0, shoulders: bell(), frame: bell() };
 }
 /** What somebody has on. duty: at the place they work at. */
 function outfit(c, duty) {
@@ -66,11 +66,11 @@ const lookNo = (c, duty = false) => c.id * 2 + (duty ? 1 : 0);
 /** Write a look into the table. */
 function setLook(i, o) {
   const t = o.t, k = i * LOOKN, x = (i % LOOKW) * LOOKN, y = Math.floor(i / LOOKW), at0 = (y * LOOKW * LOOKN + x) * 4, kid = 1 - t.grown, lip = mixCol(mixCol(t.skin, 0x8a2f2a, .42), 0x000000, .08);
-  const col = [t.skin, t.hair, o.top, o.bottom, o.over, o.shoe, o.accent, t.eye, o.sleeve, o.forearm, o.shin, lip], f = t.w > .5 ? t.grown : 0, big = Math.max(0, t.heavy), num = [t.h, (1.07 + kid * .32 * (1 - (t.age / 17) * .4)) , 1 + t.heavy * .14 + kid * .06 + t.frame * .03, (1 - f * .1 + (1 - f) * t.grown * .05 - kid * .1) * (1 + t.shoulders * .04), 1 + f * .07 - (1 - f) * .02, big * .075 + (t.age > 45 && t.w < .5 ? .018 : 0), f * (.03 + big * .012), o.a, o.b, 1 + t.heavy * .16 - f * .07 + kid * .08, t.taste, 0];
+  const col = [t.skin, t.hair, o.top, o.bottom, o.over, o.shoe, o.accent, t.eye, o.sleeve, o.forearm, o.shin, lip], f = t.w > .5 ? t.grown : 0, big = Math.max(0, t.heavy), num = [t.h, (1.07 + kid * .32 * (1 - (t.age / 17) * .4)) , 1 + t.heavy * .14 + kid * .06 + t.frame * .03, (1 - f * .1 + (1 - f) * t.grown * .05 - kid * .1) * (1 + t.shoulders * .04), 1 + f * .07 - (1 - f) * .02, big * .075 + (t.age > 45 && t.w < .5 ? .018 : 0), f * (.03 + big * .012), o.a, o.b, 1 + t.heavy * .16 - f * .07 + kid * .08, 0, 0];
   for (let j = 0; j < LOOKN; j++) { const q = at0 + j * 4, v = col[j]; const g = ((v >> 16) * .3 + (v >> 8 & 255) * .59 + (v & 255) * .11) * (j === 0 ? 0 : .22), s = j === 0 ? .97 : .74; lookData[q] = ((v >> 16) * s + g) / 255; lookData[q + 1] = ((v >> 8 & 255) * s + g) / 255; lookData[q + 2] = ((v & 255) * s + g) / 255; /* sunlight is strong: dyes a little softer than on paper */ lookData[q + 3] = num[j]; }
 }
 function dressAll() { for (const c of PEOPLE) { setLook(lookNo(c), outfit(c, false)); setLook(lookNo(c, true), outfit(c, true)); } }
 /** How tall somebody is beside a grown person, for what they carry and where they look. */
 const tall = c => traits(c).h;
-/** Is this the place they work at? */
-const onDuty = (c, pl) => !!c.job && c.role !== 'kid' && pl === c.job.s.pl;
+/** Are they where they work? Outdoors, and in a house they also live in, that is only the very spot; elsewhere the whole floor. */
+const onDuty = (c, q) => { const j = c.job; if (!j || c.role === 'kid') return false; const s = q.a ? q.a.pl === q.b.pl ? q.b : null : q.s, pl = j.s.pl; return !!s && (s === j.s || s.pl === pl && !pl.out && pl !== c.bed.pl); };
