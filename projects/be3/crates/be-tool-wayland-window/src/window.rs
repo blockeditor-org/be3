@@ -104,10 +104,14 @@ struct State {
     changed: bool,
     /// Whether M asked it to be minimized since it last asked.
     minimize: bool,
-    /// Whether P asked for its popup, which it opens once.
+    /// Whether P asked for its popup.
     popup_asked: bool,
-    /// Its popup's surface and its xdg_surface, once open.
-    popup: Option<(wl_surface::WlSurface, xdg_surface::XdgSurface)>,
+    /// Its popup, its xdg_surface and its surface, once open, until a press on it closes it.
+    popup: Option<(
+        xdg_popup::XdgPopup,
+        xdg_surface::XdgSurface,
+        wl_surface::WlSurface,
+    )>,
     /// The serial of its popup's configure to acknowledge.
     popup_serial: Option<u32>,
     /// The surface the pointer is over.
@@ -182,12 +186,13 @@ pub(super) fn run(title: &str) -> Result<(), String> {
             positioner.set_anchor_rect(20, height - 10, 1, 1);
             positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
             positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
-            let _popup = popup_xdg.get_popup(Some(&xdg), &positioner, &handle, ());
+            let role = popup_xdg.get_popup(Some(&xdg), &positioner, &handle, ());
             positioner.destroy();
             popup.commit();
-            state.popup = Some((popup, popup_xdg));
+            state.popup = Some((role, popup_xdg, popup));
         }
-        if let (Some(serial), Some((popup, popup_xdg))) = (state.popup_serial.take(), &state.popup)
+        if let (Some(serial), Some((_, popup_xdg, popup))) =
+            (state.popup_serial.take(), &state.popup)
         {
             popup_xdg.ack_configure(serial);
             draw(popup, &shm, &handle, POPUP, POPUP_COLOR)?;
@@ -376,13 +381,16 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 state: WEnum::Value(wl_pointer::ButtonState::Pressed),
                 ..
             } => {
-                let on_popup = state
-                    .popup
-                    .as_ref()
-                    .is_some_and(|(popup, _)| state.pointer_on.as_ref() == Some(popup));
-                state.heard = match on_popup {
-                    true => Heard::Popped,
-                    false => Heard::Pressed,
+                let on = state.pointer_on.as_ref();
+                let popup = state.popup.take_if(|(_, _, popup)| on == Some(&*popup));
+                state.heard = match popup {
+                    Some((role, xdg, popup)) => {
+                        role.destroy();
+                        xdg.destroy();
+                        popup.destroy();
+                        Heard::Popped
+                    }
+                    None => Heard::Pressed,
                 };
                 state.changed = true;
             }

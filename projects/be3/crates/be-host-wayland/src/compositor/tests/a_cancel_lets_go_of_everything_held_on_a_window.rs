@@ -19,16 +19,13 @@ fn lets_go(locks: bool) {
     let _tablets = harness.client.tablet_seat();
     let (_window, id) = harness.open();
     let windows = harness.compositor().windows();
-    let size = harness.window(id).size();
 
     let at = Pos2::new(50.0, 40.0);
     let button = PointerButton::Primary;
-    let mut catch = beui::Catch::default();
-    let mut hear = |harness: &mut Harness, inputs: Vec<Input>| {
+    let hear = |harness: &mut Harness, inputs: Vec<Input>| {
         let now = harness.context().clock().now();
         let inputs = inputs.into_iter().map(|input| (input, now));
-        let caught = catch.caught(inputs, beui::WindowId::MAIN, size);
-        windows.deliver(id, caught, None);
+        windows.deliver(id, inputs, None);
         harness.settle();
     };
     hear(

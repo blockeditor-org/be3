@@ -565,7 +565,17 @@ impl DesktopHost for Win32 {
                     .or_insert_with(|| captured(source, target, title));
             }
         });
-        CONTENTS.with_borrow_mut(|contents| contents.retain(|id, _| is_placed(id)));
+        // The root's router tells a window that goes nothing, so what a laser holds on it is let
+        // go of here.
+        let gone: Vec<_> = CONTENTS.with_borrow(|contents| {
+            let ids = contents.keys().copied();
+            ids.filter(|id| !is_placed(id)).collect()
+        });
+        for id in gone {
+            let cancelled = (beui::Input::PointersCancelled, Instant::now());
+            Self::deliver(win32_map::window_id(id), vec![cancelled], None);
+            CONTENTS.with_borrow_mut(|contents| contents.remove(&id));
+        }
         edit_notes(|notes| notes.hovered = notes.hovered.filter(is_placed));
         for (window, size, _) in placed {
             resize(entry_id(*window), *size);

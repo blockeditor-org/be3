@@ -30,5 +30,9 @@ fn a_programs_popup_shows_and_takes_presses_past_its_window() {
     let below = format!("{},{}", window.0 + 80.0, window.1 + window.3 + 20.0);
     host.run(&["click", &below]);
     host.wait("Button \"Popped — Test window\"");
+    // The press closed the popup, and the window kept the keyboard throughout.
+    host.run(&["settle"]);
+    host.key("a");
+    host.wait("Button \"Typed — Test window\"");
     host.close();
 }
