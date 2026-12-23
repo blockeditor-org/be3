@@ -1,8 +1,6 @@
 # A smaller app protocol
 
-Depends on: projects/be3/plans/host_as_platform_adapter.md, steps 5 and 6 (the switch on the
-web), 8 (`Reach::Host` removed) and 16 (be-host's own UI deleted), so each change below is made in be-sdk-app-host and the root
-alone, not also in be-host's compositor.
+Depends on: none.
 
 The protocol wasm apps speak (`projects/be3/crates/be-sdk-api`, the `be3:app`, `be3:desktop` and `be3:debug`
 interfaces; not be-sdk or beui above it) has grown to 22 interfaces, 45 resources (38 of them a
@@ -30,6 +28,8 @@ change that replaces a decision there.
 
 ## Steps
 
+In the order 1, 3, 7, 6, 5, as one piece of work on one branch: 5 sorts what the others leave.
+
 ### 1. One handle per editor
 
 The handle is the editor's grant, which the app holds
@@ -43,7 +43,14 @@ call (`host_services`, `blocks`), and the exported `Editor` resource.
 Change: `Editor::new` is handed a host-side handle for the instance, and every per-editor call,
 watch and resource is a method of it or made under it. No per-editor call takes an instance id.
 Closing the editor cancels everything made under it, as `host_services` already promises for
-its own calls.
+its own calls. An editor's content is already served under its grant; what is left is its surface,
+which the root serves: the app opens one `surface` resource per editor on its own connection, tells
+through it (`shell.tell`) and reads its events from it (`surface_event`).
+
+A frame covers all of an app's editors
+(projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md, An app has one frame
+loop), so the records of one (screens, editors' and views' states) keep a number that says which
+editor each is of. No call or resource takes it.
 
 Done when no method or per-editor resource of the protocol takes an `EditorInstanceId`.
 
@@ -63,11 +70,17 @@ Change:
   returning one of them, not a resource type of its own.
 - An app export is only a call the host waits on an answer from (`draw`, `shutdown`,
   `paintings`). Everything else the host sends is on a watch
-  or a stream the app reads.
-- Small watches of one subject merge into one record: the account (role, storage usage, push
-  device, mutes, preference sources, contacts), the host's environment (preferences, UTC
-  offset, the link base, the phone layout). Fonts stay their own stream: they carry face data
-  and change rarely.
+  or a stream the app reads. The protocol says of each stream whether unread items are merged, and
+  how.
+- Everything the host sent before a `draw` can be read by the app within it, held by a test. The
+  dock may then let go of a press handed to one of its windows (`State::take_handed`,
+  beui-dock-host) at the end of the frame it came in, taken or not: today the press may come a
+  frame after the ask it is for, so one that something else took leaves the next press on that
+  window moving it.
+- Small watches of one subject merge into one record per grant, never one across grants: the
+  account's of the settings app (storage usage, push device, preference sources), the shell's
+  (contacts, mutes, the phone layout), the core's (role, preferences, UTC offset, the link base).
+  Fonts stay their own stream: they carry face data and change rarely.
 
 Done when the protocol defines no `…Watch` resource and no export that answers nothing.
 
@@ -92,16 +105,28 @@ grant as one named package. That is what projects/be3/plans/unified_serializatio
 `#[interface]` macro learns to name a world (a set of interfaces a kind of guest imports and
 exports) here, as this step needs it.
 
-Showing anything outside the rectangle the app was placed in (anchored views and windows) is
-one of these grants. Every app holds it while plugins are trusted
-(projects/be3/decisions/plugins_are_trusted_for_now.md); an app without it, confined to its rectangle, is
+The grants, by who uses them today:
+
+- `shell` (the workspace, the desktop): show requests, sharing, ownership, contacts, mutes, the
+  phone layout. It replaces the `ExtensionGrant::shell` flag.
+- `account` (the settings): storage, the push device, preference sources. `list_access` and
+  `set_access`, which the shell uses too, stay in the core.
+- `agents` (boat): block agents, their tokens, the terminal host's binary.
+- `desktop`, as now.
+- `debug`, as now, with `list_data` and `read_data`, whose one user (the deterministic game) earns no
+  grant of its own.
+
+Showing anything outside the rectangle the app was placed in (anchored views and windows) is no
+grant while every app would hold it (projects/be3/decisions/plugins_are_trusted_for_now.md): one
+that all hold checks nothing. An app confined to its rectangle is
 projects/be3/plans/deferred/confined_app_layout.md. What keeps that possible is already in the protocol: a
 view's `AnchorSpace.bounds`, which be-sdk-root hands each child as its placer's
 (`children.rs`'s `placed_space`, `floating.rs`), is where its anchored views may go.
 
 Within the core, block operations are grouped by what they act on (a block, files, the
-clipboard), not spread over `blocks.act` (`BlockCommand`, 20 variants), about 30 `host_services`
-functions and `ShellMessage`.
+clipboard), three interfaces, not spread over `blocks.act` (`BlockCommand`, 20 variants), about 30
+`host_services` functions and `ShellMessage`. The version control commands go apart from the rest of
+`BlockCommand`. `make_contact_link` and `list_share_links` go if no app calls them.
 
 Done when an app that names no grant can reach only the core, and each grant is one interface
 (or one package of them) with its own name.
@@ -117,17 +142,23 @@ duplicates around them:
   editor (a program window, a dock tab's body).
 - Export has five forms (`BlockCommand::Export`, `ShellDialog::Export`, `ChildContent::Export`,
   `OpeningKind::Export`, `host_services::export_block`), and share and close more than one each
-  (`ShellDialog`, `DialogRequest`): each dialog is asked for one way, as a child.
+  (`ShellDialog`, `DialogRequest`): each dialog is asked for one way, as a child, except share, a
+  show request, as the shell draws that dialog. A block's file is exported by reading it and saving
+  it (`save_file`).
 - Closing has about seven forms (`BlockCommand::CloseEditor`, `ShellDialog::Close`,
   `ShellMessage::CloseDialog`, `CloseChild`, `LeaveFrame`, `ViewStopped`, dropping the
   `Editor`): closing is the placer dropping the child, or the editor asking its placer to drop
-  it with one message; a dialog answers through the child's status (`child-status.answer`).
+  it with one message; a dialog answers through the child's status (`child-status.answer`). The
+  placer may also ask the child to close (one message, for `DismissChild` and `CloseChild`), which
+  is answered: closed, or kept open and why, as closing the desktop waits on it. `ViewStopped`
+  becomes part of the view's state. `LeaveFrame` stays: it gives back the placer's frame and closes
+  nothing.
 
 Done when each dialog and each way of closing has exactly one form in the protocol.
 
 ### 7. The frame cycle
 
-- `screens` and `configure(serial)` always go together: one call.
+- `screens` and `configure(serial)` always go together: both become part of `draw`'s request.
 - `host.layout(ScreenLayout)` and `laid_out(LayoutCommit)` both tell the host about the same
   screens: the surface each screen is drawn into becomes part of the layout commit.
 - `ScreenRequest` carries flags that restate `ViewPlacement` (`docked`, `windows`,
