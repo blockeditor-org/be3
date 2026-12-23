@@ -120,9 +120,12 @@ FIXUPS = {
     # vello_gpu 0.4 panics when a staging buffer has no mapped range, as on a
     # device lost in the middle of a frame (before wgpu reports it at the next
     # poll): the overlays skip the write instead, so the frame draws nothing.
-    # Drop them once vello_gpu has it.
+    # It also makes a renderer's pipelines anew for each renderer, which compiles
+    # its shaders again: mod.rs lets one share another's (`Renderer::another`).
+    # Drop each once vello_gpu has it.
     "vello_gpu": {
         "overlay": {
+            "src/render/wgpu/mod.rs": "overlays/vello_gpu/render/wgpu/mod.rs",
             "src/render/wgpu/passes/strip.rs": "overlays/vello_gpu/render/wgpu/passes/strip.rs",
             "src/render/wgpu/resources.rs": "overlays/vello_gpu/render/wgpu/resources.rs",
         }

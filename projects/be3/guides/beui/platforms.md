@@ -314,7 +314,8 @@ a raw window handle (`WindowSurface`) or made with its element
 target on one device, and a `Renderer` per target; give every window or panel
 on a device a renderer over the same `Resources`, as be-sdk-beui-platform does
 per app module, beui-layer-space for its panels and beui-platform-drm for its
-displays. `Renderer::capture` reads the presented frame back for a screenshot.
+displays. `Resources` holds Vello's pipelines, whose shaders take tens of milliseconds to
+compile: the first renderer to draw makes them, and a view that opens later shares them. `Renderer::capture` reads the presented frame back for a screenshot.
 
 A lost GPU: whoever opens a device takes its one lost callback with `beui_renderer_wgpu::watch_loss`, and hands the
 `Lost` to `Resources::new` and to layers through `GpuSetup::lost`; install no second callback,
