@@ -277,7 +277,12 @@ pub fn CollectionEntryMenuButton(
         .expect("a `CollectionEntryMenuButton` is placed in an entry that has a menu");
     let built = create_signal(false);
     view! {
-        <Menu items={view! { <ItemsWhile built menu=items /> }} built>||
+        <Menu
+            items={view! {
+                <ItemsWhile built menu=items />
+            }}
+            built
+        >||
             <List spacing=0.0>
                 <MenuTrigger
                     label="More actions"

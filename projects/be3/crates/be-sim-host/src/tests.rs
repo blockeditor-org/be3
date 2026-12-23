@@ -93,9 +93,13 @@ fn in_host_at(
         pacer: seams.pacer(),
         advance: Box::new(seams.advance()),
         wall,
-        window: beui::vec2(WINDOW.width, WINDOW.height),
+        window: be_host::testing::WindowSize {
+            size: beui::vec2(WINDOW.width, WINDOW.height),
+            scale: 1.0,
+        },
         screen: None,
         share_sheet: false,
+        epaper: false,
         gpu,
         arguments: arguments.unwrap_or_default(),
     };

@@ -828,7 +828,12 @@ pub(crate) fn WithMenu(face: NodeId, menu: Option<ItemContextMenu>) -> NodeId {
         Some(ItemContextMenu { items, popup }) => {
             let built = create_signal(false);
             view! {
-                <ContextMenu items={view! { <ItemsWhile built menu=items /> }} built>||
+                <ContextMenu
+                    items={view! {
+                        <ItemsWhile built menu=items />
+                    }}
+                    built
+                >||
                     <List spacing=0.0>
                         {face}
                         <MenuPopup face=popup />

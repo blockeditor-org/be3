@@ -321,7 +321,11 @@ impl Bench {
             ..
         } = &self.gpu;
         let started = Instant::now();
-        let effective = self.renderer.prepare(
+        let load = match repaint {
+            Repaint::Region { .. } => wgpu::LoadOp::Load,
+            Repaint::Everything => wgpu::LoadOp::Clear(wgpu_color_in(FORMAT, BACKGROUND)),
+        };
+        self.renderer.prepare(
             device,
             queue,
             output.main(),
@@ -335,10 +339,6 @@ impl Bench {
         if let Some(timestamps) = timestamps {
             timestamps.write(&mut encoder, 0);
         }
-        let load = match effective {
-            Repaint::Region { .. } => wgpu::LoadOp::Load,
-            Repaint::Everything => wgpu::LoadOp::Clear(wgpu_color_in(FORMAT, BACKGROUND)),
-        };
         self.renderer.render(
             device,
             queue,
