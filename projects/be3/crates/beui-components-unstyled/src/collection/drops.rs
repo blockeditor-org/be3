@@ -135,7 +135,7 @@ pub(crate) struct DropRows<K: 'static> {
     pub(crate) keys: Memo<Vec<K>>,
     pub(crate) parting: Parting<K>,
     /// The way a row is split: down a tree's row, across a tile.
-    pub(crate) along: Direction,
+    pub(crate) along: Memo<Direction>,
     /// The places at the start and end of each of the keys.
     pub(crate) ends: Func<Vec<K>, Vec<(RowDrop<K>, RowDrop<K>)>>,
     /// The row a place among the rows is before, or none for a place into one.
@@ -197,13 +197,17 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         over
     }
 
+    fn along(self) -> Direction {
+        self.along.get_untracked()
+    }
+
     fn part(self, over: Option<RowDrop<K>>) {
         let gap = over.and_then(|drop| untrack(|| self.gap.call(drop)));
         self.parting.part(gap.map(|before| {
             let item = drag_board().carried_item().unwrap_or(Rect::ZERO);
             PartingGap {
                 before,
-                size: self.along.main(item.size()) + self.spacing(&self.parting.laid()),
+                size: self.along().main(item.size()) + self.spacing(&self.parting.laid()),
             }
         }));
     }
@@ -211,11 +215,11 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
     /// How far apart the rows that are built (`Parting::laid`) rest, in the window: between the
     /// first two that are beside each other, or in a grid one tile wide, beneath each other.
     fn spacing(self, built: &[(usize, Rect, f32, f32)]) -> f32 {
-        let across = match self.along {
+        let across = match self.along() {
             Direction::Vertical => Direction::Horizontal,
             Direction::Horizontal => Direction::Vertical,
         };
-        [self.along, across]
+        [self.along(), across]
             .into_iter()
             .find_map(|way| {
                 built.windows(2).find_map(|pair| {
@@ -254,18 +258,22 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         let built = self.parting.laid();
         let spacing = self.spacing(&built) / scale;
         let local = |pos: Pos2| Pos2::ZERO + (pos - list.min) / scale;
+        // Along a line, what is past the gap parted for the carry rests that much nearer. Tiles that
+        // wrap are read before it opens.
+        let along = self.along();
+        let line = along == Direction::Vertical || self.virtual_list.try_get().is_some();
+        let opens = |gap: f32| match (line, along) {
+            (false, _) => Vec2::ZERO,
+            (true, Direction::Vertical) => Vec2::new(0.0, gap),
+            (true, Direction::Horizontal) => Vec2::new(gap, 0.0),
+        };
         let mut opened = Vec2::ZERO;
         built
             .into_iter()
             .map(|(at, rect, before, after)| {
-                // Down a column, what is below the gap parted for the carry rests that much higher.
-                if self.along == Direction::Vertical {
-                    opened.y += before;
-                }
+                opened += opens(before);
                 let rect = rect.translate(-opened);
-                if self.along == Direction::Vertical {
-                    opened.y += after;
-                }
+                opened += opens(after);
                 let rect = Rect::from_min_max(local(rect.min), local(rect.max));
                 (rect.expand(spacing / 2.0), at)
             })
@@ -284,7 +292,7 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
                 laid.borrow_mut().rows = self.rows();
             }
             let at = self.in_list(at)?;
-            untrack(|| laid.borrow().at(at, self.along))
+            untrack(|| laid.borrow().at(at, self.along()))
         };
         let stops = move |size| untrack(|| self.stops(&stepped.borrow(), size));
         custom(self.area, place).stepping(stops)
@@ -354,12 +362,12 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         };
         for (rect, row) in &laid.rows {
             let (start, length) = (
-                self.along.main(rect.min.to_vec2()),
-                self.along.main(rect.size()),
+                self.along().main(rect.min.to_vec2()),
+                self.along().main(rect.size()),
             );
             let slice = |from: f32, to: f32| {
                 let (from, to) = (start + from * length, start + to * length);
-                match self.along {
+                match self.along() {
                     Direction::Vertical => Rect::from_min_max(
                         Pos2::new(rect.left(), from),
                         Pos2::new(rect.right(), to),

@@ -447,9 +447,10 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
   tile of the row above or below as they wrapped (measured, so tiles of any width), a list box to
   assistive technology. `container` is the item whose children the tiles are, for what is dropped
   among them. The styled one takes a `TileSize`, which also sizes the picture its `leading` shows.
-- `CollectionList`: rows down a column, none beneath another. Styled's rows are a `RowSize` tall and
-  show the item's label over its description unless given `content`; it has no `Scroll`, so lists
-  under headings go in one scroll, each a `Collection` with the same `current` (the demo's
+- `CollectionList`: rows along a `direction`, down a column or side by side (a strip of slides, which
+  Left and Right walk), none beneath another. Styled's rows are a `RowSize` tall and show the
+  item's label over its description unless given `content`, and a button for its menu; it has no
+  `Scroll`, so lists under headings go in one scroll, each a `Collection` with the same `current` (the demo's
   catalogue). Given an `item_size`, about how tall a row is, it builds only the rows in view (a
   board's columns).
 - Styled's `CollectionGroups`: another face of `CollectionTree`, rows under headers. Its expandable

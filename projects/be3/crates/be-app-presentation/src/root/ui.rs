@@ -4,13 +4,14 @@ use beui::Overflow;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize};
+use be_sdk_beui::beui::drag::Carry;
 use be_sdk_beui::beui::icons::{
-    ICON_ARROW_LEFT, ICON_ARROW_RIGHT, ICON_COPY_PLUS, ICON_ELLIPSIS, ICON_MAXIMIZE,
-    ICON_STICKY_NOTE_PLUS, ICON_UNLINK, ICON_X,
+    ICON_ARROW_LEFT, ICON_ARROW_RIGHT, ICON_COPY_PLUS, ICON_MAXIMIZE, ICON_STICKY_NOTE_PLUS,
+    ICON_UNLINK, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, CursorIcon, Key, KeyPress, NodeId, Vec2};
+use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, Vec2};
 use be_sdk_beui::{ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, LoadingPane};
 use uuid::Uuid;
 
@@ -29,7 +30,6 @@ const DEFAULT_RATIO: f32 = 16.0 / 9.0;
 const FILL: f32 = 0.0;
 const FILMSTRIP_PADDING: Space = Space::Sm;
 const NOTES_PADDING: Space = Space::Sm;
-const TILE_INSET: Space = Space::Xs;
 const TILE_SPACING: Space = Space::Md;
 const PRESENTING: Color32 = Color32::BLACK;
 const PLAYBACK_SHADE: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 180);
@@ -53,7 +53,7 @@ pub fn PresentationView(editor: Editor) -> NodeId {
     let duplicable = create_memo(move || {
         docked.get() && !read_only.get() && slides.target(slides.selected().get()).is_some()
     });
-    let duplicate = Action::new("presentation.duplicate", "Duplicate slide", move || {
+    Action::new("presentation.duplicate", "Duplicate slide", move || {
         if let Some(id) = slides.selected().get_untracked() {
             slides.duplicate(id);
         }
@@ -96,7 +96,6 @@ pub fn PresentationView(editor: Editor) -> NodeId {
                     <DeckDock
                         editor={editor}
                         slides={slides}
-                        duplicate={duplicate.clone()}
                         stage={docked_stage}
                         selected={slides.selected()}
                     />
@@ -110,7 +109,6 @@ pub fn PresentationView(editor: Editor) -> NodeId {
 fn DeckDock(
     editor: Editor,
     slides: Slides,
-    duplicate: Action,
     stage: NodeRef,
     selected: ReadSignal<Option<Uuid>>,
 ) -> NodeId {
@@ -119,7 +117,7 @@ fn DeckDock(
             <DockSplit size={SplitSize::First(FILMSTRIP_WIDTH)}>
                 <DockPane id="filmstrip">
                     <DockTab title="Slides" bare=true>
-                        <Filmstrip editor={editor} slides={slides} duplicate={duplicate.clone()} />
+                        <Filmstrip editor={editor} slides={slides} />
                     </DockTab>
                 </DockPane>
                 <DockSplit direction=Direction::Vertical size={SplitSize::Second(NOTES_HEIGHT)}>
@@ -469,40 +467,46 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
     }
 }
 
+/// A slide carried out of the filmstrip.
+#[derive(Clone, Copy)]
+struct Carried(Uuid);
+
 #[component]
-fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
+fn Filmstrip(editor: Editor, slides: Slides) -> NodeId {
     let keys = slides.keys();
     let read_only = editor.read_only();
-    let selection = create_selector(move || slides.selected().get());
     let empty = create_memo(move || slides.count() == 0);
-    let moved = move |moved: ReorderMove<Uuid, Uuid>| slides.move_to(moved.payload, moved.index);
-    let text = move |id: Uuid| {
-        untrack(|| slides.slide(id))
-            .map(|slide| slide.name)
-            .unwrap_or_default()
+    let drag = move |carried: Vec<Uuid>| {
+        let id = *carried.first()?;
+        (!read_only.get_untracked()).then(|| {
+            Carry::new(Carried(id)).preview(move || {
+                view! {
+                    <SlideGhost slides id />
+                }
+            })
+        })
     };
-    let ghost = move |held: Uuid| {
-        let label = create_memo(move || {
-            let number = slides.index_of(held).map_or(0, |index| index + 1);
-            let name = slides
-                .slide(held)
-                .map(|slide| slide.name)
-                .unwrap_or_default();
-            format!("{number}  {name}")
-        });
-        view! {
-            <Frame
-                width=THUMBNAIL_WIDTH
-                fill=ColorRole::Control
-                border={Border::FOCUS}
-                radius=Radius::Md
-                padding=Space::Md
-                @test_id="presentation.slide-ghost"
-            >
-                <Text style=TextStyle::CAPTION>{label}</Text>
-            </Frame>
-        }
+    let drops = RowDrops::new(
+        move |Carried(id): &Carried| {
+            let id = *id;
+            move |drop: &RowDrop<Uuid>| {
+                index_at(slides, id, drop).is_some_and(|index| slides.index_of(id) != Some(index))
+            }
+        },
+        move |Carried(id): Carried, drop| {
+            if let Some(index) = index_at(slides, id, &drop) {
+                slides.move_to(id, index);
+            }
+        },
+    );
+    let menu = move |id: Uuid| {
+        Some(ItemMenu::new(move || {
+            view! {
+                <SlideMenu editor slides id />
+            }
+        }))
     };
+    let collection = ComponentRef::<CollectionApi<Uuid>>::new();
 
     view! {
         <Frame fill=ColorRole::Surface>
@@ -525,37 +529,38 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
                         </Show>
                         <ListItem grow=1.0>
                             <Scroll direction={direction} @test_id={"presentation.filmstrip"}>
-                                <Reorder
-                                    value={keys}
-                                    direction={direction}
-                                    payload={Func::new(Some)}
-                                    disabled={read_only}
-                                    text={text}
-                                    preview={ghost}
-                                    on_move={moved}
-                                >|reorder: ReorderHandle<Uuid, Uuid>|
-                                    <Frame padding=FILMSTRIP_PADDING>
-                                        <List
+                                <Frame padding=FILMSTRIP_PADDING>
+                                    <Collection
+                                        api={collection}
+                                        label="Slides"
+                                        item={move |id: Uuid| CollectionItem {
+                                            label: slide_name(slides, id),
+                                            ..CollectionItem::default()
+                                        }}
+                                        current={slides.selected()}
+                                        drag={drag}
+                                        drops={vec![drops.clone()]}
+                                        menu={menu}
+                                        on_open={move |open: CollectionOpen<Uuid>| slides.select(Some(open.key))}
+                                    >||
+                                        <CollectionList
+                                            keys
                                             direction={direction}
-                                            align=Align::Start
                                             spacing=TILE_SPACING
-                                        >
-                                            <ForEach
-                                                value={reorder.order}
-                                                handle={reorder.rows}
-                                            >|id: Uuid|
-                                                <SlideTile
-                                                    editor={editor}
-                                                    slides={slides}
-                                                    duplicate={duplicate.clone()}
-                                                    reorder={reorder}
-                                                    selected={selection.memo(Some(id))}
-                                                    id={id}
-                                                />
-                                            </ForEach>
-                                        </List>
-                                    </Frame>
-                                </Reorder>
+                                            entry_test_id={|id: Uuid| format!("presentation.slide.{id}")}
+                                        >|slide: CollectionEntryHandle<Uuid>| {
+                                            create_effect(move || {
+                                                area.track();
+                                                if slide.current.get() {
+                                                    untrack(|| collection.get().reveal(&slide.key));
+                                                }
+                                            });
+                                            view! {
+                                                <SlideTile editor slides id={slide.key} />
+                                            }
+                                        }</CollectionList>
+                                    </Collection>
+                                </Frame>
                             </Scroll>
                         </ListItem>
                     </List>
@@ -565,113 +570,111 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
     }
 }
 
+fn slide_name(slides: Slides, id: Uuid) -> String {
+    slides
+        .slide(id)
+        .map_or_else(|| "Loading\u{2026}".to_owned(), |slide| slide.name)
+}
+
+/// Where slide `id` is in the deck once it is dropped at `drop`, if it can be.
+fn index_at(slides: Slides, id: Uuid, drop: &RowDrop<Uuid>) -> Option<usize> {
+    let RowDrop::Among { after, .. } = drop else {
+        return None;
+    };
+    slides.keys().with(|keys| {
+        let Some(after) = after else {
+            return Some(0);
+        };
+        let at = keys.iter().position(|key| key == after)?;
+        let before = keys[..=at].iter().filter(|key| **key != id);
+        Some(before.count())
+    })
+}
+
 #[component]
-fn SlideTile(
-    editor: Editor,
-    slides: Slides,
-    duplicate: Action,
-    reorder: ReorderHandle<Uuid, Uuid>,
-    selected: Prop<bool>,
-    id: Uuid,
-) -> NodeId {
-    let read_only = editor.read_only();
-    let ratio = create_signal(DEFAULT_RATIO);
-    let target = create_memo(move || slides.target(Some(id)));
-    let name = create_memo(move || {
-        slides
-            .slide(id)
-            .map_or_else(|| "Loading…".to_owned(), |slide| slide.name)
+fn SlideGhost(slides: Slides, id: Uuid) -> NodeId {
+    let label = create_memo(move || {
+        let number = slides.index_of(id).map_or(0, |index| index + 1);
+        format!("{number}  {}", slide_name(slides, id))
     });
+    view! {
+        <Frame
+            width=THUMBNAIL_WIDTH
+            fill=ColorRole::Control
+            border={Border::FOCUS}
+            radius=Radius::Md
+            padding=Space::Md
+            @test_id="presentation.slide-ghost"
+        >
+            <Text style=TextStyle::CAPTION>{label}</Text>
+        </Frame>
+    }
+}
+
+#[component]
+fn SlideMenu(editor: Editor, slides: Slides, id: Uuid) -> Children<MenuItem> {
+    let read_only = editor.read_only();
+    let fixed = create_memo(move || read_only.get() || slides.target(Some(id)).is_none());
+    let duplicate = move || {
+        slides.select(Some(id));
+        slides.duplicate(id);
+    };
+    view! {
+        <MenuItem
+            label="Duplicate slide"
+            glyph=ICON_COPY_PLUS
+            disabled={fixed}
+            @test_id={format!("presentation.slide.{id}.duplicate")}
+            on_click={duplicate}
+        />
+        <MenuItem
+            label="Detach slide"
+            glyph=ICON_UNLINK
+            disabled={read_only}
+            @test_id={format!("presentation.slide.{id}.remove")}
+            on_click={move || slides.remove(id)}
+        />
+    }
+}
+
+#[component]
+fn SlideTile(editor: Editor, slides: Slides, id: Uuid) -> NodeId {
+    let target = create_memo(move || slides.target(Some(id)));
+    let name = create_memo(move || slide_name(slides, id));
     let number = create_memo(move || {
         slides
             .index_of(id)
             .map_or_else(String::new, |index| (index + 1).to_string())
     });
-    let selected = create_memo(move || selected.get());
-
-    let select = move || slides.select(Some(id));
-    let remove = move || slides.remove(id);
-    let menu = create_signal(false);
-    create_effect(move || {
-        if menu.get() {
-            untrack(|| slides.select(Some(id)));
-        }
-    });
-    let tile = NodeRef::new();
-    let area = be_sdk_beui::beui::styled::container_size();
-    create_effect(move || {
-        if let Some(area) = area {
-            area.track();
-        }
-        if selected.get()
-            && let Some(node) = tile.try_get()
-        {
-            node.reveal();
-        }
-    });
-
-    view! {
-        <ReorderEntry
-            @node_ref=&tile
-            reorder
-            item=id
-            margin={Padding::all(TILE_INSET)}
-            cursor=CursorIcon::PointingHand
-            on_click={select}
-        >|_: ReorderEntryHandle|
+    let shown = view! {
+        <List spacing=Space::Sm>
             <Frame
+                width=THUMBNAIL_WIDTH
+                aspect_ratio=DEFAULT_RATIO
                 fill=ColorRole::Control
-                border={move || match selected.get() {
-                    true => Border::new(ColorRole::Accent).width(Stroke::Focus),
-                    false => Border::DEFAULT,
-                }}
-                radius=Radius::Md
-                padding=Space::Sm
+                border={Border::DEFAULT}
+                radius=Radius::Sm
+                @test_id={format!("presentation.slide.{id}.picture")}
             >
-                <List spacing=Space::Sm>
-                    <Frame
-                        width=THUMBNAIL_WIDTH
-                        aspect_ratio={ratio}
-                        @test_id={format!("presentation.slide.{id}")}
-                    >
-                        <ChildBlock
-                            editor={editor}
-                            block={target}
-                            mode=ChildMode::Preview
-                        >|handle: ChildBlockHandle|
-                            <SlideStatus state={handle.state} />
-                        </ChildBlock>
-                    </Frame>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                        <Text style=TextStyle::CAPTION>{number}</Text>
-                        <ListItem grow=1.0>
-                            <Text overflow=Overflow::Ellipsis style=TextStyle::CAPTION>{name}</Text>
-                        </ListItem>
-                        <MenuButton
-                            icon_only=true
-                            variant=ButtonVariant::Ghost
-                            label="More"
-                            glyph=ICON_ELLIPSIS
-                            open={menu}
-                            capture_presses=true
-                            @test_id={format!("presentation.slide.{id}.more")}
-                            items={view! {
-                                <MenuItem
-                                    action={duplicate}
-                                    @test_id={format!("presentation.slide.{id}.duplicate")}
-                                />
-                                <MenuItem
-                                    label="Detach slide"
-                                    glyph=ICON_UNLINK
-                                    disabled={read_only}
-                                    @test_id={format!("presentation.slide.{id}.remove")}
-                                    on_click={remove}
-                                />
-                            }}
-                        />
-                    </List>
-                </List>
+                <ChildBlock
+                    editor={editor}
+                    block={target}
+                    mode=ChildMode::Preview
+                >|handle: ChildBlockHandle|
+                    <SlideStatus state={handle.state} />
+                </ChildBlock>
             </Frame>
-        </ReorderEntry>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                <Text style=TextStyle::CAPTION>{number}</Text>
+                <ListItem grow=1.0>
+                    <Text overflow=Overflow::Ellipsis style=TextStyle::CAPTION>{name}</Text>
+                </ListItem>
+            </List>
+        </List>
+    };
+    view! {
+        <List align=Align::Start spacing=Space::None>
+            <Frame width=THUMBNAIL_WIDTH>{shown}</Frame>
+        </List>
     }
 }

@@ -229,6 +229,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
     view! {
         <Collection
             api={collection}
+            label={label}
             item={move |row: ObjectId| CollectionItem {
                 label: row_name(data, row),
                 ..CollectionItem::default()

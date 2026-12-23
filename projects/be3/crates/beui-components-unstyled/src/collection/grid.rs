@@ -4,7 +4,6 @@ use super::{CollectionEntriesHandle, CollectionRoot};
 use crate::roving::RovingLayout;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Direction;
 
 /// The [`Collection`](super::Collection) it is placed in as tiles in rows that wrap: `keys` are
 /// one container's children, which its face lays out in a wrapping `List`.
@@ -26,8 +25,7 @@ where
     CollectionRoot::<K>::of("CollectionGrid").arrange_flat(
         create_memo(move || keys.get()),
         container,
-        Direction::Horizontal,
-        RovingLayout::Wrapped,
+        create_memo(|| RovingLayout::Wrapped),
         face,
     )
 }
