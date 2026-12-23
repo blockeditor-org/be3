@@ -144,7 +144,7 @@ fn AnchoredPopover(
         .flatten()
         .unwrap_or_else(|| viewport.get());
         let anchored = match anchor {
-            PickAnchor::Node(node) => crate::node_anchor(&node),
+            PickAnchor::Node(node) => crate::editor::node_anchor(&node),
             PickAnchor::Rect(rect) => Some(rect),
             PickAnchor::Centre => None,
         };

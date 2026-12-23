@@ -599,7 +599,7 @@ impl Workspace {
         self.dialog.set(Some(dialog));
     }
 
-    pub(crate) fn open_rename(&self, block: Uuid, anchor: Option<Rect>) {
+    pub(crate) fn open_rename(&self, block: Uuid, anchor: PickAnchor) {
         self.editor.rename_block(block, anchor);
     }
 
@@ -1496,13 +1496,13 @@ impl Workspace {
                 }
                 workspace.open(TabItem::new(picked.id(), block_type), container);
                 if !picked.named {
-                    workspace.open_rename(picked.id(), None);
+                    workspace.open_rename(picked.id(), PickAnchor::Centre);
                 }
             },
         );
     }
 
-    pub(crate) fn open_picker(&self, parent: Uuid, anchor: Option<Rect>) {
+    pub(crate) fn open_picker(&self, parent: Uuid, anchor: PickAnchor) {
         let workspace = *self;
         self.editor.pick_block(
             BlockFilter {

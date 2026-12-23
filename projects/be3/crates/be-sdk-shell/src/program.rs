@@ -939,7 +939,7 @@ fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId, floating: 
     }
     let panel = NodeRef::new();
     let menu_open = create_signal(false);
-    let menu_at = create_signal(None::<Pos2>);
+    let menu_at = create_signal(None::<Vec2>);
     let asked = create_memo(move || heard.with(|heard| heard.menu));
     // The last ask heard, kept while the report says nothing, so only a new one opens it.
     let last_asked = create_memo(move |previous: Option<&Option<_>>| {
@@ -954,11 +954,12 @@ fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId, floating: 
             let Some(asked) = asked.get_untracked() else {
                 return;
             };
+            // A window shown again repeats an ask it answered, before its panel is laid out.
             let shown = panel
                 .try_get()
                 .and_then(|node| measure(node).get_untracked());
-            if let Some(shown) = shown {
-                menu_at.set(Some(shown.rect.min + asked.at.to_vec2()));
+            if shown.is_some() {
+                menu_at.set(Some(asked.at.to_vec2()));
                 menu_open.set(true);
             }
         },

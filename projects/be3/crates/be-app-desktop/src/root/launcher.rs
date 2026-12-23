@@ -8,7 +8,7 @@ use be_sdk_beui::{Editor, HostProgram, ProgramAction, ProgramCatalog, ProgramsWa
 const ICON_POINTS: f32 = 32.0;
 const RUN: &str = "run";
 const COLUMNS: usize = 4;
-const RESULTS_HEIGHT: f32 = 320.0;
+const RESULTS_HEIGHT: Size = Size::Custom(320.0);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Programs {
