@@ -82,7 +82,18 @@ impl DockedTabs {
         host: &EditorHost,
         editor: Editor,
     ) {
-        provide_context(saved::keeper(host.clone(), editor, self.kept.handle()));
+        let joined = self
+            .link
+            .borrow()
+            .as_ref()
+            .map(Rc::downgrade)
+            .unwrap_or_default();
+        provide_context(saved::keeper(
+            host.clone(),
+            editor,
+            self.kept.handle(),
+            joined,
+        ));
         beui::dock::provide_dock_chrome(editor.chrome_shown());
         self.built.set(Some(docked));
         match docked {
@@ -158,9 +169,6 @@ impl DockedTabs {
             menued: RefCell::default(),
         });
         *self.link.borrow_mut() = Some(Rc::clone(&link));
-        if docked {
-            saved::keep_joined(&link, editor);
-        }
         let menus = link.menus.handle();
         let sizes = link.bar_sizes.read_only();
         let menued = Rc::downgrade(&link);

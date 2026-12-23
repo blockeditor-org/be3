@@ -1,5 +1,5 @@
 use be_lib_stable_hash::HashMap;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use be_block::DisplaySettings;
@@ -26,6 +26,15 @@ struct SavedDock {
 #[derive(Default)]
 pub(super) struct Saving {
     seen: RefCell<Option<Vec<u8>>>,
+    /// The dock has yet to take a layout another instance kept.
+    following: Cell<bool>,
+}
+
+impl Saving {
+    fn forget(&self) {
+        self.seen.replace(None);
+        self.following.set(false);
+    }
 }
 
 trait Kept {
@@ -40,10 +49,16 @@ pub(super) fn dock_layout_key(block_type: uuid::Uuid) -> String {
     format!("{}/frame", block_type.simple())
 }
 
-pub(super) fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
+fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     let declares = link.declares.handle();
     let declaring = link.declaring.read_only();
     let pushed = link.pushed;
+    let leaving = Rc::downgrade(link);
+    on_cleanup(move || {
+        if let Some(link) = leaving.upgrade() {
+            link.saving.forget();
+        }
+    });
     keep_layout(
         Rc::downgrade(link),
         &link.host,
@@ -56,8 +71,20 @@ pub(super) fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     );
 }
 
-pub(super) fn keeper(host: EditorHost, editor: Editor, claimed: Signal<bool>) -> DockKeeper {
-    DockKeeper::new(move |kept: DockKept| {
+/// Keeps the layout of the editor's dock: `joined`'s where the root hosts it.
+pub(super) fn keeper(
+    host: EditorHost,
+    editor: Editor,
+    claimed: Signal<bool>,
+    joined: Weak<ProtocolLink>,
+) -> DockKeeper {
+    DockKeeper::new(move |kept: Option<DockKept>| {
+        let Some(kept) = kept else {
+            if let Some(joined) = joined.upgrade() {
+                keep_joined(&joined, editor);
+            }
+            return;
+        };
         if !claimed.get_untracked() {
             claimed.set(true);
         }
@@ -104,7 +131,7 @@ fn keep_layout<T: Kept + 'static>(
             return;
         };
         if !declared.get() {
-            kept.saving().seen.replace(None);
+            kept.saving().forget();
             return;
         }
         let saved = saved.get();
@@ -134,6 +161,9 @@ fn encoded(kept: &impl Kept) -> Option<Vec<u8>> {
     .ok()
 }
 
+/// Lays the dock out as another instance kept it. What it comes to is no change to keep, even where
+/// this instance holds other tabs than that one and so cannot be laid out quite like it: the two
+/// would follow each other for good.
 fn follow_saved(kept: &impl Kept, saved: Option<Vec<u8>>) {
     let saving = kept.saving();
     if *saving.seen.borrow() == saved {
@@ -157,16 +187,21 @@ fn follow_saved(kept: &impl Kept, saved: Option<Vec<u8>>) {
         current.get(key).copied()
     });
     kept.restore(spec);
+    match encoded(kept) {
+        Some(now) => _ = saving.seen.replace(Some(now)),
+        None => saving.following.set(true),
+    }
 }
 
 fn changed_layout(kept: &impl Kept) -> Option<Vec<u8>> {
     let saving = kept.saving();
     let encoded = encoded(kept)?;
+    let following = saving.following.replace(false);
     if saving.seen.borrow().as_ref() == Some(&encoded) {
         return None;
     }
     saving.seen.replace(Some(encoded.clone()));
-    Some(encoded)
+    (!following).then_some(encoded)
 }
 
 impl Kept for ProtocolLink {
