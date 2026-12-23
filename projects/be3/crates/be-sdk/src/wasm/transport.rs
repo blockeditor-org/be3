@@ -54,7 +54,6 @@ impl Editor {
     pub fn step(
         &mut self,
         inbound: Vec<Vec<u8>>,
-        _woken: bool,
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<Flow, String> {
         self.runtime.begin_step();

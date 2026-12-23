@@ -11,12 +11,7 @@ impl Guest for Remaps {
         Ok(Self(Module::default()))
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _woken: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         outbound.extend(inbound.iter().map(|request| self.0.handle(request)));
         Ok(Flow::Running)
     }

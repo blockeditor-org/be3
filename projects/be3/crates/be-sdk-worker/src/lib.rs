@@ -207,7 +207,6 @@ impl<W: Work> be_wasm_guest_abi::Guest for Exported<W> {
     fn step(
         &mut self,
         jobs: Vec<Vec<u8>>,
-        _woken: bool,
         answers: &mut Vec<Vec<u8>>,
     ) -> Result<be_wasm_guest_abi::Flow, String> {
         for job in jobs {

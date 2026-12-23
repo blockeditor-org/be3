@@ -24,12 +24,7 @@ impl Guest for Painter {
         Ok(Self::Unpainted)
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _woken: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         for asked in inbound {
             match self {
                 Self::Unpainted => {

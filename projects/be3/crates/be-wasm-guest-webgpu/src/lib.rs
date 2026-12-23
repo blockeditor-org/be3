@@ -56,12 +56,7 @@ impl Guest for Probe {
         })
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _woken: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         if inbound.is_empty() {
             return Ok(match self.shapes.poll() {
                 Some(()) => {

@@ -837,12 +837,7 @@ impl Guest for Settling {
         })
     }
 
-    fn step(
-        &mut self,
-        inbound: Vec<Vec<u8>>,
-        _: bool,
-        outbound: &mut Vec<Vec<u8>>,
-    ) -> Result<Flow, String> {
+    fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
         self.executor.step(inbound, outbound)?;
         if self.spinning.get() || self.waking.replace(false) {
             self.waker.wake();

@@ -1,12 +1,6 @@
-use std::{
-    cell::RefCell,
-    sync::atomic::{AtomicBool, Ordering},
-    thread::LocalKey,
-};
+use std::{cell::RefCell, thread::LocalKey};
 
 use crate::{Flow, Guest, Waker, bindings::be3::guest::host};
-
-static WOKEN: AtomicBool = AtomicBool::new(false);
 
 pub type Slot<G> = LocalKey<RefCell<Option<G>>>;
 
@@ -27,10 +21,7 @@ pub fn report_panics() {
 }
 
 pub fn waker() -> Waker {
-    Waker::new(|| {
-        WOKEN.store(true, Ordering::Release);
-        host::wake();
-    })
+    Waker::new(host::wake)
 }
 
 pub fn start<G: Guest>(slot: &'static Slot<G>) {
@@ -49,10 +40,9 @@ pub fn step<G: Guest>(slot: &'static Slot<G>) {
     while let Some(frame) = host::receive() {
         inbound.push(frame);
     }
-    let woken = WOKEN.swap(false, Ordering::AcqRel);
     let mut outbound = Vec::new();
     let outcome = slot.with(|slot| match slot.borrow_mut().as_mut() {
-        Some(guest) => guest.step(inbound, woken, &mut outbound),
+        Some(guest) => guest.step(inbound, &mut outbound),
         None => Ok(Flow::Running),
     });
     post(outbound);
