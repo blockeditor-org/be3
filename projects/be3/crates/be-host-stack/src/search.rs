@@ -302,7 +302,7 @@ pub struct Searching {
     /// Blocks queued that the mirror cannot place, with the first block on their way up it
     /// does not hold, which `Owner::Search` asks it for: queued again once it is listed.
     unplaced: BTreeMap<Uuid, Uuid>,
-    /// The connection is not attached: `unplaced` waits for the mirror, which cannot list
+    /// The connection is not attached, for an account with a server: `unplaced` waits for the mirror, which cannot list
     /// anything until it is, so the blocks in it leave a search complete meanwhile.
     offline: bool,
     /// Blocks dropped from indexing because the mirror could not place them even once it had
@@ -720,9 +720,11 @@ impl Searching {
         }
     }
 
-    /// The blocks the mirror is asked for so queued blocks can be placed (`unplaced`).
-    fn unplaced_wanted(&self) -> impl Iterator<Item = Uuid> + '_ {
-        self.unplaced.values().copied()
+    /// What the mirror is asked for so queued blocks can be placed (`unplaced`): each one's
+    /// whole way up, as the mirror lets go of what nothing asks for, and asked for one block of
+    /// it at a time would let go of the one below.
+    fn unplaced_wanted(&self) -> impl Iterator<Item = GraphQuery> + '_ {
+        self.unplaced.keys().copied().map(GraphQuery::Parents)
     }
 
     /// Takes the queued blocks (a test's way to see what `index` would look at).
@@ -1288,7 +1290,8 @@ async fn index(
         );
         held.search
             .release_partial(|content_type| be_block_type_host::kind_of(content_type).is_some());
-        held.search.set_attached(peer.is_attached());
+        held.search
+            .set_attached(peer.is_attached() || peer.is_local());
         {
             let state = &mut *held;
             let graph = &state.seen.graph;
@@ -1318,15 +1321,15 @@ async fn index(
                 _ => place(&held.graph, block),
             };
             let root = match placed {
-                Place::Unknown if held.graph.fetching() => {
-                    kept.insert(block);
-                    continue;
-                }
                 // The mirror is asked for what it lacks on the block's way up (`Owner::Search`),
                 // and the block waits for it rather than leaving the index for good.
                 Place::Unknown => {
-                    if let Some(missing) = missing_above(&held.graph, block) {
-                        held.search.wait_to_place(block, missing);
+                    match missing_above(&held.graph, block) {
+                        Some(missing) => held.search.wait_to_place(block, missing),
+                        None if held.graph.fetching() => {
+                            kept.insert(block);
+                        }
+                        None => {}
                     }
                     continue;
                 }
@@ -3226,7 +3229,7 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
     let moving: Vec<Uuid> = held.search.moving_indexes().collect();
     followed.extend(moving.into_iter().map(GraphQuery::Block));
     // What the mirror lacks to place a queued block (`unplaced`).
-    followed.extend(held.search.unplaced_wanted().map(GraphQuery::Block));
+    followed.extend(held.search.unplaced_wanted());
     let mut seen = HashSet::new();
     followed.retain(|query| seen.insert(*query));
     if held.graph.wanted(Owner::Search) != followed.as_slice() {
