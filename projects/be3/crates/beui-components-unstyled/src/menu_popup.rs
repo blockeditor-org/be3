@@ -7,8 +7,8 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::Placement;
 use beui_view::types::Pos2;
+use beui_view::types::{Key, KeyPhase, Placement};
 
 /// What the parts of one menu share, found through context: its root is a [`Menu`] or a
 /// `ContextMenu`.
@@ -71,6 +71,34 @@ impl MenuRoot {
         });
         Level::new(self.items.clone(), active, choose)
     }
+}
+
+/// Runs `open` on Shift+F10 or the Menu key with the focus on `holder`, inside it or on the
+/// control it belongs to; Ctrl or Alt with either is left alone.
+pub(crate) fn on_menu_key(holder: NodeRef, disabled: Prop<bool>, open: impl Fn() + 'static) {
+    on_key(
+        KeyAt::Control(holder),
+        KeyPhase::Bubble,
+        KeyReveal::Focus,
+        move |event| {
+            let Some(press) = event.press() else {
+                return false;
+            };
+            let held = press.modifiers;
+            let menu_key = match press.key {
+                Key::F10 => held.shift && !held.ctrl && !held.alt,
+                Key::ContextMenu => !held.ctrl && !held.alt,
+                _ => false,
+            };
+            if !menu_key || event.target.node.is_none() || disabled.get_untracked() {
+                return false;
+            }
+            if press.pressed {
+                open();
+            }
+            true
+        },
+    );
 }
 
 /// The root of a menu of `items`, which lays out nothing itself. Among what it builds are a

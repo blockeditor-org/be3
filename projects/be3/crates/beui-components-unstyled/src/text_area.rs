@@ -1914,7 +1914,10 @@ fn Editing(field: Field) -> NodeId {
     let press = crate::Press::new()
         .on_press(move |event: PointerPress| press(&cx, event))
         .on_click_at(move |event: PointerPress| tap(&cx, event))
-        .on_secondary_press(move |event: PointerPress| hold(&cx, event));
+        .on_secondary_press(move |event: PointerPress| {
+            hold(&cx, event);
+            false
+        });
     let gesture = crate::Drag::new()
         .on_drag(move |event: PointerPress| extend(&cx, event))
         .repeat(autoscroll)

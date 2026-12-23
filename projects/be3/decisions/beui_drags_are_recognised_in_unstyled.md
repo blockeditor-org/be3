@@ -12,8 +12,9 @@ deferred to its release (a press outside) happens, and it hears `PointerStage::H
 primary button, after which every movement of the finger is its and the HTML core keeps the
 browser from panning. Only that one node keeps a held finger, as only one can follow it. With no
 such owner the hold is a secondary press, as a secondary button's is: every owner loses the
-press, and every node under the finger that takes secondary presses hears `Held` with the
-secondary button, innermost last (a canvas notes where, the context menu around it opens). With
+press, and the nodes under the finger that take secondary presses hear `Held` with the
+secondary button, innermost first until one answers that it took it (a canvas notes where, the
+context menu around it opens; a button's own menu keeps the one around it shut). With
 neither, a hold does nothing: the press goes on, and lifting the finger clicks, as a phone's
 button does; the HTML core ends such a press with an owned `Up` at its release, since a phone's
 browser sends no click after a long press. Each owner ends its own press there, so on the HTML

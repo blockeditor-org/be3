@@ -526,7 +526,8 @@ finger scrolls.
 ## Claiming presses
 
 `capture_presses` on an `Interactive` around a control wins its presses from a
-pressable surface around it (a tab's close cross). An `Interactive` with `claims` takes every
+pressable surface around it (a tab's close cross); a surface with
+`leaves_controls` leaves every control inside it its own (a collection's entry). An `Interactive` with `claims` takes every
 press in an area while given modifiers are held, before `capture_presses` and
 outermost first, and the press never reaches a forwarding catcher beneath: that
 is how the window manager takes Super+drag from apps and Wayland programs.

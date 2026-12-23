@@ -34,6 +34,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
         cursor_image,
         pointer_locked,
         capture_presses,
+        leaves_controls,
         presses,
         takes,
         touch_target,
@@ -97,6 +98,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
             focus.on_key = on_key;
             focus.on_motion = on_motion;
         }
+        node.leaves_controls = leaves_controls;
         node.on_hover_change = on_hover_change;
         node.on_hover_move = on_hover_move;
         node.on_pointed_change = on_pointed_change;

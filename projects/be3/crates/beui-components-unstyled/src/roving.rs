@@ -730,6 +730,7 @@ where
     let gesture = press.on_pressed_change(active);
     view! {
         <Interactive
+            leaves_controls={!press_clicks}
             presses={gesture.presses()}
             on_pointer={gesture.on_pointer()}
             @node_ref=&built

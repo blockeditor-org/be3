@@ -431,8 +431,8 @@ hears `Press::on_cancel`. An owner drags it with `unstyled::Drag`. A finger held
 still for `LONG_PRESS_DELAY` is settled once among the owners of its press: the
 innermost whose claim holds (`after_hold()`, `.held()`) keeps it
 (`Drag::on_held`, a reorder handle's lift); with none, it is a secondary press
-for every node under it that takes one (`Press::on_secondary_press`, a context
-menu); with neither, nothing happens and lifting it clicks. On the web a claim
+for the innermost node under it that takes it (`Press::on_secondary_press`, a
+context menu); with neither, nothing happens and lifting it clicks. On the web a claim
 is also the node's `touch-action`, and a kept hold stops the browser panning.
 Touch never hovers, and focus moves only once a gesture resolves as a tap. The
 inspector's "Emulate touch with mouse" (Ctrl+Shift+I) turns the mouse into a

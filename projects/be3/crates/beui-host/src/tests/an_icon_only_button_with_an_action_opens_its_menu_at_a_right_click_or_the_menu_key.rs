@@ -4,7 +4,7 @@ use crate::reactive::*;
 use crate::styled::*;
 
 #[test]
-fn an_icon_only_button_with_an_action_opens_its_menu_at_a_right_click() {
+fn an_icon_only_button_with_an_action_opens_its_menu_at_a_right_click_or_the_menu_key() {
     let _root = crate::reactive::RootScope::new();
     let clicks = create_signal(0);
     let open = create_signal(false);
@@ -32,4 +32,18 @@ fn an_icon_only_button_with_an_action_opens_its_menu_at_a_right_click() {
     harness.up(pos, PointerButton::Secondary);
     harness.frame(Vec::new());
     assert_eq!((clicks.get_untracked(), open.get_untracked()), (1, true));
+
+    harness.key(Key::Escape, Modifiers::NONE);
+    harness.frame(Vec::new());
+    for (key, held) in [
+        (Key::ContextMenu, Modifiers::NONE),
+        (Key::F10, Modifiers::SHIFT),
+    ] {
+        assert!(!open.get_untracked());
+        harness.key(key, held);
+        harness.frame(Vec::new());
+        assert_eq!((clicks.get_untracked(), open.get_untracked()), (1, true));
+        harness.key(Key::Escape, Modifiers::NONE);
+        harness.frame(Vec::new());
+    }
 }

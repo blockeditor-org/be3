@@ -20,17 +20,18 @@ fn a_capturing_button_takes_the_press_from_the_row_it_sits_in() {
                     <List direction=Direction::Horizontal align=Align::Center spacing=0.0>
                         <Text>"a row that opens something"</Text>
                         <Spacer />
-                        <unstyled::Button
-                            @node_ref=&inner
-                            tab_stop=false
-                            capture_presses=true
-                            on_click={move || {
-                                inner_clicks.update(|inner_clicks| *inner_clicks += 1)
-                            }}
-                            face={move |_: unstyled::ButtonHandle| view! {
-                                <Text>"add"</Text>
-                            }}
-                        />
+                        <Interactive capture_presses=true>
+                            <unstyled::Button
+                                @node_ref=&inner
+                                tab_stop=false
+                                on_click={move || {
+                                    inner_clicks.update(|inner_clicks| *inner_clicks += 1)
+                                }}
+                                face={move |_: unstyled::ButtonHandle| view! {
+                                    <Text>"add"</Text>
+                                }}
+                            />
+                        </Interactive>
                     </List>
                 </unstyled::Button>
             </List>
@@ -47,12 +48,12 @@ fn a_capturing_button_takes_the_press_from_the_row_it_sits_in() {
     assert_eq!(
         inner_clicks.get_untracked(),
         1,
-        "the captured button answers"
+        "the capturing button answers"
     );
     assert_eq!(
         row_clicks.get_untracked(),
         0,
-        "a press the captured button took must not reach the row around it"
+        "a press the capturing button took must not reach the row around it"
     );
 
     let rect = harness.rect(row);

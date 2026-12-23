@@ -25,7 +25,7 @@ use beui_view::types::{Align, Direction, Justify};
 
 mod split;
 
-use split::{MainFace, SplitFrame};
+use split::{ArrowFace, MainFace, SplitFrame};
 
 const GLYPH_SPACING: Space = Space::Sm;
 const MIN_HIT: Size = Size::Custom(24.0);
@@ -94,6 +94,17 @@ impl ButtonSize {
         }
     }
 
+    /// Around each half of a button beside its arrow: the label's sides, the arrow's sides, and
+    /// above and below both.
+    fn split_padding(self) -> (Space, Space, Space) {
+        match self {
+            ButtonSize::Inline | ButtonSize::Small => (Space::Xs, Space::Xs2, Space::None),
+            ButtonSize::Compact => (Space::Md, Space::Xs, Space::Xs),
+            ButtonSize::Regular => (Space::Lg, Space::Xs, Space::Sm),
+            ButtonSize::Toolbar => (Space::Sm, Space::Xs2, Space::None),
+        }
+    }
+
     fn focus_ring_offset(self) -> Stroke {
         match self {
             ButtonSize::Inline | ButtonSize::Small => Stroke::Hairline,
@@ -153,9 +164,9 @@ impl ButtonRole {
 }
 
 /// A button, which may open a `menu` or, given children, a popover of them. One with an
-/// `on_click` and a `menu` shows the menu's arrow beside its action, called `menu_label`; an
-/// `icon_only` one has no room for it, and a right click or a finger held still opens the menu.
-/// The one with the arrow has one `size`, and is not `wide`.
+/// `on_click` too shows an arrow beside its action that opens them, called `menu_label`; an
+/// `icon_only` one has no room for it, and opens them as a context menu opens. Whether such a
+/// button is `icon_only` does not change.
 #[component]
 pub fn Button(
     #[prop(default = String::new())] label: Prop<String>,
@@ -205,6 +216,8 @@ pub fn Button(
     let disabled = create_memo(move || disabled.get() || busy.get());
     let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
     let icon_only = create_memo(move || icon_only.get());
+    let wide = create_memo(move || wide.get());
+    let tab_stop = create_memo(move || tab_stop.get());
     let pressed = toggled.map_or(Prop::Static(false), IntoProp::into_prop);
     let opens = match (menu.is_empty(), &popover) {
         (true, None) => None,
@@ -212,9 +225,17 @@ pub fn Button(
         (true, Some(_)) => Some(Opens::Popover),
         (false, Some(_)) => panic!("a `Button` opens a menu or a popover, not both"),
     };
-    let acts = action.is_some() || !on_click.is_empty();
-    let split = acts && opens == Some(Opens::Menu) && !icon_only.get_untracked();
-    let opens = opens.filter(|_| !split);
+    let acts = opens.is_some() && (action.is_some() || !on_click.is_empty());
+    let split = acts && !icon_only.get_untracked();
+    if acts {
+        create_effect(move || {
+            debug_assert_eq!(
+                icon_only.get(),
+                !split,
+                "a `Button` with an action and an arrow is `icon_only` or not for good"
+            );
+        });
+    }
     let arrow = match opens {
         Some(Opens::Menu) => Prop::dynamic(move || {
             (!icon_only.get() && role.get() != ButtonRole::Quiet).then_some(ICON_CHEVRON_DOWN)
@@ -222,7 +243,7 @@ pub fn Button(
         _ => Prop::Static(None),
     };
     let named = label.clone();
-    let button = move || {
+    let button = Build::new(move || {
         view! {
             <unstyled::Button
                 label
@@ -232,17 +253,17 @@ pub fn Button(
                 action
                 disabled={disabled}
                 focus_request
-                tab_stop
+                tab_stop={tab_stop}
                 submit
                 toggled={toggled.map(IntoProp::into_prop)}
                 status
-                opens
+                opens={opens.filter(|_| !split)}
                 on_click={on_click}
                 on_focus_change={on_focus_change}
             >|handle: ButtonHandle| {
                 match split {
                     true => view! {
-                        <MainFace handle role pressed busy image placeholder leading />
+                        <MainFace handle role size pressed busy wide image placeholder leading />
                     },
                     false => view! {
                         <ButtonFace
@@ -253,7 +274,7 @@ pub fn Button(
                             image
                             pressed
                             busy={busy}
-                            wide
+                            wide={wide}
                             placeholder
                             leading
                         />
@@ -261,18 +282,14 @@ pub fn Button(
                 }
             }</unstyled::Button>
         }
-    };
-    if split {
-        return view! {
-            <SplitFrame label=named role disabled menu menu_label open main={button} />
-        };
-    }
-    match opens {
-        None => button(),
+    });
+    let group = named.clone();
+    let opening = move |trigger: Build<NodeId>| match opens {
+        None => trigger.call(),
         Some(Opens::Menu) => view! {
             <unstyled::Menu items=menu open>||
                 <List spacing=Space::None>
-                    {button()}
+                    {trigger.call()}
                     <unstyled::MenuPopup>|popup: PopupHandle|
                         <MenuFace popup />
                     </unstyled::MenuPopup>
@@ -285,7 +302,7 @@ pub fn Button(
             view! {
                 <unstyled::Popover label=named disabled={disabled} open>||
                     <List spacing=Space::None>
-                        {button()}
+                        {trigger.call()}
                         <unstyled::PopoverPopup>|popup: PopupHandle|
                             <PopupFace popup max_width={max_width}>||
                                 <unstyled::PopoverContent>
@@ -297,6 +314,33 @@ pub fn Button(
                 </unstyled::Popover>
             }
         }
+    };
+    if !split {
+        return opening(button);
+    }
+    let arrow = Build::new(move || {
+        view! {
+            <unstyled::Button
+                opens
+                label={menu_label}
+                icon_only=true
+                disabled={disabled}
+                tab_stop={tab_stop}
+            >|handle: ButtonHandle|
+                <ArrowFace handle role size />
+            </unstyled::Button>
+        }
+    });
+    view! {
+        <SplitFrame
+            label=group
+            role
+            size
+            disabled
+            wide
+            main={button.call()}
+            arrow={opening(arrow)}
+        />
     }
 }
 

@@ -44,7 +44,7 @@ pub struct CollectionEntryHandle<K> {
 
 /// What the parts of the entry around them act on.
 #[derive(Clone, Copy)]
-pub(crate) struct CollectionEntryRoot {
+pub(super) struct CollectionEntryRoot {
     pub(super) item: Memo<CollectionItem>,
     pub(super) toggle: Callback<()>,
     click: Callback<PointerPress>,
@@ -284,6 +284,7 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
         <Interactive
             presses={press.presses()}
             on_pointer={press.on_pointer()}
+            leaves_controls=true
             cursor=CursorIcon::PointingHand
             on_hover_change={hovered}
         >

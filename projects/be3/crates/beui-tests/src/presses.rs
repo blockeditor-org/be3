@@ -48,7 +48,10 @@ pub fn PressFixture() -> NodeId {
     let press = beui::styled::Press::new()
         .on_click(move || clicks.update(|clicks| *clicks += 1))
         .on_click_at(move |press: PointerPress| count.set(press.clicks))
-        .on_secondary_press(move |_: PointerPress| secondary.update(|count| *count += 1))
+        .on_secondary_press(move |_: PointerPress| {
+            secondary.update(|count| *count += 1);
+            true
+        })
         .on_middle_click(move || middle.update(|count| *count += 1))
         .listening(move |input: PointerInput| {
             listened.set(true);
@@ -84,6 +87,13 @@ pub fn PressFixture() -> NodeId {
         outer_middle.update(|count| *count += 1);
     });
     let row = beui::styled::Press::new().on_click(move || rows.update(|rows| *rows += 1));
+    // An item that leaves the presses on its button to it.
+    let items = create_signal((0_u32, 0_u32));
+    let item_report = create_memo(move || {
+        let (item, button) = items.get();
+        format!("Item clicked {item}, its button {button}")
+    });
+    let item = beui::styled::Press::new().on_click(move || items.update(|(item, _)| *item += 1));
     // A plain button: a finger held on it, which nothing takes the hold of, clicks when it
     // lifts.
     let plain_clicks = create_signal(0_u32);
@@ -155,6 +165,23 @@ pub fn PressFixture() -> NodeId {
                 </Scroll>
             </Frame>
             <Text>{scrolled}</Text>
+            <Interactive
+                @test_id="press.item"
+                presses={item.presses()}
+                on_pointer={item.on_pointer()}
+                leaves_controls=true
+            >
+                <Frame width=Size::Custom(240.0) padding=Space::Md>
+                    <List direction=beui::Direction::Horizontal spacing=Space::Md>
+                        <Text>"An item"</Text>
+                        <Button
+                            label="Its button"
+                            on_click={move || items.update(|(_, button)| *button += 1)}
+                        />
+                    </List>
+                </Frame>
+            </Interactive>
+            <Text>{item_report}</Text>
         </List>
     }
 }
@@ -238,7 +265,10 @@ pub fn DragsFixture() -> NodeId {
     let keeper =
         beui::styled::Drag::new().on_held(move |_: PointerPress| kept.update(|count| *count += 1));
     let inner = beui::styled::Press::new()
-        .on_secondary_press(move |_: PointerPress| inner_menus.update(|count| *count += 1))
+        .on_secondary_press(move |_: PointerPress| {
+            inner_menus.update(|count| *count += 1);
+            true
+        })
         .on_cancel(move || inner_cancels.update(|count| *count += 1));
     let keeper_too = beui::styled::Drag::new()
         .on_held(move |_: PointerPress| kept_too.update(|count| *count += 1));

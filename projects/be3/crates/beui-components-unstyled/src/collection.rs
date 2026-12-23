@@ -22,8 +22,6 @@ mod list;
 mod reveal;
 mod tree;
 
-pub(crate) use entry::CollectionEntryRoot;
-
 use drops::DropRows;
 pub use drops::{RowDrag, RowDrop, RowDrops, RowPlaces};
 pub use entry::{

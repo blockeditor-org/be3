@@ -29,8 +29,9 @@ mod a_beak_follows_its_pointer_frame_when_the_panel_changes_size;
 mod a_blocking_window_of_its_own_is_left_out_of_the_cover_its_window_reports;
 mod a_break_in_rich_text_ends_the_line_but_holds_no_bytes;
 mod a_button_hidden_while_hovered_is_not_hovered_when_it_comes_back;
-mod a_button_in_a_collections_entry_keeps_its_press_from_the_entry;
 mod a_button_that_leaves_focus_alone_keeps_the_keyboard_on_the_text;
+mod a_button_with_an_action_and_a_popover_has_an_arrow_that_opens_it;
+mod a_button_with_its_own_menu_inside_a_context_menu_opens_only_its_own;
 mod a_calendar_jumps_to_a_month_from_its_months_view;
 mod a_calendar_keeps_its_focus_from_its_first_day_on;
 mod a_calendar_reaches_a_distant_year_from_its_years_view;
@@ -115,6 +116,7 @@ mod a_context_menu_reads_its_rows_as_named_menu_items;
 mod a_context_menu_row_loses_its_highlight_when_the_pointer_leaves_it;
 mod a_context_menu_too_long_for_the_window_stays_inside_it_and_scrolls;
 mod a_context_menu_without_a_layer_space_stays_in_its_window;
+mod a_control_in_a_collections_entry_keeps_its_press_from_the_entry;
 mod a_copyable_text_input_copies_from_its_button_without_selecting;
 mod a_covering_picture_paints_only_the_part_inside_its_frame;
 mod a_crowded_dock_tab_bar_scrolls_rather_than_spilling;
@@ -798,7 +800,7 @@ mod an_escaped_overlay_under_a_moved_opener_is_described_where_it_is_shown;
 mod an_exiting_runner_lets_its_program_go_while_its_renderers_are_still_there;
 mod an_icon_in_rich_text_takes_room_and_spacing_but_no_bytes;
 mod an_icon_is_as_tall_as_the_text_it_sits_with;
-mod an_icon_only_button_with_an_action_opens_its_menu_at_a_right_click;
+mod an_icon_only_button_with_an_action_opens_its_menu_at_a_right_click_or_the_menu_key;
 mod an_idle_frame_describes_no_accessibility_nodes_and_one_changed_row_describes_few;
 mod an_ime_composition_is_written_as_it_is_composed_and_holds_the_keys_meanwhile;
 mod an_ime_composition_pushes_the_text_after_the_caret_along;
@@ -2794,7 +2796,10 @@ fn CountingTab(id: u64, presses: Signal<u32>) -> dock::DockEntry {
 fn CountingPanel(id: u64, presses: Signal<u32>) -> NodeId {
     let press = beui::styled::Press::new()
         .on_press(move |_: beui::PointerPress| presses.update(|presses| *presses += 1))
-        .on_secondary_press(move |_: beui::PointerPress| presses.update(|presses| *presses += 1));
+        .on_secondary_press(move |_: beui::PointerPress| {
+            presses.update(|presses| *presses += 1);
+            false
+        });
     view! {
         <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
             <Frame @test_id={format!("content.{id}")} />

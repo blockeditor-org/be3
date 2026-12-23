@@ -297,7 +297,7 @@ fn tell(doc: &Document, rects: &Rects, session: &Session, stage: PointerStage, p
 
 /// Hands `id` its press's sample at `pos`, when it owns the press and hears it
 /// (`InteractiveNode::hears_presses`, projects/be3/decisions/beui_presses_are_declared_and_press_recognises_them.md):
-/// `inside` says whether the press is over it in the window it began in.
+/// `inside` says whether the press is over it in the window it began in. Answers what it does.
 fn own(
     doc: &Document,
     rects: &Rects,
@@ -305,7 +305,7 @@ fn own(
     id: NodeId,
     stage: PointerStage,
     pos: Pos2,
-) {
+) -> bool {
     let hears =
         match session.role {
             Role::Press => interactive(doc, id).is_some_and(InteractiveNode::hears_presses),
@@ -316,7 +316,7 @@ fn own(
             Role::Finger | Role::Other => false,
         };
     let Some(rect) = rect_of(doc, rects, id).filter(|_| hears) else {
-        return;
+        return false;
     };
     let input = session.input(rects, id, stage, pos);
     hear(
@@ -327,7 +327,7 @@ fn own(
             press: Some(session.press(rect, pos)),
             ..input
         },
-    );
+    )
 }
 
 #[derive(Default)]
@@ -796,15 +796,37 @@ fn focus_target(doc: &Document, rects: &Rects, reached: &[NodeId], pos: Pos2) ->
     }
 }
 
+/// The nodes of `path`, innermost first, that a press on what is inside them reaches: not those
+/// that leave it to the control it is on (`InteractiveNode::leaves_controls`).
+fn unless_left(doc: &Document, rects: &Rects, path: &[NodeId], pos: Pos2) -> Vec<NodeId> {
+    let mut on_control = false;
+    path.iter()
+        .copied()
+        .filter(|id| {
+            let Some(node) = interactive(doc, *id) else {
+                return true;
+            };
+            if node.leaves_controls {
+                return !on_control;
+            }
+            let control = node
+                .focus
+                .as_ref()
+                .is_some_and(|focus| !focus.yields_tab_stop);
+            on_control |= control && over(rects, *id, pos);
+            true
+        })
+        .collect()
+}
+
 fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Option<NodeId>) {
     let pos = session.pos;
     let (reached, captured) = match claimant {
         Some(claimant) => (vec![claimant], true),
         None => reached(doc, frame.rects, &session.path, pos),
     };
-    session.owners = reached
-        .iter()
-        .copied()
+    session.owners = unless_left(doc, frame.rects, &reached, pos)
+        .into_iter()
         .filter(|id| interactive(doc, *id).is_some_and(InteractiveNode::holds_presses))
         .collect();
     let target = focus_target(doc, frame.rects, &reached, pos);
@@ -829,7 +851,7 @@ fn press(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Opt
 fn secondary(doc: &mut Document, frame: &Frame, session: &mut Session, claimant: Option<NodeId>) {
     let pos = session.pos;
     doc.set_focus_visible(false);
-    session.owners = match claimant {
+    let owners = match claimant {
         Some(claimant) => vec![claimant],
         None => session
             .path
@@ -841,8 +863,12 @@ fn secondary(doc: &mut Document, frame: &Frame, session: &mut Session, claimant:
             })
             .collect(),
     };
-    for owner in session.owners.clone().into_iter().rev() {
-        own(doc, frame.rects, session, owner, PointerStage::Down, pos);
+    session.owners.clear();
+    for owner in owners {
+        session.owners.push(owner);
+        if own(doc, frame.rects, session, owner, PointerStage::Down, pos) {
+            break;
+        }
     }
 }
 
@@ -884,10 +910,8 @@ fn middle(
     };
     session.listeners = taker.into_iter().collect();
     // The innermost node that takes middle presses owns one, as the HTML core stops it there.
-    session.owners = session
-        .path
-        .iter()
-        .copied()
+    session.owners = unless_left(doc, frame.rects, &session.path, pos)
+        .into_iter()
         .find(|id| {
             over(frame.rects, *id, pos)
                 && interactive(doc, *id).is_some_and(InteractiveNode::takes_middle)
@@ -1288,7 +1312,7 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     });
     let held = |doc: &Document, id: NodeId, button: PointerButton| {
         let Some(rect) = rect_of(doc, frame.rects, id) else {
-            return;
+            return false;
         };
         let session = &doc.pointers.sessions[index];
         let input = PointerInput {
@@ -1296,10 +1320,12 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
             press: Some(session.press(rect, pos)),
             ..session.input(frame.rects, id, PointerStage::Held, pos)
         };
-        hear(doc, id, input);
+        hear(doc, id, input)
     };
     match keeper {
-        Some(keeper) => held(doc, keeper, PointerButton::Primary),
+        Some(keeper) => {
+            held(doc, keeper, PointerButton::Primary);
+        }
         None => {
             // A hold that is a secondary press reports a press outside as a secondary press does.
             doc.input.acted = Acted::Pointer(pos);
@@ -1312,8 +1338,10 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
                 pos,
                 false,
             );
-            for id in secondary.into_iter().rev() {
-                held(doc, id, PointerButton::Secondary);
+            for id in secondary {
+                if held(doc, id, PointerButton::Secondary) {
+                    break;
+                }
             }
         }
     }

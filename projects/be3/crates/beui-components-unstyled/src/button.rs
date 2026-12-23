@@ -1,6 +1,5 @@
 use crate::actions::{Action, action_disabled, action_glyph, action_label, action_tooltip};
-use crate::collection::CollectionEntryRoot;
-use crate::menu_popup::MenuRoot;
+use crate::menu_popup::{MenuRoot, on_menu_key};
 use crate::popover::PopoverRoot;
 use accesskit::{HasPopup, Node, Role, Toggled};
 use beui_view::types::icons::Glyph;
@@ -83,9 +82,6 @@ pub fn Button(
     #[prop(default = Role::Button)] role: Role,
     action: Option<Action>,
     #[prop(default = false)] disabled: Prop<bool>,
-    /// Keeps its presses from what it lies in. One in a `CollectionEntry` does so unasked.
-    #[prop(default = false)]
-    capture_presses: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
     #[prop(default = true)] press_focus: Prop<bool>,
     /// Takes the focus when it becomes true (or starts true), and gives it up when it
@@ -101,7 +97,8 @@ pub fn Button(
     expanded: Option<Prop<bool>>,
     toggled: Option<Prop<bool>>,
     /// What a click opens and closes. A button that has an `on_click` or an `action` too does
-    /// that on a click instead, and a secondary press or a finger held still opens it.
+    /// that on a click instead, and opens this as a context menu opens: on a secondary press, a
+    /// finger held still, Shift+F10 or the Menu key.
     opens: Option<Opens>,
     /// A state read out after the button's name ("Not running"), which no tooltip shows,
     /// unlike `description`.
@@ -127,10 +124,6 @@ pub fn Button(
     let label = create_memo(move || label.get());
     let glyph = create_memo(move || glyph.get());
     let icon_only = create_memo(move || icon_only.get());
-    let capture_presses = match use_context::<CollectionEntryRoot>() {
-        Some(_) => Prop::Static(true),
-        None => capture_presses,
-    };
     let trigger = opens.map(Opens::trigger);
     let expanded = expanded.or_else(|| trigger.map(|trigger| trigger.open.into_prop()));
     let expanded = expanded.map(|expanded| create_memo(move || expanded.get()));
@@ -261,11 +254,18 @@ pub fn Button(
         false => (by_key, Callback::new(move |()| key_click())),
     };
     let opened = match trigger.filter(|_| acts) {
-        Some(trigger) => Callback::new(move |_: PointerPress| {
-            if !disabled.get_untracked() {
-                trigger.open.set(true);
-            }
-        }),
+        Some(trigger) => {
+            on_menu_key(trigger.node, disabled.into_prop(), move || {
+                trigger.open.set(true)
+            });
+            Callback::new(move |_: PointerPress| {
+                let opens = !disabled.get_untracked();
+                if opens {
+                    trigger.open.set(true);
+                }
+                opens
+            })
+        }
         None => Callback::empty(),
     };
     let press = crate::Press::new()
@@ -292,7 +292,6 @@ pub fn Button(
             on_activate_change={key_active_change}
             on_activate={key_click}
             cursor
-            capture_presses
             on_hover_change={hovered}
             on_hover_move={on_hover_move}
             on_pointed_change={pointed}

@@ -503,6 +503,7 @@ pub(crate) fn DraggedRow(
             takes
             every_sample={source.every_sample()}
             on_pointer={source.on_pointer()}
+            leaves_controls=true
         >
             <CarryFace carried={source}>{children}</CarryFace>
         </Interactive>
