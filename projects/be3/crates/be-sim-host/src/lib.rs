@@ -7,8 +7,8 @@
 //! the bundle `BE_BUNDLE` names.
 //!
 //! What a root may grant its instances: the network, as streams to the server
-//! (be-lib-net's `Native::dialing` `Server::connect`); timers on the virtual clock; the
-//! staged apps' type modules; and directories under a temporary directory, one per name, as
+//! (be-lib-net's `Native::dialing` `Server::connect`) and to the other hosts a test answers for
+//! (`Web`); timers on the virtual clock; the staged apps' type modules; and directories under a temporary directory, one per name, as
 //! be-host grants them under its data directory.
 
 use std::{
@@ -16,6 +16,10 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+mod web;
+
+pub use web::{Answer, Web};
 
 use be_host_server::testing::{Options, Server, Transport};
 use be_sim::{Polled, Rounds, Run, Schedule, Stepped};
@@ -105,6 +109,7 @@ pub struct Seams {
     server: Server,
     rounds: Rounds,
     net: be_lib_net::Native,
+    web: Web,
     /// How many connections to the server the network opened.
     connections: Arc<std::sync::atomic::AtomicUsize>,
     directory: Directory,
@@ -139,10 +144,15 @@ impl Seams {
         std::fs::create_dir_all(&directory.0)
             .map_err(|error| format!("the host's directory could not be made: {error}"))?;
         let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let web = Web::default();
         let dial: be_lib_net::Dial = {
             let server = server.clone();
             let connections = Arc::clone(&connections);
-            Arc::new(move || {
+            let (web, runtime) = (web.clone(), runtime.clone());
+            Arc::new(move |host| {
+                if !server.url().ends_with(host) {
+                    return web.connect(host, &runtime);
+                }
                 let connected = server.connect();
                 if connected.is_some() {
                     connections.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -155,6 +165,7 @@ impl Seams {
             server,
             rounds,
             net,
+            web,
             connections,
             directory,
         })
@@ -169,7 +180,7 @@ impl Seams {
     /// runtime the rounds poll.
     pub fn net_through(&self, link: Arc<be_host_server::testing::Link>) -> be_lib_net::Native {
         let runtime = self.rounds.polled().handle().clone();
-        be_lib_net::Native::dialing(Arc::new(move || link.connect()), runtime)
+        be_lib_net::Native::dialing(Arc::new(move |_| link.connect()), runtime)
     }
 
     /// Moves the server's clock, which the rounds poll, on to a time since the host started.
@@ -206,6 +217,11 @@ impl Seams {
     /// How many connections to the server the network opened so far.
     pub fn connections(&self) -> usize {
         self.connections.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The hosts the network reaches besides the server's.
+    pub fn web(&self) -> &Web {
+        &self.web
     }
 
     /// The server in process.

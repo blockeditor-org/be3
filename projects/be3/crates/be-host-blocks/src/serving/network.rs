@@ -1,17 +1,15 @@
 //! An app's `network` interface: its fetches and the links it opens.
 //!
-//! A fetch is the app's `fetch` resource. The host sends its request with
-//! `http::send`, which reads the response on a thread of its own and posts each part here as it
-//! arrives. The head answers `response`; each body chunk waits here until the app's `body` stream has
-//! credit for it, and only then lets the reading go one chunk further (`Flow::release`), so
-//! a body of any length crosses with no more than a few chunks held on the host.
+//! A fetch is the app's `fetch` resource. The host sends its request with `http::send`, which
+//! reads the whole answer: the head then answers `response`, and the body waits here in chunks
+//! until the app's `body` stream has credit for each.
 
 use std::collections::VecDeque;
+use std::pin::pin;
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Failure;
-use be_sdk_api::network::Header;
 use be_sdk_api::network::ResponseHead;
 use be_sdk_api::network::embed::Call;
 use be_sdk_api::ops::OpError;
@@ -19,18 +17,22 @@ use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::encode;
+use futures_util::future::{Either, select};
+use tokio::sync::oneshot;
 
-use super::http::{self, Event, Flow};
-use super::{Serving, ServingHost, allowed};
+use super::{Serving, ServingHost, http};
 
 type BodyItem = Result<Vec<u8>, Failure>;
 
-/// What the request's reading posts: its fetch's resource, the epoch it was sent in, and
-/// what arrived.
+/// The most bytes one body chunk carries.
+const CHUNK_BYTES: usize = 64 * 1024;
+
+/// What a fetch's request posts: its fetch's resource, the epoch it was sent in, and what was
+/// answered.
 pub struct Arrived {
     epoch: u64,
     fetch: OpId,
-    event: Event,
+    answered: Result<(ResponseHead, Vec<u8>), Failure>,
 }
 
 #[derive(Default)]
@@ -40,7 +42,8 @@ pub struct Fetches {
 
 struct Fetching {
     instance: EditorInstanceId,
-    flow: Flow,
+    /// Its request on its way, which dropping cancels.
+    _sending: Option<oneshot::Sender<()>>,
     /// The head once it arrived, or why none did.
     head: Option<Result<ResponseHead, Failure>>,
     asked: Option<Reply<Result<ResponseHead, Failure>>>,
@@ -56,7 +59,7 @@ impl Fetching {
     fn new(instance: EditorInstanceId) -> Self {
         Self {
             instance,
-            flow: Flow::default(),
+            _sending: None,
             head: None,
             asked: None,
             body: None,
@@ -95,21 +98,6 @@ impl Fetching {
     }
 }
 
-/// However a fetch goes (the app dropped it, its editor closed, the app stopped, or the
-/// runtime itself was dropped), its reading stops: the thread waiting for room wakes and ends.
-impl Drop for Fetching {
-    fn drop(&mut self) {
-        self.flow.abort();
-    }
-}
-
-fn headers(headers: Vec<(String, String)>) -> Vec<Header> {
-    headers
-        .into_iter()
-        .map(|(name, value)| Header { name, value })
-        .collect()
-}
-
 impl Serving {
     pub fn network(&mut self, host: &impl ServingHost, instance: EditorInstanceId, call: Call) {
         if !self.blocks.contains_key(&instance) {
@@ -132,29 +120,25 @@ impl Serving {
                     .iter()
                     .any(|method| request.method.eq_ignore_ascii_case(method));
                 let refused = self.previewing(instance) && !reads;
-                if refused || !allowed(&request.url, &self.network) {
+                if refused {
                     fetching.fail(Failure::Denied);
                     self.fetches.held.insert(op, fetching);
                     return;
                 }
                 let post = self.mail.fetched.1.clone();
                 let epoch = self.epoch;
-                let request = http::Request {
-                    method: request.method,
-                    url: request.url,
-                    headers: request
-                        .headers
-                        .into_iter()
-                        .map(|header| (header.name, header.value))
-                        .collect(),
-                    body: request.body,
-                };
-                http::send(request, fetching.flow.clone(), move |event| {
-                    post.send(Arrived {
-                        epoch,
-                        fetch: op,
-                        event,
-                    })
+                let hosts = self.network.clone();
+                let (sending, canceled) = oneshot::channel();
+                fetching._sending = Some(sending);
+                be_host_stack::spawn_request(async move {
+                    let answer = pin!(http::send(request, &hosts));
+                    if let Either::Left((answered, _)) = select(answer, canceled).await {
+                        post.send(Arrived {
+                            epoch,
+                            fetch: op,
+                            answered,
+                        });
+                    }
                 });
                 self.fetches.held.insert(op, fetching);
             }
@@ -208,7 +192,6 @@ impl Serving {
                     break;
                 }
                 fetching.items.pop_front();
-                fetching.flow.release();
             }
             if fetching.ended && fetching.items.is_empty() {
                 fetching.body = None;
@@ -256,20 +239,16 @@ impl Serving {
         let Some(fetching) = self.fetches.held.get_mut(&arrived.fetch) else {
             return;
         };
-        match arrived.event {
-            Event::Head(head) if !allowed(&head.url, &self.network) => {
-                fetching.flow.abort();
-                fetching.fail(Failure::Denied);
+        match arrived.answered {
+            Ok((head, body)) => {
+                fetching.head = Some(Ok(head));
+                fetching.items.extend(
+                    body.chunks(CHUNK_BYTES)
+                        .map(|chunk| encode::<BodyItem>(&Ok(chunk.to_vec()))),
+                );
+                fetching.ended = true;
             }
-            Event::Head(head) => {
-                fetching.head = Some(Ok(ResponseHead {
-                    status: head.status,
-                    headers: headers(head.headers),
-                }));
-            }
-            Event::Chunk(chunk) => fetching.items.push_back(encode::<BodyItem>(&Ok(chunk))),
-            Event::Done => fetching.ended = true,
-            Event::Failed(error) => fetching.fail(Failure::Failed(error)),
+            Err(failure) => fetching.fail(failure),
         }
         fetching.answer_head(&mut self.services.answers);
     }

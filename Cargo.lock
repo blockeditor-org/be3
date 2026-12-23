@@ -1703,14 +1703,17 @@ dependencies = [
  "be-type-database",
  "be-type-example-counter",
  "be-type-text",
+ "be-wasm-capabilities-api",
  "be-wasm-host-types",
  "be-wasm-ops",
  "be-wasm-sandbox-api",
  "be-wasm-schema",
  "be-wasm-stack-api",
+ "futures-util",
  "pollster",
  "serde_json",
- "ureq",
+ "tokio",
+ "url",
  "uuid",
 ]
 
@@ -2961,6 +2964,7 @@ dependencies = [
  "be-wasm-stack-api",
  "beui",
  "beui-layer-drive",
+ "tokio",
  "uuid",
  "wgpu",
 ]

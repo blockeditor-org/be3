@@ -21,6 +21,7 @@ be-wasm-ops = { path = "../be-wasm-ops" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-wasm-root-host = { path = "../be-wasm-root-host" }
 be-wasm-sandbox-host = { path = "../be-wasm-sandbox-host" }
+tokio = { workspace = true, features = ["io-util", "rt"] }
 uuid = { workspace = true, features = ["default", "v4"] }
 wgpu = { workspace = true, features = ["noop"] }
 

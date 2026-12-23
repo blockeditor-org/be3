@@ -41,6 +41,9 @@ pub mod net {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Response {
+        /// Where it came from: the request's URL natively, where a redirect is answered as it
+        /// is, and where its redirects ended in a browser, which follows them itself.
+        pub url: String,
         pub status: u16,
         pub headers: Vec<Header>,
         pub body: Vec<u8>,

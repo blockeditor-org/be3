@@ -27,6 +27,7 @@ impl Net for Echo {
         done: Box<dyn FnOnce(Result<Response, Failure>) + Send>,
     ) -> be_wasm_capabilities_api::host::Fetching {
         done(Ok(Response {
+            url: request.url.clone(),
             status: 200,
             headers: request.headers,
             body: request.body,
