@@ -16,9 +16,13 @@ use beui::dock::{
 use beui::reactive::*;
 use beui::{Image, NodeId};
 
+mod bar;
 mod convert;
+mod menu;
 
+pub use bar::DockBarRoom;
 pub use convert::*;
+pub use menu::{MenuMirror, RunAction, tab_menu};
 
 /// A child's tab paths as the beui dock's tab ids.
 #[derive(Default)]
