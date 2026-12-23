@@ -416,9 +416,7 @@ impl GraphState {
     }
 
     pub(crate) fn set_sizes(&self, query: BlockQuery, sizes: HashMap<Uuid, BlockSize>) {
-        if !self.watches.holds(&Subject::Sizes(query)) {
-            return;
-        }
+        self.watches.heard(&Subject::Sizes(query));
         let was = self.sizes.borrow_mut().insert(query, sizes);
         let (said, mut changed) = (self.sizes.borrow(), self.changed_sizes.borrow_mut());
         match was {
@@ -448,6 +446,7 @@ impl GraphState {
     }
 
     pub(crate) fn set_result(&self, query: BlockQuery, blocks: Vec<BlockInfo>) {
+        self.watches.heard(&Subject::Blocks(query));
         let reordered = match self.results.borrow().get(&query) {
             Some(Ok(was)) => {
                 was.len() != blocks.len()
@@ -476,6 +475,7 @@ impl GraphState {
     }
 
     pub(crate) fn set_failure(&self, query: BlockQuery, error: String) {
+        self.watches.heard(&Subject::Blocks(query));
         self.results
             .borrow_mut()
             .insert(query, Err(Unready::Failed(error)));

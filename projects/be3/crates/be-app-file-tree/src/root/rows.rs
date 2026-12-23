@@ -20,7 +20,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::input::{PointerInput, PointerStage};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::{PointerId, Thumbhash};
+use be_sdk_beui::beui::{PointerButton, PointerId, Thumbhash};
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
@@ -830,6 +830,8 @@ impl Tree {
     /// Hears each press over the files, which stays its owner's.
     pub(crate) fn hear(&self, input: PointerInput) -> bool {
         match input.stage {
+            // A middle press may never be heard to lift.
+            PointerStage::Down if input.button == Some(PointerButton::Middle) => {}
             PointerStage::Down => self.pressing.update(|held| held.push(input.pointer)),
             PointerStage::Up | PointerStage::Cancel => {
                 self.pressing

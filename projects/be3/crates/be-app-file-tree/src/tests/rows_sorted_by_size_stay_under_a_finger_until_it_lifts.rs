@@ -39,4 +39,9 @@ fn rows_sorted_by_size_stay_under_a_finger_until_it_lifts() {
     fixture.test.fingers(TouchPhase::End, &[(1, along)]);
     fixture.settle();
     assert_eq!(first(&fixture), ids[0], "it lifted, so the grown one moves");
+
+    fixture.test.click_with(at, PointerButton::Middle);
+    fixture.test.step(vec![Input::PointerLeft]);
+    fixture.sizes(folder, [(ids[0], 6_000), (ids[1], 9_000)]);
+    assert_eq!(first(&fixture), ids[1], "a middle press holds no row");
 }
