@@ -51,7 +51,7 @@ enum Surface
   2 Screen
   3 Anchored
   4 Host
-  5 Offscreen
+  5 retired Offscreen
   6 Fill
 
 struct Surface#Anchored
