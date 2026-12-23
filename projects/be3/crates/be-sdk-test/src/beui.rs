@@ -1578,7 +1578,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     fn is_of_editor(&self, frame: &[u8]) -> bool {
         let of = match FrameHead::of(frame).expect("the app's frame has a head") {
             FrameHead::Start { parent, .. } => parent,
-            FrameHead::Cancel { op } | FrameHead::Credit { op } => Some(op),
+            FrameHead::Cancel { op } | FrameHead::Credit { op, .. } => Some(op),
             FrameHead::Yield { .. } | FrameHead::Complete { .. } => None,
         };
         of.is_some_and(|op| self.editor_wire.serves(op)) || holds(frame)

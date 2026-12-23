@@ -277,7 +277,7 @@ fn drag_over(
     id: Uuid,
     mut over: DragOver,
 ) {
-    over.items = vec![ClipFormat::encode(&Blocks {
+    over.items = vec![ClipFormat::to_item(&Blocks {
         blocks: vec![ClipBlock {
             id,
             organization: None,

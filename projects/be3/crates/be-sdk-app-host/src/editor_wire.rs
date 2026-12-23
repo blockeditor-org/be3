@@ -27,7 +27,6 @@ use be_sdk_api::ops::Producer;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::Side;
 use be_sdk_api::ops::Started;
-use be_sdk_api::ops::wire;
 use be_sdk_api::shell::embed::Call as ShellCall;
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::{Encoded, Watch};
@@ -45,7 +44,7 @@ pub struct EditorWire {
     /// What the editor opens as, once told (`open`).
     opening: Option<Opening>,
     /// The app's ask for it (`shell.opening`), while there is none to answer.
-    opens: Option<Reply<Opening, wire::Schema>>,
+    opens: Option<Reply<Opening>>,
     /// The latest op the app started on it.
     taken: OpId,
     extensions: Vec<String>,
@@ -58,7 +57,7 @@ pub struct EditorWire {
     /// The watches, replicas, previews and fetches the app holds open.
     resources: HashSet<OpId>,
     watches: BTreeMap<OpId, Watch<Encoded>>,
-    producers: HashMap<OpId, Producer<Vec<u8>, wire::Schema>>,
+    producers: HashMap<OpId, Producer<Vec<u8>>>,
     sends: HashSet<OpId>,
     serving: HashSet<OpId>,
 }
@@ -301,7 +300,7 @@ impl EditorWire {
     pub fn accepted(&mut self, send: OpId) {
         if self.sends.remove(&send) {
             self.connection
-                .complete(send, Outcome::returned_as::<wire::Schema, _>(&()));
+                .complete(send, Outcome::returned(&()));
         }
     }
 

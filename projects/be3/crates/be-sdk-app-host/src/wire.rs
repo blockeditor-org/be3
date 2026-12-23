@@ -233,7 +233,7 @@ impl Wire {
         }
         match (self.draws.remove(&op), outcome) {
             (Some(Awaited::Draw), Outcome::Ok(bytes)) => {
-                let commit = wire::decode::<wire::Schema, be_sdk_api::PresentCommit>(&bytes)
+                let commit = be_sdk_api::ops::decode::<be_sdk_api::PresentCommit>(&bytes)
                     .ok_or("the app answered a draw with a present that did not decode")?;
                 heard.push(Heard::Presented(commit));
             }
