@@ -27,7 +27,6 @@ function reach(p, x, y, z, max = 3, own = .9) {
   for (let k = 0; k < 60 && Q.length; k++) { const q2 = []; for (const c of Q) { if (goal.has(c)) { const P = []; for (let q = c; q >= 0; q = from.get(q)) P.push([X(q), y, Z(q)]); P.reverse(); P[0] = [x, y, z]; const n = goal.get(c), S = P.filter((_, i) => i === 0 || i === P.length - 1 || i % 3 === 0); return [{ n, l: k * CS * 1.15, pts: [...S.slice(0, -1), [n.x, y, n.z]] }]; } for (const o of [1, -1, nx, -nx, nx + 1, nx - 1, 1 - nx, -nx - 1]) { const e = c + o; if (from.has(e) || e < 0 || e >= D.length || g.H[e] !== g.H[s] || (g.B[e] & SOLID || D[e] < .28) && Math.hypot(X(e) - x, Z(e) - z) > own) continue; from.set(e, c); q2.push(e); } } Q = q2; } return out;
 }
 const join = (p, n, max) => { const r = reach(p, n.x, n.y, n.z, max); for (const q of r) link(n, q.n, { pts: q.pts }); return r.length; };
-const stationXZ = (p, x, z) => p ? [PLAT[1].cx - x, -z] : [PLAT[0].cx + x, z];
 const T_DOORS = [-19.5, -11.7, -3.9, 3.9, 11.7, 19.5];
 function buildNet(p) {
   const N = NET[p] = [], cell = new Map(), key = (x, z) => Math.floor(x / 6) * 4096 + Math.floor(z / 6); const put = n => { const k = key(n.x, n.z); cell.has(k) ? cell.get(k).push(n) : cell.set(k, [n]); };

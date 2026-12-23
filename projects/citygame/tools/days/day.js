@@ -1,6 +1,6 @@
 // One simulated day, run in the planned city by checks/world.mjs. Writes busy.js (how long each lift keeps people waiting at each
 // hour, which they plan with) and flow.js (how many pass each door, which decides where shops open). The day itself depends on
-// the tables of the day before, if there are any; tools/build.mjs runs a few in a row.
+// the tables of the day before, if there are any; tools/tables.mjs runs a few in a row.
 census(); buildNet(0); buildNet(1); seatSlots(); economy = () => {}; populate();
 // learn the waits: last pass's rides -> table
 {const N=48,M=B.map(()=>Array.from({length:N},()=>[]));for(const c of PEOPLE)for(const q of c.segs)if(q.R)for(const a of q.R)for(const r of a)if(!r.foot)M[r.b.id][Math.floor(mod(r.t)/60)%N].push(r.xt-r.t-runTime(r.f1-r.f0)-5);

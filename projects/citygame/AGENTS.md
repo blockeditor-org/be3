@@ -1,22 +1,28 @@
 The city game ("Lantern and Mast")
 
-A first-person game about two small, very vertical platforms in orbit, joined by a train, where buildings have full interiors and the residents live planned days. It is a claude.ai artifact made of plain scripts. The target `//projects/citygame:game` is what the page serves: `game/` as it is, and two generated tables.
+A first-person game about two small, very vertical platforms in orbit, joined by a train, where buildings have full interiors and the residents live planned days. It is a claude.ai artifact made of plain scripts. The target `//projects/citygame:game` is what the page serves: the scripts as they are, and two generated tables.
 
 Layout:
-- `game/`: index.html and its scripts, which share one global scope, so every top-level name is unique across files. `boot()` in game/game.js is the order the city is built in; index.html's is the order the scripts load in.
-- `checks/`: what `./scripts/verify` runs. projects/citygame/checks.json lists each check, its file and its arguments; a check with parts is one entry a part. `world/` checks run in Node against the planned city and its day (checks/world.mjs); `page/` checks run the game in Chromium with nothing drawn (checks/page.mjs). Each reports with `ok(what, passed, seen)`.
-- `tools/`: what makes busy.js (how long lifts keep people waiting) and flow.js (how many pass each door) by simulating three days in the planned city. They are built, never checked in, and follow every change to the layout by themselves.
+- `game/`: the scripts, one directory a layer. A layer uses only itself and those before it, except for the page's names that checks/world.mjs stands in for. They share one global scope, so every top-level name is unique across files; game/page/index.html has the order they load in, and checks/world.mjs the same for Node.
+  - `city/`: planning and building. `raise()` in game/city/raise.js is the order it happens in.
+  - `days/`: who lives here and what everybody does when, lifts and money included.
+  - `life/`: how people move, what they carry, which doors open.
+  - `player/`: the player's body, and what goes on around it. Nothing here draws or listens to a key.
+  - `page/`: drawing, light, displays, input, sound, menu.
+- `checks/`: what `./scripts/verify` runs. projects/citygame/checks.json lists each check, its file and its arguments; a check with parts is one entry a part. A check's directory is the layer it needs: `page/` checks run the game in Chromium with nothing drawn (checks/page.mjs), all others in Node (checks/world.mjs), which is faster and takes a third of the memory. Use Chromium only for what is on the page. Each reports with `ok(what, passed, seen)`; `H` in checks/walking.js moves the player.
+- `tools/`: what makes tables/busy.js (how long lifts keep people waiting) and tables/flow.js (how many pass each door) by simulating three days. They are built, never checked in.
 
-Commands:
+A change reruns only what its layer reaches: `page/` two checks, `player/` those of the player, `life/` also those of the residents; only `city/` and `days/` simulate the days again, which takes most of a minute. Put new code in the last layer that can hold it.
+
+Commands (with `BE3_BUILD_SERVER=local` they run on this machine, which is quick enough here):
 - `./scripts/buck build //projects/citygame:game --out DIR`: the game as it is served, to update the artifact from or to open in a browser.
-- `./scripts/buck build '//projects/citygame:NAME[run]'`: one check on the build server, by its name in projects/citygame/checks.json. `./scripts/verify` runs them all.
-- `node projects/citygame/checks/run.mjs [WORD...] [--quick] --three=DIR`: the same checks on this machine, for when no build server is reachable. Playwright comes from NODE_PATH. It puts the game together first; `--game=DIR` names one that is.
+- `./scripts/buck test //projects/citygame/...`: every check that a change reaches; `//projects/citygame:NAME` is one, by its name in projects/citygame/checks.json.
 
 The city is the same for everybody: planning uses only its own seeded `rng`, never `Math.random`. A change that should not alter the city must leave every tower, door and post where it was, and a change that does shifts everything planned after it.
 
-Buildings (game/layout.js): a tower is one lift core and a rectangle round it for every floor (`ext`), off-centre if need be. A larger building is a group of towers, its blocks (`cluster`), on one grid of window bays: they stand wall to wall, share a name, and have a door wherever the corridor of one block ends at the corridor of the next (`joinBlocks`). `courtyard`, `across` and `stilts` are the plans so far. Whatever hangs out more than two bays needs pillars.
+Buildings (game/city/layout.js): a tower is one lift core and a rectangle round it for every floor (`ext`), off-centre if need be. A larger building is a group of towers, its blocks (`cluster`), on one grid of window bays: they stand wall to wall, share a name, and have a door wherever the corridor of one block ends at the corridor of the next (`joinBlocks`). `courtyard`, `across` and `stilts` are the plans so far. Whatever hangs out more than two bays needs pillars.
 
-The width code: a public way is at least 1.5 m wide and 2.3 m high, may pinch to 0.9 m for up to a metre, and has a lift or a level way round any stairs. checks/world/widths.js measures the widths and heights.
+The width code: a public way is at least 1.5 m wide and 2.3 m high, may pinch to 0.9 m for up to a metre, and has a lift or a level way round any stairs. checks/city/widths.js measures the widths and heights.
 
 Design principles:
 - Do not edit this list.

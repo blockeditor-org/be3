@@ -36,3 +36,5 @@ function planUses() {
 function planShops() {
   HOUSES.forEach((h, i) => h.id2 = i); for (const p of [0, 1]) { const r = rng(31 + p), H = HOUSES.filter(h => h.p === p && !(h.host && !h.up)), n = Math.min(H.length * .55, 58) | 0, L = H.map(h => [Math.sqrt(flowOf(h)) + r() * 2 + (h.up ? 2 : 0), h]).sort((a, b) => b[0] - a[0]); for (const h of H) h.shop = null; const T = TRADES[p], food = T.filter(t => WARES[t]), other = T.filter(t => !WARES[t]), done = []; L.slice(0, n).forEach(([, h], i) => { const from = i % 5 < 2 ? food : other; let best = null; for (const t of from) { let d = 90; for (const o of done) if (o.shop === t) d = Math.min(d, Math.hypot(o.x - h.x, o.z - h.z) + Math.abs(o.y - h.y)); const v = d + r() * 20; if (!best || v > best[0]) best = [v, t]; } h.shop = best[1]; done.push(h); }); }
 }
+/** What the sign on a locked door says. */
+const LOCKED = { home: 'Residents', staff: 'Staff only', closed: 'Closed' };

@@ -99,6 +99,7 @@ const CG = [null, null]; function coarse(p) { const g = CG[p] = new Float32Array
 const rough = (p, x, z) => (CG[p][Math.round(z + 101) * 202 + Math.round(x - PLAT[p].cx + 101)] ?? -9) + .75;
 function placeable(b, gap, rim) { // sample the footprint outline and inside
   const P = b.mp, h = deckH(b.x, b.z); if (h === null) return false; for (let i = 0; i < P.length; i++) { const q = P[(i + 1) % P.length], n = Math.ceil(Math.hypot(q[0] - P[i][0], q[1] - P[i][1]) / 3); for (let k = 0; k < n; k++) { const x = lerp(P[i][0], q[0], k / n), z = lerp(P[i][1], q[1], k / n); if (deckH(x, z) !== h || clear(b.p, x, z, b) < gap || (b.keep && Math.hypot(x - PLAT[b.p].cx, z) < b.keep)) return false; if (sdPoly(RIM[b.p], x, z) > -rim) return false; } }
+  for (const w of WALLS[b.p]) if (w.hi === h) for (let i = 0; i < w.pts.length - 1; i++) if (Math.min(sdPoly(P, ...w.pts[i]), sdPoly(P, ...w.pts[i + 1]), ...P.map(q => sdSeg(w.pts[i], w.pts[i + 1], ...q))) < 2) return false; // up here the wall has a parapet, and a way fits between
   for (const o of B) if (o !== b && o.p === b.p && !(b.grp && o.grp === b.grp) && (inPoly(o.mp, b.x, b.z) || o.mp.some(q => inPoly(P, ...q)))) return false; b.g = h / FH; return true;
 }
 function planDecks() {
@@ -200,3 +201,5 @@ function planNav(p) {
   const ok = (a, b) => { const L = Math.hypot(a.x - b.x, a.z - b.z); if (L > 19 || a.y !== b.y) return false; for (let t = 1; t < L; t++) { const x = lerp(a.x, b.x, t / L), z = lerp(a.z, b.z, t / L); if (deckH(x, z) !== a.y) return false; if (softly(p, x, z) < .75 && !((a.st && t < 4) || (b.st && t > L - 4))) return false; if (!p && Math.hypot(x - P.cx, z) < 6.3) return false; } return true; };
   N.forEach((a, i) => N.slice(i + 1).filter(b => !(a.st && b.st)).map(b => [Math.hypot(a.x - b.x, a.z - b.z), b]).sort((x, y) => x[0] - y[0]).slice(0, 16).forEach(([, b]) => { if (a.e.length < 6 && b.e.length < 8 && ok(a, b)) link(a, b); })); return NAV[p] = N.filter(n => n.e.length);
 }
+/** A point of a station, x metres out from the middle of the platform. */
+const stationXZ = (p, x, z) => p ? [PLAT[1].cx - x, -z] : [PLAT[0].cx + x, z];

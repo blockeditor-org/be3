@@ -1,14 +1,6 @@
-// The player's own flat, and what is remembered between visits: settings, the time of day and where the player stood.
+// Going home, the menu, and what is remembered between visits: settings, the time of day and where the player stood.
 const HOME_KEY = 'lm-state', SET = { look: 1, fov: 70, vol: .5, sound: true };
 let memory = null; try { memory = JSON.parse(localStorage.getItem(HOME_KEY)) || null; } catch (e) { } if (memory && memory.set) for (const k in SET) if (typeof memory.set[k] === typeof SET[k]) SET[k] = memory.set[k];
-/** A flat with a double bed and a balcony, high up in Lantern and not too far from the trains. It is kept free when the others move in. */
-function planHome() {
-  let best = null; for (const pl of PLACES) { const b = pl.b; if (!b || pl.p || pl.type !== 'p:flat' || !hasBalcony(b, pl.f)) continue; const up = pl.f - b.g; if (up < 7) continue;
-    units(b, pl.f).forEach((u, i) => { if (u.n < 3 || !roomOut(b, pl.f, u) || openings(b, pl.f).some(o => o.r === u.r && o.i === u.i1 - 1)) return; const s = u.r === 2 ? -1 : 1, [x, z] = toW(b.F, s * (u.x0 + u.x1) / 2, s * (u.z1 + 6)); let gap = 30; for (const o of B) if (o !== b && o.p === b.p && o.hi * FH > pl.f * FH) gap = Math.min(gap, Math.hypot(o.x - x, o.z - z) - o.rad); const v = gap * 2 + Math.min(up, 14) - Math.abs(b.x - PLAT[0].cx - 21) * .12; if (!best || v > best.v) best = { v, pl, b, f: pl.f, u: i, U: u }; }); }
-  if (best) { best.name = flo(best.f, best.b) + best.U.letter; best.sign = best.name + '  Yours'; } return best;
-}
-const isHomeUnit = (b, f, u) => !!HOME && HOME.b === b && HOME.f === f && HOME.u === u;
-const atHome = () => { if (!HOME || Math.abs(P.y - HOME.f * FH) > 2.5) return false; const [x, z] = toL(HOME.b.F, P.x, P.z), s = HOME.U.r === 2 ? -1 : 1; return s * x > HOME.U.x0 && s * x < HOME.U.x1 && s * z > HOME.U.z0 - .1 && s * z < HOME.U.z1 + .3; };
 /** Puts the player on a free bit of floor in the flat, looking at the windows. */
 function goHome() {
   if (!HOME) return respawn(0); const { b, f, U } = HOME, s = U.r === 2 ? -1 : 1, y = f * FH + .06; P.sit = P.rise = P.train = null; P.vx = P.vy = P.vz = P.eye = 0; ensure(b, f); let best = null;
@@ -23,9 +15,10 @@ addEventListener('pagehide', () => remember(true)); document.addEventListener('v
 // ---------- the menu: Escape, a click elsewhere or another tab stops the world, and it goes on where it was. The title screen opens the same sheet.
 function applySettings() { resize(); if (sound.m) sound.m.gain.value = SET.vol; sound.rest(); $('#ssound').checked = sound.on; for (const [k, f] of [['look', v => Math.round(v * 100) + ' %'], ['fov', v => v + '°'], ['vol', v => Math.round(v * 100) + ' %']]) { $('#s' + k).value = SET[k]; $('#v' + k).textContent = f(SET[k]); } }
 function openMenu() { const e = $('#set'); $('#stitle').textContent = started ? 'Paused' : 'Settings'; $('#sclose').textContent = started ? 'Resume' : 'Close'; e.classList.toggle('title', !started); $('#smsg').textContent = ''; applySettings(); e.hidden = false; $('#sclose').focus(); }
-function pause() { if (!started || paused) return; paused = true; for (const k in keys) keys[k] = 0; stick = null; $('#stick').style.display = 'none'; unlock(); remember(true); openMenu(); }
-function resume() { $('#set').hidden = true; remember(true); if (!paused) return; paused = false; sound.rest(); lock(); }
+function pause() { if (!started || paused) return; paused = true; for (const k in keys) keys[k] = 0; stick = null; $('#stick').style.display = 'none'; unlock(); $('#grab').hidden = true; remember(true); openMenu(); }
+/** Goes on. After Escape the mouse stays free, since the browser would take the lock away again with that very key: a click takes it. */
+function resume(grab = true) { $('#set').hidden = true; remember(true); if (!paused) return; paused = false; sound.rest(); if (grab) lock(); }
 function wireSettings() {
   for (const k of ['look', 'fov', 'vol']) $('#s' + k).addEventListener('input', e => { SET[k] = +e.target.value; applySettings(); }); $('#ssound').onchange = e => { SET.sound = sound.on = e.target.checked; applySettings(); };
-  $('#sclose').onclick = resume; $('#sopen').onclick = openMenu; $('#shome').onclick = () => { goHome(); resume(); }; $('#sbench').onclick = () => { const no = P.sit || P.rise || P.train || lift.riding; if (no) { $('#smsg').textContent = 'Stand on solid ground first: not in a seat, a train or a moving lift.'; return; } $('#set').hidden = true; paused = false; sound.rest(); startBench(); };
+  $('#sclose').onclick = () => resume(); $('#sopen').onclick = openMenu; $('#shome').onclick = () => { goHome(); resume(); }; $('#sbench').onclick = () => { const no = P.sit || P.rise || P.train || lift.riding; if (no) { $('#smsg').textContent = 'Stand on solid ground first: not in a seat, a train or a moving lift.'; return; } $('#set').hidden = true; paused = false; sound.rest(); startBench(); };
 }

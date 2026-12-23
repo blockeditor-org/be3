@@ -29,6 +29,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #bench{position:fixed;left:50%;top:12px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;gap:10px;background:#06070be6;padding:14px 18px;border-radius:3px;z-index:3}#bench[hidden]{display:none}#bench p{margin:0}#bench pre{margin:0;overflow:auto;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;user-select:text}#bench div{display:flex;gap:10px}#bench button{background:var(--teal);font-weight:600;font-size:15px;padding:8px 18px;min-height:40px;border-radius:3px}#bcopy{background:var(--coral)!important}#bcopy[hidden]{display:none}
 #hud b{font-weight:700}#hud i{display:inline-block;vertical-align:middle;width:44px;height:3px;margin-left:6px;background:#ffffff40}#hud i u{display:block;height:100%;background:#ffd05a;transform-origin:0 50%}
 #hud .press,#hud .mp{display:none}#hud.map .mp{display:block}#hud.lift .press{display:block}.touch #hud .kb{display:none}#hud .th{display:none}.touch #hud .th{display:block}.touch #hud{bottom:auto;top:12px}
+#grab{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:10px 20px;border-radius:3px;background:#06070bd9;font-weight:600;font-size:18px;pointer-events:none}#grab[hidden]{display:none}
 #stick{position:fixed;left:0;top:0;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fff6;display:none;pointer-events:none}#stick i{position:absolute;left:35px;top:35px;width:36px;height:36px;border-radius:50%;background:#fffa}
 #insp{position:fixed;left:50%;top:12px;z-index:2;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100vw - 28px));padding:8px 14px;border-radius:3px;background:#06070bd9;font-size:14px;line-height:1.45;display:none}.insp #insp{display:block}#insp p{margin:0}#iname{font-weight:700;font-size:19px;color:#ffe14a}#itext{max-height:40vh;overflow:auto;margin:8px 0 0;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;user-select:text}#itext[hidden]{display:none}
 #dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ffe14a;box-shadow:0 0 0 1px #000a;display:none;pointer-events:none}.insp #dot{display:block}
@@ -38,6 +39,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <div id="sr" role="status"></div>
 <ul id="hud" hidden aria-label="Controls"><li class="press"><b id="klb">Click or E</b> <span id="kl">press the floor you want</span></li><li class="kb"><b>WASD</b> walk</li><li class="kb"><b>Shift</b> run</li><li class="kb"><b>Space</b> jump, hold to fly<i><u id="fuel"></u></i></li><li class="kb"><b id="kb">Back into a seat</b> <span id="ks">sit</span></li><li class="kb"><b>Q</b> <span id="kq">parcel</span></li><li class="kb"><b>M</b> <span id="km">map</span></li><li class="kb mp"><b>← →</b> turn pages</li><li class="kb mp"><b>↑</b> overview <b>↓</b> where you are</li><li class="kb mp"><b>1–9</b> pin a tower</li><li class="kb"><b>E</b> talk to somebody</li><li class="kb"><b>T</b> hold to speed up time</li><li class="kb"><b>I</b> <span id="ki">identify an object</span></li><li class="kb"><b>Esc</b> pause, settings</li><li class="th">Left thumb walks, right thumb looks. Walk backwards into a seat to sit.</li></ul>
 <div id="fps" aria-hidden="true"></div>
+<div id="grab" hidden>Click to look around</div>
 <div id="dot"></div><div id="insp" role="status"><p id="iname"></p><p id="iwhere"></p><p id="inote"></p><pre id="itext" hidden tabindex="0"></pre></div>
 <div id="bench" hidden role="dialog" aria-label="Performance test"><p></p><pre hidden tabindex="0"></pre><div><button id="bcopy" hidden>Copy report</button><button id="bstop">Close</button></div></div>
 <div id="pads"><button id="pp">Menu</button><button id="pq">Parcel</button><button id="pm">Map</button><button id="pj">Jump</button><div id="stick"><i></i></div></div>
@@ -47,31 +49,35 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <div id="set" hidden role="dialog" aria-labelledby="stitle"><h2 id="stitle">Paused</h2><button id="sclose">Resume</button><label>Mouse speed <output id="vlook"></output><input id="slook" type="range" min=".2" max="3" step=".05"></label><label>Field of view <output id="vfov"></output><input id="sfov" type="range" min="55" max="100" step="1"></label><label>Volume <output id="vvol"></output><input id="svol" type="range" min="0" max="1" step=".05"></label><label class="chk">Sound <input id="ssound" type="checkbox"></label><div class="play"><button id="shome">Go to my flat</button><button id="sbench">Performance test</button></div><p id="smsg" role="status"></p></div>
 <div id="fade"></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="shaders.js"></script>
-<script src="build.js"></script>
-<script src="space.js"></script>
-<script src="rooms.js"></script>
-<script src="layout.js"></script>
-<script src="upper.js"></script>
-<script src="skyway.js"></script>
-<script src="flow.js"></script>
-<script src="uses.js"></script>
-<script src="ways.js"></script>
-<script src="houses.js"></script>
-<script src="city.js"></script>
-<script src="props.js"></script>
-<script src="maps.js"></script>
-<script src="place.js"></script>
-<script src="light.js"></script>
-<script src="people.js"></script>
-<script src="walk.js"></script>
-<script src="busy.js"></script>
-<script src="lifts.js"></script>
-<script src="things.js"></script>
-<script src="economy.js"></script>
-<script src="inspect.js"></script>
-<script src="bench.js"></script>
-<script src="access.js"></script>
-<script src="home.js"></script>
-<script src="game.js"></script>
+<script src="page/shaders.js"></script>
+<script src="city/build.js"></script>
+<script src="city/space.js"></script>
+<script src="city/rooms.js"></script>
+<script src="city/layout.js"></script>
+<script src="city/upper.js"></script>
+<script src="city/skyway.js"></script>
+<script src="tables/flow.js"></script>
+<script src="city/uses.js"></script>
+<script src="city/ways.js"></script>
+<script src="city/houses.js"></script>
+<script src="city/city.js"></script>
+<script src="city/place.js"></script>
+<script src="city/raise.js"></script>
+<script src="days/people.js"></script>
+<script src="tables/busy.js"></script>
+<script src="days/lifts.js"></script>
+<script src="days/economy.js"></script>
+<script src="days/home.js"></script>
+<script src="life/walk.js"></script>
+<script src="life/things.js"></script>
+<script src="life/access.js"></script>
+<script src="player/player.js"></script>
+<script src="player/live.js"></script>
+<script src="page/props.js"></script>
+<script src="page/maps.js"></script>
+<script src="page/light.js"></script>
+<script src="page/inspect.js"></script>
+<script src="page/bench.js"></script>
+<script src="page/menu.js"></script>
+<script src="page/game.js"></script>
 </body></html>

@@ -1,6 +1,5 @@
 // Doors that not everybody may open. Homes and workplaces have a lock with a small lamp beside it: red from outside, green while
 // it is open. From inside they open by themselves. The player has no key but is let through all the same, by hand.
-const LOCKED = { home: 'Residents', staff: 'Staff only', closed: 'Closed' }, lockOf = new Map();
 let atDoor = null; // the locked door in front of the player
 /** The lock on a door right now, or null. Shops lock up when nobody is behind the counter. */
 function lockNow(h, d) {
