@@ -3653,8 +3653,8 @@ fn raster(placement: &ScreenPlacement) -> f32 {
     }
 }
 
-/// The layer showing an instance's screen: hashed from both under a tag of its own, as
-/// `LayerId::root` is, so it is no other layer's id.
+/// The layer showing an instance's screen: hashed from both under a tag of its own, so it
+/// is no other layer's id.
 fn screen_layer(instance: u64, screen: ScreenId) -> LayerId {
     LayerId(std::hash::BuildHasher::hash_one(
         &be_lib_stable_hash::State::default(),

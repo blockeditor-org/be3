@@ -67,11 +67,6 @@ impl Drawing {
         }
     }
 
-    /// How many times it was redrawn.
-    pub fn revision(&self) -> u64 {
-        self.revision
-    }
-
     pub fn same_draw(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.shared, &other.shared)
     }

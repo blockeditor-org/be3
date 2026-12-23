@@ -5,8 +5,6 @@ use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
 
 use crate::{Draw, DrawAt};
 
-const KEPT_RENDERERS: usize = 4;
-
 pub struct TextureDraw<K: 'static = ()> {
     texture: Rc<wgpu::Texture>,
     quad: Quad,
@@ -71,65 +69,5 @@ impl<K: 'static> Draw for TextureDraw<K> {
 
     fn paint(&self, pass: &mut wgpu::RenderPass<'_>, _at: DrawAt) {
         self.quads.paint(pass);
-    }
-}
-
-/// A white pixel drawn to erase: the hole a surface the host owns shows through. One per
-/// renderer, as `Pipelines::of` keeps.
-pub struct Hole {
-    pub pipelines: Pipelines,
-    pub white: Bound,
-}
-
-thread_local! {
-    static HOLES: RefCell<Vec<(u64, Rc<Hole>)>> = const { RefCell::new(Vec::new()) };
-}
-
-impl Hole {
-    pub fn of(device: &wgpu::Device, queue: &wgpu::Queue, at: &DrawAt) -> Rc<Self> {
-        HOLES.with_borrow_mut(|holes| {
-            if let Some((_, hole)) = holes.iter().find(|(id, _)| *id == at.renderer) {
-                return hole.clone();
-            }
-            let hole = Rc::new(Self::new(device, queue));
-            if holes.len() == KEPT_RENDERERS {
-                holes.remove(0);
-            }
-            holes.push((at.renderer, hole.clone()));
-            hole
-        })
-    }
-
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        let size = wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        };
-        let white = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("texture quad hole"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
-            white.as_image_copy(),
-            &[255; 4],
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4),
-                rows_per_image: Some(1),
-            },
-            size,
-        );
-        let pipelines = Pipelines::erasing(device);
-        Self {
-            white: pipelines.bind(&white),
-            pipelines,
-        }
     }
 }

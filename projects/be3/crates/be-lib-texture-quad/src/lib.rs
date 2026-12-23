@@ -113,7 +113,6 @@ pub struct Pipelines {
     layout: wgpu::PipelineLayout,
     sampler: wgpu::Sampler,
     stride: u64,
-    blend: wgpu::BlendState,
     formats: RefCell<Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>>,
 }
 
@@ -123,25 +122,6 @@ thread_local! {
 
 impl Pipelines {
     pub fn new(device: &wgpu::Device) -> Self {
-        Self::blending(device, wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)
-    }
-
-    pub fn erasing(device: &wgpu::Device) -> Self {
-        let erase = wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::Zero,
-            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-            operation: wgpu::BlendOperation::Add,
-        };
-        Self::blending(
-            device,
-            wgpu::BlendState {
-                color: erase,
-                alpha: erase,
-            },
-        )
-    }
-
-    fn blending(device: &wgpu::Device, blend: wgpu::BlendState) -> Self {
         let shader = device.create_shader_module(wgpu::include_wgsl!("texture_quad.wgsl"));
         let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("texture quad"),
@@ -196,7 +176,6 @@ impl Pipelines {
                 ..Default::default()
             }),
             stride: PLACED_BYTES.div_ceil(alignment) * alignment,
-            blend,
             formats: RefCell::new(Vec::new()),
         }
     }
@@ -262,7 +241,7 @@ impl Pipelines {
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
-                        blend: Some(self.blend),
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),

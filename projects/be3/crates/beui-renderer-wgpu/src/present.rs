@@ -681,12 +681,13 @@ impl Target {
                 .renderer
                 .shift(&gpu.device, &mut encoder, &retained.texture, moved, scale);
         }
-        self.drawn = pending.map(|pending| match (pending, gpu.renderer.scissors()) {
+        self.drawn = pending.and_then(|pending| match (pending, gpu.renderer.scissors()) {
             // What the copy moved changed where it landed too.
             (Repaint::Region { .. }, Some(parts)) => {
-                Changed::Parts(parts.iter().copied().chain(landed).collect())
+                let parts = apart(parts.iter().copied().chain(landed));
+                (!parts.is_empty()).then_some(Changed::Parts(parts))
             }
-            _ => Changed::Everything,
+            _ => Some(Changed::Everything),
         });
         let (target, load) = match retained {
             Some(retained) => (
@@ -756,4 +757,30 @@ pub fn read_texture(
         height: pixels.height,
         rgba: pixels.rgba,
     })
+}
+
+/// `parts` with the empty ones left out and those that overlap made one.
+fn apart(parts: impl Iterator<Item = [u32; 4]>) -> Vec<[u32; 4]> {
+    let mut apart: Vec<[u32; 4]> = Vec::new();
+    for mut part in parts.filter(|[.., width, height]| *width > 0 && *height > 0) {
+        // One grown over another may reach a third.
+        while let Some(index) = apart.iter().position(|held| overlap(*held, part)) {
+            part = around(apart.swap_remove(index), part);
+        }
+        apart.push(part);
+    }
+    apart
+}
+
+fn overlap(one: [u32; 4], other: [u32; 4]) -> bool {
+    let along = |axis: usize| {
+        one[axis] < other[axis] + other[axis + 2] && other[axis] < one[axis] + one[axis + 2]
+    };
+    along(0) && along(1)
+}
+
+fn around(one: [u32; 4], other: [u32; 4]) -> [u32; 4] {
+    let from = |axis: usize| one[axis].min(other[axis]);
+    let to = |axis: usize| (one[axis] + one[axis + 2]).max(other[axis] + other[axis + 2]);
+    [from(0), from(1), to(0) - from(0), to(1) - from(1)]
 }
