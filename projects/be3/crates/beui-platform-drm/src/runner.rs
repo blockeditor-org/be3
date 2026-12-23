@@ -214,7 +214,7 @@ impl PlatformHandle for Seat {
 }
 
 pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<dyn Error>> {
-    let mut event_loop: EventLoop<'static, Session> = EventLoop::try_new()?;
+    let event_loop: EventLoop<'static, Session> = EventLoop::try_new()?;
     let handle = event_loop.handle();
     let (mut seat, notifier) =
         LibSeatSession::new().map_err(|error| format!("no seat could be opened: {error:?}"))?;
@@ -257,7 +257,7 @@ pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<
     let opened = opens.open(adapter, &DEVICE_EXTENSIONS, FORMAT, drew)?;
     let gpu = Gpu::new(opened.device, opened.queue, FORMAT);
     let hardware = Box::new(Card::new(seat, drm, libinput, &gpu)?);
-    let mut session = Session::new(
+    let session = Session::new(
         &event_loop,
         app,
         hardware,
@@ -266,6 +266,14 @@ pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<
         opened.lost,
         pictures,
     )?;
+    run_out(event_loop, session)
+}
+
+/// Runs `session` until its program exits or panics, and lets go of the displays either way.
+fn run_out(
+    mut event_loop: EventLoop<'static, Session>,
+    mut session: Session,
+) -> Result<(), Box<dyn Error>> {
     let ran = catch_unwind(AssertUnwindSafe(|| {
         event_loop.run(None, &mut session, Session::idle)
     }));
