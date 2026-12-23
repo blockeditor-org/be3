@@ -7,6 +7,11 @@ use std::hash::Hash;
 
 use crate::layout::{Direction, Extent, Sides};
 
+/// The CSS properties in which a scroll on the HTML core tells what it holds how far in from its
+/// left and its top it is clear, where a sticky child stops.
+pub const CLEAR_LEFT: &str = "--beui-clear-left";
+pub const CLEAR_TOP: &str = "--beui-clear-top";
+
 /// The sides a `Frame` takes the insets it is offered on (its `takes_insets`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct InsetSides {

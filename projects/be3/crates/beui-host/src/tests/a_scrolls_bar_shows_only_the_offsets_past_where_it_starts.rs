@@ -55,7 +55,8 @@ fn a_scrolls_bar_shows_only_the_offsets_past_where_it_starts() {
         ScrollPosition {
             offset: 0.0,
             content: 700.0,
-            viewport: 200.0
+            viewport: 200.0,
+            covered: (0.0, 0.0),
         },
         "the bar reads what lies past where it starts"
     );

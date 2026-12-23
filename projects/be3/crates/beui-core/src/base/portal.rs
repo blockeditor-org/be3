@@ -65,6 +65,10 @@ impl Element for PortalNode {
         false
     }
 
+    fn shows(&self, doc: &Document) -> bool {
+        doc.any_shows(self.child)
+    }
+
     fn children(&self) -> Vec<NodeId> {
         self.child.into_iter().collect()
     }

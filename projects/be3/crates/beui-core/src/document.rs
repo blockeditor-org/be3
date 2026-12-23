@@ -869,7 +869,7 @@ impl Document {
     /// Shows the document in its window `rect`: clear of what the window keeps clear
     /// (`Windows::set_safe_area`), which its root is offered as insets.
     pub fn show(&mut self, ctx: &Context, rect: Rect) {
-        self.show_with_tools(ctx, ctx.windows().clear_of(rect));
+        self.show_with_tools(ctx, ctx.windows().show_in(rect));
         if let Some(appearance) = &self.appearance {
             ctx.set_appearance(appearance);
         }

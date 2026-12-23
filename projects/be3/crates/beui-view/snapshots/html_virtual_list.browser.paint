@@ -19,7 +19,7 @@ BE3BROWSER 1
     "<div class=\"beui-root\" style=\"background-color: #fafaf7;\">",
     "<div style=\"display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); justify-items: start; align-items: start;\">",
     "<div style=\"display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); width: 160px; height: 140px; justify-items: stretch; align-items: stretch; outline: 1px solid #1e1e28; outline-offset: -1px;\">",
-    "<div style=\"display: flex; overflow: hidden; overflow-anchor: none; flex-direction: column;\">",
+    "<div style=\"display: flex; overflow: hidden; overflow-anchor: none; flex-direction: column; --beui-clear-left: 0px; --beui-clear-top: 0px;\">",
     "<div style=\"display: flex; flex-direction: column; flex-shrink: 0;\">",
     "<div data-beui-spacer=\"\" style=\"flex: 0 0 auto; height: 0px;\">",
     "</div>",

@@ -28,6 +28,7 @@ use beui_view::types::Claim;
 use beui_view::types::KeyPhase;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
+use beui_view::types::insets::{CLEAR_LEFT, CLEAR_TOP};
 use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
     WheelInput,
@@ -423,16 +424,17 @@ fn edge_scroll(
     let edge = board.register_scroller(EdgeScroller {
         id: 0,
         node,
-        movable: Rc::new(move || {
-            let along = position().map_or([false; 2], |position| {
+        edges: Rc::new(move || {
+            let along = position().map_or([None; 2], |position| {
+                let (start, end) = position.covered;
                 [
-                    position.offset > 0.0,
-                    position.offset < position.max_offset(),
+                    (position.offset > 0.0).then_some(start),
+                    (position.offset < position.max_offset()).then_some(end),
                 ]
             });
             match direction.get_untracked() {
-                Direction::Horizontal => [along, [false; 2]],
-                Direction::Vertical => [[false; 2], along],
+                Direction::Horizontal => [along, [None; 2]],
+                Direction::Vertical => [[None; 2], along],
             }
         }),
         scroll: Rc::new(move |depth: Option<Vec2>| {
@@ -903,9 +905,9 @@ impl Motion {
             key if key == forwards => position.offset + STEP,
             key if key == backwards => position.offset - STEP,
             Key::PageDown | Key::Space if vertical && !press.modifiers.shift => {
-                position.offset + position.viewport
+                position.offset + position.clear()
             }
-            Key::PageUp | Key::Space if vertical => position.offset - position.viewport,
+            Key::PageUp | Key::Space if vertical => position.offset - position.clear(),
             Key::Home => 0.0,
             Key::End => position.max_offset(),
             _ => return false,
@@ -1417,6 +1419,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
         bar,
         ..
     } = root;
+    let insets = create_memo(move || insets.get());
     let content = children;
     let scroller = store(RefCell::new(None::<HtmlNode>));
     let pinned = StoredCell::new(true);
@@ -1442,6 +1445,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
                 offset: element.number(offset_name)? as f32,
                 content: element.number(content_name)? as f32,
                 viewport: element.number(viewport_name)? as f32,
+                covered: insets.get_untracked().along(direction.get_untracked()),
             })
         });
         let Some(position) = position else {
@@ -1475,7 +1479,19 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
                 )
             }),
         );
-        escape.style("scroll-padding", insets.map(scroll_padding));
+        escape.style(
+            "scroll-padding",
+            Prop::dynamic(move || scroll_padding(insets.get())),
+        );
+        for (property, clear) in [
+            (CLEAR_LEFT, create_memo(move || insets.get().left)),
+            (CLEAR_TOP, create_memo(move || insets.get().top)),
+        ] {
+            escape.style(
+                property,
+                Prop::dynamic(move || Some(format!("{}px", clear.get()))),
+            );
+        }
         escape.style("display", "grid".to_owned());
         let track = "minmax(100%, max-content)";
         for (property, vertical, sideways) in [

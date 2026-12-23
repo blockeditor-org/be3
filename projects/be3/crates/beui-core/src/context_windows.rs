@@ -56,7 +56,7 @@ pub(crate) struct WindowsState {
     pub(crate) escaped_targets: RefCell<Vec<(u64, WindowId, HostTransform)>>,
     pub(crate) keyboard_in_a_window: Cell<bool>,
     /// How far in from each side the program's own window is kept clear, and the window and what
-    /// is clear of it as its document was last shown there (`Windows::clear_of`).
+    /// is clear of it as its document was last shown there (`Windows::show_in`).
     pub(crate) safe_area: Cell<Sides>,
     pub(crate) cleared: Cell<(Rect, Rect)>,
     pub(crate) fullscreen: Cell<Option<bool>>,

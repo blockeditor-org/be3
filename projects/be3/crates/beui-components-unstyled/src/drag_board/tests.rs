@@ -88,7 +88,7 @@ impl Fixture {
         let id = self.board.register_scroller(EdgeScroller {
             id: 0,
             node: self.node(rect, order),
-            movable: Rc::new(|| [[false, false], [true, true]]),
+            edges: Rc::new(|| [[None; 2], [Some(0.0); 2]]),
             scroll: Rc::new(move |depth: Option<Vec2>| {
                 log.push(format!("{name} scrolls {:?}", depth.map(|depth| depth.y)))
             }),
@@ -124,4 +124,5 @@ mod a_carry_that_scrolls_nothing_leaves_the_scroller_under_it_still;
 mod a_disposed_reader_of_a_carry_leaves_no_watch;
 mod a_lift_wakes_only_the_readers_of_its_own_payload;
 mod a_lifted_carry_scrolls_the_scroller_whose_edge_holds_it;
+mod a_scrollers_edge_band_starts_past_what_covers_its_edge;
 mod edge_scrolling_runs_the_topmost_scroller_whose_band_holds_the_pointer;

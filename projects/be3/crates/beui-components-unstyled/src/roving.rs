@@ -386,7 +386,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             .map_or(0.0, |measured| measured.rect.height());
         let shown = node
             .and_then(|node| node.enclosing_scroll())
-            .map_or_else(|| self.window.get_untracked().y, |scroll| scroll.viewport);
+            .map_or_else(|| self.window.get_untracked().y, |scroll| scroll.clear());
         let count = match height > 0.0 {
             true => ((shown / height).floor() as usize).max(1),
             false => 1,
