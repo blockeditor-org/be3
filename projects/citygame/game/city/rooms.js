@@ -92,7 +92,7 @@ function smallFlat(u) {
     for (const [x, z, r] of S) { const a = turn(x, z, r, -h, -back, h, front), k = turn(x, z, r, -h, front, h, front + room); if (a[0] < x0 || a[2] > x1 || a[1] < z0 || a[3] > z1 || k[0] < x0 || k[2] > x1 || k[1] < z0 || k[3] > z1 || hit(a, body) || hit(a, free) || hit(k, body)) continue; body.push(a); free.push(k); make(x, z, r); return true; } return false;
   };
   if (w > 3.4 && d > 4.2) { const bx1 = x0 + 1.9, bz = z0 + 1.75, keep = R; partX(x0, bx1, bz, [{ c: x0 + 1.25, w: .8 }], u.wall); partZ(z0, bz, bx1, [], u.wall); finish(x0, z0, bx1 - .05, bz - .05, 0x9cc4c0, 5, 0xf2fbff, .9); F.toilet(x0 + .36, z0 + .4, 0); F.basin(x0 + .33, z0 + 1.28, 1); F.shower(x0 + 1.32, z0 + .54); R = keep; body.push([x0, z0, bx1 + .06, bz + .06]); free.push([x0 + .8, bz, x0 + 1.7, bz + .7]); }
-  const bw = w > 3.9 && d > 3.4 ? 1.5 : 1; put(bw / 2 + .07, 1.1, 1.04, .45, (x, z, r) => F.bed(x, z, r, bw)); if (w * d > 9.5) put(1, .32, .33, .75, (x, z, r) => F.kitchen(x, z, r, 2)); if (w * d > 12) put(.8, .47, .44, .5, (x, z, r) => F.sofa(x, z, r, 1.5, pick(CLOTH)));
+  const bw = w > 3.9 && d > 3.4 ? 1.5 : 1; put(bw / 2 + .07, 1.1, 1.04, .45, (x, z, r) => u.bare || F.bed(x, z, r, bw)); if (w * d > 9.5) put(1, .32, .33, .75, (x, z, r) => F.kitchen(x, z, r, 2)); if (u.bare) return bareRoom(u); if (w * d > 12) put(.8, .47, .44, .5, (x, z, r) => F.sofa(x, z, r, 1.5, pick(CLOTH)));
   put(.78, .38, .95, .1, (x, z, r) => F.desk(x, z, r, .2)); put(.5, .3, .32, .5, (x, z, r) => F.wardrobe(x, z, r, 1)); if (w * d > 9) put(.22, .22, .22, .1, (x, z) => F.lamp(x, z)); put(.34, .34, .34, 0, (x, z) => F.plant(x, z, .95));
 }
 /** A shop behind the counter and before it. The counter stands far enough back for a few people to wait. */
@@ -105,8 +105,10 @@ function shopRoom(u) {
 function furnish(type, u) {
   const { x0, x1, z0, z1, dx } = u, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, wall = u.wall;
   if (type === 'shops') return shopRoom(u);
+  if (u.bare && type !== 'flat') return bareRoom(u);
   if (u.poly && (type === 'flat' || type === 'hotel') && (w < 5 || d < 5)) return smallFlat(u);
   if (w < 3.2) { // slim tower rooms
+    if (u.bare) return bareRoom(u);
     if (type === 'flat' || type === 'hotel') { F.bed(x0 + .85, z1 - 1.4, 2, 1.1); F.desk(x1 - .5, cz - .4, 3, .2); } else if (type === 'store') { F.shelf(x0 + .3, cz, 1, 2.6); F.crate(x1 - .5, z1 - .6); } else F.desk(x0 + .5, cz + .6, 1, .5);
     F.plant(x1 - .35, z1 - .4, 1); return;
   }
@@ -114,6 +116,7 @@ function furnish(type, u) {
     // bathroom beside the door
     const bw = 2.5, bz = z0 + 2.4; partX(x0, x0 + bw, bz, [], wall); partZ(z0, bz, x0 + bw, [{ c: z0 + 1.6, w: .85 }], wall);
     const keep = R; finish(x0, z0, x0 + bw - .05, bz - .05, 0x9cc4c0, 5, 0xf2fbff, .9); F.toilet(x0 + .9, z0 + .4, 0); F.basin(x0 + 1.8, z0 + .29, 0); F.shower(x0 + .55, bz - .6); R = keep;
+    if (u.bare) { const kl = clamp(d - 2, 1.4, 2.6); F.kitchen(x1 - .36, z0 + .35 + kl / 2, 3, kl); return bareRoom(u); }
     let lx = x0; const big = d > 9 && u.n >= 3;
     if (big) { const m = 2.74 * (u.n >= 5 ? 2 : 1), bx1 = u.mx0 + m, b0 = z1 - 4.4; lx = bx1;
       partX(x0, bx1, b0, [], wall); partZ(b0, z1, bx1, [{ c: b0 + .8, w: .85 }], wall);
