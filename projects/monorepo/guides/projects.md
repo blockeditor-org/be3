@@ -6,6 +6,8 @@ buck2 build and checked by one `./scripts/verify`:
 - `projects/be3`: be3 (projects/be3/AGENTS.md).
 - `projects/cvl2`: a compiler for its own language that writes Minecraft datapacks
   (projects/cvl2/AGENTS.md).
+- `projects/citygame`: a first-person city game that runs as a web page, in plain JavaScript with
+  no crates (projects/citygame/AGENTS.md).
 - `projects/monorepo`: the build every project uses.
 
 ## Layout

@@ -276,6 +276,16 @@
     "url": null,
     "version": "152.2.0"
   },
+  "three": {
+    "about": "three.js, which the city game draws with and its checks build the city with (projects/citygame). The page loads this version from a public CDN, index.html names it. Not hosted only because it was added where the CDN's key was not: drop hosted and run ./scripts/deps lock.",
+    "check": {
+      "npm": "three"
+    },
+    "hosted": false,
+    "license": "MIT",
+    "url": "https://registry.npmjs.org/three/-/three-{version}.tgz",
+    "version": "0.160.0"
+  },
   "ubuntu-snapshot": {
     "about": "The snapshot of Ubuntu's archive the sysroots' packages come from (third-party/sysroot): its package indexes, which the snapshot's dists/SUITE/InRelease lists. The packages themselves are resolved from them into third-party/sysroot/packages.bzl.",
     "files": [

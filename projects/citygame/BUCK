@@ -1,0 +1,21 @@
+load("@root//projects/monorepo/buck/dev:verify.bzl", "package_fix")
+load("@root//third-party:dependencies.bzl", "dependency_archive")
+load(":checks.json", CHECKS = "value")
+load(":defs.bzl", "city_check")
+
+dependency_archive(
+    name = "three",
+    dependency_name = "three",
+    strip_prefix = "package",
+)
+
+# The game as it is served: every file of game/, by its name.
+filegroup(
+    name = "game",
+    srcs = {path.removeprefix("game/"): path for path in glob(["game/*"])},
+)
+
+# One test a check, so that the workers run them side by side and each is cached on its own.
+[city_check(name = check["name"], args = check.get("args", []), check = "checks/" + check["file"]) for check in CHECKS]
+
+package_fix()

@@ -1,0 +1,63 @@
+// Checks of the game itself, in Chromium: serves it, waits until the city stands and runs one check.
+//
+//   node page.mjs --game=DIR --three=three.min.js CHECK.js [KEY=VALUE...]
+//
+// A check exports a function that is given the page, `ok(what, passed, seen)` and the values. BE3_CHROME
+// names another Chromium than Playwright's own.
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { basename, extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const flag = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const rest = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const game = resolve(flag("game"));
+const values = Object.fromEntries(rest.slice(1).map((a) => a.split("=")));
+const label = basename(rest[0], ".js") + (rest.length > 1 ? ` ${rest.slice(1).join(" ")}` : "");
+const { chromium } = createRequire(import.meta.url)("playwright");
+const server = createServer((request, response) => {
+    const path = join(game, request.url === "/" ? "index.html" : new URL(request.url, "http://x").pathname);
+    if (!existsSync(path)) return response.writeHead(404).end();
+    response.writeHead(200, { "content-type": extname(path) === ".js" ? "text/javascript" : "text/html" }).end(readFileSync(path));
+}).listen(0);
+
+let failed = 0;
+const ok = (what, passed, seen) => {
+    console.log(`${passed ? "  ok  " : " FAIL "} ${label}: ${what}${seen === undefined ? "" : `  [${typeof seen === "string" ? seen : JSON.stringify(seen)}]`}`);
+    if (!passed) failed++;
+};
+const temporary = mkdtempSync("/tmp/city-");
+const browser = await chromium.launch({
+    ...(process.env.BE3_CHROME ? { executablePath: process.env.BE3_CHROME } : {}),
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+    env: { ...process.env, TMPDIR: temporary },
+});
+const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+page.on("pageerror", (e) => ok("no script errors", false, e.stack.slice(0, 600)));
+page.on("console", (m) => m.type() === "error" && /TypeError|ReferenceError|failed to build/.test(m.text()) && ok("no script errors", false, m.text().slice(0, 600)));
+await page.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url.endsWith("/three.min.js")) return route.fulfill({ path: resolve(flag("three")), contentType: "text/javascript" });
+    return url.startsWith("http://localhost") ? route.continue() : route.abort();
+});
+// Nothing here looks at the picture, and drawing the city without a graphics card takes most of a machine: draw nothing,
+// bake no light, and keep the meshes from the graphics process, which would hold gigabytes of copies.
+await page.addInitScript(() => {
+    window.GI_PASSES = 0;
+    for (const k of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "bufferData", "bufferSubData"]) WebGL2RenderingContext.prototype[k] = () => {};
+});
+const started = performance.now();
+try {
+    await page.goto(`http://localhost:${server.address().port}/`);
+    await page.waitForFunction(() => !document.querySelector("#go").disabled, null, { timeout: 120000 });
+    console.log(`city built in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+    await (await import(pathToFileURL(resolve(rest[0])).href)).default(page, ok, values);
+} catch (e) {
+    ok("the check ran to its end", false, e.stack.slice(0, 900));
+}
+await browser.close();
+server.close();
+rmSync(temporary, { recursive: true, force: true });
+console.log(`${failed ? `${failed} failed` : "all passed"} in ${((performance.now() - started) / 1000).toFixed(0)} s`);
+process.exit(failed ? 1 : 0);

@@ -478,6 +478,16 @@
     },
     "version": "152.2.0"
   },
+  "three": {
+    "files": {
+      "": {
+        "sha256": "1ee2f935c4f555814b388e87b5ef78a44856bd2e9d0feb88643a6e193fb42856",
+        "size": 9405899,
+        "url": "https://registry.npmjs.org/three/-/three-0.160.0.tgz"
+      }
+    },
+    "version": "0.160.0"
+  },
   "ubuntu-snapshot": {
     "files": {
       "noble-security/main/binary-amd64/Packages.gz": {

@@ -5,6 +5,7 @@ You are inside of an Ubuntu VM. You may install and remove programs as needed, a
 Projects (projects/monorepo/guides/projects.md):
 - projects/be3: be3, the block editor and everything it is made of (be-host, the block stack, the apps, beui, tabletop). Read projects/be3/AGENTS.md before working in it.
 - projects/cvl2: a compiler for its own language that writes Minecraft datapacks. Read projects/cvl2/AGENTS.md before working in it.
+- projects/citygame: a first-person city game that runs as a web page, in plain JavaScript. Read projects/citygame/AGENTS.md before working in it.
 - projects/monorepo: the build and its tooling, which every project uses: the buck2 rules (projects/monorepo/buck/), the bootstrap and verify, the build server and the servers' NixOS configurations.
 
 A path in any file of the repository is written from the repository's root, whichever project the file is in.
