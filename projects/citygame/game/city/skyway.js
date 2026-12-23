@@ -3,7 +3,7 @@
 // The part in the open air is planned first:
 // plazas between the towers are found first, then walkways are led from plaza to plaza, to the station and to the towers near
 // by, round corners and along walls, so that nobody has to walk through somebody's house to get from one place to another.
-const LEVELS = [[3, 6, 10], [3, 7, 11, 15, 19, 23]], WALKS = [['Low Walk', 'Middle Walk', 'High Walk', 'Top Walk'], ['Skyway 3', 'Skyway 7', 'Skyway 11', 'Skyway 15', 'Skyway 19', 'Skyway 23']];
+const LEVELS = [[3, 6, 10], [3, 7, 11, 15, 19, 23], [3, 5, 7, 9, 11]], WALKS = [['Low Walk', 'Middle Walk', 'High Walk', 'Top Walk'], ['Skyway 3', 'Skyway 7', 'Skyway 11', 'Skyway 15', 'Skyway 19', 'Skyway 23'], ['Third Street', 'Fifth Street', 'Seventh Street', 'Ninth Street', 'Eleventh Street']];
 const WALKW = 1.5, HUG = 1.32; // half the width of a walkway; how near its middle may come to a wall
 /** Height of whatever is below a point: ground, a lower deck or, if asked, the roof of a lower tower. */
 const floorBelow = (p, x, z, h, roofs = false) => { let y = deckH(x, z) ?? -40; for (const u of UPS) if (u.p === p && !u.under && u.h < h - 1 && u.h > y && hullD(u, x, z) < 0) y = u.h; if (roofs) for (const b of B) if (b.p === p && b.hi * FH <= h && b.hi * FH > y && Math.abs(b.x - x) + Math.abs(b.z - z) < 40 && sdPoly(footAt(b, b.hi - 1), x, z) < 0) y = b.hi * FH; return y; };

@@ -1,6 +1,6 @@
 The city game ("Lantern and Mast")
 
-A first-person game about two small, very vertical platforms in orbit, joined by a train, where buildings have full interiors and the residents live planned days. It is a claude.ai artifact made of plain scripts. The target `//projects/citygame:game` is what the page serves: the scripts as they are, and two generated tables.
+A first-person game about three small, very vertical platforms in orbit, joined by a train, where buildings have full interiors and the residents live planned days. It is a claude.ai artifact made of plain scripts. The target `//projects/citygame:game` is what the page serves: the scripts as they are, and two generated tables.
 
 Layout:
 - `game/`: the scripts, one directory a layer. A layer uses only itself and those before it, except for the page's names that checks/world.mjs stands in for. They share one global scope, so every top-level name is unique across files; game/page/index.html has the order they load in, and checks/world.mjs the same for Node.
@@ -24,6 +24,10 @@ The city is the same for everybody: planning uses only its own seeded `rng`, nev
 Buildings (game/city/layout.js): a tower is one lift core and a rectangle round it for every floor (`ext`), off-centre if need be. A larger building is a group of towers, its blocks (`cluster`), on one grid of window bays: they stand wall to wall, share a name, and have a door wherever the corridor of one block ends at the corridor of the next (`joinBlocks`). `courtyard`, `row` (bases with alleys between, one body above), `climb` (two houses with a stair street between, `CLIMBS`) and `stilts` are the plans so far. `cluster` looks for room near the place it is given, and says so on the console if there is none. A floor in a building's `shops` is an indoor street: its corridor is public, lined with small shops, and its only outside doors are at the ends of the corridor. Whatever hangs out more than two bays needs pillars.
 
 Above the street no level reaches every building: `staysOut` keeps some off each level, and `NETMAX` keeps the bridges from tying up too many together. A few buildings have no street door at all (`shutStreets`: `sealed`, `entry`), and a board on their wall says where to go up.
+
+Warren (game/city/giant.js) is one building the size of a platform, between the other two on the line. Its blocks are towers on one bay grid and in one group, so everything that works on towers works on them; what is its own is where they stand (`giantRow`), the streets, which are whole floors with holes for the nave and the courts (`giantStreets`), and the hull and lid that close what the blocks leave open. The trains run through its station (`through`), so nothing may stand near the line between 9 m and 16 m up (`onLine`).
+
+The platforms are a list (`PLAT`, `PS`), and the line calls at them in order of `cx` (`LINE`, `CALLS`). What differs from one to the next belongs in `PLAT` or in a table with an entry a platform.
 
 The width code: a public way is at least 1.5 m wide and 2.3 m high, may pinch to 0.9 m for up to a metre, and has a lift or a level way round any stairs. checks/city/widths.js measures the widths and heights.
 

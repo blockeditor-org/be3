@@ -1,8 +1,8 @@
 // Finding the way: districts, addresses, direction signs worked out from the real walking graph, landmarks and maps.
 // An address is platform, district, tower number, floor, door. Every sign narrows it down by one step.
 const DIST = perPlat(), GUIDE = [];
-const DNAMES = [[['Bell', '#a85f10'], ['Pear', '#4c7d1c'], ['Fish', '#1d6fa5'], ['Moon', '#68489e'], ['Key', '#ad2f63']], [['Sun', '#a86a00'], ['Anchor', '#1c5aa6'], ['Star', '#7c3c9c'], ['Wave', '#0b7c80'], ['Kite', '#b52f58'], ['Ring', '#3f7a2a']]];
-const SYMS = ['Bell', 'Pear', 'Fish', 'Moon', 'Key', 'Sun', 'Anchor', 'Star', 'Wave', 'Kite', 'Ring'], symChar = n => String.fromCharCode(0xe000 + SYMS.indexOf(n)), arrowChar = k => String.fromCharCode(0xe020 + (k + 8) % 8);
+const DNAMES = [[['Bell', '#a85f10'], ['Pear', '#4c7d1c'], ['Fish', '#1d6fa5'], ['Moon', '#68489e'], ['Key', '#ad2f63']], [['Sun', '#a86a00'], ['Anchor', '#1c5aa6'], ['Star', '#7c3c9c'], ['Wave', '#0b7c80'], ['Kite', '#b52f58'], ['Ring', '#3f7a2a']], [['Cup', '#a34a1e'], ['Leaf', '#3f7a2a'], ['Comb', '#8a6a00'], ['Boat', '#1c6a80'], ['Drop', '#7c3c9c']]];
+const SYMS = ['Bell', 'Pear', 'Fish', 'Moon', 'Key', 'Sun', 'Anchor', 'Star', 'Wave', 'Kite', 'Ring', 'Cup', 'Leaf', 'Comb', 'Boat', 'Drop'], symChar = n => String.fromCharCode(0xe000 + SYMS.indexOf(n)), arrowChar = k => String.fromCharCode(0xe020 + (k + 8) % 8);
 /** Symbols in a box from -1 to 1, one colour each. */
 const SYM = {
   Bell(x) { x.beginPath(); x.moveTo(-.85, .55); x.quadraticCurveTo(-.5, .3, -.5, -.2); x.quadraticCurveTo(-.45, -.8, 0, -.82); x.quadraticCurveTo(.45, -.8, .5, -.2); x.quadraticCurveTo(.5, .3, .85, .55); x.closePath(); x.fill(); x.beginPath(); x.arc(0, .72, .2, 0, 7); x.fill(); },
@@ -15,7 +15,12 @@ const SYM = {
   Star(x) { x.beginPath(); for (let i = 0; i < 10; i++) { const r = i & 1 ? .39 : .95, a = i * .62832; x.lineTo(Math.sin(a) * r, .06 - Math.cos(a) * r); } x.fill(); },
   Wave(x) { x.lineWidth = .2; for (const y of [-.45, 0, .45]) { x.beginPath(); for (let i = 0; i <= 24; i++) x.lineTo(-.88 + i / 24 * 1.76, y + Math.sin(i / 24 * 12.566) * .15); x.stroke(); } },
   Kite(x) { x.beginPath(); x.moveTo(.2, -.95); x.lineTo(.78, -.3); x.lineTo(-.1, .5); x.lineTo(-.42, -.5); x.fill(); x.lineWidth = .1; x.beginPath(); x.moveTo(-.1, .5); x.quadraticCurveTo(-.3, .9, -.55, .62); x.quadraticCurveTo(-.7, .45, -.85, .85); x.stroke(); },
-  Ring(x) { x.beginPath(); x.arc(0, 0, .5, 0, 7); x.fill(); x.lineWidth = .13; x.beginPath(); x.ellipse(0, 0, .93, .3, -.45, 0, 7); x.stroke(); }
+  Ring(x) { x.beginPath(); x.arc(0, 0, .5, 0, 7); x.fill(); x.lineWidth = .13; x.beginPath(); x.ellipse(0, 0, .93, .3, -.45, 0, 7); x.stroke(); },
+  Cup(x) { x.beginPath(); x.moveTo(-.75, -.3); x.lineTo(.4, -.3); x.quadraticCurveTo(.4, .6, -.05, .6); x.lineTo(-.3, .6); x.quadraticCurveTo(-.75, .6, -.75, -.3); x.fill(); x.lineWidth = .17; x.beginPath(); x.arc(.45, 0, .26, -1.4, 1.7); x.stroke(); x.fillRect(-.85, .7, 1.35, .14); for (const u of [-.45, -.05]) { x.beginPath(); x.moveTo(u, -.48); x.quadraticCurveTo(u + .22, -.68, u, -.88); x.stroke(); } },
+  Leaf(x) { x.beginPath(); x.moveTo(-.7, .7); x.quadraticCurveTo(-.85, -.7, .85, -.85); x.quadraticCurveTo(.75, .75, -.7, .7); x.fill(); x.lineWidth = .15; x.beginPath(); x.moveTo(-.92, .92); x.lineTo(-.6, .6); x.stroke(); },
+  Comb(x) { for (let i = 0; i < 7; i++) { const a = i * 1.0472, r = i < 6 ? .58 : 0; x.beginPath(); for (let k = 0; k < 6; k++) x.lineTo(Math.sin(a) * r + Math.cos(k * 1.0472 + .5236) * .29, Math.cos(a) * r + Math.sin(k * 1.0472 + .5236) * .29); x.fill(); } },
+  Boat(x) { x.beginPath(); x.moveTo(-.9, .3); x.lineTo(.9, .3); x.lineTo(.55, .75); x.lineTo(-.55, .75); x.fill(); x.beginPath(); x.moveTo(-.02, -.9); x.lineTo(-.02, .16); x.lineTo(-.72, .16); x.fill(); x.beginPath(); x.moveTo(.14, -.6); x.lineTo(.14, .16); x.lineTo(.66, .16); x.fill(); },
+  Drop(x) { x.beginPath(); x.moveTo(0, -.95); x.bezierCurveTo(.25, -.4, .62, -.05, .62, .32); x.arc(0, .32, .62, 0, Math.PI); x.bezierCurveTo(-.62, -.05, -.25, -.4, 0, -.95); x.fill(); }
 };
 function symbol(x, n, cx, cy, r, c = '#fff') { x.save(); x.translate(cx, cy); x.scale(r, r); x.fillStyle = x.strokeStyle = c; x.lineCap = x.lineJoin = 'round'; SYM[n](x); x.restore(); }
 /** An arrow turned k eighths to the left of straight ahead. */
@@ -26,8 +31,8 @@ function textAt(x, t, X, y, c, s = 44) { for (const q of t.split(/([\ue000-\ue02
 
 // ---------- districts and numbers
 function planDistricts() {
-  for (const p of [0, 1]) {
-    const T = B.filter(b => b.p === p), K = DNAMES[p].length, P = PLAT[p], st = [P.cx + P.s * 34, 0]; let best = null;
+  for (const p of PS) {
+    const T = B.filter(b => b.p === p), K = DNAMES[p].length, P = PLAT[p], st = stationXZ(p, 34, 0); let best = null;
     for (let s = 0; s < 60; s++) { const r = rng(s + 1); let C2 = Array.from({ length: K }, () => { const b = T[r() * T.length | 0]; return [b.x, b.z]; }), A = []; for (let i = 0; i < 30; i++) { A = T.map(b => { let k0 = 0, d0 = 1e9; C2.forEach((c, k) => { const d = Math.hypot(c[0] - b.x, c[1] - b.z); if (d < d0) { d0 = d; k0 = k; } }); return [d0, k0]; }); C2 = C2.map((c, k) => { const M2 = T.filter((b, j) => A[j][1] === k); return M2.length ? [M2.reduce((a, b) => a + b.x, 0) / M2.length, M2.reduce((a, b) => a + b.z, 0) / M2.length] : c; }); } const n = C2.map((_, k) => A.filter(a => a[1] === k).length), v = A.reduce((a, q) => a + q[0] ** 2, 0) + (Math.max(...n) - Math.min(...n)) * 300; if (Math.min(...n) > 2 && Math.max(...n) < 10 && (!best || v < best.v)) best = { v, C2, A }; }
     const L = best.C2.map((c, k) => ({ c, T: T.filter((b, j) => best.A[j][1] === k) })).sort((a, b) => Math.atan2(a.c[1], a.c[0] - P.cx) - Math.atan2(b.c[1], b.c[0] - P.cx));
     DIST[p] = L.map((q, i) => { // number the towers along the shortest walk past all of them, starting on the station side
@@ -159,4 +164,4 @@ const MARKS = {
   Ring(c) { blob(0, 2.6, 0, 1.5, c, 11); for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283, b = (i + 1) / 40 * 6.283, q = t => [Math.cos(t) * 2.8, 2.6 + Math.cos(t) * .8, Math.sin(t) * 2.8]; beam(q(a), q(b), .5, .12, 0xffe2b8, 14); } }
 };
 /** Sets the sign of every district of this platform on its highest suitable roof, turned to the station. */
-function landmarks(p) { for (const d of DIST[p]) piece('landmark, ' + d.name, () => { const b = d.mark, on = HOUSES.find(h => h.host === b), y = on ? on.y + on.n * on.fh + 3 : b.hat === 'none' ? b.hi * FH + 3.2 : b.hi * FH + atticTop(b) + .3, a = Math.atan2(PLAT[p].cx + PLAT[p].s * 34 - b.x, -b.z), base = on || b.hat === 'none' ? b.hi * FH + .3 : y - 1.6; at(b.x, 0, b.z, a / HPI, () => { cyl(0, base - .6, 0, .3, .2, y + 2.4 - base, 0x3a4a52, 11, 12); cyl(0, y + 1.7, 0, .14, .1, Math.max(.2, ({ Pear: 1.4, Fish: 1.7, Moon: .35, Sun: 1.9, Anchor: .5, Star: 1.85, Kite: .8, Ring: 1.4 }[d.name] ?? -.2) * 1.6 + .34), 0x3a4a52, 11, 8); const n0 = G.nv, k = 1.6; at(0, y + 1.4, 0, 0, () => MARKS[d.name](col3(d.c, .12))); for (let i = n0; i < G.nv; i++) { G.p[i * 3] = b.x + (G.p[i * 3] - b.x) * k; G.p[i * 3 + 1] = y + 1.4 + (G.p[i * 3 + 1] - y - 1.4 + .4) * k; G.p[i * 3 + 2] = b.z + (G.p[i * 3 + 2] - b.z) * k; } }); }); }
+function landmarks(p) { if (p === GIANT.p) return; for (const d of DIST[p]) piece('landmark, ' + d.name, () => { const b = d.mark, on = HOUSES.find(h => h.host === b), y = on ? on.y + on.n * on.fh + 3 : b.hat === 'none' ? b.hi * FH + 3.2 : b.hi * FH + atticTop(b) + .3, a = Math.atan2(stationXZ(p, 34, 0)[0] - b.x, -b.z), base = on || b.hat === 'none' ? b.hi * FH + .3 : y - 1.6; at(b.x, 0, b.z, a / HPI, () => { cyl(0, base - .6, 0, .3, .2, y + 2.4 - base, 0x3a4a52, 11, 12); cyl(0, y + 1.7, 0, .14, .1, Math.max(.2, ({ Pear: 1.4, Fish: 1.7, Moon: .35, Sun: 1.9, Anchor: .5, Star: 1.85, Kite: .8, Ring: 1.4 }[d.name] ?? -.2) * 1.6 + .34), 0x3a4a52, 11, 8); const n0 = G.nv, k = 1.6; at(0, y + 1.4, 0, 0, () => MARKS[d.name](col3(d.c, .12))); for (let i = n0; i < G.nv; i++) { G.p[i * 3] = b.x + (G.p[i * 3] - b.x) * k; G.p[i * 3 + 1] = y + 1.4 + (G.p[i * 3 + 1] - y - 1.4 + .4) * k; G.p[i * 3 + 2] = b.z + (G.p[i * 3 + 2] - b.z) * k; } }); }); }

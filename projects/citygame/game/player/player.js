@@ -39,7 +39,7 @@ function move(dx, dy, dz) {
 const carPos = () => { const [x, z] = toW(lift.b.F, 2.8, 2.6); return { x, z }; };
 const toLocal = (b, x, z) => toL(b.F, x, z);
 // ---------- player
-function respawn(p) { P.sit = P.rise = P.hull = null; P.x = PLAT[p].cx + PLAT[p].s * 21.7; P.y = 12.05; P.z = 0; P.yaw = PLAT[p].s * Math.PI / 2 - .25; P.pitch = .02; P.vy = 0; P.eye = 0; }
+function respawn(p) { P.sit = P.rise = P.hull = null; [P.x, P.z] = stationXZ(p, 21.7, through(p) ? 6 : 0); P.y = 12.05; P.yaw = PLAT[p].s * Math.PI / 2 - .25; P.pitch = .02; P.vy = 0; P.eye = 0; }
 function rescue(t) { if (game.saving) return; game.saving = true; $('#fade').style.opacity = 1; setTimeout(() => { if (P.safe) { [P.x, P.y, P.z] = P.safe; P.vy = P.vx = P.vz = 0; } else respawn(platAt(P.x)); $('#fade').style.opacity = 0; game.saving = false; say(t + ' A rescue drone set you back down.', 4); }, 420); }
 function player(dt) {
   let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), run = keys.ShiftLeft || keys.ShiftRight; if (stick) { f = -stick.dy; s = stick.dx; run = Math.hypot(f, s) > .95; } if (P.hull) return alongHull(dt, f, s); if (P.sit) return sitting(dt, f, s); if (P.rise) return rising(dt);

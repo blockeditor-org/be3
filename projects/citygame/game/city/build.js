@@ -1,6 +1,8 @@
 // Geometry kit: a growable mesher, a transform stack in quarter turns, colliders, light rooms and signs.
 // The page, the checks and the simulation of a day all start from here: `game` is what the scripts keep for one another, MAT what things are drawn with.
 const game = window.game = { done: 0, time: 0, job: null }, MAT = {};
+/** Metres in a window bay, metres to a floor, and how far the line runs over a platform's own ground. */
+const M = 2.74, FH = 4, HALF = 87;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 /** What a floor is called: G on the ground, B1 below it, R for the roof. */
 const flo = (f, b) => f === b.g ? 'G' : f === b.hi ? attic(b) ? 'A' : 'R' : f < b.g ? 'B' + (b.g - f) : String(f - b.g);
