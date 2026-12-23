@@ -1,3 +1,4 @@
+use crate::place::{Place, Placed};
 use crate::state_shade::StateShade;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{TreemapHandle, TreemapItem, TreemapTileHandle, TreemapTileKey};
@@ -66,7 +67,7 @@ where
             view! {
                 <List spacing=SPACING>
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <Button
+                        <Placed place=Place::Bar>||<Button
                             @test_id={up_test_id.clone()}
                             label="Up"
                             glyph=ICON_CORNER_LEFT_UP
@@ -75,7 +76,7 @@ where
                             size=ButtonSize::Small
                             disabled={at_top}
                             on_click={up}
-                        />
+                        /></Placed>
                         <ListItem shrink=1.0>
                             <Text size=TextSize::Sm overflow=Overflow::Ellipsis>{level}</Text>
                         </ListItem>

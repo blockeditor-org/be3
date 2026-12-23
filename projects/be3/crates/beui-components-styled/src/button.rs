@@ -6,6 +6,7 @@ use beui_view::types::icons::Glyph;
 
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::place::Place;
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
@@ -239,6 +240,12 @@ pub fn ButtonFace(
         tooltip,
         ..
     } = handle;
+    let quiet = Place::here().quiet();
+    let variant = create_memo(move || match (variant.get(), quiet) {
+        (ButtonVariant::Secondary | ButtonVariant::Ghost, true) => ButtonVariant::Ghost,
+        (ButtonVariant::Secondary | ButtonVariant::Ghost, false) => ButtonVariant::Secondary,
+        (variant, _) => variant,
+    });
     let revealed = create_memo(move || revealed.get());
     let fill_color = create_memo(move || {
         let held = active.get() || pressed.get();

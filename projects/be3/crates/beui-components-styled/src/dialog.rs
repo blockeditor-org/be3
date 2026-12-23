@@ -1,3 +1,4 @@
+use crate::place::{Place, Placed, provide_place};
 use crate::card::Card;
 use crate::frame::Frame;
 use beui_view::types::LayerLevel;
@@ -78,6 +79,7 @@ pub fn DialogFrame(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
+    provide_place(Place::Body);
     view! {
         <unstyled::Dialog
             open
@@ -218,7 +220,7 @@ fn DialogBodyFace(
                                 </unstyled::DialogTitle>
                             </ListItem>
                             {closable.then(|| view! {
-                                <Button
+                                <Placed place=Place::Bar>||<Button
                                     icon_only=true
                                     glyph=ICON_X
                                     label="Close"
@@ -226,7 +228,7 @@ fn DialogBodyFace(
                                     size=ButtonSize::Inline
                                     @test_id={named(id, "close")}
                                     on_click={dismiss}
-                                />
+                                /></Placed>
                             })}
                         </List>
                     </Show>

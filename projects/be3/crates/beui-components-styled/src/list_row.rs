@@ -1,6 +1,7 @@
 use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
 
+use crate::place::{Place, provide_place};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::text::TextColor;
 use beui_components_unstyled as unstyled;
@@ -21,8 +22,10 @@ pub fn ListRow(
     #[prop(default = RowSize::Compact)] size: RowSize,
     on_click: Callback<()>,
     on_activate: Callback<()>,
-    children: Option<Child>,
+    #[prop(children)] children: Option<Build<NodeId>>,
 ) -> NodeId {
+    provide_place(Place::Row);
+    let children = children.map(Build::call);
     let activates = !on_activate.is_empty();
     let selected = create_memo(move || selected.get());
     view! {

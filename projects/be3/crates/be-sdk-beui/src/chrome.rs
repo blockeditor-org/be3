@@ -1,6 +1,7 @@
 use beui::canvas::{Interactive, Portal};
 use beui::reactive::*;
 pub use beui::styled::theme::NARROW_WIDTH;
+use beui::styled::place::{Place, provide_place};
 use beui::styled::*;
 use beui::{Align, Direction};
 use beui::{NodeId, Vec2};
@@ -42,8 +43,9 @@ pub fn Toolbar(
     #[prop(default = true)] shown: Prop<bool>,
     #[prop(default = BAND_SPACING)] spacing: Prop<Space>,
     #[prop(default = false)] fit: Prop<bool>,
-    #[prop(children)] children: Children<ListItem>,
+    #[prop(children)] children: Build<Children<ListItem>>,
 ) -> DynamicSegment<ListItem> {
+    provide_place(Place::Bar);
     let row = NodeRef::new();
     arrow_focus(row, Direction::Horizontal);
     view! {
@@ -53,7 +55,7 @@ pub fn Toolbar(
                 direction=Direction::Horizontal
                 align=Align::Center
                 spacing={spacing}
-                children={children}
+                children={children.call()}
             />
         </ToolbarFrame>
     }

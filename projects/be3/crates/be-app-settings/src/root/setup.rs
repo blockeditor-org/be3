@@ -176,7 +176,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     let class = setup.class;
     view! {
         <Section grouped=true title="Device">
-            <SettingsRow label="Name" locked={blocked}>
+            <SettingsRow label="Name" locked={blocked}>||
                 <ListItem grow=1.0>
                     <TextInput
                         value={Binding::new(name, move |text: String| {
@@ -195,7 +195,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
                 description="Each kind starts with the settings that suit it, kept on this device."
                 separated=true
                 locked={blocked}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
@@ -239,7 +239,7 @@ pub(super) fn DifferencesSection(setup: DeviceSetup, blocked: Memo<bool>) -> Nod
                     let everywhere = setup.cell(key.clone(), |cell| cell.default.every_device(cell.every));
                     let here = setup.cell(key.clone(), |cell| cell.default.kept(cell.own).unwrap_or_default());
                     view! {
-                        <TableRow label={name} @test_id={format!("setup.differs.{key}")}>
+                        <TableRow label={name} @test_id={format!("setup.differs.{key}")}>||
                             <TableCell text={everywhere} color=TextColor::Muted />
                             <TableCell text={here} />
                         </TableRow>

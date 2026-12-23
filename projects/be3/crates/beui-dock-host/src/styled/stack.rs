@@ -1,3 +1,4 @@
+use beui_components_styled::place::{Place, provide_place};
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
@@ -46,6 +47,7 @@ const CARD_LINES: Space = Space::Sm;
 
 #[component]
 pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
+    provide_place(Place::Bar);
     let DockStackHandle {
         title,
         notice,
@@ -293,6 +295,7 @@ fn DockSwitcherRow(handle: DockSwitcherCardHandle) -> NodeId {
 
 #[component]
 fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
+    provide_place(Place::Bar);
     let DockSwitcherCardHandle {
         test_key: id,
         title,
@@ -328,7 +331,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                         @test_id={format!("dock.switcher.tab.{id}")}
                         label={title}
                         on_click={pick}
-                    >
+                    >||
                         <Frame padding={Padding::vertical(CARD_PADDING)}>
                             <List spacing=CARD_LINES>
                                 <List direction=Direction::Horizontal spacing=Space::None>

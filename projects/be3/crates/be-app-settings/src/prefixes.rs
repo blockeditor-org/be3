@@ -53,7 +53,7 @@ fn PrefixesView(editor: Editor) -> NodeId {
                         count => format!("{count} databases share it, so its row ids name none of them."),
                     };
                     view! {
-                        <SettingsRow label={prefix.clone()} description={note}>
+                        <SettingsRow label={prefix.clone()} description={note}>||
                             <List spacing=Space::Xs2>
                                 <ForEach value={databases}>|database: Uuid|
                                     <DatabaseName editor={editor} database={database} />

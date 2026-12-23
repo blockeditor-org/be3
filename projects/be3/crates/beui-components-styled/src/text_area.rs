@@ -6,6 +6,7 @@ mod table;
 
 pub use row::{DocumentGutter, DocumentText, FieldText};
 
+use crate::place::{Place, Placed};
 use crate::frame::{Border, Frame, Radius};
 use be_lib_window_system::clip::Clip;
 
@@ -362,7 +363,7 @@ pub fn DocumentLine(line: TextLineHandle) -> NodeId {
                 <Frame padding=corner align={Align2::new(Align::End, Align::Start)}>
                     <List direction=Direction::Horizontal spacing=COPY_INSET align=Align::Center>
                         <Text size=TextSize::Xs color=TextColor::Muted>{language}</Text>
-                        <Button
+                        <Placed place=Place::Bar>||<Button
                             icon_only=true
                             @test_id={format!("text.copy_code.{}", line.line.get_untracked())}
                             glyph={ICON_COPY.to_owned()}
@@ -372,7 +373,7 @@ pub fn DocumentLine(line: TextLineHandle) -> NodeId {
                             capture_presses=true
                             press_focus=false
                             on_click={move || copy(Clip::text(line.code_text()))}
-                        />
+                        /></Placed>
                     </List>
                 </Frame>
             </Show>

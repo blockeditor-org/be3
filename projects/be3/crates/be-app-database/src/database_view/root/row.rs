@@ -484,7 +484,7 @@ fn LinkedRow(
                     @test_id={format!("database-view.detail.links.{field}.{}", link.row)}
                     on_click={open}
                     on_activate={open}
-                >
+                >||
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
                             <Show

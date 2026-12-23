@@ -7,6 +7,7 @@ use beui_view::types::icons::ICON_ELLIPSIS;
 use crate::border::Separator;
 use crate::button::ButtonSize;
 use crate::menu_button::MenuButton;
+use crate::place::{Place, provide_place};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
 use beui_view::reactive::NodeId;
@@ -39,8 +40,9 @@ pub fn SettingsRow(
     #[prop(default = String::new())] note: Prop<String>,
     #[prop(default = String::new())] menu_test_id: Prop<String>,
     menu: Children<MenuItem>,
-    children: Children<ListItem>,
+    #[prop(children)] children: Option<Build<Children<ListItem>>>,
 ) -> NodeId {
+    provide_place(Place::Row);
     let has_menu = !menu.is_empty();
     let marker = create_memo(move || match modified.get() {
         true => ColorRole::Accent,
@@ -91,7 +93,7 @@ pub fn SettingsRow(
                                 justify=Justify::End
                                 spacing=CONTROL_SPACING
                             >
-                                {children}
+                                {children.map_or_else(Children::default, Build::call)}
                             </List>
                         </Labelled>
                     </Frame>

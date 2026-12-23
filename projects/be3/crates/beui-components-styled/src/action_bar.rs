@@ -1,3 +1,4 @@
+use crate::place::{Place, provide_place};
 use accesskit::Role;
 use beui_components_unstyled as unstyled;
 pub use beui_components_unstyled::ActionLabels;
@@ -44,6 +45,7 @@ fn ActionBarFace(
     size: ButtonSize,
     test_prefix: String,
 ) -> NodeId {
+    provide_place(Place::Bar);
     let ActionBarHandle {
         icons,
         labels: labelled,

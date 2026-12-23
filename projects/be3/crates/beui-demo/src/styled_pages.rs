@@ -1050,7 +1050,7 @@ fn ZoomControls() -> NodeId {
     let readout = create_memo(move || format!("{}%", zoom.get()));
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <ToolPill @test_id="demo.tool-pill">
+            <ToolPill @test_id="demo.tool-pill">||
                 <Button
                     icon_only=true
                     glyph=ICON_ZOOM_OUT
@@ -4845,7 +4845,7 @@ fn PlanetTable() -> NodeId {
                     <TableRow
                         label={name.to_owned()}
                         @test_id={format!("table.{}", name.to_lowercase())}
-                    >
+                    >||
                         <TableCell
                             text={year.to_owned()}
                             color=TextColor::Muted
@@ -4891,7 +4891,7 @@ fn SettingsSections() -> NodeId {
                     label="Sounds"
                     description="Play a sound when something finishes."
                     compact=true
-                >
+                >||
                     <Switch label="Sounds" on={sounds} />
                 </SettingsRow>
                 <SettingsRow
@@ -4905,7 +4905,7 @@ fn SettingsSections() -> NodeId {
                             on_click={move || volume.set(DEFAULT_VOLUME)}
                         />
                     }}
-                >
+                >||
                     <ListItem grow=1.0>
                         <Slider value={volume} min=0.0 max=1.0 label="Volume" />
                     </ListItem>
@@ -4921,7 +4921,7 @@ fn SettingsSections() -> NodeId {
                             on_click={move || size.set(Some("medium"))}
                         />
                     }}
-                >
+                >||
                     <ListItem grow=1.0>
                         <Select
                             width={Extent::fraction(1.0)}
@@ -4954,7 +4954,7 @@ fn SettingsSections() -> NodeId {
                             on_click={move || haptics.set(false)}
                         />
                     }}
-                >
+                >||
                     <Switch label="Vibrate" on={haptics} />
                 </SettingsRow>
                 <SettingsLink
@@ -5813,7 +5813,7 @@ fn DemoToolBar(name: &'static str, tools: Vec<(&'static str, Glyph)>) -> NodeId 
         name => format!("bars.{name}.grip"),
     };
     view! {
-        <DockBarSurface @test_id={format!("bars.{name}")}>
+        <DockBarSurface @test_id={format!("bars.{name}")}>||
             <Frame @test_id={grip}>
                 <DockBarGrip />
             </Frame>

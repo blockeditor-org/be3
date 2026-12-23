@@ -205,7 +205,7 @@ pub fn PopupsFixture() -> NodeId {
                     value={create_signal(String::new())}
                     label="Body"
                 />
-                <ToolPill>
+                <ToolPill>||
                     <Popover label="Style" @test_id="popups.style">
                         <Text>"Bold or italic"</Text>
                     </Popover>

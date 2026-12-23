@@ -1,3 +1,4 @@
+use crate::place::{Place, provide_place};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
@@ -144,6 +145,7 @@ pub fn MenuRows(
 /// for beui-dock-host, the dock's style; `beui::styled` does not offer it.
 #[component]
 pub fn MenuFace(popup: PopupHandle) -> NodeId {
+    provide_place(Place::Menu);
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=SHEET_PADDING>||

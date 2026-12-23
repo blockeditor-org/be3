@@ -107,7 +107,7 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
                 let zoom = zoom.get_untracked();
                 let reset = zoom.reset.clone();
                 view! {
-                    <DockBarSurface @test_id={"editor.zoom_bar"}>
+                    <DockBarSurface @test_id={"editor.zoom_bar"}>||
                         <Frame @test_id={"editor.zoom_bar.grip"}>
                             <DockBarGrip />
                         </Frame>

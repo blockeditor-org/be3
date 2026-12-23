@@ -1,3 +1,4 @@
+use crate::place::{Place, Placed};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::button::ButtonSize;
@@ -163,7 +164,7 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
                         </Show>
                     </ListItem>
                     {dismissable.then(|| view! {
-                        <Button
+                        <Placed place=Place::Bar>||<Button
                             icon_only=true
                             @test_id={format!("toast.{id}.dismiss")}
                             glyph=ICON_X
@@ -171,7 +172,7 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
                             size=ButtonSize::Small
                             press_focus=false
                             on_click={dismiss}
-                        />
+                        /></Placed>
                     })}
                 </List>
                 <Show value={move || !actions.with(Vec::is_empty)}>

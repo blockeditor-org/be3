@@ -12,6 +12,7 @@ use beui_view::reactive::NodeId;
 use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
+use crate::place::Place;
 use crate::tokens::{Padding, Space, Stroke};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
@@ -69,9 +70,13 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         true => TextColor::Muted,
         false => TextColor::Default,
     });
-    let fill_color = create_memo(move || fill_for(checked.get(), hovered.get()));
+    let quiet = Place::here().quiet();
+    let fill_color = create_memo(move || match (quiet, fill_for(checked.get(), hovered.get())) {
+        (true, ColorRole::Surface) => ColorRole::None,
+        (_, fill) => fill,
+    });
     let border = create_memo(move || {
-        Some(Border::new(match checked.get() {
+        (!quiet || checked.get()).then_some(Border::new(match checked.get() {
             true => ColorRole::Accent,
             false => ColorRole::Border,
         }))

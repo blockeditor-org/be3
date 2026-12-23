@@ -1,3 +1,4 @@
+use crate::place::{Place, Placed};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
 
@@ -116,7 +117,7 @@ fn CalendarHeader(handle: CalendarHandle) -> NodeId {
     } = handle;
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <Button
+            <Placed place=Place::Bar>||<Button
                 icon_only=true
                 glyph=ICON_CHEVRON_LEFT
                 label={previous_label}
@@ -124,7 +125,7 @@ fn CalendarHeader(handle: CalendarHandle) -> NodeId {
                 variant=ButtonVariant::Ghost
                 disabled={move || !can_previous.get()}
                 on_click={move || previous.call(())}
-            />
+            /></Placed>
             <ListItem grow=1.0>
                 <List direction=Direction::Horizontal justify=Justify::Center spacing=Space::None>
                     <Show value={move || !years_open.get()}>
@@ -143,7 +144,7 @@ fn CalendarHeader(handle: CalendarHandle) -> NodeId {
                     />
                 </List>
             </ListItem>
-            <Button
+            <Placed place=Place::Bar>||<Button
                 icon_only=true
                 glyph=ICON_CHEVRON_RIGHT
                 label={next_label}
@@ -151,7 +152,7 @@ fn CalendarHeader(handle: CalendarHandle) -> NodeId {
                 variant=ButtonVariant::Ghost
                 disabled={move || !can_next.get()}
                 on_click={move || next.call(())}
-            />
+            /></Placed>
         </List>
     }
 }

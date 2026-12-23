@@ -13,7 +13,7 @@ fn a_window_of_only_a_tool_pill_takes_the_keyboard_and_focuses_nothing() {
             <List spacing=0.0>
                 <styled::TextInput @test_id="main" value="" label="Main" />
                 <Window id={window} size={vec2(300.0, 120.0)}>|_: WindowHandle|
-                    <ToolPill>
+                    <ToolPill>||
                         <Button @test_id="bold" label="Bold" />
                     </ToolPill>
                 </Window>

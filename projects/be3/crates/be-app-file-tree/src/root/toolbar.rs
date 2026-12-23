@@ -37,7 +37,7 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
     let account = NodeRef::new();
     let focus = zoom.focus();
     view! {
-        <Toolbar shown={shown} fit=true>
+        <Toolbar shown={shown} fit=true>||
             <ListItem grow=1.0>
                 <List spacing=SPACING>
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>

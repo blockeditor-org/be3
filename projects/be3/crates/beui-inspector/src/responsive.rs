@@ -3,6 +3,7 @@
 //! after the inspector closes. Every mapping is a pure scale, which a program that
 //! places surfaces outside `Document::show` relies on (`Context::simulation().screen_scale()`).
 
+use beui_components_styled::place::{Place, Placed};
 use beui_components_styled::*;
 use beui_components_unstyled::ChoiceItem;
 use beui_core::current::enter;
@@ -172,14 +173,14 @@ fn ResponsiveToolbar(
                             label="Height"
                         />
                     </Frame>
-                    <Button
+                    <Placed place=Place::Bar>||<Button
                         icon_only=true
                         @test_id={"inspector.responsive.rotate"}
                         glyph=ICON_ROTATE_CW_SQUARE
                         label="Rotate"
                         variant=ButtonVariant::Ghost
                         on_click={move || state.value().update_screen(ScreenSimulation::rotated)}
-                    />
+                    /></Placed>
                     <Frame width=ZOOM_WIDTH>
                         <Select
                             @node_ref=&zoom
@@ -201,14 +202,14 @@ fn ResponsiveToolbar(
                         />
                     </Frame>
                     <Spacer />
-                    <Button
+                    <Placed place=Place::Bar>||<Button
                         icon_only=true
                         @test_id={"inspector.responsive.close"}
                         glyph=ICON_X
                         label="Close responsive design mode"
                         variant=ButtonVariant::Ghost
                         on_click={move || state.value().simulate_screen(None)}
-                    />
+                    /></Placed>
                 </List>
             </Frame>
             <Separator />

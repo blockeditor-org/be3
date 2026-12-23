@@ -3,6 +3,7 @@ use beui_view::reactive::*;
 
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
+use crate::place::{Place, provide_place};
 use crate::scroll::Scroll;
 use crate::tokens::{Padding, Space};
 use beui_components_unstyled::Toolbar;
@@ -23,8 +24,9 @@ pub fn ToolPill(
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
     #[prop(default = false)] band: Prop<bool>,
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
-    children: Children<ListItem>,
+    #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
+    provide_place(Place::Bar);
     let fill = create_memo(move || match band.get() {
         true => BAND_FILL,
         false => ColorRole::Control,
@@ -54,7 +56,7 @@ pub fn ToolPill(
                                             direction={direction}
                                             align=Align::Center
                                             spacing={spacing}
-                                            children
+                                            children={children.call()}
                                         />
                                     </Toolbar>
                                 </Frame>

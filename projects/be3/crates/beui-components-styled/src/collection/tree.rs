@@ -1,6 +1,7 @@
 use std::hash::Hash;
 
 use super::{CollectionEntryMenuButton, OUTLINE_WIDTH, RenameField, highlight, part_id};
+use crate::place::{Place, provide_place};
 use crate::button::{Button, ButtonVariant};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::{List, Spacer};
@@ -158,6 +159,7 @@ fn TreeRow<K>(
 where
     K: Clone + 'static,
 {
+    provide_place(Place::Row);
     let CollectionEntryHandle {
         item,
         buries_current,

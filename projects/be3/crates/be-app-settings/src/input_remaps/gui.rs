@@ -254,7 +254,7 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
         <List spacing=SECTION_SPACING>
             <Show value={move || message.with(|message| !message.is_empty())}>
                 <Section grouped=true>
-                    <SettingsRow label="Problem">
+                    <SettingsRow label="Problem">||
                         <Text style={TextStyle::CAPTION.color(TextColor::Danger)}>{message}</Text>
                     </SettingsRow>
                 </Section>
@@ -292,7 +292,7 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
                     label="Programs"
                     description="Remaps that apply only while a program's window has the keyboard."
                     compact=true
-                >
+                >||
                     <Button
                         label="Add a program"
                         glyph={Some(ICON_PLUS)}
@@ -354,7 +354,7 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
             >|rule: usize|
                 <RuleItem edits={edits} group={group} rule={rule} />
             </ForEach>
-            <SettingsRow label="" separated=true compact=true>
+            <SettingsRow label="" separated=true compact=true>||
                 <Button
                     label="Add remap"
                     glyph={Some(ICON_PLUS)}

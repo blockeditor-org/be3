@@ -191,7 +191,7 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
             label={move || kind_name(editor, kind)}
             description={"Set here".to_owned()}
             note={refused}
-        >
+        >||
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Select
                     label="Who can read it"
@@ -236,7 +236,7 @@ fn KindAbove(editor: Editor, kind: Uuid, set: Memo<SetKind>) -> NodeId {
         }
     };
     view! {
-        <SettingsRow label={move || kind_name(editor, kind)} description={source}>
+        <SettingsRow label={move || kind_name(editor, kind)} description={source}>||
             <Button
                 label="Open its settings"
                 variant=ButtonVariant::Ghost

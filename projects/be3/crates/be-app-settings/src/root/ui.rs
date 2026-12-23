@@ -194,7 +194,7 @@ fn PushRow(editor: Editor, device: Memo<Option<PushDevice>>) -> NodeId {
             }}
             locked={denied}
             compact=true
-        >
+        >||
             <Switch
                 on={Binding::new(on, move |on: bool| {
                     failed.set(None);
@@ -479,7 +479,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                         true => "Used on this device".to_owned(),
                         false => "Not used on this device".to_owned(),
                     }}
-                >
+                >||
                     <Show value={move || !used.get() && !blocked.get()}>
                         <Button
                             label="Use on this device"
@@ -542,7 +542,7 @@ fn SettingRow(
     let off = create_memo(move || disabled.get());
     let selected = create_memo(move || selected.get());
     view! {
-        <ListRow label={label} selected={selected} disabled={off} on_click={on_click}>
+        <ListRow label={label} selected={selected} disabled={off} on_click={on_click}>||
             <Frame padding={Padding::vertical(ROW_PADDING)}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=ROW_GAP>
                     <Text

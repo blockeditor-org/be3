@@ -18,7 +18,7 @@ pub(crate) fn ModeBar(open: Memo<bool>) -> NodeId {
     let content = Render::new(move |()| {
         let actions = actions.clone();
         view! {
-            <DockBarSurface @test_id={"infinite-canvas.mode"}>
+            <DockBarSurface @test_id={"infinite-canvas.mode"}>||
                 <Frame @test_id={"infinite-canvas.mode.grip"}>
                     <DockBarGrip />
                 </Frame>

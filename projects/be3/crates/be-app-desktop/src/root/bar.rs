@@ -350,7 +350,7 @@ pub(crate) fn ProgramsBar(shell: Shell, display: u32, layout: DockingLayout<TabI
     let bar = use_dock_bar();
     let shown = create_memo(move || bar.is_none_or(|bar| !bar.is_hidden()));
     view! {
-        <DockBarSurface @test_id={"desktop.bar.apps"}>
+        <DockBarSurface @test_id={"desktop.bar.apps"}>||
             <DockBarGrip />
             <Show value={shown}>
                 <ProgramsPanelButton programs_panel={shell.programs_panel} display layout />
@@ -364,7 +364,7 @@ pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
     provide_context(PopupArea(bar_bounds()));
     let direction = bar_direction();
     view! {
-        <DockBarSurface @test_id={"desktop.bar.windows"}>
+        <DockBarSurface @test_id={"desktop.bar.windows"}>||
             <DockBarGrip />
             <ListItem shrink=1.0>
                 <WindowChips windows={shell.windows} direction display />
@@ -377,7 +377,7 @@ pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
 pub(crate) fn StatusBar(shell: Shell, display: u32) -> NodeId {
     provide_context(PopupArea(bar_bounds()));
     view! {
-        <DockBarSurface @test_id={"desktop.bar.status"}>
+        <DockBarSurface @test_id={"desktop.bar.status"}>||
             <DockBarGrip />
             <StatusItems shell display />
         </DockBarSurface>

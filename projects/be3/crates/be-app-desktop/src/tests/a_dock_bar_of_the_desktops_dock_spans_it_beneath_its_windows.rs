@@ -56,7 +56,7 @@ impl BeuiRoot for BandedRoot {
                         id=9u64
                         placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center)}
                     >
-                        <DockBarSurface @test_id="banded.bar">
+                        <DockBarSurface @test_id="banded.bar">||
                             <DockBarGrip />
                             <Button
                                 label="Apps"

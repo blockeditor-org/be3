@@ -1,3 +1,4 @@
+use crate::place::{Place, provide_place};
 use crate::frame::{ColorRole, Frame, Radius};
 
 use crate::backdrop::Backdrop;
@@ -66,6 +67,7 @@ pub fn ModalSheet(
     on_outside: Option<Callback<()>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
+    provide_place(Place::Body);
     view! {
         <unstyled::ModalSheet
             open

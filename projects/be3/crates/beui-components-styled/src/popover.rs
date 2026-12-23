@@ -3,6 +3,7 @@ use beui_view::types::icons::Glyph;
 
 use crate::button::{ButtonSize, ButtonVariant};
 use crate::list::List;
+use crate::place::{Place, provide_place};
 use crate::menu_button::PopupButtonFace;
 use crate::sheet::AnchoredSheet;
 use beui_components_unstyled as unstyled;
@@ -81,6 +82,7 @@ pub(crate) fn PopupFace(
     #[prop(default = None)] max_width: Prop<Option<Size>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
+    provide_place(Place::Body);
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=PANEL_PADDING content />

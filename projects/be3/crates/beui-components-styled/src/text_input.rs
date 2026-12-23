@@ -1,3 +1,4 @@
+use crate::place::{Place, Placed};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use beui_view::types::icons::Glyph;
 
@@ -141,7 +142,7 @@ fn TextInputFrame(
                     <ListItem grow=1.0>{field}</ListItem>
                     <Show value={move || clearable.get() && !empty.get()}>
                         <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
-                            <Button
+                            <Placed place=Place::Bar>||<Button
                                 icon_only=true
                                 glyph=ICON_X
                                 label="Clear"
@@ -149,12 +150,12 @@ fn TextInputFrame(
                                 press_focus=false
                                 capture_presses=true
                                 on_click={clear}
-                            />
+                            /></Placed>
                         </Frame>
                     </Show>
                     <Show value={copyable}>
                         <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
-                            <Button
+                            <Placed place=Place::Bar>||<Button
                                 icon_only=true
                                 glyph=ICON_COPY
                                 label={copy_label}
@@ -162,7 +163,7 @@ fn TextInputFrame(
                                 press_focus=false
                                 capture_presses=true
                                 on_click={copy}
-                            />
+                            /></Placed>
                         </Frame>
                     </Show>
                 </List>

@@ -9,7 +9,7 @@ fn a_tool_pill_leaves_the_focus_where_it_is_but_to_a_text_field_in_it() {
             <Frame width={VIEWPORT.x} height={VIEWPORT.y}>
                 <List spacing=8.0>
                     <TextInput @test_id="text" value="" label="Text" />
-                    <ToolPill>
+                    <ToolPill>||
                         <Button @test_id="bold" label="Bold" />
                         <Frame width=80.0>
                             <TextInput @test_id="size" value="" label="Size" />

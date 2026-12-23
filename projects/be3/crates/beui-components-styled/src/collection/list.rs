@@ -5,6 +5,7 @@ use super::{RenameField, highlight, part_id};
 use crate::Length;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
+use crate::place::{Place, provide_place};
 use crate::row::{RowLabel, RowSize};
 use crate::text::TextColor;
 use crate::tokens::{Padding, Size, Space};
@@ -176,6 +177,7 @@ fn EntryFace<K>(
 where
     K: Clone + 'static,
 {
+    provide_place(Place::Row);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
     let renaming = store(renaming);

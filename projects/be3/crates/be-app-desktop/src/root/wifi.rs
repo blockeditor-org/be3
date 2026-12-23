@@ -246,7 +246,7 @@ fn NetworkRow(
         <List spacing=ROW_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
                 <ListItem grow=1.0>
-                    <ListRow @test_id={id.clone()} label disabled={unreachable} on_click={choose}>
+                    <ListRow @test_id={id.clone()} label disabled={unreachable} on_click={choose}>||
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                             <Text size=TextSize::Lg>
                                 <Icon glyph />
@@ -347,7 +347,7 @@ fn OtherNetwork(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) -
     let open = move || other.set(!other.get_untracked());
     view! {
         <List spacing=ROW_SPACING>
-            <ListRow label="Other network…" @test_id={"desktop.wifi.other"} on_click={open}>
+            <ListRow label="Other network…" @test_id={"desktop.wifi.other"} on_click={open}>||
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <Text size=TextSize::Lg>
                         <Icon glyph=ICON_PLUS />

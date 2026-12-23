@@ -2,6 +2,7 @@ use std::hash::Hash;
 
 use super::highlight;
 use super::list::{Row, Rows};
+use crate::place::{Place, provide_place};
 use crate::frame::Frame;
 use crate::row::RowSize;
 use crate::tokens::Space;
@@ -51,6 +52,7 @@ pub(super) fn Header<K>(
 where
     K: Clone + 'static,
 {
+    provide_place(Place::Row);
     let focused = handle.focused;
     let (_, border) = highlight(&handle);
     view! {

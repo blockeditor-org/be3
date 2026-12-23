@@ -1,3 +1,4 @@
+use beui_components_styled::place::{Place, Placed};
 use beui_components_styled::button::{ButtonSize, ButtonVariant};
 use beui_components_styled::frame::{ColorRole, Frame as PanelFrame};
 use beui_components_styled::menu_button::MenuButton;
@@ -29,7 +30,7 @@ pub(crate) fn DockPanel(content: BuildFn<NodeId>) -> NodeId {
 #[component]
 pub fn DockBarSurface(
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
-    children: Children<ListItem>,
+    #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
     let bar = use_dock_bar();
     let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
@@ -101,7 +102,7 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
             cursor=beui_view::types::CursorIcon::Grab
         >
             <beui_components_unstyled::CarryFace carried={drag_source.clone()}>
-                <MenuButton
+                <Placed place=Place::Bar>||<MenuButton
                     @test_id={format!("dock.bar.{}.grip", control.bar().value())}
                     label="Move toolbar"
                     glyph={move || {
@@ -125,7 +126,7 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
                     items={view! {
                         <MenuNodes nodes={menu} test_prefix={"grip".to_owned()} />
                     }}
-                />
+                /></Placed>
             </beui_components_unstyled::CarryFace>
         </Interactive>
     }

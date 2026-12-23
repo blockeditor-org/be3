@@ -111,7 +111,7 @@ fn NotificationRow(
     view! {
         <List direction=Direction::Horizontal align=Align::Start spacing=ROW_SPACING>
             <ListItem grow=1.0>
-                <ListRow @test_id={format!("desktop.notifications.{id}")} on_click={activate}>
+                <ListRow @test_id={format!("desktop.notifications.{id}")} on_click={activate}>||
                     <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
                         {pictured.then(|| view! {
                             <Frame width=PICTURE_SIZE height=PICTURE_SIZE>

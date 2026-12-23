@@ -34,6 +34,7 @@ pub mod number_input;
 pub(crate) mod overscroll;
 pub mod page;
 pub mod picture;
+pub mod place;
 pub mod popover;
 pub mod pressable;
 pub mod progress;

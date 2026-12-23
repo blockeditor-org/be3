@@ -1,6 +1,7 @@
 use crate::border::Separator;
 use crate::frame::Frame;
 use crate::list::List;
+use crate::place::{Place, provide_place};
 use crate::text::{Text, TextColor, TextStyle};
 use crate::tokens::{Padding, Space};
 use beui_components_unstyled as unstyled;
@@ -92,7 +93,11 @@ fn ColumnHeading(weight: f32, column: Prop<TableColumn>) -> ListItem {
 }
 
 #[component]
-pub fn TableRow(label: Prop<String>, children: Children<ListItem>) -> NodeId {
+pub fn TableRow(
+    label: Prop<String>,
+    #[prop(children)] children: Build<Children<ListItem>>,
+) -> NodeId {
+    provide_place(Place::Row);
     let label = create_memo(move || label.get());
     view! {
         <unstyled::TableRow>
@@ -103,7 +108,7 @@ pub fn TableRow(label: Prop<String>, children: Children<ListItem>) -> NodeId {
                 <Frame padding=CELL_PADDING>
                     <List direction=Direction::Horizontal spacing=CELL_SPACING>
                         <RowHeading label={label} />
-                        {children}
+                        {children.call()}
                     </List>
                 </Frame>
             </List>

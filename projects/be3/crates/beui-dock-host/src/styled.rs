@@ -1,3 +1,4 @@
+use beui_components_styled::place::{Place, provide_place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
@@ -402,6 +403,7 @@ fn DockTabChrome(
     close_test_id: String,
     close: Callback<()>,
 ) -> NodeId {
+    provide_place(Place::Bar);
     let fill = tab_fill(selected, hovered, active, dragged, noticed);
     let label = create_memo(move || match (noticed.get(), selected.get()) {
         (true, _) => TextColor::Accent,
@@ -556,6 +558,7 @@ fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
 
 #[component]
 fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
+    provide_place(Place::Bar);
     let DockDialogHandle {
         tab,
         title,
@@ -917,6 +920,7 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
 /// The menu a clipped strip ends in, `apart` from the strip's cut edge.
 #[component]
 fn AllTabs(menu: Memo<Vec<MenuNode>>, apart: Padding, id: String) -> NodeId {
+    provide_place(Place::Bar);
     let items = id.clone();
     view! {
         <Frame padding={apart}>
@@ -970,6 +974,7 @@ fn DockClose(
     close: Callback<()>,
     test_prefix: String,
 ) -> DynamicSegment<ListItem> {
+    provide_place(Place::Bar);
     view! {
         <Show value={closable}>
             <Button
