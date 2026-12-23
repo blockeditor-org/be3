@@ -1,7 +1,7 @@
 // Down into the service level, along every way of it both ways, up and down on the lifts, out through one airlock and in through
 // the other, and no way to be left outside.
 const d = UNDER[+values.part], name = PLAT[d.p].name, N = d.nodes, SIDES = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-const go = (u, z, n = 500, near = 0.15) => H.go(F_WORLD, ...underW(d, u, z), n, near), put = (u, z, y) => { const [x, w] = underW(d, u, z); H.put(x, y, w); }, use = () => openDoor();
+const go = (u, z, n = 500, near = 0.15) => H.go(F_WORLD, ...underW(d, u, z), n, near), put = (u, z, y) => { const [x, w] = underW(d, u, z); H.put(x, y, w); }, use = () => useBelow();
 const wait = (f, n = 1200) => { for (let i = 0; i < n; i++) { if (f()) return true; H.step(1); } return false; }, level9 = (y) => Math.abs(P.y - y) < 0.06, seen = () => [...underL(d, P.x, P.z), P.y].map((v) => v.toFixed(2)).join(" "), yOf = (k) => N[k][2] ?? FLOOR9;
 const spiral = () => Array.from({ length: SPIRAL.n / 2 }, (_, i) => spiralAt(i * 2)).map((a) => [Math.cos(a) * 11.9, Math.sin(a) * 11.9]);
 for (const w of d.ways) {
@@ -34,6 +34,20 @@ for (const [a, b] of [[0, 1], [1, 0]]) {
     ok(`${name}: and in through ${m.name}`, inLock(m), `${(n / 60).toFixed(0)} s, ${seen()}`);
     wait(() => { if (m.inner > 0 && m.outer > 0) both++; return m.inner > 0.95; });
     ok(`${name}: from there back into the air`, go(m.u0 - 1.2, mid9(m)) && !both && P.thin === 0, seen());
+}
+const [first, last] = d.locks, suits = () => UNDER.reduce((n, q) => n + q.locks.reduce((m, l) => m + l.n, 0), P.suit ? 1 : 0);
+for (const l of d.locks) { // the inner door waits for whoever stands in it
+    P.suit = 1; put(l.u0 - 1.2, mid9(l), l.y); wait(() => l.inner > 0.95); put(l.u0 + 0.02, mid9(l), l.y); use(); H.step(240);
+    const open = l.inner >= 0.75, at = seen(), through = go(l.u0 + 0.9, mid9(l)), shut = wait(() => l.outer > 0.95);
+    ok(`${name}: the door of ${l.name} does not close on anybody`, l.want === "out" && open && through && shut, at);
+    go(l.u0 + 0.6, mid9(l)); use(); wait(() => l.inner > 0.95); go(l.u0 - 1.2, mid9(l));
+}
+{ // full hooks at the far end: one comes in all the same, and the suit stays on; and no suit is made or lost on the way
+    const total = suits(), was = last.n; last.n = HOOKS; toRail(first); climb(1, 7000); const home = inLock(last); wait(() => last.inner > 0.95);
+    const back = go(last.u0 - 1.2, mid9(last)), [u, z, r] = last.suits; put(u + Math.sin(r * HPI) * 0.8, z + Math.cos(r * HPI) * 0.8, last.y); const hint = hintBelow(); use();
+    ok(`${name}: full hooks strand nobody`, home && back && P.suit && last.n === HOOKS && hint === null, hint);
+    last.n = was; respawn(d.p); H.step(60); const far = PLAT.find((q) => q !== PLAT[d.p]); H.put(far.cx, 60, 0, 60);
+    ok(`${name}: suits are neither made nor lost`, suits() === total, `${suits()} of ${total}`);
 }
 { // press anything for four minutes outside: always on the rail or in a lock, never far from the hull, and home again after it
     P.suit = 1; toRail(d.locks[0]); P.hull.s = hullEnd(d) / 2; const r = rng(5), K = ["KeyW", "KeyS", "KeyA", "KeyD", "Space", "ShiftLeft"]; let bad = 0, far = 0, out = 0;

@@ -15,9 +15,11 @@ const clearBelow = (d, a, b, y) => { const L = Math.hypot(b[0] - a[0], b[1] - a[
 /** Tie the places down here to their ways. */
 function tieBelow(pl) { const d = pl.under, N = NET[pl.p]; for (const s of pl.slots) { s.n = -1; const L = Object.values(d.net).filter(n => Math.abs(n.y - s.y) < .3).map(n => [Math.hypot(n.x - s.x, n.z - s.z), n]).sort((a, b) => a[0] - b[0]); for (const [l, n] of L) if (l < 14 && N.on[n.i] && clearBelow(d, [s.x, s.z], [n.x, n.z], s.y)) { s.n = n.i; s.ac = l; break; } } }
 const roomBelow = (x, y, z) => { const a = y < -.05 && underAir(x, y + .1, z); return a && a.room || 0; };
-/** The few trades below: whoever keeps the oxygen plant is there day and night. */
+// Hours of the oxygen keepers. They overlap by more than people come late or leave early, so somebody is there day and night.
+const WATCH = [[5.2, 15.4], [13, 23], [21, 31.8]];
+/** The few trades below. */
 function jobBelow(s) {
-  if (s.k === 'oxy') return [['oxygen keeper', EARLY], ['oxygen keeper', LATE], ['night oxygen keeper', NIGHT]]; if (s.k !== 'tend') return []; const a = underAir(s.x, s.y + .5, s.z), t = { water: 'water keeper', workshop: 'pipe fitter', filters: 'air technician' }[a && a[0]] || 'air technician'; return [[t, DAYJ], [t, LATE]];
+  if (s.k === 'oxy') return WATCH.map((h, i) => [i < 2 ? 'oxygen keeper' : 'night oxygen keeper', h]); if (s.k !== 'tend') return []; const a = underAir(s.x, s.y + .5, s.z), t = { water: 'water keeper', workshop: 'pipe fitter', filters: 'air technician' }[a && a[0]] || 'air technician'; return [[t, DAYJ], [t, LATE]];
 }
 const nameBelow = s => underAir(s.x, s.y + .5, s.z)?.[0] === 'hall' ? `the oxygen plant on ${PLAT[s.pl.p].name}` : `the service level under ${PLAT[s.pl.p].name}`;
 /** A shift below: a while at one's own post, then off to read a gauge, and back. */

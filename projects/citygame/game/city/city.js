@@ -323,9 +323,6 @@ function deck(p) {
     at(P.cx, 0, 0, 0, () => { for (const [r, n, c, m] of [[15.5, 48, 0xffe2b8, 14], [47, 90, 0x2b5a9c, 0], [72, 130, 0x2b5a9c, 0], [96, 170, 0xffe2b8, 14]]) for (let i = 0; i < n; i++) { const a = i / n * 6.28319, w = 3.1416 / n * r * (m ? .7 : .96), x = Math.sin(a) * r, z = Math.cos(a) * r; if (clear(p, P.cx + x, z) > w + .1) at(0, 0, 0, a / HPI, () => box(-w, 0, r - .1, w, .012, r + .1, c, m, 0, 4)); } });
   }
   G = ground0; if (p === GIANT.p) giantHull();
-  // underside
-  if (p > 1 || underOf(p)) { } else if (L) { let y = -4; for (let i = 0; i < 9; i++) { const k = .93 - i * .088 - (i & 1) * .02, k2 = 6 - i * .15, jit = q => 1 + .08 * Math.sin(q * 2.3 + i * 1.7); polySlab(RIM[0].map((q, j) => [P.cx + (q[0] - P.cx) * k * jit(j), q[1] * k * jit(j)]), y - k2, y, [0x8f7a62, 0x7f6b57, 0x9c866c][i % 3], 19, [], 6); y -= k2; } for (let i = 0; i < 60; i++) { const a = rn() * 6.283, r = 60 + rn() * 30; for (let k = 0; k < 4; k++) blob(P.cx + Math.sin(a) * r, -4.3 - k * .8, Math.cos(a) * r, 1.1 - k * .2, pick(LEAF)); } cyl(P.cx, y - 14, 0, .2, 2, 14, 0x3a4a52, 11, 10); blob(P.cx, y - 14.6, 0, 1.4, 0xffb35a, 6); }
-  else at(P.cx, 0, 0, 0, () => { let r0 = 19; for (let i = 0; i < 8; i++) { const h = 7 - i * .3, r1 = r0 * .84; cyl(0, -4 - i * 7 - h, 0, r1, r0, h, i & 1 ? 0x2b5a9c : 0xe9eef0, 1, 36); cyl(0, -4 - i * 7 - 7, 0, r1 + .3, r1 + .3, 7 - h + .01, 0xffe2b8, 14, 36); r0 = r1; } cyl(0, -76, 0, .15, 1.4, 16, 0xd8d3c6, 11, 10); blob(0, -76, 0, 1, 0xff6a4a, 6); for (let i = 0; i < 12; i++) at(0, 0, 0, i / 3, () => hex([[-.5, -14, 17], [.5, -14, 17], [-.5, -4.05, 17], [.5, -4.05, 17], [-.35, -5.2, 57], [.35, -5.2, 57], [-.35, -4.05, 57], [.35, -4.05, 57]], 0xaebcc4, 1)); });
   for (const q of POSTS) if (q.leg && q.p === p) pier(q, acc);
   SPOTS = null;
 }

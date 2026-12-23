@@ -17,3 +17,7 @@ ok("every block has a door on every level it reaches", T.every((b) => LEVELS[p].
     }
     ok("the hull is closed", !open.length, `${open.length} bays open ${JSON.stringify(open.slice(0, 6))}`);
 }
+{
+    const over = HOUSES.filter((h) => h.p === p && h.y + h.n * h.fh + 2.2 > lid * FH);
+    ok("every house fits under the lid", !over.length, over.map((h) => h.id));
+}

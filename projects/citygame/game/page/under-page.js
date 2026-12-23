@@ -3,7 +3,7 @@ const DEEP = { set: null, on: false };
 /** From passages with no view of the sky the city above is not drawn, nor what lies below from far up in the streets. */
 function hideUnseen() {
   const c = camera.position; let deep = false; if (started || game.free) { const a = c.y < -.6 && underAir(c.x, c.y, c.z); deep = !!a && !a[7]?.includes('sky') && !(P.hull && a[0] !== 'lock') && !(a[0] === 'lock' && UNDER.some(d => d.locks.some(l => l.outer > 0 && Math.abs(PLAT[d.p].cx - c.x) < 105))); if (a && a[0] === 'port') deep = false; }
-  for (const d of UNDER) { const [u, z] = underL(d, c.x, c.z), near9 = d.stairs.some(q => Math.hypot(q.u + 2.5 - u, q.z - z) < 45) || d.hoists.some(h => h.y[1] === 0 && Math.hypot(h.u - u, h.z - z) < 45), out = c.y < -.6 && Math.abs(u) < 130; d.mesh.visible = out || c.y >= -.6 && c.y < 30 && near9; } return deep;
+  for (const d of UNDER) d.mesh.visible = showsBelow(d); return deep;
 }
 /** Takes the city above out of the picture again after cull() has put it in. */
 function cullBelow() { DEEP.set ??= new Set(UNDER.map(d => d.mesh)); for (const m of FIXED) if (!DEEP.set.has(m)) m.layers.mask = 0; }
@@ -18,6 +18,5 @@ let visor = null, breathT = 0;
 /** The rim of the helmet, and the sounds that are left when there is no air. */
 function stepSuit(dt) {
   if (!visor) { visor = document.createElement('div'); visor.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse 62% 74% at 50% 48%,#0000 78%,#0b0e10aa 90%,#0b0e10 99%),linear-gradient(115deg,#0000 62%,#bfe4ff12 66%,#0000 74%)'; document.body.insertBefore(visor, $('#hud')); }
-  const o = P.suit ? clamp(P.hull ? 1 : P.thin * 1.5 + (lockHere()?.in ? .75 : 0), 0, 1) : 0; if (Math.abs(+visor.style.opacity - o) > .004) visor.style.opacity = lerp(+visor.style.opacity, o, .12).toFixed(3); sound.muffle?.(P.thin); if (P.suit && (P.thin > .5)) { breathT -= dt; if (breathT <= 0) { breathT = 3.6; sound.breath(); } }
+  const o = P.suit && !bench ? clamp(P.hull ? 1 : P.thin * 1.5 + (lockHere()?.in ? .75 : 0), 0, 1) : 0; if (Math.abs(+visor.style.opacity - o) > .004) visor.style.opacity = lerp(+visor.style.opacity, o, .12).toFixed(3); sound.muffle?.(bench ? 0 : P.thin); if (P.suit && !bench && P.thin > .5) { breathT -= dt; if (breathT <= 0) { breathT = 3.6; sound.breath(); } }
 }
-Object.assign(game, { hoistHere, lockHere });
