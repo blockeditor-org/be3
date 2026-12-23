@@ -11,7 +11,7 @@ class Plan {
     this.x0 = b[0]; this.z0 = b[1]; const nx = this.nx = Math.ceil((b[2] - b[0]) / CS) + 1, nz = this.nz = Math.ceil((b[3] - b[1]) / CS) + 1, H = this.H = new Float32Array(nx * nz).fill(NaN); this.B = new Uint8Array(nx * nz); this.roofs = roofs;
     if (u) { for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const x = b[0] + i * CS, z = b[1] + k * CS; if (inUp(u, x, z) || roofs.some(c => inPoly(c.P, x, z))) H[k * nx + i] = u.h; } } else for (const r of REG[p]) this.poly(r.pts, k => { H[k] = r.h; });
     const hs = u ? u.houses : HOUSES.filter(h => h.p === p && !h.host); for (const h of hs) { this.poly(h.fp, k => { this.B[k] |= SOLID | TALL_ | AIR; }); const [x, z] = stepOf(h); this.poly([[-.34, -.34], [.34, -.34], [.34, .34], [-.34, .34]].map(([a, b]) => toW(h.F, x + a, z + b)), k => { this.B[k] |= SOLID; }); } if (!u) for (const q of B) if (q.p === p) this.poly(q.fp, k => { this.B[k] |= SOLID | TALL_ | AIR; }); if (u) for (const c of u.cut) if (c.m === 'wall') this.poly(c.P, k => { this.B[k] |= SOLID | TALL_ | AIR; });
-    this.stamp(STAT, .06, 1.95, SOLID); this.stamp(STAT, 1.95, 2.1, TALL_); this.stamp(STAT, 2.2, 7, AIR); this.stamp(SOFT, 2.05, 7, AIR);
+    sitesOn(this); this.stamp(STAT, .06, 1.95, SOLID); this.stamp(STAT, 1.95, 2.1, TALL_); this.stamp(STAT, 2.2, 7, AIR); this.stamp(SOFT, 2.05, 7, AIR);
     this.air = this.edt(AIR); this.houses = hs; this.segs = []; this.walls();
   }
   at(x, z) { const i = Math.round((x - this.x0) / CS), k = Math.round((z - this.z0) / CS); return i < 0 || k < 0 || i >= this.nx || k >= this.nz ? -1 : k * this.nx + i; }
@@ -115,7 +115,7 @@ function fitOut(p, u = null) {
   const L = !p, P = PLAT[p], rn = RN = rng((u ? 9000 + u.id : 500 + p)), acc = P.acc[0], g = new Plan(p, u); GRIDS.push(g); SPOTS = P.spots; R = 0; G = DETAIL; const goals = [];
   if (u) { for (const s of u.wells) goals.push([...toW(s.F, 0, -3.5)]); for (const s of STEPS) if (s.base === u) goals.push([...toW(s.F, 0, -3.8)]); for (const d of u.dp) goals.push(d); for (const h of u.houses) goals.push([...h.door, u.h, .95]); for (const c of g.roofs) goals.push(toW(c.b.F, 2.8, -.3)); }
   else { for (const z of [-15, 15, 0]) goals.push([...stationXZ(p, z ? 46 : 18.6, z), 0]); for (const s of STAIRS[p]) goals.push([...toW(s.F, 0, -1.6), s.hi, 1.6], [...toW(s.F, 0, 8.2), s.lo, 1.6]); for (const c of CLIMBS) if (c.p === p) goals.push([...toW(c.F, 0, -1.3), c.y0, 1.6], [...toW(c.F, 0, c.len + .6), c.y0, 1.4]); for (const s of STEPS) if (s.p === p && !s.base) goals.push([...toW(s.F, 0, -3.8)]); for (const b of B) if (b.p === p) for (const d of b.dp) goals.push(d); for (const h of g.houses) goals.push([...h.door, h.y, .95]); }
-  g.lanes(goals);
+  goals.push(...siteGoals(p, u)); g.lanes(goals); siteLanes(g);
   // the whole mouth of a deck stair stays free, not only the spot in front of it
   for (const s of [...(u ? u.wells : []), ...STEPS.filter(s => s.p === p && s.base === u)]) for (const [a, b] of [[-.75, -1.9], [.75, -1.9], [-.6, -2.7], [.6, -2.7]]) g.disc(...toW(s.F, a, b), 1, LANE);
   for (const c of PASS) if (!u && c.p === p) for (const s of c.S) g.disc(s.x + c.uz * (s.r - s.l) / 2, s.z - c.ux * (s.r - s.l) / 2, 1, LANE);
