@@ -19,7 +19,11 @@ arrow keys inside.
 - selection: `selected`, `on_select`, `on_open`;
 - the clipboard: `pastes`, `on_paste`;
 - row menus;
-- starting a drag: `on_drag_start`.
+- dragging, whole (`row_drops.rs` in beui-components-unstyled): `drag` (`RowDrag`), the `Carry` an
+  item lifts onto the drag board, if any, and `drops` (a `RowDrops` for each type of payload
+  taken), which says where one may go and puts it there. Both parts make the collection one drop
+  site (`DropRows`), part the items for a place among them, mark the item a drop goes into (the
+  handle's `landing`), and have one drop type, `RowDrop::{Into(key), Among { parent, after }}`.
 
 **Different:**
 
@@ -27,14 +31,14 @@ arrow keys inside.
 |---|---|---|
 | rename | `editing`, `on_edit`, `on_rename`, `on_cancel_edit`, with its own field | `on_edit` only |
 | typeahead | yes | no |
-| where a drop lands | `TreeDrop::{Into, Among { parent, after }}` | `TileDrop::{Into, Among { after }}`, "the tree's `TreeDrop`, without a parent" |
+| the parent of a drop among the items | the row whose children they are, `None` at the top level | always `None`: it does not know whose children it shows |
 | hierarchy | depth, expansion, `ancestors`, reveal | one container's children |
 | arrow keys | a column, with left and right to collapse and expand | two dimensions |
 
 **What the app writes to cover the difference:**
-- **Drag landing.** `be-app-file-tree/src/root/ui.rs`'s `Landing` wraps either API, turns a
-  `TileDrop` into a `TreeDrop` by adding the zoomed-in container as its parent, and forwards
-  `drag_over`, `shown` and `drag_end`.
+- **The grid's parent.** `row_drops` in `be-app-file-tree/src/root/ui.rs` makes the `drops` of
+  both (the pane's own rows, and blocks carried in from elsewhere), and takes a `container`, the
+  one zoomed into, which it puts in place of a `None` parent for the grid (`icons.rs`).
 - **Rename in the grid.** `be-app-file-tree/src/root/icons.rs` builds its own rename field for
   tiles: Escape cancels, Enter submits, leaving finishes, select all on focus.
 - **Tile sizes** are pixel consts in the app (`Shape` in `icons.rs`).
@@ -42,7 +46,7 @@ arrow keys inside.
 ## The shape
 
 ```rust
-<Collection keys item selected editing pastes menu on_select on_open on_rename on_drop …>
+<Collection keys item selected editing pastes menu on_select on_open on_rename drag drops …>
   <CollectionTree ancestors on_expand>{|row| …}</CollectionTree>     // or
   <CollectionGrid>{|tile| …}</CollectionGrid>                        // or
   <CollectionList>{|row| …}</CollectionList>
@@ -56,8 +60,10 @@ arrow keys inside.
   - pastes and row menus;
   - typeahead and opening;
   - scrolling to and revealing the focused item (wired in styled's tree face today);
-  - the drag source and landing, with one drop type, `Into(key)` or `Among { parent, after }`.
-    A grid always fills its container as the parent.
+  - dragging: `drag` and `drops` as they are, over `DropRows`, which an arrangement gives what
+    depends on layout (the way items are split, the places at each one's ends, the item a gap
+    goes before). A grid is told its container, and gives it as the parent of every
+    `RowDrop::Among`.
 - **An arrangement part owns layout and arrow keys only:**
   - `CollectionTree`: depth, expansion, ancestors, reveal, arrow keys in a column with left and
     right to collapse and expand;
@@ -76,9 +82,9 @@ arrow keys inside.
   arrangements and the item part replace them. Styled has a tree face, an icon face with tile
   sizes from tokens, and a row face, and beui-demo has a page switching one collection between
   tree and icons, with paintings.
-- The files pane uses one `Collection` with its display choosing the arrangement. Its `Landing`
-  adapter (`be-app-file-tree/src/root/ui.rs`) and its own rename field (`icons.rs`) are deleted,
-  and typeahead works in the icon views.
+- The files pane uses one `Collection` with its display choosing the arrangement. `row_drops`'
+  `container` and its own rename field (`icons.rs`) are deleted, and typeahead works in the icon
+  views.
 - Multiple selection works in every arrangement: shift and control (command) clicks, shift with
   the arrows, and dragging several items.
 - The files pane's host tests and the drop tests keep passing; the large-icon tiles' thumbnails
@@ -89,15 +95,16 @@ arrow keys inside.
 
 1. **The root and `CollectionTree`.** `Collection` with keys, items, single selection, rename
    (its field built from the text input parts), pastes, row menus (from the menu parts),
-   typeahead, opening, reveal, and the one drop type; `CollectionTree` and the item part. Styled's
-   `Tree` becomes the tree face over them, and every `unstyled::Tree` user moves (the files
-   pane, the workspace's picker, the inspector, the dock host, beui-demo, beui-tests).
+   typeahead, opening, reveal, and dragging (`RowDrag`, `RowDrops`); `CollectionTree` and the
+   item part. Styled's `Tree` becomes the tree face over them, and every `unstyled::Tree` user
+   moves (the files pane, the workspace's picker, the inspector, the dock host, beui-demo,
+   beui-tests).
    `unstyled::Tree` is deleted. Touches beui-components-unstyled, beui-components-styled and
    those users.
 2. **`CollectionGrid` and the files pane.** The grid arrangement and styled's icon face, tile
    sizes from tokens; `TileGrid` is deleted. The files pane switches arrangement on one
-   `Collection`, deleting `Landing`, its rename field and `Shape`'s pixel consts. The demo page
-   switching arrangements, with paintings. Depends on: step 1.
+   `Collection`, deleting `row_drops`' `container`, its rename field and `Shape`'s pixel consts.
+   The demo page switching arrangements, with paintings. Depends on: step 1.
 3. **`CollectionList`.** The flat arrangement and a row face; `unstyled::ListRow` users move to
    it. Styled's `ItemList` is built on it in projects/be3/plans/beui_styled_semantic.md step 5. Depends on:
    step 1.
