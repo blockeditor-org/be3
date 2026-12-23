@@ -9,7 +9,7 @@ use super::*;
 #[test]
 fn what_is_sent_is_taken_in_once_a_frame_asked_for_after_it_is_drawn() {
     let mut run = running();
-    assert!(run.took_in(), "nothing was sent");
+    assert!(run.took_in(run.last_sent()), "nothing was sent");
     let asks = |run: &mut Run<()>, pass| {
         let asked = run.pacing.ask(Asking {
             drawing: true,
@@ -27,13 +27,20 @@ fn what_is_sent_is_taken_in_once_a_frame_asked_for_after_it_is_drawn() {
     run.pacing.need();
     asks(&mut run, 1);
     run.send_for_frame(vec![AppCall::Paintings]);
-    assert!(!run.took_in());
+    let sent = run.last_sent();
+    assert!(!run.took_in(sent));
     presents(&mut run, false);
-    assert!(!run.took_in(), "the frame in flight was asked for before");
+    assert!(
+        !run.took_in(sent),
+        "the frame in flight was asked for before"
+    );
     asks(&mut run, 2);
     presents(&mut run, true);
-    assert!(!run.took_in(), "the app still holds some of it");
+    assert!(!run.took_in(sent), "the app still holds some of it");
     asks(&mut run, 3);
+    // More sent since, as by a pointer that keeps moving, does not put it off.
+    run.send_for_frame(vec![AppCall::Paintings]);
     presents(&mut run, false);
-    assert!(run.took_in());
+    assert!(run.took_in(sent));
+    assert!(!run.took_in(run.last_sent()));
 }

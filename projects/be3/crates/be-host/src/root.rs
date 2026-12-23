@@ -1830,13 +1830,11 @@ impl RootShell {
     }
 
     /// Whether what a person just did may not have reached what the root runs yet, so nothing says
-    /// it is unsaved: input the root's next frame takes, or work the root or its apps have left.
+    /// it is unsaved: input the root's next frame takes, or what the root or its apps have left to
+    /// do or wait for, a paste's read among it.
     #[cfg(not(target_arch = "wasm32"))]
     fn in_flight(&mut self) -> bool {
-        let unsettled = |root: &Root| root.apps_unsettled().is_some();
-        !self.window_input().is_empty()
-            || !self.owes.is_empty()
-            || self.root.as_ref().is_some_and(unsettled)
+        !self.window_input().is_empty() || !beui::native::Program::busy(self).is_empty()
     }
 }
 

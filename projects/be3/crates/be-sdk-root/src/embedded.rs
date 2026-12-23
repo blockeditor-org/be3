@@ -403,6 +403,8 @@ struct State {
     /// Whether it runs with no editor open in it, waiting to stop or to be used again
     /// (`set_idle`).
     idle: bool,
+    /// How many pastes asked for one of its screens have yet to land (`ask_paste`).
+    pasting: usize,
     /// The band a window moved past where its grip can be reached is pulled on, and springs
     /// back on once let go.
     spring: floating::Sprung,
@@ -614,6 +616,7 @@ impl Embedded {
             pointer: Pos2::ZERO,
             work_areas: HashMap::default(),
             failure: None,
+            pasting: 0,
             waiting: Vec::new(),
             stop: Rc::clone(&stop),
         }));
@@ -1007,7 +1010,9 @@ impl Embedded {
     /// (`children::stop_idle_apps`): asked for no screens, it wants no frame and owes the root
     /// nothing but its answers to the closes asked of it, whatever it lays out or places meanwhile.
     pub(crate) fn set_idle(&self, idle: bool) {
-        self.state.borrow_mut().idle = idle;
+        let mut state = self.state.borrow_mut();
+        state.idle = idle;
+        state.wake();
     }
 
     /// Whether an editor of it has yet to answer its close, or to open: the grant it is served by
@@ -1038,18 +1043,27 @@ impl Embedded {
         })
     }
 
-    /// Whether it has yet to take in something it was sent (`took_in`).
+    /// Whether `took_in` would wait: it has yet to take in something it was sent, or a paste for
+    /// it has yet to land.
     pub(crate) fn takes_in(&self) -> bool {
-        self.state.borrow().takes_in()
+        let state = self.state.borrow();
+        state.takes_in() || (state.failure.is_none() && !state.idle && state.pasting > 0)
     }
 
-    /// Answers once it took in what it was sent until now (`Run::took_in`), a key pressed among it:
-    /// at once where it shows nothing, as nothing is sent it then, or stopped.
+    /// Answers once it took in what it was sent until now (`Run::took_in`), a key pressed and a
+    /// paste asked for among it: at once where it shows nothing, as nothing is sent it then, or
+    /// stopped.
     pub(crate) fn took_in(&self) -> impl Future<Output = ()> + use<> {
         let state = Rc::clone(&self.state);
+        // What it was sent, once the pastes landed.
+        let mut sent = None;
         std::future::poll_fn(move |context| {
             let mut state = state.borrow_mut();
-            if !state.takes_in() {
+            if sent.is_none() && state.pasting == 0 {
+                sent = Some(state.run.last_sent());
+            }
+            let took_in = sent.is_some_and(|sent| state.run.took_in(sent));
+            if took_in || state.idle || state.failure.is_some() {
                 return Poll::Ready(());
             }
             state.waiting.push(context.waker().clone());
@@ -2677,7 +2691,7 @@ impl State {
 
     /// Whether it has yet to take in something it was sent (`Embedded::took_in`).
     fn takes_in(&self) -> bool {
-        self.failure.is_none() && !self.idle && !self.run.took_in()
+        self.failure.is_none() && !self.idle && !self.run.took_in(self.run.last_sent())
     }
 
     /// What the app owes the root now, each in words (`Embedded::owes`).
@@ -3093,18 +3107,21 @@ impl State {
             return;
         }
         let read = host::paste(formats);
+        self.pasting += 1;
         let state = self.this.clone();
         be_wasm_ops::guest::spawn(async move {
-            let Some(item) = read
+            let item = read
                 .await
                 .ok()
                 .flatten()
-                .and_then(|item| be_wasm_ops::decode::<be_lib_ui_types::ClipItem>(&item))
-            else {
-                return;
-            };
+                .and_then(|item| be_wasm_ops::decode::<be_lib_ui_types::ClipItem>(&item));
             if let Some(state) = state.upgrade() {
-                state.borrow_mut().paste_into(screen, item);
+                let mut state = state.borrow_mut();
+                state.pasting -= 1;
+                if let Some(item) = item {
+                    state.paste_into(screen, item);
+                }
+                state.wake();
             }
         });
     }
