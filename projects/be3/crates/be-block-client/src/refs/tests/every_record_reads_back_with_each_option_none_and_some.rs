@@ -68,6 +68,21 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 },
             }),
             journaled: some,
+            numbered: vec![be_block_protocol::Journal {
+                tag: Hash::of(b"build"),
+                run: be_block_commit::Run {
+                    order: 5,
+                    number: 3,
+                },
+                base: be_block_protocol::JournalBase {
+                    commit: some.then_some(commit(b"base")),
+                    sequence: 9,
+                    state: vec![10],
+                    parts: vec![Hash::of(b"part")],
+                },
+                entries: Vec::new(),
+                lost: false,
+            }],
         };
         let creation = Creation {
             block,

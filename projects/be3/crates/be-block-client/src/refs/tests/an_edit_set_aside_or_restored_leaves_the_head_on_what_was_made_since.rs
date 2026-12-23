@@ -39,6 +39,7 @@ fn an_edit_set_aside_or_restored_leaves_the_head_on_what_was_made_since() {
                 metadata: Vec::new(),
                 journal: None,
                 journaled: false,
+                numbered: Vec::new(),
             })
             .unwrap()
         else {

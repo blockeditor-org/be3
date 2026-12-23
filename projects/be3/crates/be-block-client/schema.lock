@@ -15,6 +15,7 @@ enum Aside
   2 KeyOutdated
   3 Withheld
   4 Misplaced
+  5 Uncombined
 
 struct Contact
   1 account
@@ -276,6 +277,7 @@ struct Pending
   9 metadata
   10 journal
   11 journaled
+  12 numbered
 
 struct Pinned
   1 root

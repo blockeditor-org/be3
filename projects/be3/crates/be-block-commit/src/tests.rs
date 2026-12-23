@@ -19,6 +19,7 @@ mod a_slow_clock_believes_what_others_stamped_honestly;
 mod a_snapshot_that_resolved_a_merge_is_held_by_no_other_merge_of_the_same;
 mod commits_stamped_in_the_same_millisecond_keep_the_one_that_arrived_last;
 mod identical_edits_on_both_sides_merge_cleanly;
+mod no_commit_need_hold_all_that_two_sides_of_a_merge_do;
 mod pruned_history_leaves_the_remaining_chain_walkable;
 mod retention_keeps_bookmarks_and_recent_states;
 mod retention_keeps_what_it_kept_as_time_passes;
@@ -73,6 +74,14 @@ const FIRST: Run = Run {
 /// the first as a session's seal does a stash.
 fn sealed(store: &CommitStore<MemoryStore>, sequence: u64, parents: &[CommitId]) -> CommitId {
     sealed_by(store, sequence, None, parents)
+}
+
+/// A session's merge of `parents`, the head it goes over first.
+fn merged(store: &CommitStore<MemoryStore>, parents: &[CommitId]) -> CommitId {
+    let manifest = store.get(parents[1]).unwrap().manifest;
+    let mut merge = Commit::new(manifest, AUTHOR, 4_000).with_kind(CommitKind::Merge);
+    merge.parents = parents.to_vec();
+    store.put(KEY, &merge).unwrap()
 }
 
 /// `sealed`, in the order the device of `offline` numbered, if any.

@@ -1387,6 +1387,9 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
         (Some(SetAside::Misplaced), _) => {
             "It was locked offline under a folder it is not really in: discard it to go on editing".to_owned()
         }
+        (Some(SetAside::Uncombined), _) => {
+            "It could not be combined with others' changes to it without counting some twice".to_owned()
+        }
         (None, true) => "You can edit it again".to_owned(),
         (None, false) => "You cannot edit it now".to_owned(),
     };

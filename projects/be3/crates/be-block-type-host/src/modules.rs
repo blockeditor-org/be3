@@ -314,6 +314,11 @@ impl Scope {
         }
     }
 
+    /// `part` too, one of the block's its journal names.
+    pub fn allow(&mut self, part: be_lib_parts::PartRef) {
+        self.allowed.insert(part);
+    }
+
     /// The parts sealed under `block`'s keys: those its journal names.
     pub fn of_block(block: Uuid) -> Self {
         Self {
@@ -1188,15 +1193,36 @@ impl Modules {
         {
             return Ok(bytes);
         }
-        let head = bytes.clone();
+        let head = bytes.clone().map(|bytes| Loaded {
+            bytes,
+            parts: Vec::new(),
+        });
+        let (held, organization) = (journal.base.sequence, peer.organization());
         let mut scope = Scope::of_block(summary.id);
         let answer = self
             .ask_reading(module, peer, &mut scope, |connection| {
-                replicas::replay(connection, content_type, head, journal)
+                let commits = Vec::new();
+                replicas::replay(
+                    connection,
+                    content_type,
+                    head,
+                    journal,
+                    held,
+                    commits,
+                    organization,
+                )
             })
             .await;
         Ok(match (answer, scope.take_failure()) {
-            (Ok(Ok(replayed)), None) => Some(replayed),
+            // Bytes leave out a part an entry names by its ref alone.
+            (Ok(Ok(replayed)), None)
+                if !replayed
+                    .parts
+                    .iter()
+                    .any(|part| matches!(part, WrittenPart::Reused(_))) =>
+            {
+                Some(replayed.bytes)
+            }
             _ => bytes,
         })
     }

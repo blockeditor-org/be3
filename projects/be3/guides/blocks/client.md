@@ -361,9 +361,10 @@ block's head when the first submission arrives.
   server's with no new commit (a publish of the head on itself, which the server takes only from the
   holder; none for a base with no commit, which stays on this device). A seal says its tag and its
   run of the order, and the server refuses one its journal cannot start from, whose holder merges
-  the newest head or tries again (projects/be3/guides/blocks/server.md, "Membership"); a drain sends
-  one the server refuses on its own head, or refuses for good as it may do for the trim alone (a
-  session state too large), again without its trim (`send_waiting`), as nothing would make it anew.
+  the newest head or tries again (projects/be3/guides/blocks/server.md, "Membership"). One the
+  server refuses for good, as it may do for the trim alone (a base naming an object the block
+  lacks), goes again without its trim, sent at once or by a drain (`send_sealed`); a drain does so
+  for one refused on the server's own head too (`send_waiting`), as nothing would make it anew.
   A merge is a seal too (projects/be3/decisions/a_merge_is_a_seal.md). A base that goes back while
   nothing after the journal's own base was numbered (the last one out, sequence zero) starts the
   order afresh. A trim that starts the order over under another name (`JournalSeal::run`) drops the
@@ -430,7 +431,13 @@ block's head when the first submission arrives.
   in its history; a seal, when the other side holds as much of the order and what the seal goes on
   from; or a session's merge of commits it holds, which adds nothing to them. A seal that keeps a
   stash has two parents too, and holds the entries it sealed besides, and a repository's merge holds
-  how someone resolved it: neither is held for its parents' sake. A cut history of the block's head
+  how someone resolved it: neither is held for its parents' sake. Two seals of one order made on
+  different commits may leave no commit that holds just what both sides do: the merge then starts
+  from the nearest commit both hold with the entries both count replayed on it by the type's module
+  (`MergeBase::Replayed`, `Peer::shared_journal`, be-block-type-host's merge_base.rs;
+  projects/be3/decisions/a_merge_base_replays_the_shared_entries.md). Entries trimmed from this
+  device's journal stay with the newest commit that waits for that (`Pending::numbered`); where
+  they are gone or of other formats, what waits is set aside (`Aside::Uncombined`). A cut history of the block's head
   also holds the commit the server last took from this device (`left_head`). A device numbers
   another order each time it leaves the server's, so each has a name (`Peer::own_order`), kept with
   this device's journal until the journal is the server's again, and a seal of one counts in that

@@ -650,7 +650,7 @@ order: presence, channel messages and held layers. The rules an agent most needs
   those identities, edits not yet submitted included. What it hears of the order meanwhile waits
   (`awaits_heard_seal`). A merge the server cannot take is made again on its timer, on the newest
   head. A merge starts a new run, as a restart does, so of two seals the later run's, or in one run
-  the later number's, holds all the other does (projects/be3/decisions/a_merge_is_a_seal.md). A
+  the later number's, holds all of the order the other does (projects/be3/decisions/a_merge_is_a_seal.md). A
   merge made offline over what the server numbered and what this device did starts the server's
   journal from the stash of the first (`publish`'s `numbered`). A fast-forward merges too, a pass
   over the content, unless nothing could name what the replica holds (no editor, nothing on its way,
@@ -674,7 +674,8 @@ order: presence, channel messages and held layers. The rules an agent most needs
   the seal was made on and takes the seal as its head once it reached the seal's
   sequence. It reads the commits the journal's reloads name first
   (`journal_reload_commits`), and replays a restart and a replacement as applying
-  them does. `replay` does the same for a reader outside the session.
+  them does. `replay` does the same outside a replica: for a reader outside the session, and for
+  the base of a merge (projects/be3/decisions/a_merge_base_replays_the_shared_entries.md).
 - **A journal that does not replay.** A replica opens on the commit, with the
   journal's edits lost, in three cases. The journal is of another tag
   (**Formats** below), or needs a commit that is gone (`openable`): the host
@@ -746,8 +747,8 @@ order: presence, channel messages and held layers. The rules an agent most needs
   reads the parts the journal names (its base state's, an operation's) under
   its request, which the host serves only for parts sealed under that block's
   keys (`Scope::check`, which fetches a part this device lacks only as that
-  block's, `Peer::is_part_of`); it reloads no commit, so a journal holding a reload is read as the head
-  alone.
+  block's, `Peer::is_part_of`). It reloads the commits it is handed: a reader hands none, so it reads
+  a journal holding a reload as the head alone.
 - **Replacements.** A whole-content replacement (`Replace`, `FromFile`) wins outright: the replica
   stashes what it shows, stashes the replacement on top and submits a barrier `Reload` of it, so the
   holder's next seal has it as second parent and both stay in history. One numbered after a merge

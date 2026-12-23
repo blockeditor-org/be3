@@ -143,6 +143,14 @@ pub mod types {
         pub parts: Vec<LoadedPart>,
     }
 
+    /// A commit a journal to replay needs (`replay`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct LoadedCommit {
+        pub commit: be_block_commit::CommitId,
+        pub content: Loaded,
+    }
+
     /// A submission a replica made of its local edits: its counter under the
     /// replica's origin, the last local edit it holds (`through`), and its
     /// payload as the module wrote it.
@@ -605,10 +613,12 @@ pub mod replicas {
     use super::types::Failure;
     use super::types::KeptSubmission;
     use super::types::Loaded;
+    use super::types::LoadedCommit;
     use super::types::Merged;
     use super::types::MergedParts;
     use super::types::PlainFile;
     use super::types::TypeInfo;
+    use super::types::Written;
     use be_wasm_schema::Schema;
 
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -803,17 +813,22 @@ pub mod replicas {
         /// and that content's description. Its randomness is its host's
         /// (projects/be3/guides/app_libraries.md, Pure guests).
         async fn start() -> Vec<TypeInfo>;
-        /// Content bytes (none for the type's default) with a journal of this
-        /// build replayed on top, for a reader outside the session. The module
-        /// reads the parts the journal names (its base state's, an operation's)
-        /// with `read-part` under this request, which serves only parts sealed
-        /// under the block's keys. It reloads no commit, so it fails on a journal
-        /// holding a reload: such a reader reads the head alone.
+        /// `content` (none for the type's default) with a journal of these
+        /// formats replayed on top, past `held`, the last of its numbers `content`
+        /// holds already: for a reader outside the session, or the base of a
+        /// merge. The module reads the parts the journal names (its base state's,
+        /// an operation's) with `read-part` under this request, which serves only
+        /// parts sealed under the block's keys. `commits` are those the journal
+        /// needs: each one a reload in it names, and its base's where `held` is
+        /// past that. It fails without one, before it reads any part.
         async fn replay(
             content_type: uuid::Uuid,
-            bytes: Option<Vec<u8>>,
+            content: Option<Loaded>,
             journal: be_block_protocol::Journal,
-        ) -> Result<Vec<u8>, Failure>;
+            held: u64,
+            commits: Vec<LoadedCommit>,
+            organization: uuid::Uuid,
+        ) -> Result<Written, Failure>;
         /// A side that is none is the type's default.
         async fn merge3(
             content_type: uuid::Uuid,

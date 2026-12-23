@@ -55,6 +55,7 @@ fn a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded()
         metadata: Vec::new(),
         journal: None,
         journaled: false,
+        numbered: Vec::new(),
     }))
     .unwrap();
     assert!(refs.move_to_unsent(block, 0, None).unwrap());

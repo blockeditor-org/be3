@@ -47,6 +47,7 @@ use reach::Reach;
 
 use crate::{
     Host,
+    merge_base::{Base, Replay},
     modules::{self as types, Heard, Modules},
 };
 
@@ -484,6 +485,31 @@ impl Answered {
     }
 }
 
+/// What a replica's `resume-session` comes to (`Replicas::resume_later`).
+pub enum Resumed {
+    As(Resume),
+    /// A merge whose base is replayed first.
+    Replaying {
+        replay: Replay,
+        scope: types::Scope,
+        ours: CommitId,
+        theirs: CommitId,
+    },
+}
+
+/// A replayed base of the merge of `ours` and `theirs` a replica asked to resume with, as its
+/// module answered.
+pub struct ReplayedBase {
+    replica: ReplicaId,
+    generation: u64,
+    asked: (usize, OpId),
+    base: Base,
+    answer: Result<Result<be_sdk_type_api::Written, be_sdk_type_api::Failure>, OpError>,
+    reply: Reply<Result<Resume, String>>,
+    ours: CommitId,
+    theirs: CommitId,
+}
+
 /// A part writer a replica made (`host.part-writer`): its replica, the feed of its task, and
 /// how many bytes fed to it are not sealed yet.
 struct PartWriting {
@@ -695,6 +721,23 @@ pub enum Io {
         epoch: u64,
         answer: Box<Answered>,
         published: Option<CommitId>,
+    },
+    /// What the head this device is on makes of the server's, for a replica that asked
+    /// (`Replicas::resume_later`).
+    Resumed {
+        replica: ReplicaId,
+        module: usize,
+        generation: u64,
+        reply: Reply<Result<Resume, String>>,
+        resumed: Box<Result<Resumed, String>>,
+    },
+    /// The base of a merge such a replica makes was replayed (`Base::replay`).
+    Replayed(Box<ReplayedBase>),
+    /// A merge the replica resumed with could not be made, and the commits that waited for it
+    /// were set aside (`Peer::set_uncombined_aside`).
+    Uncombined {
+        replica: ReplicaId,
+        epoch: u64,
     },
     /// A read of the replica's met a key this device does not hold: `arrivals` as the read
     /// started (`Peer::arrivals`), so one that keys arrived during is not taken for locked.
@@ -5298,9 +5341,38 @@ impl<H: Host> Replicas<H> {
                 }
                 reconciled => reconciled?,
             };
-            let (base, ours, theirs) = match reconciled {
+            let (base, entries, ours, theirs) = match reconciled {
                 Reconciled::Done => return Ok(peer.known_remote_head(block)),
-                Reconciled::Merge { base, ours, theirs } => (base, ours, theirs),
+                Reconciled::Merge {
+                    base,
+                    shared: entries,
+                    ours,
+                    theirs,
+                } => (base, entries, ours, theirs),
+            };
+            let base = match entries {
+                None => base,
+                Some(entries) => {
+                    let base = Base {
+                        block,
+                        content_type,
+                        on: base,
+                    };
+                    let Some(replays) = self.replays(content_type).await else {
+                        return Ok(None);
+                    };
+                    let replayed = self
+                        .replayed((peer, shared), replays, base, ours, &entries)
+                        .await?;
+                    match replayed {
+                        Some(base) => Some(base),
+                        None => {
+                            peer.set_uncombined_aside(block).await?;
+                            self.uncombined((peer, shared), block);
+                            return Ok(None);
+                        }
+                    }
+                }
             };
             let mut manifests = Vec::new();
             for commit in [base, Some(ours), Some(theirs)] {
@@ -5371,6 +5443,48 @@ impl<H: Host> Replicas<H> {
             }
         }
         Err(ClientError::Contended)
+    }
+
+    /// What replays entries of `content_type`: its kind, its module and the tag of its formats.
+    /// None while no module serves it, and what waits for a merge goes on waiting.
+    async fn replays(
+        &mut self,
+        content_type: Uuid,
+    ) -> Option<(types::Kind, usize, be_lib_parts::Hash)> {
+        let kind = self.modules.kind(content_type).await?;
+        let module = self.modules.module_of(content_type)?;
+        Some((kind, module, self.tag_of(content_type)?))
+    }
+
+    /// `base` with the entries `shared` replayed on it for a merge of `ours`; none where this
+    /// device cannot replay them all.
+    async fn replayed(
+        &mut self,
+        ctx: Ctx<'_, H>,
+        (kind, module, tag): (types::Kind, usize, be_lib_parts::Hash),
+        base: Base,
+        ours: CommitId,
+        shared: &be_block_commit::SharedEntries,
+    ) -> Result<Option<CommitId>, ClientError> {
+        let peer = ctx.0;
+        let Some((replay, scope)) = base.replay(peer, &kind, tag, ours, shared).await? else {
+            return Ok(None);
+        };
+        let organization = peer.organization();
+        let (answer, scope) = self
+            .ask_reading(ctx, module, scope, |connection| {
+                replay.ask(connection, organization)
+            })
+            .await;
+        base.keep(peer, answer, scope).await
+    }
+
+    /// The commits of `block` that waited were set aside
+    /// (`Peer::set_uncombined_aside`): its replica leaves them too, and opens again on the server's
+    /// head.
+    fn uncombined(&mut self, ctx: Ctx<'_, H>, block: Uuid) {
+        self.drained(ctx, block, true, refused_commits(ctx.0, block));
+        self.rejoin_block(ctx, block);
     }
 
     pub async fn describe(
@@ -6084,6 +6198,23 @@ impl<H: Host> Replicas<H> {
 
     fn answered(&mut self, (peer, shared): Ctx<'_, H>, io: Io) {
         match io {
+            Io::Resumed {
+                replica,
+                module,
+                generation,
+                reply,
+                resumed,
+            } => {
+                if self.modules.generation(module) == generation {
+                    self.resumed(peer, (replica, module), reply, *resumed);
+                }
+            }
+            Io::Replayed(replayed) => self.replayed_base(peer, *replayed),
+            Io::Uncombined { replica, epoch } => {
+                if let Some(open) = self.open.get(&replica).filter(|open| open.epoch == epoch) {
+                    self.uncombined((peer, shared), open.block);
+                }
+            }
             Io::Answer {
                 replica,
                 module,
@@ -7313,6 +7444,121 @@ impl<H: Host> Replicas<H> {
         });
     }
 
+    /// Answers a `resume-session` with what `task` ends with: at once, or for a merge whose base
+    /// is replayed first, once its module replayed it (`Io::Resumed`).
+    fn resume_later(
+        &self,
+        replica: ReplicaId,
+        module: usize,
+        reply: Reply<Result<Resume, String>>,
+        task: impl Future<Output = Result<Resumed, String>> + 'static,
+    ) {
+        let io = self.io.clone();
+        let generation = self.modules.generation(module);
+        H::spawn(async move {
+            let _ = io.send(Io::Resumed {
+                replica,
+                module,
+                generation,
+                reply,
+                resumed: Box::new(task.await),
+            });
+            H::wake();
+        });
+    }
+
+    fn resumed(
+        &mut self,
+        peer: &Arc<Peer<H::Store>>,
+        (replica, module): (ReplicaId, usize),
+        reply: Reply<Result<Resume, String>>,
+        resumed: Result<Resumed, String>,
+    ) {
+        let (replay, scope, ours, theirs) = match resumed {
+            Ok(Resumed::Replaying {
+                replay,
+                scope,
+                ours,
+                theirs,
+            }) => (replay, scope, ours, theirs),
+            Ok(Resumed::As(resume)) => {
+                let answer = Answered::Resume(reply, Ok(resume));
+                return self.answer_later(replica, module, async move { (answer, None) });
+            }
+            Err(error) => {
+                let answer = Answered::Resume(reply, Err(error));
+                return self.answer_later(replica, module, async move { (answer, None) });
+            }
+        };
+        let (base, organization) = (replay.base, peer.organization());
+        let Some((ticket, answered)) =
+            self.ask_later(module, |connection| replay.ask(connection, organization))
+        else {
+            return;
+        };
+        let asked = (module, ticket.op());
+        self.scopes.insert(asked, scope);
+        let io = self.io.clone();
+        let generation = self.modules.generation(module);
+        H::spawn(async move {
+            let answer = match answered.await {
+                Ok(outcome) => ticket.decode(outcome),
+                Err(_) => Err(OpError::Canceled),
+            };
+            let _ = io.send(Io::Replayed(Box::new(ReplayedBase {
+                replica,
+                generation,
+                asked,
+                base,
+                answer,
+                reply,
+                ours,
+                theirs,
+            })));
+            H::wake();
+        });
+    }
+
+    /// The base of a merge a replica resumes with was replayed: keeps it, and answers the merge.
+    fn replayed_base(&mut self, peer: &Arc<Peer<H::Store>>, replayed: ReplayedBase) {
+        let ReplayedBase {
+            replica,
+            generation,
+            asked,
+            base,
+            answer,
+            reply,
+            ours,
+            theirs,
+        } = replayed;
+        let scope = self.scopes.remove(&asked).unwrap_or_default();
+        if self.modules.generation(asked.0) != generation {
+            return;
+        }
+        let peer = Arc::clone(peer);
+        let io = self.io.clone();
+        let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
+        self.answer_later(replica, asked.0, async move {
+            let resumed = async {
+                match base.keep(&peer, answer, scope).await? {
+                    Some(base) => Ok(Resume::Merge {
+                        base: Some(base),
+                        ours,
+                        theirs,
+                    }),
+                    None => {
+                        if peer.set_uncombined_aside(base.block).await? {
+                            let _ = io.send(Io::Uncombined { replica, epoch });
+                        }
+                        Err(ClientError::MissingObject(ours.hash()))
+                    }
+                }
+            };
+            let resumed = resumed.await.map_err(|error| error.to_string());
+            (Answered::Resume(reply, resumed), None)
+        });
+    }
+
     /// Hands a replica's submission to the block's order (`Peer::submit`), answering the replica
     /// once the server numbered it, or at once when offline or when it fails. The answer says who
     /// sends its edits next:
@@ -8219,7 +8465,10 @@ impl<H: Host> Replicas<H> {
                 remote: named,
             } => {
                 let peer = Arc::clone(peer);
-                self.answer_later(replica, module, async move {
+                let kind = crate::modules::kind_of(content_type);
+                let io = self.io.clone();
+                let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
+                self.resume_later(replica, module, reply, async move {
                     let resumed = async {
                         // Commits this device kept that the server has yet to take (a definition
                         // the worker wrote beside the replica) go on top of the server's head:
@@ -8241,9 +8490,33 @@ impl<H: Host> Replicas<H> {
                         }
                         // Of a stash the server took no more than of what it was made on.
                         let left = on.and_then(|on| peer.left_head(block, on));
-                        let resumed =
+                        let (resumed, shared) =
                             be_block_session::resume(peer.commits(), local, remote, left)?;
-                        match named {
+                        if let Resume::Merge { base, ours, theirs } = resumed
+                            && let Some(shared) = shared
+                        {
+                            let base = Base {
+                                block,
+                                content_type,
+                                on: base,
+                            };
+                            let kind = kind.ok_or(ClientError::Unexpected)?;
+                            return match base.replay(&peer, &kind, tag, ours, &shared).await? {
+                                Some((replay, scope)) => Ok(Resumed::Replaying {
+                                    replay,
+                                    scope,
+                                    ours,
+                                    theirs,
+                                }),
+                                None => {
+                                    if peer.set_uncombined_aside(block).await? {
+                                        let _ = io.send(Io::Uncombined { replica, epoch });
+                                    }
+                                    Err(ClientError::MissingObject(ours.hash()))
+                                }
+                            };
+                        }
+                        let resumed = match named {
                             // A seal named is one the replica asks about.
                             Some(_) => Ok(resumed),
                             None => sealed_here(
@@ -8253,11 +8526,12 @@ impl<H: Host> Replicas<H> {
                                 (local, on, sealed, run),
                                 resumed,
                             ),
-                        }
-                    }
-                    .await
-                    .map_err(|error| error.to_string());
-                    (Answered::Resume(reply, resumed), None)
+                        }?;
+                        Ok(Resumed::As(resumed))
+                    };
+                    resumed
+                        .await
+                        .map_err(|error: ClientError| error.to_string())
                 });
                 false
             }

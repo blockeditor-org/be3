@@ -1,5 +1,4 @@
 use be_sdk_type_api::Failure;
-use be_sdk_type_api::replicas::embed as module;
 
 use be_block_store::ObjectStore;
 
@@ -58,9 +57,7 @@ fn a_replay_on_a_device_that_holds_none_of_its_parts_fetches_only_its_own_blocks
         let head = summary.head;
         let ask = |part| {
             let journal = journal_by(tag, head, part);
-            move |connection: &mut be_sdk_type_api::ops::Connection| {
-                module::replay(connection, Sections::CONTENT_TYPE, None, journal)
-            }
+            move |connection: &mut be_sdk_type_api::ops::Connection| replaying(connection, journal)
         };
 
         let mut scope = Scope::of_block(read_block);

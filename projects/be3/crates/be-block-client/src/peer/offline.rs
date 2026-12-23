@@ -941,16 +941,23 @@ impl<S: ObjectStore> Peer<S> {
                 // server thinned away of the new head's history: then too the merge is based on
                 // the head the waiting commits left, as a merge base walk falls back.
                 let left = self.left_head(block, ours);
-                let base = match self.commits.common_ancestor(ours, theirs, left)? {
-                    MergeBase::Base(base) if self.try_hold(base).await? => Some(base),
-                    _ => self.left_from(&waiting).await?,
+                let (base, shared) = match self.commits.common_ancestor(ours, theirs, left)? {
+                    MergeBase::Base(base) if self.try_hold(base).await? => (Some(base), None),
+                    MergeBase::Replayed { on, shared } => (on, Some(shared)),
+                    _ => (self.left_from(&waiting).await?, None),
                 };
-                return Ok(Reconciled::Merge { base, ours, theirs });
+                return Ok(Reconciled::Merge {
+                    base,
+                    shared,
+                    ours,
+                    theirs,
+                });
             }
             let Some(pending) = waiting.iter().find(|pending| pending.expected == remote) else {
                 return Ok(match remote {
                     Some(theirs) => Reconciled::Merge {
                         base: Some(theirs),
+                        shared: None,
                         ours,
                         theirs,
                     },
@@ -1234,11 +1241,10 @@ impl<S: ObjectStore> Peer<S> {
     /// again on what the order holds since.
     async fn send_waiting(&self, pending: &Pending) -> Result<PublishOutcome, ClientError> {
         match self.send_sealed(pending).await {
-            Ok(PublishOutcome::Rejected(head)) if head == pending.expected => {
-                self.send_unsealing(pending)
-                    .await
-                    .unwrap_or(Ok(PublishOutcome::Rejected(head)))
-            }
+            Ok(PublishOutcome::Rejected(head)) if head == pending.expected => self
+                .send_unsealing(pending)
+                .await
+                .unwrap_or(Ok(PublishOutcome::Rejected(head))),
             sent => sent,
         }
     }
@@ -1377,6 +1383,22 @@ impl<S: ObjectStore> Peer<S> {
             true => Ok(Drained::TakenBack { block, why }),
             false => self.set_edit_aside(sequence, block, why).await,
         }
+    }
+
+    /// Sets the commits of `block` that wait aside, since this device cannot tell which of their
+    /// edits the server's head counts too (`Aside::Uncombined`). None is taken back, whatever the
+    /// server's journal held of it: a build of other formats may have started that over. Whether
+    /// any waited.
+    pub async fn set_uncombined_aside(&self, block: Uuid) -> Result<bool, ClientError> {
+        let mut any = false;
+        for (sequence, op) in self.refs.pending_for(block) {
+            if matches!(op, Op::Publish(_)) && self.refs.holds(sequence) {
+                self.set_edit_aside(sequence, block, crate::refs::Aside::Uncombined)
+                    .await?;
+                any = true;
+            }
+        }
+        Ok(any)
     }
 
     /// Sets the edit at `sequence`, to a block the server has, aside with what goes on it: the

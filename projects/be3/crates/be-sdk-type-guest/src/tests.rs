@@ -349,6 +349,16 @@ impl Root for Prose {
 
 type ProseContent = Document<Prose>;
 
+/// What a reader outside the session asks to be replayed: a journal on its base.
+fn outside(journal: be_sdk_type_api::Journal) -> crate::replica::Replay {
+    crate::replica::Replay {
+        held: journal.base.sequence,
+        journal,
+        commits: Vec::new(),
+        organization: uuid::Uuid::nil(),
+    }
+}
+
 fn prose(content: &ProseContent) -> String {
     content
         .text(ObjectId::ROOT, Prose::BODY)

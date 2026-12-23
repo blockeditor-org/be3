@@ -1,5 +1,4 @@
 use be_sdk_type_api::Failure;
-use be_sdk_type_api::replicas::embed as module;
 
 use super::*;
 use crate::{OUTSIDE_REQUEST, Scope};
@@ -27,9 +26,7 @@ fn a_replay_reads_only_parts_of_the_block_whose_journal_it_was_handed() {
         let head = read.summary.head;
         let ask = |part| {
             let journal = journal_by(tag, head, part);
-            move |connection: &mut be_sdk_type_api::ops::Connection| {
-                module::replay(connection, Sections::CONTENT_TYPE, None, journal)
-            }
+            move |connection: &mut be_sdk_type_api::ops::Connection| replaying(connection, journal)
         };
 
         let mut scope = Scope::of_block(read_block);

@@ -1256,6 +1256,8 @@ impl Versions {
                         return Err(format!("Everything on {branch} is already here."));
                     }
                     MergeBase::Base(base) => Some(base),
+                    // A repository's snapshots are of no session's order.
+                    MergeBase::Replayed { on, .. } => on,
                     // Past history thinned away, the snapshot this checkout is on, as a merge
                     // base walk falls back.
                     MergeBase::Unreached => Some(parent),
@@ -2652,6 +2654,7 @@ async fn merge_over(
             let base = match found {
                 MergeBase::Behind => return Ok(None),
                 MergeBase::Base(base) => Some(base),
+                MergeBase::Replayed { on, .. } => on,
                 // Edits made while the command ran reach this deep, or past what the server
                 // thinned away of their history, only on top of the head it read, which is
                 // then their common ancestor.

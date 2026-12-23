@@ -211,6 +211,9 @@ pub mod types {
         /// They were locked offline under a folder the block is not really
         /// in: only discarding them lets the person edit it again.
         Misplaced,
+        /// Others changed the block too, and which changes both already have
+        /// can no longer be told: put together, those would count twice.
+        Uncombined,
     }
 
     /// A block whose changes made on this device could not be sent, which

@@ -25,6 +25,7 @@ pub use keys::{EscrowWarning, KeyBook};
 pub use peer::account_block::AccountRecords;
 pub use peer::forks::{HeadVia, LogAgreement, Relayed, SignedLogHead};
 pub use peer::hosted::{Admitted, Admitting, Joining};
+pub use peer::journal::SharedJournal;
 pub use peer::log::{Appended, ExportedEntry, LOG_SALT_BYTES, LogRead, LoggedEntry, Said};
 pub use peer::{
     BlockRead, Drained, Listed, Lowering, MAX_NOTIFICATION_AGE_MILLISECONDS, MAX_NOTIFICATION_TEXT,

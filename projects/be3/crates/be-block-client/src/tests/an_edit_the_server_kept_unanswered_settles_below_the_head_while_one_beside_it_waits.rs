@@ -50,7 +50,7 @@ async fn an_edit_the_server_kept_unanswered_settles_below_the_head_while_one_bes
     assert!(
         matches!(
             reconciled,
-            Reconciled::Merge { base: Some(from), ours: mine, theirs: head }
+            Reconciled::Merge { base: Some(from), shared: None, ours: mine, theirs: head }
                 if (from, mine, head) == (two, ours, theirs)
         ),
         "{reconciled:?}"

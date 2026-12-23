@@ -160,6 +160,10 @@ struct Loaded
   1 bytes
   2 parts
 
+struct LoadedCommit
+  1 commit
+  2 content
+
 struct LoadedPart
   1 part
   2 children
@@ -279,8 +283,12 @@ struct ReplicasPlacesArgs
 
 struct ReplicasReplayArgs
   1 content_type
-  2 bytes
+  2 retired bytes
   3 journal
+  4 content
+  5 held
+  6 commits
+  7 organization
 
 struct ReplicasReplicaAttachArgs
   1 editor

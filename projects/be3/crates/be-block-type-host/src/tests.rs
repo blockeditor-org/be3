@@ -76,6 +76,7 @@ mod a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again;
 mod a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next;
 mod a_seal_of_what_the_server_numbered_past_here_leaves_this_devices_own_edits;
 mod a_seal_on_a_base_this_device_numbered_counts_its_own_order;
+mod a_seal_that_cannot_be_combined_is_set_aside_not_counted_twice;
 mod a_stateless_request_reads_only_parts_of_the_commits_it_was_handed;
 mod a_stream_of_relays_under_keys_that_cannot_be_got_costs_one_search_per_key;
 mod a_submission_heard_after_its_replica_rejoined_lands_once;
@@ -96,6 +97,8 @@ mod an_edit_made_on_the_content_from_before_a_replica_joins_lands_after;
 mod an_edit_made_while_a_restarted_replica_rejoins_is_given_it_once;
 mod an_edit_made_while_a_restarted_replica_rejoins_reaches_it_once_the_device_goes_offline;
 mod an_edit_made_while_a_restarted_replica_rejoins_waits_on_through_a_second_restart;
+mod an_edit_numbered_as_a_merge_landed_without_it_counts_once;
+mod an_edit_numbered_between_a_seal_and_its_restart_counts_once;
 mod an_edit_numbered_offline_after_a_seal_survives_joining;
 mod an_edit_numbered_offline_before_a_restart_survives_the_first_join_online;
 mod an_edit_numbered_while_a_rejoin_is_answered_stays_in_this_devices_journal;
@@ -120,6 +123,7 @@ mod an_entry_sealed_with_a_key_not_yet_here_reaches_the_replica_once_it_arrives;
 mod an_export_of_a_block_whose_parents_lead_back_to_it_is_refused;
 mod an_offline_merge_whose_journal_was_not_trimmed_in_a_crash_counts_each_edit_once;
 mod each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one;
+mod each_edit_counts_once_where_two_seals_of_one_run_meet;
 mod each_edit_counts_once_wherever_a_device_stops_in_a_merge;
 mod each_edit_counts_once_wherever_a_network_or_a_process_stops;
 mod edits_kept_again_after_the_device_let_go_of_them_open_whole_after_a_crash;
@@ -745,6 +749,23 @@ async fn section_parts(
     (0..sections::SECTIONS)
         .map(|index| content.saved(index).expect("every section is a part"))
         .collect()
+}
+
+/// Asks for the sections with `journal` replayed on none, as a reader outside the session does.
+fn replaying(
+    connection: &mut be_sdk_type_api::ops::Connection,
+    journal: be_block_protocol::Journal,
+) -> be_sdk_type_api::Ticket<Result<be_sdk_type_api::Written, be_sdk_type_api::Failure>> {
+    let held = journal.base.sequence;
+    be_sdk_type_api::replicas::embed::replay(
+        connection,
+        Sections::CONTENT_TYPE,
+        None,
+        journal,
+        held,
+        Vec::new(),
+        Uuid::nil(),
+    )
 }
 
 /// A journal on `head`, by the build `tag` names, whose base state goes by `part`, with one

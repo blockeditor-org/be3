@@ -2,6 +2,7 @@
 //! order since its last seal, sealed with the block's key, kept on the server and in this
 //! device's refs database.
 
+use be_block_commit::{CommitId, Descent, SharedEntries};
 use be_block_protocol::{Journal, JournalBase, JournalEntry};
 use be_block_session::Submission;
 use be_block_store::ObjectStore;
@@ -300,6 +301,86 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.open_edits(block)
     }
 
+    /// The entries of `block`'s order that two sides of a merge both count and `on`, the commit
+    /// they are replayed on, lacks (`MergeBase::Replayed`), as this device heard them: in its
+    /// journal, or kept with its waiting commits as that moved on (`refs::Pending::numbered`),
+    /// written in the formats `tag` names. `ours` is this device's side, whose entries they are.
+    /// None where this device does not have them all.
+    pub fn shared_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        on: Option<CommitId>,
+        ours: CommitId,
+        shared: &SharedEntries,
+    ) -> Result<Option<SharedJournal>, ClientError> {
+        let below = |commit: CommitId, head: CommitId| {
+            Ok::<_, ClientError>(
+                commit == head || self.commits.is_ancestor(commit, head)? == Descent::Yes,
+            )
+        };
+        let mut held = Vec::new();
+        for journal in self.refs.numbered(block) {
+            if journal.tag != tag || journal.run.order != shared.order {
+                continue;
+            }
+            let commit = journal.base.commit.map(|commit| self.refs.replaced(commit));
+            let beside = match commit {
+                Some(commit) => {
+                    commit != ours && self.commits.is_ancestor(commit, ours)? == Descent::No
+                }
+                None => false,
+            };
+            if !beside {
+                held.push((commit, journal));
+            }
+        }
+        let mut through = shared.through.1;
+        let mut entries = Vec::new();
+        loop {
+            // The newest: after the last replica let go, the order counts from 0 again.
+            let Some((commit, journal)) = held
+                .iter()
+                .find(|(_, journal)| holds_through(journal, shared.through.0, through))
+            else {
+                return Ok(None);
+            };
+            let from = (journal.run.number, journal.base.sequence);
+            let earlier = journal
+                .entries
+                .iter()
+                .filter(|entry| entry.sequence <= through)
+                .cloned();
+            entries = earlier.chain(entries).collect();
+            // What `on` holds of the order is in these entries, or before them.
+            let reaches = shared.after.is_some_and(|after| from <= after)
+                || match (*commit, on) {
+                    (None, _) => true,
+                    (Some(commit), Some(on)) => below(commit, on)?,
+                    (Some(_), None) => false,
+                };
+            if reaches {
+                let held = match shared.after {
+                    Some(after) if after >= from => after.1,
+                    _ => journal.base.sequence,
+                };
+                let journal = Journal {
+                    base: JournalBase {
+                        commit: *commit,
+                        ..journal.base.clone()
+                    },
+                    entries,
+                    ..journal.clone()
+                };
+                return Ok(Some(SharedJournal {
+                    journal: self.open_journal(block, journal)?,
+                    held,
+                }));
+            }
+            through = journal.base.sequence;
+        }
+    }
+
     /// This device's journal of `block`, sealed as it keeps it.
     pub fn sealed_journal(&self, block: Uuid) -> Option<Journal> {
         self.refs.journal(block)
@@ -366,4 +447,35 @@ impl<S: ObjectStore> Peer<S> {
                 .collect::<Result<_, ClientError>>()?,
         })
     }
+}
+
+/// The entries two sides of a merge both count (`Peer::shared_journal`).
+#[derive(Clone, Debug)]
+pub struct SharedJournal {
+    /// They end it, on a base this device has the session state of, and go on from its number.
+    pub journal: Journal,
+    /// The last number of `journal` the commit they are replayed on holds already.
+    pub held: u64,
+}
+
+/// Whether `journal` holds what the server numbered through `through` past its base, in a run no
+/// later than `run` that reaches it: a restart, its own barrier (`JournalEntry::floor`), starts
+/// the next run where it goes on from the numbers before.
+fn holds_through(journal: &Journal, run: u64, through: u64) -> bool {
+    let numbered: Vec<&JournalEntry> = journal
+        .entries
+        .iter()
+        .zip(journal.base.sequence + 1..)
+        .take_while(|(entry, next)| {
+            entry.sequence == *next && entry.received.is_some() && *next <= through
+        })
+        .map(|(entry, _)| entry)
+        .collect();
+    let barriers = numbered
+        .iter()
+        .filter(|entry| entry.floor == entry.sequence)
+        .count() as u64;
+    journal.run.number <= run
+        && run <= journal.run.number + barriers
+        && numbered.last().is_some_and(|last| last.sequence == through)
 }

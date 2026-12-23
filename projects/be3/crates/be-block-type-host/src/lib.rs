@@ -9,6 +9,7 @@ use be_block_store::ObjectStore;
 use be_sdk_type_api::{Description, EditorId, Status};
 use uuid::Uuid;
 
+mod merge_base;
 pub mod modules;
 mod outbox;
 pub mod replicas;

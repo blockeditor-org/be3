@@ -457,6 +457,7 @@ enum SetAside
   2 KeyOutdated
   3 Withheld
   4 Misplaced
+  5 Uncombined
 
 enum ShareAccess
   1 View

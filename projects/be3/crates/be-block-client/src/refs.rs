@@ -462,6 +462,10 @@ pub struct Pending {
     /// Whether every edit in it is in the server's journal too, or in a commit it goes on or
     /// brings in (`Write::journaled`): refused, it is taken back rather than set aside.
     pub journaled: bool,
+    /// What this device's journal held of the server's order as it moved on while this waited
+    /// (`Refs::keep_numbered`), sealed: what a merge with another head replays of the entries both
+    /// count (`Peer::shared_journal`).
+    pub numbered: Vec<Journal>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -631,6 +635,10 @@ pub enum Aside {
     /// records do not place its parent under, so its keys were never sent wrapped there
     /// (projects/be3/guides/blocks/keys.md, "Parent records").
     Misplaced,
+    /// The server's head counts entries it counts too, which this device cannot tell apart to
+    /// merge them: it no longer has them, or another build wrote them in formats this one does
+    /// not read. Merged all the same, they would count twice.
+    Uncombined,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -3305,6 +3313,25 @@ impl Refs {
         })
     }
 
+    /// What this device has of the entries of `block`'s order the server numbered, sealed, newest
+    /// first: its journal, and what its waiting commits keep (`Pending::numbered`).
+    pub fn numbered(&self, block: Uuid) -> Vec<Journal> {
+        let mut journals: Vec<Journal> = self.journal(block).into_iter().collect();
+        let state = self.state.lock().unwrap();
+        let mut kept: Vec<Journal> = state
+            .outbox
+            .of(block)
+            .filter_map(|(_, op)| match op {
+                Op::Publish(pending) => Some(pending.numbered.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        kept.reverse();
+        journals.extend(kept);
+        journals
+    }
+
     /// Whether this device numbered the entry `block`'s journal starts at (`JournalHead`).
     pub fn base_numbered_here(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
@@ -3347,6 +3374,73 @@ impl Refs {
     ) -> Result<(), StoreError> {
         let _writing = self.writing_journal.lock().unwrap();
         self.write_journal_held(block, tag, change)
+    }
+
+    /// `write_journal` with another base: what it held of the server's order goes to the block's
+    /// waiting commits (`keep_numbered`), in the same write.
+    fn move_journal(
+        &self,
+        block: Uuid,
+        tag: Hash,
+        change: impl FnOnce(&mut Journaled) -> Vec<Row>,
+    ) -> Result<(), StoreError> {
+        let _writing = self.writing_journal.lock().unwrap();
+        let kept = Self::keep_numbered(&mut self.state.lock().unwrap(), block);
+        self.write_journal_held(block, tag, |journal| {
+            let mut rows = change(journal);
+            rows.extend(kept);
+            rows
+        })
+    }
+
+    /// Keeps the entries of `block`'s journal the server numbered, with the base they go on, with
+    /// the newest commit that waits in its outbox, if any does: once the journal moves on, only a
+    /// merge of that commit needs them. Kept once however often the journal comes back to them.
+    fn keep_numbered(state: &mut State, block: Uuid) -> Option<Row> {
+        let journal = state.journals.get(&block)?;
+        if journal.head.base_here {
+            return None;
+        }
+        let entries: Vec<JournalEntry> = journal
+            .entries
+            .values()
+            .take_while(|entry| entry.received.is_some())
+            .cloned()
+            .collect();
+        let last = entries.last()?.sequence;
+        let numbered = Journal {
+            tag: journal.head.tag,
+            run: journal.head.run,
+            base: journal.head.base.clone(),
+            entries,
+            lost: false,
+        };
+        let from = |journal: &Journal| (journal.tag, journal.run, journal.base.sequence);
+        let mut newest = None;
+        for (sequence, op) in state.outbox.of(block) {
+            let Op::Publish(pending) = op else {
+                continue;
+            };
+            if pending.numbered.iter().any(|held| {
+                from(held) == from(&numbered)
+                    && held
+                        .entries
+                        .last()
+                        .is_some_and(|held| held.sequence >= last)
+            }) {
+                return None;
+            }
+            newest = Some((*sequence, pending.clone()));
+        }
+        let (sequence, mut pending) = newest?;
+        pending
+            .numbered
+            .retain(|held| from(held) != from(&numbered));
+        pending.numbered.push(numbered);
+        let op = Op::Publish(pending);
+        let row = row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op);
+        state.outbox.insert(sequence, op);
+        Some(row)
     }
 
     /// `write_journal`, while `writing_journal` is held.
@@ -3494,7 +3588,7 @@ impl Refs {
         run: be_block_commit::Run,
         base: JournalBase,
     ) -> Result<(), StoreError> {
-        self.write_journal(block, tag, |journal| {
+        self.move_journal(block, tag, |journal| {
             let mut rows = Vec::new();
             let other = journal.head.tag != tag || journal.head.run.order != run.order;
             let order = journal.head.order;
@@ -3539,7 +3633,7 @@ impl Refs {
     /// Makes this device's journal `journal` (sealed), as the server holds it: its base, its
     /// entries and its order, whatever this device held before.
     pub fn replace_journal(&self, block: Uuid, journal: Journal) -> Result<(), StoreError> {
-        self.write_journal(block, journal.tag, |held| {
+        self.move_journal(block, journal.tag, |held| {
             let mut rows = Vec::new();
             for sequence in std::mem::take(&mut held.entries).into_keys() {
                 rows.push(Row {

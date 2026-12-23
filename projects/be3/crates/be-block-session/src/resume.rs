@@ -1,6 +1,6 @@
 use be_block_commit::CommitId;
 #[cfg(feature = "store")]
-use be_block_commit::{CommitStore, Descent, MergeBase};
+use be_block_commit::{CommitStore, Descent, MergeBase, SharedEntries};
 #[cfg(feature = "store")]
 use be_block_store::{ObjectStore, StoreError};
 
@@ -36,42 +36,47 @@ pub enum Resume {
 /// was published, else the head it was built on. Past what the server thinned away of the
 /// remote head's history (one commit a minute in a block's first hour), the remote head was
 /// made on it, so a merge is based there, as a merge base walk falls back; with none, on
-/// nothing.
+/// nothing. A merge comes with the entries both sides count that its base lacks, if any
+/// (`MergeBase::Replayed`): the host replays them, and answers the replica with the base they
+/// make.
 #[cfg(feature = "store")]
 pub fn resume<S: ObjectStore>(
     commits: &CommitStore<S>,
     local: Option<CommitId>,
     remote: Option<CommitId>,
     left: Option<CommitId>,
-) -> Result<Resume, StoreError> {
-    match (local, remote) {
-        (None, None) => Ok(Resume::Empty),
-        (None, Some(remote)) => Ok(Resume::FastForward { to: remote }),
-        (Some(local), None) => Ok(Resume::Publish { from: local }),
-        (Some(local), Some(remote)) if local == remote => Ok(Resume::UpToDate),
+) -> Result<(Resume, Option<SharedEntries>), StoreError> {
+    let resume = match (local, remote) {
+        (None, None) => Resume::Empty,
+        (None, Some(remote)) => Resume::FastForward { to: remote },
+        (Some(local), None) => Resume::Publish { from: local },
+        (Some(local), Some(remote)) if local == remote => Resume::UpToDate,
         (Some(local), Some(remote)) => {
             if commits.is_ancestor(local, remote)? == Descent::Yes {
-                return Ok(Resume::FastForward { to: remote });
+                return Ok((Resume::FastForward { to: remote }, None));
             }
             if commits.is_ancestor(remote, local)? == Descent::Yes {
-                return Ok(Resume::Publish { from: local });
+                return Ok((Resume::Publish { from: local }, None));
             }
-            let base = match commits.common_ancestor(local, remote, left)? {
+            let (base, shared) = match commits.common_ancestor(local, remote, left)? {
                 // The remote head holds all of `local`, which the server took and thinned away
                 // of its history, or which holds only what the server's order does.
                 MergeBase::Base(base) if base == local && left == Some(local) => {
-                    return Ok(Resume::FastForward { to: remote });
+                    return Ok((Resume::FastForward { to: remote }, None));
                 }
-                MergeBase::Behind => return Ok(Resume::Publish { from: local }),
-                MergeBase::Base(base) => Some(base),
-                MergeBase::Unreached => left,
-                MergeBase::Unrelated => None,
+                MergeBase::Behind => return Ok((Resume::Publish { from: local }, None)),
+                MergeBase::Base(base) => (Some(base), None),
+                MergeBase::Replayed { on, shared } => (on, Some(shared)),
+                MergeBase::Unreached => (left, None),
+                MergeBase::Unrelated => (None, None),
             };
-            Ok(Resume::Merge {
+            let merge = Resume::Merge {
                 base,
                 ours: local,
                 theirs: remote,
-            })
+            };
+            return Ok((merge, shared));
         }
-    }
+    };
+    Ok((resume, None))
 }

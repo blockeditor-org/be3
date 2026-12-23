@@ -72,7 +72,7 @@ mod authorship;
 pub mod forks;
 pub mod hosted;
 mod import;
-mod journal;
+pub(crate) mod journal;
 pub use journal::Submitted;
 pub mod log;
 mod notifications;
@@ -395,6 +395,9 @@ pub enum Reconciled {
     Done,
     Merge {
         base: Option<CommitId>,
+        /// The entries both sides count that `base` lacks, which it stands with replayed on it
+        /// (`MergeBase::Replayed`).
+        shared: Option<be_block_commit::SharedEntries>,
         ours: CommitId,
         theirs: CommitId,
     },
@@ -4673,6 +4676,23 @@ impl<S: ObjectStore> Peer<S> {
         Ok((manifest, parents, metadata))
     }
 
+    /// Seals `write` as a commit of this device's alone, the base of a merge about to be made
+    /// (`shared_journal`): no commit goes on it, so the server is neither sent it nor asked to
+    /// hold its objects.
+    pub async fn merge_base_of(
+        &self,
+        block: Uuid,
+        mut write: Write<'_>,
+    ) -> Result<CommitId, ClientError> {
+        let (manifest, _, metadata) = self.prepare_write(block, &mut write).await?;
+        let key = self.sealing_key(block).await?;
+        let commit = Commit::new(manifest, self.account, self.commit_time(None))
+            .with_parent(write.expected)
+            .with_references(write.references)
+            .with_metadata(metadata.encode());
+        Ok(self.commits.put(key, &commit)?)
+    }
+
     /// Seals `write` as a commit no ref names (a merge's unsaved side, `Command::Stash`), and
     /// has the server hold its objects until a commit of `block` publishes, which the merge
     /// naming it as a parent is (`hold`). Offline, the hold waits in the outbox, which names
@@ -4823,6 +4843,7 @@ impl<S: ObjectStore> Peer<S> {
                 metadata: sealed.clone(),
                 journal,
                 journaled,
+                numbered: Vec::new(),
             })?;
             match pushed {
                 crate::refs::Pushed::Queued(_) => break id,
@@ -4935,6 +4956,7 @@ impl<S: ObjectStore> Peer<S> {
             ref metadata,
             ref journal,
             journaled: _,
+            numbered: _,
         } = *pending;
         // Sealed offline under a key judged then by what was kept, or not at all: judged again
         // now, and never sent under an epoch the logs show outdated. Refused
@@ -5191,6 +5213,12 @@ impl<S: ObjectStore> Peer<S> {
                 // seal's parts and a hold's objects are named by no commit.
                 crate::refs::Op::Publish(pending) => {
                     marked.extend(pending.chunks);
+                    marked.extend(
+                        pending
+                            .numbered
+                            .iter()
+                            .flat_map(|numbered| numbered.base.parts.iter().copied()),
+                    );
                     if let Some(journal) = pending.journal {
                         marked.extend(journal.base.parts);
                     }

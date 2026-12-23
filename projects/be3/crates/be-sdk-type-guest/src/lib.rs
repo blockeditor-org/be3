@@ -83,10 +83,10 @@ type ChildFn = fn(Option<&[u8]>, ChildChange, u64) -> Result<Option<Vec<u8>>, St
 type ToFileFn = fn(&[u8]) -> Result<Option<PlainFile>, String>;
 
 type ReplayFn = fn(
-    Option<Vec<u8>>,
-    Journal,
+    Option<Loaded>,
+    replica::Replay,
     PartReader,
-) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, String>>>>;
+) -> std::pin::Pin<Box<dyn Future<Output = Result<Written, String>>>>;
 
 /// A type's `Unread`: `places` of the account's layers of its reads kind, lowest first, each
 /// block's place encoded; and `count_unread` of content as a host loads it (`Loaded`)
@@ -288,21 +288,26 @@ fn merge<C: Merge + Default>(
     )
 }
 
+/// Content as a host loaded it, the type's default for none.
+pub(crate) fn loaded_or_blank<C: BlockContent + Default>(
+    loaded: Option<Loaded>,
+) -> Result<C, String> {
+    let Some(loaded) = loaded else {
+        return Ok(C::default());
+    };
+    let stored = loaded
+        .into_stored()
+        .ok_or_else(|| "the host loaded parts that form no tree".to_owned())?;
+    C::from_stored(&stored).map_err(|error| error.to_string())
+}
+
 fn merge_parts<C: MergeParts + Default>(
     sides: [Option<Loaded>; 3],
     organization: Uuid,
     parts: PartReader,
 ) -> MergingParts {
     Box::pin(async move {
-        let [base, ours, theirs] = sides.map(|side| match side {
-            Some(loaded) => {
-                let stored = loaded
-                    .into_stored()
-                    .ok_or_else(|| "the host loaded parts that form no tree".to_owned())?;
-                C::from_stored(&stored).map_err(|error| error.to_string())
-            }
-            None => Ok(C::default()),
-        });
+        let [base, ours, theirs] = sides.map(loaded_or_blank::<C>);
         let (value, conflicts) = match C::merge_parts(base?, ours?, theirs?, parts).await? {
             MergeResult::Clean(value) => (value, 0),
             MergeResult::Conflicted { value, conflicts } => (value, conflicts.max(1)),
@@ -1175,13 +1180,22 @@ impl replicas::Guest for Module {
     fn replay(
         &self,
         content_type: Uuid,
-        bytes: Option<Vec<u8>>,
+        content: Option<Loaded>,
         journal: Journal,
-    ) -> LocalFuture<Result<Vec<u8>, Failure>> {
+        held: u64,
+        commits: Vec<be_sdk_type_api::LoadedCommit>,
+        organization: Uuid,
+    ) -> LocalFuture<Result<Written, Failure>> {
         let replay = self.with_kind(content_type, |kind| kind.replay);
         Box::pin(async move {
             let replay = replay.ok_or(Failure::UnknownType)?;
-            replay(bytes, journal, request_parts())
+            let journal = replica::Replay {
+                journal,
+                held,
+                commits,
+                organization,
+            };
+            replay(content, journal, request_parts())
                 .await
                 .map_err(Failure::Malformed)
         })

@@ -4726,12 +4726,8 @@ where
         self.reconcile_once_restarted();
     }
 
-    /// `fresh`, a seal's commit loaded afresh, with what the order numbered after the seal
-    /// (`through`) and before `until` on top: each entry is carried from what it was made on,
-    /// `at_seal` (the commit under the session's identities as of the seal) with the entries
-    /// before it, as what it visibly did there (`LiveEdit::carry_over`), under a client derived
-    /// from its number, so every replica, holding the same entries, makes the same content.
-    /// Whether any was carried.
+    /// `carried_from_seal`, of what this replica applied after the seal (`through`) and before
+    /// `until`.
     fn carried_from_seal(&self, at_seal: C, fresh: C, through: u64, until: u64) -> (C, bool) {
         // The log reaches back to the seal: no seal lands between it and the restart, and one
         // the log outgrew there would drop entries on every replica alike.
@@ -4743,21 +4739,12 @@ where
                     .is_some_and(|logged| logged.sequence <= through),
             "the log covers what came after the restart's seal"
         );
-        let (mut old, mut new) = (at_seal, fresh);
-        let mut any = false;
-        for logged in self
+        let numbered = self
             .log
             .iter()
             .filter(|logged| logged.sequence > through && logged.sequence < until)
-        {
-            let client = CARRIED_CLIENTS | logged.sequence;
-            if let Some(moved) = C::carry_over(&logged.operation, &old, &new, client) {
-                new.apply(&moved);
-            }
-            old.apply(&logged.operation);
-            any = true;
-        }
-        (new, any)
+            .map(|logged| (logged.sequence, &logged.operation));
+        carried_from_seal(numbered, at_seal, fresh)
     }
 
     /// A stash the order keeps, or a reload, is sealed at once: what it changed reaches the
@@ -6940,82 +6927,210 @@ fn replayed_part(entry: &be_sdk_type_api::JournalEntry) -> Option<PartRef> {
     needed_part(entry.base, entry.floor, &submitted.entry)
 }
 
-/// The content of `bytes` (the type's default for none) with `journal` replayed on top, for a
-/// reader outside the session. The parts it needs (its base's state when that goes by one, and
-/// operations') are read with `parts` first; it cannot reload a commit, so a journal holding a
-/// reload fails before it reads any.
-pub(crate) fn replay<C: LiveEdit + Default>(
-    bytes: Option<Vec<u8>>,
-    journal: Journal,
+/// What `replay` replays: `journal` past `held`, the last of its numbers the content holds
+/// already, with the commits it needs.
+pub(crate) struct Replay {
+    pub(crate) journal: Journal,
+    pub(crate) held: u64,
+    pub(crate) commits: Vec<be_sdk_type_api::LoadedCommit>,
+    pub(crate) organization: Uuid,
+}
+
+/// `content` (the type's default for none) with a journal replayed on top, as the order applies
+/// it. Where `content` holds more of the order than the journal's base, that is replayed on the
+/// base first, for the session state the rest was made under. A journal that names a commit it
+/// was not handed, or that does not decode, fails before any part is read.
+pub(crate) fn replay<C: LiveEdit + Clone + Default>(
+    content: Option<be_sdk_type_api::Loaded>,
+    replay: Replay,
     parts: be_block_content::PartReader,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<u8>, String>>>> {
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Written, String>>>> {
     Box::pin(async move {
-        let state = crate::wire::BaseState::decode(&journal.base.state)
-            .ok_or("the journal's base state does not decode")?;
-        // What applies, in order, as the order applies it (`apply_entry`): what it passed over
-        // (its base below its floor) is skipped, but a replacement and a restart apply whatever
-        // their floor, and a restart's floor is its own number. Checked whole before any part
-        // is read, so a journal that cannot replay reads nothing.
-        let mut applied = Vec::new();
+        let Replay {
+            journal,
+            held,
+            commits,
+            organization,
+        } = replay;
+        let content = crate::loaded_or_blank::<C>(content)?;
+        let commits = commits
+            .into_iter()
+            .map(|commit| {
+                Ok((
+                    commit.commit,
+                    crate::loaded_or_blank::<C>(Some(commit.content))?,
+                ))
+            })
+            .collect::<Result<HashMap<CommitId, C>, String>>()?;
+        let base = &journal.base;
+        let mut replaying = Replaying {
+            origin: (base.commit, base.sequence),
+            commits: &commits,
+            parts: &parts,
+            log: Vec::new(),
+        };
+        let mut entries = Vec::new();
         for entry in &journal.entries {
-            if entry.sequence <= journal.base.sequence {
-                continue;
-            }
             let Some(Submitted { entry: ordered, .. }) = Submitted::decode(&entry.payload) else {
                 return Err("a journal entry this build cannot read".into());
             };
+            if entry.sequence <= base.sequence || below_floor(entry.base, entry.floor, &ordered) {
+                continue;
+            }
+            if let Some(commit) = replaying.reloads(entry, &ordered)
+                && !commits.contains_key(&commit)
+            {
+                return Err("a journal entry reloads a commit".into());
+            }
+            entries.push((entry, ordered));
+        }
+        let (before, after): (Vec<_>, Vec<_>) = entries
+            .into_iter()
+            .partition(|(entry, _)| entry.sequence <= held);
+        let mut replayed = match (base.commit, held > base.sequence) {
+            (_, false) => content.clone(),
+            (None, true) => C::default(),
+            (Some(commit), true) => commits
+                .get(&commit)
+                .cloned()
+                .ok_or("a journal's base is missing")?,
+        };
+        replaying.adopt(&mut replayed, &base.state).await?;
+        replaying.apply(&mut replayed, before).await?;
+        if held > base.sequence {
+            let state = replayed.session_state();
+            replayed = content;
+            if !state.is_empty() {
+                replayed
+                    .adopt_session_state(&state)
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        replaying.apply(&mut replayed, after).await?;
+        Ok(crate::written(&replayed, organization))
+    })
+}
+
+/// A journal under replay outside a replica (`replay`).
+struct Replaying<'a, C: LiveEdit> {
+    /// The commit the journal starts from, and the number it holds the order through.
+    origin: (Option<CommitId>, u64),
+    commits: &'a HashMap<CommitId, C>,
+    parts: &'a be_block_content::PartReader,
+    /// The operations applied, by their numbers, which a restart carries over.
+    log: Vec<(u64, C::Op)>,
+}
+
+impl<C: LiveEdit + Clone> Replaying<'_, C> {
+    /// The commit `entry` reloads; none for a restart the journal's base came after
+    /// (`Replica::sealed_past`), which changes nothing of the content.
+    fn reloads(&self, entry: &be_sdk_type_api::JournalEntry, ordered: &Entry) -> Option<CommitId> {
+        match ordered {
+            Entry::Reload {
+                commit, restart, ..
+            } if !restart || self.origin.0 == Some(*commit) || self.origin.1 < entry.base => {
+                Some(*commit)
+            }
+            _ => None,
+        }
+    }
+
+    async fn adopt(&self, content: &mut C, state: &[u8]) -> Result<(), String> {
+        let state = crate::wire::BaseState::decode(state)
+            .ok_or("the journal's session state does not decode")?;
+        let state = match state.part {
+            Some(part) if part.length() > LARGEST_PART => {
+                return Err("the journal's session state goes by a part too large to read".into());
+            }
+            Some(part) => self.parts.read_all(part).await?,
+            None => state.content,
+        };
+        match state.is_empty() {
+            true => Ok(()),
+            false => content
+                .adopt_session_state(&state)
+                .map_err(|error| error.to_string()),
+        }
+    }
+
+    /// The bytes of `payload`; none for a part longer than `LARGEST_PART`, which every replica
+    /// passes over unread.
+    async fn read(&self, payload: Payload) -> Result<Option<Vec<u8>>, String> {
+        match payload {
+            Payload::Inline(bytes) => Ok(Some(bytes)),
+            Payload::Part(part) if part.length() > LARGEST_PART => Ok(None),
+            Payload::Part(part) => self.parts.read_all(part).await.map(Some),
+        }
+    }
+
+    async fn apply(
+        &mut self,
+        content: &mut C,
+        entries: Vec<(&be_sdk_type_api::JournalEntry, Entry)>,
+    ) -> Result<(), String> {
+        for (entry, ordered) in entries {
+            let reloads = self.reloads(entry, &ordered);
             match ordered {
-                _ if below_floor(entry.base, entry.floor, &ordered) => {}
-                Entry::Operation(payload) => applied.push(payload),
-                // Only a replica reloads a commit.
-                Entry::Reload { .. } => return Err("a journal entry reloads a commit".into()),
+                Entry::Operation(payload) => {
+                    let Some(bytes) = self.read(payload).await? else {
+                        continue;
+                    };
+                    let operation =
+                        C::decode_operation(&bytes).map_err(|error| error.to_string())?;
+                    content.apply(&operation);
+                    self.log.push((entry.sequence, operation));
+                }
+                Entry::Reload { restart, state, .. } => {
+                    let Some(commit) = reloads else {
+                        continue;
+                    };
+                    let fresh = &self.commits[&commit];
+                    let mut at_seal = fresh.clone();
+                    let state = self.read(state).await?.unwrap_or_default();
+                    self.adopt(&mut at_seal, &state).await?;
+                    *content = match restart {
+                        true => {
+                            let numbered = self
+                                .log
+                                .iter()
+                                .filter(|(sequence, _)| *sequence > entry.base)
+                                .map(|(sequence, operation)| (*sequence, operation));
+                            carried_from_seal(numbered, at_seal, fresh.clone()).0
+                        }
+                        false => at_seal,
+                    };
+                    if restart {
+                        self.log.clear();
+                    }
+                }
                 Entry::Keep { .. } => {}
             }
         }
-        if state.part.is_some_and(|part| part.length() > LARGEST_PART) {
-            return Err("the journal's base state goes by a part too large to read".into());
+        Ok(())
+    }
+}
+
+/// `fresh`, a seal's commit loaded afresh, with `numbered`, what the order numbered after the
+/// seal, on top: each entry is carried from what it was made on, `at_seal` (the commit under the
+/// session's identities as of the seal) with the entries before it, as what it visibly did there
+/// (`LiveEdit::carry_over`), under a client derived from its number, so every replica, holding
+/// the same entries, makes the same content. Whether any was carried.
+fn carried_from_seal<'a, C: LiveEdit>(
+    numbered: impl Iterator<Item = (u64, &'a C::Op)>,
+    at_seal: C,
+    fresh: C,
+) -> (C, bool) {
+    let (mut old, mut new) = (at_seal, fresh);
+    let mut any = false;
+    for (sequence, operation) in numbered {
+        let client = CARRIED_CLIENTS | sequence;
+        if let Some(moved) = C::carry_over(operation, &old, &new, client) {
+            new.apply(&moved);
         }
-        // A part longer than `LARGEST_PART` is passed over unread, as every replica does.
-        let needed =
-            state
-                .part
-                .into_iter()
-                .chain(applied.iter().filter_map(|payload| match payload {
-                    Payload::Part(part) if part.length() <= LARGEST_PART => Some(*part),
-                    _ => None,
-                }));
-        let mut read = HashMap::new();
-        for part in needed {
-            if !read.contains_key(&part) {
-                read.insert(part, parts.read_all(part).await?);
-            }
-        }
-        let mut content = match bytes {
-            Some(bytes) => C::decode(&bytes).map_err(|error| error.to_string())?,
-            None => C::default(),
-        };
-        let state = match state.part {
-            Some(part) => read[&part].clone(),
-            None => state.content,
-        };
-        if !state.is_empty() {
-            content
-                .adopt_session_state(&state)
-                .map_err(|error| error.to_string())?;
-        }
-        for payload in applied {
-            let bytes = match payload {
-                Payload::Inline(bytes) => bytes,
-                Payload::Part(part) => match read.get(&part) {
-                    Some(bytes) => bytes.clone(),
-                    None => continue,
-                },
-            };
-            let operation = C::decode_operation(&bytes).map_err(|error| error.to_string())?;
-            content.apply(&operation);
-        }
-        Ok(content.encode())
-    })
+        old.apply(operation);
+        any = true;
+    }
+    (new, any)
 }
 
 /// `operation`, made on `before`, as it goes on `after`, the content a reload left: unchanged

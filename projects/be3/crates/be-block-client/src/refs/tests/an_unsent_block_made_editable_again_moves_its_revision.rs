@@ -56,6 +56,7 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
         metadata: Vec::new(),
         journal: None,
         journaled: false,
+        numbered: Vec::new(),
     })
     .unwrap();
     assert!(refs.move_to_unsent(block, 0, None).unwrap());

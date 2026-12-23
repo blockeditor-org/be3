@@ -17,6 +17,18 @@ const AUTHOR: Uuid = Uuid::from_u128(0xa170);
 const KEY: Uuid = Uuid::from_u128(0x6b65);
 const TAG: be_lib_parts::Hash = be_lib_parts::Hash::from_bytes([7; 32]);
 
+/// `crate::resume`, of heads whose merge needs nothing replayed on its base.
+fn resume(
+    commits: &CommitStore<MemoryStore>,
+    local: Option<CommitId>,
+    remote: Option<CommitId>,
+    left: Option<CommitId>,
+) -> Result<Resume, be_block_store::StoreError> {
+    let (resume, shared) = crate::resume(commits, local, remote, left)?;
+    assert_eq!(shared, None);
+    Ok(resume)
+}
+
 fn commits() -> CommitStore<MemoryStore> {
     CommitStore::new(
         Vault::new(MemoryStore::new(), {

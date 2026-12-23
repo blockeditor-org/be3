@@ -72,11 +72,17 @@ fn a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_part
     };
     let head = sim.commits[&sim.head.expect("a head")].bytes.clone();
     let replayed = pollster::block_on(crate::replica::replay::<ProseContent>(
-        Some(head),
-        journal,
+        Some(be_sdk_type_api::Loaded {
+            bytes: head,
+            parts: Vec::new(),
+        }),
+        outside(journal),
         reader,
     ))
     .expect("the journal replays");
-    assert_eq!(prose(&ProseContent::decode(&replayed).unwrap()), expected);
+    assert_eq!(
+        prose(&ProseContent::decode(&replayed.bytes).unwrap()),
+        expected
+    );
     assert_eq!(reads.get(), 2, "each part is read once");
 }

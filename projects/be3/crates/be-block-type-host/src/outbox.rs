@@ -118,7 +118,7 @@ impl<H: Host> Replicas<H> {
                 // The server holds what left the outbox: the replica's kept commits among them
                 // are sent. One kept behind the merge stays sending.
                 Ok(_) => {
-                    let left = peer.pending_commits(block);
+                    let left = refused_commits(peer, block);
                     let sent: Vec<CommitId> = waiting
                         .into_iter()
                         .chain([local])

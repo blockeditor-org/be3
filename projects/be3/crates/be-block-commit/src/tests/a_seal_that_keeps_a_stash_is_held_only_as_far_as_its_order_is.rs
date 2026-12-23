@@ -26,4 +26,9 @@ fn a_seal_that_keeps_a_stash_is_held_only_as_far_as_its_order_is() {
     let level = sealed(&store, 3, &[base, stash]);
     assert_eq!(meet(own, level), MergeBase::Base(numbered));
     assert_eq!(meet(level, own), MergeBase::Base(level));
+
+    // A stash two sides both keep is in neither's content.
+    let other = sealed_by(&store, 4, Some(8), &[base, stash]);
+    let own = sealed_by(&store, 4, Some(7), &[base, stash]);
+    assert_eq!(meet(own, other), MergeBase::Base(base));
 }
