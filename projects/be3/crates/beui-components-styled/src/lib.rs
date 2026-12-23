@@ -145,7 +145,7 @@ pub use progress::{INLINE_PROGRESS_WIDTH, Progress};
 pub use reorder::{LIFT_DROP, Reorder, ReorderItem};
 pub use root::Root;
 pub use row::{RowSize, RowTrailing};
-pub use scroll::{Bleed, Scroll};
+pub use scroll::Scroll;
 pub use search_list::SearchList;
 pub use segmented_control::SegmentedControl;
 pub use select::Select;

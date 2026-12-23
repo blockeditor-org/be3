@@ -305,7 +305,7 @@ fn RenameBody(
                 />
             </List>
             <ListItem grow=1.0>
-                <Scroll bleed={Bleed::DIALOG.top(false)}>
+                <Scroll>
                     <List spacing=TILE_SPACING>
                         <Show value={empty}>
                             <Text style=TextStyle::CAPTION>"No icons match."</Text>

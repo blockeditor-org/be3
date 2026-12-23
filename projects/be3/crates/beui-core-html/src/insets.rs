@@ -23,11 +23,7 @@ pub enum Role {
     Stops,
     /// Passes all of them to each child.
     Passes,
-    Frame {
-        padding: Sides,
-        takes: InsetSides,
-        surface: bool,
-    },
+    Frame(FrameInsets),
     List(Direction),
     /// A list's rows, scrolled to: only the cross direction's reach them.
     Rows(Direction),
@@ -155,16 +151,7 @@ impl InsetTree for Page {
         match shared.borrow().insets {
             Role::Stops => {}
             Role::Passes => children.for_each(|child| offer(child, offered)),
-            Role::Frame {
-                padding,
-                takes,
-                surface,
-            } => {
-                let insets = FrameInsets {
-                    padding,
-                    takes,
-                    surface,
-                };
+            Role::Frame(insets) => {
                 let passed = insets.passed(offered);
                 children.for_each(|child| offer(child, passed));
             }

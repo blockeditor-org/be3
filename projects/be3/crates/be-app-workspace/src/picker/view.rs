@@ -25,7 +25,6 @@ use super::picking::Picker;
 use beui::{Align, Direction};
 
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
-const SIDE_BLEED: Bleed = Bleed::DIALOG.top(false).bottom(false);
 const HEADER_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Md;
 const GROUP_SPACING: Space = Space::Xs;
@@ -612,7 +611,7 @@ fn MoreBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
         >
             <SurfaceHeader title search={search_of(held)} placeholder="Search block types" act />
             <ListItem grow=1.0>
-                <Scroll bleed=SIDE_BLEED>
+                <Scroll>
                     <List spacing=ROW_SPACING>
                         <ForEach
                             value={groups}
@@ -757,7 +756,6 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                     item
                     selected={selected_key}
                     spacing=Space::Xs2
-                    bleed=SIDE_BLEED
                     row_test_id={move |key: TreeKey| match key.id() {
                         Some(id) => format!("picker.link.{id}"),
                         None => "picker.link.shared".to_owned(),

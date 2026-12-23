@@ -6,7 +6,7 @@ use beui_view::types::text::Phrase;
 
 use crate::backdrop::Backdrop;
 use crate::button::{Button, ButtonSize, ButtonVariant};
-use crate::scroll::{Bleed, Scroll};
+use crate::scroll::Scroll;
 use crate::sheet::{ModalSheet, SHEET_STOPS};
 use crate::text::{Text, TextColor, TextStyle};
 use beui_components_unstyled as unstyled;
@@ -22,8 +22,8 @@ use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction, Justify};
 
-pub(crate) const PADDING: Padding = Padding::symmetric(Space::Xl2, Space::Xl);
-pub(crate) const SPACING: Space = Space::Lg;
+const PADDING: Padding = Padding::symmetric(Space::Xl2, Space::Xl);
+const SPACING: Space = Space::Lg;
 pub const MARGIN: Space = Space::Lg;
 const ACTION_SPACING: Space = Space::Md;
 pub const DIALOG_WIDTH: Size = Size::Dialog;
@@ -192,27 +192,35 @@ fn DialogBodyFace(
     let titled = create_memo(move || !title.with(Phrase::is_empty));
     let footer = handle.footer;
     let footed = create_memo(move || !footer.with(unstyled::FooterOrder::is_empty));
-    let bleed = create_memo(move || Bleed::dialog(titled.get(), footed.get()));
     let dismiss = handle.dismiss;
+    // The gaps to the title and the actions are the body's own padding, so that what scrolls in it
+    // goes up to them.
+    let gap = |beside: bool| if beside { SPACING } else { Space::None };
+    let gaps = create_memo(move || {
+        Padding::ZERO
+            .top(gap(titled.get()))
+            .bottom(gap(footed.get()))
+    });
+    let body = view! {
+        <Frame padding={gaps}>
+            <List spacing=SPACING>{children}</List>
+        </Frame>
+    };
     let content = match scrolls {
         true => view! {
             <ListItem shrink=1.0>
-                <Scroll fit=true bleed={bleed}>
-                    <List spacing=SPACING>{children}</List>
-                </Scroll>
+                <Scroll fit=true>{body}</Scroll>
             </ListItem>
         },
         false => view! {
-            <ListItem grow=1.0>
-                <List spacing=SPACING>{children}</List>
-            </ListItem>
+            <ListItem grow=1.0>{body}</ListItem>
         },
     };
     let below = create_memo(move || Padding::ZERO.bottom(Space::Custom(inset.get())));
     view! {
         <Frame padding={below} @test_id={id}>
             <Frame padding=PADDING>
-                <List spacing=SPACING>
+                <List spacing=Space::None>
                     <Show value={titled}>
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                             <ListItem grow=1.0>

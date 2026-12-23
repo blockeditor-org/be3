@@ -87,6 +87,8 @@ impl FrameNode {
             padding: self.padding(grid),
             takes: self.takes_insets,
             surface: self.surface,
+            width: self.width,
+            height: self.height,
         }
     }
 

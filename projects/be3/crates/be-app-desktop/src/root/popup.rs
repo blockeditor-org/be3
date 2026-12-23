@@ -40,7 +40,7 @@ pub(crate) fn BarPopup(
             bounds
             leading
         >|handle: PopupHandle|
-            <Scroll max_length bleed=Bleed::POPOVER>{content.call(handle)}</Scroll>
+            <Scroll max_length>{content.call(handle)}</Scroll>
         </Popover>
     }
 }
