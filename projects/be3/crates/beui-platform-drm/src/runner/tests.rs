@@ -5,11 +5,15 @@ use super::*;
 
 mod a_display_failing_after_it_was_set_up_again_stays_dark_until_plugged_in_again;
 mod a_display_plugged_in_shows_its_window_and_one_unplugged_gives_the_others_their_place;
+mod a_display_switched_to_another_mode_shows_its_window_at_that_size;
 mod a_frame_is_shown_only_where_something_changed;
 mod a_key_held_as_another_terminal_takes_the_displays_is_let_go_once_they_are_back;
 mod a_keyboard_layout_switched_to_is_still_typed_with_after_another_terminal;
+mod a_mouse_button_held_as_another_terminal_takes_the_displays_is_let_go;
 mod a_pen_leaves_the_pointer_drawn_on_e_paper_where_it_was;
 mod a_press_gives_the_keyboard_to_the_window_of_its_display;
+mod a_program_that_exits_or_panics_lets_go_of_the_displays;
+mod a_screen_that_cannot_be_turned_off_is_tried_again;
 mod a_session_with_no_display_runs_on_and_first_shows_what_it_last_ran;
 mod a_slow_display_holds_back_no_other;
 mod a_switch_or_an_unplug_with_a_frame_on_its_way_shows_the_next;
@@ -21,7 +25,7 @@ mod screens_turned_off_go_dark_and_first_show_what_was_last_run;
 
 use be_lib_dmabuf::testing::memfd_dmabuf;
 use be_lib_stable_hash::HashMap;
-use be_lib_ui_types::DisplayMode;
+use be_lib_ui_types::{DisplayMode, DisplaySetup};
 use be_lib_window_system::app::{AccessibilityRequest, AppWindow, Frame, Lifecycle};
 use be_lib_window_system::platform::Changed;
 use smithay::backend::allocator::dmabuf::Dmabuf;
@@ -50,6 +54,8 @@ struct Desk {
     slow: Option<String>,
     /// The display that takes no frame.
     broken: Option<String>,
+    /// The display that can be neither turned off nor switched to another mode.
+    stuck: Option<String>,
     /// How often each display was set up, by name.
     lit: Vec<String>,
     /// What each display lights up with, by its connector's name: the pixel at its far corner,
@@ -85,11 +91,6 @@ impl Hardware for Bench {
             .filter_map(smithay::reexports::drm::control::from_u32)
             .find(|crtc| !taken.contains(crtc))
             .expect("a display controller is free");
-        let DisplayMode { width, height, .. } = plugged.modes[mode].mode;
-        let buffer = || {
-            let pixels = vec![0; (width * height * 4) as usize];
-            memfd_dmabuf(width, height, Fourcc::Xrgb8888, &pixels)
-        };
         self.0.borrow_mut().lit.push(plugged.name.clone());
         Ok(Lit {
             crtc,
@@ -97,7 +98,12 @@ impl Hardware for Bench {
                 desk: Rc::clone(&self.0),
                 name: plugged.name.clone(),
                 crtc,
-                buffers: [buffer(), buffer()],
+                buffers: buffers_of(plugged.modes[mode].mode),
+                modes: plugged
+                    .modes
+                    .iter()
+                    .map(|candidate| candidate.mode)
+                    .collect(),
             }),
             fencing: false,
         })
@@ -117,6 +123,14 @@ impl Hardware for Bench {
     }
 }
 
+fn buffers_of(mode: DisplayMode) -> [Dmabuf; 2] {
+    let DisplayMode { width, height, .. } = mode;
+    [(); 2].map(|()| {
+        let pixels = vec![0; (width * height * 4) as usize];
+        memfd_dmabuf(width, height, Fourcc::Xrgb8888, &pixels)
+    })
+}
+
 /// A display's buffers, which it shows until it is unplugged.
 struct Buffers {
     desk: Rc<RefCell<Desk>>,
@@ -124,6 +138,7 @@ struct Buffers {
     crtc: crtc::Handle,
     /// The one drawn into next first.
     buffers: [Dmabuf; 2],
+    modes: Vec<DisplayMode>,
 }
 
 impl Drop for Buffers {
@@ -134,12 +149,20 @@ impl Drop for Buffers {
 }
 
 impl Swapchain for Buffers {
-    fn use_mode(&mut self, _mode: usize) -> Result<(), String> {
-        Err("a test's display has one mode".to_owned())
+    fn use_mode(&mut self, mode: usize) -> Result<(), String> {
+        if self.desk.borrow().stuck.as_ref() == Some(&self.name) {
+            return Err("the display keeps its mode".to_owned());
+        }
+        self.buffers = buffers_of(self.modes[mode]);
+        Ok(())
     }
 
     fn clear(&self) -> Result<(), String> {
-        self.desk.borrow_mut().show(&self.name, None);
+        let mut desk = self.desk.borrow_mut();
+        if desk.stuck.as_ref() == Some(&self.name) {
+            return Err("the display stays on".to_owned());
+        }
+        desk.show(&self.name, None);
         Ok(())
     }
 
@@ -193,6 +216,8 @@ struct Asked {
     /// The window with the keyboard.
     focused: Vec<WindowId>,
     heard: Vec<(WindowId, Input)>,
+    exits: bool,
+    panics: bool,
 }
 
 /// A program that fills each of its windows with the one colour asked of it.
@@ -259,6 +284,10 @@ impl App for Filling {
         let displays = {
             let mut asked = self.asked.borrow_mut();
             asked.frames += 1;
+            assert!(!asked.panics, "the program was told to panic");
+            if asked.exits {
+                return None;
+            }
             asked.displays.clone().expect("it was resumed")
         };
         let further: Vec<_> = displays.displays().into_iter().skip(1).collect();
@@ -325,7 +354,7 @@ impl App for Filling {
     fn exit(&mut self) {}
 
     fn exited(&self) -> bool {
-        false
+        self.asked.borrow().exits
     }
 
     fn outcome(&mut self) -> Result<(), String> {
