@@ -218,7 +218,7 @@ pub(crate) fn BlockPanel(
     let previewing = create_memo(move || preview.with(Option::is_some));
     let child_menu = create_signal(Vec::<MenuNode>::new());
     // The block's own entries come with the editor's, in the frame that shows it.
-    let opening = create_signal(true);
+    let opening = create_signal(false);
     dock_menu(create_memo(move || {
         if opening.get() {
             return Vec::new();
@@ -353,8 +353,11 @@ fn BlockChild(
             let own = handle.menu;
             create_effect(move || menu.set(own.get()));
             let state = handle.state;
+            opening.set(true);
             create_effect(move || {
-                opening.set(state.with(|state| !state.available && state.error.is_none()));
+                if state.with(|state| state.available || state.error.is_some()) {
+                    opening.set(false);
+                }
             });
             on_cleanup(move || {
                 menu.set(Vec::new());

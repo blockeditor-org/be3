@@ -239,7 +239,8 @@ impl DockedTabs {
         document: &mut beui::native::Document,
         context: &beui::native::Context,
     ) {
-        let Some(link) = self.link.borrow().clone() else {
+        let link = self.link.borrow().clone();
+        let Some(link) = link.filter(|link| link.docked) else {
             return;
         };
         let sizes = link.bar_sizes.handle();
