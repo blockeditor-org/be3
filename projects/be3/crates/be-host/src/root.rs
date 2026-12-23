@@ -1185,9 +1185,14 @@ impl RootShell {
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
                 let waited = root.waited();
-                if done.opening && !request.presents_late {
-                    opening.get_or_insert_with(|| Instant::now() + OPENING_PATIENCE);
+                // What led up to it showed nothing of it, so what follows has all the passes.
+                if done.opening && opening.is_none() && !request.presents_late {
+                    opening = Some(Instant::now() + OPENING_PATIENCE);
+                    passes = 0;
                 }
+                let wants_more = done
+                    .next
+                    .is_some_and(|next| Duration::from_nanos(next) <= time);
                 let Some(window) = self.served(context, time, done) else {
                     return;
                 };
@@ -1221,15 +1226,18 @@ impl RootShell {
                             || ((request.clock_stopped || opening.is_some()) && {
                                 // Once they finished their steps, so whether they owe the root
                                 // does not depend on how fast their threads ran.
-                                if self.sim.is_some() {
-                                } else if request.clock_stopped {
-                                    root.finish_app_steps(
-                                        be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET,
-                                    );
-                                } else if let Some(patience) = opening {
-                                    root.finish_opening(patience);
+                                match opening {
+                                    _ if self.sim.is_some() => {}
+                                    Some(patience) if !request.clock_stopped => {
+                                        root.finish_opening(patience);
+                                    }
+                                    _ => {
+                                        root.finish_app_steps(
+                                            be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET,
+                                        );
+                                    }
                                 }
-                                root.instances_owe()
+                                root.instances_owe() || (opening.is_some() && wants_more)
                             })
                     });
                 let deadline = opening.unwrap_or(deadline);
