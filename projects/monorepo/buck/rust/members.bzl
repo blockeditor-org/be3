@@ -112,6 +112,7 @@ members = [
     "projects/be3/crates/be-sdk-api",
     "projects/be3/crates/be-sdk-app-host",
     "projects/be3/crates/be-sdk-beui",
+    "projects/be3/crates/be-sdk-beui-dock",
     "projects/be3/crates/be-sdk-beui-platform",
     "projects/be3/crates/be-sdk-beui-platform-api",
     "projects/be3/crates/be-sdk-beui-root",

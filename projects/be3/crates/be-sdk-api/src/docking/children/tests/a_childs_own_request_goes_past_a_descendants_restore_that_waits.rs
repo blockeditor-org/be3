@@ -1,6 +1,5 @@
 use super::*;
-use crate::Waker;
-use be_sdk_api::{DockChildRequest, DockLayout, DockTabPath, DockTree};
+use crate::{DockLayout, DockTree};
 
 const CHILD: ChildId = ChildId(3);
 const NESTED: ChildId = ChildId(4);
@@ -30,7 +29,7 @@ fn show(tab: u64) -> DockRequest {
 /// waiting owner's later requests, and those of its own descendants, keep their order behind it.
 #[test]
 fn a_childs_own_request_goes_past_a_descendants_restore_that_waits() {
-    let host = EditorHost::new(Waker::new(|| {}));
+    let docks = RefCell::new(ChildDocks::default());
     let requests = [
         (vec![NESTED], restore()),
         (Vec::new(), show(1)),
@@ -38,20 +37,15 @@ fn a_childs_own_request_goes_past_a_descendants_restore_that_waits() {
         (vec![NESTED, DEEPER], show(3)),
         (vec![DEEPER], show(4)),
     ];
-    host.receive_dock_updates(
-        requests
-            .iter()
-            .map(|(owner, request)| {
-                DockUpdate::ChildRequest(DockChildRequest {
-                    child: CHILD,
-                    owner: owner.clone(),
-                    request: request.clone(),
-                })
-            })
-            .collect(),
-    );
+    for (owner, request) in &requests {
+        docks.borrow_mut().hear_request(DockChildRequest {
+            child: CHILD,
+            owner: owner.clone(),
+            request: request.clone(),
+        });
+    }
     let mut taken = Vec::new();
-    host.take_child_dock_requests(CHILD, |owner, request| {
+    ChildDocks::take_requests(&docks, CHILD, &mut |owner, request| {
         let waits = owner == [NESTED] && matches!(request, DockRequest::Restore(_));
         if !waits {
             taken.push((owner.to_vec(), request.clone()));
@@ -63,10 +57,10 @@ fn a_childs_own_request_goes_past_a_descendants_restore_that_waits() {
         vec![(Vec::new(), show(1)), (vec![DEEPER], show(4)),],
         "only the waiting owner and its descendants are held back"
     );
-    assert_eq!(host.docks.borrow().child_restored.get(&CHILD), None);
+    assert_eq!(docks.borrow().restored.get(&CHILD), None);
 
     let mut taken = Vec::new();
-    host.take_child_dock_requests(CHILD, |owner, request| {
+    ChildDocks::take_requests(&docks, CHILD, &mut |owner, request| {
         taken.push((owner.to_vec(), request.clone()));
         true
     });
@@ -79,5 +73,5 @@ fn a_childs_own_request_goes_past_a_descendants_restore_that_waits() {
             .collect::<Vec<_>>(),
         "what waited goes in the order it was asked once the restore is taken"
     );
-    assert_eq!(host.docks.borrow().child_restored.get(&CHILD), Some(&1));
+    assert_eq!(docks.borrow().restored.get(&CHILD), Some(&1));
 }
