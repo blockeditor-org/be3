@@ -23,9 +23,10 @@ again reopens the same organization, which is how to pick up a rebuild.
   server's to `server.log`.
 
 The launcher opens `/?dev-workspace&automation`, and both parameters work on any page serving
-the bundle: `dev-workspace` signs in through the ordinary portal against the page's own server
-(the launcher completes the portal flow; by hand you would), and `automation` answers `drive`
-through the bundle's `automate` export.
+the bundle: `dev-workspace` signs in through the ordinary portal (the launcher completes the
+portal flow; by hand you would), always against the page's own server, as a link that names
+another (`dev-workspace=URL`) opens nothing, and `automation` answers `drive` through the bundle's
+`automate` export.
 
 `./scripts/buck run //projects/be3/crates/be-host:web` serves the bundle with every app and a be-server
 behind it on http://127.0.0.1:8080 without a browser (`-- --backend HOST:PORT` moves the

@@ -27,8 +27,8 @@
 //!   view of each further display shows in a window the root opens there
 //!   (`frame-request.displays`).
 //!
-//! Only the guest (`guest`, wasm32 alone) needs more than the constants below, which the tests
-//! that run it read natively.
+//! Only the guest (`guest`, wasm32 alone) needs more than what is below, which the tests that run
+//! it read natively.
 
 use be_lib_layers::LayerId;
 
@@ -211,6 +211,34 @@ pub const NOT_OPENED_TITLE: &str = "This block could not be opened";
 /// What the session's notice is titled while this device's clock reads too far past the
 /// server's for the organization's blocks to open.
 pub const CLOCK_AHEAD_TITLE: &str = "Your files could not open";
+
+const DEV_WORKSPACE: &str = "--dev-workspace";
+
+/// The server of the dev workspace `arguments` ask for, if they do (`--dev-workspace`): none is a
+/// local account. In a page, at `origin`, it is always the page's own: anyone can write a link to
+/// a page, and must not choose with it which server a person signs in to, so an argument that is
+/// anything but the flag alone is not for the root. Natively one it does not know is an error.
+pub fn dev_workspace_server(
+    arguments: &[String],
+    origin: Option<&str>,
+) -> Result<Option<Option<String>>, String> {
+    if let Some(origin) = origin {
+        let asked = arguments.iter().any(|argument| argument == DEV_WORKSPACE);
+        return Ok(asked.then(|| Some(origin.to_owned())));
+    }
+    let mut server = None;
+    for argument in arguments {
+        server = match argument.split_once('=') {
+            None if argument == DEV_WORKSPACE => Some(None),
+            Some((DEV_WORKSPACE, "")) => {
+                return Err(format!("{DEV_WORKSPACE}= names no server's address"));
+            }
+            Some((DEV_WORKSPACE, url)) => Some(Some(url.to_owned())),
+            _ => return Err(format!("unknown argument {argument}")),
+        };
+    }
+    Ok(server)
+}
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

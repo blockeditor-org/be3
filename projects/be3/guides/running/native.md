@@ -6,7 +6,7 @@ guide is for what that does not cover.
 ## be-host's flags
 
 An argument be-host does not know goes to its root unread (`host.arguments`): `--dev-workspace` is
-be-root's (projects/be3/crates/be-root/src/guest/arguments.rs), and one be-root does not know either
+be-root's (projects/be3/crates/be-root/src/lib.rs, `dev_workspace_server`), and one be-root does not know either
 ends be-host with an error.
 
 - `--dev-workspace`: sign in to the first local account, making one named Dev if there is none
