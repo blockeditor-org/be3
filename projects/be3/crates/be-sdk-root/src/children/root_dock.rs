@@ -191,12 +191,23 @@ impl Children {
         drawn: &dyn Fn(LayerId) -> bool,
     ) -> Option<KeyboardMove> {
         let asked = self.root_dock.ask?;
-        if focused.is_some_and(|focused| self.docked_into(focused) == Some(asked)) {
+        let bodies = &self.root_dock.bodies;
+        let body = bodies.iter().find(|body| body.body == asked)?;
+        let shown = |held: &&TabAsk| (held.editor, held.view) == (body.editor, ViewId(body.tab));
+        let holds = |focused| {
+            let mut joined = self.bodies.iter().filter(shown);
+            self.docked_into(focused) == Some(asked)
+                || joined.any(|held| self.owner_holds(held, focused))
+        };
+        if focused.is_some_and(holds) {
             self.root_dock.ask = None;
             return None;
         }
-        let bodies = &self.root_dock.bodies;
-        let body = bodies.iter().find(|body| body.body == asked)?;
+        // Who owns the tab of a joined dock it shows is known once the docks place it.
+        let mut unresolved = self.unresolved_bodies.iter();
+        if unresolved.any(|(editor, view, _)| (*editor, *view) == (body.editor, ViewId(body.tab))) {
+            return None;
+        }
         let layer = self.root_dock.layer(body).filter(|layer| drawn(*layer))?;
         self.root_dock.ask = None;
         self.end_restood();

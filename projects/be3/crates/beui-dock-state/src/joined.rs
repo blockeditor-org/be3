@@ -287,15 +287,15 @@ impl DockState {
     }
 
     /// The pane whose tabs `leaf`'s tab commands (next, previous) walk: itself, or, while it is the
-    /// bare stage of a joined group (`joined_stage`), the pane that group sits in as the tab it took
+    /// bare stage of a group (`stage_group`), the pane that group sits in as the tab it took
     /// the place of, followed outwards. So with a joined editor's stage focused, the keys walk the
     /// documents beside it, not the stage's one tab.
     pub fn standing_leaf(&self, leaf: LeafId) -> LeafId {
         let mut standing = leaf;
         for _ in 0..MAX_STANDING_DEPTH {
             let Some((outer, _)) = self
-                .joined_stage(standing)
-                .and_then(|(group, _)| self.locate(Entry::Group(group)))
+                .stage_group(standing)
+                .and_then(|group| self.locate(Entry::Group(group)))
             else {
                 break;
             };
@@ -304,19 +304,26 @@ impl DockState {
         standing
     }
 
-    /// The joined group `leaf` is the bare stage of, and the tab the group took the place of: its
-    /// only bare pane, or the bare pane beside its side panes (`stage_of`).
+    /// The joined group `leaf` is the bare stage of, and the tab the group took the place of.
     fn joined_stage(&self, leaf: LeafId) -> Option<(GroupId, TabId)> {
+        let group = self.stage_group(leaf)?;
+        let host = joined_host(self.group(group)?.key.as_deref()?)?;
+        Some((group, host))
+    }
+
+    /// The group `leaf` is the bare stage of: its only bare pane, or the bare pane beside its side
+    /// panes (`stage_of`). It shows no tab bar of its own, as a joined editor's does not, however
+    /// many docks it is joined through.
+    fn stage_group(&self, leaf: LeafId) -> Option<GroupId> {
         let Some(Tree::Group(group)) = self.tree_of(leaf) else {
             return None;
         };
-        let host = joined_host(self.group(group)?.key.as_deref()?)?;
         let tree = Tree::Group(group);
         let stage = match self.tree_leaves(tree)[..] {
             [only] => self.is_bare(only).then_some(only),
             _ => self.stage_of(tree),
         };
-        (stage == Some(leaf)).then_some((group, host))
+        (stage == Some(leaf)).then_some(group)
     }
 
     /// A group of one bare pane stands for its hosting tab: its tab wears the host's title, icon and

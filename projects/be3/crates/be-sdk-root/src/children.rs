@@ -2720,16 +2720,10 @@ impl Children {
                 .find(|body| body.editor == ask.editor && body.body == ask.child)
                 .cloned()
             {
-                let owner = self.owner(body.editor, &body.via);
-                // Already within the editor that owns it (its views, or a child it places, which
-                // a press on it gave the keyboard), the keyboard stays, as under be-host.
-                if let (Some(owner), Some(focused)) = (&owner, focused)
-                    && (owner.tab_layers().contains(&focused)
-                        || owner.nested.borrow().holds(focused))
-                {
+                if focused.is_some_and(|focused| self.owner_holds(&body, focused)) {
                     continue;
                 }
-                let layer = owner.and_then(|owner| {
+                let layer = self.owner(body.editor, &body.via).and_then(|owner| {
                     let (app, _) = owner.hosted()?;
                     let tabs = owner.tabs.borrow();
                     let tab = tabs.iter().find(|tab| tab.tab == body.tab)?;
@@ -2909,6 +2903,15 @@ impl Children {
                 .shown
                 .iter()
                 .any(|child| child.placer == editor && child.holds(layer))
+    }
+
+    /// Whether `layer` is within the editor that owns the joined dock `body` is of: one of its
+    /// views, or a child it places, which a press on it gave the keyboard. The keyboard stays
+    /// there while the tab is asked to take it: that editor moves it on itself.
+    fn owner_holds(&self, body: &TabAsk, layer: LayerId) -> bool {
+        self.owner(body.editor, &body.via).is_some_and(|owner| {
+            owner.tab_layers().contains(&layer) || owner.nested.borrow().holds(layer)
+        })
     }
 
     /// Whether `layer` shows a view of the app these are the children of, or of a child of it.
