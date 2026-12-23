@@ -84,10 +84,13 @@ struct HostPublishArgs
   2 expected
   3 merging
   4 content
-  5 sealed_through
-  6 journal_state
-  7 journal_parts
-  8 restarts
+  5 retired sealed_through
+  6 retired journal_state
+  7 retired journal_parts
+  8 retired restarts
+  9 journal
+  10 numbered
+  11 counts
 
 struct HostReadLogArgs
   1 from
@@ -101,6 +104,9 @@ struct HostRebaseJournalArgs
   1 epoch
   2 journal
 
+struct HostRejoinArgs
+  1 epoch
+
 struct HostReportStatusArgs
   1 status
 
@@ -108,7 +114,9 @@ struct HostResumeSessionArgs
   1 local
   2 on
   3 sealed
-  4 restarts
+  4 retired restarts
+  5 run
+  6 remote
 
 struct HostSendArgs
   1 to
@@ -121,11 +129,19 @@ struct HostStashArgs
   1 parent
   2 content
   3 sealed_through
-  4 restarts
+  4 retired restarts
+  5 run
 
 struct HostSubmitArgs
   1 epoch
   2 submission
+
+struct JournalStart
+  1 commit
+  2 sequence
+  3 state
+  4 run
+  5 parts
 
 enum KeptCommits
   1 None
@@ -317,7 +333,10 @@ struct ReplicasReplicaSealArgs
 struct ReplicasReplicaSealedArgs
   1 commit
   2 through
-  3 restarts
+  3 retired restarts
+  4 on
+  5 run
+  6 state
 
 struct ReplicasReplicaSequencedArgs
   1 entries
