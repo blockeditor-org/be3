@@ -8,7 +8,9 @@ use std::{
     time::Duration,
 };
 
+use be_block::OrganizationPolicies;
 use be_block_commit::CommitId;
+use be_block_content::Root as _;
 use be_block_graph::{BlockGraph, BlockParent};
 use be_block_protocol::{AccountStorage, ErrorCode};
 use be_block_store::ObjectStore;
@@ -18,6 +20,8 @@ use uuid::Uuid;
 
 use super::{Identity, MAX_OBJECT_BYTES, ServerStore, parse_uuid};
 use crate::ServerError;
+use crate::blocks::visibility;
+use crate::organization::in_settings;
 
 /// The bytes an account may keep when the server is not told otherwise
 /// (`ServerConfig::account_quota`, `--account-quota`).
@@ -69,6 +73,7 @@ impl Default for StorageLimits {
 /// rows are written, and charged by `charge_holding` after.
 pub(crate) struct Holding {
     identity: Identity,
+    block: Uuid,
     payer: Uuid,
     hashes: Vec<Hash>,
     new_to_block: Vec<Hash>,
@@ -93,6 +98,7 @@ impl ServerStore {
         }
         let mut holding = Holding {
             identity,
+            block,
             payer: block_payer(connection, organization, block)?,
             hashes: distinct(hashes),
             new_to_block: Vec::new(),
@@ -112,8 +118,9 @@ impl ServerStore {
 
     /// Charges what `holding` added, once its rows are written and before the transaction
     /// commits, and refuses when that takes the payer past its quota or the organization past
-    /// its policy's. A refusal leaves the caller to drop the transaction. Answers the bytes the
-    /// block grew by, for `BlockGraph::add_size`.
+    /// its policy's, which the policies themselves may pass (`sets_quota`). A refusal leaves the
+    /// caller to drop the transaction. Answers the bytes the block grew by, for
+    /// `BlockGraph::add_size`.
     pub(crate) fn charge_holding(
         &self,
         graph: &BlockGraph,
@@ -144,7 +151,9 @@ impl ServerStore {
         {
             return Err(over_account_quota(quota, after.total()));
         }
-        if let Some(quota) = self.policies(graph, connection, organization)?.quota() {
+        if !sets_quota(graph, holding.identity, holding.block)
+            && let Some(quota) = self.policies(graph, connection, organization)?.quota()
+        {
             let organization_after = organization_bytes(connection, organization)?;
             if organization_after > organization_before && organization_after > quota {
                 return Err(over_organization_quota(quota, organization_after));
@@ -252,14 +261,14 @@ impl ServerStore {
         identity: Identity,
         objects: Vec<(Hash, u64)>,
     ) -> Result<(), ServerError> {
-        self.reserve_carried(identity, objects, false).await
+        self.reserve_carried(identity, objects, None).await
     }
 
     async fn reserve_carried(
         &self,
         identity: Identity,
         objects: Vec<(Hash, u64)>,
-        carried: bool,
+        carried: Option<Uuid>,
     ) -> Result<(), ServerError> {
         if objects
             .iter()
@@ -273,7 +282,7 @@ impl ServerStore {
         if objects.is_empty() {
             return Ok(());
         }
-        if !carried {
+        if carried.is_none() {
             // Whether an object is stored decides whether uploading it proves anything
             // (`reserve`), so someone else's upload that arrived but is not used yet counts.
             let hashes = objects.iter().map(|(hash, _)| *hash).collect();
@@ -285,18 +294,20 @@ impl ServerStore {
         .await
     }
 
-    /// Stores objects a call carries itself (`publish`'s), as `reserve_uploads` and an upload
+    /// Stores objects a publish of `block` carries itself, as `reserve_uploads` and an upload
     /// would, and confirms them at once since the server wrote them.
     pub async fn put_objects(
         &self,
         identity: Identity,
+        block: Uuid,
         objects: Vec<Vec<u8>>,
     ) -> Result<Vec<Hash>, ServerError> {
         let sized: Vec<(Hash, u64)> = objects
             .iter()
             .map(|bytes| (Hash::of(bytes), bytes.len() as u64))
             .collect();
-        self.reserve_carried(identity, sized.clone(), true).await?;
+        self.reserve_carried(identity, sized.clone(), Some(block))
+            .await?;
         // Writing and syncing 8 MiB objects would stall the runtime's threads, so the files
         // are written on the blocking pool, after the quota is reserved and outside the lock.
         // Should the write fail, the reservations stay unconfirmed until they are collected.
@@ -419,7 +430,7 @@ impl ServerStore {
         database: &Connection,
         identity: Identity,
         sized: &[(Hash, u64)],
-        carried: bool,
+        carried: Option<Uuid>,
     ) -> Result<(), ServerError> {
         let transaction = be_lib_sqlite_schema::write_transaction(database)?;
         let payer = payer_of(&transaction, identity.account)?;
@@ -448,7 +459,7 @@ impl ServerStore {
                     ));
                 }
                 Some((_, confirmed)) => {
-                    carried
+                    carried.is_some()
                         || !confirmed
                         || crate::blocks::readable(graph, &transaction, identity, *hash, None)?
                 }
@@ -492,6 +503,7 @@ impl ServerStore {
             }
         }
         if new_to_organization > 0
+            && !carried.is_some_and(|block| sets_quota(graph, identity, block))
             && let Some(quota) = self
                 .policies(graph, &transaction, identity.organization)?
                 .quota()
@@ -1100,6 +1112,16 @@ fn shift_organization(
         )?
         .execute(params![organization.to_string(), signed(bytes, adding)])?;
     Ok(())
+}
+
+/// Whether `block` holds the policies of the caller's organization, its quota among them, and the
+/// caller may change them: a full organization still takes these, or nobody could raise its quota.
+fn sets_quota(graph: &BlockGraph, identity: Identity, block: Uuid) -> bool {
+    graph
+        .get(block)
+        .is_some_and(|node| node.content_type == OrganizationPolicies::CONTENT_TYPE)
+        && in_settings(graph, identity.organization, block)
+        && visibility(identity).can_edit(graph, block)
 }
 
 fn over_account_quota(quota: u64, total: u64) -> ServerError {
