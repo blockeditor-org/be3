@@ -1249,6 +1249,11 @@ struct Open {
     shown: Entries,
     joining: bool,
     rejoining: Option<u64>,
+    /// How many times keys had arrived as its rejoin began (`Peer::arrivals`).
+    rejoin_arrivals: u64,
+    /// Its join failed for a key this device does not hold: it is made again once keys arrive
+    /// (`Replicas::unlocked`).
+    join_locked: bool,
     /// Whether its made-up session held nothing past its head as its join began: what it took
     /// while the join was on its way is then sealed before the answer is taken (`rejoined`).
     joined_settled: bool,
@@ -3433,6 +3438,8 @@ impl<H: Host> Replicas<H> {
                 shown,
                 joining,
                 rejoining: None,
+                rejoin_arrivals: 0,
+                join_locked: false,
                 joined_settled: false,
                 marked: peer.discarded(block),
                 sealed_joining: false,
@@ -3648,21 +3655,24 @@ impl<H: Host> Replicas<H> {
                 let locked = matches!(error, ClientError::Locked(_));
                 let keyed = locked && peer.arrivals() != arrivals;
                 if locked && !keyed {
+                    open.join_locked = true;
                     self.locked.insert(block);
                     H::set_locked(shared, block, true);
                 } else if !locked {
-                    H::record(shared, error);
+                    H::record_sync(shared, error);
                 }
                 open.joining = false;
                 open.note(self.modules.now(), || {
                     "its join failed: a made-up session".to_owned()
                 });
                 self.make_up_session(replica);
-                self.join_failed(peer, replica, refused);
+                if !locked {
+                    self.join_failed(peer, replica, refused);
+                }
                 self.close_if_asked(replica);
                 // Keys arrived while it joined, after `unlock` ran: it joins again.
                 if keyed {
-                    self.read_again(block);
+                    self.unlocked((peer, shared), block, true);
                 }
                 return;
             }
@@ -4310,7 +4320,12 @@ impl<H: Host> Replicas<H> {
         for block in std::mem::take(&mut self.locked) {
             H::set_locked(shared, block, false);
             match self.blocks.contains_key(&block) {
-                true => self.read_again(block),
+                true => {
+                    let join_locked = self
+                        .replica_of(block)
+                        .is_some_and(|(_, open)| open.join_locked);
+                    self.unlocked((peer, shared), block, join_locked);
+                }
                 false => closed.push(block),
             }
         }
@@ -4319,22 +4334,32 @@ impl<H: Host> Replicas<H> {
         closed
     }
 
+    /// Keys arrived for `block`, which was found locked and is open: it reads again, and a join
+    /// that failed for the missing key (`join_locked`) is made again if its replica stays open.
+    fn unlocked(&mut self, ctx: Ctx<'_, H>, block: Uuid, join_locked: bool) {
+        if !self.read_again(block) && join_locked {
+            self.rejoin_block(ctx, block);
+        }
+    }
+
     /// Opens a replica again to read what a missing key kept from it, if that loses nothing:
     /// every edit it holds is journaled (`journal_for` replays it as it opens again) or it
     /// holds none, and it either never joined its session or holds nothing unsealed. Opening
     /// again drops the instance, so any other keeps it instead, and its next read asks for the
-    /// key again. One the host is closing stays closed.
-    fn read_again(&mut self, block: Uuid) {
+    /// key again. One the host is closing stays closed. Whether it opens again.
+    fn read_again(&mut self, block: Uuid) -> bool {
         let Some((_, open)) = self.replica_of(block) else {
-            return;
+            return false;
         };
         let durable = !open.unreported() && (open.status.clean || open.status.journaled);
         let settled = open.status.clean
             && !open.status.owes_seal
             && !open.replay.iter().any(Replayed::local_edit);
-        if !open.closing && durable && (open.made_up || settled) {
+        let again = !open.closing && durable && (open.made_up || settled);
+        if again {
             self.reopen(block);
         }
+        again
     }
 
     pub fn reopen(&mut self, block: Uuid) {
@@ -6340,7 +6365,7 @@ impl<H: Host> Replicas<H> {
                     match peer.arrivals() == arrivals {
                         true => self.lock(shared, block),
                         // Keys arrived while it read, after `unlock` ran: it reads again.
-                        false => self.read_again(block),
+                        false => self.unlocked((peer, shared), block, false),
                     }
                 }
             }
@@ -6480,7 +6505,8 @@ impl<H: Host> Replicas<H> {
     /// block waits in a made-up session until the account has it back (`created`), if this device
     /// heard that it lost it (`cannot_join`): `created` would otherwise join at once, to be
     /// refused again. Any other the replica asks for after a while (`Call::Rejoin`), its wait
-    /// growing until a join opens it again. Nothing while disconnected: reconnecting joins.
+    /// growing until a join opens it again. Nothing while disconnected: reconnecting joins. Not
+    /// for one that failed for a missing key, which `unlocked` makes again.
     fn join_failed(&mut self, peer: &Peer<H::Store>, replica: ReplicaId, refused: bool) {
         let Some(open) = self.open.get(&replica) else {
             return;
@@ -6720,6 +6746,8 @@ impl<H: Host> Replicas<H> {
             format!("rejoins (rejoin {rejoin}, heard through {heard_through:?})")
         });
         open.rejoining = Some(rejoin);
+        open.rejoin_arrivals = peer.arrivals();
+        open.join_locked = false;
         open.joined_settled = open.made_up
             && open.status.clean
             && !open.unreported()
@@ -6886,12 +6914,16 @@ impl<H: Host> Replicas<H> {
         let (client, session, head, commits_kept, journal, loads) = match joined {
             Ok(joined) => joined,
             Err(error) => {
-                if matches!(error, ClientError::Locked(_)) {
+                let refused = refused_for_good(&error);
+                let locked = matches!(error, ClientError::Locked(_));
+                let keyed = locked && peer.arrivals() != open.rejoin_arrivals;
+                if locked && !keyed {
+                    open.join_locked = true;
                     self.locked.insert(block);
                     H::set_locked(shared, block, true);
+                } else if !locked {
+                    H::record_sync(shared, error);
                 }
-                let refused = refused_for_good(&error);
-                H::record(shared, error);
                 open.leaving = false;
                 // Still in the session it rejoined, it takes what was parked. A made-up one takes
                 // only its own order.
@@ -6917,8 +6949,14 @@ impl<H: Host> Replicas<H> {
                     let rejoin = self.rejoins;
                     return self.rejoin(peer, replica, rejoin);
                 }
-                self.join_failed(peer, replica, refused);
+                if !locked {
+                    self.join_failed(peer, replica, refused);
+                }
                 self.close_if_asked(replica);
+                // As in `joined`.
+                if keyed {
+                    self.unlocked((peer, shared), block, true);
+                }
                 return;
             }
         };
