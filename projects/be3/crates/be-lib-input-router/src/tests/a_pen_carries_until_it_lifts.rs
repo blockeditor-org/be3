@@ -23,10 +23,7 @@ fn a_pen_carries_until_it_lifts() {
         ),
         vec![Routed::Drag {
             target: CANVAS,
-            drag: Drag::Dropped {
-                at: pos2(50.0, 50.0),
-                from: EDITOR,
-            },
+            drag: Drag::Dropped(pos2(50.0, 50.0)),
         }]
     );
     assert!(!router.carrying());

@@ -58,10 +58,7 @@ fn a_finger_carries_on_its_own_while_another_lands() {
         router.route(&test, touch(1, TouchPhase::End, 150.0, 150.0)),
         vec![Routed::Drag {
             target: CANVAS,
-            drag: Drag::Dropped {
-                at: pos2(50.0, 50.0),
-                from: EDITOR,
-            },
+            drag: Drag::Dropped(pos2(50.0, 50.0)),
         }]
     );
     assert!(!router.carrying());
