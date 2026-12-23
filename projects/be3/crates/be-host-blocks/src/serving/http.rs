@@ -1,52 +1,149 @@
-//! The requests an app's fetches make (`network`).
+//! The requests an app's fetches make (`network`), over the network the block stack's instance
+//! was granted (`net`, be3:capabilities).
 
-/// A request an app sends (`send`): any method, its headers in order, and its body, empty
-/// for none.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Request {
-    pub method: String,
-    pub url: String,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
+use be_sdk_api::Failure;
+use be_sdk_api::network::{Header, Request, ResponseHead};
+use be_wasm_capabilities_api::net;
+use url::Url;
+
+use super::allowed;
+
+/// The longest body answered: the whole of it is held until the app has taken it.
+const MAX_BODY_BYTES: u64 = 64 << 20;
+
+/// The most redirects followed.
+const MAX_REDIRECTS: usize = 10;
+
+/// Headers for the host they were given for, which one a request is redirected to is not sent.
+const CREDENTIALS: [&str; 3] = ["authorization", "cookie", "proxy-authorization"];
+
+/// Sends `request` if its URL is at one of `hosts` (`allowed`) and answers the head and body of
+/// the response. A native host answers a redirect as it is, and it is followed here if it leads
+/// to one of `hosts` too, so nothing is sent anywhere else. A browser follows them itself and
+/// tells only where they ended, so there a request may have reached others by the time it is
+/// refused.
+pub async fn send(request: Request, hosts: &[String]) -> Result<(ResponseHead, Vec<u8>), Failure> {
+    follow(request, hosts, fetch).await
 }
 
-/// A response's status and headers, whatever the status, and the URL it came from after
-/// any redirects, which the caller checks as it checked the request's.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Head {
-    pub url: String,
-    pub status: u16,
-    pub headers: Vec<(String, String)>,
+async fn follow(
+    mut request: Request,
+    hosts: &[String],
+    mut fetch: impl AsyncFnMut(net::Request) -> Result<net::Response, net::Failure>,
+) -> Result<(ResponseHead, Vec<u8>), Failure> {
+    let mut url = parse(&request.url)?;
+    for _ in 0..=MAX_REDIRECTS {
+        if !allowed(url.as_str(), hosts) {
+            return Err(Failure::Denied);
+        }
+        let response = fetch(net::Request {
+            method: request.method.clone(),
+            url: url.to_string(),
+            headers: request
+                .headers
+                .iter()
+                .map(|header| net::Header {
+                    name: header.name.clone(),
+                    value: header.value.clone(),
+                })
+                .collect(),
+            body: request.body.clone(),
+            limit: MAX_BODY_BYTES,
+            cookies: false,
+        })
+        .await
+        .map_err(failure)?;
+        if !allowed(&response.url, hosts) {
+            return Err(Failure::Denied);
+        }
+        let Some(location) = redirected(&response) else {
+            let head = ResponseHead {
+                status: response.status,
+                headers: response
+                    .headers
+                    .into_iter()
+                    .map(|header| Header {
+                        name: header.name,
+                        value: header.value,
+                    })
+                    .collect(),
+            };
+            return Ok((head, response.body));
+        };
+        let mut next = url
+            .join(location)
+            .map_err(|error| Failure::Failed(format!("{location} is not a URL: {error}")))?;
+        next.set_fragment(None);
+        redirect(&mut request, response.status, next.origin() == url.origin());
+        url = next;
+    }
+    Err(Failure::Failed("redirected too many times".to_owned()))
 }
 
-/// What `send` delivers, in order: `Head` or `Failed` first; after `Head`, the body's chunks
-/// and then `Done`, or `Failed` if the rest did not arrive. Nothing comes after an abort.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    be_guest,
-    expect(dead_code, reason = "a guest's `send` only fails so far (`guest`)")
-)]
-pub enum Event {
-    Head(Head),
-    Chunk(Vec<u8>),
-    Done,
-    Failed(String),
+fn parse(url: &str) -> Result<Url, Failure> {
+    let mut parsed =
+        Url::parse(url).map_err(|error| Failure::Failed(format!("{url} is not a URL: {error}")))?;
+    parsed.set_fragment(None);
+    Ok(parsed)
 }
 
-/// The most body chunks `send` reads ahead of what its caller passed on (`Flow::release`),
-/// so a slow reader holds the download back instead of the host holding the body.
-#[cfg(not(target_arch = "wasm32"))]
-pub const CHUNKS_AHEAD: usize = 4;
+/// Where `response` redirects to, if it does.
+fn redirected(response: &net::Response) -> Option<&str> {
+    if !matches!(response.status, 301 | 302 | 303 | 307 | 308) {
+        return None;
+    }
+    response
+        .headers
+        .iter()
+        .find(|header| header.name.eq_ignore_ascii_case("location"))
+        .map(|header| header.value.as_str())
+}
 
-// A guest sends no request of this kind: its block stack reaches the network through its own
-// transport (be-block-client's), and is handed the apps it knows rather than fetching them, so
-// what its editors ask to send fails (`guest`).
+/// Makes `request` the one a redirect of `status` asks for, as browsers do: a 303, or a POST's
+/// 301 or 302, is asked for with a bare GET. Credentials stay at the origin they were given for.
+fn redirect(request: &mut Request, status: u16, same_origin: bool) {
+    let is = |method: &str| request.method.eq_ignore_ascii_case(method);
+    let get = match status {
+        303 => !is("GET") && !is("HEAD"),
+        301 | 302 => is("POST"),
+        _ => false,
+    };
+    if get {
+        request.method = "GET".to_owned();
+        request.body.clear();
+    }
+    request.headers.retain(|header| {
+        let name = header.name.to_ascii_lowercase();
+        !(get && name.starts_with("content-"))
+            && (same_origin || !CREDENTIALS.contains(&name.as_str()))
+    });
+}
+
+fn failure(failure: net::Failure) -> Failure {
+    Failure::Failed(match failure {
+        net::Failure::TooLarge => {
+            format!("the answer is longer than {} MiB", MAX_BODY_BYTES >> 20)
+        }
+        net::Failure::Invalid(why) | net::Failure::Failed(why) => why,
+        net::Failure::Other(_) => "the request failed".to_owned(),
+    })
+}
+
 #[cfg(be_guest)]
-mod guest;
-#[cfg(not(target_arch = "wasm32"))]
-mod native;
+async fn fetch(request: net::Request) -> Result<net::Response, net::Failure> {
+    net::guest::fetch(request)
+        .await
+        .unwrap_or_else(|error| Err(net::Failure::Failed(format!("the host answered {error:?}"))))
+}
 
-#[cfg(be_guest)]
-pub use guest::{Flow, send};
-#[cfg(not(target_arch = "wasm32"))]
-pub use native::{Flow, send};
+/// Only the block stack's instance serves editors in the product; what tests serve natively has
+/// no network.
+#[cfg(not(be_guest))]
+async fn fetch(_: net::Request) -> Result<net::Response, net::Failure> {
+    Err(net::Failure::Failed(
+        "only the block stack's instance has a network".to_owned(),
+    ))
+}
+
+#[cfg(test)]
+mod tests;

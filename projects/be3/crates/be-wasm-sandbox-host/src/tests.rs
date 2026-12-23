@@ -296,6 +296,7 @@ impl Net for Loopback {
         // From another thread, as a real request answers.
         std::thread::spawn(move || {
             done(Ok(Response {
+                url: request.url.clone(),
                 status: 200,
                 headers: Vec::new(),
                 body: sent_header(&request.headers).into_bytes(),

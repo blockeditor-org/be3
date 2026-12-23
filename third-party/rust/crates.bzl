@@ -18056,6 +18056,15 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":percent-encoding-2.3.2",
+                ],
+                "features": [
+                    "alloc",
+                    "std",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":percent-encoding-2.3.2",
@@ -24524,6 +24533,18 @@ third_party = {
                     "compiled_data",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":icu_collections-2.4.0",
+                    ":icu_normalizer_data-2.4.0",
+                    ":icu_provider-2.4.0",
+                    ":smallvec-1.16.5",
+                    ":zerovec-0.11.9",
+                ],
+                "features": [
+                    "compiled_data",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":icu_collections-2.4.0",
@@ -24582,6 +24603,7 @@ third_party = {
             "linux-x86_64-html": {},
             "macos-arm64": {},
             "macos-x86_64": {},
+            "wasi-guest": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },
@@ -25156,6 +25178,18 @@ third_party = {
                     "std",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":idna_adapter-1.2.2",
+                    ":smallvec-1.16.5",
+                    ":utf8_iter-1.0.4",
+                ],
+                "features": [
+                    "alloc",
+                    "compiled_data",
+                    "std",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":idna_adapter-1.2.2",
@@ -25251,6 +25285,15 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "deps": [
+                    ":icu_normalizer-2.4.0",
+                    ":icu_properties-2.4.0",
+                ],
+                "features": [
+                    "compiled_data",
+                ],
+            },
+            "wasi-guest": {
                 "deps": [
                     ":icu_normalizer-2.4.0",
                     ":icu_properties-2.4.0",
@@ -37759,6 +37802,12 @@ third_party = {
                 "features": [
                     "alloc",
                     "default",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
+                "features": [
+                    "alloc",
                     "std",
                 ],
             },
@@ -63568,6 +63617,17 @@ third_party = {
                 "features": [
                     "default",
                     "serde",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
+                "deps": [
+                    ":form_urlencoded-1.2.2",
+                    ":idna-1.1.0",
+                    ":percent-encoding-2.3.2",
+                ],
+                "features": [
+                    "default",
                     "std",
                 ],
             },

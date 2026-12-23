@@ -44,18 +44,18 @@ Notes on particular calls:
   status into a failure: `host.fetch(request).map(|answer|
   answer.and_then(Response::success)).and_then(Response::json::<T>)`. A body
   the host stopped sending ends with a failure, never as if it were whole.
-  Dropping the `Response` aborts the request. The host refuses `http://`
-  (redirects too), and a host name the manifest's `network` does not list
-  (`"*"` lists every one), checking the URL a redirect ended at as well; a
-  revision preview may only `GET` and `HEAD`, and opens no links. The host
+  Dropping the `Response` aborts the request. The host refuses `http://`, and
+  a host name the manifest's `network` does not list (`"*"` lists every one). A
+  redirect is held to the same: natively each is checked before it is followed,
+  and nothing is sent to a host not listed; a browser follows them itself and
+  says only where they ended, so there the answer is refused after the request
+  went out. A revision preview may only `GET` and `HEAD`, and opens no links. The host
   adds no credentials: tokens, their expiry and rotation are the app's. In a
-  browser CORS applies. Natively the host reads the response with ureq on a
-  thread per request, which reads at most `http::CHUNKS_AHEAD` chunks ahead of
-  what the app's stream credit has taken, so a slow app holds the download
-  back rather than the host holding the body
-  (`be-host-blocks/src/serving/network.rs`); a connection, and each read
-  and write on it, times out after 30 seconds of silence, not the whole
-  download.
+  browser CORS applies. The block stack's instance sends it over the network it
+  was granted (`net::fetch`, projects/be3/crates/be-host-blocks/src/serving/http.rs),
+  which reads the whole answer before the app hears its head: one longer than
+  64 MiB (`http::MAX_BODY_BYTES`), or not whole within a minute
+  (`net::FETCH_TIMEOUT`), fails.
 - The web is where CORS applies: `editor.host().page_origin()` (the
   opening's `page-origin`) is the origin of the page the host runs in, empty
   natively. An app whose service

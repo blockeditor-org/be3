@@ -205,6 +205,14 @@ impl HostTest {
         }
     }
 
+    /// Answers for the hosts an app reaches besides the server (`be_sim_host::Web::serve`).
+    pub fn serve_web(&self, serve: impl Fn(&str) -> be_sim_host::Answer + Send + Sync + 'static) {
+        match &self.host {
+            Some(Host::InProcess(host)) => host.web().serve(serve),
+            _ => panic!("only a host in process reaches a test's web"),
+        }
+    }
+
     /// Starts the host with no workspace, on no account: be-root shows its onboarding. It runs
     /// in process, as [`HostTest::start`] does by default.
     pub fn signed_out() -> Self {

@@ -168,7 +168,7 @@ impl Target {
     /// A connection to it, or one `dial` makes.
     pub async fn open(&self, dial: Option<&Dial>) -> Result<Box<dyn Io>, String> {
         if let Some(dial) = dial {
-            return crate::dialed(dial);
+            return crate::dialed(dial, &self.host);
         }
         let stream = match proxy_for(&self.host).filter(|_| self.secure) {
             Some(proxy) => tokio::time::timeout(TUNNEL_WAIT, tunnel(&proxy, &self.host, self.port))
