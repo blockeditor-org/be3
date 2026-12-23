@@ -18,7 +18,7 @@ use futures_util::future::{Either, select};
 use tokio::sync::mpsc::UnboundedReceiver;
 use uuid::Uuid;
 
-use super::graph::{Listing, Node, Owner, Query};
+use super::graph::{Answer, Listing, Node, Owner, Query};
 use super::replicas::Replicas;
 use super::types::{self, Modules};
 use super::version::{Context, LoopCall, LoopCalls, Reach, Versions};
@@ -6255,6 +6255,7 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
         },
     ))
     .await;
+    let mut listed = Vec::with_capacity(wanted.len());
     for (listing, answer) in wanted.into_iter().zip(answers) {
         let (sequence, summaries) = match answer {
             Ok(listed) => (listed.sequence, listed.blocks),
@@ -6282,13 +6283,14 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
         if let Err(error) = peer.learn(&summaries).await {
             record(shared, error);
         }
-        let nodes = listed_nodes(peer, listing, summaries, since);
-        shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .listed(listing, nodes, sequence);
+        listed.push((listing, summaries, sequence));
     }
+    let listed = listed_nodes(peer, listed, since);
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .graph
+        .listed(listed);
 }
 
 /// Answers each of `wanted` the server has yet to answer for the first time with what this
@@ -6309,6 +6311,7 @@ async fn keep_listed(
             .filter(|listing| held.graph.unanswered(*listing))
             .collect()
     };
+    let mut answers = Vec::with_capacity(unanswered.len());
     for listing in unanswered {
         let kept = match listing {
             Listing::Block(block) => peer
@@ -6322,43 +6325,49 @@ async fn keep_listed(
                 None => None,
             },
         };
-        let Some((sequence, summaries)) = kept else {
-            continue;
-        };
-        let nodes = listed_nodes(peer, listing, summaries, since);
-        shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .graph
-            .kept(listing, nodes, sequence);
+        if let Some((sequence, summaries)) = kept {
+            answers.push((listing, summaries, sequence));
+        }
     }
+    let kept = listed_nodes(peer, answers, since);
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .graph
+        .kept(kept);
 }
 
-/// The nodes `listing` holds of `summaries`, which answered it.
+/// What `answers` hold for the graph: each listing with the summaries that answered it, and the
+/// sequence they were read at.
 fn listed_nodes(
     peer: &Arc<Peer<Store>>,
-    listing: Listing,
-    summaries: Vec<BlockSummary>,
+    answers: Vec<(Listing, Vec<BlockSummary>, u64)>,
     since: be_block_client::SentSince,
-) -> Vec<Node> {
-    // As the outbox stands now, and as this device has what the server took since the
-    // request went: a creation or move kept since, whose block is no longer pending in the
-    // graph, is in it, and one taken since is where this device has it (no await from here
-    // on).
-    let summaries = match listing.served() {
-        Some(served) => peer.with_outbox(served, summaries, since),
-        None => summaries,
+) -> Vec<Answer> {
+    let nodes = |listing: Listing, summaries| {
+        // As the outbox stands now, and as this device has what the server took since the
+        // request went: a creation or move kept since, whose block is no longer pending in the
+        // graph, is in it, and one taken since is where this device has it (no await from here
+        // on).
+        let summaries = match listing.served() {
+            Some(served) => peer.with_outbox(served, summaries, since),
+            None => summaries,
+        };
+        // A block the server refused to make left the files (`Graph::forget` when it was set
+        // aside), though its summary still answers from this device (`Peer::summary`), as do
+        // the blocks made in it. One whose edits alone were set aside is still on the server,
+        // and stays listed.
+        summaries
+            .iter()
+            .filter(|summary| {
+                summary.access.can_know_exists() && peer.refused_creation(summary.id).is_none()
+            })
+            .map(|summary| node_of(peer, summary))
+            .collect()
     };
-    // A block the server refused to make left the files (`Graph::forget` when it was set
-    // aside), though its summary still answers from this device (`Peer::summary`), as do
-    // the blocks made in it. One whose edits alone were set aside is still on the server, and
-    // stays listed.
-    summaries
-        .iter()
-        .filter(|summary| {
-            summary.access.can_know_exists() && peer.refused_creation(summary.id).is_none()
-        })
-        .map(|summary| node_of(peer, summary))
+    answers
+        .into_iter()
+        .map(|(listing, summaries, sequence)| (listing, nodes(listing, summaries), sequence))
         .collect()
 }
 

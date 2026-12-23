@@ -17,17 +17,17 @@ fn a_blocks_references_are_listed_in_one_request() {
         [Listing::Block(view), Listing::References(view)],
         "the references come in one listing, not one request each"
     );
-    graph.listed(Listing::Block(view), vec![linking(rows.clone())], 1);
+    graph.listed([(Listing::Block(view), vec![linking(rows.clone())], 1)]);
     assert!(
         graph.take_wanted().is_empty(),
         "learning the block's references asks for nothing more"
     );
     assert!(!graph.ready(Query::References(view)));
-    graph.listed(
+    graph.listed([(
         Listing::References(view),
         rows.iter().map(|row| node(*row)).collect(),
         1,
-    );
+    )]);
     assert!(graph.ready(Query::References(view)));
     assert_eq!(graph.query(Query::References(view)).len(), rows.len());
 

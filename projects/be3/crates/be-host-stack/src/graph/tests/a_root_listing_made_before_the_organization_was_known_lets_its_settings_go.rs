@@ -12,7 +12,7 @@ fn a_root_listing_made_before_the_organization_was_known_lets_its_settings_go() 
     let mut graph = Graph::default();
     graph.want(Owner::Host, vec![Query::Roots, Query::Block(settings)]);
     assert!(!graph.take_wanted().is_empty());
-    graph.listed(Listing::Block(settings), vec![node(settings)], 1);
+    graph.listed([(Listing::Block(settings), vec![node(settings)], 1)]);
 
     graph.organized(organization);
     assert!(
@@ -26,7 +26,7 @@ fn a_root_listing_made_before_the_organization_was_known_lets_its_settings_go() 
         "the root's listing kept the settings once nothing else wanted them"
     );
 
-    graph.listed(roots, Vec::new(), 2);
+    graph.listed([(roots, Vec::new(), 2)]);
     assert_eq!(
         graph.take_unlisted_held(),
         [],

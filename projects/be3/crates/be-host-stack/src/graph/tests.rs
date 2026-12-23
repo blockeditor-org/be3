@@ -5,6 +5,7 @@ mod a_block_made_here_stays_listed_until_an_answer_from_after_the_drain_sent_it;
 mod a_block_placed_in_another_is_listed_as_its_reference_before_the_server_hears_of_it;
 mod a_block_s_children_leave_out_what_its_metadata_points_to;
 mod a_block_under_a_deleted_one_is_deleted_with_it;
+mod a_blocks_listing_looks_at_what_it_holds_however_many_are_held;
 mod a_blocks_references_are_listed_in_one_request;
 mod a_blocks_references_are_read_from_its_head_not_its_summary;
 mod a_blocks_references_listed_before_the_block_itself_are_kept;
@@ -62,9 +63,9 @@ fn listed(graph: &mut Graph, nodes: Vec<Node>, revision: u64) {
             .filter(|node| node.parent == Some(parent))
             .cloned()
             .collect();
-        graph.listed(Listing::Children(parent), inside, revision);
+        graph.listed([(Listing::Children(parent), inside, revision)]);
     }
     for node in nodes {
-        graph.listed(Listing::Block(node.id), vec![node], revision);
+        graph.listed([(Listing::Block(node.id), vec![node], revision)]);
     }
 }

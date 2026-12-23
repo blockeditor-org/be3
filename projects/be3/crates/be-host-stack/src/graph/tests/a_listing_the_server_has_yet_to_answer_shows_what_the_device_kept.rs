@@ -17,7 +17,7 @@ fn a_listing_the_server_has_yet_to_answer_shows_what_the_device_kept() {
     assert!(!graph.ready(Query::Block(folder)));
     assert_eq!(graph.take_wanted(), vec![listing]);
 
-    graph.kept(listing, vec![node(folder)], 1);
+    graph.kept([(listing, vec![node(folder)], 1)]);
     assert!(graph.get(folder).is_some(), "what the device kept is held");
     assert!(graph.ready(Query::Block(folder)), "and answers for it");
     assert!(!graph.unanswered(listing), "taken once");
@@ -39,21 +39,21 @@ fn a_listing_the_server_has_yet_to_answer_shows_what_the_device_kept() {
     };
     graph.want(Owner::Host, vec![Query::Children(folder)]);
     assert_eq!(graph.take_wanted(), vec![children]);
-    graph.kept(children, vec![child(kept), child(gone)], 1);
+    graph.kept([(children, vec![child(kept), child(gone)], 1)]);
     assert!(graph.ready(Query::Children(folder)));
     assert!(graph.get(gone).is_some());
 
     // The server answers: its word replaces what the device kept.
-    graph.listed(children, vec![changed_at(child(kept), 2)], 2);
+    graph.listed([(children, vec![changed_at(child(kept), 2)], 2)]);
     assert!(graph.get(gone).is_none(), "gone from the server, gone here");
     assert!(graph.get(kept).is_some());
-    graph.listed(listing, vec![changed_at(node(folder), 2)], 2);
+    graph.listed([(listing, vec![changed_at(node(folder), 2)], 2)]);
     assert!(!graph.refreshing());
 
     // Answered once, what the device kept no longer answers for it.
     graph.relist(children);
     assert_eq!(graph.take_wanted(), vec![children]);
     assert!(!graph.unanswered(children));
-    graph.kept(children, vec![child(gone)], 3);
+    graph.kept([(children, vec![child(gone)], 3)]);
     assert!(graph.get(gone).is_none());
 }

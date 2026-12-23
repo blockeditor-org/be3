@@ -26,12 +26,12 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
     let mut graph = Graph::default();
     graph.want(Owner::Editor(1), vec![Query::References(folder)]);
     graph.take_wanted();
-    graph.listed(Listing::Block(folder), vec![at(one)], 1);
-    graph.listed(
+    graph.listed([(Listing::Block(folder), vec![at(one)], 1)]);
+    graph.listed([(
         Listing::References(folder),
         vec![child(first), child(second)],
         1,
-    );
+    )]);
     assert_eq!(
         graph.get(folder).and_then(|node| node.references.clone()),
         None
@@ -52,11 +52,11 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
             graph.take_to_read().is_empty(),
             "waits for the server's next answer"
         );
-        graph.listed(
+        graph.listed([(
             Listing::References(folder),
             vec![child(first), child(second)],
             1,
-        );
+        )]);
         assert_eq!(graph.take_to_read(), [(folder, one)], "tried again");
     }
 
@@ -74,12 +74,12 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
         "a new connection tries again"
     );
     graph.take_wanted();
-    graph.listed(Listing::Block(folder), vec![at(one)], 1);
-    graph.listed(
+    graph.listed([(Listing::Block(folder), vec![at(one)], 1)]);
+    graph.listed([(
         Listing::References(folder),
         vec![child(first), child(second)],
         1,
-    );
+    )]);
 
     graph.read_references(folder, one, vec![second, first]);
     assert!(graph.ready(Query::References(folder)));
@@ -87,12 +87,12 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
     assert_eq!(ids(graph.query(Query::Backrefs(first))), [folder]);
 
     // Listed again at the same head: what was read stays.
-    graph.listed(Listing::Block(folder), vec![changed_at(at(one), 2)], 2);
+    graph.listed([(Listing::Block(folder), vec![changed_at(at(one), 2)], 2)]);
     assert_eq!(ids(graph.query(Query::References(folder))), [second, first]);
     assert!(graph.take_to_read().is_empty());
 
     // At a new head, what was read before shows until the new head is read.
-    graph.listed(Listing::Block(folder), vec![changed_at(at(two), 3)], 3);
+    graph.listed([(Listing::Block(folder), vec![changed_at(at(two), 3)], 3)]);
     assert!(graph.ready(Query::References(folder)));
     assert_eq!(ids(graph.query(Query::References(folder))), [second, first]);
     assert_eq!(graph.take_to_read(), [(folder, two)]);

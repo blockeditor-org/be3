@@ -36,7 +36,7 @@ fn a_placed_child_its_parent_drops_again_is_noted() {
     // content, with no head, is its metadata's, which holds nothing.
     place(&mut graph, files, child);
     graph.forget_references(files);
-    graph.listed(Listing::Block(files), vec![node(files)], 2);
+    graph.listed([(Listing::Block(files), vec![node(files)], 2)]);
     assert_eq!(
         graph.take_dropped(),
         [Dropped {
