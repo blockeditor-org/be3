@@ -2,7 +2,7 @@
 let RN = rng(1), SPOTS = null;
 /** A place for somebody to be: floor point, heading, posture (0 stand, 1 sit, 2 lie) and what it is for. `top` is the height of a seat. UN says which flat or office of a floor is being furnished. */
 let UN = -1;
-const slot = (x, y, z, r, pose, k, top = 0) => { if (!SPOTS) return; const [X, Z] = toW(FR, wx(x, z), wz(x, z)), s = { x: X, y: T.y + y, z: Z, yaw: FR.a + (T.r + r) * HPI, pose, k, room: R, u: UN, top: T.y + top, hy: SPOTS.hy }; SPOTS.push(s); if (pose === 1) (SPOTS.seats ??= []).push(s); };
+const slot = (x, y, z, r, pose, k, top = 0) => { if (!SPOTS) return; const [X, Z] = toW(FR, wx(x, z), wz(x, z)), s = { x: X, y: T.y + y, z: Z, yaw: FR.a + (T.r + r) * HPI, pose, k, room: R, u: UN, rm: RM, top: T.y + top, hy: SPOTS.hy }; SPOTS.push(s); if (pose === 1) (SPOTS.seats ??= []).push(s); };
 /** A place where one piece of something can lie: on a plant, on a counter or on the packing table. What lies there is worked out from the clock. */
 const good = (x, y, z, k, c = 0) => { if (SPOTS) { const [X, Z] = toW(FR, wx(x, z), wz(x, z)); (SPOTS.goods ??= []).push({ x: X, y: T.y + y, z: Z, yaw: FR.a + T.r * HPI, k, c, room: R, n: SPOTS.hy }); } };
 /** Seat with its top at y, facing local +z turned by r. */
@@ -65,13 +65,13 @@ const PUBLIC = {
   lab: ['Laboratory', 0xe6ebec, 5, 0xf2f8ff, (a, b, c, d) => grid(a, b, c, d, 3.8, 2.6, (x, z) => F.bench(x, z, 0, 3))],
   office: ['Open office', 0x7f8a8f, 4, 0xfff4e4, (a, b, c, d) => grid(a, b, c, d, 2.1, 2.7, (x, z, i) => { F.desk(x, z - .3, 0); if (i % 3 === 2) F.plant(x + .95, z - .4, .9); })],
   pool: ['Baths', 0xbfdedb, 5, 0xe8fbff, (a, b, c, d, k) => { const w = b - a - 1.6, l = d - c - 1.8, x = (a + b) / 2, z = (c + d) / 2; if (l < 2.5 || w < 2) return F.plant(x, z, 1.6); const h = .55; box(x - w / 2, 0, z - l / 2, x + w / 2, h, z - l / 2 + .3, 0xf4f8f7, 5, 1); box(x - w / 2, 0, z + l / 2 - .3, x + w / 2, h, z + l / 2, 0xf4f8f7, 5, 1); box(x - w / 2, 0, z - l / 2 + .3, x - w / 2 + .3, h, z + l / 2 - .3, 0xf4f8f7, 5, 1); box(x + w / 2 - .3, 0, z - l / 2 + .3, x + w / 2, h, z + l / 2 - .3, 0xf4f8f7, 5, 1); box(x - w / 2 + .3, .4, z - l / 2 + .3, x + w / 2 - .3, .42, z + l / 2 - .3, 0x3fb3bd, 12, 0, 4); bx(x, 0, z - l / 2 - .3, 1, .28, .5, 0xf4f8f7, 5, 1); if (chance(.7)) RN(); for (const q of [-.28, .2]) slot(x + w * q, -.42, z, k + (q > 0 ? 0 : 1), 0, 'swim'); }],
-  loft: ['Shared home', 0xb5854f, 3, 0xffe0b8, (a, b, c, d, k) => { UN = k; const x = (a + b) / 2, w = b - a, l = d - c, up = c < 0; if (w < 2.4 || l < 2.4) { UN = -1; return F.plant(x, (c + d) / 2, 1.4); } const e = up ? c + .1 : d - .1, s = up ? 1 : -1, r = up ? 0 : 2; F.bed(a + .8, e + s * 1.1, r, 1.2); if (w > 4.4) { F.wardrobe(b - .8, e + s * .4, r, 1.1); F.desk(b - .7, e + s * 1.9, 3, .3); } else F.desk(b - .5, e + s * 1.6, 3, .3); if (l > 4.6) { F.sofa(x, e + s * (l - 1.1), r, Math.min(2.2, w - 1), pick(CLOTH)); F.rug(x, e + s * (l - 2), Math.min(2.4, w - .6), 1.5); if (k === 1) F.kitchen(b - .4, e + s * (l - 2.6), 3, 2.2); } F.plant(b - .4, e + s * (l - .4), 1.1); UN = -1; }],
   works: ['Air and water', 0x8b959a, 11, 0xffe4bd, (a, b, c, d, k) => { const x = (a + b) / 2, z = (c + d) / 2; if (k === 0) grid(a + .3, b - .3, c + .3, d - .3, 2.4, 2.4, (u, v) => { cyl(u, 0, v, .8, .8, 2.5, 0xdfe3e4, 11, 16, 1); cyl(u, 2.5, v, .8, .25, .3, 0xe0b04c, 11, 16); cyl(u, 2.8, v, .1, .1, .75, 0x3d86b5, 11, 8); }); else if (k === 2) grid(a + .2, b - .2, c + .3, d - .3, 1.5, 1.7, (u, v) => F.rack(u, v, 0)); else if (b - a > 1.6) { bx(x, 0, z, Math.min(1.8, b - a - .5), 1.5, Math.min(2.4, d - c - .9), 0x4a7f86, 11, 1); cyl(x, 1.5, z, .3, .3, 2, 0xe07a50, 11, 10); } if (k < 3) slot(k === 0 ? b - .2 : a - .2, 0, d + (d < 0 ? .4 : -.2), k === 0 ? 3 : 1, 0, 'tend'); }],
   cinema: ['Picture house', 0x5a2430, 4, 0xff9a80, (a, b, c, d, k) => { if (k < 2) { box(a + .5, .7, c + .1, b - .5, 3.1, c + .2, 0x222222); box(a + .6, .8, c + .2, b - .6, 3, c + .21, 0x9fd0e0, 9, 0, 16); for (const x of [a + .8, b - .8]) bx(x, 0, c + .15, .1, .7, .08, 0x222222); grid(a + .3, b - .3, c + 2.6, d, .8, 1.35, (x, z) => F.chair(x, z, 2, 0xb5432e, .35)); } else { F.counter((a + b) / 2, (c + d) / 2, 2, 3, 0xb5432e); spot((a + b) / 2, 0, (c + d) / 2 + .8, 2, 'staff'); } }],
 };
 /** Private floors: [floor label, room word, wall colour choices, floor colour, floor material, light] */
 const PRIVATE = {
   flat: ['Homes', 'flat', [0xf3ead9, 0xe8d3c2, 0xd8e2d6, 0xeadfb8, 0xd6e0e4], 0xb5854f, 3, 0xffe0b8],
+  shared: ['Shared homes', 'home', [0xf3ead9, 0xd8e2d6, 0xe8d3c2, 0xd6e0e4], 0xb5854f, 3, 0xffe0b8],
   hotel: ['Guest rooms', 'room', [0xe8d3c2, 0xcfdedb], 0x8c4a4a, 4, 0xffd8a8],
   office: ['Offices', 'office', [0xf1eee6, 0xdfe7e6], 0x7f8a8f, 4, 0xfff2de],
   lab: ['Laboratories', 'lab', [0xf1f4f4, 0xdceaea], 0xe6ebec, 5, 0xf0f7ff],
@@ -81,20 +81,6 @@ const PRIVATE = {
   shops: ['Shops', 'shop', [0xe8d3c2, 0xd8e2d6, 0xeadfb8, 0xd6e0e4, 0xe3c7b8], 0xc79a68, 3, 0xffd9a0],
   store: ['Stores and plant', 'bay', [0xb9bcb8, 0xaeb7b5], 0x6d7478, 11, 0xffe4bd],
 };
-/** Furnish a rectangular unit: x0..x1 along the corridor, z0 (corridor) .. z1 (window). dx = door x. */
-/** A flat of any size: each thing stands along a wall where there is room for it and for somebody in front of it, or not at all. */
-function smallFlat(u) {
-  const { x0, x1, z0, z1, dx } = u, w = x1 - x0, d = z1 - z0, body = [], free = [[dx - .5, z0, dx + .5, z0 + 1.55]];
-  const hit = (a, L) => L.some(b => a[0] < b[2] - .01 && a[2] > b[0] + .01 && a[1] < b[3] - .01 && a[3] > b[1] + .01), turn = (x, z, r, a, b, c, e) => { const P = [[a, b], [c, e]].map(([p, q]) => r === 0 ? [x + p, z + q] : r === 1 ? [x + q, z - p] : r === 2 ? [x - p, z - q] : [x - q, z + p]); return [Math.min(P[0][0], P[1][0]), Math.min(P[0][1], P[1][1]), Math.max(P[0][0], P[1][0]), Math.max(P[0][1], P[1][1])]; };
-  /** half width, depth behind, depth in front, room needed in front */
-  const put = (h, back, front, room, make) => {
-    const S = []; for (const t of [0, 1, .5, .25, .75]) { const X = lerp(x0 + h + .04, x1 - h - .04, t), Z = lerp(z0 + h + .04, z1 - h - .04, t); if (w > 2 * h) S.push([X, z1 - back - .04, 2], [X, z0 + back + .04, 0]); if (d > 2 * h) S.push([x0 + back + .04, z1 + z0 - Z, 1], [x1 - back - .04, z1 + z0 - Z, 3]); }
-    for (const [x, z, r] of S) { const a = turn(x, z, r, -h, -back, h, front), k = turn(x, z, r, -h, front, h, front + room); if (a[0] < x0 || a[2] > x1 || a[1] < z0 || a[3] > z1 || k[0] < x0 || k[2] > x1 || k[1] < z0 || k[3] > z1 || hit(a, body) || hit(a, free) || hit(k, body)) continue; body.push(a); free.push(k); make(x, z, r); return true; } return false;
-  };
-  if (w > 3.4 && d > 4.2) { const bx1 = x0 + 1.9, bz = z0 + 1.75, keep = R; partX(x0, bx1, bz, [{ c: x0 + 1.25, w: .8 }], u.wall); partZ(z0, bz, bx1, [], u.wall); finish(x0, z0, bx1 - .05, bz - .05, 0x9cc4c0, 5, 0xf2fbff, .9); F.toilet(x0 + .36, z0 + .4, 0); F.basin(x0 + .33, z0 + 1.28, 1); F.shower(x0 + 1.32, z0 + .54); R = keep; body.push([x0, z0, bx1 + .06, bz + .06]); free.push([x0 + .8, bz, x0 + 1.7, bz + .7]); }
-  const bw = w > 3.9 && d > 3.4 ? 1.5 : 1; put(bw / 2 + .07, 1.1, 1.04, .45, (x, z, r) => u.bare || F.bed(x, z, r, bw)); if (w * d > 9.5) put(1, .32, .33, .75, (x, z, r) => F.kitchen(x, z, r, 2)); if (u.bare) return bareRoom(u); if (w * d > 12) put(.8, .47, .44, .5, (x, z, r) => F.sofa(x, z, r, 1.5, pick(CLOTH)));
-  put(.78, .38, .95, .1, (x, z, r) => F.desk(x, z, r, .2)); put(.5, .3, .32, .5, (x, z, r) => F.wardrobe(x, z, r, 1)); if (w * d > 9) put(.22, .22, .22, .1, (x, z) => F.lamp(x, z)); put(.34, .34, .34, 0, (x, z) => F.plant(x, z, .95));
-}
 /** A shop behind the counter and before it. The counter stands far enough back for a few people to wait. */
 function shopRoom(u) {
   const { x0, x1, z0, z1, dx, trade } = u, w = x1 - x0, d = z1 - z0, W = Math.min(2.2, w - 1), z = Math.min(z1 - 1.75, z0 + 4), x = clamp(dx, x0 + W / 2 + .1, x1 - W / 2 - .85), c = WARES[trade];
@@ -102,31 +88,16 @@ function shopRoom(u) {
   if (c) for (let i = 0; i < 12; i++) good(x - .3 + (i % 6) * .12, 1.09, z - .08 + (i / 6 | 0) * .14, 'show', c[1]); else { for (let i = 0; i < 6; i++) good(x + [-.36, -.13, .1][i % 3] * W, 1.09, z + [-.12, .18][i / 3 | 0], 'thing', i); for (let i = 0; i < 2; i++) good(x + .34 * W, 1.09, z + [-.12, .18][i], 'worn', i); }
   F.shelf(x, z1 - .3, 2, Math.min(2.4, w - .6), 2); for (const [X, r] of [[x0 + .3, 1], [x1 - .3, 3]]) if (Math.abs(X - dx) > 1.5) F.shelf(X, z0 + 2, r, 2, 2); if (w > 3.6) { F.rug(dx, z0 + 1.7, 1.6, 1.4); F.crate(x1 - .5, z0 + .5); } if (d > 7) { F.crate(x0 + .6, z1 - .8); F.lamp(x1 - .5, z1 - .6); }
 }
+/** Furnish a unit: x0..x1 along the corridor, z0 (corridor) .. z1 (window). dx = door x. */
 function furnish(type, u) {
   const { x0, x1, z0, z1, dx } = u, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, wall = u.wall;
   if (type === 'shops') return shopRoom(u);
-  if (u.bare && type !== 'flat') return bareRoom(u);
-  if (u.poly && (type === 'flat' || type === 'hotel') && (w < 5 || d < 5)) return smallFlat(u);
+  if (type === 'shared' && u.share) return sharedHome(u);
+  if (['flat', 'shared', 'hotel'].includes(type)) return dwell(u, type === 'hotel');
+  if (u.bare) return bareRoom(u);
   if (w < 3.2) { // slim tower rooms
-    if (u.bare) return bareRoom(u);
-    if (type === 'flat' || type === 'hotel') { F.bed(x0 + .85, z1 - 1.4, 2, 1.1); if (z1 - 3.35 > z0 + .8) F.desk(x1 - .5, Math.min(cz - .4, z1 - 3.35), 3, .2); } else if (type === 'store') { F.shelf(x0 + .3, cz, 1, 2.6); F.crate(x1 - .5, z1 - .6); } else F.desk(x0 + .5, cz + .6, 1, .5);
+    if (type === 'store') { F.shelf(x0 + .3, cz, 1, 2.6); F.crate(x1 - .5, z1 - .6); } else F.desk(x0 + .5, cz + .6, 1, .5);
     F.plant(x1 - .35, z1 - .4, 1); return;
-  }
-  if (type === 'flat' || type === 'hotel') {
-    // bathroom beside the door
-    const bw = 2.5, bz = z0 + 2.4; partX(x0, x0 + bw, bz, [], wall); partZ(z0, bz, x0 + bw, [{ c: z0 + 1.6, w: .85 }], wall);
-    const keep = R; finish(x0, z0, x0 + bw - .05, bz - .05, 0x9cc4c0, 5, 0xf2fbff, .9); F.toilet(x0 + .9, z0 + .4, 0); F.basin(x0 + 1.8, z0 + .29, 0); F.shower(x0 + .55, bz - .6); R = keep;
-    if (u.bare) { const kl = clamp(d - 2, 1.4, 2.6); F.kitchen(x1 - .36, z0 + .35 + kl / 2, 3, kl); return bareRoom(u); }
-    let lx = x0; const big = d > 9 && u.n >= 3;
-    if (big) { const m = 2.74 * (u.n >= 5 ? 2 : 1), bx1 = u.mx0 + m, b0 = z1 - 4.4; lx = bx1;
-      partX(x0, bx1, b0, [], wall); partZ(b0, z1, bx1, [{ c: b0 + .8, w: .85 }], wall);
-      const k2 = R; finish(x0, b0 + .05, bx1 - .05, z1, 0xc79a68, 3, 0xffd6a6, .8); F.bed(x0 + 1.12, z1 - 1.75, 1, 1.6); F.wardrobe(x0 + .75, b0 + .4, 0, 1.2); F.art(x0 + .01, z1 - 1.75, 1, .9, .7, 1.4); if (m > 3) { F.desk(bx1 - .5, z1 - 1.5, 3, .2); F.rug(x0 + 2.7, z1 - 1.8, 1.6, 2); } R = k2;
-      F.books(x0 + .2, bz + 1.4, 1, 1.8); F.desk(x0 + 1.9, b0 - .5, 2, .3);
-    } else { F.bed(x0 + 1.12, z1 - 1.15, 1, 1.5); F.wardrobe(x0 + .75, bz + .4, 0, 1.2); lx = x0 + 2.4; }
-    // kitchen on the far wall, living room by the window
-    const sz = Math.max(z0 + (d > 7 ? 5.2 : 3.2), z1 - 3.2), mx = (lx + x1) / 2, kl = clamp(sz - .5 - z0 - .35, 2, 3.2); F.kitchen(x1 - .36, z0 + .35 + kl / 2, 3, kl);
-    if (d > 7 && x1 - 2.5 - 1 > (big && z0 + 3.4 > z1 - 4.4 ? lx : x0 + bw)) { F.table(x1 - 2.5, z0 + 2.6, .9, 1.5); for (const s of [-1, 1]) { F.chair(x1 - 2.5 + s * .7, z0 + 2.3, s > 0 ? 3 : 1, pick(CLOTH), .25); F.chair(x1 - 2.5 + s * .7, z0 + 2.95, s > 0 ? 3 : 1, pick(CLOTH), .1); } cyl(x1 - 2.5, 1.9, z0 + 2.6, .3, .08, .22, 0xffd9a0, 6, 12); cyl(x1 - 2.5, 2.1, z0 + 2.6, .01, .01, 1.46, 0x333333, 0, 4); }
-    F.rug(mx + .3, sz + .3, 2.6, 2); F.sofa(lx + .75, sz + .3, 1, Math.min(2.2, d * .3), pick(CLOTH)); F.tv(x1 - .3, Math.min(z1 - .95, Math.max(sz + .3, z0 + .35 + kl + .95)), 3, 1.4); F.round(mx + .3, sz + .3, .4, 0xf4efe4, .4); F.lamp(lx + .5, sz - 1.2); F.plant(x1 - .5, z1 - .5, 1.3); F.art(x1 - .01, z0 + 4.6, 3, 1, .8); if (chance(.4)) F.books(x1 - .2, sz - 1.8, 3, 1.4, 1.6); return;
   }
   const zz = z0 + 1.5, near = x1 - dx < 1.2, wx1 = d => near ? x0 + d : x1 - d, wr = near ? 1 : 3; /* what lines a side wall stands away from the door */ if (type !== 'school') F.art(near ? x1 - .01 : x0 + .01, z0 + 1, near ? 3 : 1, .9, .7); F.plant(x1 - .5, z1 - .5, 1.4);
   if (type === 'office') { if (chance(.35) && w > 5) { const tw = Math.min(w - 3, 4.5); F.table(cx, cz + .4, tw, 1.2); for (let x = cx - tw / 2 + .5; x < cx + tw / 2; x += .8) { F.chair(x, cz - .55, 0, 0x2f7f7c, .45); F.chair(x, cz + 1.35, 2, 0x2f7f7c, .45); } F.tv(x0 + .4, cz + .4, 1, 1.8); } else grid(x0 + .3, x1 - .3, zz + .4, z1 - .4, 2.2, 2.6, (x, z) => F.desk(x, z - .2, 0)); F.books(wx1(.25), z0 + 1.4, wr, 1.8); }
