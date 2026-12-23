@@ -241,6 +241,11 @@ impl Docks {
         self.docked.contains(&instance)
     }
 
+    /// Whether `instance`'s dock is spliced into its placer's, whose tabs show its menu.
+    pub fn joined(&self, instance: EditorInstanceId) -> bool {
+        self.docked(instance) && self.declared.contains_key(&instance)
+    }
+
     pub fn resolve(&self, placer: EditorInstanceId, path: &DockTabPath) -> Option<(Uuid, u64)> {
         if path.via.is_empty() || self.docked(placer) {
             return None;
