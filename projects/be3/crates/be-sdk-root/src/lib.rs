@@ -78,6 +78,7 @@ mod own;
 pub mod settings;
 pub mod stack;
 pub mod staged;
+mod unheard;
 mod windows;
 
 pub use children::{
@@ -93,9 +94,8 @@ pub use embedded::{
     staged_apps, take_in_deferred, tell_editor, when_apps_change,
 };
 pub use own::OwnSurface;
+use unheard::Unheard;
 pub use windows::{Delivery, Windows};
-
-use std::{cell::RefCell, rc::Rc};
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 use be_lib_input_router::{Drag, Pointer};
@@ -297,9 +297,7 @@ struct Over {
     app: Embedded,
     editor: EditorInstanceId,
     view: be_sdk_api::ViewId,
-    /// What the editor is yet to hear, while the stack is asked by which ids it knows the
-    /// blocks dragged over it (`Over::enter`).
-    late: Rc<RefCell<Option<DragOver>>>,
+    unheard: Unheard,
 }
 
 impl Over {
@@ -312,57 +310,42 @@ impl Over {
     /// items naming their blocks by the ids this editor knows them by, which differ within a
     /// checkout: the stack is asked for those, and the editor hears where it is by then.
     fn enter(&self, drag: DragOver, source: &Embedded, from: EditorInstanceId) {
-        let items = drag.items.iter().flatten();
-        let blocks: Vec<_> = items
-            .flat_map(|item| item.refs.iter().map(|block| block.into_bytes()))
-            .collect();
+        let blocks = self.unheard.enter(drag);
+        let (instance, editor, unheard) = (self.app.instance(), self.editor, self.unheard.clone());
+        let hear = move |known| {
+            if let Some(drag) = unheard.named(known) {
+                tell_editor(instance, editor, SurfaceEvent::Drag(Some(drag)));
+            }
+        };
         if blocks.is_empty() {
-            self.tell(drag);
+            hear(blocks);
             return;
         }
-        *self.late.borrow_mut() = Some(drag);
-        let (instance, editor, late) = (self.app.instance(), self.editor, self.late.clone());
         let asked = stack::reached(|stack| {
             stack.known_as(blocks, (source.instance(), from.0), (instance, editor.0))
         });
         be_wasm_ops::guest::spawn(async move {
             // A host that stopped answering stops the root too.
-            let Ok(known) = asked.await else {
-                return;
-            };
-            let Some(mut drag) = late.borrow_mut().take() else {
-                return;
-            };
-            let refs = drag
-                .items
-                .iter_mut()
-                .flatten()
-                .flat_map(|item| &mut item.refs);
-            for (block, known) in refs.zip(known) {
-                *block = uuid::Uuid::from_bytes(known);
+            if let Ok(known) = asked.await {
+                hear(known);
             }
-            tell_editor(instance, editor, SurfaceEvent::Drag(Some(drag)));
         });
     }
 
     /// Tells the editor `drag`, after what it is yet to hear.
     fn tell(&self, drag: DragOver) {
-        match &mut *self.late.borrow_mut() {
-            Some(late) => {
-                let items = late.items.take();
-                *late = DragOver { items, ..drag };
-            }
-            None => tell_editor(
+        if let Some(drag) = self.unheard.moved(drag) {
+            tell_editor(
                 self.app.instance(),
                 self.editor,
                 SurfaceEvent::Drag(Some(drag)),
-            ),
+            );
         }
     }
 
     /// Tells the editor what is dragged over it left without being dropped, if it heard of it.
     fn leave(&self) {
-        if self.late.borrow_mut().take().is_none() {
+        if self.unheard.left() {
             tell_editor(self.app.instance(), self.editor, SurfaceEvent::Drag(None));
         }
     }
@@ -1114,7 +1097,7 @@ impl Embedding {
             app: app.clone(),
             editor,
             view,
-            late: Rc::default(),
+            unheard: Unheard::default(),
         };
         Some((over, ViewPos2 { x: at.x, y: at.y }))
     }
@@ -1194,7 +1177,7 @@ impl Embedding {
                 own,
             };
             if let Some((was, _)) = &carried.over {
-                over.late = Rc::clone(&was.late);
+                over.unheard = was.unheard.clone();
             }
             match &carried.from {
                 Origin::Outside { .. } if dropped => {}
@@ -1251,7 +1234,7 @@ impl Embedding {
         };
         // Let go of before the editor it was dropped on heard of it, it is not dropped there.
         if let Some((over, _)) = &carried.over {
-            over.late.borrow_mut().take();
+            over.unheard.left();
         }
         let taken = put.is_some();
         tell_editor(source, editor, SurfaceEvent::DragEnded { taken });
