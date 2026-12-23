@@ -1,5 +1,5 @@
 // The player's checks: everybody at home and out, one player, and H to move them as the keys would. No crowd unless a check asks for it.
-census(); buildNet(0); buildNet(1); seatSlots(); populate();
+census(); for (const p of PS) buildNet(p); seatSlots(); populate();
 scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(72, 1, .09, 2600); camera.rotation.order = "YXZ"; started = true;
 { S = signSink(); C = []; makeTrains(); extras(); respawn(0); newJob(true); game.crowd = false; }
 const frame = (dt) => { stepTime(dt); stepPlayer(dt); stepAround(dt); };

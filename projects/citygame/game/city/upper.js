@@ -9,7 +9,7 @@ const rectD = (s, x, z, w, a, b) => { const [u, v] = toL(s.F, x, z); return Math
 const inWall = (p, x, z, y, m = 0) => B.some(b => b.p === p && Math.abs(b.x - x) < 34 && Math.abs(b.z - z) < 34 && y > b.g * FH - 1 && y < b.hi * FH + .3 && sdPoly(footAt(b, Math.min(b.hi - 1, Math.max(b.g, Math.floor(y / FH)))), x, z) < m) || HOUSES.some(h => h.p === p && Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && y > h.y - .1 && y < h.y + h.n * h.fh + 1.2 && sdPoly(h.fp, x, z) < m);
 /** Does a pier or a stair stand inside this outline? The edge test alone misses one in the middle. */
 const holds = (p, fp, base = null) => [...POSTS, ...STEPS].some(q => q.p === p && q.base === base && sdPoly(fp, q.x, q.z) < .6);
-const OBST = { n: -1, m: -1, at: [new Map(), new Map()] };
+const OBST = { n: -1, m: -1, at: PLAT.map(() => new Map()) };
 const obst = (p, x, z, base = null) => {
   if (OBST.n !== STEPS.length || OBST.m !== POSTS.length) { OBST.n = STEPS.length; OBST.m = POSTS.length; for (const M of OBST.at) M.clear(); const put = (q, k) => { const M = OBST.at[q.p]; let l = M.get(q.base); if (!l) M.set(q.base, l = [[], []]); l[k].push(q); }; for (const s of STEPS) put(s, 0); for (const q of POSTS) put(q, 1); }
   const l = OBST.at[p].get(base); if (!l) return 1e9; let d = 1e9; for (const s of l[0]) d = Math.min(d, rectD(s, x, z, 1.95, -4.4, 3.2)); let e = 1e18; for (const q of l[1]) { const u = q.x - x, v = q.z - z, w = u * u + v * v; if (w < e) e = w; } return Math.min(d, Math.sqrt(e) - .5);
@@ -46,9 +46,9 @@ function findPlazas(p, fs, want, r, seed, max, L = null) {
   } return out;
 }
 function planUpper(joinTowers) {
-  for (const p of [0, 1]) { coarse(p); const r = rng(1213 + p); LEVELS[p].forEach((f, level) => { if (level) joinTowers(p, f, true); const L = new Level(p, f), nets = planWalks(p, f, L, findPlazas(p, [f], [8, 7, 6, 5, 4, 4][level], r, 0, 900, L).map(q => q.H)); nets.sort((a, b) => b.on.size - a.on.size).forEach((n, i) => finishDeck({ p, f, h: f * FH, tier: level, parts: n.parts, gates: n.gates || [], net: 1, name: i ? null : WALKS[p][level] }, r)); joinTowers(p, f); }); if (p) for (const q of findPlazas(p, [-3, -2, -4], 5, r, 0, 900)) finishDeck({ p, f: q.f, h: q.f * FH, tier: 4, under: true, parts: [{ P: q.H }], gates: [] }, r); }
+  for (const p of PS) { coarse(p); const r = rng(1213 + p); LEVELS[p].forEach((f, level) => { if (level) joinTowers(p, f, true); const L = new Level(p, f), nets = planWalks(p, f, L, findPlazas(p, [f], [8, 7, 6, 5, 4, 4][level], r, 0, 900, L).map(q => q.H)); nets.sort((a, b) => b.on.size - a.on.size).forEach((n, i) => finishDeck({ p, f, h: f * FH, tier: level, parts: n.parts, gates: n.gates || [], net: 1, name: i ? null : WALKS[p][level] }, r)); joinTowers(p, f); }); if (p) for (const q of findPlazas(p, [-3, -2, -4], 5, r, 0, 900)) finishDeck({ p, f: q.f, h: q.f * FH, tier: 4, under: true, parts: [{ P: q.H }], gates: [] }, r); }
 }
-const upNo = [0, 0];
+const upNo = PLAT.map(() => 0);
 /** Doors, stairs and supports for a deck whose outline is settled. */
 function finishDeck(u, r) {
   const { p, f, under } = u, P = PLAT[p]; Object.assign(u, { wells: [], houses: [], cut: [], dp: [] }); const touch = []; for (const b of B) { if (b.p !== p || hullD(u, b.x, b.z) > b.rad + 1.7) continue; const m = meets(b, f); if (m === 'miss') continue; const FP = footAt(b, clamp(f, b.g, b.hi - 1)); u.cut.push({ P: FP, x: b.x, z: b.z, b, m: m || 'in the way' }); if (m) touch.push([b, m]); }
@@ -99,7 +99,7 @@ function planCover() {
 }
 const canopy = (b, d) => b.canopy[openings(b, b.g).findIndex(o => o.x === d.x && o.z === d.z)];
 /** Local box out of the wall at z = h: tries `want` deep, then less, down to `min`. Returns the depth, or 0. */
-function cover(x0, x1, y0, y1, h, want, min) { const [X, Z] = toW(FR, T.x, T.z), F = mkFrame(X, Z, FR.a + T.r * HPI), p = X > 0 ? 1 : 0; for (let d = want; d >= min - 1e-6; d -= .15) { const o = coverBox(F, x0, x1, T.y + y0, T.y + y1, h + .02, h + d); if (coverFree(p, o)) { COVER.push(o); return d; } } return 0; }
+function cover(x0, x1, y0, y1, h, want, min) { const [X, Z] = toW(FR, T.x, T.z), F = mkFrame(X, Z, FR.a + T.r * HPI), p = platAt(X); for (let d = want; d >= min - 1e-6; d -= .15) { const o = coverBox(F, x0, x1, T.y + y0, T.y + y1, h + .02, h + d); if (coverFree(p, o)) { COVER.push(o); return d; } } return 0; }
 /** Every cable-stayed bridge gets a pylon with both feet on the ground if there is a spot for it; otherwise the towers carry the cables. */
 function planPylons() {
   for (const q of BRIDGES) if (q.style === 'cable') {
@@ -112,7 +112,7 @@ function planPylons() {
 }
 /** Roofed alleys: wherever a lane squeezes between two walls for long enough, put a vault over it. */
 function planPass() {
-  for (const p of [0, 1]) { const cand = [], solidAt = (x, z, y) => { for (const b of B) if (b.p === p && Math.abs(b.x - x) + Math.abs(b.z - z) < 34 && sdPoly(b.fp, x, z) < .04) return true; for (const h of HOUSES) if (h.p === p && !h.host && Math.abs(h.x - x) + Math.abs(h.z - z) < 14 && h.y + h.n * h.fh > y + 4.7 && sdPoly(h.fp, x, z) < .04) return true; return false; };
+  for (const p of PS) { const cand = [], solidAt = (x, z, y) => { for (const b of B) if (b.p === p && Math.abs(b.x - x) + Math.abs(b.z - z) < 34 && sdPoly(b.fp, x, z) < .04) return true; for (const h of HOUSES) if (h.p === p && !h.host && Math.abs(h.x - x) + Math.abs(h.z - z) < 14 && h.y + h.n * h.fh > y + 4.7 && sdPoly(h.fp, x, z) < .04) return true; return false; };
     for (const a of NAV[p]) if (!a.up && !a.st) for (const b of a.e) { if (b.st || b.up || a.y !== b.y || a.x > b.x) continue; const L = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, y = a.y;
       const slice = t => { const x = mx + ux * t, z = mz + uz * t; if (deckH(x, z) !== y || headroom(p, x, z, y) < 6 && B.some(b => b.grp && sdPoly(b.mp, x, z) < 0) || BRIDGES.some(q => q.py && q.p === p && q.py.foot.some(f => Math.hypot(f[0] - x, f[1] - z) < 2.6)) || POSTS.some(q => q.p === p && !q.base && Math.hypot(q.x - x, q.z - z) < 2.6) || STEPS.some(s => s.p === p && !s.base && rectD(s, x, z, 1.95, -4.4, 3.2) < 1.6) || STAIRS[p].some(s => { const [u, v] = toL(s.F, x, z); return Math.abs(u) < 3 && v > -3.5 && v < 9.5; }) || BRIDGES.some(q => q.p === p && Math.min(q.A.f, q.Z.f) * FH < y + 11 && sdSeg(q.a, q.b, x, z) < 3)) return null; const ray = s => { for (let d = .3; d < 4.4; d += .1) { if (solidAt(x + uz * d * s, z - ux * d * s, y)) return d; if (deckH(x + uz * d * s, z - ux * d * s) !== y) return 0; } return 0; }, l = ray(-1), r = l && ray(1); return r && l + r > 1.7 && l + r < 7.2 ? { x, z, l, r } : null; }; const S = []; for (let t = 0; t < 13; t += .8) { const q = slice(t); if (!q) break; S.push(q); } if (!S.length) continue; for (let t = -.8; t > -13; t -= .8) { const q = slice(t); if (!q) break; S.unshift(q); } const shut = s => { const k = (s.r - s.l) / 2; return inWall(p, s.x + uz * k, s.z - ux * k, y + 1, .3); }; while (S.length && shut(S[0])) S.shift(); while (S.length && shut(S[S.length - 1])) S.pop(); if (S.length >= 6 && S.every(s => !inWall(p, s.x + uz * (s.r - .15), s.z - ux * (s.r - .15), y + 4.3) && !inWall(p, s.x - uz * (s.l - .15), s.z + ux * (s.l - .15), y + 4.3))) cand.push({ p, y, ux, uz, S }); }
     cand.sort((a, b) => b.S.length - a.S.length); let n = 0; const r = rng(3 + p); for (const c of cand) { if (n >= 14) break; if (PASS.some(o => o.p === p && c.S.some(a => o.S.some(b => Math.hypot(a.x - b.x, a.z - b.z) < 3.4)))) continue; c.name = LANES[p][n++]; c.kind = pickR(r, p ? ['glass', 'light', 'glass', 'pipes'] : ['vault', 'timber', 'glass', 'vault']); c.seed = r() * 1e6 | 0; PASS.push(c); } }

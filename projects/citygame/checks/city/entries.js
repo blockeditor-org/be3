@@ -1,5 +1,5 @@
 // The levels above the street leave buildings out, and the buildings without a street door can be reached all the same.
-for (const p of [0, 1]) {
+for (const p of PS) {
     const f = LEVELS[p][0], T = B.filter((b) => b.p === p && meets(b, f) === "wall"), on = T.filter((b) => (b.doors[f] || []).some((d) => !d.join));
     ok(`${PLAT[p].name}: the first level up does not reach every building`, on.length > T.length * 0.3 && on.length < T.length * 0.75, `${on.length} of ${T.length}`);
     const shut = B.filter((b) => b.p === p && b.sealed), bad = [];

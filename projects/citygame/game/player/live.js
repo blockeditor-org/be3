@@ -20,12 +20,12 @@ function stream() {
   for (const [k, h] of live) { const on = h.used === game.time; h.mesh.visible = on; if (h.sign) h.sign.visible = on; if (!on && (game.time - h.used > 25 || freeRooms.length < 500)) { scene.remove(h.mesh); unfix(h.mesh); h.mesh.geometry.dispose(); if (h.sign) { scene.remove(h.sign); unfix(h.sign); h.sign.geometry.dispose(); } freeRooms.push(...h.rooms.filter(Boolean)); live.delete(k); if (h.pl) h.pl.ch = null; } }
 }
 // ---------- trains
-const DWELL = 14, RUN = 26, CYC = 2 * (DWELL + RUN);
-function trainAt(k, t) { t = (t + k * CYC / 2) % CYC; const e = q => q * q * q * (q * (q * 6 - 15) + 10); if (t < DWELL) return { x: -250, at: 0, left: DWELL - t }; if (t < DWELL + RUN) return { x: -250 + 500 * e((t - DWELL) / RUN), to: 1, left: DWELL + RUN - t }; if (t < 2 * DWELL + RUN) return { x: 250, at: 1, left: 2 * DWELL + RUN - t }; return { x: 250 - 500 * e((t - 2 * DWELL - RUN) / RUN), to: 0, left: CYC - t }; }
-/** The two trains, standing at Lantern. */
-function makeTrains() { const TR = game.TR; for (const k of [0, 1]) { const g = new THREE.Group(); g.add(new THREE.Mesh(TR.geo, MAT.main), new THREE.Mesh(TR.glass, MAT.glassFar), new THREE.Mesh(TR.glass, MAT.glass)); g.rotation.y = k * Math.PI; g.position.set(-250, 12, k ? -1.85 : 1.85); scene.add(g); trains.push({ g, k, x: -250, z: g.position.z, open: 0, dx: 0 }); } }
+/** Where train k is at t: `at` a platform (call i of its round), or on the way from there `to` the next one, and for how much longer. */
+function trainAt(k, t) { t = (t + k * CYC / 2) % CYC; const i = Math.floor(t / LEG), at = CALLS[i], to = CALLS[(i + 1) % CALLS.length], u = t - i * LEG; if (u < TRAIN.dwell) return { x: stopX(at), at, i, left: TRAIN.dwell - u }; const q = (u - TRAIN.dwell) / TRAIN.run; return { x: lerp(stopX(at), stopX(to), q * q * q * (q * (q * 6 - 15) + 10)), to, i, left: LEG - u }; }
+/** The two trains, standing at the first platform. */
+function makeTrains() { const TR = game.TR; for (const k of [0, 1]) { const g = new THREE.Group(); g.add(new THREE.Mesh(TR.geo, MAT.main), new THREE.Mesh(TR.glass, MAT.glassFar), new THREE.Mesh(TR.glass, MAT.glass)); g.rotation.y = k * Math.PI; g.position.set(stopX(LINE[0]), 12, k ? -1.85 : 1.85); scene.add(g); trains.push({ g, k, x: stopX(LINE[0]), z: g.position.z, open: 0, dx: 0 }); } }
 function stepTrains(dt) {
-  P.train = null; for (const t of trains) { const s = trainAt(t.k, clk), x0 = t.x; t.x = s.x; t.dx = s.x - x0; t.s = s; const o = s.at !== undefined && s.left > 1.4 && s.left < DWELL - .5 ? 1 : 0; if (o !== t.want && lapse < 9 && Math.abs(P.x - t.x) < 45 && Math.abs(P.y - 12) < 8) o ? sound.ding() : sound.whoosh(); t.want = o; t.open = clamp(t.open + (o ? 1 : -1) * dt * 1.8, 0, 1); t.g.position.x = t.x;
+  P.train = null; for (const t of trains) { const s = trainAt(t.k, clk), x0 = t.x; t.x = s.x; t.dx = s.x - x0; t.s = s; const o = s.at !== undefined && s.left > 1.4 && s.left < TRAIN.dwell - .5 ? 1 : 0; if (o !== t.want && lapse < 9 && Math.abs(P.x - t.x) < 45 && Math.abs(P.y - 12) < 8) o ? sound.ding() : sound.whoosh(); t.want = o; t.open = clamp(t.open + (o ? 1 : -1) * dt * 1.8, 0, 1); t.g.position.x = t.x;
     const inside = Math.abs(P.x - x0) < 23.5 && Math.abs(P.z - t.z) < 1.62 && P.y > 11.9 && P.y < 14.6; if (inside) { P.x += t.dx; P.train = t; } else if (Math.abs(P.x - t.x) < 27 && Math.abs(P.z - t.z) < 1.9 && P.y > 10 && P.y < 11.95 && Math.abs(t.dx) > .01) rescue('Mind the tracks.'); }
 }
 // ---------- doors, people, drones

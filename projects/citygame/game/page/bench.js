@@ -4,7 +4,7 @@ const LOAD = { t0: performance.now(), last: performance.now(), steps: [] }; cons
 let bench = null;
 function benchViews() {
   const V = [], busy = (p, u) => { let best = null; for (const n of NAV[p]) if (!n.up && !n.st && n.e.length > 2) { const s = B.filter(b => b.p === p && Math.hypot(b.x - n.x, b.z - n.z) < 34).length + n.e.length * .2 - (u && Math.hypot(u.x - n.x, u.z - n.z) < 45 ? 99 : 0); if (!best || s > best[0]) best = [s, n]; } return best[1]; };
-  for (const p of [0, 1]) { const a = busy(p), b = busy(p, a), nm = PLAT[p].name; for (const n of [a, b]) V.push([nm + (n === a ? ' street' : ' second street'), n.x, n.y, n.z, .06, p]);
+  for (const p of PS) { const a = busy(p), b = busy(p, a), nm = PLAT[p].name; for (const n of [a, b]) V.push([nm + (n === a ? ' street' : ' second street'), n.x, n.y, n.z, .06, p]);
     const D = UPS.filter(u => u.p === p && u.dp && u.dp.length).sort((q, r) => r.area - q.area), hi = [...D].sort((q, r) => r.h - q.h)[0]; for (const u of [D[0], hi]) { const d = u.dp[0]; V.push([nm + ' ' + u.name, d[0], u.h, d[1], -.1, p]); }
     const t = B.filter(q => q.p === p && !q.poly).sort((q, r) => q.hi - r.hi).pop(); V.push([nm + ' inside ' + t.name, ...(([x, z]) => [x, (t.g + 2) * FH, z])(toW(t.F, 0, -3.2)), 0, p]); V.push([nm + ' from above', PLAT[p].cx - PLAT[p].s * 60, 120, 70, -.55, p]); }
   return V;
