@@ -63,6 +63,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                     parts: Vec::new(),
                 },
             }),
+            journaled: some,
         };
         let creation = Creation {
             block,

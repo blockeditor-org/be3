@@ -49,15 +49,20 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.left_aside(block, commit)
     }
 
+    /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it
+    /// (`Write::journaled`), as it then does those of a merge of it.
+    pub fn waits_journaled(&self, block: Uuid, commit: CommitId) -> bool {
+        self.refs.waits_journaled(block, commit)
+    }
+
     /// Whether what was made on an edit set aside of `block` went aside with it.
     pub fn more_went_aside(&self, block: Uuid) -> bool {
         self.refs.more_went_aside(block)
     }
 
-    /// Takes back `commit`, a seal of `block`'s order, if this device made it in the server's
-    /// session and `published` says the server will never take it, or that it goes on a commit
-    /// set aside: the server's journal holds every edit in it, so set aside it would keep them
-    /// twice. The seal's replica makes another once its content may pass.
+    /// Takes back `commit`, a seal or merge of `block` whose edits the server's journal holds
+    /// (`Pending::journaled`), if `published` says the server will never take it, or that it goes
+    /// on a commit set aside: set aside, it would keep those edits twice. The seal's replica makes another once its content may pass.
     pub fn take_back_refused(
         &self,
         block: Uuid,
@@ -782,6 +787,13 @@ impl<S: ObjectStore> Peer<S> {
                 && let Some(why) = self.refs.goes_on_refused(pending)
             {
                 outcomes.push(self.drop_refused(sequence, pending, why).await?);
+                continue;
+            }
+            // Sent by itself it would only diverge from what the merge goes on, and hold the merge
+            // back, whatever the server says of that.
+            if let Op::Publish(pending) = &op
+                && self.refs.merged_by_waiting(block, pending.commit)
+            {
                 continue;
             }
             let sent = match op {

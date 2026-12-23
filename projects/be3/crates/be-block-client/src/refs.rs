@@ -457,6 +457,9 @@ pub struct Pending {
     /// to if it wins the head, its state sealed, and the build that sealed it
     /// (`Write::seals_journal`).
     pub journal: Option<be_block_protocol::JournalSeal>,
+    /// Whether every edit in it is in the server's journal too, or in a commit it goes on or
+    /// brings in (`Write::journaled`): refused, it is taken back rather than set aside.
+    pub journaled: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -645,6 +648,15 @@ impl Pending {
             .iter()
             .chain(&self.parents)
             .any(|commit| commits.contains(commit))
+    }
+
+    /// The commits it brings in, besides the one it goes on.
+    fn brings_in(&self) -> impl Iterator<Item = CommitId> + '_ {
+        let expected = self.expected;
+        self.parents
+            .iter()
+            .copied()
+            .filter(move |parent| Some(*parent) != expected)
     }
 }
 
@@ -1182,6 +1194,42 @@ impl State {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Those of `commits` that wait in `block`'s outbox, with the waiting commits they go on or
+    /// bring in.
+    fn waiting_below(&self, block: Uuid, commits: HashSet<CommitId>) -> HashSet<CommitId> {
+        let mut below = commits;
+        let mut waiting = HashSet::new();
+        let ops: Vec<&Op> = self.outbox.of(block).map(|(_, op)| op).collect();
+        // A commit waits behind those it goes on.
+        for op in ops.into_iter().rev() {
+            if let Op::Publish(pending) = op
+                && below.contains(&pending.commit)
+            {
+                waiting.insert(pending.commit);
+                below.extend(pending.expected.iter().chain(&pending.parents));
+            }
+        }
+        waiting
+    }
+
+    /// The waiting commits the merge `commit`, waiting itself, brings in, with those they go on.
+    fn brought_in(&self, block: Uuid, commit: CommitId) -> HashSet<CommitId> {
+        let brings = self.outbox.of(block).find_map(|(_, op)| match op {
+            Op::Publish(pending) if pending.commit == commit => Some(pending.brings_in().collect()),
+            _ => None,
+        });
+        self.waiting_below(block, brings.unwrap_or_default())
+    }
+
+    /// Whether the server's journal holds every edit in the waiting `commits`
+    /// (`Pending::journaled`).
+    fn all_journaled(&self, block: Uuid, commits: &HashSet<CommitId>) -> bool {
+        self.outbox.of(block).all(|(_, op)| match op {
+            Op::Publish(pending) => pending.journaled || !commits.contains(&pending.commit),
+            _ => true,
+        })
     }
 
     fn load(rows: Vec<Row>) -> Self {
@@ -3859,7 +3907,8 @@ impl Refs {
     }
 
     /// Sets the edit at `sequence` in the outbox, to a block the server has, aside among the
-    /// unsent with every commit that goes on it, and nothing else of the block. Its local head,
+    /// unsent with every commit that goes on it, and nothing else of the block. A merge takes the
+    /// waiting commits it brings in along: left, they would be merged the same way again. Its local head,
     /// if that is among them, falls back to the server's, so what is made next is not.
     pub fn set_edit_aside(
         &self,
@@ -3883,7 +3932,10 @@ impl Refs {
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
-            let mut commits = HashSet::new();
+            let mut commits = match edit.and_then(|edit| state.outbox.get(&edit)) {
+                Some(Op::Publish(pending)) => state.brought_in(block, pending.commit),
+                _ => HashSet::new(),
+            };
             let mut moved = Vec::new();
             for (sequence, op) in state.outbox.of(block) {
                 // What a refused hold was to keep, a later commit may use: the commits after it
@@ -3892,7 +3944,8 @@ impl Refs {
                     (None, _) => true,
                     (Some(edit), _) if *sequence == edit => true,
                     (Some(edit), Op::Publish(pending)) => {
-                        pending.goes_on(&commits)
+                        commits.contains(&pending.commit)
+                            || pending.goes_on(&commits)
                             || (*sequence > edit
                                 && matches!(state.outbox.get(&edit), Some(Op::Hold(_))))
                     }
@@ -3982,6 +4035,30 @@ impl Refs {
             .filter(|_| pending.goes_on(&unsent.commits()))
     }
 
+    /// Whether `commit`, waiting in `block`'s outbox, is brought in by a merge waiting there
+    /// too: the server takes it with the merge, and is not sent it by itself.
+    pub fn merged_by_waiting(&self, block: Uuid, commit: CommitId) -> bool {
+        let state = self.state.lock().unwrap();
+        let brought: HashSet<CommitId> = state
+            .outbox
+            .of(block)
+            .filter_map(|(_, op)| match op {
+                Op::Publish(pending) => Some(pending.brings_in()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        !brought.is_empty() && state.waiting_below(block, brought).contains(&commit)
+    }
+
+    /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it
+    /// and in what it goes on there (`Pending::journaled`).
+    pub fn waits_journaled(&self, block: Uuid, commit: CommitId) -> bool {
+        let state = self.state.lock().unwrap();
+        let waiting = state.waiting_below(block, HashSet::from([commit]));
+        waiting.contains(&commit) && state.all_journaled(block, &waiting)
+    }
+
     /// Whether a commit set aside from `block` goes on another set aside with it.
     pub fn more_went_aside(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
@@ -3994,9 +4071,10 @@ impl Refs {
         })
     }
 
-    /// Takes `commit`, a seal of `block`'s order as the server numbered it, out of the outbox
-    /// again with the seals that go on it, as the server refused it for good (`why`), answering
-    /// whether it did: the server's journal holds every edit in them. With anything else on it,
+    /// Takes `commit`, a seal or merge of `block` whose edits the server's journal holds
+    /// (`Pending::journaled`), out of the outbox again with those that go on it, as the server
+    /// refused it for good (`why`), answering whether it did. A merge takes along the waiting
+    /// commits it brings in if the journal holds all of theirs. With anything else on it,
     /// whose edits may be on this device alone, all stay, to be set aside together.
     pub fn withdraw_numbered(
         &self,
@@ -4009,16 +4087,18 @@ impl Refs {
             let mut state = self.state.lock().unwrap();
             let mut commits = HashSet::from([commit]);
             let mut taken = Vec::new();
+            let brought = state.brought_in(block, commit);
+            if state.all_journaled(block, &brought) {
+                commits.extend(brought);
+            }
             for (sequence, op) in state.outbox.of(block) {
                 let Op::Publish(pending) = op else {
                     continue;
                 };
-                if pending.commit != commit && !pending.goes_on(&commits) {
+                if !commits.contains(&pending.commit) && !pending.goes_on(&commits) {
                     continue;
                 }
-                // A merge may start the journal from a seal below it (`Write::trims_journal_to`).
-                let sealed = pending.journal.as_ref().and_then(|seal| seal.base.commit);
-                if sealed != Some(pending.commit) {
+                if !pending.journaled {
                     return Ok(false);
                 }
                 commits.insert(pending.commit);

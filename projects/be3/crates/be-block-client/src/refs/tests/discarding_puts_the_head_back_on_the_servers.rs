@@ -31,6 +31,7 @@ fn discarding_puts_the_head_back_on_the_servers() {
         references: Vec::new(),
         metadata: Vec::new(),
         journal: None,
+        journaled: false,
     })
     .unwrap();
     assert_eq!(refs.head(block), Some(discarded));

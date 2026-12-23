@@ -300,6 +300,7 @@ impl<S: ObjectStore> Peer<S> {
                 references,
                 metadata: vault.seal(key, &encoded)?,
                 journal: None,
+                journaled: false,
             }),
             objects,
             queued: Vec::new(),

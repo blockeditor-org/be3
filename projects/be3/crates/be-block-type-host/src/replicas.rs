@@ -5180,7 +5180,8 @@ impl<H: Host> Replicas<H> {
 
     /// Merges a block the drain found diverged (`Drained::Diverged`) and publishes the merge:
     /// the server's head after it, or none when nothing reached the server (no type merges the
-    /// block, or the merge waits in the outbox, `Saved::Kept`, for a drain this asks for).
+    /// block, or the merge waits in the outbox for a drain this asks for: `Saved::Kept`, or one
+    /// the server refused, which the drain alone settles).
     pub async fn merge_diverged(
         &mut self,
         (peer, shared): Ctx<'_, H>,
@@ -5195,7 +5196,14 @@ impl<H: Host> Replicas<H> {
         };
         let mut remote = remote;
         for _ in 0..4 {
-            let (base, ours, theirs) = match peer.reconcile(block, remote).await? {
+            let reconciled = match peer.reconcile(block, remote).await {
+                Err(ClientError::Refused(..) | ClientError::Outdated(_)) => {
+                    self.kept = true;
+                    return Ok(None);
+                }
+                reconciled => reconciled?,
+            };
+            let (base, ours, theirs) = match reconciled {
                 Reconciled::Done => return Ok(peer.known_remote_head(block)),
                 Reconciled::Merge { base, ours, theirs } => (base, ours, theirs),
             };
@@ -5220,9 +5228,15 @@ impl<H: Host> Replicas<H> {
                             merged.content.derived.clone(),
                         )
                         .merging(base, ours)
-                        .trims_journal_to(peer.waiting_journal_seal(block, ours)),
+                        .trims_journal_to(peer.waiting_journal_seal(block, ours))
+                        .journaled(peer.waits_journaled(block, ours)),
                 )
-                .await?;
+                .await;
+            let saved = match saved {
+                // Sealed, it waits in the outbox: sealing answers neither.
+                Err(ClientError::Refused(..) | ClientError::Outdated(_)) => Saved::Kept(ours),
+                saved => saved?,
+            };
             if conflicts > 0 && !matches!(saved, Saved::Rejected { .. }) {
                 H::conflict(
                     shared,
@@ -7743,6 +7757,12 @@ impl<H: Host> Replicas<H> {
                 let seals = sealed_through
                     .map(|through| sealed_in(peer, block, made_up_by, through, restarts));
                 let offline = seals.is_some_and(|seals| seals.offline.is_some());
+                // A merge holds the order this opening is in, and commits that wait by
+                // themselves. One an earlier opening asked for may be of an order made up here.
+                let journaled = match sealed_through {
+                    Some(_) => journal_state.is_some() && !offline,
+                    None => current && !made_up,
+                };
                 // A bookmark asked of this opening goes on its own seal.
                 let bookmark = current.then(|| self.bookmarks.remove(&block)).flatten();
                 let publishing = Arc::new(Publishing::default());
@@ -7781,6 +7801,7 @@ impl<H: Host> Replicas<H> {
                     )
                     .described(content.references, content.derived)
                     .sealed_through(seals)
+                    .journaled(journaled)
                     // The server's journal starts from a seal of its session as the seal wins
                     // the head. One made in a session the host made up is this device's alone,
                     // unless every entry it holds is one the server numbered (the connection

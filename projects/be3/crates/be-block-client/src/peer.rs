@@ -205,6 +205,7 @@ pub struct Write<'a> {
     /// A seal of the session this write merges in, made on a commit it goes over
     /// (`Write::trims_journal_to`).
     trims: Option<JournalSeal>,
+    journaled: bool,
 }
 
 /// A seal of a block's live session, as a write carries it (`Write::seals_journal`): the build
@@ -247,6 +248,7 @@ impl<'a> Write<'a> {
             sealed_through: None,
             journal: None,
             trims: None,
+            journaled: false,
         }
     }
 
@@ -292,6 +294,13 @@ impl<'a> Write<'a> {
     /// commit holds too, are not left in the journal to be applied again under it.
     pub fn trims_journal_to(mut self, seal: Option<JournalSeal>) -> Self {
         self.trims = seal;
+        self
+    }
+
+    /// Every edit the commit holds past the one it goes on is in the server's journal, or in a
+    /// commit it goes on or brings in (`Pending::journaled`).
+    pub fn journaled(mut self, journaled: bool) -> Self {
+        self.journaled = journaled;
         self
     }
 }
@@ -4675,6 +4684,7 @@ impl<S: ObjectStore> Peer<S> {
             sealed_through,
             journal,
             trims,
+            journaled,
             ..
         } = write;
         // The commit it goes on, to tell a write that changes nothing: unknown when it is not to
@@ -4769,6 +4779,7 @@ impl<S: ObjectStore> Peer<S> {
                 references: listed.clone(),
                 metadata: sealed.clone(),
                 journal,
+                journaled,
             })?;
             match pushed {
                 crate::refs::Pushed::Queued(_) => break id,
@@ -4880,6 +4891,7 @@ impl<S: ObjectStore> Peer<S> {
             ref references,
             ref metadata,
             ref journal,
+            journaled: _,
         } = *pending;
         // Sealed offline under a key judged then by what was kept, or not at all: judged again
         // now, and never sent under an epoch the logs show outdated. Refused
