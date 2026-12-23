@@ -28,7 +28,7 @@ class Sheet {
       const g = GRIDS.find(g => g.p === p && !g.u); x.strokeStyle = MAPC.street; x.fillStyle = MAPC.street; if (!o.wide) for (const [a, b, r] of streetDiscs(p)) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); } x.lineWidth = o.wide ? 1.3 : 1.5; for (const Q of g.paths) { path(Q); x.stroke(); } x.lineWidth = o.wide ? 3.4 : 2.8; for (const Q of mainWays(p)) { path(Q); x.stroke(); }
       x.strokeStyle = '#8a6a48'; for (const q of STAIRS[p]) for (let i = 0; i < 5; i++) { x.lineWidth = .55; path([toW(q.F, -1.5, .6 + i * 1.4), toW(q.F, 1.5, .6 + i * 1.4)]); x.stroke(); } for (const c of CLIMBS) if (c.p === p) for (let z = .3; z < c.n * STEPM; z += 1.1) { x.lineWidth = .5; path([toW(c.F, -c.w, z), toW(c.F, c.w, z)]); x.stroke(); } x.restore();
       x.strokeStyle = '#9aa9a6'; x.lineWidth = .7; path(RIM[p], 1); x.stroke();
-      x.fillStyle = MAPC.station; x.beginPath(); x.roundRect(stopX(p) - 28.8, -12.3, 57.6, 24.6, 3); x.fill();
+      x.fillStyle = MAPC.station; x.beginPath(); x.roundRect(stopX(p) - 28.8, -hallP(p)[2][1] * P.s, 57.6, hallP(p)[2][1] * 2 * P.s, 3); x.fill();
       // towers: a little smaller than they are and with round corners, which is how you remember them
       for (const b of B) if (b.p === p) { const k = focus && b.dist !== focus, Q = b.fp.map(q => [lerp(q[0], b.x, .2), lerp(q[1], b.z, .2)]); x.fillStyle = x.strokeStyle = k ? mixHex(b.dist.c, MAPC.land, .45) : b.dist.c; x.lineWidth = Math.min(4.4, b.rad * .3); path(Q, 1); x.fill(); x.stroke(); }
       if (!o.wide) { // what runs overhead: broken lines, so that they read as over and not on

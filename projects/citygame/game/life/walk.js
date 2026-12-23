@@ -12,7 +12,7 @@ function own(Q, free, side, amp, seed) {
 /** Go over a path level by level; stairs stay as they are. */
 function byLevel(P, fn) { const o = []; let i = 0; while (i < P.length) { let j = i; while (j + 1 < P.length && Math.abs(P[j + 1][1] - P[i][1]) < .02) j++; if (j > i) { const Q = fn(P.slice(i, j + 1)); for (const q of Q) o.push(q); } else o.push(P[i]); i = j + 1; } return o; }
 /** The open strip along the trains. */
-const STAGE = PLAT.map((P, p) => ({ st: 1, free: (x, z) => { const u = (x - stopX(p)) * P.s, v = Math.abs(z); return u > -26.4 && u < 27.6 && v > 4.05 && v < 6.85; } }));
+const STAGE = PLAT.map((P, p) => ({ st: 1, free: (x, z) => { const u = (x - stopX(p)) * P.s, v = Math.abs(z); return u > -26.4 && u < 27.6 && v > 4.05 && v < (through(p) ? 6.1 : 6.85); } }));
 const stageAt = (p, x, y, z) => Math.abs(y - 12) < .05 && STAGE[p].free(x, z) ? STAGE[p] : null;
 /** The skybridge somebody is on, with the strip between its rails. */
 function spanAt(p, x, y, z) { for (const q of BRIDGES) { if (q.p !== p || Math.abs(q.A.f * FH - y) > .3) continue; q.on ??= { st: 1, free: (u, v) => Math.min(sdSeg([q.A.x, q.A.z], q.a, u, v), sdSeg(q.a, q.b, u, v), sdSeg(q.b, [q.Z.x, q.Z.z], u, v)) < .98 }; if (q.on.free(x, z)) return q.on; } return null; }

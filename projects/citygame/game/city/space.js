@@ -62,7 +62,7 @@ function setDown(space, ok = null) {
   [T, R, UN, RN] = keep; SP = sp;
 }
 /** After walls, decks, houses and bridges: roof the alleys where a roof fits, then put up everything that waited. */
-function finishOutside(p, passes, make) { if (WAIT) { G = passes; R = 0; for (const c of PASS) if (c.p === p) for (const q of fitPass(c)) drawPass(q); buildSites(p, make); lateOnes(p, make); if (p === GIANT.p) { giantPipes(passes); giantGlass(); } } }
+function finishOutside(p, passes, make) { if (WAIT) { G = passes; R = 0; for (const c of PASS) if (c.p === p) for (const q of fitPass(c)) drawPass(q); buildSites(p, make); lateOnes(p, make); if (p === GIANT.p) { giantPipes(passes); } } }
 /** Pull an alley roof in from whatever sticks out of the walls beside it, and leave out the stretches where that is not enough. */
 function fitPass(c) {
   const n = c.S.length, F0 = FR, T0 = T; FR = F_WORLD; const arc = !(c.kind === 'timber' || c.kind === 'pipes'), free = (s, l, r) => { const w = s.l + s.r, rise = arc ? Math.min(1.35, w * .3) : .06, k = -l, m = r, V = t => { const q = lerp(k, m, t); return [s.x + c.uz * q, 4.15 + Math.sin(t * Math.PI) * rise, s.z - c.ux * q]; }; T = { r: 0, c: 1, s: 0, x: 0, y: c.y, z: 0 }; const Q = tryOn(() => { for (let i = 0; i < 6; i++) { const a = V(i / 6), b = V((i + 1) / 6); beam([a[0], a[1], a[2]], [b[0], b[1], b[2]], .7, .3, 0); } }); return Q; };

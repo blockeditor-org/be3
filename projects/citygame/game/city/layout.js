@@ -44,8 +44,11 @@ const ext = (b, f) => { if (f >= b.hi || f < b.lo) return [0, 0, 0, 0]; if (f < 
 const side = (E, r) => r === 0 ? { h: E[3], x0: E[0], x1: E[2] } : r === 1 ? { h: E[2], x0: -E[3], x1: -E[1] } : r === 2 ? { h: -E[1], x0: -E[2], x1: -E[0] } : { h: -E[0], x0: E[1], x1: E[3] };
 /** How far each side of a floor steps in from the floor below; negative where it hangs over. */
 const setbacks = (b, f) => { const A = ext(b, f), D = ext(b, f - 1); return [0, 1, 2, 3].map(r => side(D, r).h - side(A, r).h); };
-/** The block of the same building that stands right against bay i of a wall, if there is one. */
-const mate = (b, f, w, i) => { if (!b.grp) return null; const u = w.x0 + (i + .5) * (w.x1 - w.x0) / w.n, h = w.h + .4, c = Math.cos(w.a), s = Math.sin(w.a), q = toW(b.F, u * c + h * s, h * c - u * s); return b.grp.find(o => o !== b && f >= o.g && f < o.hi && inPoly(footAt(o, f), ...q)) || null; };
+const SHUT = { shut: 1 };
+/** The block of the same building that stands right against bay i of a wall, if there is one, or SHUT where something else does. */
+/** The bay of Warren behind bay i of a wall. */
+const bayPast = (b, w, i) => { const u = w.x0 + (i + .5) * (w.x1 - w.x0) / w.n, h = w.h + .4, c = Math.cos(w.a), s = Math.sin(w.a); return toW(b.F, u * c + h * s, h * c - u * s).map(v => Math.round(v / M)); };
+const mate = (b, f, w, i) => { if (!b.grp) return null; const u = w.x0 + (i + .5) * (w.x1 - w.x0) / w.n, h = w.h + .4, c = Math.cos(w.a), s = Math.sin(w.a), q = toW(b.F, u * c + h * s, h * c - u * s); if (isGiant(b)) { const [i, j] = q.map(v => Math.round(v / M)); if (bayKind(f, i, j) === 2 || oldBore(f, i, j) || lidAt(f, i, j)) return SHUT; } return b.grp.find(o => o !== b && f >= o.g && f < o.hi && inPoly(footAt(o, f), ...q)) || null; };
 /** The stretches of one side of a roof or terrace that no neighbouring block closes: those need a railing. */
 function openRuns(b, f, s, r) { if (!b.grp) return [[s.x0, s.x1]]; const n = Math.round((s.x1 - s.x0) / M), w = { ...s, a: r * HPI, n }, o = []; for (let i = 0; i < n; i++) if (!mate(b, f, w, i) && !mate(b, f - 1, w, i)) { const x = s.x0 + i * M, l = o[o.length - 1]; l && Math.abs(l[1] - x) < .01 ? l[1] = x + M : o.push([x, x + M]); } return o; }
 /** Outer polygon of a floor in building space, clockwise from +z. */
@@ -63,7 +66,7 @@ const bays = (b, f) => walls(b, f).flatMap(w => { const m = (w.x1 - w.x0) / w.n,
 const shopWall = (b, f, d) => !!b.shops?.includes(f) && intoRooms(b, f, d);
 /** One door for every stretch of wall where the floor outside is good: the middle of each wall, or of each run round a many-sided tower. */
 function doorsWhere(b, f, ok) {
-  const L = bays(b, f), good = L.map(d => { const q = toW(b.F, d.x + Math.sin(d.a) * 1.5, d.z + Math.cos(d.a) * 1.5); d.q = q; return ok(q, d); }), out = [];
+  const L = bays(b, f), good = L.map(d => { const q = toW(b.F, d.x + Math.sin(d.a) * 1.5, d.z + Math.cos(d.a) * 1.5); d.q = q; return ok(q, d) && !(isGiant(b) && besideStairs(f, ...q)); }), out = [];
   if (!b.poly) { for (let r = 0; r < 4; r++) { const c = L.filter((d, i) => d.r === r && good[i]).sort((p, q) => p.off - q.off); if (c.length) out.push(c[0]); } return out; }
   const n = L.length; if (good.every(Boolean)) return [0, 1, 2, 3].map(k => L[Math.round(k * n / 4) % n]); const s = good.indexOf(false); for (let i = 1; i <= n;) { if (!good[(s + i) % n]) { i++; continue; } let j = i; while (j <= n && good[(s + j) % n]) j++; const l = j - i, m = Math.hypot(L[0].x, L[0].z) * 6.28 / n * l, k = m > 14 ? 2 : 1; for (let q = 0; q < k; q++) out.push(L[(s + i + Math.floor(l * (q + .5) / k)) % n]); i = j; } return out;
 }
@@ -82,7 +85,7 @@ const QUARTER = [
 const quarter = b => { const x = b.x - PLAT[b.p].cx, q = QUARTER[b.p]; if (b.p) return q[Math.hypot(x, b.z) < 14 ? 0 : (Math.floor((Math.atan2(x, b.z) / 6.28319 + 1) * 6 + (Math.hypot(x, b.z) > 71 ? 2 : 0))) % 6]; return q[b.z < -58 ? 2 : b.z < -24 ? x < 5 ? 1 : 3 : b.z > 50 ? 4 : x < -20 ? 0 : x < 25 ? 1 : 3]; };
 /** One vertical stretch of a tower with its own façade, colours and material. */
 function section(b, r, f0, last, kit) {
-  const L = !b.p, pool = L ? ['arcade', 'timber', 'bay', 'shutter', 'plain', 'stone', 'pagoda', 'green', 'patch', 'shutter', 'bay'] : b.poly ? ['curtain', 'fins', 'louver', 'ribbon', 'capsule', 'green', 'patch', 'plain'] : ['fins', 'louver', 'grid', 'diagrid', 'curtain', 'ribbon', 'capsule', 'green', 'patch', 'arcade']; if (b.p) for (const k of ['stone']) if (r() < .3) pool.push(k); let k = kit; while (!k || !kit && last && k === last.kit) k = pickR(r, pool);
+  const L = !b.p, pool = L ? ['arcade', 'timber', 'bay', 'shutter', 'plain', 'stone', 'pagoda', 'green', 'patch', 'shutter', 'bay'] : b.poly ? ['curtain', 'fins', 'louver', 'ribbon', 'capsule', 'green', 'patch', 'plain'] : ['fins', 'louver', 'grid', 'diagrid', 'curtain', 'ribbon', 'capsule', 'green', 'patch', 'arcade']; if (b.p === 2) pool[pool.indexOf('capsule')] = 'plain'; if (b.p) for (const k of ['stone']) if (r() < .3) pool.push(k); let k = kit; while (!k || !kit && last && k === last.kit) k = pickR(r, pool);
   const Q = r() < .82 ? quarter(b) : pickR(r, QUARTER[b.p]); let c = last && r() < .3 ? last.c : pickR(r, Q.c), acc = pickR(r, Q.a), m = L ? { arcade: 15, stone: 19, pagoda: 17, green: r() < .5 ? 15 : 17, patch: 1, bay: r() < .5 ? 15 : 17, plain: r() < .6 ? 15 : 17 }[k] ?? 17 : k === 'ribbon' ? 0 : k === 'stone' ? 19 : k === 'arcade' ? 17 : r() < .3 ? 11 : 1;
   if (k === 'timber') { c = pickR(r, [0xf3ead6, 0xf0dcb4, 0xe9c9b0, 0xdfe0cc, 0xd9a878]); acc = 0x5b3f2c; } return { f0, kit: k, st: KIT[k], c, acc, m, trim: L ? m === 15 ? 0xeadfca : c : c, balc: L ? !['bay', 'pagoda', 'stone'].includes(k) && r() < .8 : ['ribbon', 'plain', 'green', 'patch'].includes(k), solid: r() < .3 && !['timber', 'capsule'].includes(k) ? 1 << ri(r, 0, 8) : 0 };
 }
@@ -99,7 +102,7 @@ const pickR = (r, a) => a[r() * a.length | 0];
 /** Free distance around a point at deck level: to buildings, station, stairs, edges. Negative = blocked. */
 function clear(p, x, z, skip, own) {
   let d = 1e9; const fk = skip && !own ? 'mp' : 'fp'; for (const b of B) if (b.p === p && b !== skip && (own || !skip?.grp || b.grp !== skip.grp) && Math.abs(b.x - x) + Math.abs(b.z - z) < 70) d = Math.min(d, sdPoly(b[fk], x, z)); for (const h of HOUSES) if (h.p === p && !h.host && Math.abs(h.x - x) + Math.abs(h.z - z) < 24) d = Math.min(d, sdPoly(h.fp, x, z)); for (const w of WALLS[p]) for (let i = 0; i < w.pts.length - 1; i++) d = Math.min(d, sdSeg(w.pts[i], w.pts[i + 1], x, z) + (skip && !own ? .4 : 0)); for (let i = 0; i < RIM[p].length; i++) d = Math.min(d, sdSeg(RIM[p][i], RIM[p][(i + 1) % RIM[p].length], x, z));
-  const lx = stationX(p, x); const dx = Math.max(20.67 - lx, lx - 78.4), dz = Math.abs(z) - 12.33; d = Math.min(d, Math.max(dx, dz)); for (const s of STAIRS[p]) { const [u, v] = toL(s.F, x, z); d = Math.min(d, Math.max(Math.abs(u) - 2.4, -v - 2.5, v - 8.5)); } d = Math.min(d, obst(p, x, z), climbD(p, x, z), siteD(p, x, z), belowD(p, x, z)); return deckH(x, z) === null ? -1 : d;
+  const lx = stationX(p, x); if (p === GIANT.p) d = Math.min(d, rockD(0, x, z)); else d = Math.min(d, Math.max(20.67 - lx, lx - 78.4, Math.abs(z) - 12.33)); for (const s of STAIRS[p]) { const [u, v] = toL(s.F, x, z); d = Math.min(d, Math.max(Math.abs(u) - 2.4, -v - 2.5, v - 8.5)); } d = Math.min(d, obst(p, x, z), climbD(p, x, z), siteD(p, x, z), belowD(p, x, z)); return deckH(x, z) === null ? -1 : d;
 }
 /** The same, read between its grid points. */
 const softly = (p, x, z) => { const u = x - PLAT[p].cx + 101, v = z + 101, i = Math.floor(u), k = Math.floor(v), a = u - i, b = v - k, g = CG[p], q = (I, K) => g[K * 202 + I] ?? -1; return lerp(lerp(q(i, k), q(i + 1, k), a), lerp(q(i, k + 1), q(i + 1, k + 1), a), b); };
@@ -118,7 +121,7 @@ function planDecks() {
   REG[0] = [{ h: 0, pts: [O[9], ...e1, O[0], O[1], O[2], O[3], O[4], ...[...e3].reverse(), O[7], O[8]] }, { h: 4, pts: [O[10], ...e2, O[15], O[0], ...[...e1].reverse(), O[9]] }, { h: 4, pts: [O[7], ...e3, O[4], O[5], O[6]] }, { h: 8, pts: [O[10], ...e2, O[15], O[14], O[13], O[12], O[11]] }];
   WALLS[0] = [{ lo: 0, hi: 4, pts: [O[9], ...e1, O[0]], up: -1 }, { lo: 4, hi: 8, pts: [O[10], ...e2, O[15]], up: -1 }, { lo: 0, hi: 4, pts: [O[7], ...e3, O[4]], up: 1 }];
   const stair = (w, i, t) => { const W = WALLS[0][w], a = W.pts[i], b = W.pts[i + 1], x = lerp(a[0], b[0], t), z = lerp(a[1], b[1], t); let n = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); if (Math.cos(n) * W.up > 0) n += Math.PI; STAIRS[0].push({ w, i, t, x, z, F: mkFrame(x, z, n), hi: W.hi, lo: W.lo }); }; stair(0, 1, .42); stair(0, 2, .5); stair(0, 3, .55); stair(0, 0, .12); stair(1, 1, .5); stair(1, 0, .6); stair(1, 3, .5); stair(2, 1, .4); stair(2, 0, .5); stair(2, 2, .6);
-  const r = Math.sqrt(30000 / Math.PI), C2 = Array.from({ length: 72 }, (_, i) => [PX + Math.sin(i / 72 * 6.283185) * r * 1.0013, Math.cos(i / 72 * 6.283185) * r * 1.0013]); RIM[1] = C2; REG[1] = [{ h: 0, pts: C2 }]; RIM[2] = rectP(2, GIANT.rect); REG[2] = [{ h: 0, pts: RIM[2] }];
+  const r = Math.sqrt(30000 / Math.PI), C2 = Array.from({ length: 72 }, (_, i) => [PX + Math.sin(i / 72 * 6.283185) * r * 1.0013, Math.cos(i / 72 * 6.283185) * r * 1.0013]); RIM[1] = C2; REG[1] = [{ h: 0, pts: C2 }]; RIM[2] = rockRim(0); REG[2] = [{ h: 0, pts: RIM[2] }];
   for (const R of REG.flat()) { const X = R.pts.map(q => q[0]), Z = R.pts.map(q => q[1]); R.bb = [Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)]; }
 }
 /** Slide a new tower towards its nearest neighbour until only an alley is left. */
@@ -187,7 +190,7 @@ function plan() {
     if (sh === 'rect') { const W = pickR(q, [S9, S7, S5]), t = [[0, W, S5]]; if (q() < .5) t.push([5 + (q() * 5 | 0), W === S5 ? S7 : W - 2 * M, S5]); if (q() < .5 && hi > 16) t.push([14, S5, S5]); o.tiers = t; o.lo = hang; } else o.shape = sh; mast(x, z, an, o) || (o.shape && mast(x, z, an, { ...o, shape: 'round' })) || mast(x, z, an, { hi, tiers: [[0, S5, S5]], hat: o.hat, lo: hang }); } };
   ring(33, 8, -HPI + .62, [9, 24]); ring(59, 15, -HPI + .4, [5, 32]); ring(84.5, 22, -HPI + .15, [4, 28]);
   for (let t = 0, i = 0; t < 9000 && i < 26; t++) { const an = q() * 6.2832, R = 24 + Math.sqrt(q()) * 70, x = Math.sin(an) * R, z = Math.cos(an) * R; if (deckH(x + PX, z) === null || clear(1, x + PX, z) < 6) continue; if (mast(x, z, an, i % 3 === 1 ? { hi: rh(q, 4, 36), shape: 'round', hat: 'halo' } : { hi: rh(q, 4, 41), tiers: [[0, S5, S5]], hat: hats[i % 6], lo: R > 58 ? -3 - (q() * 5 | 0) : 0 })) { i++; snug(B[B.length - 1], 2.1, 1.9); } }
-  planGiant();
+  planGiant(); GIANT.X = (crag().floors[2].held.reduce((m, h, i) => h && !bayV(i) ? Math.max(m, Math.abs(bayU(i))) : m, 0) + .5) * M;
 }
 // ---------- skybridges between doors that face each other
 /** Not every building joins in on every level. A building that stays out has no door there, and is reached from the street or from
@@ -210,7 +213,7 @@ function shutStreets() {
 }
 function planBridges() {
   planDoors(); joinBlocks(); climbDoors();
-  for (const p of PS) { const P = PLAT[p]; for (const s of [-1, 1]) for (const x of [33, 66]) { const [X, Z] = stationXZ(p, x, s * 12.33); GATES[p].push({ key: s + ',' + x, x: X, z: Z, a: s * P.s > 0 ? 0 : Math.PI, f: 3 }); } if (!through(p)) GATES[p].push({ key: 'end', x: stationXZ(p, 20.67, 0)[0], z: 0, a: -P.s * HPI, f: 3, end: 1 }); }
+  for (const p of PS) { const P = PLAT[p]; for (const s of [-1, 1]) for (const x of through(p) ? [50 - 6 * M, 50 + 6 * M] : [33, 66]) { const [X, Z] = stationXZ(p, x, s * (through(p) ? OLDST.z : 12.33)); GATES[p].push({ key: s + ',' + x, x: X, z: Z, a: s * P.s > 0 ? 0 : Math.PI, f: 3 }); } if (!through(p)) GATES[p].push({ key: 'end', x: stationXZ(p, 20.67, 0)[0], z: 0, a: -P.s * HPI, f: 3, end: 1 }); }
   const badFloor = (b, f) => { if (f <= b.g || f >= b.hi - (b.poly ? 1 : 0)) return true; return b.poly ? b.poly.R(f - 1) - b.poly.R(f) > .4 : setbacks(b, f).some(d => d > .2); };
   /** Every window that could become a bridge door, with the point outside it. */
   const ends = (b, f) => bays(b, f).filter(d => !shopWall(b, f, d) && !mate(b, f, walls(b, f)[d.r], d.i) && !(b.doors[f] || []).some(o => { const e = doorAt(b, f, o.ang); return Math.hypot(e.x - d.x, e.z - d.z) < 4; })).map(d => { const [x, z] = toW(b.F, d.x, d.z); return { x, z, n: d.a + b.a, ang: d.ang, b, f, thru: b.poly ? 1 : Math.abs(Math.abs(d.ang) - HPI) < .01 ? 0 : 1 }; });
@@ -244,6 +247,7 @@ function planBridges() {
 // ---------- walking graph: points in open ground joined by clear lines, plus the terrace stairs
 const NAV = [];
 function planNav(p) {
+  if (p === GIANT.p) return NAV[p] = giantNav(null);
   coarse(p); const r = rng(8 + p), N = [], P = PLAT[p]; for (let t = 0; t < 14000 && N.length < 230; t++) { const x = P.cx + (r() * 2 - 1) * 100, z = (r() * 2 - 1) * 100, h = deckH(x, z); if (h === null || rough(p, x, z) < 1 || softly(p, x, z) < 1 || (!p && Math.hypot(x - P.cx, z) < 6.5) || N.some(n => Math.hypot(n.x - x, n.z - z) < 5)) continue; N.push({ x, z, y: h, e: [] }); }
   for (let t = 0; t < 16000 && N.length < 460; t++) { const x = P.cx + (r() * 2 - 1) * 100, z = (r() * 2 - 1) * 100, h = deckH(x, z); if (h === null || (!p && Math.hypot(x - P.cx, z) < 6.5) || N.some(n => Math.abs(n.x - x) < 3.2 && Math.hypot(n.x - x, n.z - z) < 3.2) || rough(p, x, z) < .78 || softly(p, x, z) < .78) continue; N.push({ x, z, y: h, e: [] }); }
   const link = (a, b) => { a.e.push(b); b.e.push(a); }; for (const s of STAIRS[p]) { const up = toW(s.F, 0, -1.4), dn = toW(s.F, 0, 7.4), u = { x: up[0], z: up[1], y: s.hi, e: [], st: 1 }, d = { x: dn[0], z: dn[1], y: s.lo, e: [], st: 1 }; link(u, d); N.push(u, d); }
@@ -252,7 +256,7 @@ function planNav(p) {
 }
 /** Where the middle of a train stands at a platform. */
 const stopX = p => PLAT[p].cx + PLAT[p].stop * PLAT[p].s;
-/** A point of a station, measured the way station() is built: the train stands round x = 50 and leaves towards larger x. */
-const stationXZ = (p, x, z) => [stopX(p) + (x - 50) * PLAT[p].s, z * PLAT[p].s], stationX = (p, x) => (x - stopX(p)) * PLAT[p].s + 50;
+/** The outline of a station, and a point in one, measured the way station() is built: the train stands round x = 50 and leaves towards larger x. */
+const hallP = p => { const [a, b, c] = through(p) ? [50 - OLDST.x, 50 + OLDST.x, OLDST.z] : [20.67, 78.4, 12.33]; return [[a, -c], [b, -c], [b, c], [a, c]].map(q => stationXZ(p, ...q)); }, stationXZ = (p, x, z) => [stopX(p) + (x - 50) * PLAT[p].s, z * PLAT[p].s], stationX = (p, x) => (x - stopX(p)) * PLAT[p].s + 50;
 /** Do the trains run on at both ends of this station? */
 const through = p => PLAT[p].stop === 0;
