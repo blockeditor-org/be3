@@ -18,6 +18,8 @@ pub struct View {
     pub spec: FrameSpec,
     pub docked: bool,
     pub fit: bool,
+    /// Nothing shows its editor (`editor-shown.hidden`).
+    pub hidden: bool,
 }
 
 impl View {

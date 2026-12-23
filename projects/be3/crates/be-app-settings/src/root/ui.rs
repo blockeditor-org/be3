@@ -15,8 +15,8 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::is_own_settings;
 use be_sdk_beui::{
-    BlockParent, BlockQuery, ContentProjection, Editor, LayeredSettings, LoadingPane, PushDevice,
-    PushDeviceWatch,
+    BlockParent, BlockQuery, ContentProjection, Editor, FailedPane, LayeredSettings, LoadingPane,
+    PushDevice, PushDeviceWatch,
 };
 use be_type_settings::EditorSettingsContent;
 use beui::Overflow;
@@ -70,18 +70,27 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let own = create_memo(move || ours.get() == Some(true));
     let blocked = blocked(editor, settings, own);
     let blocks = editor.blocks();
-    let _graph = store((
-        blocks.watch(BlockQuery::Roots),
-        blocks.watch(BlockQuery::Children(block)),
-    ));
+    let roots = store(blocks.watch(BlockQuery::Roots));
+    let _children = store(blocks.watch(BlockQuery::Children(block)));
     let shown = shown_block(editor);
     let push_device = editor.watch::<PushDeviceWatch>();
     // Nothing of it shows before the account's settings are known, which say what of it can be
     // changed: it would be drawn twice.
     let known = create_memo(move || ours.get().is_some());
-    let loading = || {
+    let failed = create_memo(move || match roots.with(|roots| roots.read()) {
+        Err(Pending::Failed(why)) => Some(why),
+        Ok(_) | Err(Pending::Loading) => None,
+    });
+    let loading = move || {
         view! {
-            <LoadingPane label="Loading settings…" />
+            <Show
+                value={failed}
+                fallback={|| view! {
+                    <LoadingPane label="Loading settings…" />
+                }}
+            >|why: ReadSignal<String>|
+                <FailedPane error={why.get_untracked()} />
+            </Show>
         }
     };
     view! {

@@ -1461,7 +1461,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let now_micros = self.clock.as_micros() as u64;
         let wall_micros = (beui_core::timer::TEST_WALL_CLOCK + self.clock).as_micros() as u64;
         inbox.push(Inbound::pushed(move |app| {
-            app.draw_frame(now_micros, wall_micros, true)
+            app.draw_frame(now_micros, wall_micros)
         }));
         for message in inbox {
             self.deliver(message);

@@ -328,6 +328,10 @@ pub mod types {
         /// Placed with a size of its own, the size it is laid out at, once the
         /// person or its placer sized it.
         pub size: Option<be_lib_geometry::Vec2>,
+        /// Nothing shows it, as in a dock tab that is hidden: its views stay as they are, and
+        /// it hears what is new, but nothing of them moves and none is painted until it is
+        /// shown again.
+        pub hidden: bool,
     }
 
     /// Maps a view's logical points to the host window's (host
@@ -3596,7 +3600,7 @@ pub mod app {
         /// the same, with nothing `presented`; its `laid-out` commit, if it sends
         /// one, says only what its editors say of themselves. So is one asked of
         /// an app given no screen, whose editors still say that.
-        async fn draw(now_micros: u64, wall_micros: u64, seen: bool) -> PresentCommit;
+        async fn draw(now_micros: u64, wall_micros: u64) -> PresentCommit;
         /// Stops the app; it answers once it saved what it holds.
         async fn shutdown();
     }

@@ -321,6 +321,12 @@ impl EditorSession {
         }
     }
 
+    /// Whether nothing shows it (`editor-shown.hidden`).
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn hidden(&self) -> bool {
+        self.shown.hidden
+    }
+
     /// The person ended the full screen it asked for.
     pub(crate) fn stop_presenting(&mut self) {
         self.host.present(false);
@@ -867,7 +873,7 @@ impl EditorSession {
             describe: state
                 .filter(|_| shown.placement.reports() && crate::screens::describing())
                 .map(|state| (state.epoch << 32) ^ crate::screens::described()),
-            seen: crate::screens::seen(),
+            hidden: self.shown.hidden,
             windows: state.is_some_and(|state| state.windows),
             fit: state.is_some_and(|state| state.fit),
             docked: state.is_some_and(|state| state.docked),

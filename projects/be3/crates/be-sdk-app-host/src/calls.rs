@@ -49,7 +49,6 @@ pub enum AppCall {
     Draw {
         now_micros: u64,
         wall_micros: u64,
-        seen: bool,
     },
     BlockTypes(Catalog),
     DebugTemplates(Vec<be_sdk_api::DebugTemplate>),

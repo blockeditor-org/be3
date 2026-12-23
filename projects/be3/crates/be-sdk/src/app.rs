@@ -128,7 +128,8 @@ pub struct ShownView {
     /// host holds none of its tree, so it describes the whole tree again rather than what
     /// changed (its screen changed, or describing started again).
     pub describe: Option<u64>,
-    pub seen: bool,
+    /// Nothing shows its editor (`editor-shown.hidden`).
+    pub hidden: bool,
     pub windows: bool,
     pub fit: bool,
     pub docked: bool,

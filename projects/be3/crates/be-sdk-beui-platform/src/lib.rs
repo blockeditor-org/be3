@@ -245,6 +245,7 @@ impl ModuleRunner {
                     spec: region.spec,
                     docked: region.docked,
                     fit: region.fit,
+                    hidden: region.hidden,
                 })
                 .collect(),
         );
@@ -1090,7 +1091,7 @@ impl Regions for ModuleRunner {
         }
         self.show(regions, ratio);
         self.runner
-            .set_occluded(!regions.iter().any(|region| region.seen));
+            .set_occluded(regions.iter().all(|region| region.hidden));
         if let Some(now) = be_sdk::frame_time() {
             self.runner.context().clock().set(now);
             beui_core::timer::pin_wall_clock(Some((now, be_sdk::wall_clock())));

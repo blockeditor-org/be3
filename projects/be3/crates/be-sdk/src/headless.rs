@@ -88,16 +88,10 @@ impl HeadlessApp {
         self.receive(Delivery::Input(batch))
     }
 
-    pub fn draw_frame(
-        &mut self,
-        now_micros: u64,
-        wall_micros: u64,
-        seen: bool,
-    ) -> Result<(), String> {
+    pub fn draw_frame(&mut self, now_micros: u64, wall_micros: u64) -> Result<(), String> {
         self.receive(Delivery::Draw {
             now_micros,
             wall_micros,
-            seen,
         })
     }
 

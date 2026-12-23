@@ -64,7 +64,7 @@ fn region(size: Vec2, visible: Vec2, pixels: [u32; 2]) -> ShownView {
         age: 0,
         spec: FrameSpec::default(),
         describe: None,
-        seen: true,
+        hidden: false,
         windows: false,
         fit: false,
         docked: false,

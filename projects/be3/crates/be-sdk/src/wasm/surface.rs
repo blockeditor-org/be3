@@ -136,13 +136,9 @@ impl Surfaces {
         if self.layout.is_empty() {
             return None;
         }
-        let ran = self.panes.run(
-            &self.layout,
-            screens,
-            &self.fresh,
-            crate::screens::seen(),
-            self.gpu.is_some(),
-        );
+        let ran = self
+            .panes
+            .run(&self.layout, screens, &self.fresh, self.gpu.is_some());
         let mut ran = ran;
         if !self.layout.same_placements(screens.layout()) {
             self.place(screens.layout().clone());

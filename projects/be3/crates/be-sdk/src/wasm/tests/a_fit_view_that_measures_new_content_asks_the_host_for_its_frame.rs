@@ -37,7 +37,6 @@ fn a_fit_view_that_measures_new_content_asks_the_host_for_its_frame() {
         Delivery::Draw {
             now_micros: 1,
             wall_micros: 1,
-            seen: true,
         },
     ];
     executor

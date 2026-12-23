@@ -45,7 +45,6 @@ fn draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them() {
     let draw = || AppCall::Draw {
         now_micros: 1,
         wall_micros: 1,
-        seen: true,
     };
     host.send([draw(), draw()]);
     let mut sent = Vec::new();

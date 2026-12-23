@@ -538,7 +538,7 @@ impl GraphState {
             let (results, retired) = (self.results.borrow(), self.retired.borrow());
             let answered = results.values().filter_map(|result| result.as_ref().ok());
             answered
-                .chain(retired.iter().map(|(_, blocks)| blocks))
+                .chain(retired.iter().rev().map(|(_, blocks)| blocks))
                 .flatten()
                 .find(|block| block.id == id)
                 .cloned()
@@ -832,3 +832,6 @@ impl SizesWatch {
         self.graph.on_size.add((self.query, id), Rc::new(run))
     }
 }
+
+#[cfg(test)]
+mod tests;

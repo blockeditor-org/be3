@@ -45,7 +45,6 @@ fn a_draw_that_finds_its_screens_gone_is_answered_with_nothing_presented() {
         AppCall::Draw {
             now_micros: 1,
             wall_micros: 1,
-            seen: true,
         },
         AppCall::Screens(Vec::new()),
         AppCall::Configure(2),

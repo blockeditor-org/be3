@@ -6,7 +6,7 @@ use super::*;
 fn what_is_sent_asks_for_a_frame_and_waits_for_the_session() {
     let mut run = Run::<()>::new(Session::new("Test", None), Preferences::default());
     run.session.start(0);
-    let due = |run: &Run<()>| run.pacing.will_draw(false, Duration::ZERO, 1);
+    let due = |run: &Run<()>| run.pacing.will_draw(Duration::ZERO, 1);
     assert!(run.send_for_frame(Vec::new()).is_empty());
     assert!(!due(&run), "nothing sent asks for no frame");
 

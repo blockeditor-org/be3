@@ -670,6 +670,14 @@ host holds that until due and asks once in its own frame, so an animating
 editor draws once per host frame and an editor not on screen is asked for
 nothing.
 
+An editor kept open that nothing shows (a hidden dock tab's) is told so
+(`EditorShown::hidden`, a view's `ShownView::hidden`). News still reaches it, so
+its tab's title and its dock stay right, but it paints nothing and what it asks
+of the clock is dropped (`Panes::run`); its first frame once shown again paints
+what it owes. A beui view's timers wait and its animations finish
+(`pause_while`, given by be-sdk-beui's `ViewWindow`), since one app's clock
+serves every editor it holds and a shown one would run a hidden one's.
+
 Each step's time is recorded per app in the host's performance report (the
 pacing group): the whole step, "GPU calls" (the time inside every gpu import
 except those that only record into a pass or bundle, such as draws, which are

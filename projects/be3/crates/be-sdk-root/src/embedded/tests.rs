@@ -16,7 +16,6 @@ const NOW: Duration = Duration::from_secs(5);
 fn asked(pacing: &mut Pacing) {
     let ask = pacing.ask(Asking {
         drawing: true,
-        seen: true,
         now: NOW,
         pass: 1,
         held: false,

@@ -31,7 +31,6 @@ impl Panes {
         layout: &ScreenLayout,
         screens: &mut Screens,
         fresh: &HashSet<u32>,
-        seen: bool,
         rendered: bool,
     ) -> Ran {
         let mut repaint = Duration::MAX;
@@ -39,10 +38,10 @@ impl Panes {
         let mut input_waiting = false;
         let dirty = screens.take_dirty();
         let repainting = std::mem::take(&mut self.repainting);
-        let unpainted = match seen {
-            true => std::mem::take(&mut self.unpainted),
-            false => HashSet::default(),
-        };
+        let mut unpainted = std::mem::take(&mut self.unpainted);
+        self.unpainted = unpainted
+            .extract_if(|instance| hidden(screens, *instance))
+            .collect();
         let mut painting = Vec::new();
         let mut loading = Vec::new();
         let now = crate::clock::frame_now();
@@ -83,11 +82,19 @@ impl Panes {
             .collect();
         let frames = screens.frame(&shown);
         for (placement, frame) in &frames {
-            if screens.session(placement.instance).is_none() {
+            let Some(session) = screens.session(placement.instance) else {
                 continue;
-            }
+            };
+            let hidden = session.hidden();
             let fresh = fresh.contains(&placement.surface);
             let changed = fresh || frame.changed;
+            if hidden {
+                // What it asks for waits with its painting, whatever kind of view it is.
+                if changed || frame.repaint_after.is_some() {
+                    self.unpainted.insert(placement.instance);
+                }
+                continue;
+            }
             animating |= frame.animating;
             input_waiting |= frame.input_waiting;
             if let Some(after) = frame.repaint_after {
@@ -103,21 +110,14 @@ impl Panes {
                 self.repainting.insert(placement.instance);
                 continue;
             }
-            let shown = seen || placement.view == ViewId::PREVIEW;
-            match (changed, shown) {
-                (true, true) => {
-                    if placement.view == ViewId::PREVIEW {
-                        self.previews.painted(placement.surface, now, fresh);
-                    }
-                    if frame.loading {
-                        loading.push(placement.screen);
-                    }
-                    painting.push(*placement);
+            if changed {
+                if placement.view == ViewId::PREVIEW {
+                    self.previews.painted(placement.surface, now, fresh);
                 }
-                (true, false) => {
-                    self.unpainted.insert(placement.instance);
+                if frame.loading {
+                    loading.push(placement.screen);
                 }
-                (false, _) => {}
+                painting.push(*placement);
             }
         }
         Ran {
@@ -183,6 +183,12 @@ impl Panes {
         }
         Ok(damage)
     }
+}
+
+fn hidden(screens: &mut Screens, instance: EditorInstanceId) -> bool {
+    screens
+        .session(instance)
+        .is_some_and(|session| session.hidden())
 }
 
 fn clear(device: &wgpu::Device, queue: &wgpu::Queue, view: &wgpu::TextureView) {

@@ -40,6 +40,9 @@ pub(crate) struct TriangleViews {
     /// An update to its tree that is not one, which a view describes on its next frame once a
     /// digit key asked for it: what a host's tests check a host refuses, stopping the app.
     broken: HashMap<ViewRef, Broken>,
+    /// The views that draw every frame, since a press of A: what a
+    /// host's tests check it asks a hidden tab's editor for no frame with.
+    animated: std::collections::HashSet<ViewRef>,
 }
 
 /// An update to the triangle's tree that AccessKit would reject, which keys 1 to 4 ask for.
@@ -162,6 +165,9 @@ impl ViewHandler for TriangleViews {
                 if stroke.key == Some(be_sdk::Key::P) {
                     paste();
                 }
+                if stroke.key == Some(be_sdk::Key::A) {
+                    self.animated.insert(region.id());
+                }
                 if let Some(broken) = stroke.key.and_then(Broken::of) {
                     self.broken.insert(region.id(), broken);
                 }
@@ -181,8 +187,12 @@ impl ViewHandler for TriangleViews {
         regions
             .iter()
             .map(|region| {
+                let animating = self.animated.contains(&region.id());
                 let mut frame = Frame {
-                    changed: !self.painted.get(&region.id()).copied().unwrap_or_default(),
+                    repaint_after: animating.then_some(std::time::Duration::ZERO),
+                    animating,
+                    changed: animating
+                        || !self.painted.get(&region.id()).copied().unwrap_or_default(),
                     painted: vec![region.rect],
                     description: self.describe(region),
                     ..Frame::default()
