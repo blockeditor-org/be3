@@ -78,6 +78,8 @@ Design principles:
 - If a request seems to require violating one of these, confirm with the user using AskUserQuestion before going ahead.
 - If a request asks for a feature that seems to violate standard conventions or user expectations, use AskUserQuestion to confirm.
 - These apply to be3, beside the repository's own in AGENTS.md.
+- General:
+  - Send updates from what changed, by identity: damage, the accessibility tree, layouts, anything that crosses the app protocol. Never find them by comparing outputs or trees, and never send a whole tree again because a part of it changed.
 - Sharing:
   - No in-app reach to strangers: every sharing or messaging relationship starts with an out-of-band contact link.
 - Testing:
@@ -87,7 +89,6 @@ Design principles:
 - beui:
   - beui is retained-mode and fine-grained reactive, like SolidJS. It is not like React or an immediate-mode UI: a component runs once, and changes reach the UI through signals. Use that reactivity rather than working around it: push changes, never poll for them, and don't rebuild trees to update them.
   - Keep a full layout from scratch O(n) in the number of nodes. Incremental relayout may do less, but don't add anything that makes a full layout worse than linear.
-  - Derive damage from the retained tree by identity, never by comparing paint output.
   - Add new beui components to beui-demo too.
   - Give styled components design tokens (a text size, a weight, a color role), never raw pixels or colors. Base components take concrete values and know nothing about the theme.
 - Apps:
