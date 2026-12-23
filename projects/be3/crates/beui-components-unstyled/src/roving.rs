@@ -811,11 +811,13 @@ pub(crate) fn menu_of<K: Clone + 'static>(
 }
 
 /// The items of `menu` while a menu of them is `built`.
-pub(crate) fn items_while(built: Signal<bool>, ItemMenu(items): ItemMenu) -> Children<MenuItem> {
+#[component]
+pub(crate) fn ItemsWhile(built: Signal<bool>, menu: ItemMenu) -> Children<MenuItem> {
+    let ItemMenu(items) = menu;
     let shown = view! {
         <Show value={built}>|| { items.call() }</Show>
     };
-    shown.into()
+    Children::<MenuItem>::from(shown)
 }
 
 /// `face` with `menu` as its context menu, if it has one.
@@ -826,7 +828,7 @@ pub(crate) fn WithMenu(face: NodeId, menu: Option<ItemContextMenu>) -> NodeId {
         Some(ItemContextMenu { items, popup }) => {
             let built = create_signal(false);
             view! {
-                <ContextMenu items={items_while(built, items)} built>||
+                <ContextMenu items={view! { <ItemsWhile built menu=items /> }} built>||
                     <List spacing=0.0>
                         {face}
                         <MenuPopup face=popup />

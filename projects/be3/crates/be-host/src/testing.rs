@@ -154,7 +154,9 @@ pub fn press_memory(pressed: Option<bool>) {
 }
 
 /// What draws `window` offscreen, as be-host's headless window is drawn.
-fn offscreen(window: WindowSize) -> Result<beui_renderer_wgpu::offscreen::OffscreenSurface, String> {
+fn offscreen(
+    window: WindowSize,
+) -> Result<beui_renderer_wgpu::offscreen::OffscreenSurface, String> {
     beui_host_window::block_on(beui_renderer_wgpu::offscreen::OffscreenSurface::new(
         (window.size.x * window.scale) as u32,
         (window.size.y * window.scale) as u32,

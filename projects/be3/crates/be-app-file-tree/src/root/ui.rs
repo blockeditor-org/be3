@@ -22,7 +22,7 @@ use uuid::Uuid;
 use super::arrange::{Arrangements, Display, Sort};
 use super::hits::{ContentHits, content_hits};
 use super::icons::IconGrid;
-use super::menu::{RowTools, paste_into, row_menu};
+use super::menu::{RowMenu, RowTools, has_menu, paste_into};
 use super::rename::Renaming;
 use super::rows::{
     Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, size_label,
@@ -238,7 +238,13 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                             api=collection
                                             item={item}
                                             current={focused}
-                                            menu={move |key: RowKey| row_menu(tools, key)}
+                                            menu={move |key: RowKey| {
+                                                has_menu(tree, &key).then(|| {
+                                                    ItemMenu::new(move || view! {
+                                                        <RowMenu tools key={key.clone()} />
+                                                    })
+                                                })
+                                            }}
                                             editing={renaming.editing()}
                                             drag={drag}
                                             drops={row_drops(editor, tree)}

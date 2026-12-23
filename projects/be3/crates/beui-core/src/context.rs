@@ -1147,12 +1147,7 @@ impl SoftwareKeyboard<'_> {
 
     /// What the keyboard, showing in `document`'s windows, leaves of `window`, whose content
     /// fills `rect`.
-    pub fn room(
-        &self,
-        document: &crate::document::Document,
-        window: WindowId,
-        rect: Rect,
-    ) -> Rect {
+    pub fn room(&self, document: &crate::document::Document, window: WindowId, rect: Rect) -> Rect {
         self.context
             .keyboard(|state| state.room(document, self.context, window, rect))
     }

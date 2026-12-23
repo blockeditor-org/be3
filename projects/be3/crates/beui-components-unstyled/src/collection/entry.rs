@@ -11,7 +11,7 @@ use crate::menu_trigger::MenuTrigger;
 use crate::parting::PartingEntry;
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::roving::{
-    CompositeEntry, CompositeEntryHandle, ItemContextMenu, WithMenu, items_while, menu_of,
+    CompositeEntry, CompositeEntryHandle, ItemContextMenu, ItemsWhile, WithMenu, menu_of,
 };
 use crate::text_input::{TextInput, TextInputHandle};
 use crate::{TextAreaGeometry, TextRowHandle};
@@ -277,7 +277,7 @@ pub fn CollectionEntryMenuButton(
         .expect("a `CollectionEntryMenuButton` is placed in an entry that has a menu");
     let built = create_signal(false);
     view! {
-        <Menu items={items_while(built, items)} built>||
+        <Menu items={view! { <ItemsWhile built menu=items /> }} built>||
             <List spacing=0.0>
                 <MenuTrigger
                     label="More actions"

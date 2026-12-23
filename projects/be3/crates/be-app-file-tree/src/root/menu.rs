@@ -45,22 +45,16 @@ impl RowTools {
     }
 }
 
-/// The menu of the row of `key`: what can be done to it, or to all the rows selected where it is one
-/// of several.
-pub(crate) fn row_menu(tools: RowTools, key: RowKey) -> Option<ItemMenu> {
-    let shown = untrack(|| tools.tree.find(&key))?;
-    if shown.id.is_none() && !shown.section && key != RowKey::Unfiled {
-        return None;
-    }
-    Some(ItemMenu::new(move || {
-        view! {
-            <RowMenu tools key={key.clone()} />
-        }
-    }))
+/// Whether the row of `key` has a menu (`RowMenu`).
+pub(crate) fn has_menu(tree: FileTree, key: &RowKey) -> bool {
+    untrack(|| tree.find(key))
+        .is_some_and(|shown| shown.id.is_some() || shown.section || *key == RowKey::Unfiled)
 }
 
+/// The menu of the row of `key`: what can be done to it, or to all the rows selected where it is one
+/// of several.
 #[component]
-fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
+pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Children<MenuItem> {
     let tree = tools.tree;
     let selected = tools.selection.get_untracked();
     if selected.len() > 1 && selected.contains(&key) {
