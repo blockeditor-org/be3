@@ -20,8 +20,8 @@ function finish(x0, z0, x1, z1, fc, fm, light, inten = 1, ring = 0) {
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = x0 + (x1 - x0) * (i + .5) / nx, z = z0 + (z1 - z0) * (j + .5) / nz; if (ring && Math.abs(x) < 4.6 && z > .7 && z < 4.6) continue; box(x - .35, top - .02, z - .35, x + .35, top, z + .35, light, 6, 0, 59); }
 }
 // ---------- building plans
-const dims = (b, f) => { if (f >= b.hi || f < b.lo) return [0, 0]; if (f < b.g - 1) return b.hang; let t = b.tiers[0]; for (const q of b.tiers) if (f >= q[0]) t = q; return [t[1], t[2]]; };
-const slabDims = (b, f) => { if (f === b.g) return dims(b, f); const a = dims(b, f), c = dims(b, f - 1); return [Math.max(a[0], c[0]), Math.max(a[1], c[1])]; };
+/** The slab under a floor covers that floor and the one below, so that a step back leaves a terrace. */
+const slabExt = (b, f) => { const a = ext(b, f); if (f === b.g) return a; const c = ext(b, f - 1); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])]; };
 const PITCHED = ['hip', 'gable', 'cone', 'dome', 'spire'], attic = b => PITCHED.includes(b.hat);
 const hsh = (...a) => { let h = 7; for (const v of a) h = Math.imul(h ^ (v + 101), 0x5bd1e995) ^ h >>> 13; return (h >>> 0) % 10007 / 10007; };
 /** What a floor is for (see uses.js): ['priv', use] is a floor of rooms, ['pub', use] one open space. */
@@ -30,12 +30,16 @@ function floorType(b, f) {
   return b.poly || (b.doors[f] || []).some(d => Math.abs(Math.cos(d.ang)) > 1e-3) ? ['pub', t] : ['priv', t];
 }
 const typeName = t => t[0] === 'roof' ? 'Roof' : t[0] === 'attic' ? 'Attic' : t[0] === 'pub' ? PUBLIC[t[1]][0] : PRIVATE[t[1]][0];
+/** How many bays wide the rooms across the corridor from the core are, by the length of the floor. */
+const FLATS = { 5: [2, 3], 6: [3, 3], 8: [3, 2, 3], 9: [3, 3, 3], 10: [3, 4, 3], 11: [4, 3, 4], 12: [4, 4, 4], 13: [3, 4, 3, 3] };
+/** A slim floor has rooms on the side of the core only; its corridor looks out of the windows opposite. */
+const oneSided = E => -E[1] < 3.4;
 /** Rooms on a corridor floor. r = side frame (0 north, 2 south); x along the corridor, z towards the window. */
 function units(b, f) {
-  if (b.poly) return polyUnits(b, f); const [W, D] = dims(b, f), n = Math.round(W / M), z1 = D / 2 - .3, out = [], h = hsh(b.id, f >> 1, 3);
-  const add = (r, i0, i1, ax) => { const mx0 = -W / 2 + i0 * M, mx1 = -W / 2 + i1 * M, x0 = Math.max(mx0 + .05, -W / 2 + .3), x1 = Math.min(mx1 - .05, W / 2 - .3), w = x1 - x0; out.push({ r, i0, i1, n: i1 - i0, mx0, x0, x1, z0: 1.15, z1, dx: w < 3.2 ? (x0 + x1) / 2 : x0 + 3.3, annex: ax, letter: 'ABCDEF'[out.length] }); };
-  let i = 0; for (const s of n === 11 ? [4, 3, 4] : n === 9 ? [3, 3, 3] : n === 7 ? (h < .5 ? [3, 4] : [4, 3]) : [2, 3]) { add(2, i, i + s); i += s; }
-  add(0, 0, (n - 3) / 2, 0); add(0, (n + 3) / 2, n, 1); return out;
+  if (b.poly) return polyUnits(b, f); const E = ext(b, f), n = Math.round((E[2] - E[0]) / M), out = [], h = hsh(b.id, f >> 1, 3);
+  const add = (r, i0, i1, ax) => { const s = side(E, r), mx0 = s.x0 + i0 * M, mx1 = s.x0 + i1 * M, x0 = Math.max(mx0 + .05, s.x0 + .3), x1 = Math.min(mx1 - .05, s.x1 - .3), w = x1 - x0; out.push({ r, i0, i1, n: i1 - i0, mx0, x0, x1, z0: 1.15, z1: s.h - .3, dx: w < 3.2 ? (x0 + x1) / 2 : x0 + 3.3, annex: ax, letter: 'ABCDEF'[out.length] }); };
+  let i = 0; if (!oneSided(E)) for (const s of FLATS[n] || (h < .5 ? [3, 4] : [4, 3])) { add(2, i, i + s); i += s; }
+  const l = Math.round((-CW - E[0]) / M); if (l) add(0, 0, l, 0); add(0, l + 3, n, 1); return out;
 }
 /** The largest useful rectangles in front of, beside and behind the core of a round tower. */
 function polyZones(b, f) {
@@ -47,13 +51,13 @@ function polyZones(b, f) {
 function polyUnits(b, f) {
   const k = b.id * 64 + f; let o = polyUnits.memo.get(k); if (o) return o; o = []; polyZones(b, f).forEach((z, i) => { if (!z || z[1] - z[0] < 2.2 || z[3] - z[2] < 2.4) return; const r = i & 1 ? 0 : 2, [x0, x1] = r ? [-z[1], -z[0]] : [z[0], z[1]], [z0, z1] = r ? [-z[3], -z[2]] : [z[2], z[3]], w = x1 - x0; o.push({ r, n: 2, i0: 0, i1: 1, mx0: x0, x0: x0 + .05, x1: x1 - .05, z0: z0 + .05, z1, dx: w < 3.3 ? (x0 + x1) / 2 : x0 + 3.25 < x1 - .6 ? x0 + 3.25 : x1 - .7, letter: 'ABCD'[o.length], poly: 1 }); }); polyUnits.memo.set(k, o); return o;
 } polyUnits.memo = new Map();
-const hasBalcony = (b0, f) => { const b = view(b0, f); const t = floorType(b, f); if (b.poly || t[0] !== 'priv' || f <= b.g || !['flat', 'hotel'].includes(t[1])) return false; const a = dims(b, f), c = dims(b, f - 1); return a[0] === c[0] && a[1] === c[1] && b.balc; };
+const hasBalcony = (b0, f) => { const b = view(b0, f); const t = floorType(b, f); if (b.poly || t[0] !== 'priv' || f <= b.g || !['flat', 'hotel'].includes(t[1])) return false; return b.balc && setbacks(b, f).every(d => !d); };
 /** Is there air for a balcony outside this flat? */
-function roomOut(b, f, u) { const mid = toW(b.F, (u.r === 2 ? -1 : 1) * (-dims(b, f)[0] / 2 + (u.i1 - .5) * M), (u.r === 2 ? -1 : 1) * (dims(b, f)[1] / 2 + .9)); if (UPS.some(q => q.p === b.p && Math.abs(q.f - f) < 1 && hullD(q, ...mid) < 1.6) || STEPS.some(s => s.p === b.p && rectD(s, ...mid, 1.95, -3, 3) < 1.6 && f * FH < s.y1 + 2) || (f - b.g) * FH < 7 && passNear(b.p, ...mid) < 1) return false; const [W, D] = dims(b, f), s = u.r === 2 ? -1 : 1, x = s * (-W / 2 + (u.i1 - .5) * M), z = s * (D / 2 + 1.7), P = [[x - 1.4, z], [x + 1.4, z]].map(q => toW(b.F, ...q)); return P.every(q => B.every(o => o.id === b.id || o.p !== b.p || Math.hypot(o.x - q[0], o.z - q[1]) > o.rad + 2 || f >= o.hi + 2 || sdPoly(o.mp, ...q) > .25) && BRIDGES.every(o => o.p !== b.p || Math.abs(o.A.f - f) > 1 && Math.abs(o.Z.f - f) > 1 || sdSeg(o.a, o.b, ...q) > 2)); }
+function roomOut(b, f, u) { const s = u.r === 2 ? -1 : 1, w = side(ext(b, f), u.r), x = s * (w.x0 + (u.i1 - .5) * M), mid = toW(b.F, x, s * (w.h + .9)); if (UPS.some(q => q.p === b.p && Math.abs(q.f - f) < 1 && hullD(q, ...mid) < 1.6) || STEPS.some(s => s.p === b.p && rectD(s, ...mid, 1.95, -3, 3) < 1.6 && f * FH < s.y1 + 2) || (f - b.g) * FH < 7 && passNear(b.p, ...mid) < 1) return false; const z = s * (w.h + 1.7), P = [[x - 1.4, z], [x + 1.4, z]].map(q => toW(b.F, ...q)); return P.every(q => B.every(o => o.id === b.id || o.p !== b.p || Math.hypot(o.x - q[0], o.z - q[1]) > o.rad + 2 || f >= o.hi + 2 || sdPoly(o.mp, ...q) > .25) && BRIDGES.every(o => o.p !== b.p || Math.abs(o.A.f - f) > 1 && Math.abs(o.Z.f - f) > 1 || sdSeg(o.a, o.b, ...q) > 2)); }
 /** Street doors on every side, and terrace doors where a tower steps in. Runs before the bridges are planned. */
 function planDoors() {
   for (const b of B) { const Q = [0, HPI, Math.PI, -HPI], cl = d => clear(b.p, ...toW(b.F, d.x + Math.sin(d.a) * 1.9, d.z + Math.cos(d.a) * 1.9), b, 1); let D = doorsWhere(b, b.g, (q, d) => cl(d) > .75); if (!D.length) D = [bays(b, b.g).map(d => [cl(d), d]).sort((u, v) => v[0] - u[0])[0][1]]; b.doors[b.g] = D.map(d => ({ ang: d.ang, to: 'Street' }));
-    for (let f = b.g + 1; f < b.hi; f++) { if (b.poly) { if (b.poly.R(f - 1) - b.poly.R(f) > 1.9) b.doors[f] = Q.map(ang => ({ ang, to: 'Terrace' })); } else { const a = dims(b, f), c = dims(b, f - 1); if (c[0] - a[0] > 3.4) b.doors[f] = [HPI, -HPI].map(ang => ({ ang, to: 'Terrace' })); if (c[1] - a[1] > 3.4) (b.doors[f] ??= []).push({ ang: 0, to: 'Terrace' }, { ang: Math.PI, to: 'Terrace' }); } }
+    for (let f = b.g + 1; f < b.hi; f++) { if (b.poly) { if (b.poly.R(f - 1) - b.poly.R(f) > 1.9) b.doors[f] = Q.map(ang => ({ ang, to: 'Terrace' })); } else { const S2 = setbacks(b, f); for (const [r, ang] of [[1, HPI], [3, -HPI], [0, 0], [2, Math.PI]]) if (S2[r] > 1.7) (b.doors[f] ??= []).push({ ang, to: 'Terrace' }); } }
     b.dp = openings(b, b.g).map(d => toW(b.F, d.x + Math.sin(d.a) * 1.5, d.z + Math.cos(d.a) * 1.5)); }
 }
 // ---------- shells: every tower is modelled in its own frame, seen from anywhere
@@ -78,31 +82,32 @@ function shell(b) {
     // floor slab
     if (b.poly) { const t = gr ? 0 : .1, A = pts(b, f, t); if (gr) { polySlab(A, 0, 0, topc, 2, [], 1); polySlab(A, -4 - f * FH, -4 - f * FH, 0x8a9096, 1, [], 2); polySolid(A, -.3, 0, null); }
       else { const Z = pts(b, f - 1, t), same = !roof && Math.abs(b.poly.R(f) - b.poly.R(f - 1)) < .01 && b.poly.tw(f) === b.poly.tw(f - 1) || roof, ed = [f % 5 ? b.trim : b.acc, 0], dr = b.poly.R(f - 1) - b.poly.R(Math.min(f, b.hi - 1)); polySlab(Z, -.3, same ? 0 : -.15, dr > 1.3 || roof ? topc : 0x999999, 2, [HOLE], 15, ed); if (!same) polySlab(A, -.15, dr > 0 ? .004 : 0, topc, 2, [HOLE], 15, ed); polySolid(dr >= 0 ? Z : A, -.3, 0, [HX0, HZ0, HX1, HZ1]); if (!same && Math.abs(dr) < .5) polySolid(A, -.3, 0, [HX0, HZ0, HX1, HZ1]); if (dr > 1.3 || roof && !attic(b)) { const E = pts(b, f - 1, -.1); E.forEach((p, i) => { const q = E[(i + 1) % E.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), on = t => [lerp(p[0], q[0], t / l), lerp(p[1], q[1], t / l)]; closedRuns(roof ? B[b.id] : { p: b.p }, l, t => { const e = on(t), k = 1 + .8 / Math.hypot(...e); return toW(b.F, e[0] * k, e[1] * k); }, (u, v) => railTo(on(u), on(v)), roof ? undefined : f); }); } } }
-    else { const [W, D] = dims(b, f), [sw, sd] = slabDims(b, f), t = gr ? 0 : .1, terr = !roof && !gr && f > b.g && (sw > W + 3.4 || sd > D + 3.4), x = sw / 2 + t, z = sd / 2 + t; if (terr) topc = 0xb9ab98;
-      if (f === b.lo && !gr) box(-x, -.3, -z, x, 0, z, b.acc, 1, 1); else if (f === b.lo) { box(-x, -.3, -z, x, 0, z, topc, 2, 1, 4); box(-x, -4 - f * FH, -z, x, -.3, z, 0x8a9096, 1, 0, 8); } else ringSlab(-x, -z, x, z, -.3, 0, topc, 2, 1, 63, { f: 51, r: 0, c: f % 5 ? b.trim : b.acc, m: 0 });
-      if (roof && !attic(b) || terr) for (let r = 0; r < 4; r++) at(0, 0, 0, r, () => { const l = r & 1 ? sd : sw, h = r & 1 ? sw : sd, set = r & 1 ? sw - W : sd - D; closedRuns(roof ? B[b.id] : { p: b.p }, l, t => toW(b.F, wx(t - l / 2, h / 2 + .6), wz(t - l / 2, h / 2 + .6)), (u, v) => { box(u - l / 2, 0, h / 2 - .08, v - l / 2, .25, h / 2 + .1, b.acc, 0, 0); rail(u - l / 2, v - l / 2, h / 2 - .1); }, roof ? undefined : f); if (terr && set > 1) for (const q of [-1, 1]) box(q * l * .28 - 1.6, 0, h / 2 - .75, q * l * .28 + 1.6, .5, h / 2 - .2, 0xf4efe4, 0, 1), [-1.1, -.3, .5, 1.2].forEach(e => blob(q * l * .28 + e, .65, h / 2 - .48, .36, LEAF[(b.id + f) % 4])); }); }
-    if (roof) { if (attic(b)) atticRoof(b); else { const q = b.poly ? b.poly.R(f - 1) * Math.cos(Math.PI / b.poly.n) * 1.41 : 0, [w, d] = b.poly ? [q, q] : slabDims(b, f); hat(b, w, d); roofTop(b, w, d); } return; }
+    else { const E = ext(b, f), Q = slabExt(b, f), t = gr ? 0 : .1, set = [0, 1, 2, 3].map(r => side(Q, r).h - side(E, r).h), terr = !roof && !gr && f > b.g && set.some(d => d > 1.7), x0 = Q[0] - t, z0 = Q[1] - t, x1 = Q[2] + t, z1 = Q[3] + t; if (terr) topc = 0xb9ab98;
+      if (f === b.lo && !gr) box(x0, -.3, z0, x1, 0, z1, b.acc, 1, 1); else if (f === b.lo) { box(x0, -.3, z0, x1, 0, z1, topc, 2, 1, 4); box(x0, -4 - f * FH, z0, x1, -.3, z1, 0x8a9096, 1, 0, 8); } else ringSlab(x0, z0, x1, z1, -.3, 0, topc, 2, 1, 63, { f: 51, r: 0, c: f % 5 ? b.trim : b.acc, m: 0 });
+      if (roof && !attic(b) || terr) for (let r = 0; r < 4; r++) at(0, 0, 0, r, () => { const s = side(Q, r), { h } = s, l = s.x1 - s.x0, mx = (s.x0 + s.x1) / 2; for (const [p, q] of openRuns(b, f, s, r)) closedRuns(roof ? B[b.id] : { p: b.p }, q - p, t => toW(b.F, wx(p + t, h + .6), wz(p + t, h + .6)), (u, v) => { box(p + u, 0, h - .08, p + v, .25, h + .1, b.acc, 0, 0); rail(p + u, p + v, h - .1); }, roof ? undefined : f); if (terr && set[r] > .5) for (const q of [-1, 1]) { const c = mx + q * l * .28; box(c - 1.6, 0, h - .75, c + 1.6, .5, h - .2, 0xf4efe4, 0, 1); [-1.1, -.3, .5, 1.2].forEach(e => blob(c + e, .65, h - .48, .36, LEAF[(b.id + f) % 4])); } }); }
+    if (roof) { if (attic(b)) atticRoof(b); else { const q = b.poly ? b.poly.R(f - 1) * Math.cos(Math.PI / b.poly.n) * 1.41 : 0, E = b.poly ? 0 : slabExt(b, f), [w, d] = b.poly ? [q, q] : [2 * Math.min(-E[0], E[2]), 2 * Math.min(-E[1], E[3])]; /* what is put on a roof goes round the core */ hat(b, w, d); roofTop(b, w, d); } return; }
     // walls
-    const ty = floorType(b, f), li = ty[0] === 'pub' ? PUBLIC[ty[1]][3] : PRIVATE[ty[1]][5], bb = pts(b, f).reduce((q, p) => [Math.max(q[0], Math.abs(p[0])), Math.max(q[1], Math.abs(p[1]))], [0, 0]), fr = b.rooms[f] = newRoom(-bb[0] + .3, 0, -bb[1] + .3, bb[0] - .3, 3.6, bb[1] - .3, li, .95);
-    if (f === -1) { const [W, D] = dims(b, f); for (let r = 0; r < 4; r++) at(0, 0, 0, r, () => { const l = r & 1 ? D : W, h = (r & 1 ? W : D) / 2; box(-l / 2 + (r & 1) * .3, 0, h - .3, l / 2 - (r & 1) * .3, 3.7, h, 0x999999, 1, 1, 32, { f: 32, r: fr, c: 0xaeb7b5, m: 1 }); }); return; }
+    const ty = floorType(b, f), li = ty[0] === 'pub' ? PUBLIC[ty[1]][3] : PRIVATE[ty[1]][5], bb = pts(b, f).reduce((q, p) => [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])], [0, 0, 0, 0]), fr = b.rooms[f] = newRoom(bb[0] + .3, 0, bb[1] + .3, bb[2] - .3, 3.6, bb[3] - .3, li, .95);
+    if (f === -1) { for (let r = 0; r < 4; r++) at(0, 0, 0, r, () => { const { h, x0, x1 } = side(ext(b, f), r); box(x0 + (r & 1) * .3, 0, h - .3, x1 - (r & 1) * .3, 3.7, h, 0x999999, 1, 1, 32, { f: 32, r: fr, c: 0xaeb7b5, m: 1 }); }); return; }
     const us = hasBalcony(b, f) ? units(b, f).filter(u => roomOut(b, f, u)) : [], ops = openings(b, f), big = gr || (b.doors[f] || []).some(d => d.deck) || ty[0] === 'pub' && !b.poly && (b.doors[f] || []).length > 0, sill = big ? 0 : s.sill, head = big ? Math.max(3.3, s.head) : s.head, pw = big ? Math.min(s.pw, .3) : s.pw, alt = { f: 32, r: fr, c: inner, m: 0 }, wc = gr && L && b.kit === 'timber' ? 0x9a8a78 : b.c, wm = gr && L && b.kit === 'timber' ? 19 : b.m;
     for (const w of walls(b, f)) at(0, 0, 0, w.a / HPI, () => {
-      const h = w.h, z0 = h - .3, r = w.r, st = (!b.poly || walls(b, f).length === 4) && r & 1 ? .3 : 0, e0 = w.x0 + st, e1 = w.x1 - st, n = w.n, m0 = (w.x1 - w.x0) / n, X = i => w.x0 + i * m0, op = {}, bal = {}; for (const o of ops) if (o.r === r) op[o.i] = 1.9; for (const u of us) if (u.r === r && u.n > 1) op[u.i1 - 1] ??= bal[u.i1 - 1] = 1.2; let run = e0;
+      const mated = Array.from({ length: w.n }, (_, i) => !!mate(b, f, w, i)), h = w.h, z0 = h - .3, r = w.r, st = (!b.poly || walls(b, f).length === 4) && r & 1 ? .3 : 0, e0 = w.x0 + st, e1 = w.x1 - st, n = w.n, m0 = (w.x1 - w.x0) / n, X = i => w.x0 + i * m0, op = [], bal = {}; for (const o of ops) if (o.r === r) op[o.i] = 1.9; for (const u of us) if (u.r === r && u.n > 1) op[u.i1 - 1] ??= bal[u.i1 - 1] = 1.2; let run = e0;
       for (let i = 0; i <= n; i++) box(Math.max(e0, X(i) - pw), 0, z0, Math.min(e1, X(i) + pw), 3.7, h, wc, wm, 0, 51, alt);
       for (let i = 0; i < n; i++) {
         const a = Math.max(e0, X(i) + pw), c = Math.min(e1, X(i + 1) - pw), sd = hsh(b.id, f, r, i), m = (a + c) / 2;
-        if (op[i]) { const q = Math.min(op[i], c - a) / 2; box(a, 0, z0, m - q, 3.7, h, b.acc, 0, 0, 51, alt); box(m + q, 0, z0, c, 3.7, h, b.acc, 0, 0, 51, alt); box(m - q, 2.5, z0, m + q, 3.7, h, b.acc, 0, 0, 56, alt); solid(run, 0, z0, m - q, 3.7, h); solid(m - q, 2.5, z0, m + q, 3.7, h); if (!gr && !bal[i]) { box(m - 1.3, 2.56, h, m + 1.3, 2.84, h + .035, 0xf4efe4, 11); at(m, 0, 0, 0, () => nameBoard(b, 2.7, h + .045, .22, 2.5)); } run = m + q; continue; }
+        if (op[i]) { const q = Math.min(op[i], c - a) / 2; box(a, 0, z0, m - q, 3.7, h, b.acc, 0, 0, 51, alt); box(m + q, 0, z0, c, 3.7, h, b.acc, 0, 0, 51, alt); box(m - q, 2.5, z0, m + q, 3.7, h, b.acc, 0, 0, 56, alt); solid(run, 0, z0, m - q, 3.7, h); solid(m - q, 2.5, z0, m + q, 3.7, h); if (!gr && !bal[i] && !mated[i]) { box(m - 1.3, 2.56, h, m + 1.3, 2.84, h + .035, 0xf4efe4, 11); at(m, 0, 0, 0, () => nameBoard(b, 2.7, h + .045, .22, 2.5)); } run = m + q; continue; }
+        if (mated[i]) { box(a, 0, z0, c, 3.7, h, wc, wm, 0, 48, alt); continue; } // the next block of the same building stands here
         if (b.solid >> i & 1 && !big && !b.poly && r < 3) { box(a, 0, z0, c, 3.7, h, b.c, b.m, 0, 48, alt); detail(() => { const k = sd * 4 | 0; if (k === 0) box(a + .1, .3, h, c - .1, 3.4, h + .04, b.acc, 0); else if (k === 1) for (let i = 0; i < 12; i++) blob(a + hsh(b.id, f, i) * (c - a), .2 + hsh(i, f, r) * 3.3, h + .05, .35, LEAF[i % 4]); else if (k === 2) for (let i = 0; i < 4; i++) cyl(a + .3 + i * .32, 0, h + .15, .1, .1, 3.7, [0xd8d3c6, 0x8f979d, b.acc, 0xc79a68][i], 11, 7); }); continue; }
         const bay = 0 || b.kit === 'capsule' && !gr && !big || b.kit === 'bay' && !big && n > 2 && i % 3 === 1 && !op[i - 1] && !op[i + 1];
         if (sill) box(a, 0, z0, c, sill, h, wc, wm, 0, 52, alt); if (head < 3.69) box(a, head, z0, c, 3.7, h, wc, wm, 0, 56, alt); { const e = .002; for (const [y, Y] of [[0, sill], [head, 3.7]]) if (Y - y > .01) box(a - .008, y, z0 + e, c + .008, Y, h - e, wc, wm, 0, 48, alt); } if (!bay) pane(a, sill, c, head, h - .15, sd);
         if (bay) soft(a - .3, .2, h, c + .3, 3.6, h + 1); detail(() => facadeBay(b, f, a, c, m, h, z0, sill, head, sd, big, gr, bay, alt, shut));
       }
-      solid(run, 0, z0, e1, 3.7, h); detail(() => facadeBand(b, f, w, h, gr, op, X));
+      solid(run, 0, z0, e1, 3.7, h); for (let i = 0; i < n;) { if (mated[i]) { i++; continue; } let j = i; while (j < n && !mated[j]) j++; const i0 = i; detail(() => facadeBand(b, f, { ...w, x0: X(i0), x1: X(j), n: j - i0 }, h, gr, op.slice(i0), k => X(i0 + k))); i = j; }
       for (const u of us) if (u.r === r && u.n > 1 && bal[u.i1 - 1]) detail(() => piece('balcony', () => { const x0 = X(u.i1 - 1) + .08, x1 = x0 + M - .16, d = 1.5, k = (b.id + f) % 3; box(x0, -.2, h + .1, x1, 0, h + d, L ? 0x6b5a48 : b.trim, L ? 3 : 0, 1); rail(x0, x1, h + d - .06, L ? 0x2a2e33 : 0xe9e6de); railZ(h + .1, h + d - .06, x0 + .05, L ? 0x2a2e33 : 0xe9e6de); railZ(h + .1, h + d - .06, x1 - .05, L ? 0x2a2e33 : 0xe9e6de); if (L) for (const q of [x0 + .3, x1 - .3]) beam([q, -.9, h + .02], [q, -.22, h + d - .2], .07, .07, 0x2a2e33, 11); if (k < 2) { for (const [x, z, q] of [[.4, 1.1, .17], [.5, .6, .13]]) cyl(x0 + x, 0, h + z, q * .8, q, .24, 0xb4583c, 0, 9); blob(x0 + .4, .44, h + 1.1, .28, LEAF[(f + u.i0) % 4]); blob(x0 + .5, .38, h + .6, .2, k ? 0xe8553a : LEAF[(f + r) % 4]); } }), L && (b.id + f) % 3 === 2 && awning(X(u.i1 - 1) + .08, X(u.i1 - 1) + M - .08, 2.9, h, 1.1, CLOTH[(b.id + f) % 8]));
     });
   }))(view(b, f));
   at(0, b.g * FH, 0, 0, () => {
-    R = 0; if (!b.poly && ['plain', 'grid'].includes(b.kit) && b.seg.length < 2) b.tiers.forEach((t, k) => { const y0 = Math.max(0, t[0] - b.g) * FH, y1 = ((b.tiers[k + 1]?.[0] ?? b.hi) - b.g) * FH, x = t[1] / 2, z = t[2] / 2, e = b.kit === 'arcade' ? .1 : .22; for (const a of [-1, 1]) for (const c of [-1, 1]) if (b.kit === 'arcade') for (let y = y0; y < y1 - .5; y += 1) { const q = Math.round(y) & 1 ? .34 : .55; box(Math.min(a * x + a * .07, a * (x - q)), y + .02, c * z - .02 + (c < 0 ? -.05 : 0), Math.max(a * x + a * .07, a * (x - q)), y + .96, c * z + .02 + (c > 0 ? .05 : 0), b.trim, 17); } else box(a * x - e, y0, c * z - e, a * x + e, y1 - .33, c * z + e, b.acc, 0); });
+    R = 0; if (!b.poly && ['plain', 'grid'].includes(b.kit) && b.seg.length < 2) b.tiers.forEach((t, k) => { const y0 = Math.max(0, t[0] - b.g) * FH, y1 = ((b.tiers[k + 1]?.[0] ?? b.hi) - b.g) * FH, E = rectAt(...t.slice(1)), e = .22; for (const x of [E[0], E[2]]) for (const z of [E[1], E[3]]) box(x - e, y0, z - e, x + e, y1 - .33, z + e, b.acc, 0); });
     // entrances
     for (const [k, d] of openings(b, b.g).entries()) at(d.x, 0, d.z, d.a / HPI, () => { piece('tower entrance', () => { const e = canopy(b, d); soft(-2, 2.6, 0, 2, 3.9, e); if (L) { plank([[-1.7, 3.35, 0], [1.7, 3.35, 0], [1.9, 2.72, e], [-1.9, 2.72, e]], .05, 0xa8573a, 16, 0x6d4630, 3); for (const q of [-1.5, 1.5]) beam([q, 1.9, .03], [q, 2.72, e - .25], .1, .12, 0x5b3f2c, 3); nameBoard(b, 3.62, .19, .42, 3.3); box(-1.7, 3.38, .01, 1.7, 3.86, .17, 0xf4efe4, 0); } else { box(-2, 2.75, 0, 2, 2.87, e, b.acc, 0, 0); box(-1.8, 2.735, .1, 1.8, 2.75, e - .1, 0xffe2b8, 14, 0, 8); nameBoard(b, 3.15, e - .4, .46, 3.3); box(-1.7, 2.87, e - .5, 1.7, 3.44, e - .41, 0x333333); }
       }); if (k & 1) { const w0 = walls(b, b.g).find(w => w.r === d.r), bx0 = w0 ? (w0.x1 - w0.x0) / w0.n / 2 : 1.37; later(() => piece('blade sign', () => at(bx0, 0, .75, 1, () => { const bg = b.dist.c, y = L ? 6.6 : 9.2, sz = L ? .6 : .95, o = { vert: 1, bg, em: 1.1 }, t0 = TRYING, S0 = S; TRYING = 1; S = signSink(); const [w, hh] = sign(b.name, 0, -99, 0, sz, o); TRYING = t0; S = S0; const arms = [-.3, .3].map(q => { for (let t = w / 2 + .05; t < 1.9; t += .02) { const [X, Z] = toW(FR, wx(t, 0), wz(t, 0)); if (inWall(b.p, X, Z, T.y + y + q * hh, 0)) return t; } return 0; }); if (arms.includes(0)) return; for (const r of [0, 2]) at(0, 0, 0, r, () => sign(b.name, 0, y, .08, sz, o)); box(-w / 2 - .06, y - hh / 2 - .06, -.07, w / 2 + .06, y + hh / 2 + .06, .07, 0xf4efe4, 11); arms.forEach((t, i) => { const q = i ? .3 : -.3; box(w / 2, y + q * hh, -.03, t + .03, y + q * hh + .06, .03, 0x3a4a52, 11); }); }))); } });
@@ -156,7 +161,7 @@ function core(b, f, tgt) { // stair + lift walls around the core; z 1.1..4.1
 }
 /** Pitched roof over a real attic: tiles outside, boards inside, colliders that follow the slope. */
 function atticRoof(b) {
-  const f = b.hi, e = 1, tile = pickR(rng(b.seed + 3), [0xb5532f, 0xa8482c, 0x8a4a38, 0x5f6b70, 0xc0653a, 0x4f6a5c]), rect = !b.poly, [W, D] = rect ? dims(b, f - 1) : [0, 0], ws = walls(b, f - 1), ap = rect ? D / 2 : ws[0].h, sl = b.hat === 'spire' ? 2.3 : b.hat === 'dome' ? 1.15 : b.hat === 'cone' ? 1.5 : D < 14 ? 1.02 : .78, H = e + ap * sl, fr = b.rooms[f] = newRoom(-(rect ? W / 2 : ap), 0, -(rect ? D / 2 : ap), rect ? W / 2 : ap, H, rect ? D / 2 : ap, 0xffd9a8, .8), wood = 0x9a6b42;
+  const f = b.hi, e = 1, tile = pickR(rng(b.seed + 3), [0xb5532f, 0xa8482c, 0x8a4a38, 0x5f6b70, 0xc0653a, 0x4f6a5c]), rect = !b.poly, E = ext(b, f - 1), [W, D] = rect ? [E[2] - E[0], E[3] - E[1]] : [0, 0], ws = walls(b, f - 1), ap = rect ? D / 2 : ws[0].h, sl = b.hat === 'spire' ? 2.3 : b.hat === 'dome' ? 1.15 : b.hat === 'cone' ? 1.5 : D < 14 ? 1.02 : .78, H = e + ap * sl, fr = b.rooms[f] = newRoom(-(rect ? W / 2 : ap), 0, -(rect ? D / 2 : ap), rect ? W / 2 : ap, H, rect ? D / 2 : ap, 0xffd9a8, .8), wood = 0x9a6b42;
   const two = (P, Q) => { R = 0; plank(P, .1, tile, 16, 0x5b3f2c, 3); R = fr; sheet(Q.map(p => [p[0], p[1] - .16, p[2]]), wood, 3, -1); }, gable = b.hat === 'gable', o = .55;
   R = 0; for (const w of ws) at(0, 0, 0, w.a / HPI, () => { const g = rect && w.r & 1; box(w.x0 + (g ? .3 : 0), 0, w.h - .3, w.x1 - (g ? .3 : 0), e, w.h, b.c, b.m, 1, 52, { f: 32, r: fr, c: 0xe6d8c0, m: 17 }); });
   const lev = b.hat === 'dome' ? t => Math.sqrt(1 - t * t) : t => 1 - t; // horizontal scale at height fraction t
@@ -192,7 +197,7 @@ function roofTop(b, W, D) {
 const chunkM = new Mesher(120000);
 function buildChunk(b, f, dry = 0) {
   FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const ch = CH = { b, f, doors: [], rooms: [], col: [], spots: [] }; G = dry ? DRY : chunkM.reset(); C = ch.col; SPOTS = ch.spots; S = signSink(); RN = rng(b.seed + f * 977); NEST = 0; const sp = new Space(), sp0 = SP; SP = [sp]; SOFTQ = []; RBS = [];
-  const [W, D] = b.poly ? [0, 0] : dims(b, f), ty = floorType(b, f), roof = f === b.hi, low = f === b.lo;
+  const E = ext(b, f), ty = floorType(b, f), roof = f === b.hi, low = f === b.lo;
   at(0, f * FH, 0, 0, () => {
     // stairs and lift doors
     const sr = newRoom(-CW, 0, 1.15, 1.4, roof ? 2.96 : 4, 4.05, 0xfff0d8, .85); R = sr; UN = -1;
@@ -205,24 +210,24 @@ function buildChunk(b, f, dry = 0) {
     door(2.8, 1.1, 0, 1.3, 2.25, { lift: b, f, c: 0xd9dcdc, m: 11 });
     if (roof) { if (attic(b)) furnishAttic(b); return; }
     if (b.poly) ty[0] === 'priv' ? polyRooms(b, f, ty, low) : polyFloor(b, f, ty, low); else if (ty[0] === 'pub') {
-      const [lab, fc, fm, li, fill] = PUBLIC[ty[1]], hx = W / 2 - .3, hz = D / 2 - .3; finish(-hx, -hz, hx, hz, fc, fm, li, 1, low ? 1 : 2);
-      const od = openings(b, f), g = r => od.some(d => d.r === r && Math.min(Math.abs(d.x), Math.abs(d.z)) > .1) ? 1.6 : .7, n = g(2), so = g(0), e = g(1), w = g(3), zones = [[-hx + w, -1.7, -hz + n, -1.9], [1.7, hx - e, -hz + n, -1.9], [-hx + w, -CW - 1.5, 1.6, hz - so], [CW + 1.5, hx - e, 1.6, hz - so]];
+      const [lab, fc, fm, li, fill] = PUBLIC[ty[1]], ax = E[0] + .3, az = E[1] + .3, hx = E[2] - .3, hz = E[3] - .3; finish(ax, az, hx, hz, fc, fm, li, 1, low ? 1 : 2);
+      const od = openings(b, f), g = r => od.some(d => d.r === r && Math.min(Math.abs(d.x), Math.abs(d.z)) > .1) ? 1.6 : .7, n = g(2), so = g(0), e = g(1), w = g(3), zones = [[ax + w, -1.7, az + n, -1.9], [1.7, hx - e, az + n, -1.9], [ax + w, -CW - 1.5, 1.6, hz - so], [CW + 1.5, hx - e, 1.6, hz - so]];
       zones.forEach((z, k) => { if (z[1] - z[0] > 1.1 && z[3] - z[2] > 1.1) fill(...z, k); });
-      at(-.3, 2.95, 1.04, 2, () => sign(lab, 0, 0, 0, .55, { bg: '#0d5456' })); for (const s of [-1, 1]) for (const q of [-1, 1]) if (hx > 7) cyl(s * (CW + .7), 0, q > 0 ? 4.8 : -1.75, .2, .2, 3.55, b.acc, 0, 12, 1);
+      at(-.3, 2.95, 1.04, 2, () => sign(lab, 0, 0, 0, .55, { bg: '#0d5456' })); for (const s of [-1, 1]) for (const q of [-1, 1]) if ((s > 0 ? hx : -ax) > 7 && (q > 0 || az < -4)) cyl(s * (CW + .7), 0, q > 0 ? 4.8 : -1.75, .2, .2, 3.55, b.acc, 0, 12, 1);
       at(0, 0, 4.16, 0, () => { F.art(-2, 0, 0, 1.8, 1.2, 1.1); F.art(1.6, 0, 0, 1.8, 1.2, 1.1); }); if (hz > 7) { F.plant(-3.6, 4.6, 1.3); F.plant(3.6, 4.6, 1.3); }
     } else {
-      const [, word, walls, fc, fm, li] = PRIVATE[ty[1]], hx = W / 2 - .3, wall = walls[(b.id + f) % walls.length];
-      finish(-hx, -1.05, hx, 1.05, b.p ? 0x7f8f92 : 0x9c5a48, 4, 0xffe9cf, .85); const cr = R;
+      const [, word, walls, fc, fm, li] = PRIVATE[ty[1]], ax = E[0] + .3, hx = E[2] - .3, wall = walls[(b.id + f) % walls.length];
+      finish(ax, oneSided(E) ? E[1] + .3 : -1.05, hx, 1.05, b.p ? 0x7f8f92 : 0x9c5a48, 4, 0xffe9cf, .85); const cr = R;
       for (const [ui, u] of units(b, f).entries()) at(0, 0, 0, u.r, () => {
         UN = ui;         u.wall = wall; R = cr; partX(u.x0 - (u.r ? .05 : 0), u.x1 + (u.r ? .05 : 0), 1.1, [{ c: u.dx, w: 1 }], wall); lockLast(b, f, ui, .85); at(u.dx + .85, 1.6, 1.04, 2, () => sign(typeof HOME !== 'undefined' && HOME && isHomeUnit(b, f, ui) ? HOME.sign : flo(f, b) + u.letter, 0, 0, 0, .2, { bg: '#0d5456' }));
         finish(u.x0, u.z0, u.x1, u.z1, fc, fm, li, .95); if (u.r === 2 && u.i0 > 0) partZ(1.1, u.z1, u.mx0, [], wall); if (u.r === 0 && !u.annex) partZ(4.15, u.z1, -CW, [], wall); const rr = R;
         if (u.annex) { const c = Math.min(5.1, (4.2 + u.z1) / 2); partZ(4.15, u.z1, CW, [{ c, w: .9 }], wall); finish(-CW + .05, 4.15, CW - .05, u.z1, fc, fm, li, .9); const zz = u.z1; NEST = 0; if (ty[1] === 'store') { F.rack(-2.5, zz - 1, 0); F.rack(-1.5, zz - 1, 0); F.shelf(1, zz - .5, 2, 2); } else { F.books(-1.6, 4.4, 0, 2.2); F.art(1.5, 4.16, 0, 1.4, .9); if (zz > 7) { F.sofa(-1.5, zz - 1.6, 2, 2.2, pick(CLOTH)); F.desk(-3.2, zz - .8, 1, .4); F.rug(-1, zz - 2.8, 3, 1.8); } F.plant(3.4, zz - .5, 1.3); F.seatBench(1.2, zz - .5, 2, 1.8, 0xa9764a, .3); } R = rr; }
         NEST = 1; furnish(ty[1], u); NEST = 0; UN = -1;
       });
-      for (const s of [-1, 1]) if (!(b.doors[f] || []).some(d => d.ang * s > 1)) F.plant(s * (hx - .4), .6, 1.2);
+      for (const s of [-1, 1]) if (!(b.doors[f] || []).some(d => d.ang * s > 1)) F.plant(s > 0 ? hx - .4 : ax + .4, .6, 1.2);
     }
     R = b.rooms[f]; for (const d of openings(b, f)) at(d.x, 0, d.z, d.a / HPI, () => { at(0, 2.85, -.306, 2, () => doorBoards(b, f, d)); const lv = levelOf(b, f); door(0, -.15, 0, 1.9, 2.5, { c: 0x9fd0ce, m: 0, lock: lv !== 'open' && { level: lv, side: -1, at: 1.07, off: .2 } }); if (lv !== 'open') at(0, 2.38, .06, 0, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22', em: 1 })); });
-    if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.n > 1 && roomOut(b, f, u) && !openings(b, f).some(o => o.r === u.r && o.i === u.i1 - 1)) at(0, 0, 0, u.r, () => door(-W / 2 + (u.i1 - .5) * M, D / 2 - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }));
+    if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.n > 1 && roomOut(b, f, u) && !openings(b, f).some(o => o.r === u.r && o.i === u.i1 - 1)) at(0, 0, 0, u.r, () => { const s = side(E, u.r); door(s.x0 + (u.i1 - .5) * M, s.h - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }); });
   });
   { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } SP = sp0; RBS = null;
   if (dry) { FR = F_WORLD; CH = null; SPOTS = null; return ch; }
@@ -253,9 +258,9 @@ function polyRooms(b, f, ty, low) {
   R = hall; at(0, 0, 4.16, 0, () => { F.art(-2, 0, 0, 1.8, 1.2, 1.1); F.art(1.6, 0, 0, 1.8, 1.2, 1.1); });
 }
 /** How high the ridge or the tip of a roof is above its own floor. */
-const atticTop = b => { const rect = !b.poly, D = rect ? dims(b, b.hi - 1)[1] : 0, ap = rect ? D / 2 : walls(b, b.hi - 1)[0].h; return 1 + ap * (b.hat === 'spire' ? 2.3 : b.hat === 'dome' ? 1.15 : b.hat === 'cone' ? 1.5 : D < 14 ? 1.02 : .78); };
+const atticTop = b => { const rect = !b.poly, E = ext(b, b.hi - 1), D = rect ? E[3] - E[1] : 0, ap = rect ? D / 2 : walls(b, b.hi - 1)[0].h; return 1 + ap * (b.hat === 'spire' ? 2.3 : b.hat === 'dome' ? 1.15 : b.hat === 'cone' ? 1.5 : D < 14 ? 1.02 : .78); };
 function furnishAttic(b) {
-  R = b.rooms[b.hi]; const [W, D] = b.poly ? [14, 13] : dims(b, b.hi - 1), k = b.id % 3; box(-1.2, 3.0, -.12, 1.2, 3.03, .12, 0xffd9a0, 6); for (const s of [-1, 1]) cyl(s, 3.03, 0, .012, .012, Math.max(.5, b.rooms[b.hi] ? atticTop(b) - 3.4 : 1), 0x333333, 0, 4); F.rug(0, -2.6, 3.4, 2.4);
+  R = b.rooms[b.hi]; const E = ext(b, b.hi - 1), W = b.poly ? 14 : E[2] - E[0], k = b.id % 3; box(-1.2, 3.0, -.12, 1.2, 3.03, .12, 0xffd9a0, 6); for (const s of [-1, 1]) cyl(s, 3.03, 0, .012, .012, Math.max(.5, b.rooms[b.hi] ? atticTop(b) - 3.4 : 1), 0x333333, 0, 4); F.rug(0, -2.6, 3.4, 2.4);
   if (k === 0) { F.sofa(0, -4.2, 0, 2.2, pick(CLOTH)); F.round(0, -2.6, .4, 0xa9764a, .4); F.books(-CW - .4, 2.6, 3, 1.8); F.lamp(1.7, -4); } else if (k === 1) { for (const x of [-2.4, 0, 2.4]) F.bed(x, -3.6, 0, 1); F.lamp(1.2, -4.2); } else { F.table(0, -2.8, 2.2, 1); F.chair(-.6, -3.7, 0, pick(CLOTH), .3); F.chair(.6, -1.9, 2, pick(CLOTH), .3); F.shelf(-CW - .5, 2.6, 3, 1.8); }
   if (W > 14) for (let i = 0; i < 9; i++) F.crate((i & 1 ? 1 : -1) * (W / 2 - 2.1 - RN() * 2), (i >> 1) * 1.1 - 2.2); F.plant(3.6, -3.4, 1.2); spot(1.4, 0, -1.2, 1);
 }

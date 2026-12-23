@@ -92,7 +92,7 @@ function resize() { const w = innerWidth, h = innerHeight, r = Math.min(devicePi
 
 // ---------- streaming
 const live = new Map();
-function chunkDist(b, f) { const c = camera.position, [x, z] = toL(b.F, c.x, c.z), dy = Math.max(0, f * FH - c.y, c.y - (f + 1) * FH); if (b.poly) return Math.hypot(Math.max(0, Math.hypot(x, z) - (f === b.hi ? 6 : b.poly.R(f))), dy); const [W, D] = f === b.hi && !attic(b) ? [9, 9] : dims(b, Math.min(f, b.hi - 1)); return Math.hypot(Math.max(0, Math.abs(x) - W / 2), dy, Math.max(0, Math.abs(z) - D / 2)); }
+function chunkDist(b, f) { const c = camera.position, [x, z] = toL(b.F, c.x, c.z), dy = Math.max(0, f * FH - c.y, c.y - (f + 1) * FH); if (b.poly) return Math.hypot(Math.max(0, Math.hypot(x, z) - (f === b.hi ? 6 : b.poly.R(f))), dy); const E = f === b.hi && !attic(b) ? rectAt(9, 9) : ext(b, Math.min(f, b.hi - 1)); return Math.hypot(Math.max(0, E[0] - x, x - E[2]), dy, Math.max(0, E[1] - z, z - E[3])); }
 function ensure(b, f) { if (f < b.lo || f > b.hi) return; const k = b.id * 64 + f + 16; let c = live.get(k); if (!c) { c = buildChunk(b, f); live.set(k, c); c.pl = placeOf.get(k); if (c.pl) { c.pl.ch = c; if (!c.pl.roof) c.spots.forEach((s, i) => s.ref = c.pl.slots[i]); } scene.add(c.mesh); fix(c.mesh); if (c.sign) { scene.add(c.sign); fix(c.sign); } } c.used = game.time; return c; }
 function stream() {
   for (const h of HOUSES) { const d = Math.hypot(camera.position.x - h.x, camera.position.z - h.z); h.mesh.visible = d < 45 && Math.abs(camera.position.y - h.y - 6) < 30; h.glass.visible = d < 42; }

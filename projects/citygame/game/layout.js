@@ -30,15 +30,27 @@ const SHAPES = {
   stack: r => { const s = r() * 9 | 0; return { n: 4, R: f => [13, 11.9, 13, 12.4][(f + s >> 2) & 3], tw: f => Math.PI / 4 + (((f + 40 >> 2) + s) % 3 - 1) * .16 }; },
   mast: () => ({ n: 18, R: f => f < 2 ? 11.5 : f >= 18 && f <= 20 ? [14.5, 17, 14.5][f - 18] : f >= 31 && f <= 33 ? [12, 14, 12][f - 31] : 8.3, tw: () => 0 }),
 };
+/** A rectangle W by D whose middle lies ox, oz from the lift core: [x0, z0, x1, z1]. */
+const rectAt = (W, D, ox = 0, oz = 0) => [ox - W / 2, oz - D / 2, ox + W / 2, oz + D / 2];
+/** Where the walls of a square floor stand, measured from the core. Every floor may have its own rectangle, off the middle too, as long as the core is inside. */
+const ext = (b, f) => { if (f >= b.hi || f < b.lo) return [0, 0, 0, 0]; if (f < b.g - 1) return rectAt(...b.hang); let t = b.tiers[0]; for (const q of b.tiers) if (f >= q[0]) t = q; return rectAt(t[1], t[2], t[3], t[4]); };
+/** One side of a rectangle as a wall sees it: r quarter turns from +z, h from the core, x0..x1 along it. */
+const side = (E, r) => r === 0 ? { h: E[3], x0: E[0], x1: E[2] } : r === 1 ? { h: E[2], x0: -E[3], x1: -E[1] } : r === 2 ? { h: -E[1], x0: -E[2], x1: -E[0] } : { h: -E[0], x0: E[1], x1: E[3] };
+/** How far each side of a floor steps in from the floor below; negative where it hangs over. */
+const setbacks = (b, f) => { const A = ext(b, f), D = ext(b, f - 1); return [0, 1, 2, 3].map(r => side(D, r).h - side(A, r).h); };
+/** The block of the same building that stands right against bay i of a wall, if there is one. */
+const mate = (b, f, w, i) => { if (!b.grp) return null; const u = w.x0 + (i + .5) * (w.x1 - w.x0) / w.n, h = w.h + .4, c = Math.cos(w.a), s = Math.sin(w.a), q = toW(b.F, u * c + h * s, h * c - u * s); return b.grp.find(o => o !== b && f >= o.g && f < o.hi && inPoly(footAt(o, f), ...q)) || null; };
+/** The stretches of one side of a roof or terrace that no neighbouring block closes: those need a railing. */
+function openRuns(b, f, s, r) { if (!b.grp) return [[s.x0, s.x1]]; const n = Math.round((s.x1 - s.x0) / M), w = { ...s, a: r * HPI, n }, o = []; for (let i = 0; i < n; i++) if (!mate(b, f, w, i) && !mate(b, f - 1, w, i)) { const x = s.x0 + i * M, l = o[o.length - 1]; l && Math.abs(l[1] - x) < .01 ? l[1] = x + M : o.push([x, x + M]); } return o; }
 /** Outer polygon of a floor in building space, clockwise from +z. */
-const pts = (b, f, grow = 0) => { if (b.poly) { const g = Math.max(b.g, Math.min(b.hi - 1, f)), R = b.poly.R(g) + grow / Math.cos(Math.PI / b.poly.n), t = b.poly.tw(g), out = []; for (let i = 0; i < b.poly.n; i++) { const a = t + i * 2 * Math.PI / b.poly.n; out.push([Math.sin(a) * R, Math.cos(a) * R]); } return out; } const [W, D] = f >= b.hi ? dims(b, b.hi - 1) : dims(b, f), x = W / 2 + grow, z = D / 2 + grow; return [[-x, z], [x, z], [x, -z], [-x, -z]]; };
+const pts = (b, f, grow = 0) => { if (b.poly) { const g = Math.max(b.g, Math.min(b.hi - 1, f)), R = b.poly.R(g) + grow / Math.cos(Math.PI / b.poly.n), t = b.poly.tw(g), out = []; for (let i = 0; i < b.poly.n; i++) { const a = t + i * 2 * Math.PI / b.poly.n; out.push([Math.sin(a) * R, Math.cos(a) * R]); } return out; } const [x0, z0, x1, z1] = ext(b, Math.min(f, b.hi - 1)); return [[x0 - grow, z1 + grow], [x1 + grow, z1 + grow], [x1 + grow, z0 - grow], [x0 - grow, z0 - grow]]; };
 /** Outer walls of a floor: a = facing angle, h = distance from the core axis, x0..x1 along it, n window bays. */
 function walls(b, f) {
-  if (!b.poly) { const [W, D] = dims(b, f); return [0, 1, 2, 3].map(r => ({ r, a: r * HPI, h: (r & 1 ? W : D) / 2, x0: -(r & 1 ? D : W) / 2, x1: (r & 1 ? D : W) / 2, n: Math.round((r & 1 ? D : W) / M) })); }
+  if (!b.poly) { const E = ext(b, f); return [0, 1, 2, 3].map(r => { const s = side(E, r); return { r, a: r * HPI, ...s, n: Math.round((s.x1 - s.x0) / M) }; }); }
   const { n } = b.poly, R = b.poly.R(f), t = b.poly.tw(f), hl = R * Math.sin(Math.PI / n), h = R * Math.cos(Math.PI / n); return Array.from({ length: n }, (_, i) => ({ r: i, a: t + (i + .5) * 2 * Math.PI / n, h, x0: -hl, x1: hl, n: Math.max(1, Math.round(2 * hl / M)) }));
 }
 /** The window bay a direction from the core passes through: position and facing in building space. */
-function doorAt(b, f, ang) { for (const w of walls(b, f)) { const d = norm(ang - w.a); if (Math.abs(d) > 1.45) continue; const x = w.h * Math.tan(d); if (x < w.x0 - 1e-6 || x > w.x1 + 1e-6) continue; const m = (w.x1 - w.x0) / w.n, i = Math.min(w.n - 1, Math.max(0, Math.floor((x - w.x0) / m + 1e-6))), cx = w.x0 + (i + .5) * m, c = Math.cos(w.a), s = Math.sin(w.a); return { r: w.r, i, x: cx * c + w.h * s, z: -cx * s + w.h * c, a: w.a }; } return null; }
+function doorAt(b, f, ang) { for (const w of walls(b, f)) { const d = norm(ang - w.a); if (Math.abs(d) > 1.55) continue; const x = w.h * Math.tan(d); if (x < w.x0 - 1e-6 || x > w.x1 + 1e-6) continue; const m = (w.x1 - w.x0) / w.n, i = Math.min(w.n - 1, Math.max(0, Math.floor((x - w.x0) / m + 1e-6))), cx = w.x0 + (i + .5) * m, c = Math.cos(w.a), s = Math.sin(w.a); return { r: w.r, i, x: cx * c + w.h * s, z: -cx * s + w.h * c, a: w.a }; } return null; }
 /** Every window bay of a floor that could hold a door. */
 const bays = (b, f) => walls(b, f).flatMap(w => { const m = (w.x1 - w.x0) / w.n, c = Math.cos(w.a), s = Math.sin(w.a); return Array.from({ length: w.n }, (_, i) => { const u = w.x0 + (i + .5) * m, x = u * c + w.h * s, z = -u * s + w.h * c; return { ang: Math.atan2(x, z), x, z, a: w.a, r: w.r, i, off: Math.abs(u) }; }); });
 /** One door for every stretch of wall where the floor outside is good: the middle of each wall, or of each run round a many-sided tower. */
@@ -121,7 +133,7 @@ function plan() {
 function planBridges() {
   planDoors();
   for (const p of [0, 1]) { const P = PLAT[p]; for (const s of [-1, 1]) for (const x of [33, 66]) GATES[p].push({ key: s + ',' + x, x: P.cx + P.s * x, z: P.s * s * 12.33, a: s * P.s > 0 ? 0 : Math.PI, f: 3 }); GATES[p].push({ key: 'end', x: P.cx + P.s * 20.67, z: 0, a: -P.s * HPI, f: 3, end: 1 }); }
-  const badFloor = (b, f) => { if (f <= b.g || f >= b.hi - (b.poly ? 1 : 0)) return true; const A = b.poly ? [b.poly.R(f), b.poly.R(f)] : dims(b, f), D = f - 1 >= b.lo ? b.poly ? [b.poly.R(f - 1), b.poly.R(f - 1)] : dims(b, f - 1) : A; return D[0] - A[0] > .4 || D[1] - A[1] > .4; };
+  const badFloor = (b, f) => { if (f <= b.g || f >= b.hi - (b.poly ? 1 : 0)) return true; return b.poly ? b.poly.R(f - 1) - b.poly.R(f) > .4 : setbacks(b, f).some(d => d > .2); };
   /** Every window that could become a bridge door, with the point outside it. */
   const ends = (b, f) => bays(b, f).filter(d => !(b.doors[f] || []).some(o => { const e = doorAt(b, f, o.ang); return Math.hypot(e.x - d.x, e.z - d.z) < 4; })).map(d => { const [x, z] = toW(b.F, d.x, d.z); return { x, z, n: d.a + b.a, ang: d.ang, b, f, thru: b.poly ? 1 : Math.abs(Math.abs(d.ang) - HPI) < .01 ? 0 : 1 }; });
   const fits = (A, Z, p) => { const l = Math.min(1.6, Math.hypot(A.x - Z.x, A.z - Z.z) * .32), a = [A.x + Math.sin(A.n) * l, A.z + Math.cos(A.n) * l], b = [Z.x + Math.sin(Z.n) * l, Z.z + Math.cos(Z.n) * l], L = Math.hypot(b[0] - a[0], b[1] - a[1]), rise = Math.abs(A.f - Z.f); if (L < .6 || L > (rise ? 34 : 38) || (rise && L < rise * 6.2 + 2.6)) return null; const w = Math.atan2(b[0] - a[0], b[1] - a[1]); if (Math.abs(norm(w - A.n)) > .62 || Math.abs(norm(w + Math.PI - Z.n)) > .62) return null; const D = Math.hypot(A.x - Z.x, A.z - Z.z); let post = null; if (D > 10 && D > spans(A.f * FH - Math.min(...[.3, .5, .7].map(t => floorBelow(p, lerp(A.x, Z.x, t), lerp(A.z, Z.z, t), A.f * FH, true)))) && !(post = pierUnder(p, A, Z, D))) return null;
