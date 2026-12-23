@@ -217,12 +217,7 @@ impl ServerStore {
         commit: CommitId,
     ) -> Result<u64, ServerError> {
         let bytes: i64 = connection
-            .prepare_cached(
-                "SELECT COALESCE(SUM(sizes.bytes), 0)
-                 FROM (SELECT DISTINCT hash FROM commit_objects
-                       WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3) held
-                 JOIN object_sizes sizes ON sizes.hash = held.hash",
-            )?
+            .prepare_cached(COMMIT_BYTES)?
             .query_row(
                 params![
                     organization.to_string(),
@@ -918,25 +913,31 @@ fn block_payer(
     parse_uuid(&payer)
 }
 
+/// The sizes of the distinct objects a commit holds. Asked for as `DISTINCT` rows, SQLite would
+/// read them in the order of `commit_objects_hash`, through every commit of the organization.
+pub(crate) const COMMIT_BYTES: &str = "SELECT COALESCE(SUM(bytes), 0) FROM object_sizes
+     WHERE hash IN (SELECT hash FROM commit_objects
+                    WHERE organization_id = ?1 AND block_id = ?2 AND commit_id = ?3)";
+
+/// The objects a block holds, one held twice named twice: a `UNION` of them reads through every
+/// commit of the organization, as in `COMMIT_BYTES`.
+pub(crate) const BLOCK_OBJECTS: &str =
+    "SELECT hash FROM commit_objects WHERE organization_id = ?1 AND block_id = ?2
+     UNION ALL SELECT hash FROM block_objects WHERE organization_id = ?1 AND block_id = ?2";
+
 /// The distinct objects a block holds, by any version or by `HoldObjects`.
 fn block_objects(
     connection: &Connection,
     organization: Uuid,
     block: Uuid,
-) -> Result<Vec<Hash>, ServerError> {
-    let mut statement = connection.prepare_cached(
-        "SELECT hash FROM commit_objects WHERE organization_id = ?1 AND block_id = ?2
-         UNION SELECT hash FROM block_objects WHERE organization_id = ?1 AND block_id = ?2",
-    )?;
+) -> Result<BTreeSet<Hash>, ServerError> {
+    let mut statement = connection.prepare_cached(BLOCK_OBJECTS)?;
     let rows = statement.query_map(
         params![organization.to_string(), block.to_string()],
         |row| row.get::<_, String>(0),
     )?;
-    let mut hashes = Vec::new();
-    for row in rows {
-        hashes.push(Hash::from_hex(&row?).ok_or(ServerError::Corrupt)?);
-    }
-    Ok(hashes)
+    rows.map(|row| Hash::from_hex(&row?).ok_or(ServerError::Corrupt))
+        .collect()
 }
 
 fn held_by_block(
