@@ -299,7 +299,10 @@ void main(){float s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 
  float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,2.6),p=texelFetch(uL,ivec2(0),0).r;o=vec4(p>0.?mix(p,e,uK):e);}`;
 const OUT_FS = `precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU),E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=slope(vU,uP);for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
+/** Where a corner of one wall lies on the edge of another a pixel here and there falls between the two, and what is bright behind shines through. A pixel far lighter than its neighbours on both sides, which lie on one wall near by, takes their colour; nothing painted is as thin as that so close. */
+float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
+bool gap(vec2 e,float c,float l,out vec3 k){vec3 p=texture(uT,vU-e).rgb,q=texture(uT,vU+e).rgb;float u=lum(p),v=lum(q);if(l<1.35*max(u,v)||abs(u-v)>.3*max(u,v))return false;float a=1./dz(vU-e),b=1./dz(vU+e);k=(p+q)*.5;return abs(a-b)<.08*a&&(a>.4||a>.02&&c<.95*min(a,b));}
+void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU);vec3 k9;float l9=lum(t.rgb);if(gap(vec2(uP.x,0),c0,l9,k9)||gap(vec2(0,uP.y),c0,l9,k9)){t.rgb=k9;c0=1./dz(vU-vec2(uP.x,0));}float E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=slope(vU,uP);for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
  vec3 c=t.rgb;float ao=mix(fx.a,1.,smoothstep(1.2,3.5,dot(c,vec3(.33))));vec3 al=c/(max(c.r,max(c.g,c.b))+.05);c*=mix(vec3(ao),vec3(1.),(1.-ao)*al*.35);
  c+=fx.rgb;c+=texture(uB,vU).rgb*.13;c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=pow(aces(c),vec3(1./2.2));
  c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.99,78.23)))*43758.5)-.5)/160.;o=vec4(c,1.);}`;
