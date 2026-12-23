@@ -53,9 +53,10 @@ Notes on particular calls:
   adds no credentials: tokens, their expiry and rotation are the app's. In a
   browser CORS applies. The block stack's instance sends it over the network it
   was granted (`net::fetch`, projects/be3/crates/be-host-blocks/src/serving/http.rs),
-  which reads the whole answer before the app hears its head: one longer than
-  64 MiB (`http::MAX_BODY_BYTES`), or not whole within a minute
-  (`net::FETCH_TIMEOUT`), fails.
+  which asks for gzip, unpacks it as a browser does, and reads the whole answer
+  before the app hears its head: one longer than 64 MiB unpacked
+  (`http::MAX_BODY_BYTES`), or not whole within a minute (`net::FETCH_TIMEOUT`),
+  fails.
 - The web is where CORS applies: `editor.host().page_origin()` (the
   opening's `page-origin`) is the origin of the page the host runs in, empty
   natively. An app whose service

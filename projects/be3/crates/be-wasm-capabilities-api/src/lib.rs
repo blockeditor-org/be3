@@ -28,7 +28,8 @@ pub mod net {
         pub url: String,
         pub headers: Vec<Header>,
         pub body: Vec<u8>,
-        /// The most bytes of the answer's body read: a longer answer fails as `TooLarge`.
+        /// The most bytes of the answer's body read, unpacked: a longer answer fails as
+        /// `TooLarge`.
         pub limit: u64,
         /// Whether a browser sends the cookies it keeps for the URL's origin with it, which only
         /// a server that names the page's origin may answer: an object's presigned URL, which

@@ -19,6 +19,7 @@ uuid = { workspace = true, features = ["default", "v4"] }
 [dev-dependencies]
 be-worker-map-tiles = { path = "../be-worker-map-tiles" }
 be-sdk-test = { path = "../be-sdk-test" }
+flate2 = { workspace = true, features = ["default"] }
 serde_json.workspace = true
 
 [lints]

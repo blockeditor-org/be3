@@ -30,6 +30,7 @@ write_package_value("rust.crate", {
             "test_deps": [
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-worker-map-tiles:be-worker-map-tiles",
+                "//third-party/rust:flate2-1.1.9",
                 "//third-party/rust:serde_json-1.0.150",
             ],
             "test_features": [],
