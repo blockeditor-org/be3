@@ -27,11 +27,15 @@ fn pass(mut client: TcpStream, server: SocketAddr) -> std::io::Result<()> {
         .contains(&wanted)
     {
         let why = "no key";
-        return write!(
+        write!(
             client,
             "HTTP/1.1 401 Unauthorized\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{why}",
             why.len()
-        );
+        )?;
+        // Closed with the request's body still unread, the connection would be reset, and the
+        // refusal lost with it.
+        client.shutdown(std::net::Shutdown::Write)?;
+        return std::io::copy(&mut client, &mut std::io::sink()).map(|_| ());
     }
     let mut upstream = TcpStream::connect(server)?;
     upstream.write_all(&asked)?;
