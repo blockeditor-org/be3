@@ -49,7 +49,8 @@ a restart keeping view state.
 
 The steps are what the method above found over every gesture listed, on a release build
 headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's second recording. What
-met its targets is in the tests above.
+met its targets is in the tests above, except a text's scroll position across a restart and
+bringing a window to the front, which no test judges.
 
 7. **An opening editor's first frame is whole.** Its body stays empty until that frame, and one
    in a hidden tab is kept, so a switch of tabs draws once. But a text or canvas in a session
