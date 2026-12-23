@@ -16,7 +16,9 @@ write_package_value("rust.crate", {
     "platforms": {
         "android-arm64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -24,7 +26,9 @@ write_package_value("rust.crate", {
         },
         "linux-arm64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -32,7 +36,9 @@ write_package_value("rust.crate", {
         },
         "linux-x86_64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -40,7 +46,9 @@ write_package_value("rust.crate", {
         },
         "macos-arm64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -48,7 +56,9 @@ write_package_value("rust.crate", {
         },
         "macos-x86_64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -59,6 +69,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-geometry:be-lib-geometry",
                 "//projects/be3/crates/be-lib-layers:be-lib-layers",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-gpu-guest:be-wasm-gpu-guest",
                 "//projects/be3/crates/be-wasm-guest-abi:be-wasm-guest-abi",
@@ -74,7 +85,9 @@ write_package_value("rust.crate", {
         },
         "windows-arm64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],
@@ -82,7 +95,9 @@ write_package_value("rust.crate", {
         },
         "windows-x86_64": {
             "binaries": {},
-            "deps": [],
+            "deps": [
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+            ],
             "examples": {},
             "features": [],
             "test_deps": [],

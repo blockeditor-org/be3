@@ -110,6 +110,7 @@ HOST_PLATFORM = [
     "be-host-root",
     "be-host-services",
     "be-host-shipped",
+    "be-host-space",
     "be-host-wayland",
     "be-host-win32",
     "be-host-win32-capture",

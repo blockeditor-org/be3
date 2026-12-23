@@ -148,3 +148,32 @@ pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Roo
         .with_warm_apps(start.warm_apps)
         .with_kept(start.kept))
 }
+
+/// Starts the root `app`, one of the files shipped with the host, over another root: it is shown
+/// that one's windows (`Root::showing_compositor`), draws on `display`, reads and sleeps on
+/// `clock`, and holds nothing else, so it can spawn nothing.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn start_over(
+    app: &str,
+    device: Device,
+    display: be_wasm_host::Display,
+    clock: be_wasm_host::Clock,
+) -> Result<be_wasm_root_host::Root, String> {
+    be_wasm_guest_host::shipped_path(app)?;
+    let module = be_wasm_host::Host::drawing(display.clone())?
+        .with_clock(clock.clone())
+        .load_from(app, be_host_shipped::open)?;
+    let holds = Holds {
+        display: Some(display),
+        clock,
+        ..Holds::nothing(Host {
+            shipped: Arc::new(be_host_shipped::open),
+            platform: Arc::new(|_, _, _| None),
+        })
+    };
+    Ok(be_wasm_root_host::Root::start(module, holds)?
+        .with_fonts(root_fonts())
+        .with_fallbacks(root_fallbacks)
+        .with_device(device)
+        .showing_compositor())
+}

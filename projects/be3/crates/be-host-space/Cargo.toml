@@ -1,0 +1,26 @@
+[package]
+name = "be-host-space"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+# The thread a root that shows another's windows in space runs on, natively.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+be-host-root = { path = "../be-host-root" }
+be-lib-layers = { path = "../be-lib-layers" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-wasm-guest-host = { path = "../be-wasm-guest-host" }
+be-wasm-host = { path = "../be-wasm-host" }
+be-wasm-root-api = { path = "../be-wasm-root-api" }
+be-wasm-root-host = { path = "../be-wasm-root-host" }
+wgpu.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+be-host-shipped = { path = "../be-host-shipped" }
+be-lib-texture-readback = { path = "../be-lib-texture-readback" }
+be-space-testing = { path = "../be-space-testing" }
+be-wasm-dylink = { path = "../be-wasm-dylink" }
+pollster.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_library", "cargo_package", "cargo_test")
+
+cargo_package()
+
+cargo_library()
+
+# SPACE_WASM is the root the tests run, linked against BASE_LIBRARY_WASM and
+# BEUI_LIBRARY_WASM, which draws on lavapipe, Mesa's software Vulkan.
+cargo_test(
+    env = {
+        "BASE_LIBRARY_WASM": "$(location //projects/be3/crates/be-sdk-library-base:module)",
+        "BEUI_LIBRARY_WASM": "$(location //projects/be3/crates/be-sdk-library-beui:module)",
+        "LD_LIBRARY_PATH": "$(location //third-party/sysroot:amd64-test)/usr/lib/x86_64-linux-gnu",
+        "SPACE_WASM": "$(location //projects/be3/crates/be-space-testing:module)",
+        "VK_ICD_FILENAMES": "$(location //third-party/sysroot:lavapipe_icd.json)",
+    },
+)
