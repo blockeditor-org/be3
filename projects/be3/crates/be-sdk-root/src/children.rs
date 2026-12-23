@@ -442,7 +442,8 @@ struct Editor {
 #[derive(Clone)]
 struct PlaceAsk {
     placement: ChildPlacement,
-    raster: f32,
+    /// Its placer's screen's, while that shows.
+    raster: Option<f32>,
     /// Its placer's screen, while it takes that frame over.
     framing: Option<ScreenRequest>,
     /// Where its placer's view may anchor views of its own, which its own is placed in.
@@ -640,14 +641,11 @@ impl Editor {
                 let mut main = match &ask.framing {
                     Some(placer) => framing_screen(placer, &ask.shown_placement(), editor),
                     None => {
-                        // Docked, its app draws at the pixels of the views its docks show: the
-                        // one placing it may show nowhere, its own dock standing in for it.
-                        let shown = self.tab_asks.borrow().first().map(|tab| tab.raster);
-                        let last = self.main.borrow().as_ref().map(|main| main.metrics.raster);
-                        let raster = match docked {
-                            true => shown.or(last).unwrap_or(ask.raster),
-                            false => ask.raster,
-                        };
+                        // The view placing it may show nowhere, its own dock standing in for it:
+                        // its app draws at the pixels of the views that dock shows then.
+                        let tabs = || self.tab_asks.borrow().first().map(|tab| tab.raster);
+                        let last = || Some(self.main.borrow().as_ref()?.metrics.raster);
+                        let raster = ask.raster.or_else(tabs).or_else(last).unwrap_or(1.0);
                         let mut main = child_screen(&ask.placement, editor, raster, zoom);
                         main.anchor_space = placed_space(ask.space, &ask.placement, zoom);
                         main
@@ -671,7 +669,7 @@ impl Editor {
             match thumbnails::rendering(self) {
                 // Drawn as a thumbnail, at its size.
                 true => thumbnails::screen(&ask.placement, editor),
-                false => preview_screen(&ask.placement, editor, ask.raster),
+                false => preview_screen(&ask.placement, editor, ask.raster.unwrap_or(1.0)),
             }
         });
         let mut screens: Vec<ScreenRequest> = main.iter().chain(&preview).cloned().collect();
@@ -2001,7 +1999,7 @@ impl Children {
                     .map(|laid| ((parent.instance(), child.placer), laid));
                 PlaceAsk {
                     placement: child.placement.clone(),
-                    raster: child.raster,
+                    raster: placer.map(|screen| screen.metrics.raster),
                     framing: placer.filter(|_| child.framing).cloned(),
                     space: placer.and_then(|screen| screen.anchor_space),
                     follows,
