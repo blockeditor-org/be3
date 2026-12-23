@@ -98,6 +98,8 @@ pub(crate) struct RootView {
 struct Root {
     /// Whether its host runs it without a UI (`host.background`), as it said on the first frame.
     background: Rc<Cell<Option<bool>>>,
+    /// Whether its host draws (`asked_draws`).
+    draws: Rc<Cell<Option<bool>>>,
     /// The block its task has the stack host (`host_block`), what it last said of it, and
     /// whether its host has it end the task (`end_task`).
     hosts: Rc<Cell<Option<[u8; 16]>>>,
@@ -522,6 +524,7 @@ impl Root {
         });
         Self {
             background: Rc::default(),
+            draws: Rc::default(),
             hosts: Rc::default(),
             hosting_said: Rc::default(),
             ending: Rc::default(),
@@ -656,10 +659,21 @@ impl Root {
         self.palette_resize(window);
     }
 
-    /// Whether its own surfaces draw, so the apps it spawns draw too (`BeuiRoot::draws`): until
-    /// its surfaces are made at its first frame, as though they do.
+    /// Whether its host draws (`host.draws`), so its own surfaces do and the apps it spawns.
+    /// What spawns one before its first frame asks here first.
+    async fn asked_draws(&self) -> bool {
+        if let Some(draws) = self.draws.get() {
+            return draws;
+        }
+        // A host that cannot answer is taken to draw.
+        let draws = host::draws().await.unwrap_or(true);
+        self.draws.set(Some(draws));
+        draws
+    }
+
+    /// `asked_draws`, once it was asked: at its first frame at the latest (`own`).
     fn draws(&self) -> bool {
-        self.beui.borrow().as_ref().is_none_or(BeuiRoot::draws)
+        self.draws.get().unwrap_or(true)
     }
 
     /// Draws its own surfaces in `preferences`: each draws
@@ -696,8 +710,7 @@ impl Root {
         }
         let window = self.window.get();
         let fonts = self.load_fonts().await?;
-        // A host that cannot answer is taken to draw.
-        let draws = host::draws().await.unwrap_or(true);
+        let draws = self.asked_draws().await;
         let beui = BeuiRoot::new(&fonts, draws, time, wall_clock)?;
         // A host that cannot answer it delivers no paste of its own, so its documents ask, and
         // the root asks for the apps' screens.
