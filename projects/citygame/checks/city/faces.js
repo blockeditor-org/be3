@@ -25,3 +25,4 @@ for (const e of eyes) for (let k = 0; k < 120; k++) {
 }
 ok(`${name}: nobody sees a face from behind`, rays > 1e5 && behind.length < rays * 1e-4, `${behind.length} of ${rays} looks from ${eyes.length} places${tally(behind, (q) => what(q.i), (q) => `${at(q.at)} from ${at(q.e)}`).slice(0, +(values.top || 6)).map((t) => `; ${t}`).join("")}`);
 { const L = soup.pierced(); ok(`${name}: nothing runs through anything else`, !L.length, `${L.length}${tally(L, (q) => `${q.name} through ${q.by}`, (q) => `${q.at.map((v) => v.toFixed(1)).join()} by ${q.d.toFixed(2)}`).slice(0, +(values.top || 8)).map((t) => `; ${t}`).join("")}`); }
+{ const L = soup.adrift(); ok(`${name}: nothing hangs in the air`, !L.length, `${L.length}${tally(L, (q) => q.name, (q) => at(q.at)).slice(0, +(values.top || 8)).map((t) => `; ${t}`).join("")}`); }

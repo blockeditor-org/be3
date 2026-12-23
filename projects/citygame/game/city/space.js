@@ -5,8 +5,8 @@ class Space {
   constructor() { this.m = new Map(); this.d = new Float32Array(9 * 512); this.n = 0; this.stamp = new Uint32Array(512); this.t = 0; }
   cells(q, fn) { const r = Math.abs(q[3] * q[6]) + Math.abs(q[5] * q[7]), s = Math.abs(q[3] * q[7]) + Math.abs(q[5] * q[6]), x1 = Math.floor((q[0] + r) / 2), y1 = Math.floor((q[1] + q[4]) / 2), z1 = Math.floor((q[2] + s) / 2); for (let x = Math.floor((q[0] - r) / 2); x <= x1; x++) for (let y = Math.floor((q[1] - q[4]) / 2); y <= y1; y++) for (let z = Math.floor((q[2] - s) / 2); z <= z1; z++) if (fn((x + 512) * 1048576 + (y + 512) * 1024 + z + 512)) return true; return false; }
   add(q) { const i = this.n++; if (i * 9 >= this.d.length) { const o = this.d, p = this.stamp; this.d = new Float32Array(o.length * 2); this.d.set(o); this.stamp = new Uint32Array(p.length * 2); this.stamp.set(p); } this.d.set(q, i * 9); this.cells(q, k => { const a = this.m.get(k); if (a) a.push(i); else this.m.set(k, [i]); }); }
-  /** Does this box go deeper than eps into anything? kind limits the search: 1 = only things of kind 1 (outer walls), -1 = everything but those. */
-  hit(q, eps = .04, kind = 0) { const D = this.d, t = ++this.t; return this.cells(q, k => { const a = this.m.get(k); if (a) for (const i of a) { if (this.stamp[i] === t) continue; this.stamp[i] = t; const o = i * 9; if (kind && (D[o + 8] === 1) !== (kind === 1)) continue; if (q[4] + D[o + 4] - Math.abs(q[1] - D[o + 1]) > eps && meetFlat(q, D, o) > eps) return true; } return false; }); }
+  /** Does this box go deeper than eps into anything? kind limits the search: 1 = only things of kind 1 (outer walls), -1 = everything but those, -2 = everything but panes of glass (kind 2). */
+  hit(q, eps = .04, kind = 0) { const D = this.d, t = ++this.t; return this.cells(q, k => { const a = this.m.get(k); if (a) for (const i of a) { if (this.stamp[i] === t) continue; this.stamp[i] = t; const o = i * 9; if (kind === -2 ? D[o + 8] === 2 : kind && (D[o + 8] === 1) !== (kind === 1)) continue; if (q[4] + D[o + 4] - Math.abs(q[1] - D[o + 1]) > eps && meetFlat(q, D, o) > eps) return true; } return false; }); }
 }
 /** How deep two turned rectangles overlap, seen from above. */
 function meetFlat(q, D, o) {
@@ -16,7 +16,7 @@ function meetFlat(q, D, o) {
 let SP = null, TRYING = 0; const OUT = new Space();
 /** Note a box given in the current drawing space. */
 function noteBox(x0, y0, z0, x1, y1, z1, kind = 0) {
-  if (!SP) return; const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, u = wx(mx, mz), v = wz(mx, mz), q = [FR.x + u * FR.c + v * FR.s, T.y + (y0 + y1) / 2, FR.z - u * FR.s + v * FR.c, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, FR.c * T.c - FR.s * T.s, FR.s * T.c + FR.c * T.s, kind]; for (const s of SP) s.add(q);
+  if (!SP) return; const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, u = wx(mx, mz), v = wz(mx, mz), q = [FR.x + u * FR.c + v * FR.s, T.y + (y0 + y1) / 2, FR.z - u * FR.s + v * FR.c, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, FR.c * T.c - FR.s * T.s, FR.s * T.c + FR.c * T.s, kind || (!TRYING && G && G === GLASS ? 2 : 0)]; for (const s of SP) s.add(q);
 }
 /** Note a slanting piece as a row of short boxes along its longest side. P is in box-corner order. */
 function noteHex(P) {
@@ -33,15 +33,19 @@ function tryOn(fn) {
 function clash(Q, eps = .05) {
   for (const q of Q) { if (OUT.hit(q, eps)) return true; const p = platAt(q[0]), y0 = q[1] - q[4], y1 = q[1] + q[4]; for (const u of UPS) if (u.p === p && y1 > u.h - .3 + eps && y0 < u.h - eps && inUp(u, q[0], q[2])) return true; if (y0 < 8.1) { const g = deckH(q[0], q[2]); if (g !== null && y0 < g - eps && y1 > g - 3.9 && ground0(q[0], q[2])) return true; } } return false;
 }
+/** Is there something here, in the current drawing space, for a bracket to hold on to? */
+const holds9 = (...b) => tryOn(() => noteBox(...b)).some(q => OUT.hit(q, .01, -2));
+/** Where a bracket at the current frame reaches a wall of a tower from x = t0: [height, length]. Tries these heights in turn; glass holds nothing. */
+const reach9 = (p, ys, t0, t1) => { for (const y of ys) for (let t = t0; t < t1; t += .02) { const [X, Z] = toW(FR, wx(t, 0), wz(t, 0)); if (!inWall(p, X, Z, T.y + y, 0)) continue; for (let k = 0; k < 9; k++) if (inWall(p, ...toW(FR, wx(t - .002, 0), wz(t - .002, 0)), T.y + y, 0)) t -= .002; if (holds9(t + .015, y - .012, -.012, t + .06, y + .012, .012)) return [y, t]; break; } return null; };
 const ground0 = (x, z) => !B.some(b => Math.abs(b.x - x) + Math.abs(b.z - z) < 30 && inPoly(b.fp, x, z));
-const ifFree = (fn, eps) => { if (clash(tryOn(fn), eps)) return false; fn(); return true; };
+const ifFree = (fn, eps) => { const Q = tryOn(fn); if (!Q.length || clash(Q, eps)) return false; fn(); return true; };
 // ---------- things that wait until the walls, roofs and bridges stand
 let WAIT = null;
 /** Each entry is a list of versions of the same thing, best first; the first that fits is built. */
 function later(...fns) { if (!WAIT) { for (const f of fns) if (ifFree(f, .035)) return; return; } const [x, z] = toW(FR, T.x, T.z), c = FR.c * T.c - FR.s * T.s, s = FR.s * T.c + FR.c * T.s; WAIT.push([{ r: T.r + FR.a / HPI, c, s, x, y: T.y, z }, fns, TAG]); }
 /** Build what waited, in one mesh per sector of a platform. Returns [mesh, x, z] for each. */
 function lateOnes(p, make) {
-  const sec = t => (Math.atan2(t.x - PLAT[p].cx, t.z) / Math.PI * 3 + 6 | 0) % 6 + (Math.hypot(t.x - PLAT[p].cx, t.z) > 48 ? 6 : 0), L = WAIT; WAIT = null; game.lateN ??= PLAT.map(() => 0); for (let k = 0; k < 12; k++) { DETAIL.reset(); G = DETAIL; let x = 0, z = 0, n = 0; L.forEach(([t, fns], i) => { if (platAt(t.x) !== p || sec(t) !== k) return; FR = F_WORLD; T = t; R = 0; RN = rng(7 + i * 31); const ok = fns.some(f => ifFree(f, .06)); game.lateN[ok ? 0 : 1]++; x += t.x; z += t.z; n++; }); T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; if (n) make(x / n, z / n); } WAIT = L;
+  const sec = t => (Math.atan2(t.x - PLAT[p].cx, t.z) / Math.PI * 3 + 6 | 0) % 6 + (Math.hypot(t.x - PLAT[p].cx, t.z) > 48 ? 6 : 0), L = WAIT; WAIT = null; game.lateN ??= PLAT.map(() => 0); for (let k = 0; k < 12; k++) { DETAIL.reset(); G = DETAIL; let x = 0, z = 0, n = 0; L.forEach(([t, fns], i) => { if (platAt(t.x) !== p || sec(t) !== k) return; FR = F_WORLD; T = t; R = 0; RN = rng(7 + i * 31); const ok = fns.some(f => ifFree(f, .035)); game.lateN[ok ? 0 : 1]++; x += t.x; z += t.z; n++; }); T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; if (n) make(x / n, z / n); } WAIT = L;
 }
 // ---------- indoors: loose furniture is set down when a room is otherwise done
 let SOFTQ = null, RBS = null; const SLIDE = { books: 1, tv: 0, art: 6, shelf: 1, wardrobe: 0 }, LOOSE = { model: 2, planter: 2, crate: 3, lamp: 4, plant: 5 }, RINGS = [[0, 0], ...[.25, .5, .8, 1.15].flatMap(r => Array.from({ length: 8 }, (_, i) => [Math.sin(i * HPI / 2) * r, Math.cos(i * HPI / 2) * r]))], SHIFTS = [0, .2, -.2, .4, -.4, .65, -.65, .9, -.9, 1.2, -1.2, 1.6, -1.6, 2, -2];

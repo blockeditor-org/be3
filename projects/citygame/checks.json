@@ -41,5 +41,14 @@
     {"name": "below-crew", "file": "life/below.js"},
     {"name": "below-ways-0", "file": "player/below.js", "args": ["part=0"]},
     {"name": "below-ways-1", "file": "player/below.js", "args": ["part=1"]},
-    {"name": "panel", "file": "page/panel.mjs"}
+    {"name": "panel", "file": "page/panel.mjs"},
+    {"name": "faces-0", "file": "city/faces.js", "args": ["part=0"]},
+    {"name": "faces-1", "file": "city/faces.js", "args": ["part=1"]},
+    {"name": "faces-2", "file": "city/faces.js", "args": ["part=2"]},
+    {"name": "inside-0", "file": "days/rooms.js", "args": ["part=0"]},
+    {"name": "inside-1", "file": "days/rooms.js", "args": ["part=1"]},
+    {"name": "inside-2", "file": "days/rooms.js", "args": ["part=2"]},
+    {"name": "clear-0", "file": "life/clear.js", "args": ["part=0"]},
+    {"name": "clear-1", "file": "life/clear.js", "args": ["part=1"]},
+    {"name": "clear-2", "file": "life/clear.js", "args": ["part=2"]}
 ]

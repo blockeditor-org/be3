@@ -33,6 +33,7 @@ city_tables(
     )
     for name, paths, tables in [
         ("city", _CITY, ["flow.js"]),
+        ("days", _DAYS, ["busy.js", "flow.js"]),
         ("life", _LIFE, ["busy.js", "flow.js"]),
         ("player", _PLAYER, ["busy.js", "flow.js"]),
     ]

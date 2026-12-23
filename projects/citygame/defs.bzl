@@ -81,6 +81,11 @@ def city_check(name, check, args = []):
         check = check,
         game = ":game" if layer == "page" else ":" + layer,
         layer = layer,
-        runner = {"page": ["checks/page.mjs"], "player": ["checks/walking.js", "checks/world.mjs"]}.get(layer, ["checks/world.mjs"]),
+        runner = {
+            "city": ["checks/surfaces.js", "checks/world.mjs"],
+            "days": ["checks/surfaces.js", "checks/world.mjs"],
+            "page": ["checks/page.mjs"],
+            "player": ["checks/walking.js", "checks/world.mjs"],
+        }.get(layer, ["checks/world.mjs"]),
     )
     be_test(name = name, env = BROWSER_ENV if layer == "page" else {}, harness = ":" + name + "-harness")

@@ -2,7 +2,7 @@
 // place, finds faces that lie in each other, and looks along a ray as an eye would. world.mjs keeps MESHES for a check that
 // names them: [mesh, material].
 // what is let into walls, roofs, stairs and decks on purpose
-const BUILTIN = /^(railing|tower entrance|covered alley|deck support|window clutter|tower number|deck stairs|balcony|stair street|landmark, .*|service (level walls|stairs|pipes|lift|fittings)|oxygen plant)$/;
+const BUILTIN = /^(railing|tower entrance|covered alley|deck support|window clutter|tower number|deck stairs|balcony|stair street|landmark, .*|.*, bracket|service (level walls|stairs|pipes|lift|fittings|sign)|plant room|airlock|oxygen plant)$/;
 class Soup {
     /** Triangles of the meshes that lie in the box [x0, y0, z0, x1, y1, z1], in cells of `size` metres. */
     constructor(meshes, box, size = 2) {
@@ -44,12 +44,20 @@ class Soup {
             for (let j = 0; j < 3; j++) {
                 let a = V.slice(i * 9 + j * 3, i * 9 + j * 3 + 3), b = V.slice(i * 9 + (j + 1) % 3 * 3, i * 9 + (j + 1) % 3 * 3 + 3); const key = [a, b].map((v) => v.reduce((h, c) => (h * 4099 + Math.round(c * 500)) % 4294967291, 7)).sort().join(); if (done.has(key)) continue; done.add(key);
                 const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); if (l < deep * 2) continue; const d = [0, 1, 2].map((k) => (b[k] - a[k]) / l), own = (q) => { const t = this.thing(q); return t[0] === m && t[1] === n || leaf(q); }, h = this.ray(a, d, l, own); if (!h) continue;
-                const N = [0, 1, 2].map((k) => this.N[h[1] * 3 + k]), s = Math.abs(d[0] * N[0] + d[1] * N[1] + d[2] * N[2]); if (h[0] * s < deep || (l - h[0]) * s < deep) continue; if (this.N[h[1] * 3 + 1] > .9 && (d[1] < 0 ? l - h[0] : h[0]) * s < .6) continue; // a post is let into the ground
-                if ([[.04, 0, 0], [-.04, 0, 0], [0, .04, 0], [0, -.04, 0], [0, 0, .04], [0, 0, -.04]].some((o) => !this.ray([a[0] + o[0], a[1] + o[1], a[2] + o[2]], d, l, own))) continue; // it only touches
+                const N = [0, 1, 2].map((k) => this.N[h[1] * 3 + k]), s = Math.abs(d[0] * N[0] + d[1] * N[1] + d[2] * N[2]); if (h[0] * s < deep || (l - h[0]) * s < deep) continue; if (this.N[h[1] * 3 + 1] > .9 && (d[1] < 0 ? l - h[0] : h[0]) * s < .6) continue; const by = this.thing(h[1]).join(); // a post is let into the ground
+                if ([[.04, 0, 0], [-.04, 0, 0], [0, .04, 0], [0, -.04, 0], [0, 0, .04], [0, 0, -.04]].some((o) => { const e = this.ray([a[0] + o[0], a[1] + o[1], a[2] + o[2]], d, l, own); return !e || this.thing(e[1]).join() !== by; })) continue; // it only touches
                 const o = this.thing(h[1]), k = `${m} ${n} ${o[0]} ${o[1]}`; if (!out.has(k)) out.set(k, { name, by: o[2] || `m${this.mat(h[1]) & 31}`, i, j: h[1], at: [0, 1, 2].map((k) => a[k] + d[k] * h[0]), d: Math.min(h[0], l - h[0]) * s });
             }
         }
         return [...out.values()];
+    }
+    /** Things with a name that nothing holds: no face of anything else comes within `gap` metres. */
+    adrift(gap = .03) {
+        const { V, N, start, list } = this, held = new Set(), all = new Map(), key = (i) => { const t = this.thing(i); return t[2] ? `${t[0]} ${t[1]}` : ""; }, keys = new Map(), of = Array.from({ length: this.n }, (_, i) => { const k = key(i); if (!k) return -1; if (!keys.has(k)) { keys.set(k, keys.size); all.set(keys.size - 1, i); } return keys.get(k); });
+        const span = (i, j) => { let lo = 1e9, hi = -1e9; const n = i * 3, k = i * 9; for (let q = j * 9; q < j * 9 + 9; q += 3) { const d = (V[q] - V[k]) * N[n] + (V[q + 1] - V[k + 1]) * N[n + 1] + (V[q + 2] - V[k + 2]) * N[n + 2]; if (d < lo) lo = d; if (d > hi) hi = d; } return lo < gap && hi > -gap; };
+        const near = (i, j) => { for (let k = 0; k < 3; k++) { const a = i * 9 + k, b = j * 9 + k; if (Math.min(V[a], V[a + 3], V[a + 6]) > Math.max(V[b], V[b + 3], V[b + 6]) + gap || Math.min(V[b], V[b + 3], V[b + 6]) > Math.max(V[a], V[a + 3], V[a + 6]) + gap) return false; } return span(i, j) && span(j, i); };
+        for (let c = 0; c + 1 < start.length; c++) for (let p = start[c]; p < start[c + 1]; p++) { const i = list[p]; if (of[i] < 0 || held.has(of[i])) continue; for (let q = start[c]; q < start[c + 1]; q++) if (of[list[q]] !== of[i] && near(i, list[q])) { held.add(of[i]); break; } }
+        return [...all].filter(([k]) => !held.has(k)).map(([, i]) => ({ i, name: this.thing(i)[2], at: [0, 1, 2].map((k) => V[i * 9 + k]) }));
     }
     mat(i) { return Math.floor(this.look[i] / 16777216) % 256; }
     /** The first triangle from o along d within `max` metres: [distance, triangle, seen from behind?] or null. `skip(i)` lets the eye pass. */
