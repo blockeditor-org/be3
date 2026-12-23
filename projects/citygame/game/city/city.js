@@ -281,7 +281,7 @@ function furnishAttic(b) {
   if (W > 14) for (let i = 0; i < 9; i++) F.crate((i & 1 ? 1 : -1) * (W / 2 - 2.1 - RN() * 2), (i >> 1) * 1.1 - 2.2); F.plant(3.6, -3.4, 1.2); spot(1.4, 0, -1.2, 1);
 }
 // ---------- decks
-const LIGHTS = [[], []];
+const LIGHTS = perPlat();
 const glow = (x, z, r, c, y = 3.35) => TRYING || LIGHTS[wx(x, z) > 0 ? 1 : 0].push([wx(x, z), wz(x, z), r, c, T.y + y]);
 function lampPost(...a) { piece('street lamp', () => lampPost2(...a)); }
 function lampPost2(x, z, c = 0xffd9a0, p = 0) { if (p) { cyl(x, 0, z, .1, .07, 4.6, 0xdfe5e8, 11, 8); at(x, 0, z, 0, () => { box(-.05, 4.5, -.06, 1.3, 4.58, .06, 0xdfe5e8, 11); box(.3, 4.46, -.05, 1.25, 4.5, .05, 0xeaf4ff, 14); }); } else { cyl(x, 0, z, .16, .1, .6, 0x2a2e33, 11, 8); cyl(x, .6, z, .05, .04, 2.6, 0x2a2e33, 11, 6); bx(x, 3.2, z, .3, .4, .3, c, 14); cyl(x, 3.6, z, .3, .04, .25, 0x2a2e33, 11, 4); } solid(x - .1, 0, z - .1, x + .1, 3.8, z + .1); glow(p ? x + .8 : x, z, p ? 9 : 8, p ? '170,210,255' : '255,180,100', p ? 4.3 : 3.35); }

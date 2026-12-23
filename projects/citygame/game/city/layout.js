@@ -1,17 +1,20 @@
 // Where everything stands. Lantern: a terraced hill town on an irregular deck. Mast: ring streets on a disc round a central spire.
-const PX = 300, B = [], BRIDGES = [], JOINS = [], GATES = [[], []], SKY = [[], []];
+const PX = 300, B = [], BRIDGES = [], JOINS = [];
 const PLAT = [
-  { name: 'Lantern', cx: -PX, s: 1, acc: [0xb5452c, 0x2f6f63, 0xd79a2b], pal: [0xb4583c, 0xe9cf9f, 0xf0e4cc, 0x9c4a35, 0xd9a07c, 0xc7cba6, 0xe6b98f, 0xcf7a52], names: ['Juniper House', 'Marmalade Court', 'The Pantry', 'Saltbox', 'Wicker Row', 'Halfmoon House', 'Copper Kettle', 'Pilot Lofts', 'Orchard Stack', 'Teasel House', 'The Drapery', 'Finch Building', 'Sunday Tower', 'Quince Court', 'Lamplighter', 'Bellwether', 'Paper Mill', 'The Terraces', 'Honeycomb', 'Larder Lane', 'Old Customs', 'Thimble Tower', 'Cooper Yard', 'Rookery', 'Tin Whistle', 'Hearthside', 'Candlewick', 'Mustard House', 'The Loft', 'Pepper Pot', 'Nine Elms', 'Swift House', 'Button Works', 'Treacle Mill', 'Inkwell', 'Fennel House', 'Crook House', 'The Buttery', 'Acorn Stack', 'Starling', 'Plum Tower', 'Weathervane', 'Dovecote', 'Bramble', 'Kiln House', 'Barley Loft'] },
-  { name: 'Mast', cx: PX, s: -1, acc: [0x2b5a9c, 0xdfe5e8, 0xe8703a], pal: [0xf4f6f6, 0xdbe3e6, 0xaebcc4, 0xf4f6f6, 0x8fa3ae, 0xcfe0e2, 0x5b6b76, 0xe8ecec], names: ['The Mast', 'Meridian Labs', 'Apogee House', 'Tether Works', 'The Institute', 'Gyre Building', 'Plumbline', 'Northlight', 'Vernier Tower', 'Ballast House', 'Kestrel Point', 'The Assay', 'Halyard', 'Syncline', 'Parallax Tower', 'Cooling Hall', 'Lodestar', 'Isobar House', 'Sextant', 'Greenframe', 'Windlass', 'Bowline Court', 'Quadrant', 'Heliograph', 'Tidal House', 'Zenith', 'Albedo', 'Caisson', 'Perigee', 'Gantry', 'Spindle House', 'Datum', 'Airlock One', 'Umbra', 'Catenary', 'Ratchet', 'Solstice', 'Node Nine', 'Keystone', 'Ecliptic', 'Pinion', 'Vantage', 'Truss House', 'Cirrus', 'Fathom'] }];
-const REG = [[], []]; // walkable regions per platform: {h, pts}
-const WALLS = [[], []]; // terrace fronts: {hi, lo, pts}
-const STAIRS = [[], []]; // {x, z, a (downhill), hi}
+  { name: 'Lantern', cx: -PX, s: 1, lamp: '1.,.62,.32', acc: [0xb5452c, 0x2f6f63, 0xd79a2b], pal: [0xb4583c, 0xe9cf9f, 0xf0e4cc, 0x9c4a35, 0xd9a07c, 0xc7cba6, 0xe6b98f, 0xcf7a52], names: ['Juniper House', 'Marmalade Court', 'The Pantry', 'Saltbox', 'Wicker Row', 'Halfmoon House', 'Copper Kettle', 'Pilot Lofts', 'Orchard Stack', 'Teasel House', 'The Drapery', 'Finch Building', 'Sunday Tower', 'Quince Court', 'Lamplighter', 'Bellwether', 'Paper Mill', 'The Terraces', 'Honeycomb', 'Larder Lane', 'Old Customs', 'Thimble Tower', 'Cooper Yard', 'Rookery', 'Tin Whistle', 'Hearthside', 'Candlewick', 'Mustard House', 'The Loft', 'Pepper Pot', 'Nine Elms', 'Swift House', 'Button Works', 'Treacle Mill', 'Inkwell', 'Fennel House', 'Crook House', 'The Buttery', 'Acorn Stack', 'Starling', 'Plum Tower', 'Weathervane', 'Dovecote', 'Bramble', 'Kiln House', 'Barley Loft'] },
+  { name: 'Mast', cx: PX, s: -1, lamp: '.62,.82,1.', acc: [0x2b5a9c, 0xdfe5e8, 0xe8703a], pal: [0xf4f6f6, 0xdbe3e6, 0xaebcc4, 0xf4f6f6, 0x8fa3ae, 0xcfe0e2, 0x5b6b76, 0xe8ecec], names: ['The Mast', 'Meridian Labs', 'Apogee House', 'Tether Works', 'The Institute', 'Gyre Building', 'Plumbline', 'Northlight', 'Vernier Tower', 'Ballast House', 'Kestrel Point', 'The Assay', 'Halyard', 'Syncline', 'Parallax Tower', 'Cooling Hall', 'Lodestar', 'Isobar House', 'Sextant', 'Greenframe', 'Windlass', 'Bowline Court', 'Quadrant', 'Heliograph', 'Tidal House', 'Zenith', 'Albedo', 'Caisson', 'Perigee', 'Gantry', 'Spindle House', 'Datum', 'Airlock One', 'Umbra', 'Catenary', 'Ratchet', 'Solstice', 'Node Nine', 'Keystone', 'Ecliptic', 'Pinion', 'Vantage', 'Truss House', 'Cirrus', 'Fathom'] }];
+/** The numbers of all platforms, one empty list for each, and the platform a place belongs to: the one it is nearest to. */
+const PS = PLAT.map((_, p) => p), perPlat = () => PLAT.map(() => []), platAt = x => { let b = 0; for (const p of PS) if (Math.abs(PLAT[p].cx - x) < Math.abs(PLAT[b].cx - x)) b = p; return b; };
+const GATES = perPlat(), SKY = perPlat();
+const REG = perPlat(); // walkable regions per platform: {h, pts}
+const WALLS = perPlat(); // terrace fronts: {hi, lo, pts}
+const STAIRS = perPlat(); // {x, z, a (downhill), hi}
 const CLIMBS = []; // stair streets: {p, name, F (z runs uphill from the first step), y0, n (storeys), w, len, ends: the houses on both sides}
-const RIM = [[], []];
+const RIM = perPlat();
 const HB = {}; // houses near a point are found through the plain list
 const area = P => Math.abs(P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
 /** Deck height at a world position, or null off the edge. */
-function deckH(x, z) { const p = x > 0 ? 1 : 0; for (const r of REG[p]) if (x > r.bb[0] && x < r.bb[2] && z > r.bb[1] && z < r.bb[3] && inPoly(r.pts, x, z)) return r.h; return null; }
+function deckH(x, z) { const p = platAt(x); for (const r of REG[p]) if (x > r.bb[0] && x < r.bb[2] && z > r.bb[1] && z < r.bb[3] && inPoly(r.pts, x, z)) return r.h; return null; }
 const norm = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // ---------- building shapes. rect: tiers of whole window bays. poly: n sides, radius and twist per floor, always one open room.
@@ -98,7 +101,7 @@ function clear(p, x, z, skip, own) {
 /** The same, read between its grid points. */
 const softly = (p, x, z) => { const u = x - PLAT[p].cx + 101, v = z + 101, i = Math.floor(u), k = Math.floor(v), a = u - i, b = v - k, g = CG[p], q = (I, K) => g[K * 202 + I] ?? -1; return lerp(lerp(q(i, k), q(i + 1, k), a), lerp(q(i, k + 1), q(i + 1, k + 1), a), b); };
 /** Coarse grid of clear(), to throw out hopeless spots cheaply. */
-const CG = [null, null]; function coarse(p) { const g = CG[p] = new Float32Array(202 * 202); for (let k = 0; k < 202; k++) for (let i = 0; i < 202; i++) g[k * 202 + i] = clear(p, PLAT[p].cx - 101 + i, k - 101); }
+const CG = []; function coarse(p) { const g = CG[p] = new Float32Array(202 * 202); for (let k = 0; k < 202; k++) for (let i = 0; i < 202; i++) g[k * 202 + i] = clear(p, PLAT[p].cx - 101 + i, k - 101); }
 const rough = (p, x, z) => (CG[p][Math.round(z + 101) * 202 + Math.round(x - PLAT[p].cx + 101)] ?? -9) + .75;
 function placeable(b, gap, rim) { // sample the footprint outline and inside
   const P = b.mp, h = deckH(b.x, b.z); if (h === null) return false; for (let i = 0; i < P.length; i++) { const q = P[(i + 1) % P.length], n = Math.ceil(Math.hypot(q[0] - P[i][0], q[1] - P[i][1]) / 3); for (let k = 0; k < n; k++) { const x = lerp(P[i][0], q[0], k / n), z = lerp(P[i][1], q[1], k / n); if (deckH(x, z) !== h || clear(b.p, x, z, b) < gap || (b.keep && Math.hypot(x - PLAT[b.p].cx, z) < b.keep)) return false; if (sdPoly(RIM[b.p], x, z) > -rim) return false; } }
@@ -191,7 +194,7 @@ const NETMAX = [11, 13];
 /** A few buildings have no door on the street. The way in is from a deck or a bridge that can be reached through another building
  * or by stairs; `entry` is the floor. Where the street leads to them it leads to that way up. */
 function shutStreets() {
-  for (const p of [0, 1]) {
+  for (const p of PS) {
     const shut = [], keep = new Set(), doorsUp = b => { const o = []; for (let f = b.g + 2; f < b.hi; f++) if ((b.doors[f] || []).some(d => d.deck || d.sky)) o.push(f); return o; };
     const C = B.filter(b => b.p === p && !b.grp && b.hi - b.g > 5 && Math.abs((b.x - PLAT[p].cx) * PLAT[p].s - 48) + Math.abs(b.z) > 45).map(b => [b, doorsUp(b)]).filter(q => q[1].length).sort((u, v) => (v[1][0] > LEVELS[p][0] ? 1 : 0) - (u[1][0] > LEVELS[p][0] ? 1 : 0) || hsh(u[0].id, 78) - hsh(v[0].id, 78));
     for (const [b, F] of C) {
@@ -203,7 +206,7 @@ function shutStreets() {
 }
 function planBridges() {
   planDoors(); joinBlocks(); climbDoors();
-  for (const p of [0, 1]) { const P = PLAT[p]; for (const s of [-1, 1]) for (const x of [33, 66]) GATES[p].push({ key: s + ',' + x, x: P.cx + P.s * x, z: P.s * s * 12.33, a: s * P.s > 0 ? 0 : Math.PI, f: 3 }); GATES[p].push({ key: 'end', x: P.cx + P.s * 20.67, z: 0, a: -P.s * HPI, f: 3, end: 1 }); }
+  for (const p of PS) { const P = PLAT[p]; for (const s of [-1, 1]) for (const x of [33, 66]) GATES[p].push({ key: s + ',' + x, x: P.cx + P.s * x, z: P.s * s * 12.33, a: s * P.s > 0 ? 0 : Math.PI, f: 3 }); GATES[p].push({ key: 'end', x: P.cx + P.s * 20.67, z: 0, a: -P.s * HPI, f: 3, end: 1 }); }
   const badFloor = (b, f) => { if (f <= b.g || f >= b.hi - (b.poly ? 1 : 0)) return true; return b.poly ? b.poly.R(f - 1) - b.poly.R(f) > .4 : setbacks(b, f).some(d => d > .2); };
   /** Every window that could become a bridge door, with the point outside it. */
   const ends = (b, f) => bays(b, f).filter(d => !shopWall(b, f, d) && !mate(b, f, walls(b, f)[d.r], d.i) && !(b.doors[f] || []).some(o => { const e = doorAt(b, f, o.ang); return Math.hypot(e.x - d.x, e.z - d.z) < 4; })).map(d => { const [x, z] = toW(b.F, d.x, d.z); return { x, z, n: d.a + b.a, ang: d.ang, b, f, thru: b.poly ? 1 : Math.abs(Math.abs(d.ang) - HPI) < .01 ? 0 : 1 }; });
@@ -235,7 +238,7 @@ function planBridges() {
   planUses();
 }
 // ---------- walking graph: points in open ground joined by clear lines, plus the terrace stairs
-const NAV = [null, null];
+const NAV = [];
 function planNav(p) {
   coarse(p); const r = rng(8 + p), N = [], P = PLAT[p]; for (let t = 0; t < 14000 && N.length < 230; t++) { const x = P.cx + (r() * 2 - 1) * 100, z = (r() * 2 - 1) * 100, h = deckH(x, z); if (h === null || rough(p, x, z) < 1 || softly(p, x, z) < 1 || (!p && Math.hypot(x - P.cx, z) < 6.5) || N.some(n => Math.hypot(n.x - x, n.z - z) < 5)) continue; N.push({ x, z, y: h, e: [] }); }
   for (let t = 0; t < 16000 && N.length < 460; t++) { const x = P.cx + (r() * 2 - 1) * 100, z = (r() * 2 - 1) * 100, h = deckH(x, z); if (h === null || (!p && Math.hypot(x - P.cx, z) < 6.5) || N.some(n => Math.abs(n.x - x) < 3.2 && Math.hypot(n.x - x, n.z - z) < 3.2) || rough(p, x, z) < .78 || softly(p, x, z) < .78) continue; N.push({ x, z, y: h, e: [] }); }
@@ -244,4 +247,4 @@ function planNav(p) {
   N.forEach((a, i) => N.slice(i + 1).filter(b => !(a.st && b.st)).map(b => [Math.hypot(a.x - b.x, a.z - b.z), b]).sort((x, y) => x[0] - y[0]).slice(0, 16).forEach(([, b]) => { if (a.e.length < 6 && b.e.length < 8 && ok(a, b)) link(a, b); })); return NAV[p] = N.filter(n => n.e.length);
 }
 /** A point of a station, x metres out from the middle of the platform. */
-const stationXZ = (p, x, z) => p ? [PLAT[1].cx - x, -z] : [PLAT[0].cx + x, z];
+const stationXZ = (p, x, z) => [PLAT[p].cx + x * PLAT[p].s, z * PLAT[p].s];

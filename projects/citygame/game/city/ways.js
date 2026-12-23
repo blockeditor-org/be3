@@ -1,6 +1,6 @@
 // Finding the way: districts, addresses, direction signs worked out from the real walking graph, landmarks and maps.
 // An address is platform, district, tower number, floor, door. Every sign narrows it down by one step.
-const DIST = [[], []], GUIDE = [null, null];
+const DIST = perPlat(), GUIDE = [];
 const DNAMES = [[['Bell', '#a85f10'], ['Pear', '#4c7d1c'], ['Fish', '#1d6fa5'], ['Moon', '#68489e'], ['Key', '#ad2f63']], [['Sun', '#a86a00'], ['Anchor', '#1c5aa6'], ['Star', '#7c3c9c'], ['Wave', '#0b7c80'], ['Kite', '#b52f58'], ['Ring', '#3f7a2a']]];
 const SYMS = ['Bell', 'Pear', 'Fish', 'Moon', 'Key', 'Sun', 'Anchor', 'Star', 'Wave', 'Kite', 'Ring'], symChar = n => String.fromCharCode(0xe000 + SYMS.indexOf(n)), arrowChar = k => String.fromCharCode(0xe020 + (k + 8) % 8);
 /** Symbols in a box from -1 to 1, one colour each. */
@@ -130,7 +130,7 @@ class Way {
   }
 }
 /** Boards with maps, one near the middle of every district, where no board stands yet. */
-function moreMaps(p, g) { for (const d of DIST[p]) { const have = SCREENS.filter(s => s.k === 'map' && (s.x > 0 ? 1 : 0) === p && s.y < 11 && distAt(p, s.x, s.z) === d); if (have.length) continue; for (const near of [[d.x, d.z], ...d.T.map(b => b.dp[0]).filter(Boolean)]) if (g.wall(['tower', 'bank', 'house'], 3.6, .5, 1, () => at(0, 0, -.08, 0, () => mapBoard(0, 0, 0)), { near, r: 16 })) break; } }
+function moreMaps(p, g) { for (const d of DIST[p]) { const have = SCREENS.filter(s => s.k === 'map' && platAt(s.x) === p && s.y < 11 && distAt(p, s.x, s.z) === d); if (have.length) continue; for (const near of [[d.x, d.z], ...d.T.map(b => b.dp[0]).filter(Boolean)]) if (g.wall(['tower', 'bank', 'house'], 3.6, .5, 1, () => at(0, 0, -.08, 0, () => mapBoard(0, 0, 0)), { near, r: 16 })) break; } }
 function signposts(p, g) {
   R = 0; G = DETAIL; for (const h of GRIDS) if (h.p === p) for (const n of h.u ? h.u.nav || [] : NAV[p].filter(n => !n.up)) for (const e of n.e) if (e.y === n.y) { const L = Math.hypot(e.x - n.x, e.z - n.z); for (let t = 0; t <= L; t += .4) h.disc(lerp(n.x, e.x, t / L || 0), lerp(n.z, e.z, t / L || 0), .4, LANE); }
   moreMaps(p, g); const w = new Way(p, null, g); w.put(38, 10.5, [10, -10].map(z => w.near(...stationXZ(p, 32, z), 6)).filter(i => i >= 0)); GUIDE[p] = [w]; for (const h of GRIDS) if (h.p === p && h.u && !h.u.under && h.u.nav.length > 5) { const v = new Way(p, h.u, h); v.put(Math.ceil(h.u.area / 190), 7); GUIDE[p].push(v); }

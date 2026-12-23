@@ -14,7 +14,7 @@ const isHall = (b, f) => isSky(b, f) && b.doors[f].some(d => !d.sky && !d.join |
 const levelAt = (b, f, u) => { if (u < 0 || !isSky(b, f)) return levelOf(b, f); const t = floorType(b, f); return t[0] === 'priv' ? LEVEL[t[1]] || 'open' : 'open'; };
 const isNet = (b, f) => f === b.g && !b.sealed || (b.doors[f] || []).some(d => d.deck || d.sky);
 function planUses() {
-  for (const p of [0, 1]) {
+  for (const p of PS) {
     const T = B.filter(b => b.p === p), net = [], up = []; for (const b of T) { b.prog = {}; for (let f = b.lo; f < b.hi; f++) (isNet(b, f) ? net : up).push({ b, f, v: flowAt(b, f) }); }
     const set = (q, t) => { q.b.prog[q.f] = t; q.t = t; }; for (const q of net) if (q.b.shops?.includes(q.f)) set(q, 'shops'); else if (q.f === q.b.entry) set(q, 'lobby'); for (const q of up) if (q.b.sealed && q.f === q.b.g) set(q, 'works');
     // where the crowds are: one of each in turn, always the busiest door that is not next to one of the same kind
@@ -37,7 +37,7 @@ const tradeAt = (b, f, u) => b.trade?.[f * 8 + u];
 /** Trades go to the houses most people walk past; the other houses are homes. */
 function planShops() {
   { let n = 0; for (const b of B) for (const f of b.shops || []) if (b.prog[f] === 'shops') units(b, f).forEach((u, i) => { (b.trade ??= {})[f * 8 + i] = TRADES[b.p][n++ * 7 % 16]; }); }
-  HOUSES.forEach((h, i) => h.id2 = i); for (const p of [0, 1]) { const r = rng(31 + p), H = HOUSES.filter(h => h.p === p && !(h.host && !h.up)), n = Math.min(H.length * .55, 58) | 0, L = H.map(h => [Math.sqrt(flowOf(h)) + r() * 2 + (h.up ? 2 : 0), h]).sort((a, b) => b[0] - a[0]); for (const h of H) h.shop = null; const T = TRADES[p], food = T.filter(t => WARES[t]), other = T.filter(t => !WARES[t]), done = []; L.slice(0, n).forEach(([, h], i) => { const from = i % 5 < 2 ? food : other; let best = null; for (const t of from) { let d = 90; for (const o of done) if (o.shop === t) d = Math.min(d, Math.hypot(o.x - h.x, o.z - h.z) + Math.abs(o.y - h.y)); const v = d + r() * 20; if (!best || v > best[0]) best = [v, t]; } h.shop = best[1]; done.push(h); }); }
+  HOUSES.forEach((h, i) => h.id2 = i); for (const p of PS) { const r = rng(31 + p), H = HOUSES.filter(h => h.p === p && !(h.host && !h.up)), n = Math.min(H.length * .55, 58) | 0, L = H.map(h => [Math.sqrt(flowOf(h)) + r() * 2 + (h.up ? 2 : 0), h]).sort((a, b) => b[0] - a[0]); for (const h of H) h.shop = null; const T = TRADES[p], food = T.filter(t => WARES[t]), other = T.filter(t => !WARES[t]), done = []; L.slice(0, n).forEach(([, h], i) => { const from = i % 5 < 2 ? food : other; let best = null; for (const t of from) { let d = 90; for (const o of done) if (o.shop === t) d = Math.min(d, Math.hypot(o.x - h.x, o.z - h.z) + Math.abs(o.y - h.y)); const v = d + r() * 20; if (!best || v > best[0]) best = [v, t]; } h.shop = best[1]; done.push(h); }); }
 }
 /** What the sign on a locked door says. */
 const LOCKED = { home: 'Residents', staff: 'Staff only', closed: 'Closed' };

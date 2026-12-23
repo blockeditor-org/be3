@@ -44,7 +44,7 @@ function edgesOf(h, tris) {
   const p = []; for (const e of E.values()) if (e.sharp) p.push(...e.p); return { p, lo, hi };
 }
 function whereIs(x, y, z) {
-  const p = x > 0 ? 1 : 0, f2 = v => v.toFixed(2); for (const h of HOUSES) if (h.p === p && Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && y > h.y - .3 && y < h.y + h.n * h.fh + 3 && sdPoly(h.fp, x, z) < 1.2) { const [u, w] = toL(h.F, x, z); return `house ${HOUSES.indexOf(h)}${h.shop ? ' (' + h.shop + ')' : ''}, own position ${f2(u)} ${f2(y - h.y)} ${f2(w)}`; }
+  const p = platAt(x), f2 = v => v.toFixed(2); for (const h of HOUSES) if (h.p === p && Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && y > h.y - .3 && y < h.y + h.n * h.fh + 3 && sdPoly(h.fp, x, z) < 1.2) { const [u, w] = toL(h.F, x, z); return `house ${HOUSES.indexOf(h)}${h.shop ? ' (' + h.shop + ')' : ''}, own position ${f2(u)} ${f2(y - h.y)} ${f2(w)}`; }
   for (const b of B) if (b.p === p && Math.hypot(b.x - x, b.z - z) < b.rad + 2 && y > b.lo * FH - 8 && y < b.hi * FH + 40) { const f = clamp(Math.floor(y / FH + .02), b.lo, b.hi), [u, w] = toL(b.F, x, z); if (sdPoly(pts(b, Math.min(b.hi - 1, f)), u, w) < 1.9) return `${b.name}, floor ${flo(f, b)}, own position ${f2(u)} ${f2(y - f * FH)} ${f2(w)}`; }
   const u = UPS.find(u => u.p === p && y > u.h - 1.2 && y < u.h + 4 && inUp(u, x, z)); return u ? 'deck ' + u.name : PLAT[p].name + (y < 9 ? ' street' : ', in the air');
 }

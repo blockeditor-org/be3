@@ -1,5 +1,5 @@
 // Everybody's day: it is whole, it ends where it began, and nothing is made or lost in it.
-census(); buildNet(0); buildNet(1); seatSlots(); populate();
+census(); for (const p of PS) buildNet(p); seatSlots(); populate();
 ok("the day could be planned", !game.planErr, game.planErr && game.planErr.stack.slice(0, 300));
 const near = (a, b, e) => Math.abs(a - b) <= e, share = (n, all) => n / all;
 

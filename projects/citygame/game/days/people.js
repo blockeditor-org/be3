@@ -8,7 +8,7 @@ function census() {
   const g0 = G, c0 = C, s0 = S, gl = GLASS; GLASS = DRY;
   for (const b of B) for (let f = b.lo; f <= b.hi; f++) { const pl = { id: PLACES.length, p: b.p, b, f, type: PT(b, f), slots: buildChunk(b, f, 1).spots }; if (f === b.hi && b.roofSpots) { pl.roof = b.roofSpots; pl.slots = b.roofSpots; } PLACES.push(pl); placeOf.set(b.id * 64 + f + 16, pl); }
   for (const h of HOUSES) { const pl = { id: PLACES.length, p: h.p, h, type: 'house', slots: h.live.spots }; h.pl = pl; PLACES.push(pl); }
-  for (const p of [0, 1]) PLACES.push({ id: PLACES.length, p, out: 1, type: 'out', slots: PLAT[p].spots });
+  for (const p of PS) PLACES.push({ id: PLACES.length, p, out: 1, type: 'out', slots: PLAT[p].spots });
   for (const pl of PLACES) pl.slots.forEach((s, i) => { s.pl = pl; s.i = i; s.busy = []; }); G = g0; C = c0; S = s0; GLASS = gl;
 }
 /** Is this person let in here? Everybody goes where it is open; otherwise it takes a job or a home in the tower. */
@@ -16,7 +16,7 @@ function letIn(c, s) { const pl = s.pl; if (pl.out) return true; if (pl.h) retur
 /** The trade of the shop a place belongs to: a house, or one of the shops along a corridor. */
 const shopOf = s => s.pl.h ? s.pl.h.shop : s.pl.type === 'p:shops' ? tradeAt(s.pl.b, s.pl.f, s.u) : null;
 // ---------- the network everybody walks on: lanes, decks, stair towers, bridges, tower doors and the station
-const NET = [null, null], WALK = 1.5, LIFT_T = 6;
+const NET = [], WALK = 1.5, LIFT_T = 6;
 const mkNode = (N, x, y, z, k) => { const n = { i: N.length, x, y, z, k, e: [] }; N.push(n); return n; };
 /** Two-way link along a list of points; w adds metres for doors and lifts. */
 const link = (a, b, o = {}) => { const P = o.pts || [[a.x, a.y, a.z], [b.x, b.y, b.z]]; let l = o.w || 0; for (let i = 1; i < P.length; i++) l += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]); a.e.push({ to: b.i, l, pts: o.pts, d: o.d, pen: o.pen || 0 }); b.e.push({ to: a.i, l, pts: o.pts && [...o.pts].reverse(), d: o.d, pen: o.pen || 0 }); };
@@ -110,11 +110,11 @@ function jobAt(s, t) {
 const JOB_ORDER = ['staff', 'load', 'teach', 'nurse', 'make', 'farm', 'tend', 'lab', 'desk', 'stock'];
 function populate() {
   HOME = typeof planHome === 'function' ? planHome() : null; outlets(); const r = rng(77), sh = a => { for (let i = a.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }; const all = PLACES.flatMap(pl => pl.slots.filter(s => s.n >= 0 && !(HOME && s.pl === HOME.pl && s.u === HOME.u))), beds = sh(all.filter(s => s.k === 'bed' && HOMES.includes(s.pl.type) && !(s.twin && r() < .68))); // many people have a double bed to themselves
-  for (const k in CATS) { SLOTS[k] = [[], []]; for (const s of all) if (CATS[k](s, s.pl.type)) SLOTS[k][s.pl.p].push(s); }
+  for (const k in CATS) { SLOTS[k] = perPlat(); for (const s of all) if (CATS[k](s, s.pl.type)) SLOTS[k][s.pl.p].push(s); }
   { const S = game.TR.spots.seats.map(s => ({ x: s.x, z: s.z, yaw: s.yaw, pose: 1 })); for (let x = -20.6; x < 21; x += 1.02) if (T_DOORS.every(d => Math.abs(d - x) > .7)) for (const z of [-.28, .42]) S.push({ x: x + (z > 0 ? .4 : 0), z, yaw: z > 0 ? 0 : Math.PI, pose: 0 }); TRAIN.spots = S; }
   for (const s of beds) { const i = PEOPLE.length, c = { id: i, p: s.pl.p, bed: s, name: FIRST[i * 733 % 4000 % 50] + ' ' + LAST[i * 733 % 4000 / 50 | 0], sp: .79 + r() * .4, seed: 1 + r() * 98, r: rng(i * 31 + 7), segs: [], i: 0 }; book(s, 0, DAYS); PEOPLE.push(c); }
   // children go to the school on their own platform; one in twelve has stopped working
-  const pool = sh([...PEOPLE]); for (const p of [0, 1]) { const S = sh([...SLOTS.pupil[p]]), n = [150, 110][p]; let k = 0; for (const c of pool) { if (k >= Math.min(n, S.length)) break; if (c.p !== p || c.role || c.bed.pl.type === 'p:hotel') continue; c.role = 'kid'; c.seed += 100; c.sp *= .95; c.job = { t: 'pupil', s: S[k++], h: [8.75, 15 + (k % 3) * .25] }; book(c.job.s, (c.job.h[0] - .5) * HOUR, c.job.h[1] * HOUR + 10); } }
+  const pool = sh([...PEOPLE]); for (const p of PS) { const S = sh([...SLOTS.pupil[p]]), n = [150, 110][p]; let k = 0; for (const c of pool) { if (k >= Math.min(n, S.length)) break; if (c.p !== p || c.role || c.bed.pl.type === 'p:hotel') continue; c.role = 'kid'; c.seed += 100; c.sp *= .95; c.job = { t: 'pupil', s: S[k++], h: [8.75, 15 + (k % 3) * .25] }; book(c.job.s, (c.job.h[0] - .5) * HOUR, c.job.h[1] * HOUR + 10); } }
   for (const c of pool) if (!c.role && c.id % 12 === 5) c.role = 'old';
   const firm = new Map(), rank = (s, h) => { if (!firm.has(s.pl.id)) firm.set(s.pl.id, r()); const q = { staff: h === EARLY || h[0] < 12 ? 0 : h === NIGHT ? .5 : .45, load: .1, teach: .65, nurse: .7, make: .35, farm: h === NIGHT ? .92 : .12, tend: .2, lab: .3, desk: .3, stock: .5 }[s.k]; return r() < q ? 9 + r() : ['lab', 'desk'].includes(s.k) ? 2 + firm.get(s.pl.id) * 4 + r() * .1 : r(); }; // offices fill floor by floor
   const jobs = sh(all.filter(s => JOB_ORDER.includes(s.k)).flatMap(s => jobAt(s, s.pl.type).map(j => ({ s, t: j[0], h: j[1], o: rank(s, j[1]) })))).sort((a, b) => a.o - b.o), W = pool.filter(c => !c.role);
@@ -248,7 +248,7 @@ function crowdStep(dt, who0, cx, cy, cz) {
       else if (l.k === 'stair') { along(l, t, POS); const pl = placeOf.get(l.b.id * 64 + clamp(Math.floor(POS[1] / FH + .3), l.b.lo, l.b.hi) + 16); if (!placeOn(pl)) { nap(c); continue; } walk(c, POS[0], POS[1], POS[2], POS[3], POS[4], POS[5], roomAt(pl, POS[0], POS[1], POS[2]), pl); }
       else if (l.k === 'lwait') { const pl = placeOf.get(l.b.id * 64 + l.f + 16); if (!placeOn(pl)) { nap(c); continue; } const [a, w] = queueAt(l.r.j), [x, z] = toW(l.b.F, a, w), y = l.f * FH; mover(c, hold, x, y, z, l.b.a + Math.atan2(2.8 - a, 1.6 - w) + Math.sin(tm * .3 + c.seed) * .25, 0, roomAt(pl, x, y, z), pl.plan?.[0], .7); }
       else if (l.k === 'lride') { if (c.miss === l.r) continue; const s = carAt(l.b), mine = lift.riding && lift.b === l.b, pl = placeOf.get(l.b.id * 64 + clamp(Math.round(s.y), l.b.lo, l.b.hi) + 16); if (!mine && (s.f === null || s.open <= 0 || !placeOn(pl))) { if ((l.b.x - cx) ** 2 + (l.b.z - cz) ** 2 > 3600) nap(c); continue; } rideAt(l, t, RP); if (mine) { const [px, pz] = toL(l.b.F, P.x, P.z), ex = RP[0] - px, ez = RP[1] - pz, d = Math.hypot(ex, ez); if (d < .56) { RP[0] = px + (d ? ex / d : 1) * .56; RP[1] = pz + (d ? ez / d : 0) * .56; if (RP[1] > 1.4) { RP[0] = clamp(RP[0], 1.95, 3.65); RP[1] = clamp(RP[1], 1.6, 3.6); } } } const [x, z] = toW(l.b.F, RP[0], RP[1]), y = s.y * FH + (RP[1] > 1.2 ? .05 : 0); who(x, y, z, l.b.a + RP[2], RP[3] ? tm * 6 + c.seed : pack(.1, .1), RP[3] ? .4 : 0, c.seed, RP[1] > 1.2 || !pl ? game.litRoom || 0 : roomAt(pl, x, y, z)); N.seen.push(c, x, y, z); if (RP[1] < 1.4) STILL.push(x, y, z, c); if (RP[1] < 1.4) { const w = N.walkers.get(pl); w ? w.push(x, z, y) : N.walkers.set(pl, [x, z, y]); } }
-      else if (l.k === 'wait') { if ((l.x - cx) ** 2 + (l.z - cz) ** 2 > far2) { nap(c); continue; } mover(c, hold, l.x, l.y, l.z, l.yaw + Math.sin(tm * .3 + c.seed) * .3, 0, 0, stageAt(l.x > 0 ? 1 : 0, l.x, l.y, l.z), .8); }
+      else if (l.k === 'wait') { if ((l.x - cx) ** 2 + (l.z - cz) ** 2 > far2) { nap(c); continue; } mover(c, hold, l.x, l.y, l.z, l.yaw + Math.sin(tm * .3 + c.seed) * .3, 0, 0, stageAt(platAt(l.x), l.x, l.y, l.z), .8); }
       else { const T3 = trains[l.tr], g = l.tr ? -1 : 1; if (Math.abs(T3.x - cx) > 140) { nap(c); continue; } if (l.k === 'ride') { TRAIN.occ[l.tr][l.si] = tick; const S = P.sit && P.sit.t === T3 && P.sit.si === l.si ? { x: l.S.x + .5, z: l.S.z + .75, yaw: l.S.yaw, pose: 0 } : l.S, k = S.pose ? clamp(Math.min(t - l.t0, l.t1 - t) / 1, 0, 1) : 0; const x = T3.x + S.x * g, z = T3.z + S.z * g; who(x, 12, z, S.yaw + (g < 0 ? Math.PI : 0), S.pose ? pack(.5, .5) : pack(c.id & 1 ? 1.7 : .1, .1), -k, c.seed, game.litRoom || 0); N.seen.push(c, x, 12, z); } else { along(l, t, POS); walk(c, T3.x + POS[0] * g, 12, POS[2] * g, POS[3] + (g < 0 ? Math.PI : 0), POS[4], POS[5], POS[2] < 3.4 ? game.litRoom || 0 : 0); } }
       continue;
     }

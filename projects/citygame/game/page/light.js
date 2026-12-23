@@ -13,16 +13,16 @@ function gatherLamps() {
 /** Which lamps reach each 4 m cell, strongest first, eight at most. */
 function clusterLamps() {
   const nx = 52, ny = 56, nz = 52, cells = new Map(), pos = new Float32Array(Math.max(1, LAMPS.length + 1) * 8);
-  LAMPS.forEach((l, i) => { const p = l.x > 0 ? 1 : 0, ox = (p ? 300 : -300) - 104; pos.set([l.x, l.y, l.z, l.r, l.c[0] * l.i, l.c[1] * l.i, l.c[2] * l.i, 0], (i + 1) * 8); const lo = v => Math.max(0, Math.floor(v / 4)), R = l.r;
-    for (let y = lo(l.y - R - LV.y0); y <= Math.min(ny - 1, (l.y + R - LV.y0) / 4); y++) for (let z = lo(l.z - R + 104); z <= Math.min(nz - 1, (l.z + R + 104) / 4); z++) for (let x = lo(l.x - R - ox); x <= Math.min(nx - 1, (l.x + R - ox) / 4); x++) { const e = (v, c) => Math.max(0, Math.abs(v - (c * 4 + 2)) - 2), d = Math.hypot(e(l.x - ox, x), e(l.y - LV.y0, y), e(l.z + 104, z)); if (d >= R) continue; const w = 1 - d * d / R / R, k = (y * nz + z) * nx * 2 + x + p * nx; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push([l.i * w * w / (d * d + 2), i + 1]); } });
-  const T3 = new Uint16Array(nx * 4 * nz * ny * 4); for (const [k, c] of cells) { c.sort((a, b) => b[0] - a[0]); c.slice(0, 8).forEach((q, j) => T3[k * 8 + j] = q[1]); }
-  const t = new THREE.Data3DTexture(T3, nx * 4, nz, ny); t.format = THREE.RGBAIntegerFormat; t.type = THREE.UnsignedShortType; t.internalFormat = 'RGBA16UI'; t.minFilter = t.magFilter = THREE.NearestFilter; t.unpackAlignment = 1; t.needsUpdate = true; U.uLC.value = t;
+  LAMPS.forEach((l, i) => { const p = platAt(l.x), ox = PLAT[p].cx - 104; pos.set([l.x, l.y, l.z, l.r, l.c[0] * l.i, l.c[1] * l.i, l.c[2] * l.i, 0], (i + 1) * 8); const lo = v => Math.max(0, Math.floor(v / 4)), R = l.r;
+    for (let y = lo(l.y - R - LV.y0); y <= Math.min(ny - 1, (l.y + R - LV.y0) / 4); y++) for (let z = lo(l.z - R + 104); z <= Math.min(nz - 1, (l.z + R + 104) / 4); z++) for (let x = lo(l.x - R - ox); x <= Math.min(nx - 1, (l.x + R - ox) / 4); x++) { const e = (v, c) => Math.max(0, Math.abs(v - (c * 4 + 2)) - 2), d = Math.hypot(e(l.x - ox, x), e(l.y - LV.y0, y), e(l.z + 104, z)); if (d >= R) continue; const w = 1 - d * d / R / R, k = (y * nz + z) * nx * PLAT.length + x + p * nx; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push([l.i * w * w / (d * d + 2), i + 1]); } });
+  const T3 = new Uint16Array(nx * 2 * PLAT.length * nz * ny * 4); for (const [k, c] of cells) { c.sort((a, b) => b[0] - a[0]); c.slice(0, 8).forEach((q, j) => T3[k * 8 + j] = q[1]); }
+  const t = new THREE.Data3DTexture(T3, nx * 2 * PLAT.length, nz, ny); t.format = THREE.RGBAIntegerFormat; t.type = THREE.UnsignedShortType; t.internalFormat = 'RGBA16UI'; t.minFilter = t.magFilter = THREE.NearestFilter; t.unpackAlignment = 1; t.needsUpdate = true; U.uLC.value = t;
   const d = new THREE.DataTexture(pos, 2, pos.length / 8, THREE.RGBAFormat, THREE.FloatType); d.needsUpdate = true; U.uLD.value = d;
 }
 /** Scatter every triangle's area into the grid: how much of each cell is filled, its colour, and what it gives off. */
 async function voxelise(glass) {
-  const { nx, ny, nz, c, y0 } = LV, SX = nx * 2, N = SX * nz * ny, A = new Float32Array(N), Q = [0, 1, 2].map(() => new Float32Array(N)), ex = nx, ez = nz / 2, ey = ny / 2, EN = ex * ez * ey, E = [0, 1, 2].map(() => new Float32Array(EN));
-  const cell = (x, y, z) => { const p = x > 0 ? 1 : 0, i = Math.floor((x - (p ? 300 : -300) + 104) / c), j = Math.floor((z + 104) / c), k = Math.floor((y - y0) / c); return i < 0 || j < 0 || k < 0 || i >= nx || j >= nz || k >= ny ? -1 : (k * nz + j) * SX + i + p * nx; };
+  const { nx, ny, nz, c, y0 } = LV, SX = nx * PLAT.length, N = SX * nz * ny, A = new Float32Array(N), Q = [0, 1, 2].map(() => new Float32Array(N)), ex = SX / 2, ez = nz / 2, ey = ny / 2, EN = ex * ez * ey, E = [0, 1, 2].map(() => new Float32Array(EN));
+  const cell = (x, y, z) => { const p = platAt(x), i = Math.floor((x - PLAT[p].cx + 104) / c), j = Math.floor((z + 104) / c), k = Math.floor((y - y0) / c); return i < 0 || j < 0 || k < 0 || i >= nx || j >= nz || k >= ny ? -1 : (k * nz + j) * SX + i + p * nx; };
   const ecell = q => { const i = q % SX, j = Math.floor(q / SX) % nz, k = Math.floor(q / SX / nz); return ((k >> 1) * ez + (j >> 1)) * ex + (i >> 1); };
   const paint = (m, isGlass) => { const g = m.geometry, P = g.attributes.position.array, K = g.attributes.acol.array, I = g.index.array, e = m.matrix.elements, cs = e[0], sn = e[8], tx = e[12], tz = e[14]; let s = .37;
     for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, d = I[t + 2] * 3, ax = P[a], ay = P[a + 1], az = P[a + 2], ux = P[b] - ax, uy = P[b + 1] - ay, uz = P[b + 2] - az, vx = P[d] - ax, vy = P[d + 1] - ay, vz = P[d + 2] - az, cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, ar = Math.sqrt(cx * cx + cy * cy + cz * cz) / 2; if (ar < 1e-4) continue;
@@ -36,7 +36,7 @@ async function voxelise(glass) {
   const tex = (d, w, h, l) => { const t = new THREE.Data3DTexture(d, w, h, l); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; return t; };
   U.uOcc = { value: tex(O, SX, nz, ny) }; U.uEm = { value: tex(F, ex, ez, ey) };
 }
-const VW = 1664, VH = 1456;
+const VW = 832 * PLAT.length, VH = 1456;
 async function bakeLight(bar) {
   gatherLamps(); clusterLamps(); const t0 = performance.now(); await voxelise(scene.children.filter(m => m.material === MAT.glassFar)); game.voxT = performance.now() - t0;
   let passes = window.GI_PASSES ?? (TOUCH ? 5 : 10); const mk = () => { const r = new THREE.WebGLMultipleRenderTargets(VW, VH, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); r.scissorTest = true; return r; }; let a = mk(), b = mk();
