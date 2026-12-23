@@ -9,6 +9,8 @@ fn window_requests_round_trip() {
                 window: WindowRequests {
                     cursor: CursorIcon::Crosshair,
                     pointer_locked: true,
+                    pointer_confined: true,
+                    every_key: true,
                     ime: None,
                     handles_back: true,
                     wants_keyboard: true,
