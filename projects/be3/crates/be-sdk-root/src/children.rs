@@ -640,7 +640,15 @@ impl Editor {
                 let mut main = match &ask.framing {
                     Some(placer) => framing_screen(placer, &ask.shown_placement(), editor),
                     None => {
-                        let mut main = child_screen(&ask.placement, editor, ask.raster, zoom);
+                        // Docked, its app draws at the pixels of the views its docks show: the
+                        // one placing it may show nowhere, its own dock standing in for it.
+                        let shown = self.tab_asks.borrow().first().map(|tab| tab.raster);
+                        let last = self.main.borrow().as_ref().map(|main| main.metrics.raster);
+                        let raster = match docked {
+                            true => shown.or(last).unwrap_or(ask.raster),
+                            false => ask.raster,
+                        };
+                        let mut main = child_screen(&ask.placement, editor, raster, zoom);
                         main.anchor_space = placed_space(ask.space, &ask.placement, zoom);
                         main
                     }
