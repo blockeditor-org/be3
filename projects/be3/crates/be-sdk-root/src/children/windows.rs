@@ -5,7 +5,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_lib_stable_hash::HashMap;
-use be_lib_ui_types::WindowRequests;
+use be_lib_ui_types::{WindowEdge, WindowRequests};
 use be_wasm_host_types::WindowState;
 use be_wasm_root_api::host::guest as host;
 
@@ -15,6 +15,8 @@ struct Windows {
     watching: bool,
     /// What each window says of itself, by its id, as the host last told.
     states: HashMap<u64, WindowState>,
+    /// The last ask of each to be moved or resized that was acted on (`take_grabs`).
+    grabbed: HashMap<u64, u64>,
 }
 
 thread_local! {
@@ -49,4 +51,24 @@ pub(super) fn state(window: u64, wake: &Rc<dyn Fn()>) -> Option<WindowState> {
 /// What the program window `window` asks of the window that shows it, as the host last told.
 pub(crate) fn asks(window: u64) -> Option<WindowRequests> {
     WINDOWS.with_borrow(|windows| Some(windows.states.get(&window)?.asks.clone()))
+}
+
+/// The program windows that asked since the last call to be moved, or resized by an edge or
+/// corner, by the press they hold.
+pub(super) fn take_grabs() -> Vec<(u64, Option<WindowEdge>)> {
+    WINDOWS.with_borrow_mut(|windows| {
+        let Windows {
+            states, grabbed, ..
+        } = windows;
+        grabbed.retain(|window, _| states.contains_key(window));
+        let mut grabs = Vec::new();
+        for (window, state) in states {
+            if let Some(ask) = state.grab_asked
+                && grabbed.insert(*window, ask.asked) != Some(ask.asked)
+            {
+                grabs.push((*window, ask.edge));
+            }
+        }
+        grabs
+    })
 }

@@ -213,7 +213,7 @@ pub(super) fn run(title: &str) -> Result<(), String> {
                 }
             }
         }
-        state.asks.ask(&surface, &handle);
+        state.asks.ask(&surface, &toplevel, &handle);
         if std::mem::take(&mut state.popup_asked)
             && state.popup.is_none()
             && let Some((_, height)) = state.size
@@ -418,9 +418,11 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
             wl_pointer::Event::Enter { surface, .. } => state.pointer_on = Some(surface),
             wl_pointer::Event::Leave { .. } => state.pointer_on = None,
             wl_pointer::Event::Button {
+                serial,
                 state: WEnum::Value(wl_pointer::ButtonState::Pressed),
                 ..
             } => {
+                state.asks.grabs(serial);
                 state.asks.tapped();
                 let on = state.pointer_on.as_ref();
                 let popup = state.popup.take_if(|(_, _, popup)| on == Some(&*popup));

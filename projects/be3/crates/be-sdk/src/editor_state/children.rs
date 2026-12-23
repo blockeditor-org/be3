@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use be_sdk_api::{
     BlockPick, ChildId, ChildPreview, CreationProgress, DialogAnswer, EditorCapabilities,
-    EditorState, InteractionMode, MenuAsk, Picture, ResizeMode, ViewState,
+    EditorState, InteractionMode, MenuAsk, Picture, ResizeMode, ViewState, WindowEdge,
 };
 
 use crate::EditorHost;
@@ -79,6 +79,7 @@ struct Slot {
     on_state: Box<dyn Fn(&ChildState)>,
     on_details: Box<dyn Fn()>,
     on_focus: Box<dyn Fn()>,
+    on_grab: Box<dyn Fn(Option<WindowEdge>)>,
 }
 
 type Slots = RefCell<Vec<(u64, Rc<Slot>)>>;
@@ -96,6 +97,7 @@ impl Children {
         on_state: impl Fn(&ChildState) + 'static,
         on_details: impl Fn() + 'static,
         on_focus: impl Fn() + 'static,
+        on_grab: impl Fn(Option<WindowEdge>) + 'static,
     ) -> PlacedChild {
         let key = self.next.get();
         self.next.set(key + 1);
@@ -105,6 +107,7 @@ impl Children {
             on_state: Box::new(on_state),
             on_details: Box::new(on_details),
             on_focus: Box::new(on_focus),
+            on_grab: Box::new(on_grab),
         });
         self.slots.borrow_mut().push((key, Rc::clone(&slot)));
         PlacedChild {
@@ -133,6 +136,9 @@ impl Children {
                 }
                 if host.take_child_focus(child) {
                     (slot.on_focus)();
+                }
+                if let Some(edge) = host.take_child_grab(child) {
+                    (slot.on_grab)(edge);
                 }
             }
             let state = ChildState::of(host, slot.child.get());

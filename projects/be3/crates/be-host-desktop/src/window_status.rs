@@ -1,4 +1,4 @@
-use be_sdk_api::{MenuAsk, Picture, WindowRequests};
+use be_sdk_api::{MenuAsk, Picture, WindowEdge, WindowRequests};
 
 use crate::known_window::KnownWindow;
 use beui::Vec2;
@@ -17,6 +17,7 @@ pub struct WindowStatus {
     pub fullscreen: bool,
     pub notice: Option<String>,
     pub menu: Option<MenuAsk>,
+    pub grab: Option<(u64, Option<WindowEdge>)>,
     pub size: Vec2,
     pub asks: WindowRequests,
 }
@@ -40,6 +41,7 @@ impl WindowStatus {
             notice: (window.note.clone())
                 .or_else(|| (!window.responding).then(|| "Not responding".to_owned())),
             menu: window.menu,
+            grab: window.grab,
             size: window.size,
             asks: window.asks.clone(),
         }

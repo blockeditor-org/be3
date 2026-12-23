@@ -542,6 +542,16 @@ impl Embedding {
         self.forward(replay);
     }
 
+    /// The program window `layer` has its placer go on with the press it holds, if it holds one:
+    /// `tell` tells the placer what for before the press reaches it.
+    pub(crate) fn hand_over(&mut self, layer: LayerId, tell: impl FnOnce()) {
+        let told = self.windows.hand_over(layer);
+        if !told.is_empty() {
+            tell();
+            self.forward(told);
+        }
+    }
+
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
     /// its instance stops.
     pub fn remove(&mut self, instance: u64) {
