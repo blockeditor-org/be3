@@ -47,6 +47,9 @@ struct Canvas
 struct Caption
   1 words
 
+struct Captions
+  1 slides
+
 struct Card
   1 text
   2 done

@@ -449,6 +449,8 @@ struct WindowRequests
   9 keyboard_toggles
   10 every_sample
   11 tabbed_past
+  12 pointer_confined
+  13 every_key
 
 enum WindowRole
   1 Normal

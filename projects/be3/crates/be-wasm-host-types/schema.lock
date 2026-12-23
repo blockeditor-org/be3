@@ -89,3 +89,4 @@ struct WindowState
   8 notice
   9 menu_asked
   10 intrinsic
+  11 asks

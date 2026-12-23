@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
-struct Deck {
+struct Captions {
     slides: List<Caption>,
 }
 
@@ -18,7 +18,7 @@ fn a_mark_put_back_on_text_that_was_renumbered_reaches_a_replica_that_joins() {
         key: Name::new("heading"),
         value: MarkValue::Bool(true),
     };
-    let mut server = Document::new(&Deck {
+    let mut server = Document::new(&Captions {
         slides: [Caption {
             words: RichText::new("\nbody", vec![heading]),
         }]
@@ -27,7 +27,7 @@ fn a_mark_put_back_on_text_that_was_renumbered_reaches_a_replica_that_joins() {
     });
     let slide = server.root().slides[0].id;
     let mut ann = server.clone();
-    let words = |document: &Document<Deck>| {
+    let words = |document: &Document<Captions>| {
         document
             .rich(slide, Caption::WORDS)
             .expect("the slide is there")
@@ -48,7 +48,7 @@ fn a_mark_put_back_on_text_that_was_renumbered_reaches_a_replica_that_joins() {
     server.apply(&unmark);
     server.apply(&mark_again);
 
-    let mut joined = Document::<Deck>::from_bytes(&server.to_bytes()).expect("it loads");
+    let mut joined = Document::<Captions>::from_bytes(&server.to_bytes()).expect("it loads");
     joined
         .adopt_session_state(&server.session_state())
         .expect("it is the server's own");
