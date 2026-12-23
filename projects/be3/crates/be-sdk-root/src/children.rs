@@ -1802,6 +1802,7 @@ impl Children {
                                 width: size.x,
                                 height: size.y,
                             }),
+                            card: false,
                             frame: Vec::new(),
                         },
                     ));
@@ -1839,6 +1840,7 @@ impl Children {
                             preview: ShownPreview::None,
                             picture: None,
                             room: None,
+                            card: false,
                             frame: Vec::new(),
                         },
                     ));
@@ -1865,6 +1867,7 @@ impl Children {
                             preview: ShownPreview::None,
                             picture: None,
                             room: None,
+                            card: false,
                             frame: Vec::new(),
                         },
                     )),
@@ -2050,6 +2053,9 @@ impl Children {
                         pictures::named(self.instance, child.child.0, instance, picture)
                     }),
                     room: child.room(),
+                    card: hosted
+                        .as_ref()
+                        .is_some_and(|(app, editor)| app.card(*editor)),
                     frame: child.frame_state(&self.frame_revoked, docks),
                 });
         }
@@ -2082,6 +2088,7 @@ impl Children {
                     preview: ShownPreview::None,
                     picture: None,
                     room: None,
+                    card: false,
                     frame: Vec::new(),
                 });
         }

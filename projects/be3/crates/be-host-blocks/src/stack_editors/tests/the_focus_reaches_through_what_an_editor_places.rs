@@ -62,6 +62,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
             preview: ShownPreview::None,
             picture: None,
             room: None,
+            card: false,
             frame: Vec::new(),
         });
         editors.show_children(APP, placer, 0, children.into_iter().collect(), None);

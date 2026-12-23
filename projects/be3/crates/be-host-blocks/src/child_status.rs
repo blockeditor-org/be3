@@ -85,6 +85,7 @@ pub fn child_status<H: ServingHost + Default>(
         .or_else(|| child.error.clone());
     let mut state = said.cloned().unwrap_or_default();
     // Placed to fit its content, the size it wants is the room that took.
+    state.card = child.card;
     if let Some(room) = &child.room {
         state.intrinsic = Some(be_lib_geometry::Vec2::new(room.width, room.height));
     }

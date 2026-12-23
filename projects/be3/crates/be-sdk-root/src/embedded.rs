@@ -1256,6 +1256,11 @@ impl Embedded {
         self.state.borrow().used.get(&screen).copied()
     }
 
+    /// Whether its editor `editor`, a picker, shows a card, as it last said.
+    pub fn card(&self, editor: EditorInstanceId) -> bool {
+        self.said(editor, |said| said.card)
+    }
+
     /// The size its editor `editor`'s content wants, as it last said.
     pub fn intrinsic(&self, editor: EditorInstanceId) -> Option<be_lib_geometry::Vec2> {
         self.said(editor, |said| said.intrinsic)
@@ -2324,7 +2329,7 @@ fn with_editors_screens(
 /// What an editor that says other than it did of itself has its root do again (`resaid`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Resaid {
-    /// Settle where its children are, as the size it wants changed.
+    /// Settle where its children are, as the size it wants or whether it shows a card changed.
     placing: bool,
     /// Draw the cursor over it again, which says whether it takes what is dragged.
     restyled: bool,
@@ -2342,7 +2347,7 @@ pub(crate) fn resaid(
     let before = said.clone();
     change(said);
     (opened || *said != before).then(|| Resaid {
-        placing: said.intrinsic != before.intrinsic,
+        placing: (said.intrinsic, said.card) != (before.intrinsic, before.card),
         restyled: said.accepts_drag != before.accepts_drag,
     })
 }
