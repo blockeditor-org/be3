@@ -236,34 +236,39 @@ mod bench {
             frames
         }
 
-        fn row(&self, title: &str) -> Rect {
+        /// Where a page's row in the catalog shows, whole: one scrolled out of sight is not laid out.
+        fn row(&self, title: &str) -> Option<Rect> {
             let document = self.program();
             let node = document
                 .find_test_id(&format!("demo.catalog.{title}"))
                 .unwrap_or_else(|| panic!("no catalog row for {title}"));
-            document.node_rect(node).expect("the row was laid out")
+            let shows = |rect: &Rect| rect.min.y > 80.0 && rect.max.y < VIEWPORT.y;
+            document.node_rect(node).filter(shows)
+        }
+
+        fn scroll_catalog(&mut self, by: f32) {
+            self.frame(vec![
+                Input::PointerMoved(Pos2::new(100.0, VIEWPORT.y / 2.0)),
+                Input::Scroll(ScrollDelta::Pixels(Vec2::new(0.0, by))),
+            ]);
+            self.frame(vec![Input::ScrollEnded]);
+            self.settle();
         }
 
         fn open(&mut self, title: &str) -> (Vec<Timed>, u64) {
-            let catalog = self.row("Text").center();
+            if self.row(title).is_none() {
+                self.scroll_catalog(10_000.0);
+            }
             for _ in 0..40 {
-                let rect = self.row(title);
-                if rect.max.y < VIEWPORT.y - 40.0 && rect.min.y > 80.0 {
+                if self.row(title).is_some() {
                     break;
                 }
-                let down = if rect.max.y >= VIEWPORT.y - 40.0 {
-                    -120.0
-                } else {
-                    120.0
-                };
-                self.frame(vec![
-                    Input::PointerMoved(catalog),
-                    Input::Scroll(ScrollDelta::Pixels(Vec2::new(0.0, down))),
-                ]);
-                self.frame(vec![Input::ScrollEnded]);
-                self.settle();
+                self.scroll_catalog(-120.0);
             }
-            let pos = self.row(title).center();
+            let row = self.row(title);
+            let pos = row
+                .unwrap_or_else(|| panic!("{title} is not in the catalog"))
+                .center();
             self.frame(vec![Input::PointerMoved(pos)]);
             self.settle();
             self.frame(vec![Input::PointerButton {
