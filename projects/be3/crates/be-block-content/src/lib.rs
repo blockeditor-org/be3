@@ -140,6 +140,9 @@ pub trait BlockContent: Sized + Send + Sync + 'static {
         None
     }
 
+    /// What the metadata tells of the content besides its name. The server refuses a commit whose
+    /// metadata is large, and the edit that made it so is ordered by then: a value the content
+    /// bounds no length of is cut (`metadata::clip_name`).
     fn describe(&self, metadata: &mut BlockMetadata) {
         let _ = metadata;
     }

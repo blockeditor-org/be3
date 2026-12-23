@@ -607,7 +607,7 @@ impl Root for Database {
     fn describe(&self, metadata: &mut be_block_content::BlockMetadata) {
         metadata.insert(
             &be_block_content::metadata::ROW_PREFIX,
-            &self.prefix.trim().to_owned(),
+            &be_block_content::metadata::clip_name(self.prefix.trim()).to_owned(),
         );
     }
 
@@ -619,7 +619,7 @@ impl Root for Database {
         let prefix = document.field(ObjectId::ROOT, Self::PREFIX);
         metadata.insert(
             &be_block_content::metadata::ROW_PREFIX,
-            &prefix.trim().to_owned(),
+            &be_block_content::metadata::clip_name(prefix.trim()).to_owned(),
         );
     }
 
