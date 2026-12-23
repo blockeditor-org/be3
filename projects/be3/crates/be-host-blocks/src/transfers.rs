@@ -332,6 +332,17 @@ impl Transfers {
         parent: Uuid,
         linked: bool,
     ) {
+        // One the block it is in lists in its content moves out of there.
+        if !linked
+            && let Some(BlockParent::Block(holder)) =
+                be_host_stack::node(child).and_then(|node| node.parent)
+            && holder != parent
+            && be_host_stack::node(holder).and_then(|node| node.refers_to(child)) == Some(true)
+        {
+            let source = SidebarDragSource::Block(holder);
+            self.queue_move(host, child, block_type, source, parent, false);
+            return;
+        }
         if refused_offline(parent) || refused_editing(parent, child, true) {
             return;
         }

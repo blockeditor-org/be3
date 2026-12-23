@@ -3450,6 +3450,8 @@ pub mod blocks {
             parent: BlockId,
             after: Option<BlockId>,
         },
+        /// Puts the block in `parent`: out of the block it is in, if it is in
+        /// one, or as a link beside it (`linked`).
         Place {
             block_type: BlockTypeId,
             parent: BlockId,
