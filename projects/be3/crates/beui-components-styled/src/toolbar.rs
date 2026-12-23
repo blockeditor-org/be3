@@ -26,8 +26,12 @@ const LABEL_MARGIN: Space = Space::Xs2;
 /// lies on is its place's to draw.
 #[component]
 pub fn Toolbar(
+    /// What its tools are for, where a page has more than one.
+    #[prop(default = String::new())]
+    label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
+    #[prop(default = false)] wrap: Prop<bool>,
     children: Children<ListItem>,
     actions: Option<Prop<Vec<MenuNode>>>,
     #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
@@ -41,8 +45,8 @@ pub fn Toolbar(
     });
     view! {
         <Interactive press_focus=false>
-            <unstyled::Toolbar direction={direction}>
-                <List direction={direction} align=Align::Center spacing={spacing}>
+            <unstyled::Toolbar label direction={direction}>
+                <List direction={direction} align=Align::Center spacing={spacing} wrap>
                     {children}
                     {actions.map(|actions| view! {
                         <unstyled::ToolbarActions
@@ -78,6 +82,7 @@ fn ToolbarActionsFace(
         labels: labelled,
         named,
         overflow,
+        inherits_focus,
     } = handle;
     let keys = |actions: Memo<Vec<Action>>| {
         create_memo(move || {
@@ -85,24 +90,14 @@ fn ToolbarActionsFace(
         })
     };
     let icon_keys = keys(icons);
-    // Keyed by whether they show their labels too, so a bar whose labels change (a window
-    // that narrows) builds its labelled pins again as icons, and back.
-    let label_keys = create_memo(move || {
-        let shown = named.get();
-        labelled.with(|actions| {
-            actions
-                .iter()
-                .map(|action| (action.key(), shown))
-                .collect::<Vec<_>>()
-        })
-    });
+    let label_keys = keys(labelled);
     let prefix = test_prefix.clone();
-    let pin = move |actions: Memo<Vec<Action>>, key: u64, shown: bool| {
+    let pin = move |actions: Memo<Vec<Action>>, key: u64, labelled: Memo<bool>| {
         let action = actions
             .with_untracked(|actions| actions.iter().find(|action| action.key() == key).cloned());
         match action {
             Some(action) => view! {
-                <ActionPin action labelled=shown size prefix={prefix.clone()} />
+                <ActionPin toolbar=handle action labelled size prefix={prefix.clone()} />
             },
             None => view! {
                 <Frame />
@@ -111,10 +106,11 @@ fn ToolbarActionsFace(
     };
     let icon_pin = pin.clone();
     let labelled_pin = pin;
+    let never = create_memo(|| false);
     let menu_id = format!("{test_prefix}.menu");
     view! {
         <List direction={direction} align=Align::Center spacing=SPACING>
-            <ForEach value={icon_keys}>|key: u64| { icon_pin(icons, key, false) }</ForEach>
+            <ForEach value={icon_keys}>|key: u64| { icon_pin(icons, key, never) }</ForEach>
             <Show
                 value={move || {
                     named.get()
@@ -126,9 +122,7 @@ fn ToolbarActionsFace(
                     <Separator direction=Direction::Vertical length=DIVIDER_HEIGHT />
                 </Frame>
             </Show>
-            <ForEach value={label_keys}>|(key, shown): (u64, bool)| {
-                labelled_pin(labelled, key, shown)
-            }</ForEach>
+            <ForEach value={label_keys}>|key: u64| { labelled_pin(labelled, key, named) }</ForEach>
             <Show value={move || overflow.with(|items| !items.is_empty())}>
                 <Button
                     icon_only=true
@@ -137,6 +131,12 @@ fn ToolbarActionsFace(
                     label="More"
                     glyph=ICON_ELLIPSIS_VERTICAL
                     size
+                    focus_request={inherits_focus}
+                    on_focus_change={move |focused: bool| {
+                        if !focused {
+                            inherits_focus.set(false);
+                        }
+                    }}
                     menu={view! {
                         <MenuNodes nodes={overflow} test_prefix={menu_id.clone()} />
                     }}
@@ -147,19 +147,31 @@ fn ToolbarActionsFace(
 }
 
 #[component]
-fn ActionPin(action: Action, labelled: bool, size: ButtonSize, prefix: String) -> NodeId {
+fn ActionPin(
+    toolbar: ToolbarActionsHandle,
+    action: Action,
+    labelled: Memo<bool>,
+    size: ButtonSize,
+    prefix: String,
+) -> NodeId {
     let id = format!("{prefix}.pin.{}", action.id());
-    let (role, size) = match labelled {
-        true => (ButtonRole::Primary, ButtonSize::Compact),
-        false => (ButtonRole::Quiet, size),
-    };
+    let key = action.key();
+    let role = create_memo(move || match labelled.get() {
+        true => ButtonRole::Primary,
+        false => ButtonRole::Quiet,
+    });
+    let icon_only = create_memo(move || !labelled.get());
+    let padding = create_memo(move || match labelled.get() {
+        true => Padding::horizontal(LABEL_MARGIN),
+        false => Padding::ZERO,
+    });
     let button = match action.checked() {
         Some(_) => view! {
             <unstyled::Toggle
                 @test_id={id}
                 checked=false
                 role=Role::Button
-                icon_only={!labelled}
+                icon_only={icon_only}
                 action={action}
             >|handle: ToggleHandle| {
                 let ToggleHandle {
@@ -188,18 +200,17 @@ fn ActionPin(action: Action, labelled: bool, size: ButtonSize, prefix: String) -
                     open: None,
                 };
                 view! {
-                    <ButtonFace handle={face} role size pressed={checked} />
+                    <ButtonFace handle={face} role={role} size pressed={checked} />
                 }
             }</unstyled::Toggle>
         },
         None => view! {
-            <Button icon_only={!labelled} @test_id={id} action={action} role size />
+            <Button icon_only={icon_only} @test_id={id} action={action} role={role} size />
         },
     };
-    match labelled {
-        true => view! {
-            <Frame padding={Padding::horizontal(LABEL_MARGIN)}>{button}</Frame>
-        },
-        false => button,
+    view! {
+        <unstyled::ToolbarPin toolbar action={key}>
+            <Frame padding={padding}>{button}</Frame>
+        </unstyled::ToolbarPin>
     }
 }

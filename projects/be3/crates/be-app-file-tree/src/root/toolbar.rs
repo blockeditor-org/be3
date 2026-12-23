@@ -43,9 +43,9 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
                 <Kept>
                     <Frame fill=ColorRole::Surface>
                         <List spacing=Space::None>
-                            <Frame padding=BAND_PADDING>
-                                <Toolbar>
-                                    <ListItem grow=1.0>
+                            <Toolbar label="Files">
+                                <ListItem grow=1.0>
+                                    <Frame padding=BAND_PADDING>
                                         <List spacing=SPACING>
                                             <List
                                                 direction=Direction::Horizontal
@@ -74,9 +74,9 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
                                                 />
                                             </Show>
                                         </List>
-                                    </ListItem>
-                                </Toolbar>
-                            </Frame>
+                                    </Frame>
+                                </ListItem>
+                            </Toolbar>
                             <Separator />
                         </List>
                     </Frame>

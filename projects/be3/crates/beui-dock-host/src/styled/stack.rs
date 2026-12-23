@@ -3,7 +3,7 @@ use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
 use beui_view::types::Overflow;
 
-use crate::styled::{BarRoom, DockMenu};
+use crate::styled::DockMenu;
 use crate::unstyled::{DockStackHandle, DockSwitcherCardHandle, DockSwitcherHandle};
 use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::border::Separator;
@@ -14,6 +14,7 @@ use beui_components_styled::list_row::ListRow;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize, TextStyle};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
+use beui_components_styled::toolbar::ToolbarRoom;
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::title_action;
@@ -88,7 +89,12 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                             </Show>
                         </List>
                     </ListItem>
-                    <DockMenu menu room=BarRoom::Phone test_prefix={"dock".to_owned()} />
+                    <DockMenu
+                        menu
+                        tab={title}
+                        room=ToolbarRoom::Phone
+                        test_prefix={"dock".to_owned()}
+                    />
                     <DockTabCount count={open_tabs} label={switch_label} on_click={open_switcher} />
                 </List>
             </Frame>

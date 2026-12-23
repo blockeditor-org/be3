@@ -34,6 +34,10 @@ pub(crate) fn focusables_within(node: NodeId) -> Vec<NodeId> {
     beui_core_html::nodes::focusables_within(node)
 }
 
+pub(crate) fn tab_stops_within(node: NodeId) -> Vec<NodeId> {
+    beui_core_html::nodes::tab_stops_within(node)
+}
+
 pub(crate) fn raise_overlay(node: NodeId) {
     if let Some(layer) = overlay::find(node) {
         layer.raise();

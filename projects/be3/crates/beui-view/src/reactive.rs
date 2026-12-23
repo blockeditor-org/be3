@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use crate::core::reactive as core;
+use crate::types::Key;
 use crate::types::{
     Color, Direction, KeyPhase, Modifiers, Outline, Pos2, PreferenceLayer, PreferenceLayers,
     PreferenceSource, Preferences, Vec2, WindowId,
@@ -342,8 +343,52 @@ pub fn to_host(window: WindowId) -> Option<crate::types::HostTransform> {
     core::to_host(window)
 }
 
+/// Moves the focus through what Tab stops at in `row` with the arrow keys along `direction`, Home
+/// and End. It goes on from a control that was disabled while it held the focus.
 pub fn arrow_focus<M1>(row: NodeRef, direction: impl IntoPropValue<Prop<Direction>, M1>) {
-    core::arrow_focus(row, direction.into_prop_value());
+    let direction = direction.into_prop_value();
+    on_key(
+        KeyAt::Node(row),
+        KeyPhase::Bubble,
+        KeyReveal::Focus,
+        move |event| {
+            let Some(press) = event.press() else {
+                return false;
+            };
+            let (back, forth) = match direction.get_untracked() {
+                Direction::Horizontal => (Key::ArrowLeft, Key::ArrowRight),
+                Direction::Vertical => (Key::ArrowUp, Key::ArrowDown),
+            };
+            if press.modifiers.ctrl || press.modifiers.alt || press.modifiers.shift {
+                return false;
+            }
+            let Some(row) = row.try_get() else {
+                return false;
+            };
+            let within = row.focusables_within();
+            let Some(at) =
+                focused_node().and_then(|focused| within.iter().position(|node| *node == focused))
+            else {
+                return false;
+            };
+            let stops = row.tab_stops_within();
+            let stop = |node: &&NodeId| stops.contains(node);
+            let to = match press.key {
+                key if key == back => within[..at].iter().rfind(stop),
+                key if key == forth => within[at + 1..].iter().find(stop),
+                Key::Home => stops.first(),
+                Key::End => stops.last(),
+                _ => None,
+            };
+            let Some(to) = to else {
+                return false;
+            };
+            if press.pressed {
+                set_focus(Some(*to));
+            }
+            true
+        },
+    );
 }
 
 pub fn held_modifiers() -> ReadSignal<Modifiers> {

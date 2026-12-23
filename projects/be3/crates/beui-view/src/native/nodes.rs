@@ -71,6 +71,10 @@ pub(crate) fn focusables_within(node: NodeId) -> Vec<NodeId> {
     with_document(|document| document.focusables_within(node))
 }
 
+pub(crate) fn tab_stops_within(node: NodeId) -> Vec<NodeId> {
+    with_document(|document| document.tab_stops_within(node))
+}
+
 pub(crate) fn raise_overlay(node: NodeId) {
     with_document(|document| document.raise_overlay(node));
 }
