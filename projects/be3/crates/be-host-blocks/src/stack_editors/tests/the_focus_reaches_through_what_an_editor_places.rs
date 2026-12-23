@@ -34,7 +34,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
         served.open(
             EditorInstanceId(editor),
             InstanceRole::Editor(Uuid::nil(), shown),
-            Uuid::nil(),
+            Device::default(),
         );
         editors.opened.insert(
             (APP, editor),

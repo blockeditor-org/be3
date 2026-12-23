@@ -660,6 +660,8 @@ pub struct EditorHost {
     editable: Rc<Cell<bool>>,
     block_type: Rc<Cell<Option<Uuid>>>,
     client_id: Rc<Cell<Uuid>>,
+    /// What the account's settings on this device are read from (`opening.settings`).
+    settings_blocks: Rc<RefCell<Rc<[(Uuid, Uuid)]>>>,
     view_block: Rc<Cell<Option<Uuid>>>,
     view: Rc<Cell<Option<View>>>,
     dismiss_requested: Rc<Cell<bool>>,
@@ -2700,6 +2702,16 @@ impl EditorHost {
         *self.block_types.borrow_mut() = catalog;
         self.block_types_known.set(true);
         self.push(Pushed::Catalog);
+    }
+
+    /// Every block the account's settings on this device are read from, with its type, as the
+    /// editor opened (`be_block::root_settings::read_from`).
+    pub fn settings_blocks(&self) -> Rc<[(Uuid, Uuid)]> {
+        Rc::clone(&self.settings_blocks.borrow())
+    }
+
+    pub(crate) fn set_settings_blocks(&self, blocks: Rc<[(Uuid, Uuid)]>) {
+        *self.settings_blocks.borrow_mut() = blocks;
     }
 
     pub fn set_client_id(&self, client_id: Uuid) {

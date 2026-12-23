@@ -1177,6 +1177,10 @@ pub mod types {
         pub account_id: AccountId,
         pub organization_id: OrganizationId,
         pub client_id: InstallationId,
+        /// The blocks the account's settings on this device are read from, with their types: an
+        /// editor that reads settings holds those it reads by at once, where reading each to
+        /// learn of the next would have it wait for one after the other.
+        pub settings: Vec<(BlockId, BlockTypeId)>,
         /// Whether editors offer sharing at all (Share, and the access a block
         /// is viewed at): false for a local account, which has no server to
         /// share through (projects/be3/guides/hosting.md, Local accounts). Whether the

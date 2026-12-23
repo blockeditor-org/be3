@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::heads::{HeadRead, Heads};
 use crate::members::{Members, NamesRead};
 use be_host_grants::published::Published;
+use be_host_stack::Device;
 
 /// Counts every instance that came or went, in any app: what the host looks at to know the
 /// blocks editors show may have changed (`roles_revision`).
@@ -100,7 +101,7 @@ pub struct Serving {
     /// Where the person's focus is, which each instance hears when it changes.
     focus: Option<be_sdk_api::Focus>,
     /// The device its instances open for (`Serving::connect`).
-    client: Option<Uuid>,
+    device: Option<Device>,
     /// What the host stack changed since the last pass.
     stack_changes: be_host_stack::ChangeWatch,
     /// The instances that closed, which hear nothing more.
@@ -261,9 +262,9 @@ pub trait ServingHost {
 }
 
 impl Serving {
-    /// The device `client_id` its instances open for.
-    pub fn connect(&mut self, client_id: Uuid) {
-        self.client = Some(client_id);
+    /// The `device` its instances open for.
+    pub fn connect(&mut self, device: Device) {
+        self.device = Some(device);
     }
 
     /// Which of its instances is the shell; whether that changed. A new shell lays out as on a

@@ -505,6 +505,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             account_id,
             organization_id,
             client_id,
+            settings: Vec::new(),
             offers_share: true,
             kind: opening_kind,
             context: context.clone(),

@@ -406,6 +406,11 @@ impl RootSettings {
         be_block::root_settings::layers(&self.graph(), &settings, kind, profile)
     }
 
+    /// The blocks `client` reads the account's settings from (`be_block::root_settings::read_from`).
+    pub fn read_from(&self, client: Uuid) -> Vec<(Uuid, Uuid)> {
+        be_block::root_settings::read_from(&self.graph(), client)
+    }
+
     /// Makes the block of `client`'s own display settings, which its profile names from then on,
     /// once per profile: nothing until the account's settings and the profile are read.
     pub fn make_display_layer(&mut self, client: Uuid) {

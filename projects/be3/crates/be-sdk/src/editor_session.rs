@@ -253,6 +253,10 @@ impl EditorSession {
         self.host.set_view_block(view_block);
     }
 
+    pub(crate) fn set_settings_blocks(&self, blocks: Rc<[(Uuid, Uuid)]>) {
+        self.host.set_settings_blocks(blocks);
+    }
+
     pub(crate) fn set_client_id(&self, client_id: Uuid) {
         self.host.set_client_id(client_id);
     }

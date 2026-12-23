@@ -83,10 +83,14 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     );
 
     let opened = headless
-        .open(&mut served, 9, 5, Uuid::nil(), make)
+        .open(&mut served, 9, 5, Device::default(), make)
         .expect("the root opens it");
     assert_eq!((opened.editor, opened.name.as_str()), (5, "Counter"));
-    assert!(headless.open(&mut served, 9, 5, Uuid::nil(), make).is_err());
+    assert!(
+        headless
+            .open(&mut served, 9, 5, Device::default(), make)
+            .is_err()
+    );
     served.get_mut(&9).expect("its app is served").step();
     let mut runner = Runner {
         editing: Vec::new(),
@@ -154,7 +158,7 @@ fn a_host_component_the_hosts_start_is_listed_until_the_root_opens_it() {
     drop(runner);
     assert!(
         headless
-            .open(&mut served, 9, elsewhere.0, Uuid::nil(), make)
+            .open(&mut served, 9, elsewhere.0, Device::default(), make)
             .is_err(),
         "the root's instance 9 runs the counter"
     );

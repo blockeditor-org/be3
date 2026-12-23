@@ -15,7 +15,7 @@ fn a_host_component_opens_as_its_blocks_host() {
     };
     let outside = InstanceHost::default();
     let mut serving = Serving::default();
-    serving.connect(Uuid::nil());
+    serving.connect(Device::default());
     serving.take_in(EditorInstanceId(1), InstanceRole::Host(host, block));
     let told = serving.pass(&outside, &|_| true);
     let opening = told
