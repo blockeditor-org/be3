@@ -562,7 +562,12 @@ enum AfterPublish {
     /// The holder merged a head moved from elsewhere: the order then reloads it, with the
     /// merge's session state, which keeps the identities of what the merge left as it was
     /// (be-block-model's `spliced`): an edit made before the merge and numbered after it lands.
-    Merged { through: u64, state: Vec<u8> },
+    /// `onto` is the head merged into.
+    Merged {
+        onto: CommitId,
+        through: u64,
+        state: Vec<u8>,
+    },
 }
 
 /// What a replica held through the last entry the server numbered, before it applied one only its
@@ -911,8 +916,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     sealed_head: Option<be_sdk_type_api::SealedHead>,
     /// When a replica puts again the part of an operation whose put failed.
     put_retry_at: Option<u64>,
-    /// When a merge that could not read its parts is tried again, and how often it failed since
-    /// one resolved.
+    /// When a merge that could not read its parts or be published is tried again, and how often
+    /// it failed since one was.
     merge_retry_at: Option<u64>,
     merge_failures: u8,
     /// How many times the host told of the session (`Input::Lease`), as it does once the device
@@ -924,6 +929,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The order's last number in a seal the server refused for good: no other is made until
     /// the order goes past it, as it would hold the same.
     seal_refused_at: Option<u64>,
+    /// The head the merge refused there went into: nor is it made into that one again.
+    merge_refused_onto: Option<CommitId>,
     /// Whether the person was told that seals are refused, since the last one that was taken.
     told_refused: bool,
     /// The bytes of the order since the last seal.
@@ -1402,6 +1409,7 @@ where
             seal_retry_at: None,
             seal_failures: 0,
             seal_refused_at: None,
+            merge_refused_onto: None,
             told_refused: false,
             ordered_bytes: 0,
             restarted_at: None,
@@ -1696,7 +1704,7 @@ where
     /// When the holder commits what it owes: after a quiet spell, at most `COMMIT_INTERVAL`
     /// after it started owing, or at once when the order grew past `JOURNAL_BYTES`.
     fn commit_at(&self) -> Option<u64> {
-        // No due seal while a merge cannot read its parts: it would publish on the old base and be
+        // No due seal while a merge cannot be made or published: it would publish on the old base and be
         // rejected at each tick until the merge's timer fires. The work stays in the journal.
         // Nor one the server refused as it stands (`seal_refused`).
         if self.merge_failures > 0 || self.seal_refused_at == Some(self.applied) {
@@ -2864,11 +2872,7 @@ where
         };
         let mut context = std::task::Context::from_waker(std::task::Waker::noop());
         match merge.as_mut().poll(&mut context) {
-            std::task::Poll::Ready(Ok(result)) => {
-                self.merge_failures = 0;
-                self.merge_retry_at = None;
-                self.merged(then, result)
-            }
+            std::task::Poll::Ready(Ok(result)) => self.merged(then, result),
             std::task::Poll::Ready(Err(error)) => self.merge_failed(error),
             std::task::Poll::Pending => {
                 let asked = std::mem::take(&mut reads.borrow_mut().asked);
@@ -2922,9 +2926,9 @@ where
         self.seal_retry_at = Some(self.now + wait);
     }
 
-    /// A merge that could not have its parts is dropped, so the replica goes on, and tried again
-    /// on a timer that doubles up to a ceiling (a `Job::Reconcile`): it resolves only with its
-    /// parts. The failure is reported once, not at each try.
+    /// A merge that could not have its parts, or be published, is dropped, so the replica goes
+    /// on, and tried again on a timer that doubles up to a ceiling (a `Job::Reconcile`): it
+    /// resolves only with its parts, and is done only once it is published. The failure is reported once, not at each try.
     fn merge_failed(&mut self, error: String) {
         if self.merge_failures == 0 {
             self.error(error);
@@ -2990,7 +2994,11 @@ where
                         Some(to),
                         None,
                         content,
-                        AfterPublish::Merged { through, state },
+                        AfterPublish::Merged {
+                            onto: to,
+                            through,
+                            state,
+                        },
                     );
                 }
                 result => {
@@ -3051,7 +3059,11 @@ where
                             Some(theirs),
                             Some(Merging { base, ours }),
                             content,
-                            AfterPublish::Merged { through, state },
+                            AfterPublish::Merged {
+                                onto: theirs,
+                                through,
+                                state,
+                            },
                         );
                     }
                 }
@@ -3210,6 +3222,10 @@ where
         }
         match resume {
             Resume::Empty | Resume::UpToDate | Resume::Publish { .. } => {}
+            // Asked for again as the head was heard of: refused for good, it would be the same.
+            Resume::FastForward { to: onto } | Resume::Merge { theirs: onto, .. }
+                if self.seal_refused_at == Some(self.applied)
+                    && self.merge_refused_onto == Some(onto) => {}
             // Answered as the session ended, a seal past the server's entries it holds says
             // nothing of those this device numbered since: it asks again.
             Resume::Sealed {
@@ -3328,6 +3344,16 @@ where
                         self.seal_failed();
                         reply.map(|id| (id, Answer::Sealed))
                     }
+                    Some(
+                        Wait::Publish {
+                            then: AfterPublish::Merged { .. },
+                            ..
+                        }
+                        | Wait::Stash {
+                            then: AfterStash::Merge { .. } | AfterStash::Ordered { .. },
+                            ..
+                        },
+                    ) => return self.merge_failed(error),
                     Some(Wait::Stash {
                         then:
                             AfterStash::Unsaved { reply, .. } | AfterStash::Replacement { reply, .. },
@@ -3386,7 +3412,9 @@ where
                     self.submit_reload_based(head, true, true, state, None, through);
                 }
             }
-            AfterPublish::Merged { through, state } => {
+            AfterPublish::Merged { through, state, .. } => {
+                self.merge_failures = 0;
+                self.merge_retry_at = None;
                 self.submit_reload_based(head, true, false, state, None, through);
             }
         }
@@ -3403,21 +3431,29 @@ where
     }
 
     /// The server will never take what was published. The order holds every edit in it, so
-    /// nothing is lost, and the person is told once: a seal is made again when the order holds
-    /// more, which may make the content one the server takes.
+    /// nothing is lost, and the person is told once: a seal, and the merge its rejection asks
+    /// for, is made again when the order holds more, which may make the content one the server
+    /// takes.
     fn refused(&mut self, then: AfterPublish, why: String) {
-        if let AfterPublish::Seal {
-            rest,
-            reply,
-            through,
-            ..
-        } = then
-        {
-            self.sealing = false;
-            // A boundary's seal would be made again from any number the order is at.
-            self.seal_refused_at = Some(rest.map_or(through, |_| self.applied));
-            if let Some(id) = reply {
-                self.reply(id, Answer::Sealed);
+        match then {
+            AfterPublish::Seal {
+                rest,
+                reply,
+                through,
+                ..
+            } => {
+                self.sealing = false;
+                // A boundary's seal would be made again from any number the order is at.
+                self.seal_refused_at = Some(rest.map_or(through, |_| self.applied));
+                if let Some(id) = reply {
+                    self.reply(id, Answer::Sealed);
+                }
+            }
+            AfterPublish::Merged { onto, through, .. } => {
+                self.merge_failures = 0;
+                self.merge_retry_at = None;
+                self.seal_refused_at = Some(through);
+                self.merge_refused_onto = Some(onto);
             }
         }
         if !std::mem::replace(&mut self.told_refused, true) {
@@ -3467,7 +3503,11 @@ where
                     Some(expected),
                     Some(Merging { base, ours: commit }),
                     content,
-                    AfterPublish::Merged { through, state },
+                    AfterPublish::Merged {
+                        onto: expected,
+                        through,
+                        state,
+                    },
                 );
             }
             AfterStash::Ordered { through } => {
@@ -6053,7 +6093,12 @@ where
                 !self.is_holder() || !self.owes() || self.seal_refused_at == Some(self.applied)
             }
             Sealing::Rekey => !self.is_holder() || self.diverged,
-            Sealing::Once => !self.is_holder(),
+            // The merge it waited behind failed or was refused: it would be rejected again.
+            Sealing::Once => {
+                !self.is_holder()
+                    || self.merge_failures > 0
+                    || self.seal_refused_at == Some(self.applied)
+            }
         };
         // A reload of its own on its way: the seal waits for it, as it would publish on the head
         // the reload replaces.

@@ -453,7 +453,7 @@ finds the head moved) go the same way for a type that registered `merge_parts`: 
 each part the merge reads goes to the host as `Effect::ReadPart` (`read-part` with the replica as
 its parent, which fetches a part the device lacks from the server). The merge waits while it is
 read, and never resolves without its parts: a read that fails is asked again (three tries). A
-merge that still cannot have a part is dropped, so the replica's jobs go on, reported once
+merge that still cannot have a part, or could not be published, is dropped, so the replica's jobs go on, reported once
 (`error`), and the lease holder tries it again as a `Job::Reconcile` on a timer (5 s, doubling to a
 minute; a replica that stops holding the lease drops the timer), for as long as it fails: a
 `merge_parts` error that always recurs (a corrupt part) is retried for ever at the ceiling. Until

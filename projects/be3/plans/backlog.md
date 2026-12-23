@@ -24,6 +24,19 @@ Fixed items are removed as they land.
   prefix is 70 KB, and the block is saved no more until an edit makes it pass. Clients do not
   know that limit, and metadata derived from content is known only once an edit is applied.
   Done when: such an edit is refused where it is made, before the order numbers it.
+- **A seal refused as the outbox drains is made once more, and told late.** A flush leaves its
+  seals to the drain (`Replicas::keep_all`), and one the drain takes back (`Drained::TakenBack`)
+  only has the replica rejoin. It seals the same content again at its next pause or flush, and
+  the person is told once that is refused as it is published. A drain's own notice goes as the
+  outbox is found empty (`report` clears `sync_error`), so for a block no replica here holds
+  the lease of nothing stays said. Done when: a refusal the drain hears pauses the replica as
+  one it hears itself does, and is told for as long as it stands.
+- **A log entry whose new key never comes waits unsaid.** `Peer::seal_waiting` leaves it unsealed
+  at every drain, where a commit is set aside after `WITHHELD_DRAINS`. Done when: the person is
+  told, and may take the entry back.
+- **A session state over its limit reads as content at fault.** The server answers
+  `InvalidRequest` for a journal base over `MAX_BASE_STATE_BYTES` as for metadata over its limit,
+  so the person is told an edit may make the block pass. Done when: the two are told apart.
 - **An edit the server took may show as not sent.** When a drain sends one commit of a block and
   has another refused, the open replica hears only the refusal: `drain_outbox` (be-host-stack's
   worker.rs) passes over a published commit of a block it counts among the refused, and

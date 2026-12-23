@@ -126,6 +126,7 @@ mod a_member_is_admitted_hears_its_host_and_goes_when_revoked;
 mod a_member_that_asks_faster_than_its_host_reads_is_dropped;
 mod a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned;
 mod a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen;
+mod a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
 mod a_message_written_after_a_late_join_is_cut_off_shows_as_sending;
 mod a_move_of_one_chats_read_place_recounts_that_chat_alone;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
@@ -1919,6 +1920,106 @@ fn aside(shared: &Shared, block: Uuid) -> usize {
         .filter(|unsent| unsent.block == block)
         .map(|unsent| unsent.commits.len())
         .sum()
+}
+
+/// The commits of a block this device sends, how often it sends one, and the joins of its session, from when
+/// it was made.
+struct Sends {
+    /// A seal whose objects the server lacks is published twice, so they are told by their
+    /// commits.
+    sealed: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<be_block_commit::CommitId>>>,
+    writes: tokio::sync::watch::Receiver<u64>,
+    joins: tokio::sync::watch::Receiver<u64>,
+    /// How many commits were sent when it last stood (`Sends::stand`).
+    stood: usize,
+}
+
+impl Sends {
+    fn of(harness: &Harness, block: Uuid) -> Self {
+        let sealed = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
+        let writes = harness.relay().count({
+            let sealed = sealed.clone();
+            move |method, args| {
+                if method != be_block_protocol::server::__args::SERVER_WRITE {
+                    return false;
+                }
+                let written =
+                    be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args);
+                let published: Vec<_> = written
+                    .into_iter()
+                    .flat_map(|written| written.ops)
+                    .filter_map(|op| match op {
+                        be_block_protocol::Op::Publish {
+                            block: of,
+                            commit: Some(commit),
+                            ..
+                        } if of == block => Some(commit.id),
+                        _ => None,
+                    })
+                    .collect();
+                sealed.lock().unwrap().extend(published.iter().copied());
+                !published.is_empty()
+            }
+        });
+        Self {
+            sealed,
+            writes,
+            joins: harness.joins(block),
+            stood: 0,
+        }
+    }
+
+    /// Whether the stack owes a seal of `block`, its only one, or sent one since it last stood.
+    fn due(&self, shared: &Shared) -> bool {
+        shared.owing > 0 || self.sealed.lock().unwrap().len() > self.stood
+    }
+
+    /// Moves the stack's manual clock on until the server was sent something of `block` since the
+    /// last time and the person is told it does not take it, and checks that nothing of it is
+    /// sealed, sent, joined or set aside any more, whatever flushes.
+    fn stand(&mut self, block: Uuid, what: &str) {
+        let refused = |shared: &Shared| {
+            self.sealed.lock().unwrap().len() > self.stood
+                && shared
+                    .module_error
+                    .as_ref()
+                    .is_some_and(|(from, why)| *from == block && why.contains("does not take"))
+                && shared.owing == 0
+                && shared.waiting == 0
+                && !shared.draining
+        };
+        while crate::wait_until(what, |shared| match refused(shared) {
+            true => Some(false),
+            false => (shared.owing > 0).then_some(true),
+        }) {
+            let (clock, progressed) = (
+                with_stack(|stack| stack.clock.clone()).expect("the stack is running"),
+                with_shared(|shared| shared.progressed).expect("the stack is running"),
+            );
+            clock.advance(std::time::Duration::from_millis(
+                be_sdk_type_guest::QUIET_INTERVAL,
+            ));
+            wait_until(what, |shared| {
+                refused(shared) || shared.progressed != progressed
+            });
+        }
+        self.stood = self.sealed.lock().unwrap().len();
+        let (writes, joined) = (*self.writes.borrow(), *self.joins.borrow());
+        flush();
+        flush();
+        assert_eq!(unsent_commits(block), 0, "a copy was set aside");
+        assert_eq!(
+            self.sealed.lock().unwrap().len(),
+            self.stood,
+            "sealed again"
+        );
+        assert_eq!(*self.writes.borrow(), writes, "sent again");
+        assert_eq!(*self.joins.borrow(), joined, "the replica joined again");
+    }
+}
+
+fn unsent_commits(block: Uuid) -> usize {
+    crate::wait_until("read the unsent edits", |shared| Some(aside(shared, block)))
 }
 
 /// A counter of this device's holding 1 sealed online, 2 the server ordered and this device

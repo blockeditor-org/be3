@@ -77,8 +77,10 @@ mod a_long_drag_is_told_whole_every_few_frames;
 mod a_merge_a_replica_is_reloaded_from_counts_as_holding_its_edits;
 mod a_merge_by_parts_waits_for_the_parts_it_reads_and_never_resolves_without_them;
 mod a_merge_that_cannot_read_its_parts_is_reported_once_and_tried_again_on_a_timer;
+mod a_merge_that_could_not_be_sent_is_tried_again_on_a_timer;
 mod a_merge_that_failed_is_not_retried_by_a_replica_that_stopped_owning_the_session;
 mod a_merge_that_waits_for_something_other_than_a_part_is_reported_not_waited_for;
+mod a_merge_the_server_refuses_for_good_waits_for_the_next_edit;
 mod a_merge_whose_state_is_too_large_to_go_inline_reloads_by_a_part;
 mod a_missed_frame_of_a_second_drag_keeps_the_first_committing_beneath_it;
 mod a_module_answers_stateless_requests;
@@ -150,6 +152,7 @@ mod a_seal_mid_drag_leaves_the_drag_out_of_the_commit;
 mod a_seal_rejected_after_edits_journaled_during_it_merges_and_publishes_them_once;
 mod a_seal_that_failed_is_tried_again_on_a_timer_and_owes_nothing_meanwhile;
 mod a_seal_the_server_refuses_for_good_waits_for_the_next_edit_and_is_told_once;
+mod a_seal_waiting_behind_a_refused_merge_is_not_made;
 mod a_seal_waiting_on_its_state_part_lets_a_reload_land_first;
 mod a_seal_whose_journal_did_not_reach_the_server_opens_as_the_seal;
 mod a_second_undo_before_the_drags_editor_hears_undoes_the_step_before;
@@ -1661,14 +1664,6 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         reply.send(host, &Err("a journal's base is too large".to_owned()))
                     });
                 }
-                if self.refuse_publishes {
-                    self.failed_publishes += 1;
-                    return self.to(device, |host| {
-                        let outcome = PublishOutcome::Refused("too large".to_owned());
-                        let saved = Vec::new();
-                        reply.send(host, &Ok(Publication { outcome, saved }))
-                    });
-                }
                 if self.fail_publishes > 0 {
                     self.fail_publishes -= 1;
                     self.failed_publishes += 1;
@@ -1681,6 +1676,14 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     let head = self.head;
                     return self.to(device, |host| {
                         let outcome = PublishOutcome::Rejected(head);
+                        let saved = Vec::new();
+                        reply.send(host, &Ok(Publication { outcome, saved }))
+                    });
+                }
+                if self.refuse_publishes {
+                    self.failed_publishes += 1;
+                    return self.to(device, |host| {
+                        let outcome = PublishOutcome::Refused("too large".to_owned());
                         let saved = Vec::new();
                         reply.send(host, &Ok(Publication { outcome, saved }))
                     });
