@@ -319,6 +319,8 @@ What reaches a frame depends on where it sits:
   the scroll reaches past those.
 - Everything else (an `Offset`, so any scroll, a `Canvas`, a `Portal`, an overlay) offers none.
 
+A scroll that took insets tells its `Offset` (`insets`), so what it reveals stops clear of them.
+
 A frame that takes insets measures as what is left of it without them, so its parent lays out as
 if it reached nowhere; its own `width`, a fraction of its parent and its `measure` are of all of
 it. A frame narrower than its parent still reaches out by what it is offered, on both sides.

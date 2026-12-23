@@ -132,6 +132,52 @@ pub fn VirtualAnchorFixture() -> NodeId {
     }
 }
 
+/// A scroll in a padded card, reaching its edges: what it is scrolled to stops clear of the
+/// padding it took.
+#[component]
+pub fn RevealFixture() -> NodeId {
+    const ROW: f32 = 30.0;
+    let card = NodeRef::new();
+    let [third, seventh] = [(); 2].map(|()| NodeRef::new());
+    view! {
+        <List spacing=Space::Md>
+            <Frame
+                @node_ref=&card
+                width=Size::Custom(200.0)
+                height=Size::Custom(120.0)
+                padding=Space::Lg
+            >
+                <Scroll>
+                    <Frame height=Size::Custom(ROW * 2.0) />
+                    <Frame @node_ref=&third height=Size::Custom(ROW) />
+                    <Frame height=Size::Custom(ROW * 3.0) />
+                    <Frame @node_ref=&seventh height=Size::Custom(ROW) />
+                    <Frame height=Size::Custom(ROW * 5.0) />
+                </Scroll>
+            </Frame>
+            <Button label="Row 7" @test_id="reveal.7" on_click={move || seventh.get().reveal()} />
+            <Button label="Row 3" @test_id="reveal.3" on_click={move || third.get().reveal()} />
+            <RevealReport card third seventh />
+        </List>
+    }
+}
+
+#[component]
+fn RevealReport(card: NodeRef, third: NodeRef, seventh: NodeRef) -> NodeId {
+    let [card, third, seventh] = [card, third, seventh].map(|node| measured_rect(node.get()));
+    let report = create_memo(move || match (card.get(), third.get(), seventh.get()) {
+        (Some(card), Some(third), Some(seventh)) => format!(
+            "Row 3 starts {:.0} in, row 7 ends {:.0} in",
+            third.top() - card.top(),
+            card.bottom() - seventh.bottom()
+        ),
+        _ => "Unmeasured".to_owned(),
+    });
+    view! {
+        <Text>{report}</Text>
+    }
+}
+
 pub(crate) fn reach(at: ScrollPosition) -> &'static str {
     match at.offset >= at.max_offset() - 0.5 {
         true => "end",

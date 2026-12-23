@@ -242,6 +242,9 @@ pub fn Fixture(name: String) -> Root {
         "swipe_row" => view! {
             <rows::SwipeRowFixture />
         },
+        "reveal" => view! {
+            <rows::RevealFixture />
+        },
         "virtual_anchor" => view! {
             <rows::VirtualAnchorFixture />
         },

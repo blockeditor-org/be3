@@ -32,7 +32,7 @@ use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
     WheelInput,
 };
-use beui_view::types::{Direction, FingerClaim, ScrollPosition};
+use beui_view::types::{Direction, FingerClaim, ScrollPosition, Sides};
 use beui_view::{CORE, Core};
 
 /// How a scroll settles on a stop: near critical, at the speed a gesture let it go at. It moves
@@ -1122,19 +1122,26 @@ pub fn Scroll(
 }
 
 /// What of a [`Scroll`] moves: it shows its child at the scroll's offset, and takes the
-/// pointer, the wheel and the keys that scroll it.
+/// pointer, the wheel and the keys that scroll it. Given the `insets` a frame around it took, its
+/// child rests clear of them, and so does what a reveal brings into view.
 #[component]
-pub fn ScrollViewport(children: Child) -> NodeId {
+pub fn ScrollViewport(
+    #[prop(default = Sides::ZERO)] insets: Prop<Sides>,
+    children: Child,
+) -> NodeId {
     let root = ScrollRoot::of("ScrollViewport");
     component_accessibility(create_memo(move || {
         scroll_view(root.reported.get(), root.direction.get())
     }));
+    let children = view! {
+        <Frame padding={insets.clone()}>{children}</Frame>
+    };
     match root.browser {
         true => view! {
-            <BrowserScroll root>{children}</BrowserScroll>
+            <BrowserScroll root insets>{children}</BrowserScroll>
         },
         false => view! {
-            <Scrolling root>{children}</Scrolling>
+            <Scrolling root insets>{children}</Scrolling>
         },
     }
 }
@@ -1215,7 +1222,7 @@ pub fn ScrollMarker(#[prop(children)] content: BuildFn<NodeId>) -> NodeId {
 }
 
 #[component]
-fn Scrolling(root: ScrollRoot, children: Child) -> NodeId {
+fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
     let ScrollRoot {
         motion,
         reported,
@@ -1239,6 +1246,7 @@ fn Scrolling(root: ScrollRoot, children: Child) -> NodeId {
             direction={direction}
             fit
             follow_end
+            insets
             on_change={move |position: ScrollPosition| {
                 if motion.value().settle(position) {
                     return;
@@ -1385,8 +1393,18 @@ fn Scrolling(root: ScrollRoot, children: Child) -> NodeId {
     }
 }
 
+fn scroll_padding(insets: Sides) -> Option<String> {
+    let Sides {
+        left,
+        top,
+        right,
+        bottom,
+    } = insets;
+    (insets != Sides::ZERO).then(|| format!("{top}px {right}px {bottom}px {left}px"))
+}
+
 #[component]
-fn BrowserScroll(root: ScrollRoot, children: Child) -> NodeId {
+fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
     let ScrollRoot {
         motion,
         reported,
@@ -1457,6 +1475,7 @@ fn BrowserScroll(root: ScrollRoot, children: Child) -> NodeId {
                 )
             }),
         );
+        escape.style("scroll-padding", insets.map(scroll_padding));
         escape.style("display", "grid".to_owned());
         let track = "minmax(100%, max-content)";
         for (property, vertical, sideways) in [

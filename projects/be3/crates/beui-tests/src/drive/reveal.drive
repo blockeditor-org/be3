@@ -1,0 +1,7 @@
+# What a scroll is scrolled to stops clear of the insets it took: 12 in from either end of its card.
+clock stop
+wait 'Row 3 starts 72 in, row 7 ends -102 in'
+click '#reveal.7'
+wait 'Row 3 starts -42 in, row 7 ends 12 in'
+click '#reveal.3'
+wait 'Row 3 starts 12 in, row 7 ends -42 in'

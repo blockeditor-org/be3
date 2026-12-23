@@ -5,7 +5,7 @@ use crate::reactive::NodeId;
 use crate::reactive::Prop;
 use crate::reactive::component;
 use crate::types::Direction;
-use crate::types::ScrollPosition;
+use crate::types::{ScrollPosition, Sides};
 
 /// Shows its one child, laid out at full length along `direction`, from `offset`. It
 /// answers no input and never clamps: whatever drives it (a `Scroll`) keeps it in range,
@@ -22,12 +22,16 @@ use crate::types::ScrollPosition;
 /// that glides) moves nothing. The anchor is picked once a frame from the painted layout. Moving it from
 /// outside its layout (`Document::set_offset_value`, a reveal) calls the node's `on_steer`,
 /// which a `Scroll` uses to stop a fling.
+///
+/// `insets` is how far in from each of its edges what a reveal brings into view stops: the
+/// insets a scroll took, which its content is padded by.
 #[component]
 pub fn Offset(
     #[prop(default = 0.0)] offset: Prop<f32>,
     #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
     #[prop(default = false)] fit: bool,
     #[prop(default = false)] follow_end: Prop<bool>,
+    #[prop(default = Sides::ZERO)] insets: Prop<Sides>,
     on_change: Callback<ScrollPosition>,
     children: Child,
 ) -> NodeId {
@@ -36,6 +40,7 @@ pub fn Offset(
         direction,
         fit,
         follow_end,
+        insets,
         on_change,
         children,
     })
@@ -47,6 +52,7 @@ pub(crate) struct OffsetProps {
     pub(crate) direction: Prop<Direction>,
     pub(crate) fit: bool,
     pub(crate) follow_end: Prop<bool>,
+    pub(crate) insets: Prop<Sides>,
     pub(crate) on_change: Callback<ScrollPosition>,
     pub(crate) children: Child,
 }
