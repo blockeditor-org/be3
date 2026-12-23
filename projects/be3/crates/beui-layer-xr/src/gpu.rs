@@ -6,6 +6,7 @@ use openxr as xr;
 use wgpu::hal::api::Vulkan as Api;
 
 use crate::headset::{Device, Session, Xr};
+use crate::queue;
 
 const LOWEST: u32 = vk::API_VERSION_1_1;
 const HIGHEST: u32 = vk::API_VERSION_1_3;
@@ -72,7 +73,7 @@ impl Xr {
             )
         })?;
         let handle = vk::Instance::from_raw(raw as u64);
-        let ash_instance = unsafe { ash::Instance::load(entry.static_fn(), handle) };
+        let ash_instance = queue::instance(&entry, handle);
         let physical = unsafe { shared.instance.vulkan_graphics_device(shared.system, raw) }
             .map_err(|error| format!("OpenXR picked no Vulkan device: {error}"))?;
         let physical = vk::PhysicalDevice::from_raw(physical as u64);
@@ -171,7 +172,9 @@ impl Xr {
                             .device
                             .is_some_and(|device| device.raw == destroyed.handle())
                         {
-                            state.session = None;
+                            if let Some(session) = state.session.take() {
+                                session.close();
+                            }
                             state.device = None;
                         }
                     }
@@ -187,7 +190,7 @@ impl Xr {
         }?;
         drop(hal);
         let (device, queue) = unsafe { adapter.create_device_from_hal(opened, descriptor) }?;
-        let (session, waiter, stream) = unsafe {
+        let (session, waiter, stream) = queue::alone(|| unsafe {
             shared.instance.create_session::<xr::Vulkan>(
                 shared.system,
                 &xr::vulkan::SessionCreateInfo {
@@ -198,7 +201,7 @@ impl Xr {
                     queue_index: 0,
                 },
             )
-        }
+        })
         .map_err(|error| format!("the OpenXR session did not start: {error}"))?;
         let mut state = shared.state();
         state.device = Some(Device {

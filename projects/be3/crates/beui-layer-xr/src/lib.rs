@@ -12,6 +12,8 @@ mod host;
 #[cfg(any(windows, target_os = "linux"))]
 mod link;
 #[cfg(any(windows, target_os = "linux"))]
+mod queue;
+#[cfg(any(windows, target_os = "linux"))]
 mod runtime;
 #[cfg(not(any(windows, target_os = "linux")))]
 mod unsupported;
