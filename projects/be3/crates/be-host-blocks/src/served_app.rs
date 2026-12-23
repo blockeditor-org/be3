@@ -4,6 +4,7 @@
 //! root runs the app itself (its hello, pacing, screens, input and presents); this serves block
 //! calls, host services, the network, debug and the published interfaces.
 
+use be_host_stack::Device;
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::ChildStatus;
@@ -67,10 +68,10 @@ impl<H: ServingHost + Default> ServedApp<H> {
         &self.serving.app_id
     }
 
-    /// Serves an editor of `role` as `instance`, for the account's device `client_id`: the next
+    /// Serves an editor of `role` as `instance`, for the account's `device`: the next
     /// `step` says what it opens as.
-    pub fn open(&mut self, instance: EditorInstanceId, role: InstanceRole, client_id: Uuid) {
-        self.serving.connect(client_id);
+    pub fn open(&mut self, instance: EditorInstanceId, role: InstanceRole, device: Device) {
+        self.serving.connect(device);
         self.serving.take_in(instance, role);
         self.wires.insert(
             instance,
@@ -87,9 +88,9 @@ impl<H: ServingHost + Default> ServedApp<H> {
         role: InstanceRole,
         exporter: &str,
         data: &[u8],
-        client_id: Uuid,
+        device: Device,
     ) {
-        self.open(instance, role, client_id);
+        self.open(instance, role, device);
         self.serving.seed_artifact(instance, exporter, data);
     }
 
@@ -157,7 +158,7 @@ impl<H: ServingHost + Default> ServedApp<H> {
         self.serving.report(instance, state);
     }
 
-    /// What the editor `instance` last said of itself, while it is open.
+    /// What the editor `instance` last said of itself, while it is open and once it said anything.
     pub fn said(&self, instance: EditorInstanceId) -> Option<&EditorState> {
         self.serving.said(instance)
     }

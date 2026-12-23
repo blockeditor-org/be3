@@ -20,7 +20,7 @@ fn a_list_with_nothing_offers_a_start_and_shows_a_bar_once_loading_takes_long() 
         !says(&test, "Importing recipes"),
         "what comes quickly has no bar flash up before it"
     );
-    test.pause(Duration::from_millis(400));
+    test.pause(Duration::from_secs(1));
     assert!(says(&test, "Importing recipes"));
     test.snapshot("a_list_that_loads_long_shows_a_bar");
 }

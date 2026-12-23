@@ -13,7 +13,7 @@ use be_sdk_beui::{
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::picker::PickerRoot;
@@ -134,6 +134,7 @@ struct Fixture<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor = WorkspaceUiRo
     host: EditorHost,
     windows: Vec<TestWindow>,
     reported: HashMap<ChildId, TestWindow>,
+    opened: HashSet<ChildId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -190,13 +191,14 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
             host,
             windows: Vec::new(),
             reported: HashMap::new(),
+            opened: HashSet::new(),
         }
     }
 
     fn settle(&mut self) {
         self.test.run();
         for _ in 0..4 {
-            if !self.report_windows() {
+            if !self.report_windows() && !self.open_blocks() {
                 break;
             }
             self.test.run();
@@ -208,6 +210,24 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
         let listed: Vec<be_sdk_beui::HostWindow> = windows.iter().map(TestWindow::listed).collect();
         self.host.set_watched::<WindowsWatch>(&listed);
         self.settle();
+    }
+
+    /// Reports each block newly placed as opened, as the host does.
+    fn open_blocks(&mut self) -> bool {
+        let placed: HashSet<ChildId> = self
+            .test
+            .every_child()
+            .iter()
+            .filter(|placement| matches!(placement.content, ChildContent::Block { .. }))
+            .map(|placement| placement.child)
+            .collect();
+        let opened = std::mem::replace(&mut self.opened, placed.clone());
+        let mut new = false;
+        for child in placed.difference(&opened) {
+            self.test.report_child(*child, |_| {});
+            new = true;
+        }
+        new
     }
 
     fn report_windows(&mut self) -> bool {

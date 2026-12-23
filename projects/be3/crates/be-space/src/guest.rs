@@ -484,6 +484,7 @@ impl Root {
             apps_in_use: None,
             window_requests: Vec::new(),
             locked: false,
+            unsettled: Default::default(),
         })
     }
 }

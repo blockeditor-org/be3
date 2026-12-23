@@ -15,6 +15,8 @@ pub struct ChildState {
     pub active: bool,
     /// What its editor says of itself.
     pub said: EditorState,
+    /// Whether it is a picker showing a card the size it wants, which its placer frames.
+    pub card: bool,
     pub interaction: Option<InteractionMode>,
     pub capabilities: EditorCapabilities,
     pub resize: ResizeMode,
@@ -50,6 +52,7 @@ impl ChildState {
             placed: true,
             available: status.available,
             active: status.active,
+            card: status.card,
             said: status.state,
             interaction: Some(status.interaction),
             capabilities: status.capabilities,

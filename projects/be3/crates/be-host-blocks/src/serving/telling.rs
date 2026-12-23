@@ -1,5 +1,6 @@
 //! What a pass opens an instance with and tells it (`Serving::tell`).
 
+use be_host_stack::Device;
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::blocks::ChannelEvent;
 use be_sdk_api::shell_types::EditorEvent;
@@ -14,10 +15,12 @@ use uuid::Uuid;
 use super::{EditorBlock, InstanceRole, Serving, ServingHost, head_value};
 
 /// What a pass tells one instance (`Serving::tell`).
-pub struct Telling {
+pub struct Telling<'a> {
     pub instance: EditorInstanceId,
-    /// The device, account and organization it opens for.
-    pub client: (Uuid, Uuid, Uuid),
+    /// The device it opens for.
+    pub device: &'a Device,
+    /// The account and the organization it opens for.
+    pub identity: (Uuid, Uuid),
     pub graph_moved: bool,
     pub contacts_moved: bool,
     /// Whether it took what happened before, and so is told what its block's host channel carried
@@ -32,13 +35,14 @@ impl Serving {
     pub fn tell(
         &mut self,
         host: &impl ServingHost,
-        telling: Telling,
+        telling: Telling<'_>,
         channel_news: &mut HashMap<Uuid, Vec<ChannelEvent>>,
         out: &mut Vec<Outbound>,
     ) {
         let Telling {
             instance,
-            client: (client_id, account, organization),
+            device,
+            identity: (account, organization),
             graph_moved,
             contacts_moved,
             listening,
@@ -49,7 +53,6 @@ impl Serving {
         let Some(blocks) = self.blocks.get_mut(&instance) else {
             return;
         };
-        let client_id = client_id.into_bytes();
         let fresh = !blocks.state.opened;
         let stale = std::mem::take(&mut blocks.stale);
         let held = blocks.state.context.as_ref();
@@ -152,7 +155,10 @@ impl Serving {
                 editor: editor.into_bytes(),
                 account_id,
                 organization_id,
-                client_id,
+                client_id: device.client.into_bytes(),
+                settings: (device.settings.iter())
+                    .map(|(block, block_type)| (block.into_bytes(), block_type.into_bytes()))
+                    .collect(),
                 offers_share: !be_host_stack::is_local(),
                 kind,
                 context,

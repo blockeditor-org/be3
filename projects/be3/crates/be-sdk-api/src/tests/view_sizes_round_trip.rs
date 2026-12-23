@@ -7,10 +7,12 @@ fn view_sizes_round_trip() {
             ViewSize {
                 screen: ScreenId(1),
                 logical: Vec2 { x: 400.0, y: 24.5 },
+                card: true,
             },
             ViewSize {
                 screen: ScreenId(2),
                 logical: Vec2 { x: 200.0, y: 300.0 },
+                card: false,
             },
         ],
         ..frame(4)

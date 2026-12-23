@@ -61,7 +61,7 @@ use be_sdk_app_host::{
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
     wire::Wire,
 };
-use be_wasm_root_api::host::guest as host;
+use be_wasm_root_api::{Unsettled, host::guest as host};
 use be_wasm_stack_api::{OpenedEditor, Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
@@ -310,6 +310,9 @@ struct State {
     /// The children each of its editors' views placed, as its last layout applied said
     /// (`Embedded::placed`).
     placed: Vec<ChildPlacements>,
+    /// What it showed since the root last asked that its placer has yet to make room for
+    /// (`Embedded::take_unsettled`).
+    unsettled: Unsettled,
     /// Whether what its views placed changed since the root last read it (`Embedded::placed`):
     /// the root owes its host the frame that shows that.
     placing: bool,
@@ -386,7 +389,7 @@ struct State {
     last_backdrop: Option<Color>,
     /// The room each screen asked for to fit its content (`screen-request.fit`) used, in its
     /// points, as its layouts said (`layout-commit.sizes`).
-    used: HashMap<ScreenId, Vec2>,
+    used: HashMap<ScreenId, ViewSize>,
     /// How each view the app anchored hangs (`frame-report.anchored`), by the screen it opened
     /// for it, as its last layout's report said: it closes once a layout no longer lists it.
     anchored: HashMap<ScreenId, Hanging>,
@@ -579,6 +582,7 @@ impl Embedded {
             windows: HashMap::default(),
             window_changes: 0,
             placed: Vec::new(),
+            unsettled: Unsettled::Nothing,
             placing: false,
             docks: Vec::new(),
             told: Vec::new(),
@@ -1127,6 +1131,23 @@ impl Embedded {
         std::mem::take(&mut self.state.borrow_mut().docks)
     }
 
+    /// Those of `take_docks` that `editors` said.
+    pub fn take_docks_of(&self, editors: &[EditorInstanceId]) -> Vec<DockMessage> {
+        let mut state = self.state.borrow_mut();
+        let docks = std::mem::take(&mut state.docks);
+        let (said, others) = docks.into_iter().partition(|message| {
+            let editor = match message {
+                DockMessage::Declare(declare) => declare.view.instance,
+                DockMessage::Request(request) => request.view.instance,
+                DockMessage::Host(host) => host.child.instance,
+                DockMessage::Close(close) => close.child.instance,
+            };
+            editors.contains(&editor)
+        });
+        state.docks = others;
+        said
+    }
+
     /// What its editors began to drag out of themselves since the last call, or took back.
     pub(crate) fn take_drags(&self) -> Vec<(EditorInstanceId, Option<DragStart>)> {
         std::mem::take(&mut self.state.borrow_mut().drags)
@@ -1265,7 +1286,12 @@ impl Embedded {
     /// The room its screen `screen`, asked for to fit its content (`screen-request.fit`), used,
     /// in its points, as its last layout said.
     pub fn used(&self, screen: ScreenId) -> Option<Vec2> {
-        self.state.borrow().used.get(&screen).copied()
+        (self.state.borrow().used.get(&screen)).map(|size| vec2(size.logical.x, size.logical.y))
+    }
+
+    /// Whether a picker's card is that large (`view-size.card`).
+    pub(crate) fn card(&self, screen: ScreenId) -> bool {
+        (self.state.borrow().used.get(&screen)).is_some_and(|size| size.card)
     }
 
     /// The size its editor `editor`'s content wants, as it last said.
@@ -1574,6 +1600,11 @@ impl Embedded {
         let state = self.state.borrow();
         let painted = state.painted.get(&screen)?;
         Some((painted.width, painted.height))
+    }
+
+    /// What it showed since this was last asked that its placer has yet to make room for.
+    pub(crate) fn take_unsettled(&self) -> Unsettled {
+        std::mem::take(&mut self.state.borrow_mut().unsettled)
     }
 
     /// Whether its screen `screen` was last painted while its view still waited for something
@@ -3187,6 +3218,12 @@ impl State {
             }
             // The stack opened it again as another kind, which forgot what it said there too.
             if opened {
+                if self.asked.iter().any(|screen| {
+                    screen.instance == instance
+                        && screen.placement == ViewPlacement::Parent(be_sdk_api::ParentView::Main)
+                }) {
+                    self.unsettled = Unsettled::Opened;
+                }
                 self.presenting.forget(instance);
                 let views = self.view_states.keys().copied();
                 let earlier: Vec<_> = views.filter(|view| view.instance == instance).collect();
@@ -3386,8 +3423,12 @@ impl State {
     fn hear_sizes(&mut self, sizes: Vec<ViewSize>) {
         let mut changed = false;
         for size in sizes {
-            let used = vec2(size.logical.x, size.logical.y);
-            changed |= self.used.insert(size.screen, used) != Some(used);
+            let before = self.used.insert(size.screen, size);
+            changed |= before != Some(size);
+            // A placer shows nothing before it hears a first size.
+            if before.is_some_and(|before| before != size) {
+                self.unsettled = self.unsettled.max(Unsettled::Resized);
+            }
         }
         // A Running Apps panel lists the room each screen used.
         if changed {

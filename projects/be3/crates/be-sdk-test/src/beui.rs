@@ -143,6 +143,10 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     /// What the editor last said of its views (`layout-commit.views`).
     view_states: BTreeMap<ViewId, be_sdk_api::ViewState>,
     docked: bool,
+    /// Whether its placer sizes it to its content (`fit_to_content`).
+    fit: bool,
+    /// Whether what it last drew sized to its content is a picker's card (`view-size.card`).
+    card: bool,
     anchor_space: Option<be_sdk_api::AnchorSpace>,
     /// How the host shows the editor, sent with its screen.
     shown: be_sdk_api::EditorShown,
@@ -505,6 +509,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             account_id,
             organization_id,
             client_id,
+            settings: Vec::new(),
             offers_share: true,
             kind: opening_kind,
             context: context.clone(),
@@ -575,6 +580,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             shown_catalog: None,
             view_states: BTreeMap::new(),
             docked: false,
+            fit: false,
+            card: false,
             anchor_space: None,
             shown: be_sdk_api::EditorShown::default(),
             docks: Vec::new(),
@@ -688,7 +695,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 origin: None,
                 docked: self.docked,
                 anchor_space: self.anchor_space,
-                fit: false,
+                fit: self.fit,
                 shown: self.shown,
             }]
         })
@@ -889,6 +896,18 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// What the editor last said of itself.
     pub fn said(&self) -> &EditorState {
         &self.said
+    }
+
+    /// Places the editor sized to its content, as a picker is, in the room it has.
+    pub fn fit_to_content(&mut self) {
+        self.fit = true;
+        self.place();
+        self.run();
+    }
+
+    /// Whether the picker, sized to its content, shows a card its placer frames.
+    pub fn card(&self) -> bool {
+        self.card
     }
 
     /// How often the editor said something of itself or of a view since the last call.
@@ -1506,6 +1525,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     fn committed(&mut self, commit: LayoutCommit) {
+        if let Some(size) = commit.sizes.last() {
+            self.card = size.card;
+        }
         self.docks.extend(commit.docks);
         self.reported += commit.editors.len() + commit.views.len();
         for report in commit.editors {
@@ -1831,7 +1853,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn show_picker(&mut self, intrinsic: Vec2, card: bool) {
         self.report_picker(|status| {
             status.state.intrinsic = Some(intrinsic);
-            status.state.card = card;
+            status.card = card;
         });
     }
 
@@ -2764,6 +2786,7 @@ fn available_status(
         view,
         child: placement.child,
         state: EditorState::default(),
+        card: false,
         frame: Default::default(),
         answer: None,
         available: true,

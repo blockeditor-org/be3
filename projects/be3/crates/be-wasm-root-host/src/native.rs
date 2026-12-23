@@ -199,19 +199,32 @@ impl Root {
             );
             return false;
         }
+        let stepping = self.wait_on_steps(deadline);
+        if !stepping.is_empty() {
+            eprintln!(
+                "be-wasm-root-host: a stopped clock's frame went on after {} s with the root's apps still stepping: {}",
+                limit.as_secs(),
+                stepping.join(", ")
+            );
+        }
+        stepping.is_empty()
+    }
+
+    /// Waits until the apps the root spawned finished the steps they are in, as `finish_app_steps`
+    /// does, but for no compile, and no longer than `until`: for a frame that shows something
+    /// its placer has yet to make room for (`frame-done.unsettled`).
+    pub fn settle(&mut self, until: Instant) {
+        self.wait_on_steps(be_wasm_guest_host::Deadline::at(until));
+    }
+
+    /// Waits until no app the root spawned is stepping, answering those that still are at
+    /// `deadline`.
+    fn wait_on_steps(&mut self, deadline: be_wasm_guest_host::Deadline) -> Vec<String> {
         loop {
             let rung = be_wasm_guest_host::bell::rung();
             let stepping = self.core.sandbox.unfinished_steps();
-            if stepping.is_empty() {
-                return true;
-            }
-            if !be_wasm_guest_host::bell::wait(rung, deadline) {
-                eprintln!(
-                    "be-wasm-root-host: a stopped clock's frame went on after {} s with the root's apps still stepping: {}",
-                    limit.as_secs(),
-                    stepping.join(", ")
-                );
-                return false;
+            if stepping.is_empty() || !be_wasm_guest_host::bell::wait(rung, deadline) {
+                return stepping;
             }
         }
     }

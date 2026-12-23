@@ -132,7 +132,7 @@ impl Instance {
     /// The root opens the exporter `key` in its instance 9.
     fn open(&mut self, key: u64) {
         self.headless
-            .open(&mut self.served, 9, key, Uuid::nil(), |app| {
+            .open(&mut self.served, 9, key, Device::default(), |app| {
                 ServedApp::with_host(
                     app,
                     InstanceHost::new(

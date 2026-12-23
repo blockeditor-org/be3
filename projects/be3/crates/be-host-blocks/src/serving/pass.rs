@@ -17,9 +17,8 @@ impl Serving {
         host: &impl ServingHost,
         listens: &dyn Fn(EditorInstanceId) -> bool,
     ) -> Vec<Outbound> {
-        let client = self
-            .client
-            .map(|client_id| (client_id, be_host_stack::identity().unwrap_or_default()));
+        let device = self.device.clone();
+        let identity = be_host_stack::identity().unwrap_or_default();
         let mut instances: Vec<_> = self.blocks.keys().copied().collect();
         instances.sort_by_key(|instance| instance.0);
         let changes = self.stack_changes.take();
@@ -59,14 +58,15 @@ impl Serving {
                 be_host_stack::Owner::Editor(instance.0),
                 blocks.versions_wanted(),
             );
-            let Some((client_id, (account, organization))) = client else {
+            let Some(device) = &device else {
                 continue;
             };
             self.tell(
                 host,
                 Telling {
                     instance,
-                    client: (client_id, account, organization),
+                    device,
+                    identity,
                     graph_moved,
                     contacts_moved,
                     listening: listens(instance),
@@ -86,7 +86,7 @@ impl Serving {
             return;
         };
         blocks.state.opened = false;
-        blocks.state.said = Default::default();
+        blocks.state.said = None;
         blocks.state.context = None;
         blocks.state.published.forget_reported();
         blocks.forget_run(host, &self.app_id, instance);

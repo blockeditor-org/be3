@@ -230,6 +230,34 @@ impl DockedTabs {
         link.panel(tab, window)
     }
 
+    /// Measures each bar declared with no size, so the dock hosting this one has its size from the
+    /// frame that declares it and need not show the bar's view first to hear it.
+    pub(crate) fn measure_bars(
+        &self,
+        document: &mut beui::native::Document,
+        context: &beui::native::Context,
+    ) {
+        let link = self.link.borrow().clone();
+        let Some(link) = link.filter(|link| link.docked) else {
+            return;
+        };
+        let sizes = link.bar_sizes.handle();
+        for tab in link.unsized_bars() {
+            let measured = beui::native::with_reactive_scope(document, || {
+                link.panel(tab, None)?;
+                link.panels.borrow().get(&tab)?.bar
+            })
+            .and_then(|bar| document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM)));
+            if let Some(size) = measured.filter(|size| size.x > 0.0 && size.y > 0.0) {
+                beui::native::with_reactive_scope(document, || {
+                    sizes.update(|sizes| {
+                        sizes.insert(tab, size);
+                    });
+                });
+            }
+        }
+    }
+
     fn leave(&self, tab: TabId, window: WindowHandle) {
         if let Some(link) = self.link.borrow().clone() {
             link.leave(tab, window);
@@ -333,6 +361,8 @@ pub(crate) fn DockedTabBody(tabs: Rc<DockedTabs>, tab: u64) -> NodeId {
 
 struct Panel {
     node: NodeId,
+    /// A bar's own content, which it is as large as.
+    bar: Option<NodeId>,
     window: Option<Signal<Option<WindowHandle>>>,
     _scope: Scope,
 }
@@ -361,6 +391,17 @@ struct ProtocolLink {
 }
 
 impl ProtocolLink {
+    fn unsized_bars(&self) -> Vec<TabId> {
+        let sizes = self.bar_sizes.handle();
+        self.declared
+            .borrow()
+            .iter()
+            .flat_map(|declared| &declared.bars)
+            .map(|bar| bar.tab)
+            .filter(|tab| sizes.with_untracked(|sizes| !sizes.contains_key(tab)))
+            .collect()
+    }
+
     fn empty_body(&self, key: &str) -> u64 {
         let mut empties = self.empties.borrow_mut();
         let next = EMPTY_BODIES + empties.len() as u64;
@@ -479,14 +520,21 @@ impl ProtocolLink {
             .declared
             .borrow()
             .as_ref()
-            .is_some_and(|declared| declared.bar(tab).is_some());
+            .and_then(|declared| declared.bar(tab))
+            .map(|bar| bar.placement);
         let sizes = self.bar_sizes.handle();
+        let id = match window {
+            Some(window) => Some(window.id),
+            None if bar.is_some() => self.tabs.upgrade().map(|tabs| tabs.window_id(tab.value())),
+            None => None,
+        };
         let mut shown = None;
+        let mut content = None;
         let panel = scope.context().run(|| {
-            if let Some(window) = window {
-                let current = create_signal(Some(window));
+            if let Some(id) = id {
+                let current = create_signal(window);
                 shown = Some(current);
-                provide_context(WindowHandle::following(window.id, move || current.get()));
+                provide_context(WindowHandle::following(id, move || current.get()));
             }
             if let Some(key) = empty {
                 return bodies.empty.call(key);
@@ -499,12 +547,12 @@ impl ProtocolLink {
             });
             if let Some(hosted) = watched {
                 provide_context(DockTabControl::hosted(tab, hosted, request));
-                if bar {
-                    provide_context(DockBarControl::hosted(tab, hosted, request));
+                if let Some(declared) = bar {
+                    provide_context(DockBarControl::hosted(tab, declared, hosted, request));
                 }
             }
             let body = bodies.body.call(tab);
-            if let (Some(hosted), false) = (watched, bar) {
+            if let (Some(hosted), None) = (watched, bar) {
                 let covers = create_memo(move || {
                     hosted.with(|hosted| {
                         hosted.as_ref().map_or_else(Vec::new, |hosted| {
@@ -524,15 +572,17 @@ impl ProtocolLink {
                     <MeasuredBar body tab sizes />
                 }
             });
+            content = bar.map(|_| body);
             Some(match bar {
-                true => measured.call(body),
-                false => body,
+                Some(_) => measured.call(body),
+                None => body,
             })
         })?;
         self.panels.borrow_mut().insert(
             tab,
             Panel {
                 node: panel,
+                bar: content,
                 window: shown,
                 _scope: scope,
             },
