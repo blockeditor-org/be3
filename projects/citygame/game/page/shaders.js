@@ -113,7 +113,7 @@ float relief(int m,vec2 q,float e){
   if(m==18){vec2 s=vec2(1.3,1.6);return -.007*jt(q,s,.01,e);}
   float rw=floor(q.y/.3);vec2 f=abs(fract(vec2(q.x/.38+h11(rw)*3.,q.y/.3))-.5);return -.016*smoothstep(.40,.5+e,max(f.x,f.y))+.004*vn(q*9.);}
 void main(){
-  vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(cameraPosition-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM; vec3 p=vP;
+  vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(cameraPosition-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; float ag=float(vM>>5)/6.; vec3 p=vP;
   vec3 qT,qB=vec3(0,1,0),dl=fwidth(ln),dp=fwidth(p); bool curved=dl.x+dl.y+dl.z>.03*(dp.x+dp.y+dp.z)+.002; vec2 q; if(a.y>.6){q=p.xz;qT=vec3(1,0,0);qB=vec3(0,0,1);}else if(a.x>a.z){q=p.zy;qT=vec3(0,0,1);}else{q=p.xy;qT=vec3(1,0,0);}
   if(a.y<.99&&!curved&&(m==16||max(a.x,a.z)<.985&&a.y<.6)){vec2 t=normalize(vec2(ln.z,-ln.x)+1e-5);float ys=m==16?1.5:1.;q=vec2(dot(p.xz,t),p.y*ys);qT=vec3(t.x,0,t.y);qB=vec3(0,ys,0);} if(m==18){vec2 c=vec2(p.x-platX(platOf(p.x)),p.z);float r=length(c),k=floor(r/1.6)*1.6+.8;q=vec2(atan(c.y,c.x)*k,r);c/=r;qT=vec3(-c.y,0,c.x);qB=vec3(c.x,0,c.y);} vec2 g=m==18?dp.xz:fwidth(q); gw2=g; float fw=max(g.x,g.y)*1.2+1e-4, far=clamp(.05/fw,0.,1.), gl=.04;
   if(m==0) alb*=.96+.08*vn(q*7.)*far;
@@ -137,6 +137,9 @@ void main(){
   else if(m==19){float rw=floor(q.y/.3);vec2 u=vec2(q.x/.38+h11(rw)*3.,q.y/.3),f=fract(u)-.5;float lod=clamp(.12/fw,0.,1.);alb*=mix(.9,(.66+.5*h21(floor(u)))*(1.1-1.5*pow(max(abs(f.x),abs(f.y))*1.7,6.)*.4),lod);alb*=.85+.25*vn(q*.3);}
   else if(m==14) em=alb*mix(4.5,3.,uDay);
   alb*=1./(1.+.42*pow(max(alb.r,max(alb.g,alb.b)),2.)); // nothing real is pure white
+  if(ag>0.&&a.y<.6){ // an old wall: faded, streaked by what runs down it, dark under each floor, and here and there the plaster is off
+    float h=fract(p.y/4.),run=vn(vec2(q.x*1.9,q.y*.17)+7.),pat=vn(q*.19+3.); if(m==17){float k=smoothstep(.0,.03,vn(q*.5+11.)+.22*vn(q*4.)-1.13+.2*ag);if(k>0.){float rw=floor(q.y/.15);vec2 u=vec2(q.x+mod(rw,2.)*.22,q.y),s=vec2(.44,.15),e=abs(fract(u/s)-.5)*s;vec3 bk=vec3(.30,.105,.06)*(.7+.5*h21(floor(u/s)));bk=mix(bk,vec3(.36,.32,.27),step(min(s.x*.5-e.x,s.y*.5-e.y),.008));alb=mix(alb,bk,k*.9);}}
+    alb=mix(alb,vec3(dot(alb,vec3(.3,.6,.1)))*vec3(1.05,.98,.86),.22*ag); alb*=1.-ag*(.34*smoothstep(.45,.9,run)*(.4+.6*h)+.24*smoothstep(.45,.8,pat)+.22*smoothstep(.72,.93,h));}
   if(m==1||m==2||m==3||m==5||m==15||m==16||m==18||m==19){ // joints and grain catch the light
 float k=clamp(.03/fw-.05,0.,1.);if(k>0.){float e=max(fw*.5,.002),b=max(fw,.006),h=relief(m,q,b);vec3 gr=((relief(m,q+vec2(e,0),b)-h)*qT+(relief(m,q+vec2(0,e),b)-h)*qB)/e*k;vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
   vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN); float sun=max(dot(n,uSunD),0.)*step(0.,dot(gn,uSunD)); float s=sun*uDay>0.?shadow(vW,gn):0.; if(s>0.)s*=shadowD(vW,gn);

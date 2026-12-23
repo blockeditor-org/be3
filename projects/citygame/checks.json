@@ -1,6 +1,7 @@
 [
     {"name": "people", "file": "life/people.js"},
     {"name": "looks", "file": "life/looks.js"},
+    {"name": "homes", "file": "life/homes.js"},
     {"name": "gestures", "file": "life/gestures.js"},
     {"name": "ties", "file": "life/ties.js"},
     {"name": "entries", "file": "city/entries.js"},
