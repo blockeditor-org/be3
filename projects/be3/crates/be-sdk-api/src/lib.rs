@@ -1608,7 +1608,8 @@ pub mod types {
         /// view that declares it. `none` for a dock joined in place of a tab
         /// of another app's.
         pub area: Option<be_lib_geometry::Rect>,
-        /// Where the floating window of each tab in one is.
+        /// Where the floating window of each tab in one is, empty for a dock
+        /// joined in place of a tab of another app's.
         pub windows: Vec<DockPlacedWindow>,
         /// The tab the user was last called back to, such as a modal dialog
         /// by a press on what it blocks.

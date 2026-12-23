@@ -652,7 +652,7 @@ impl DockHosted {
                 .collect(),
             restored: 0,
             area: None,
-            windows: self.windows_as(&within),
+            windows: Vec::new(),
             called: self.called_as(&within),
         }))
     }

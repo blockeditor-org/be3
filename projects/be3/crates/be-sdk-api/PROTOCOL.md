@@ -589,8 +589,10 @@ that places a child in the body of one of its dock's tabs names that tab
 `screen-request.docked`, and the child's dock declares itself
 (`dock-message.declare`, a `dock-declaration`: a `dock-tree` flattened as
 `dock-item`s with depths, as menus are, and each tab's `dock-tab`, with a key
-that names it for good) and draws no chrome. The host splices each
-declaration into its placer's in place of that tab, as a pinned group
+that names it for good, and what the root shows of it: a `notice` in place of
+its title, a `picture` in place of its glyph, the `group` whose windows the user
+steps through together, and whether it `may-fullscreen`) and draws no
+chrome. The host splices each declaration into its placer's in place of that tab, as a pinned group
 (`dock-group.child`) that names the tab it took the place of (`dock-group.host`,
 which the declaration's `tabs` still describe) and whose tabs it names through the child
 (`dock-tab-path.via`) and whose keys it prefixes with the tab's key and the
@@ -644,7 +646,13 @@ counts the restores taken (`restored`): the root's hold of a child counts
 those it took of the child's `child-request`s, and the host turns that into
 each instance's own count, counting as taken a restore that reaches no root,
 whose root lets the child go or stops being the root (it joins another dock, or
-the child's declaration is withdrawn from it), or whose root goes away. The host keeps a docked
+the child's declaration is withdrawn from it), or whose root goes away. An
+instance asks for the floating window of one of its tabs to be hidden, snapped
+or at a rect of a display with a `place-window` request. The dock the root hosts
+itself hears where its windows are (`dock-hosted.windows`) and what its own bars
+leave of it (`area`); a dock joined in place of one of its tabs hears neither,
+so moving a window tells the apps docked in it nothing. Every dock hears which of
+its tabs the user was last called back to (`called`). The host keeps a docked
 child open while its placer places it or holds the tab it was placed in: hosting
 the child's dock (`dock-hold.hosted`) or showing the tab's body itself
 (`placing`), until it lets go (`released`) or, itself docked, no longer declares
