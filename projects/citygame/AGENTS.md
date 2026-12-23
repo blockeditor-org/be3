@@ -22,6 +22,8 @@ The city is the same for everybody: planning uses only its own seeded `rng`, nev
 
 Buildings (game/city/layout.js): a tower is one lift core and a rectangle round it for every floor (`ext`), off-centre if need be. A larger building is a group of towers, its blocks (`cluster`), on one grid of window bays: they stand wall to wall, share a name, and have a door wherever the corridor of one block ends at the corridor of the next (`joinBlocks`). `courtyard`, `row` (bases with alleys between, one body above), `climb` (two houses with a stair street between, `CLIMBS`) and `stilts` are the plans so far. `cluster` looks for room near the place it is given, and says so on the console if there is none. A floor in a building's `shops` is an indoor street: its corridor is public, lined with small shops, and its only outside doors are at the ends of the corridor. Whatever hangs out more than two bays needs pillars.
 
+Above the street no level reaches every building: `staysOut` keeps some off each level, and `NETMAX` keeps the bridges from tying up too many together. A few buildings have no street door at all (`shutStreets`: `sealed`, `entry`), and a board on their wall says where to go up.
+
 The width code: a public way is at least 1.5 m wide and 2.3 m high, may pinch to 0.9 m for up to a metre, and has a lift or a level way round any stairs. checks/city/widths.js measures the widths and heights.
 
 Design principles:

@@ -58,8 +58,11 @@ function extras() {
   game.cars = [0, 1, 2, 3, 4, 5, 6, 7].map(() => { const m = new THREE.Mesh(carMesh.geometry, MAT.main); m.visible = false; scene.add(m); return m; });
 }
 // ---------- parcels
-function newJob(first) { const j = {}; for (let k = 0; k < 400; k++) { const b = B[Math.random() * B.length | 0]; if (first ? b.p !== 0 || Math.hypot(b.x - PLAT[0].cx - 30, b.z) > 48 || b.g > 0 : b === game.job?.b) continue; if (!first && Math.random() < .5 && b.p === game.job.b.p) continue; const f = b.lo + (Math.random() * (b.hi - b.lo) | 0), ty = floorType(b, f); if (ty[0] !== 'priv' || ty[1] === 'store') continue; const us = units(b, f), u = us[Math.random() * us.length | 0]; Object.assign(j, { b, f, u, word: PRIVATE[ty[1]][1] }); break; }
+/** One parcel in three goes to the doorstep of a small house, the others to a room in a tower. */
+function newJob(first) {
+  const j = {}; if (!first && Math.random() < .35) { const H = HOUSES.filter(h => h !== game.job.h), h = H[Math.random() * H.length | 0], [x, z] = stepOf(h); Object.assign(j, { h, b: h.near, f: h.host && !h.up ? h.near.hi : null }); [j.x, j.z] = toW(h.F, x, z); j.y = h.y + .03; dropMesh.rotation.y = h.a + (h.long ? HPI : 0); game.job = j; dropMesh.position.set(j.x, j.y, j.z); return; }
+  for (let k = 0; k < 400; k++) { const b = B[Math.random() * B.length | 0]; if (first ? b.p !== 0 || Math.hypot(b.x - PLAT[0].cx - 30, b.z) > 48 || b.g > 0 : b === game.job?.b) continue; if (!first && Math.random() < .5 && b.p === game.job.b.p) continue; const f = b.lo + (Math.random() * (b.hi - b.lo) | 0), ty = floorType(b, f); if (ty[0] !== 'priv' || ty[1] === 'store') continue; const us = units(b, f), u = us[Math.random() * us.length | 0]; Object.assign(j, { b, f, u, word: PRIVATE[ty[1]][1] }); break; }
   const { b, f, u } = j; at(0, 0, 0, u.r, () => { [j.x, j.z] = toW(b.F, wx(u.dx, 2.7), wz(u.dx, 2.7)); }); j.y = f * FH + .03; j.path = null; dropMesh.rotation.y = b.a + u.r * HPI; game.job = j; dropMesh.position.set(j.x, j.y, j.z); }
 function deliver() { game.done++; try { localStorage.setItem('lm-done', game.done); } catch (e) { } sound.chord(); news(); newJob(); }
 /** Standing at the right locker hands the parcel over. */
-function atLocker() { const j = game.job; if (!P.train && P.in === j.b && Math.round(P.y / FH) === j.f && Math.hypot(P.x - j.x, P.z - j.z) < 1.4 && Math.abs(P.y - j.y) < 1) deliver(); }
+function atLocker() { const j = game.job; if (!P.train && (j.h || P.in === j.b && Math.round(P.y / FH) === j.f) && Math.hypot(P.x - j.x, P.z - j.z) < 1.4 && Math.abs(P.y - j.y) < 1) deliver(); }

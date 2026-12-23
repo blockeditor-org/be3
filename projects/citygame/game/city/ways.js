@@ -35,9 +35,12 @@ function planDistricts() {
       let m = (1 << n) - 1, j = 0; for (let k = 1; k < n; k++) if (go(m, k)[0] < go(m, j)[0]) j = k; const O = []; while (j >= 0) { O.unshift(Q[j]); const o = go(m, j)[1]; m &= ~(1 << j); j = o; }
       const [name, c] = DNAMES[p][i], d = { p, i, name, c, ch: symChar(name), T: O, x: q.c[0], z: q.c[1] }; O.forEach((b, k) => { b.dist = d; b.no = k + 1; }); { const ok = O.filter(b => ['none', 'hip', 'gable'].includes(b.hat)), top = (a, b) => topOf(b) - topOf(a), free = ok.filter(b => !HOUSES.some(h => h.host === b)).sort(top); d.mark = free[0] || ok.sort(top)[0] || O[0]; } return d; });
   }
+  // a small house is numbered after the tower it stands at, or on
+  const n = new Map(); for (const h of HOUSES) { h.near = h.host && !h.up ? h.host : towerAt(h.p, h.x, h.z); h.no = (n.get(h.near) || 0) + 1; n.set(h.near, h.no); }
 }
 const adr = b => b.dist.name + ' ' + b.no, adrS = b => b.dist.ch + ' ' + adr(b), distBg = d => ({ bg: d.c });
-const distAt = (p, x, z) => { let o = null, m = 1e9; for (const b of B) if (b.p === p) { const d = Math.hypot(b.x - x, b.z - z) - b.rad * .7; if (d < m) { m = d; o = b; } } return o.dist; };
+const adrH = h => adr(h.near) + '-' + h.no;
+const towerAt = (p, x, z) => { let o = null, m = 1e9; for (const b of B) if (b.p === p) { const d = Math.hypot(b.x - x, b.z - z) - b.rad * .7; if (d < m) { m = d; o = b; } } return o; }, distAt = (p, x, z) => towerAt(p, x, z).dist;
 /** 2, 3, 4, 6 becomes 2–4, 6 */
 const nums = L => { const a = [...new Set(L)].sort((x, y) => x - y), o = []; for (let i = 0; i < a.length;) { let j = i; while (a[j + 1] === a[j] + 1) j++; o.push(j > i + 1 ? a[i] + '–' + a[j] : j > i ? a[i] + ', ' + a[j] : a[i]); i = j + 1; } return o.join(', '); };
 /** Towers as chips: numbers for the district in question, names alone for the others unless all is wanted. */

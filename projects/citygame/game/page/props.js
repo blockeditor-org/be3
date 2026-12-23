@@ -26,9 +26,9 @@ function initProps() {
 }
 function drawTag() {
   const j = game.job, fuel = P.fuel < .98 ? Math.ceil(P.fuel * 24) : 99, n = noteT > 0 ? note : '';
-  disp.tag.draw([j.b.id, j.f, j.u.letter, fuel, n, game.done, clockText()].join('|'), (x, w, h) => {
+  disp.tag.draw([j.b.id, j.f, j.h ? 'h' + j.h.id : j.u.letter, fuel, n, game.done, clockText()].join('|'), (x, w, h) => {
     x.fillStyle = PAPER; x.fillRect(0, 0, w, h); x.fillStyle = CORAL; x.fillRect(0, 0, w, 48); x.fillStyle = '#fff'; font(x, 600, 28); x.fillText(`Deliver parcel ${game.done + 1} to`, 24, 34); x.textAlign = 'right'; x.fillText(clockText(), w - 24, 34); x.textAlign = 'left';
-    const D2 = j.b.dist; x.fillStyle = D2.c; x.fillRect(0, 48, w, 150); symbol(x, D2.name, 88, 123, 54); x.fillStyle = '#fff'; font(x, 700, 112); x.fillText(adr(j.b), 164, 162); x.fillStyle = INK; const l = `Floor ${flo(j.f, j.b)}, ${j.word} ${flo(j.f, j.b)}${j.u.letter}`; fit(x, l, 700, 60, w - 48); x.fillText(l, 24, 268); fit(x, j.b.name, 500, 48, w - 48); x.fillText(j.b.name, 24, 332); font(x, 500, 42); x.fillStyle = '#4a5559'; x.fillText(PLAT[j.b.p].name + ' platform', 24, 388);
+    const D2 = j.b.dist; x.fillStyle = D2.c; x.fillRect(0, 48, w, 150); symbol(x, D2.name, 88, 123, 54); x.fillStyle = '#fff'; font(x, 700, 112); const to = j.h ? adrH(j.h) : adr(j.b); fit(x, to, 700, 112, w - 188); x.fillText(to, 164, 162); x.fillStyle = INK; const up = j.h?.up, l = j.h ? (j.h.shop ? j.h.shop + ' shop' : 'House') + (up ? `, floor ${flo(up.f, j.b)}, ${up.name}` : j.f === null ? '' : ', on the roof') : `Floor ${flo(j.f, j.b)}, ${j.word} ${flo(j.f, j.b)}${j.u.letter}`; fit(x, l, 700, 60, w - 48); x.fillText(l, 24, 268); const at2 = (j.h && j.f === null ? 'by ' : '') + j.b.name; fit(x, at2, 500, 48, w - 48); x.fillText(at2, 24, 332); font(x, 500, 42); x.fillStyle = '#4a5559'; x.fillText(PLAT[j.b.p].name + ' platform', 24, 388);
     if (n) { x.fillStyle = TEAL; x.fillRect(0, 48, w, h - 48); x.fillStyle = '#fff'; font(x, 600, 46); let y = 110, s = ''; for (const q of n.split(' ')) { if (x.measureText(s + ' ' + q).width > w - 48) { x.fillText(s, 24, y); y += 56; s = q; } else s = s ? s + ' ' + q : q; } x.fillText(s, 24, y); }
     if (fuel < 99) { x.fillStyle = '#14181c33'; x.fillRect(0, h - 26, w, 26); x.fillStyle = '#ffd05a'; x.fillRect(0, h - 26, w * fuel / 24, 26); }
   });

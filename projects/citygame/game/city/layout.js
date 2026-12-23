@@ -183,6 +183,24 @@ function plan() {
   for (let t = 0, i = 0; t < 9000 && i < 26; t++) { const an = q() * 6.2832, R = 24 + Math.sqrt(q()) * 70, x = Math.sin(an) * R, z = Math.cos(an) * R; if (deckH(x + PX, z) === null || clear(1, x + PX, z) < 6) continue; if (mast(x, z, an, i % 3 === 1 ? { hi: rh(q, 4, 36), shape: 'round', hat: 'halo' } : { hi: rh(q, 4, 41), tiers: [[0, S5, S5]], hat: hats[i % 6], lo: R > 58 ? -3 - (q() * 5 | 0) : 0 })) { i++; snug(B[B.length - 1], 2.1, 1.9); } }
 }
 // ---------- skybridges between doors that face each other
+/** Not every building joins in on every level. A building that stays out has no door there, and is reached from the street or from
+ * another level. The blocks of one building decide together. */
+const staysOut = (b, f) => { const l = LEVELS[b.p].indexOf(f); return l >= 0 && !b.shops?.includes(f) && !CLIMBS.some(c => c.ends.includes(b) && c.f0 + c.n === f) && hsh(b.grp ? b.grp[0].id : b.id, f, 77) < [[.36, .2, 0], [.42, .3, .2]][b.p][Math.min(l, 2)]; };
+/** Skybridges tie no more buildings than this together on one level, so that most levels fall into several networks. */
+const NETMAX = [11, 13];
+/** A few buildings have no door on the street. The way in is from a deck or a bridge that can be reached through another building
+ * or by stairs; `entry` is the floor. Where the street leads to them it leads to that way up. */
+function shutStreets() {
+  for (const p of [0, 1]) {
+    const shut = [], keep = new Set(), doorsUp = b => { const o = []; for (let f = b.g + 2; f < b.hi; f++) if ((b.doors[f] || []).some(d => d.deck || d.sky)) o.push(f); return o; };
+    const C = B.filter(b => b.p === p && !b.grp && b.hi - b.g > 5 && Math.abs((b.x - PLAT[p].cx) * PLAT[p].s - 48) + Math.abs(b.z) > 45).map(b => [b, doorsUp(b)]).filter(q => q[1].length).sort((u, v) => (v[1][0] > LEVELS[p][0] ? 1 : 0) - (u[1][0] > LEVELS[p][0] ? 1 : 0) || hsh(u[0].id, 78) - hsh(v[0].id, 78));
+    for (const [b, F] of C) {
+      if (shut.length >= 5 + p) break; if (keep.has(b) || shut.some(o => Math.hypot(o.x - b.x, o.z - b.z) < 34)) continue;
+      const f = F[0], via = [...levelFrom(b, f)].filter(([o]) => o !== b && !o.sealed).sort((x, y) => x[1][0] - y[1][0])[0]?.[0]; if (!via) continue;
+      keep.add(via); shut.push(b); b.sealed = openings(b, b.g); b.entry = f; b.via = via; delete b.doors[b.g]; b.front = b.dp; b.dp = via.dp;
+    }
+  }
+}
 function planBridges() {
   planDoors(); joinBlocks(); climbDoors();
   for (const p of [0, 1]) { const P = PLAT[p]; for (const s of [-1, 1]) for (const x of [33, 66]) GATES[p].push({ key: s + ',' + x, x: P.cx + P.s * x, z: P.s * s * 12.33, a: s * P.s > 0 ? 0 : Math.PI, f: 3 }); GATES[p].push({ key: 'end', x: P.cx + P.s * 20.67, z: 0, a: -P.s * HPI, f: 3, end: 1 }); }
@@ -196,7 +214,7 @@ function planBridges() {
   // the bridges into one network, together with the decks on the same level: bridges go where those leave towers apart.
   const styles = [['house', 'plank', 'arch', 'garden', 'house'], ['tube', 'truss', 'cable', 'blade', 'tube']];
   const net = (p, f, first = false) => { // first: only the short links, before the decks are planned round them
-    const T = B.filter(b => b.p === p && !badFloor(b, f)), C = [], came = BRIDGES.filter(q => q.p !== p || q.A.f !== f).length, tie = new Map(T.map(b => [b, b])), root = b => { while (tie.get(b) !== b) b = tie.get(b); return b; }, next = new Map(T.map(b => [b, []]));
+    const T = B.filter(b => b.p === p && !badFloor(b, f) && !staysOut(b, f)), C = [], came = BRIDGES.filter(q => q.p !== p || q.A.f !== f).length, tie = new Map(T.map(b => [b, b])), root = b => { while (tie.get(b) !== b) b = tie.get(b); return b; }, next = new Map(T.map(b => [b, []]));
     for (const q of BRIDGES) if (q.p === p && q.A.f === f) { tie.set(root(q.A.b), root(q.Z.b)); next.get(q.A.b).push([q.Z.b, q.L]); next.get(q.Z.b).push([q.A.b, q.L]); }
     for (const j of JOINS) if (j.p === p && j.f === f && tie.has(j.a) && tie.has(j.b)) { tie.set(root(j.a), root(j.b)); next.get(j.a).push([j.b, 0]); next.get(j.b).push([j.a, 0]); }
     for (const c of CLIMBS) if (c.p === p && c.f0 + c.n === f) { const [a, b] = c.ends; tie.set(root(a), root(b)); next.get(a).push([b, 0]); next.get(b).push([a, 0]); }
@@ -207,13 +225,13 @@ function planBridges() {
       const { A, Z, m } = best, n = BRIDGES.length, S = styles[p]; for (const [u, v] of [[A, Z], [Z, A]]) { (u.b.doors[f] ??= []).push({ ang: u.ang, to: v.b.name, sky: 1 }); next.get(u.b).push([v.b, m.L]); } if (m.post) POSTS.push(m.post); BRIDGES.push({ A, Z, p, post: m.post, a: m.a, b: m.b, L: m.L, style: m.D < 8 ? 'link' : (s => m.post && (s === 'cable' || s === 'blade') ? 'truss' : s)(S[(n - came + f) % 5]), n }); return true; };
     const way = (a, b) => { const D = new Map([[a, 0]]), Q = [a]; while (Q.length) { Q.sort((x, y) => D.get(x) - D.get(y)); const c = Q.shift(); if (c === b) return D.get(c); for (const [o, l] of next.get(c)) { const d = D.get(c) + l + 14; if (!(D.get(o) <= d)) { D.set(o, d); Q.push(o); } } } return 1e9; };
     const spanned = b => (b.doors[f] || []).filter(d => d.sky).length;
-    for (const [, a, b, w] of C) if (root(a) !== root(b) && lay(a, b)) tie.set(root(a), root(b)); if (first) return;
+    const many = b => T.filter(o => root(o) === root(b)).length; for (const [, a, b, w] of C) if (root(a) !== root(b) && many(a) + many(b) <= NETMAX[p] && lay(a, b)) tie.set(root(a), root(b)); if (first) return;
     const n = new Map(); for (const b of T) n.set(root(b), (n.get(root(b)) || 0) + 1); const big = b => n.get(root(b)) > 2;
-    for (const [l, a, b, w] of C) if (big(a) && spanned(a) < 4 && spanned(b) < 4 && way(a, b) > (Math.max(l, 2) + 14) * (l < 7 ? 1.5 : 2.4)) lay(a, b);
+    for (const [l, a, b, w] of C) if (big(a) && spanned(a) < 4 && spanned(b) < 4 && root(a) === root(b) && way(a, b) > (Math.max(l, 2) + 14) * (l < 7 ? 1.5 : 2.4)) lay(a, b);
     for (let i = BRIDGES.length - 1; i >= came; i--) { const q = BRIDGES[i]; if (big(q.A.b)) continue; for (const [u, v] of [[q.A, q.Z], [q.Z, q.A]]) u.b.doors[f] = u.b.doors[f].filter(d => !(d.sky && d.ang === u.ang)); if (q.post) POSTS.splice(POSTS.indexOf(q.post), 1); OBST.n = -1; BRIDGES.splice(i, 1); }
     SKY[p].push(f);
   };
-  planUpper(net); openBlocks();
+  planUpper(net); openBlocks(); shutStreets();
   planUses();
 }
 // ---------- walking graph: points in open ground joined by clear lines, plus the terrace stairs
