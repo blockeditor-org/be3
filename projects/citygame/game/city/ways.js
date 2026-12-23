@@ -138,7 +138,7 @@ class Way {
 function moreMaps(p, g) { for (const d of DIST[p]) { const have = SCREENS.filter(s => s.k === 'map' && platAt(s.x) === p && s.y < 11 && distAt(p, s.x, s.z) === d); if (have.length) continue; for (const near of [[d.x, d.z], ...d.T.map(b => b.dp[0]).filter(Boolean)]) if (g.wall(['tower', 'bank', 'house'], 3.6, .5, 1, () => at(0, 0, -.08, 0, () => mapBoard(0, 0, 0)), { near, r: 16 })) break; } }
 function signposts(p, g) {
   R = 0; G = DETAIL; for (const h of GRIDS) if (h.p === p) for (const n of h.u ? h.u.nav || [] : NAV[p].filter(n => !n.up)) for (const e of n.e) if (e.y === n.y) { const L = Math.hypot(e.x - n.x, e.z - n.z); for (let t = 0; t <= L; t += .4) h.disc(lerp(n.x, e.x, t / L || 0), lerp(n.z, e.z, t / L || 0), .4, LANE); }
-  moreMaps(p, g); const w = new Way(p, null, g); w.put(38, 10.5, [10, -10].map(z => w.near(...stationXZ(p, 32, z), 6)).filter(i => i >= 0)); GUIDE[p] = [w]; for (const h of GRIDS) if (h.p === p && h.u && !h.u.under && h.u.nav.length > 5) { const v = new Way(p, h.u, h); v.put(Math.ceil(h.u.area / 190), 7); GUIDE[p].push(v); }
+  moreMaps(p, g); const w = new Way(p, null, g); w.put(46, 8, [10, -10].map(z => w.near(...stationXZ(p, 32, z), 6)).filter(i => i >= 0)); GUIDE[p] = [w]; for (const h of GRIDS) if (h.p === p && h.u && !h.u.under && h.u.nav.length > 5) { const v = new Way(p, h.u, h); v.put(Math.ceil(h.u.area / 190), 7); GUIDE[p].push(v); }
 }
 // ---------- numbers high on the towers, to be read from the end of the street
 /** A fin that stands out from a wall at the current frame: the district above, the number below. */
