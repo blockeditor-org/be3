@@ -187,7 +187,13 @@ fn translation(transform: &str, horizontal: bool) -> f32 {
         true => x,
         false => y,
     };
-    along.trim().trim_end_matches("px").parse().unwrap_or(0.0)
+    pixels(along)
+}
+
+/// The length an inline style gives in pixels, none for any other.
+#[cfg(target_arch = "wasm32")]
+fn pixels(length: &str) -> f32 {
+    length.trim().trim_end_matches("px").parse().unwrap_or(0.0)
 }
 
 impl Scroller {
@@ -295,7 +301,7 @@ impl Scroller {
 mod web {
     use beui_types::{Direction, Rect, ScrollPosition};
 
-    use super::{END_SLACK, Scroller, revealed_offset, translation};
+    use super::{END_SLACK, Scroller, pixels, revealed_offset, translation};
     use crate::dom::{Listener, Resizes};
 
     const ANCHOR_DEPTH: usize = 16;
@@ -358,23 +364,36 @@ mod web {
         }
     }
 
+    fn styled(element: &web_sys::Element, property: &str) -> String {
+        use wasm_bindgen::JsCast;
+        element
+            .dyn_ref::<web_sys::HtmlElement>()
+            .and_then(|element| element.style().get_property_value(property).ok())
+            .unwrap_or_default()
+    }
+
     /// How far a frame's own translation moves `element` along the scroll.
     fn translated(element: &web_sys::Element, axis: &Axis) -> f32 {
-        use wasm_bindgen::JsCast;
-        let transform = element
-            .dyn_ref::<web_sys::HtmlElement>()
-            .and_then(|element| element.style().get_property_value("transform").ok())
-            .unwrap_or_default();
-        translation(&transform, axis.horizontal)
+        translation(&styled(element, "transform"), axis.horizontal)
+    }
+
+    /// How far along the scroll `element`'s padding puts what it holds.
+    fn padded(element: &web_sys::Element, axis: &Axis) -> f32 {
+        let side = match axis.horizontal {
+            true => "padding-left",
+            false => "padding-top",
+        };
+        pixels(&styled(element, side))
     }
 
     /// Where `anchor` starts in the content of `scroller`, but for the translations of the
-    /// frames it is in, which move what is drawn and not where the reader is.
+    /// frames it is in, which move what is drawn and not where the reader is, and for their
+    /// padding, which a scroll makes up for no more than CSS does.
     fn settled_start(anchor: &web_sys::Element, scroller: &web_sys::Element, axis: &Axis) -> f32 {
-        let mut shift = 0.0;
-        let mut above = Some(anchor.clone());
+        let mut shift = translated(anchor, axis);
+        let mut above = anchor.parent_element();
         while let Some(element) = above.filter(|above| above != scroller) {
-            shift += translated(&element, axis);
+            shift += translated(&element, axis) + padded(&element, axis);
             above = element.parent_element();
         }
         axis.span(anchor).0 - shift
@@ -386,7 +405,7 @@ mod web {
         offset: f32,
     ) -> (web_sys::Element, f32) {
         let mut anchor = child.clone();
-        let mut shift = translated(child, axis);
+        let (mut shift, mut insets) = (translated(child, axis), 0.0);
         for _ in 0..ANCHOR_DEPTH {
             let mut next = anchor.first_element_child();
             let mut found = None;
@@ -402,11 +421,14 @@ mod web {
                 }
             }
             match found {
-                Some(found) => (anchor, shift) = found,
+                Some(found) => {
+                    insets += padded(&anchor, axis);
+                    (anchor, shift) = found;
+                }
                 None => break,
             }
         }
-        let start = axis.span(&anchor).0 - shift;
+        let start = axis.span(&anchor).0 - shift - insets;
         (anchor, start)
     }
 
