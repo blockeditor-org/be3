@@ -11,11 +11,11 @@ use crate::menu_popup::{Menu, MenuPopup};
 use crate::menu_trigger::MenuTrigger;
 use crate::parting::{Parting, PartingEntry};
 use crate::popup_trigger::PopupTriggerHandle;
-use crate::row_drops::{DraggedRow, DropRows, RowDrag, RowDrop, RowDrops};
 use crate::roving::{
     CompositeEntry, CompositeEntryHandle, ItemContextMenu, ItemMenus, Navigation, Roving,
     RovingLayout, RovingOptions, WithMenu, menu_of,
 };
+use crate::row_drops::{DraggedRow, DropRows, RowDrag, RowDrop, RowDrops};
 use crate::text_input::{TextInput, TextInputHandle};
 use crate::{TextAreaGeometry, TextRowHandle};
 use beui_view::primitives::*;
@@ -752,7 +752,6 @@ impl<K: Clone + Eq + Hash + 'static> TreeApi<K> {
     pub fn node(&self) -> NodeId {
         self.0.list.get()
     }
-
 }
 
 /// Each row's parent, by its place among `keys`.

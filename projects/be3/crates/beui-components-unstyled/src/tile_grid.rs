@@ -7,11 +7,11 @@ use std::hash::Hash;
 use accesskit::{Node, Role};
 
 use crate::parting::{Parting, PartingEntry};
-use crate::row_drops::{DraggedRow, DropRows, RowDrag, RowDrop, RowDrops};
 use crate::roving::{
     CompositeEntry, CompositeEntryHandle, ItemMenus, Navigation, Roving, RovingLayout,
     RovingOptions, WithMenu, menu_of,
 };
+use crate::row_drops::{DraggedRow, DropRows, RowDrag, RowDrop, RowDrops};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -152,8 +152,8 @@ where
     let selection = create_selector(move || selected.get());
     let keyed = Roving::new(keys, selected, RovingOptions::default());
     let grid = NodeRef::new();
-    let parting = (!drops.is_empty())
-        .then(|| Parting::new(keys, None, Prop::Static(Direction::Horizontal)));
+    let parting =
+        (!drops.is_empty()).then(|| Parting::new(keys, None, Prop::Static(Direction::Horizontal)));
     let over = parting.map(|parting| {
         DropRows {
             list: grid,

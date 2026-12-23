@@ -216,9 +216,8 @@ pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use toolbar::Toolbar;
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use tree::{
-    Tree, TreeApi, TreeItem, TreeReveal, TreeRevealHandle, TreeRowArea,
-    TreeRowEdit, TreeRowEditor, TreeRowHandle, TreeRowMenuButton, TreeRowTarget, TreeToggle,
-    TreeToggleHandle,
+    Tree, TreeApi, TreeItem, TreeReveal, TreeRevealHandle, TreeRowArea, TreeRowEdit, TreeRowEditor,
+    TreeRowHandle, TreeRowMenuButton, TreeRowTarget, TreeToggle, TreeToggleHandle,
 };
 pub use treemap::{
     TREEMAP_MOST_TILES, Treemap, TreemapHandle, TreemapItem, TreemapTile, TreemapTileHandle,

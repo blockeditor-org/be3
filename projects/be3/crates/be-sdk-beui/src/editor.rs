@@ -17,9 +17,8 @@ use uuid::Uuid;
 
 use crate::{
     ArtifactsCore, BlockFilter, BlockList, BlockParent, BlockQuery, Blocks, ChildState,
-    ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost,
-    OwnedContentProjection, PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent,
-    Subscription, Task, Waker,
+    ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
+    PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent, Subscription, Task, Waker,
 };
 use crate::{BlockHistory, FocusedBlock, Pushed};
 use be_sdk_api::FitArea;

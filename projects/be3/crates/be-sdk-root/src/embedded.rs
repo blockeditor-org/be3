@@ -2689,8 +2689,14 @@ impl State {
                 !self.told.is_empty(),
                 "told the shell what the root has yet to act on",
             ),
-            (!self.drags.is_empty(), "began a drag the root has yet to lift"),
-            (!self.dropped.is_empty(), "said where a drop went, which the root has yet to hear"),
+            (
+                !self.drags.is_empty(),
+                "began a drag the root has yet to lift",
+            ),
+            (
+                !self.dropped.is_empty(),
+                "said where a drop went, which the root has yet to hear",
+            ),
             (self.restyled, "changed the cursor"),
         ]
         .into_iter()
