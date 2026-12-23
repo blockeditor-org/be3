@@ -26,9 +26,9 @@ fn a_backref_counts_by_the_references_read_at_its_head() {
         vec![Query::Block(folder), Query::Backrefs(target)],
     );
     assert!(!graph.take_wanted().is_empty());
-    graph.listed(Listing::Block(folder), vec![at(one, 1)], 1);
+    graph.listed([(Listing::Block(folder), vec![at(one, 1)], 1)]);
     graph.read_references(folder, one, vec![target]);
-    graph.listed(backrefs, vec![at(one, 1)], 1);
+    graph.listed([(backrefs, vec![at(one, 1)], 1)]);
     assert_eq!(
         ids(graph.query(Query::Backrefs(target))),
         [folder],
@@ -36,7 +36,7 @@ fn a_backref_counts_by_the_references_read_at_its_head() {
     );
 
     // Its new head no longer points at the block, and is not read yet.
-    graph.listed(Listing::Block(folder), vec![at(two, 2)], 2);
+    graph.listed([(Listing::Block(folder), vec![at(two, 2)], 2)]);
     assert_eq!(
         graph.get(folder).and_then(|node| node.references.clone()),
         Some(vec![target]),
@@ -44,7 +44,7 @@ fn a_backref_counts_by_the_references_read_at_its_head() {
     );
     graph.relist(backrefs);
     assert!(!graph.take_wanted().is_empty());
-    graph.listed(backrefs, Vec::new(), 2);
+    graph.listed([(backrefs, Vec::new(), 2)]);
     assert_eq!(
         ids(graph.query(Query::Backrefs(target))),
         Vec::<Uuid>::new(),

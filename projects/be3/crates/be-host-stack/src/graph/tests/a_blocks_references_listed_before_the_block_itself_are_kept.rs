@@ -8,7 +8,7 @@ fn a_blocks_references_listed_before_the_block_itself_are_kept() {
     graph.want(Owner::Editor(1), vec![Query::References(view)]);
     graph.take_wanted();
 
-    graph.listed(Listing::References(view), vec![node(linked)], 1);
+    graph.listed([(Listing::References(view), vec![node(linked)], 1)]);
     assert!(
         graph.get(linked).is_some(),
         "the server's answer is kept while the block that links to it is still unknown"
@@ -18,7 +18,7 @@ fn a_blocks_references_listed_before_the_block_itself_are_kept() {
         references: Some(vec![linked]),
         ..node(view)
     };
-    graph.listed(Listing::Block(view), vec![linking], 1);
+    graph.listed([(Listing::Block(view), vec![linking], 1)]);
     assert!(graph.ready(Query::References(view)));
     assert_eq!(
         graph

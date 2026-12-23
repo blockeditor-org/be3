@@ -5,11 +5,11 @@ fn listed_under(parent: Uuid, nodes: Vec<Node>, revision: u64) {
         shared
             .graph
             .want(Owner::Editor(u64::MAX - 2), vec![Query::Children(parent)]);
-        shared.graph.listed(
+        shared.graph.listed([(
             crate::graph::Listing::Children(be_block_graph::BlockParent::Block(parent)),
             nodes,
             revision,
-        );
+        )]);
     });
 }
 
