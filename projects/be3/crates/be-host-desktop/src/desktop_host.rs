@@ -7,21 +7,18 @@ mod win32_content;
 #[cfg(any(windows, test))]
 mod win32_map;
 #[cfg(any(windows, test))]
-mod win32_overlay;
-#[cfg(any(windows, test))]
 mod win32_shape;
 
 use std::time::Instant;
 
 use be_lib_window_system::app::Setup;
 use be_sdk_api::{HostWindow, HostWindowId};
+use beui::Rect;
 use beui::native::{Context, Document};
 use beui::reactive::*;
-use beui::styled::*;
-use beui::{NodeId, Rect};
 
 use crate::programs::ProgramSource;
-use crate::window_body::{WindowBody, WindowStatus};
+use crate::window_status::WindowStatus;
 
 #[cfg(target_os = "linux")]
 pub use linux::{Linux as Host, screenshot, set_keyboard, set_layout};
@@ -95,7 +92,6 @@ impl DesktopHost for Host {
     type Source = ();
 }
 
-#[component]
 pub trait DesktopHost {
     type Source: ProgramSource;
 
@@ -205,24 +201,6 @@ pub trait DesktopHost {
     fn exec(_arguments: Vec<String>, _launch: Option<u64>) -> bool {
         false
     }
-
-    #[component]
-    fn WindowActions() -> NodeId {
-        view! {
-            <Frame />
-        }
-    }
-
-    /// Draws `window`. `focus` fires when the shell gives the window the keyboard: it gives the
-    /// surface's node beui's keyboard focus and nothing more, so on Windows it never starts focus
-    /// mode, which only a click on the content does (`win32_content`).
-    #[component]
-    fn WindowSurface(window: HostWindowId, focus: Trigger) -> NodeId {
-        let _ = (window, focus);
-        view! {
-            <Frame />
-        }
-    }
 }
 
 /// What a program window shows (`DesktopHost::picture`): its surfaces, bottom first, each a
@@ -270,17 +248,6 @@ impl WindowPicture {
     /// cannot read back.
     pub fn pixels(&self, texture: &wgpu::Texture) -> Option<beui::native::painting::Pixels> {
         self.source.pixels(texture)
-    }
-}
-
-#[component]
-pub fn PlacedWindow(window: HostWindowId, focus: Trigger) -> NodeId {
-    let status = create_memo(move || Host::window_status(window));
-    let on_force_close = Callback::new(move |()| Host::close(window));
-    view! {
-        <WindowBody status on_force_close>
-            <Host::WindowSurface window focus />
-        </WindowBody>
     }
 }
 

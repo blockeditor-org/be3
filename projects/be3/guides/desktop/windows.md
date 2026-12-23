@@ -8,7 +8,7 @@ real monitor above be-host. `BEUI_PLATFORM=drm` and `--install-login-session` ar
 Nothing in verify or CI compiles it: after changing it, check it by hand with `./scripts/buck
 build '//projects/be3/crates/be-host-win32:be-host-win32[check]' --target-platforms
 //projects/monorepo/buck/platforms:windows_x86_64`, and the same for be-host-win32-capture, be-host-win32-input,
-beui-host and be-host. The logic behind
+beui-host, be-host-desktop and be-host. The logic behind
 the Win32 calls is plain Rust tested on Linux with fakes; put new logic there. Running it needs a
 real Windows machine (Wine has no Windows.Graphics.Capture).
 
@@ -40,8 +40,8 @@ presses into popups, the tray, notifications, media, Wi-Fi, input devices and th
   `SendInput`; `reach::target` refuses elevated windows and the secure desktop.
 
 In be-host-desktop, `desktop_host/win32.rs` (`Win32`) is the `DesktopHost`, with the mapping to
-`be3:desktop` in `win32_map.rs`, sizes in `win32_shape.rs` and content overlays in
-`win32_overlay.rs`, all tested on Linux. Only `windows`, `programs` and `power` are published;
+`be3:desktop` in `win32_map.rs`, sizes in `win32_shape.rs` and what the pointer does on content in
+`win32_content.rs`, all tested on Linux. Only `windows`, `programs` and `power` are published;
 `displays` stays unsupported, since the shell's display is be-host's one window.
 
 ## What is watched
@@ -96,20 +96,21 @@ the tests check which of its calls each step makes.
   path Windows redirects (a 32-bit program's System32 is SysWOW64); without an AppUserModelID
   such a window's chip cannot start it again. A window picked to fill a placeholder's tab, or
   one of the same program, takes its place (projects/be3/guides/desktop.md, Placeholders).
-- `WindowSurface` starts a capture when mounted, which happens only for shown entries, and stops it
-  when unmounted. `before` hands the newest `Frame` to each surface. A capture `Lost::Failed`
-  restarts once, then toasts (`win32_map::recovery`).
-- Popups (owned or same-thread `WS_POPUP` windows) are captured and drawn as `WindowRole::Popup`
-  windows over the panel (`win32_map::popup_rect`), as on Linux. A press on one focuses its
-  toplevel at that point.
+- `place_windows` starts the captures of each entry placed, its popups' with it, and stops the rest.
+  `before` takes each capture's newest `Frame`, and `picture` gives the frames as the window's
+  surfaces, holding them while the picture is shown. A capture `Lost::Failed` restarts once, then
+  toasts (`win32_map::recovery`).
+- Popups (owned or same-thread `WS_POPUP` windows) are captured and are popup surfaces of their
+  window's picture (`win32_map::popup_rect`), as on Linux. A click on one focuses its toplevel at
+  that point (`win32_map::clicked_point`).
 - Owned windows are dialogs: the owner is `host-window.parent`, so the shells draw the dock's
   anchored card.
 - Captures include be-host's own window (projects/be3/decisions/windows_captures_show_be_host_itself.md).
 
 **Sizes.** `KnownWindow::size` (the child's `intrinsic`) is the size the window last chose itself.
-`WindowSurface` draws the capture top-left at the window's frame size (`win32_map::drawn_size`) and,
-when the panel and frame disagree by more than 2 px, asks `be_host_win32::resize_window` for the
-panel's size. `Shaping` remembers the last few sizes asked, so a frame matching one is an answer and
+The picture shows the capture top-left at the window's frame size (`win32_map::drawn_size`), and
+when the size the window is placed at and its frame disagree by more than 2 px, `place_windows` asks
+`be_host_win32::resize_window` for the size it is placed at. `Shaping` remembers the last few sizes asked, so a frame matching one is an answer and
 any other is the window's own choice. Displays, minimized, maximized, fullscreen and elevated
 windows are never resized. Windows has no least size and no suspended state.
 
@@ -139,10 +140,10 @@ included.
   `WindowFromPoint`; if it is one of be-host's own windows (its mirror in the capture) nothing
   happens (`FocusError::OnHost`).
 - Nothing else starts it: not a hover, a press that began on a grab handle or space's chrome, a
-  drag, or the shell giving the window the keyboard, which `WindowSurface`'s `focus` reports
-  whenever the dock focuses the tab (a chip, a panel's chrome, be-host coming back to the front).
-  `win32_content::CapturedContent` takes every press on content, popups' too, and only its click
-  reaches `ContentInput::clicked`, the one caller of `Watcher::focus`; its test runs on Linux
+  drag, or the shell giving the window the keyboard, which it does whenever the dock focuses the
+  tab (a chip, a panel's chrome, be-host coming back to the front). `deliver` hands the root's input
+  to `win32_content::Content`, popups' too, and only the click it makes (`Act::Click`) reaches
+  `Watcher::focus`; its test runs on Linux
   (projects/be3/decisions/windows_shell_focus_does_not_start_focus_mode.md).
 - XR controller presses (`PointerId::is_controller`) are injected instead, since a laser has no
   physical cursor.
@@ -150,7 +151,7 @@ included.
 **What the person is told.** The entry's `KnownWindow::note` (the child's `notice`, shown in the tab
 title, never over content; `win32_map::Notes`) says the way back while focused, a refusal until next
 focused, or "Click to use this window" on hover. Each change bumps the `changes` signal `listed`
-tracks, so `WindowsWatch` is published again (`desktop_host::publish_windows`). Only what must cover
-content is drawn on it (`EntryOverlay`): the off-screen parts of a frame (`win32_map::off_screen`;
-the host does not move the window) and the secure-desktop notice. Every toast is also a line on
-stderr.
+tracks, so `WindowsWatch` is published again (`desktop_host::publish_windows`). A note on a window
+partly off every monitor, which the clipped cursor cannot reach and the host does not move, says
+how to reach the rest, and a display says to answer the secure desktop while that is up
+(`win32_map::told`). Every toast is also a line on stderr.

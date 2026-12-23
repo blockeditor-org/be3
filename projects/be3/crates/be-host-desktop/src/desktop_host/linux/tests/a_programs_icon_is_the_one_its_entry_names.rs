@@ -1,11 +1,3 @@
-use std::time::Duration;
-
-use be_lib_window_system::window::WindowSize;
-use beui::native::Context;
-use beui::{Image, vec2};
-use beui_host::native::SkrifaFonts;
-use beui_host::native::testing::{Gui, Showing, Snapshots, Stepped};
-
 use super::*;
 
 const INDEX: &str = "[Icon Theme]\nName=Hicolor\nDirectories=scalable/apps\n\n\
@@ -35,8 +27,8 @@ fn entry(name: &str, icon: &str) -> String {
 }
 
 #[test]
-fn each_programs_tile_shows_the_icon_its_entry_names() {
-    let root = std::env::temp_dir().join(format!("be-host-desktop-tiles-{}", std::process::id()));
+fn a_programs_icon_is_the_one_its_entry_names() {
+    let root = std::env::temp_dir().join(format!("be-host-desktop-icons-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let write = |relative: &str, contents: &str| {
         let path = root.join(relative);
@@ -55,11 +47,7 @@ fn each_programs_tile_shows_the_icon_its_entry_names() {
         data_dirs: vec![root.clone()],
         ..Environment::default()
     });
-    let icon = |id: &str| {
-        source
-            .icon(id, 96)
-            .map(|icon| Image::from_rgba(icon.width, icon.height, icon.rgba))
-    };
+    let icon = |id: &str| source.icon(id, 96);
     assert!(
         icon("xterm.desktop").is_some(),
         "an icon drawn only with text draws its letters"
@@ -69,39 +57,5 @@ fn each_programs_tile_shows_the_icon_its_entry_names() {
         icon("blank.desktop").is_none(),
         "an icon that draws nothing is no icon, so its tile shows the plain glyph"
     );
-    let items: Vec<CommandPaletteItem> = source
-        .programs()
-        .into_iter()
-        .map(|program| CommandPaletteItem {
-            image: icon(&program.id),
-            key: program.id,
-            title: program.name,
-            glyph: Some(beui::icons::ICON_LAYOUT_GRID),
-            ..CommandPaletteItem::default()
-        })
-        .collect();
     let _ = std::fs::remove_dir_all(&root);
-
-    let document = beui_host::native::build(move || {
-        let items = items.clone();
-        view! {
-            <Root>
-                <SearchList items columns=3 list_height=120.0 on_select={Callback::new(|_| {})} />
-            </Root>
-        }
-    });
-    let mut stepped = Stepped::new(
-        Context::new(SkrifaFonts::default()),
-        Showing(document),
-        WindowSize {
-            size: vec2(360.0, 200.0),
-            scale: 1.0,
-        },
-        None,
-    );
-    for _ in 0..3 {
-        stepped.advance(Duration::from_millis(300));
-        stepped.frame(Vec::new());
-    }
-    stepped.snapshot("each_programs_tile_shows_the_icon_its_entry_names");
 }

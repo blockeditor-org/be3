@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::window_body::WindowStatus;
+use crate::window_status::WindowStatus;
 
 #[test]
 fn a_windows_status_names_it_and_gives_the_size_it_is_drawn_at() {
@@ -24,11 +24,11 @@ fn a_windows_status_names_it_and_gives_the_size_it_is_drawn_at() {
         Vec2::new(400.0, 300.0),
         "a window is drawn at its frame, in its monitor's points"
     );
-    let status = WindowStatus::of(&record, None, drawn);
+    let status = WindowStatus::of(&record, None);
     assert_eq!(status.title, "Paint \u{2014} Untitled");
     assert_eq!(status.name, "Paint");
     assert_eq!(status.group, "C:\\Programs\\paint.exe");
     assert_eq!(status.raised, 2);
-    assert!(!status.responding);
+    assert_eq!(status.notice.as_deref(), Some("Not responding"));
     assert_eq!(status.intrinsic(), Some(Vec2::new(400.0, 300.0)));
 }
