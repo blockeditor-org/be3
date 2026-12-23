@@ -40,4 +40,23 @@ fn a_press_on_a_program_window_hears_the_one_it_is_carried_over() {
         Some((None, Input::PointerMoved(pos2(60.0, 50.0)))),
         "back over itself"
     );
+    // A finger's too.
+    let finger = |phase, x: f32| Input::Touch {
+        id: be_lib_ui_types::input::TouchId {
+            device: 0,
+            finger: 1,
+        },
+        phase,
+        pos: pos2(x, 50.0),
+        force: None,
+    };
+    use be_lib_ui_types::input::TouchPhase;
+    windows.route(None, vec![button(60.0, false).into()]);
+    windows.route(None, vec![finger(TouchPhase::Start, 50.0).into()]);
+    let over: Vec<_> = windows
+        .route(None, vec![finger(TouchPhase::Move, 130.0).into()])
+        .into_iter()
+        .map(|delivery| (delivery.target, delivery.over))
+        .collect();
+    assert_eq!(over, [(left, Some(Surface::Host(6)))]);
 }

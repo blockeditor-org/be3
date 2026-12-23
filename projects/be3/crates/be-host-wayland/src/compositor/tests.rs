@@ -14,6 +14,7 @@ mod a_confined_pointer_stays_in_its_region_until_another_window_is_pressed;
 mod a_cursor_shape_a_client_names_is_shown_over_its_window;
 mod a_cursor_surface_without_a_buffer_hides_the_pointer;
 mod a_dmabuf_window_samples_the_clients_pixels;
+mod a_drag_begun_by_a_finger_drops_onto_the_window_under_it;
 mod a_drag_does_not_drop_onto_a_window_a_modal_dialog_blocks;
 mod a_drag_reaches_a_popup_past_its_windows_edge;
 mod a_drawn_window_is_listed_and_fitted_to_where_it_is_shown;
@@ -380,7 +381,8 @@ fn position(input: &Input) -> Option<Pos2> {
     match input {
         Input::PointerMoved(at)
         | Input::PointerButton { pos: at, .. }
-        | Input::Pen { pos: at, .. } => Some(*at),
+        | Input::Pen { pos: at, .. }
+        | Input::Touch { pos: at, .. } => Some(*at),
         _ => None,
     }
 }
