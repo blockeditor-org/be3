@@ -38,7 +38,7 @@ pub(crate) fn ChildPopover(
     let ready = create_memo(move || shown == Shown::Sheet || sized.get());
     let window = match anchor {
         PickAnchor::Node(node) => node.try_get().map(window_of),
-        PickAnchor::Centre | PickAnchor::Rect(_) => None,
+        PickAnchor::Centre | PickAnchor::Rect(_) | PickAnchor::Point(_) => None,
     }
     .or_else(|| editor.content_window());
     let room = create_signal(None::<Vec2>);
@@ -128,6 +128,9 @@ fn AnchoredPopover(
         match anchor {
             PickAnchor::Node(node) => (OverlayAnchor::Node(node), placement, carded.get()),
             PickAnchor::Rect(rect) => (OverlayAnchor::Rect(rect), placement, carded.get()),
+            PickAnchor::Point(point) => {
+                (OverlayAnchor::Point(point.get()), placement, carded.get())
+            }
             PickAnchor::Centre => (
                 OverlayAnchor::Rect(viewport.get()),
                 Placement::CenterOn,
@@ -146,6 +149,7 @@ fn AnchoredPopover(
         let anchored = match anchor {
             PickAnchor::Node(node) => crate::editor::node_anchor(&node),
             PickAnchor::Rect(rect) => Some(rect),
+            PickAnchor::Point(point) => Some(Rect::from_min_size(point.get(), Vec2::ZERO)),
             PickAnchor::Centre => None,
         };
         // The card's room whichever face shows, so a child that turns into a card or back

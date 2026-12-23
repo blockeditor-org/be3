@@ -21,7 +21,7 @@ fn walking_a_search_list_with_keys_under_a_resting_pointer_leaves_the_highlight_
                 api={list}
                 items
                 query
-                list_height=Size::Custom(200.0)
+                list_height={Length::AtMost(Size::Custom(200.0))}
                 on_select={|_: String| {}}
             />
         }

@@ -17,7 +17,7 @@ pub(crate) struct MenuRoot {
     /// Whether what it opens is built.
     built: Signal<bool>,
     pub(crate) open: Binding<bool>,
-    pub(crate) at: Binding<Option<Pos2>>,
+    at: Prop<Option<Pos2>>,
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
     /// Whether that is a trigger, whose presses toggle the menu themselves.
@@ -33,7 +33,7 @@ impl MenuRoot {
         items: Children<MenuItem>,
         built: Signal<bool>,
         open: Binding<bool>,
-        at: Binding<Option<Pos2>>,
+        at: Prop<Option<Pos2>>,
     ) -> Self {
         Self {
             items: items.into_run(),
@@ -78,7 +78,7 @@ pub fn Menu(
     #[prop(default = create_signal(false))]
     built: Signal<bool>,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
+    #[prop(default = None)] at: Prop<Option<Pos2>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let root = MenuRoot::new(items, built, open, at);
@@ -131,7 +131,7 @@ pub fn MenuPopup(
     });
     view! {
         <Show value={built}>|| {
-            let (root, anchor) = (root.clone(), anchor.clone());
+            let (root, anchor, at) = (root.clone(), anchor.clone(), at.clone());
             let (placement, sheet) = (placement.clone(), sheet.clone());
             view! {
                 <Anchored

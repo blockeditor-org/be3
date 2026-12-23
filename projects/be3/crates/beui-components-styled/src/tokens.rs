@@ -270,6 +270,7 @@ pub enum Length {
     Extent(Extent),
     Size(Size),
     AtLeast(Size),
+    AtMost(Size),
 }
 
 impl Length {
@@ -281,6 +282,7 @@ impl Length {
             Length::Extent(extent) => extent,
             Length::Size(size) => Extent::px(size.px()),
             Length::AtLeast(size) => Extent::at_least(size.px()),
+            Length::AtMost(size) => Extent::at_most(size.px()),
         }
     }
 }

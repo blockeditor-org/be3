@@ -966,14 +966,6 @@ impl Editor {
     ) {
         let state = self.state();
         let anchor = anchor.into();
-        if let Some(open) = state.picking.get_untracked() {
-            self.finish_pick(open.serial(), Ok(None));
-            if anchor.reopens(open.anchor()) && open.places_like(&filter) {
-                return;
-            }
-        }
-        let serial = state.next_pick.get() + 1;
-        state.next_pick.set(serial);
         let mut filter = filter;
         let parent = match self.block_id() {
             own if own.is_nil() => BlockParent::Unfiled,
@@ -984,6 +976,14 @@ impl Editor {
                 BlockParent::Block(own)
             }
         };
+        if let Some(open) = state.picking.get_untracked() {
+            self.finish_pick(open.serial(), Ok(None));
+            if anchor.reopens(open.anchor()) && open.asks_for(&filter) {
+                return;
+            }
+        }
+        let serial = state.next_pick.get() + 1;
+        state.next_pick.set(serial);
         let touch =
             beui::native::try_with_document(|document| document.input().touched()).unwrap_or(false);
         state.picking.set(Some(crate::picking::Picking::new(

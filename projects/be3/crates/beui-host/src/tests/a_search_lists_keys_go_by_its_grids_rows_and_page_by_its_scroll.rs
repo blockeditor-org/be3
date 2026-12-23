@@ -35,7 +35,7 @@ fn a_search_lists_keys_go_by_its_grids_rows_and_page_by_its_scroll() {
                     <SearchList
                         api={column}
                         items={rows}
-                        list_height=Size::Custom(LIST_HEIGHT)
+                        list_height={Length::AtMost(Size::Custom(LIST_HEIGHT))}
                         on_select={|_: String| {}}
                     />
                 </Frame>

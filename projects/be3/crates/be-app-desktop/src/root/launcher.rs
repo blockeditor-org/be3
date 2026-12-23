@@ -154,8 +154,10 @@ pub(super) fn ProgramSearch(
                     false => COLUMNS,
                 }}
                 focused
-                list_height=RESULTS_HEIGHT
-                fill_height={steady}
+                list_height={move || match steady.get() {
+                    true => Length::Size(RESULTS_HEIGHT),
+                    false => Length::AtMost(RESULTS_HEIGHT),
+                }}
                 placeholder="Search programs, or type a command"
                 label="Search programs"
                 id="desktop.apps"
