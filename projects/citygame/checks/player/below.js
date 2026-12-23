@@ -36,8 +36,8 @@ for (const [a, b] of [[0, 1], [1, 0]]) {
     ok(`${name}: from there back into the air`, go(m.u0 - 1.2, mid9(m)) && !both && P.thin === 0, seen());
 }
 { // press anything for four minutes outside: always on the rail or in a lock, never far from the hull, and home again after it
-    P.suit = 1; toRail(d.locks[0]); const r = rng(5), K = ["KeyW", "KeyS", "KeyA", "KeyD", "Space", "ShiftLeft"]; let bad = 0, far = 0;
-    for (let i = 0; i < 480; i++) { P.yaw = r() * 6.28; P.pitch = r() * 3 - 1.5; const o = {}; for (const k of K) if (r() < 0.4) o[k] = 1; H.keys(o); if (r() < 0.2) use(); H.step(30); const e = P.hull && wayAt(d, P.hull.s).at, [u, z] = underL(d, P.x, P.z); if (P.hull) far = Math.max(far, P.hull.k < 1 ? 0 : Math.hypot(u - e[0], P.y + 1.62 - e[1], z - e[2])); else if (P.y > 0.5 || !underAir(P.x, P.y + 0.2, P.z)) bad++; }
+    P.suit = 1; toRail(d.locks[0]); P.hull.s = hullEnd(d) / 2; const r = rng(5), K = ["KeyW", "KeyS", "KeyA", "KeyD", "Space", "ShiftLeft"]; let bad = 0, far = 0, out = 0;
+    for (let i = 0; i < 480; i++) { P.yaw = r() * 6.28; P.pitch = r() * 3 - 1.5; const o = {}; for (const k of K) if (r() < 0.4) o[k] = 1; H.keys(o); if (r() < 0.2) use(); H.step(30); const e = P.hull && wayAt(d, P.hull.s).at, [u, z] = underL(d, P.x, P.z); if (P.hull) out++, far = Math.max(far, P.hull.k < 1 ? 0 : Math.hypot(u - e[0], P.y + 1.62 - e[1], z - e[2])); else if (P.y > 0.5 || !underAir(P.x, P.y + 0.2, P.z)) bad++; }
     H.keys({}); H.step(60); climb(1, 9000);
-    ok(`${name}: nobody floats away, whatever they press`, !bad && far < 3 && !P.hull, `${far.toFixed(1)} m at most, ${seen()}`);
+    ok(`${name}: nobody floats away, whatever they press`, !bad && far > 0.5 && far < 3 && out > 60 && !P.hull, `${far.toFixed(1)} m at most, ${out / 2} s outside, ${seen()}`);
 }

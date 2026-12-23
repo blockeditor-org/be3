@@ -183,6 +183,10 @@ function buildUnder(d, add) {
   const inside = add(G.geo(), 'main', true); d.mesh = inside; G = new Mesher(6000); at(P.cx, 0, 0, turn, () => d.stairs.forEach((q, i) => stairs9(d, q, i))); d.kiosk = add(G.geo()); DETAIL = null;
   const mine = C; addStatic(C); C = []; d.cols = mine; (P.spots.seats ??= []).push(...(d.spots.seats || [])); [RN, SPOTS, SP] = old; keepClear(d);
 }
+/** The same places, and the way onto them, are taken before the street gets its furniture. */
+function keepFree(d) {
+  const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]]; for (const [u0, z0, u1, z1] of [...d.stairs.map(q => [q.u - .2, q.z - 1, q.u + RUN9 * STEPS9 + 1.6, q.z + 1]), ...d.hoists.filter(h => h.y[1] === 0).flatMap(h => { const [a, b] = sides[h.side]; return [[h.u - .95, h.z - .95, h.u + .95, h.z + .95], [h.u + a * 1.6 - .8, h.z + b * 1.6 - .8, h.u + a * 1.6 + .8, h.z + b * 1.6 + .8]]; })]) { const [x, z] = underW(d, (u0 + u1) / 2, (z0 + z1) / 2); OUT.add([x, 1.25, z, (u1 - u0) / 2, 1.15, (z1 - z0) / 2, 1, 0, 0]); }
+}
 /** The lift housings and stairheads are in the way of people in the street: say so on the plan they walk by. */
 function keepClear(d) {
   const g = GRIDS.find(q => q.p === d.p && !q.u); for (const [u0, z0, u1, z1] of [...d.stairs.map(q => [q.u - .2, q.z - .95, q.u + RUN9 * STEPS9 - .1, q.z + .95]), ...d.hoists.filter(h => h.y[1] === 0).map(h => [h.u - .85, h.z - .85, h.u + .85, h.z + .85])]) { const [a, b] = underW(d, u0, z0), [c, e] = underW(d, u1, z1), X0 = Math.min(a, c), X1 = Math.max(a, c), Z0 = Math.min(b, e), Z1 = Math.max(b, e); for (let x = X0 - 2; x <= X1 + 2; x += CS) for (let z = Z0 - 2; z <= Z1 + 2; z += CS) { const k = g.at(x, z); if (k < 0) continue; const cx = g.x0 + k % g.nx * CS, cz = g.z0 + Math.floor(k / g.nx) * CS, w = Math.hypot(Math.max(0, X0 - cx, cx - X1), Math.max(0, Z0 - cz, cz - Z1)); if (!w) g.B[k] |= SOLID | TALL_; if (g.D) g.D[k] = Math.min(g.D[k], w); } }
