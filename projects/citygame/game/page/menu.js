@@ -3,7 +3,7 @@ const HOME_KEY = 'lm-state', SET = { look: 1, fov: 70, vol: .5, sound: true };
 let memory = null; try { memory = JSON.parse(localStorage.getItem(HOME_KEY)) || null; } catch (e) { } if (memory && memory.set) for (const k in SET) if (typeof memory.set[k] === typeof SET[k]) SET[k] = memory.set[k];
 /** Puts the player on a free bit of floor in the flat, looking at the windows. */
 function goHome() {
-  if (!HOME) return respawn(0); const { b, f, U } = HOME, s = U.r === 2 ? -1 : 1, y = f * FH + .06; P.sit = P.rise = P.train = null; P.vx = P.vy = P.vz = P.eye = 0; ensure(b, f); let best = null;
+  if (!HOME) return respawn(0); const { b, f, U } = HOME, s = U.r === 2 ? -1 : 1, y = f * FH + .06; P.sit = P.rise = P.train = P.hull = null; P.thin = 0; P.vx = P.vy = P.vz = P.eye = 0; ensure(b, f); let best = null;
   for (let x = U.x0 + .5; x < U.x1 - .4; x += .2) for (let z = U.z0 + .6; z < U.z1 - .8; z += .2) { let clear2 = 0; for (const [i, j] of [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4], [0, 1], [0, 1.6]]) { [P.x, P.z] = toW(b.F, s * (x + i), s * (z + j)); P.y = y; gather(); if (hit(P.x, P.y, P.z) < -1e8) clear2++; else if (!i && !j) { clear2 = -9; break; } } const v = clear2 - Math.abs(z - (U.z0 + 1.6)) * .3; if (!best || v > best.v) best = { v, x, z }; }
   [P.x, P.z] = toW(b.F, s * best.x, s * best.z); P.y = y; const [tx, tz] = toW(b.F, s * ((U.x0 + U.x1) / 2 + .4), s * (U.z1 + 2)); P.yaw = Math.atan2(P.x - tx, P.z - tz); P.pitch = -.03; P.in = b; P.safe = [P.x, P.y, P.z]; P.ground = true;
 }
@@ -20,5 +20,5 @@ function pause() { if (!started || paused) return; paused = true; for (const k i
 function resume(grab = true) { $('#set').hidden = true; remember(true); if (!paused) return; paused = false; sound.rest(); if (grab) lock(); }
 function wireSettings() {
   for (const k of ['look', 'fov', 'vol']) $('#s' + k).addEventListener('input', e => { SET[k] = +e.target.value; applySettings(); }); $('#ssound').onchange = e => { SET.sound = sound.on = e.target.checked; applySettings(); };
-  $('#sclose').onclick = () => resume(); $('#sopen').onclick = openMenu; $('#shome').onclick = () => { goHome(); resume(); }; $('#sbench').onclick = () => { const no = P.sit || P.rise || P.train || lift.riding; if (no) { $('#smsg').textContent = 'Stand on solid ground first: not in a seat, a train or a moving lift.'; return; } $('#set').hidden = true; paused = false; sound.rest(); startBench(); };
+  $('#sclose').onclick = () => resume(); $('#sopen').onclick = openMenu; $('#shome').onclick = () => { goHome(); resume(); }; $('#sbench').onclick = () => { const no = P.sit || P.rise || P.train || lift.riding || P.hull || P.thin || hoistHere()?.h.moving; if (no) { $('#smsg').textContent = 'Stand on solid ground first: not in a seat, a train, a moving lift or an airlock without air.'; return; } $('#set').hidden = true; paused = false; sound.rest(); startBench(); };
 }

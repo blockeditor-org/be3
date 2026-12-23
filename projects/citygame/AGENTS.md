@@ -11,13 +11,13 @@ Layout:
   - `page/`: drawing, light, displays, input, sound, menu.
 - `checks/`: what `./scripts/verify` runs. projects/citygame/checks.json lists each check, its file and its arguments; a check with parts is one entry a part. A check's directory is the layer it needs: `page/` checks run the game in Chromium with nothing drawn (checks/page.mjs), all others in Node (checks/world.mjs), which is faster and takes a third of the memory. Use Chromium only for what is on the page. Each reports with `ok(what, passed, seen)`; `H` in checks/walking.js moves the player.
 - `tools/`: what makes tables/busy.js (how long lifts keep people waiting) and tables/flow.js (how many pass each door) by simulating three days. They are built, never checked in.
-  projects/citygame/tools/look.mjs is separate: it takes pictures of any place at any hour, to see what a change looks like.
+  projects/citygame/tools/look.mjs is separate: it takes pictures of any place at any hour, to see what a change looks like. Without `--light` it skips tracing the light, and whatever is outdoors in the shade comes out black; with it, a run takes a few minutes.
 
 A change reruns only what its layer reaches: `page/` two checks, `player/` those of the player, `life/` also those of the residents; only `city/` and `days/` simulate the days again, which takes most of a minute. Put new code in the last layer that can hold it.
 
 Commands (with `BE3_BUILD_SERVER=local` they run on this machine, which is quick enough here):
 - `./scripts/buck build //projects/citygame:game --out DIR`: the game as it is served, to update the artifact from or to open in a browser.
-- `./scripts/buck build //projects/citygame:checks`: every check that a change reaches; `'//projects/citygame:NAME[run]'` is one, by its name in projects/citygame/checks.json. `./scripts/buck test` runs them again even if nothing changed.
+- `./scripts/buck build //projects/citygame:checks`: every check that a change reaches; `'//projects/citygame:NAME[run]'` is one, by its name in projects/citygame/checks.json. `./scripts/buck test` runs them again even if nothing changed. When running checks/world.mjs by hand, first build the game again for its tables: they decide where street furniture stands, so a check can pass with old tables and fail with new ones.
 
 People: game/life/looks.js decides what somebody looks like (body, face, hair, clothes, what they put on for work) and writes it into a texture, twelve colours and twelve numbers a look, two looks a person: off duty and on. game/player/bodies.js holds one mesh with every part anybody can wear, in three grades of detail (`CROWD`); the vertex shader (the `NPC` parts of game/page/shaders.js) shapes it and folds away what a look does not have. A new hat or garment is a name in `HEADS` or `WEAR`, its shape in `bodyGeo`, and a use in `outfit`. game/life/gestures.js works out twenty joint angles a person a frame from what they are doing; every person has a `manner` of their own. To see people from near, stop the clock with tools/look.mjs and look at `crowdNow.seen`.
 
@@ -34,6 +34,8 @@ Warren (game/city/giant.js) is one building the size of a platform, between the 
 The platforms are a list (`PLAT`, `PS`), and the line calls at them in order of `cx` (`LINE`, `CALLS`). What differs from one to the next belongs in `PLAT` or in a table with an entry a platform.
 
 The width code: a public way is at least 1.5 m wide and 2.3 m high, may pinch to 0.9 m for up to a metre, and has a lift or a level way round any stairs. checks/city/widths.js measures the widths and heights.
+
+Below the deck (game/city/under.js): `UNDER` has one entry a platform that has a service level: its rooms, stairs, lifts, airlocks, handrail and the ways people walk, in coordinates of its own (`underW`, `underL`). game/city/under-build.js carves the rooms out of the deck and dresses them, with its own `rng`, so nothing above moves. game/days/under-days.js gives it crews and keeps the air's accounts (`airDay`), game/player/spacewalk.js has the lifts, airlocks and the walk along the rail outside, where the player's place is a distance along the rail and so can't be lost. game/page/under-page.js draws either the city or what is below it, whichever can be seen.
 
 Design principles:
 - Do not edit this list.
