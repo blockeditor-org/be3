@@ -19,7 +19,6 @@ fn a_dock_too_wide_for_the_canvas_scrolls_to_its_last_tools() {
         last.left() > dock.right(),
         "the last tool starts scrolled out of view, at {last:?}"
     );
-    editor.record();
 
     let from = dock.center() + Vec2::new(dock.width() / 3.0, 0.0);
     let to = from - Vec2::new(dock.width() * 2.0 / 3.0, 0.0);

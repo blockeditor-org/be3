@@ -48,7 +48,6 @@ pub(crate) enum Delivery {
     Draw {
         now_micros: u64,
         wall_micros: u64,
-        seen: bool,
     },
     Shutdown,
     /// An editor the host opens, whose `Open` follows once what serves it says what it opens as.
@@ -317,13 +316,12 @@ impl Guest for Exports {
         Box::pin(std::future::ready(()))
     }
 
-    fn draw(&self, now_micros: u64, wall_micros: u64, seen: bool) -> LocalFuture<PresentCommit> {
+    fn draw(&self, now_micros: u64, wall_micros: u64) -> LocalFuture<PresentCommit> {
         let (sender, drawn) = oneshot();
         self.0.0.borrow_mut().draws.push_back(sender);
         self.0.push(Delivery::Draw {
             now_micros,
             wall_micros,
-            seen,
         });
         Box::pin(async move {
             match drawn.await {

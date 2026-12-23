@@ -141,9 +141,8 @@ impl Wire {
             AppCall::Draw {
                 now_micros,
                 wall_micros,
-                seen,
             } => {
-                let drawn = app::draw(connection, now_micros, wall_micros, seen);
+                let drawn = app::draw(connection, now_micros, wall_micros);
                 self.draws.insert(drawn.op(), Awaited::Draw);
             }
             AppCall::BlockTypes(catalog) => self.block_types.change(connection, |_| catalog),

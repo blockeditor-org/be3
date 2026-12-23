@@ -83,7 +83,7 @@ fn shown(instance: u64) -> ShownView {
         age: 0,
         spec: FrameSpec::default(),
         describe: None,
-        seen: true,
+        hidden: false,
         windows: true,
         fit: false,
         docked: false,

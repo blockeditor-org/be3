@@ -60,7 +60,6 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
         host.send([AppCall::Draw {
             now_micros: 1,
             wall_micros: 1,
-            seen: true,
         }]);
         executor
             .step(host.take_outbound(), &mut sent)
@@ -89,7 +88,6 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
     let mut ask = |pacing: &mut Pacing| {
         pacing.ask(Asking {
             drawing: true,
-            seen: true,
             now: Duration::ZERO,
             pass: passes.next().expect("passes never end") + 1,
             held: false,

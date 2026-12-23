@@ -7,7 +7,7 @@ use super::*;
 /// queued them plainly; anything else queued plainly asks for none.
 #[test]
 fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
-    let due = |run: &Run<()>| run.pacing.will_draw(false, Duration::ZERO, 1);
+    let due = |run: &Run<()>| run.pacing.will_draw(Duration::ZERO, 1);
     let mut run = running();
     run.queue([AppCall::Describe(true)]);
     assert!(

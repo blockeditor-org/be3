@@ -649,8 +649,11 @@ child open while its placer places it or holds the tab it was placed in: hosting
 the child's dock (`dock-hold.hosted`) or showing the tab's body itself
 (`placing`), until it lets go (`released`) or, itself docked, no longer declares
 the tab. So an editor in a hidden tab, with a dock of its own or not, is there
-when the tab shows again. The host requests its frame at its last size without drawing it; a tab closes
-when its owner stops declaring it. Every view offers its own commands and its
+when the tab shows again. Until then its screens stay at their last size and the
+host tells it that nothing shows it (`editor-shown.hidden`): it still hears
+what is new, for its tab's title and its dock, but animates nothing and asks
+for no frame of its own, and it paints once it is shown. A tab closes when its
+owner stops declaring it. Every view offers its own commands and its
 own menu of them: an instance says a view's as its `view-state` (`actions`, and
 `menu`, a tree that names them), and whatever shows one runs it with
 `app.run-action`, naming the view and the action. The host gives the root the

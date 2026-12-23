@@ -1,5 +1,6 @@
 pub use beui_tree::reactive::*;
 
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use crate::core::reactive as core;
@@ -69,25 +70,61 @@ pub fn node_ref<T: NamesNode>(built: T, reference: &NodeRef) -> T::Named {
 /// Owned by the reactive scope that created it; calling it after that scope is gone does
 /// nothing.
 #[derive(Clone, Copy)]
-pub struct Timer(core::Timer);
+pub struct Timer {
+    timer: core::Timer,
+    paused: Option<Stored<PausedTimer>>,
+}
+
+/// A timer made under `pause_while`, and when it was due as that paused it.
+struct PausedTimer {
+    paused: Memo<bool>,
+    due: Cell<Option<Instant>>,
+}
 
 impl Timer {
     /// Keeps an earlier deadline if one is set; `restart` replaces it.
     pub fn start(&self, delay: Duration) {
-        self.0.start(delay);
+        let held = self.paused.and_then(|held| held.try_value());
+        match held.filter(|held| held.paused.get_untracked()) {
+            Some(held) => {
+                let due = now() + delay;
+                let earlier = held.due.get().filter(|held| *held <= due);
+                held.due.set(earlier.or(Some(due)));
+            }
+            None => self.timer.start(delay),
+        }
     }
 
     pub fn restart(&self, delay: Duration) {
-        self.0.restart(delay);
+        self.stop();
+        self.start(delay);
     }
 
     pub fn stop(&self) {
-        self.0.stop();
+        self.timer.stop();
+        if let Some(held) = self.paused.and_then(|held| held.try_value()) {
+            held.due.set(None);
+        }
     }
 
     pub fn running(&self) -> bool {
-        self.0.running()
+        let held = self.paused.and_then(|held| held.try_value());
+        self.timer.due().is_some() || held.is_some_and(|held| held.due.get().is_some())
     }
+}
+
+#[derive(Clone, Copy)]
+struct Paused(Memo<bool>);
+
+/// While `paused`, nothing made under the current scope moves: its timers wait, each firing once
+/// that ends if it was due meanwhile, and its animations finish at once. For what nobody sees,
+/// such as the views of a hidden tab, so that it asks for no frames.
+pub fn pause_while(paused: Memo<bool>) {
+    provide_context(Paused(paused));
+}
+
+pub(crate) fn paused() -> Option<Memo<bool>> {
+    use_context::<Paused>().map(|Paused(paused)| paused)
 }
 
 /// beui has no per-frame hook: anything that depends on time asks for it here. Due timers
@@ -97,7 +134,26 @@ impl Timer {
 /// immediately, so endless motion (an indeterminate progress bar) should ask for its next
 /// step a frame's time later (`Some(Duration::from_millis(16))`), not `Duration::ZERO`.
 pub fn create_timer(work: impl Fn() -> Option<Duration> + 'static) -> Timer {
-    Timer(core::create_timer(work))
+    let timer = core::create_timer(work);
+    let paused = paused().map(|paused| {
+        let held = store(PausedTimer {
+            paused,
+            due: Cell::new(None),
+        });
+        create_effect(move || {
+            let held = held.value();
+            if held.paused.get() {
+                if let Some(due) = timer.due() {
+                    held.due.set(Some(due));
+                    timer.stop();
+                }
+            } else if let Some(due) = held.due.take() {
+                timer.start(due.saturating_duration_since(now()));
+            }
+        });
+        held
+    });
+    Timer { timer, paused }
 }
 
 /// The frame clock: tests stop and step it, so read time here, never `Instant::now()`.

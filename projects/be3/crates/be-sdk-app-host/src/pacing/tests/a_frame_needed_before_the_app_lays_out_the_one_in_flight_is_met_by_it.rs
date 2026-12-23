@@ -5,7 +5,6 @@ fn a_frame_needed_before_the_app_lays_out_the_one_in_flight_is_met_by_it() {
     let now = Duration::from_millis(10);
     let asking = |pass| Asking {
         drawing: true,
-        seen: true,
         now,
         pass,
         held: false,

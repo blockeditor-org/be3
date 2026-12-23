@@ -15,7 +15,7 @@ fn drawn(app: &mut HeadlessApp) {
         preferences: be_sdk_api::Preferences::default(),
     })
     .unwrap();
-    app.draw_frame(0, 0, true).unwrap();
+    app.draw_frame(0, 0).unwrap();
 }
 
 #[test]

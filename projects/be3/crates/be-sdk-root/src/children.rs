@@ -566,8 +566,9 @@ impl Editor {
 
     /// Makes the docks know its editor, once open, while its place is in a dock tab's body
     /// (`in_tab`), as be-host's know an editor once it opens: it is then asked for its frame
-    /// docked from its first screens, rather than laid out undocked and built again. An editor of the block the docks already know another of is left: the docks know
-    /// one editor of each block, and taking it from the other each settle would refresh them.
+    /// docked from its first screens, rather than laid out undocked and built again. An editor of the
+    /// block the docks already know another of is left: the docks know one editor of each block,
+    /// and taking it from the other each settle would refresh them.
     fn register_in_tab(&self, docks: &mut Docks) {
         let (Some((app, opened)), Some(block)) = (self.hosted(), self.in_tab()) else {
             return;
@@ -597,7 +598,12 @@ impl Editor {
             .filter(|ask| ask.framing.is_none())
             .and_then(|ask| placed_zoom(&ask.placement, self.pans()))
             .map(|(size, _)| size);
-        app.set_placed(editor, within, size);
+        // One the docks keep open while no place shows it, as in a hidden tab.
+        let hidden = asks.is_none()
+            && docks.docked(editor)
+            && self.tab_asks.borrow().is_empty()
+            && !app.presents(editor);
+        app.set_placed(editor, within, size, hidden);
         // One that presents is asked for its main view over the whole window, its frame drawn
         // with no top bar, and for nothing else.
         if app.presents(editor)
@@ -632,7 +638,8 @@ impl Editor {
                 }
                 Some(main)
             }
-            // A docked child no place shows stays open, asked for its main view still.
+            // A docked child no place shows stays open, its main view with it: what it says of
+            // its dock is in there.
             None if docked => self.main.borrow().clone(),
             None => None,
         };

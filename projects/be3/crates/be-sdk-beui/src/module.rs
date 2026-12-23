@@ -362,6 +362,9 @@ fn ViewWindow(
                 .map(|view| view.size)
         })
     });
+    pause_while(create_memo(move || {
+        requested.with(|requested| requested.iter().any(|view| view.id == id && view.hidden))
+    }));
     let content = match registry.shown(id.instance) {
         Some(held) => held.content(shown, docked),
         None => RenderFn::new(|_: WindowHandle| {

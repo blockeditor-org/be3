@@ -26,6 +26,8 @@ struct Placed {
     tab: u64,
     block: Uuid,
     placed: bool,
+    /// Its placer let it go while the tab showed (`Docks::let_go`).
+    let_go: bool,
     frame: bool,
 }
 
@@ -145,6 +147,7 @@ impl Docks {
                 tab: docked.tab,
                 block: docked.block,
                 placed: true,
+                let_go: false,
                 frame: false,
             };
             if held.insert(docked.child, record) != Some(record) {
@@ -156,6 +159,7 @@ impl Docks {
                 tab: framed.tab,
                 block: framed.block,
                 placed: true,
+                let_go: false,
                 frame: true,
             };
             if held.insert(framed.child, record) != Some(record) {
@@ -454,6 +458,7 @@ impl Docks {
                         .any(|other| other.placed && !other.frame && other.tab == record.tab)
                 });
                 !shows_another
+                    && !record.let_go
                     && self.declared.get(&placer).is_some_and(|declaration| {
                         declaration.tab(&DockTabPath::own(record.tab)).is_some()
                     })
@@ -761,6 +766,9 @@ impl Docks {
             DockHold::Hosted(_) | DockHold::Placing => self.held.insert((root, child)),
         };
         if self.joins(root) {
+            if matches!(hold, DockHold::Released) {
+                self.let_go(root, child);
+            }
             return;
         }
         let Some(record) = self
@@ -800,6 +808,26 @@ impl Docks {
             self.split(instance, hosted, 0);
         }
         self.refresh();
+    }
+
+    /// The docked `placer` let `child` go while the tab it was placed in shows: the tab stays
+    /// without it. One let go as its tab is hidden, whose body goes with it, stays open for when
+    /// the tab shows again.
+    fn let_go(&mut self, placer: EditorInstanceId, child: ChildId) {
+        let children = self.children.get_mut(&placer);
+        let Some(record) = children.and_then(|children| children.get_mut(&child)) else {
+            return;
+        };
+        let tab = DockTabPath::own(record.tab);
+        if self
+            .hosted
+            .get(&placer)
+            .is_some_and(|hosted| hosted.visible.contains(&tab))
+        {
+            record.placed = false;
+            record.let_go = true;
+            self.refresh();
+        }
     }
 
     fn split(&mut self, instance: EditorInstanceId, hosted: Option<DockHosted>, depth: usize) {

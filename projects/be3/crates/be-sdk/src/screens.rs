@@ -580,13 +580,11 @@ impl Screens {
             Delivery::Draw {
                 now_micros,
                 wall_micros,
-                seen,
             } => {
                 crate::clock::set_frame_time(
                     std::time::Duration::from_micros(now_micros),
                     std::time::Duration::from_micros(wall_micros),
                 );
-                SEEN.store(seen, std::sync::atomic::Ordering::Relaxed);
                 return false;
             }
             Delivery::New(_) => return false,
@@ -1113,12 +1111,6 @@ pub(crate) fn described() -> u64 {
 
 pub(crate) fn describing() -> bool {
     DESCRIBE.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-pub(crate) fn seen() -> bool {
-    SEEN.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The artifact `open` names.

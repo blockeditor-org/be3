@@ -82,7 +82,8 @@ impl Picker {
         if let Some(id) = place.and_then(BlockParent::block)
             && !state.named.get()
         {
-            let answered = !matches!(self.watched(id), Err(Pending::Loading));
+            let answered = !matches!(self.watched(id), Err(Pending::Loading))
+                || self.editor.blocks().info(id).is_some();
             state.named.set(answered);
             return state.named.get();
         }

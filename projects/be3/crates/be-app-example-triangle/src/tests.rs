@@ -23,7 +23,7 @@ fn region() -> ShownView {
         age: 0,
         spec: FrameSpec::default(),
         describe: None,
-        seen: true,
+        hidden: false,
         windows: false,
         fit: false,
         docked: false,

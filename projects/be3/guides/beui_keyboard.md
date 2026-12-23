@@ -366,8 +366,8 @@ the web platform not to let the browser run its own copy, cut and select-all
 `ImeArea::keyboard` says whether to show an on-screen keyboard.
 `Keyboard::Held` is a focusable with `keyboard=SoftKeyboard::OnPress` (a field's
 `keyboard_on_focus=false`) that took the focus after a finger or pen press
-elsewhere, or before any press or key: hardware keys work at once, but the on-screen keyboard waits for a tap or a
-non-media key. A field that takes the focus as its view opens, over what the
+elsewhere, or before any press or key: hardware keys work at once, but the
+on-screen keyboard waits for a tap or a non-media key. A field that takes the focus as its view opens, over what the
 person came for, is one: a search over a list, the files' filter, an opened
 document's text. One the person asked to type in (a rename, a dialog's first
 field) is not. Otherwise it is

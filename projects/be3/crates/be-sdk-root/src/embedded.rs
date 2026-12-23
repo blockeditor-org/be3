@@ -832,18 +832,20 @@ impl Embedded {
     }
 
     /// Sets how its editor `editor` is placed: `within` an editor that presents, and laid out at
-    /// `size` if placed with a size of its own, else as it last was. Its screens are asked for
-    /// with it next time they are.
+    /// `size` if placed with a size of its own, else as it last was, or `hidden`, where nothing
+    /// shows it. Its screens are asked for with it next time they are.
     pub(crate) fn set_placed(
         &self,
         editor: EditorInstanceId,
         within: bool,
         size: Option<be_lib_geometry::Vec2>,
+        hidden: bool,
     ) {
         let mut state = self.state.borrow_mut();
         let shown = state.shown.entry(editor).or_default();
         shown.presenting = within;
         shown.size = size.or(shown.size);
+        shown.hidden = hidden;
     }
 
     /// Whether its editor `editor` is presented, itself or within an editor that is.
@@ -2582,7 +2584,6 @@ impl State {
     fn ask(&mut self) -> Ask {
         let ask = self.run.pacing.ask(Asking {
             drawing: self.draws(),
-            seen: true,
             now: self.now,
             pass: self.pass,
             held: false,
@@ -2593,7 +2594,6 @@ impl State {
             self.wire.send([AppCall::Draw {
                 now_micros: micros(self.now),
                 wall_micros: micros(wall_clock_at(self.now)),
-                seen: true,
             }]);
             self.flush();
         }
