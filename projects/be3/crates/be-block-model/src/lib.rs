@@ -417,6 +417,7 @@ impl<R: Model> Document<R> {
             rebase::exact(&confirmed.tree, change, &mut spots);
             confirmed.change(change);
         }
+        rebase::along(&confirmed.tree, &self.tree, &mut spots);
         for spot in &spots {
             self.tree.touch_spot(*spot, touched);
         }
