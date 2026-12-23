@@ -1161,7 +1161,12 @@ impl Embedding {
             }
         }
         for dragged in self.windows.take_dragged() {
-            self.over_program(&dragged);
+            // What a view shown over it keeps the pointer from, it keeps a drag from too.
+            let blocked = self
+                .windows
+                .window_of(dragged.target)
+                .is_some_and(|window| self.blocked(window).contains(&dragged.target));
+            self.over_program(&dragged, blocked);
             let (at, dropped) = match dragged.drag {
                 Drag::Over(at) => (at, false),
                 Drag::Dropped(at) => (at, true),
@@ -1175,11 +1180,6 @@ impl Embedding {
                     continue;
                 }
             };
-            // What a view shown over it keeps the pointer from, it keeps a drag from too.
-            let blocked = self
-                .windows
-                .window_of(dragged.target)
-                .is_some_and(|window| self.blocked(window).contains(&dragged.target));
             let at_view = match blocked {
                 true => None,
                 false => self.drag_view(dragged.target, dragged.surface, at),
@@ -1232,8 +1232,9 @@ impl Embedding {
     }
 
     /// Files from outside the host over a program window are the program's to take: it hears where
-    /// the pointer is with them, and that they came over it or left it.
-    fn over_program(&mut self, dragged: &windows::Dragged) {
+    /// the pointer is with them, and that they came over it or left it, as they do once it is
+    /// `blocked`.
+    fn over_program(&mut self, dragged: &windows::Dragged, blocked: bool) {
         use be_wasm_root_api::input::FileDrag;
         let Some(Carried {
             from: Origin::Outside { program, .. },
@@ -1253,8 +1254,10 @@ impl Embedding {
             })
         };
         let at = match (dragged.surface, &dragged.drag) {
-            (Surface::Host(window), Drag::Over(at) | Drag::Dropped(at)) => Some((window, *at)),
-            (Surface::Host(_), Drag::Left) => {
+            (Surface::Host(window), Drag::Over(at) | Drag::Dropped(at)) if !blocked => {
+                Some((window, *at))
+            }
+            (Surface::Host(_), _) => {
                 self.host_input.push(heard(be_sdk_api::Input::PointerLeft));
                 None
             }

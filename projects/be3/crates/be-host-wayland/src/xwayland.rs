@@ -566,7 +566,7 @@ impl State {
         let Some(id) = self.x11_window_of(surface) else {
             return;
         };
-        if self.buttons_held() || self.touch_held_on(id) {
+        if self.buttons_held() || self.touch_held_on(id) || self.pen_holds(id, None) {
             self.events.push(ServerEvent::Grabbed(id, grab));
         }
     }

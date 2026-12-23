@@ -19,8 +19,8 @@ use smithay::wayland::compositor::with_states;
 use crate::presentation::{Place, Presented};
 use crate::render::{Gpu, Textures, WindowPicture};
 use crate::server::{Server, Watch};
-use crate::state::{ServerEvent, State, WindowId};
-use crate::windows::{Command, Launch, WindowInfo, Windows};
+use crate::state::{NOTICE_READ, ServerEvent, State, WindowId};
+use crate::windows::{Command, Delivered, Launch, WindowInfo, Windows};
 
 /// The desktop's name in `XDG_CURRENT_DESKTOP`, as the login session's entry
 /// names it, given to programs when be-host started without one; under it
@@ -533,7 +533,7 @@ impl Compositor {
                     modal: state.modal(id),
                     fullscreen: self.fullscreen_area(id),
                     responding: state.responding(id),
-                    close_ends: state.close_ends(id),
+                    close_ends: state.close_ends(id).is_some(),
                     icon: state.icon(id),
                     inhibits_shortcuts: state.inhibits_shortcuts(id),
                     pointer: state.held_pointer(id),
@@ -621,14 +621,21 @@ impl Compositor {
         if !self.owned() {
             return;
         }
-        for (id, input, over) in &inputs {
-            let (id, over) = (*id, *over);
+        for (id, delivered) in &inputs {
+            let id = *id;
+            let (input, over) = match delivered {
+                Delivered::Input(input, over) => (input, *over),
+                Delivered::Files(drags) => {
+                    self.drag_files(id, drags);
+                    continue;
+                }
+            };
             if !self.server.state.windows().contains(&id) {
                 continue;
             }
-            let hovered = inputs
-                .iter()
-                .any(|(other, input, _)| *other == id && input.hovered);
+            let hovered = inputs.iter().any(|(other, delivered)| {
+                *other == id && matches!(delivered, Delivered::Input(input, _) if input.hovered)
+            });
             match self.windows.blocked_by(id) {
                 Some(dialog) => self.refuse(id, dialog, input, now),
                 None => self.deliver(id, input, over, hovered, now),
@@ -925,10 +932,15 @@ impl Compositor {
                         .state
                         .configure(id, size.into(), configured.activated);
                 }
-                Command::Close(id) if self.server.state.close_ends(id) => self.force_close(id),
                 Command::Close(id) => {
-                    self.server.state.close(id);
-                    self.server.state.ping(id, now);
+                    let ends = (self.server.state.close_ends(id))
+                        .is_some_and(|since| now >= since + NOTICE_READ);
+                    if ends {
+                        self.force_close(id);
+                    } else {
+                        self.server.state.close(id, now);
+                        self.server.state.ping(id, now);
+                    }
                 }
                 Command::Launch(launch) => self.launch(&launch, now),
             }
@@ -1182,9 +1194,6 @@ impl Compositor {
         let now = context.clock().now();
         self.focus(now);
         self.input(now);
-        if self.owned() {
-            self.carry_files();
-        }
         self.apply(now);
         self.server.state.settle_constraints();
         if !self.server.state.events.is_empty() {

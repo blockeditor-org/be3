@@ -13,7 +13,7 @@ use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, Resource, Weak, delegate_dispatch,
     delegate_global_dispatch,
 };
-use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+use smithay::utils::{Logical, Point, SERIAL_COUNTER, Serial};
 use smithay::wayland::tablet_manager::{
     TabletDescriptor, TabletHandle, TabletManagerState, TabletSeatHandler, TabletSeatTrait,
     TabletSeatUserData, TabletToolHandle, TabletToolUserData, TabletUserData,
@@ -33,7 +33,8 @@ pub(crate) struct Tablet {
     tool: Option<(TabletToolDescriptor, TabletToolHandle)>,
     window: Option<WindowId>,
     emulated: bool,
-    down: bool,
+    /// What the press of its tip was told with, while it is down.
+    down: Option<Serial>,
 }
 
 impl Tablet {
@@ -45,7 +46,7 @@ impl Tablet {
             tool: None,
             window: None,
             emulated: false,
-            down: false,
+            down: None,
         }
     }
 
@@ -67,7 +68,7 @@ impl State {
         eraser: bool,
     ) {
         let focus = self.under(target);
-        if !self.tablet.down {
+        if self.tablet.down.is_none() {
             self.tablet.emulated = focus
                 .as_ref()
                 .and_then(|(_, _, under)| under.as_ref())
@@ -95,7 +96,8 @@ impl State {
     }
 
     pub fn pen_tip(&mut self, down: bool) {
-        self.tablet.down = down;
+        let serial = SERIAL_COUNTER.next_serial();
+        self.tablet.down = down.then_some(serial);
         if self.tablet.emulated {
             self.pointer_button(BTN_LEFT, down);
             return;
@@ -104,9 +106,15 @@ impl State {
             return;
         };
         match down {
-            true => tool.tip_down(SERIAL_COUNTER.next_serial(), self.time()),
+            true => tool.tip_down(serial, self.time()),
             false => tool.tip_up(self.time()),
         }
+    }
+
+    /// Whether `id` holds the pen's press, the one told with `serial` if one is given.
+    pub(crate) fn pen_holds(&self, id: WindowId, serial: Option<Serial>) -> bool {
+        self.tablet.window == Some(id)
+            && (self.tablet.down).is_some_and(|down| serial.is_none_or(|serial| serial == down))
     }
 
     pub fn pen_button(&mut self, button: u32, pressed: bool) {
@@ -130,7 +138,7 @@ impl State {
     }
 
     pub fn pen_gone(&mut self) {
-        if self.tablet.down {
+        if self.tablet.down.is_some() {
             self.pen_tip(false);
         }
         if !std::mem::take(&mut self.tablet.emulated)
@@ -142,7 +150,7 @@ impl State {
     }
 
     pub fn pen_left(&mut self, id: WindowId) {
-        if self.tablet.window == Some(id) && !self.tablet.down {
+        if self.tablet.window == Some(id) && self.tablet.down.is_none() {
             self.pen_gone();
         }
     }

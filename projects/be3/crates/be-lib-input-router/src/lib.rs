@@ -759,14 +759,17 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
-    /// `from`, holding a press, hands it to its placer: the press ends cancelled in `from`, and
-    /// goes on in the placer from where it went down, fingers and the pen too.
+    /// `from`, holding a primary press, hands it to its placer: every press ends cancelled in
+    /// `from`, and the primary ones go on in the placer from where they went down, fingers and the
+    /// pen too.
     pub fn hand_over<H: HitTest<Target = T>>(&mut self, test: &H, from: T) -> Vec<Routed<T>> {
         let mut out = Vec::new();
         let Some(placer) = test.placer(from) else {
             return out;
         };
-        if !self.presses.iter().any(|press| press.target == Some(from)) {
+        let handed =
+            |press: &Press<T>| press.target == Some(from) && press.button == PointerButton::Primary;
+        if !self.presses.iter().any(handed) {
             return out;
         }
         out.push(Routed::Input {
@@ -774,7 +777,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             input: Input::PointersCancelled,
         });
         for press in &mut self.presses {
-            if press.target != Some(from) {
+            if !handed(press) {
                 continue;
             }
             press.target = Some(placer);

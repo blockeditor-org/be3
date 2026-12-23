@@ -63,8 +63,9 @@ that changes only its viewport keeps its old view (`held_view.rs`).
   programs the compositor starts get a token as `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`.
 - The compositor pings a client when its window is clicked, typed into, focused or asked to close;
   no answer within `PING_TIMEOUT` (`state.rs`) is "not responding". Closing such a window still
-  only asks it; closing it again, before it answers a ping, kills the process if the compositor
-  launched it, and disconnects the client. X11 windows have no ping.
+  only asks it; closing it again, before it answers a ping and once the notice was up for
+  `NOTICE_READ` (a double click ends nothing), kills the process if the compositor launched it, and
+  disconnects the client. X11 windows have no ping.
 
 **Focus.** The root's router says which window has the keyboard (`Input::Focus`, which `deliver`
 takes out); a window placed nowhere loses it. For X11 `focus::KeyboardFocus` also sets the X input focus.
@@ -85,7 +86,7 @@ window under the pointer or with the keyboard).
 **Moving and resizing from the program.** `xdg_toplevel.move`/`resize` (X11
 `_NET_WM_MOVERESIZE`) are honoured only while the press they name is still held
 (`ServerEvent::Grabbed`), and counted (`Windows::grab`), which reaches the root as
-`window-state.grab-asked`. While the window holds a press, of the mouse, a finger or the pen, the
+`window-state.grab-asked`. While the window holds a primary press, of the mouse, a finger or the pen, the
 root tells its placer what for (`surface-event.child-grabbed`) and hands it the press
 (be-lib-input-router's `hand_over`), which ends cancelled in the program; the dock the window's tab
 is in goes on with it (`DockTabControl::carry_window`). A docked window stays where it is.
@@ -159,7 +160,7 @@ Buttons beyond beui's five are `PointerButton::Other` with their evdev code
   the drag icon is not drawn (BE3-296). Files dragged in from the platform (`drive grab FILE`,
   `drive drop`) become the compositor's own drag (`selection/files.rs`) offering `text/uri-list`:
   the root hands on those over a program's window (be-sdk-root's `Embedding::over_program`, then
-  `DesktopHost::drag_files`) and keeps the rest.
+  `DesktopHost::drag_files`, in order with the window's input) and keeps the rest.
 
 ## Keyboard layouts
 

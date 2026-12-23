@@ -10,6 +10,13 @@ use beui::{CursorIcon, CursorImage, ForwardedInput, Image, Input, Rect, Vec2};
 use crate::render::WindowPicture;
 use crate::state::{Grab, WindowId};
 
+/// What a window was handed.
+pub(crate) enum Delivered {
+    /// Its input, with the window the host said the pointer is over.
+    Input(ForwardedInput, Option<WindowId>),
+    Files(Vec<FileDrag>),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowInfo {
     pub id: WindowId,
@@ -100,8 +107,7 @@ impl Placed {
 struct Inner {
     windows: RefCell<HashMap<WindowId, Window>>,
     commands: RefCell<Vec<Command>>,
-    files: RefCell<Vec<FileDrag>>,
-    input: RefCell<Vec<(WindowId, ForwardedInput, Option<WindowId>)>>,
+    input: RefCell<Vec<(WindowId, Delivered)>>,
     fullscreen_requests: RefCell<Vec<(WindowId, bool)>>,
     activate: Cell<Option<WindowId>>,
     focused: Cell<Option<WindowId>>,
@@ -125,7 +131,6 @@ impl Windows {
         Self(store(Inner {
             windows: RefCell::new(HashMap::new()),
             commands: RefCell::new(Vec::new()),
-            files: RefCell::new(Vec::new()),
             input: RefCell::new(Vec::new()),
             fullscreen_requests: RefCell::new(Vec::new()),
             activate: Cell::new(None),
@@ -414,18 +419,16 @@ impl Windows {
             _ => true,
         });
         if !input.events.is_empty() {
-            inner.input.borrow_mut().push((id, input, over));
+            let delivered = Delivered::Input(input, over);
+            inner.input.borrow_mut().push((id, delivered));
         }
     }
 
-    /// What files dragged from outside the host do over the window the pointer was last
-    /// delivered to.
-    pub fn drag_files(&self, drag: FileDrag) {
-        self.0.value().files.borrow_mut().push(drag);
-    }
-
-    pub(crate) fn take_files(&self) -> Vec<FileDrag> {
-        std::mem::take(&mut *self.0.value().files.borrow_mut())
+    /// What files dragged from outside the host do over `id` after what it was delivered so far,
+    /// those dropped together at once.
+    pub fn drag_files(&self, id: WindowId, drags: Vec<FileDrag>) {
+        let inner = self.0.value();
+        inner.input.borrow_mut().push((id, Delivered::Files(drags)));
     }
 
     pub(crate) fn painted(&self, id: WindowId) -> Option<Rc<Cell<bool>>> {
@@ -461,9 +464,8 @@ impl Windows {
         self.of(id, |window| window.placed).flatten()
     }
 
-    /// What each window was handed, with the window the host said the pointer is over
-    /// (`deliver`).
-    pub(crate) fn take_input(&self) -> Vec<(WindowId, ForwardedInput, Option<WindowId>)> {
+    /// What each window was handed (`deliver`, `drag_files`), in order.
+    pub(crate) fn take_input(&self) -> Vec<(WindowId, Delivered)> {
         let inner = self.0.value();
         std::mem::take(&mut *inner.input.borrow_mut())
     }
