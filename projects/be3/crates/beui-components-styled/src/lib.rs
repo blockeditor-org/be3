@@ -119,7 +119,8 @@ pub use card::{BEAK, Card};
 pub use checkbox::Checkbox;
 pub use chip::Chip;
 pub use collection::{
-    Collection, CollectionGrid, CollectionGroups, CollectionList, CollectionTree,
+    Collection, CollectionEntryMenuButton, CollectionGrid, CollectionGroups, CollectionList,
+    CollectionTree,
 };
 pub use color_input::ColorInput;
 pub use color_picker::{ColorPicker, DEFAULT_SWATCHES};

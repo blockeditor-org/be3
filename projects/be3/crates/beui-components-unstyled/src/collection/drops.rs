@@ -10,7 +10,7 @@ use beui_view::drag::{Carry, DragSpec, Stop, custom};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::input::PointerId;
-use beui_view::types::{Direction, PointerPress, Pos2, Rect, Vec2};
+use beui_view::types::{Direction, FingerClaim, PointerPress, Pos2, Rect, Vec2};
 
 use crate::drag_board::drag_board;
 use crate::drag_source::{CarryFace, DragSource};
@@ -176,7 +176,9 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
             }
         });
         // What is carried over rows that change goes where they are now: once their keys change, and
-        // once that is laid out.
+        // once that is laid out. The gap for the carry itself changes the list's size, so this
+        // relies on the list's start staying put as it grows: in one centred in its area, the
+        // place found again could be another one each time.
         let held = create_memo(move || over.with(Option::is_some));
         create_effect_on_change(
             move || {
@@ -224,11 +226,7 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
     /// How far apart the rows that are built (`Parting::laid`) rest, in the window: between the
     /// first two that are beside each other, or in a grid one tile wide, beneath each other.
     fn spacing(self, built: &[(usize, Rect, f32, f32)]) -> f32 {
-        let across = match self.along() {
-            Direction::Vertical => Direction::Horizontal,
-            Direction::Horizontal => Direction::Vertical,
-        };
-        [self.along(), across]
+        [self.along(), self.along().across()]
             .into_iter()
             .find_map(|way| {
                 built.windows(2).find_map(|pair| {
@@ -471,13 +469,14 @@ impl<K: Clone> Laid<K> {
 pub type RowDrag<K> = Func<Vec<K>, Option<Carry>>;
 
 /// A row that lifts what `lift` gives, by the pointer or by the keyboard while the focus is in
-/// it; with no `lift`, the row alone. A finger lifts it by holding it still, where that does not
-/// open a menu (`has_menu`). `dragged` is whether the press under way dragged, so its
-/// release is no click.
+/// it; with no `lift`, the row alone. A finger lifts it by holding it still, or where that opens a
+/// menu, by moving `across` the way the rows scroll. `dragged` is whether the press under way
+/// dragged, so its release is no click.
 #[component]
 pub(crate) fn DraggedRow(
     lift: Option<Func<(), Option<Carry>>>,
     has_menu: bool,
+    across: Memo<Direction>,
     dragged: StoredCell<bool>,
     children: NodeId,
 ) -> NodeId {
@@ -493,11 +492,15 @@ pub(crate) fn DraggedRow(
         .drag(crate::Drag::new().press(press))
         .lifts_on_long_press(!has_menu)
         .build();
+    let takes = match has_menu {
+        true => source.takes(move || FingerClaim::along(across.get())),
+        false => source.takes_none(),
+    };
     view! {
         <Interactive
             @node_ref={&source.node()}
             presses={source.presses()}
-            takes={source.takes_none()}
+            takes
             every_sample={source.every_sample()}
             on_pointer={source.on_pointer()}
         >

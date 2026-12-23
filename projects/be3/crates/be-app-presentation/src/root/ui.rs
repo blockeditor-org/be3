@@ -53,7 +53,7 @@ pub fn PresentationView(editor: Editor) -> NodeId {
     let duplicable = create_memo(move || {
         docked.get() && !read_only.get() && slides.target(slides.selected().get()).is_some()
     });
-    Action::new("presentation.duplicate", "Duplicate slide", move || {
+    let duplicate = Action::new("presentation.duplicate", "Duplicate slide", move || {
         if let Some(id) = slides.selected().get_untracked() {
             slides.duplicate(id);
         }
@@ -96,6 +96,7 @@ pub fn PresentationView(editor: Editor) -> NodeId {
                     <DeckDock
                         editor={editor}
                         slides={slides}
+                        duplicate={duplicate.clone()}
                         stage={docked_stage}
                         selected={slides.selected()}
                     />
@@ -109,6 +110,7 @@ pub fn PresentationView(editor: Editor) -> NodeId {
 fn DeckDock(
     editor: Editor,
     slides: Slides,
+    duplicate: Action,
     stage: NodeRef,
     selected: ReadSignal<Option<Uuid>>,
 ) -> NodeId {
@@ -117,7 +119,7 @@ fn DeckDock(
             <DockSplit size={SplitSize::First(FILMSTRIP_WIDTH)}>
                 <DockPane id="filmstrip">
                     <DockTab title="Slides" bare=true>
-                        <Filmstrip editor={editor} slides={slides} />
+                        <Filmstrip editor={editor} slides={slides} duplicate={duplicate.clone()} />
                     </DockTab>
                 </DockPane>
                 <DockSplit direction=Direction::Vertical size={SplitSize::Second(NOTES_HEIGHT)}>
@@ -472,7 +474,7 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
 struct Carried(Uuid);
 
 #[component]
-fn Filmstrip(editor: Editor, slides: Slides) -> NodeId {
+fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
     let keys = slides.keys();
     let read_only = editor.read_only();
     let empty = create_memo(move || slides.count() == 0);
@@ -500,9 +502,12 @@ fn Filmstrip(editor: Editor, slides: Slides) -> NodeId {
         },
     );
     let menu = move |id: Uuid| {
+        let duplicate = duplicate.clone();
         Some(ItemMenu::new(move || {
+            // The actions are the selected slide's.
+            slides.select(Some(id));
             view! {
-                <SlideMenu editor slides id />
+                <SlideMenu editor slides duplicate={duplicate.clone()} id />
             }
         }))
     };
@@ -556,7 +561,7 @@ fn Filmstrip(editor: Editor, slides: Slides) -> NodeId {
                                                 }
                                             });
                                             view! {
-                                                <SlideTile editor slides id={slide.key} />
+                                                <SlideTile editor slides direction id={slide.key} />
                                             }
                                         }</CollectionList>
                                     </Collection>
@@ -612,21 +617,10 @@ fn SlideGhost(slides: Slides, id: Uuid) -> NodeId {
 }
 
 #[component]
-fn SlideMenu(editor: Editor, slides: Slides, id: Uuid) -> Children<MenuItem> {
+fn SlideMenu(editor: Editor, slides: Slides, duplicate: Action, id: Uuid) -> Children<MenuItem> {
     let read_only = editor.read_only();
-    let fixed = create_memo(move || read_only.get() || slides.target(Some(id)).is_none());
-    let duplicate = move || {
-        slides.select(Some(id));
-        slides.duplicate(id);
-    };
     view! {
-        <MenuItem
-            label="Duplicate slide"
-            glyph=ICON_COPY_PLUS
-            disabled={fixed}
-            @test_id={format!("presentation.slide.{id}.duplicate")}
-            on_click={duplicate}
-        />
+        <MenuItem action={duplicate} @test_id={format!("presentation.slide.{id}.duplicate")} />
         <MenuItem
             label="Detach slide"
             glyph=ICON_UNLINK
@@ -638,7 +632,12 @@ fn SlideMenu(editor: Editor, slides: Slides, id: Uuid) -> Children<MenuItem> {
 }
 
 #[component]
-fn SlideTile(editor: Editor, slides: Slides, id: Uuid) -> NodeId {
+fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Uuid) -> NodeId {
+    // Beside each other the slides are as wide as each is, and down a column as wide as it.
+    let width = move || match direction.get() {
+        Direction::Horizontal => Length::Size(THUMBNAIL_WIDTH),
+        Direction::Vertical => Length::FILL,
+    };
     let target = create_memo(move || slides.target(Some(id)));
     let name = create_memo(move || slide_name(slides, id));
     let number = create_memo(move || {
@@ -646,10 +645,10 @@ fn SlideTile(editor: Editor, slides: Slides, id: Uuid) -> NodeId {
             .index_of(id)
             .map_or_else(String::new, |index| (index + 1).to_string())
     });
-    let shown = view! {
+    view! {
         <List spacing=Space::Sm>
             <Frame
-                width=THUMBNAIL_WIDTH
+                width={width}
                 aspect_ratio=DEFAULT_RATIO
                 fill=ColorRole::Control
                 border={Border::DEFAULT}
@@ -669,12 +668,8 @@ fn SlideTile(editor: Editor, slides: Slides, id: Uuid) -> NodeId {
                 <ListItem grow=1.0>
                     <Text overflow=Overflow::Ellipsis style=TextStyle::CAPTION>{name}</Text>
                 </ListItem>
+                <CollectionEntryMenuButton @test_id={format!("presentation.slide.{id}.more")} />
             </List>
-        </List>
-    };
-    view! {
-        <List align=Align::Start spacing=Space::None>
-            <Frame width=THUMBNAIL_WIDTH>{shown}</Frame>
         </List>
     }
 }

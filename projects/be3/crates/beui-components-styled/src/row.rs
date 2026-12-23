@@ -44,21 +44,6 @@ impl RowSize {
         }
     }
 
-    /// How large the button for a row's menu is.
-    pub(crate) fn menu(self) -> Size {
-        match self {
-            RowSize::Touch => Size::Xl,
-            _ => Size::Sm,
-        }
-    }
-
-    pub(crate) fn menu_glyph(self) -> TextSize {
-        match self {
-            RowSize::Touch => TextSize::Lg,
-            _ => TextSize::Xs,
-        }
-    }
-
     pub(crate) fn height(self) -> Length {
         match self {
             RowSize::Touch => Length::Size(Size::TouchRow),
