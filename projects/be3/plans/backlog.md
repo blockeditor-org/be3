@@ -108,3 +108,16 @@ Each fails a whole `./scripts/verify` when it flakes.
   they press Tab. The app hears only that it has the keyboard (`Input::Focus(bool)`), not that a
   key brought it there. Done when: the root says so, a window F6 moves to focuses its first control
   with a ring, bar or not, and a press in a bar still leaves the focus alone.
+
+## 65. Frames that show nothing
+
+- **An app draws a frame for news that changes nothing it shows.** Only a frame takes what an
+  editor heard into its signals, so a text draws one that presents nothing after each key, as it
+  hears the edit was saved. Done when: a shown editor takes news in outside a frame, as a host
+  component does (`Instance::pass`), and asks for one only if its document changed.
+
+## 66. Watched listings
+
+- **Every publish works out every watched listing again.** The host derives each anew to see
+  whether it changed. Done when: a publish derives again only the listings that hold what it
+  changed.
