@@ -20,6 +20,9 @@ const DITHERED_BLACK_AND_WHITE: u8 = 0x40;
 /// Waiting lets an animation the release starts (a fling) draw fast instead of
 /// settling first.
 const QUIET: Duration = Duration::from_millis(100);
+/// How long after a scroll's last turn the panel settles: nothing says when a wheel stops, and
+/// the next turn of one follows about this soon.
+const TURNING: Duration = Duration::from_millis(250);
 const DRM_COMMAND_BASE: u8 = 0x40;
 
 #[repr(C)]
@@ -47,8 +50,8 @@ pub(crate) enum Change {
 
 /// When the panel hurries to black and white and when it settles back to grey.
 /// It is busy while anything animates (beui's `FrameOutput::animating`, an
-/// app's `PresentCommit::animating`) or a finger, pen tip or mouse button is
-/// held. Keys and a mouse that only moves don't count; a Wayland window counts
+/// app's `PresentCommit::animating`), a finger, pen tip or mouse button is
+/// held, or a wheel turns. Keys and a mouse that only moves don't count; a Wayland window counts
 /// as still.
 #[derive(Default)]
 pub(crate) struct Pace {
@@ -56,6 +59,8 @@ pub(crate) struct Pace {
     animating: bool,
     held: Vec<Held>,
     active: Option<Duration>,
+    /// When the scroll the panel hurries for last turned.
+    turned: Option<Duration>,
 }
 
 impl Pace {
@@ -71,6 +76,7 @@ impl Pace {
                 self.held.retain(|known| *known != held);
                 self.active = Some(now);
             }
+            Input::Scroll => self.turned = Some(now),
             Input::Continue(_) | Input::Other => {}
         }
     }
@@ -91,13 +97,14 @@ impl Pace {
 
     pub(crate) fn step(&mut self, now: Duration) -> Option<Change> {
         match self.hurried {
-            false if self.busy() => {
+            false if self.busy() || self.turned.is_some() => {
                 self.hurried = true;
                 self.active = Some(now);
                 Some(Change::Hurry)
             }
             true if !self.busy() && now >= self.quiet_at() => {
                 self.hurried = false;
+                self.turned = None;
                 Some(Change::Settle)
             }
             _ => None,
@@ -109,7 +116,9 @@ impl Pace {
     }
 
     fn quiet_at(&self) -> Duration {
-        self.active.map_or(Duration::ZERO, |active| active + QUIET)
+        let quiet = self.active.map(|active| active + QUIET);
+        let turned = self.turned.map(|turned| turned + TURNING);
+        quiet.max(turned).unwrap_or_default()
     }
 }
 
