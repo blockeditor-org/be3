@@ -1233,7 +1233,8 @@ struct Open {
     /// How far `submitted_through` reached when this device last kept the replica's edits: a
     /// submission past it waits until they are kept again (`Call::Submit`).
     kept_submitted_through: u64,
-    /// The operations it submitted online, oldest first, while they hold edits of `replay`
+    /// The operations it submitted online or carried over a restart of the order, which may not
+    /// have gone yet (`went`), oldest first, while they hold edits of `replay`
     /// (`refs::OpenEdits::submissions`): one opened again submits them as they were.
     submissions: Vec<be_block_client::KeptSubmission>,
     /// Whether one of `submissions` is not kept on the device yet: the next submission writes
@@ -1428,7 +1429,15 @@ impl Open {
             .collect()
     }
 
-    /// Whether it was sent a local edit its module has not reported on yet.
+    /// Whether an operation holding the local edits through `through` went to the server, under
+    /// this counter or another: the server may hold them, though it may have refused them, so
+    /// this device numbers them in no order of its own, and the join, which says, has them given
+    /// again. `submissions` does not say so, as it holds edits carried over a restart before
+    /// they go anywhere (`Call::KeepCarried`).
+    fn went(&self, through: u64) -> bool {
+        through <= self.submitted_through
+    }
+
     /// Whether it holds a local edit its replica has not taken: one sent and not yet in a
     /// status, or a replacement waiting for the join (`Replayed::deferred`).
     fn unreported(&self) -> bool {
@@ -7319,39 +7328,39 @@ impl<H: Host> Replicas<H> {
         let tag = be_lib_parts::Hash::from_bytes(tag.0);
         let arrivals = peer.arrivals();
         let online = !made_up && peer.is_attached();
-        if online
-            && let Some(submitted) = be_sdk_type_guest::wire::Submitted::decode(&submission.payload)
-            && let Some(open) = self.open.get_mut(&replica)
-        {
-            if submitted.through > open.submitted_through {
-                open.submitted_through = submitted.through;
+        let submitted = be_sdk_type_guest::wire::Submitted::decode(&submission.payload);
+        let operation = submitted.as_ref().is_some_and(|submitted| {
+            matches!(
+                submitted.entry,
+                be_sdk_type_guest::wire::Entry::Operation(_)
+            )
+        });
+        let through = submitted.map_or(0, |submitted| submitted.through);
+        if online && let Some(open) = self.open.get_mut(&replica) {
+            if through > open.submitted_through {
+                open.submitted_through = through;
                 open.edits_changed = true;
             }
             // An operation is kept as it went, so a replica opened again submits its edits
             // under the same id; given again, it is kept already.
             let counter = submission.id.counter;
-            if matches!(
-                submitted.entry,
-                be_sdk_type_guest::wire::Entry::Operation(_)
-            ) && !open.submissions.iter().any(|kept| kept.counter == counter)
-            {
+            if operation && !open.submissions.iter().any(|kept| kept.counter == counter) {
                 open.submissions.retain(|kept| kept.through > open.given_up);
                 open.submissions.push(be_block_client::KeptSubmission {
                     counter,
-                    through: submitted.through,
+                    through,
                     payload: submission.payload.clone(),
                 });
                 open.edits_changed = true;
                 open.unkept_submissions = true;
             }
         }
-        // An operation that went to the server is never numbered here, though the server may have
-        // refused it: it is given again once the replica joins, on what the order holds then.
         if !online
-            && self.open.get(&replica).is_some_and(|open| {
-                let counter = submission.id.counter;
-                open.submissions.iter().any(|kept| kept.counter == counter)
-            })
+            && operation
+            && self
+                .open
+                .get(&replica)
+                .is_some_and(|open| open.went(through))
         {
             let unanswered = be_sdk_type_api::host::Submitted::Unanswered(
                 "it went to the server, which this device is not connected to".to_owned(),

@@ -465,10 +465,11 @@ the connection a stopping stack closed.
   flush and stop). Online, `Resume` reconciles with `Peer::newest_head`: the
   local head while the block has outbox commits (a definition the worker wrote
   beside an open replica), so the replica seals on top of them, not beside them
-  where the server would refuse one side. An operation that went to the server is
-  never numbered offline, though the server may have refused it (`Submitted::Unanswered`):
-  it waits, and is given again once the replica joins, on what the order holds then
-  (`an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once`).
+  where the server would refuse one side. An operation that went to the server
+  (`Open::went`) is never numbered offline, though the server may have refused it: it is
+  answered `Submitted::Unanswered` and waits, and is given again once the replica joins, on what the
+  order holds then (`an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once`). One
+  carried over a restart (`host.keep-carried`) that never went is numbered as any other.
 - **Draining on connect.** The worker drains the outbox in a task
   (`Tasks::sync`), merges each `Diverged` block (`Replicas::merge_diverged`:
   `Peer::reconcile`, then the module's three-way merge, published with the

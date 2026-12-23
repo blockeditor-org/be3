@@ -1059,7 +1059,8 @@ pub struct OpenEdits {
     /// `Replayed` numbers them), in the order given. Kept one row each (`Table::OpenEdit`), not
     /// in the block's `OpenEdits` row, which holds none.
     pub edits: std::collections::BTreeMap<u64, Vec<u8>>,
-    /// Each operation submitted online that holds some of `edits`, a `KeptSubmission` sealed
+    /// Each operation submitted online, or carried over a restart to be submitted
+    /// (`submitted_through` says which went), that holds some of `edits`, a `KeptSubmission` sealed
     /// with the block's key, oldest first: a replica opened again submits each as it was, so the
     /// server, holding its id already, answers it held rather than number it again.
     pub submissions: Vec<Vec<u8>>,
@@ -1076,8 +1077,9 @@ pub enum OpenEditsKept {
     NothingKept,
 }
 
-/// A submission the server may hold (`OpenEdits::submissions`): its counter under the
-/// replica's origin, the last local edit it holds, and its payload as the module wrote it.
+/// A submission the server may hold, or that is yet to be sent (`OpenEdits::submissions`): its
+/// counter under the replica's origin, the last local edit it holds, and its payload as the
+/// module wrote it.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct KeptSubmission {

@@ -83,6 +83,8 @@ mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
 mod an_edit_carried_over_a_restart_keeps_the_identity_it_goes_again_under_across_a_crash;
+mod an_edit_carried_over_a_restart_offline_is_numbered_here;
+mod an_edit_carried_over_a_restart_on_a_local_account_is_numbered_here;
 mod an_edit_from_an_editor_that_left_before_its_block_joined_is_kept;
 mod an_edit_kept_across_two_crashes_lands_once_with_one_typed_before_its_replica_loaded;
 mod an_edit_made_as_the_rejoin_after_a_reconnect_is_answered_is_numbered_by_the_server;
@@ -1163,6 +1165,105 @@ async fn carry_an_edit_over_a_restart(
     );
 
     (block, added)
+}
+
+/// On a device with no connection, restarts the order of a new `Tally` (a seal of a session state
+/// past `RESTART_LIMIT`) while an edit adding 10 is on its way from its module, which its replica
+/// carries over and submits again; then adds 5, waits until the device holds both in its journal,
+/// and opens the block again. The tally counts 15 before and after.
+async fn carry_an_edit_never_sent_over_a_restart(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) {
+    assert!(!peer.is_attached());
+    let block = peer
+        .create::<Tally>(BlockParent::Root)
+        .await
+        .expect("the tally is made");
+    peer.save(block, &Tally::default(), None)
+        .await
+        .expect("the empty tally is saved");
+    replicas.restart_limits.lower(block, RESTART_LIMIT);
+    replicas
+        .open((peer, shared), block, Tally::CONTENT_TYPE, true)
+        .await
+        .expect("the block opens");
+    let editor = 7;
+    let mut mirror = attach_mirror::<Tally>(peer, shared, replicas, block, editor).await;
+    let grow = RESTART_LIMIT as usize + 1;
+    operate(replicas, block, editor, &mut mirror, TallyOp::Grow(grow));
+    // The first its module took asked for the content (`attach_mirror`).
+    let journaled = |replicas: &Replicas<Quiet>, edits: u64| {
+        replicas
+            .status(block)
+            .is_some_and(|status| status.taken > edits && status.journaled)
+    };
+    step_until_replicas(peer, shared, replicas, "journaled the growth", |held, _| {
+        journaled(held, 1)
+    })
+    .await;
+    receive_frames(shared, replicas, block, editor, &mut mirror);
+
+    // The restart is numbered first, and the edit made before its replica hears it.
+    replicas.hold_calls(crate::replicas::HeldCall::Submit, 2);
+    replicas.seal((peer, shared), block, false).await;
+    step_until_replicas(peer, shared, replicas, "made the restart", |held, _| {
+        held.held_calls() == 1
+    })
+    .await;
+    operate(replicas, block, editor, &mut mirror, TallyOp::Add(10));
+    step_until_replicas(peer, shared, replicas, "made the edit", |held, _| {
+        held.held_calls() == 2
+    })
+    .await;
+    replicas.release_calls((peer, shared)).await;
+    step_until_replicas(
+        peer,
+        shared,
+        replicas,
+        "carried the edit over",
+        |held, _| {
+            held.submissions_of(block)
+                .is_some_and(|(_, restarts, kept)| restarts == 1 && kept.len() == 1)
+        },
+    )
+    .await;
+    receive_frames(shared, replicas, block, editor, &mut mirror);
+    operate(replicas, block, editor, &mut mirror, TallyOp::Add(5));
+    step_until_replicas(peer, shared, replicas, "journaled both edits", |held, _| {
+        journaled(held, 3)
+    })
+    .await;
+    assert_eq!(tally_of(peer, shared, replicas, block).await, 15);
+
+    *replicas = Replicas::new(test_modules(be_block_client::Clock::real()).await);
+    replicas
+        .open((peer, shared), block, Tally::CONTENT_TYPE, true)
+        .await
+        .expect("the block opens again");
+    step_until_replicas(peer, shared, replicas, "loaded again", |held, _| {
+        held.status(block)
+            .is_some_and(|status| status.undo.is_some())
+    })
+    .await;
+    assert_eq!(tally_of(peer, shared, replicas, block).await, 15);
+    let errors = std::mem::take(&mut shared.lock().unwrap().errors);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+/// What `block`'s open replica counts.
+async fn tally_of(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) -> i64 {
+    let bytes = replicas
+        .content((peer, shared), block)
+        .await
+        .expect("the tally is open");
+    Tally::decode(&bytes).expect("the tally decodes").count
 }
 
 /// A text block typed in offline, "socks", whose replica, connected again, holds its rejoin for
