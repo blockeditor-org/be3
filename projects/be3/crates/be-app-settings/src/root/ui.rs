@@ -95,57 +95,57 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     };
     view! {
         <Show value={known} fallback={loading}>
-        <Page>
-            <Show value={move || ours.get() == Some(false)}>
-                <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
-            </Show>
-            <Section title="This device">
-                <List spacing=ROW_SPACING>
-                    <Kinds
-                        editor={editor}
-                        layer={settings}
-                        blocked={blocked}
-                        shown={shown}
-                        summarize={own}
-                    />
-                    <OfflineRow
-                        editor={editor}
-                        settings={settings}
-                        blocked={blocked}
-                        shown={shown}
-                    />
-                    <Show value={move || push_device.with(Option::is_some)}>
-                        <PushRow editor={editor} device={push_device} />
-                    </Show>
-                </List>
-            </Section>
-            <Devices editor={editor} settings={settings} blocked={blocked} shown={shown} />
-            <Workspaces editor={editor} shown={shown} />
-            <Show value={own}>
-                <Section title="You">
+            <Page>
+                <Show value={move || ours.get() == Some(false)}>
+                    <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
+                </Show>
+                <Section title="This device">
                     <List spacing=ROW_SPACING>
-                        <StorageRow editor={editor} />
-                        <SettingRow
-                            label="Your tags"
-                            detail="Only you see them"
-                            glyph=ICON_TAG
-                            @test_id={"settings.personal-tags"}
-                            on_click={move || {
-                                if let Some(tags) = editor.personal_tags() {
-                                    editor.host().open_block(tags, TagsContent::CONTENT_TYPE);
-                                }
-                            }}
+                        <Kinds
+                            editor={editor}
+                            layer={settings}
+                            blocked={blocked}
+                            shown={shown}
+                            summarize={own}
                         />
-                        <Show value={move || editor.organization_settings().is_some()}>
-                            <Text style=TextStyle::CAPTION @test_id={"settings.only-yours"}>
-                                {ONLY_YOURS}
-                            </Text>
+                        <OfflineRow
+                            editor={editor}
+                            settings={settings}
+                            blocked={blocked}
+                            shown={shown}
+                        />
+                        <Show value={move || push_device.with(Option::is_some)}>
+                            <PushRow editor={editor} device={push_device} />
                         </Show>
                     </List>
                 </Section>
-            </Show>
-            <Organization editor={editor} shown={shown} />
-        </Page>
+                <Devices editor={editor} settings={settings} blocked={blocked} shown={shown} />
+                <Workspaces editor={editor} shown={shown} />
+                <Show value={own}>
+                    <Section title="You">
+                        <List spacing=ROW_SPACING>
+                            <StorageRow editor={editor} />
+                            <SettingRow
+                                label="Your tags"
+                                detail="Only you see them"
+                                glyph=ICON_TAG
+                                @test_id={"settings.personal-tags"}
+                                on_click={move || {
+                                    if let Some(tags) = editor.personal_tags() {
+                                        editor.host().open_block(tags, TagsContent::CONTENT_TYPE);
+                                    }
+                                }}
+                            />
+                            <Show value={move || editor.organization_settings().is_some()}>
+                                <Text style=TextStyle::CAPTION @test_id={"settings.only-yours"}>
+                                    {ONLY_YOURS}
+                                </Text>
+                            </Show>
+                        </List>
+                    </Section>
+                </Show>
+                <Organization editor={editor} shown={shown} />
+            </Page>
         </Show>
     }
 }
