@@ -487,7 +487,7 @@ pub mod host {
         #[standing]
         async fn task_ends();
         /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
-        /// starts ahead of their first use,
+        /// starts ahead of their first use
         /// (projects/be3/decisions/host_startup_overlaps_app_loading.md), as it named them: the
         /// root leaves out those no longer staged. The same every call: a root asks once.
         async fn warm_apps() -> Vec<String>;

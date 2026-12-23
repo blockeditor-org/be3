@@ -77,6 +77,8 @@ struct Inbox<P> {
     woken: bool,
     /// Whether the interfaces it was granted had work left as of its latest step.
     busy: bool,
+    /// Whether its host heard that they had (`WebGuest::busy`), so it hears once they have not.
+    awaited: bool,
 }
 
 impl<P> Default for Inbox<P> {
@@ -85,6 +87,7 @@ impl<P> Default for Inbox<P> {
             events: VecDeque::new(),
             woken: false,
             busy: false,
+            awaited: false,
         }
     }
 }
@@ -232,8 +235,11 @@ impl<P: Pictures> WebGuest<P> {
     }
 
     /// Whether the interfaces the guest was granted had work left as of its latest step.
+    /// Once it answered that they had, the guest wakes its host as they have none.
     pub fn busy(&self) -> bool {
-        self.inbox.borrow().busy
+        let mut inbox = self.inbox.borrow_mut();
+        inbox.awaited |= inbox.busy;
+        inbox.busy
     }
 
     pub fn post(&self, message: &js_sys::Object, transfer: Option<&JsValue>) -> bool {
@@ -530,8 +536,10 @@ fn listen<P: Pictures>(
         let woken = get(&data, "woken").is_truthy();
         let busy = get(&data, "busy").is_truthy();
         let mut held = inbox.borrow_mut();
-        // What its interfaces had left is done, which may settle it.
-        let settles = std::mem::replace(&mut held.busy, busy) && !busy;
+        // What its interfaces had left is done, which a host that asked waits for: to any other
+        // it is nothing (a ping of the guest's own to its server, answered).
+        held.busy = busy;
+        let settles = !busy && std::mem::take(&mut held.awaited);
         let quiet = event.quiet(woken) && !settles;
         held.woken |= woken;
         held.events.push_back(event);
