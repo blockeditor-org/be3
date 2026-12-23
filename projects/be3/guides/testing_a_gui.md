@@ -187,8 +187,8 @@ its frame shows whole. A clip is checked moved by the `translate` of the frames 
 the node, so something sliding under a clip (a swiped toast, a page going back) is in motion,
 not cut off. Each line names the node, its nearest ancestor with a test id and both
 rectangles. Fix the layout, not the test: wrap or ellipsize the text, let the row shrink
-(`<ListItem shrink=1.0>`), scroll it, put padding inside the scroll, or give a scroll
-in a padded surface `bleed` so a ring at its edge has room. beui-demo's
+(`<ListItem shrink=1.0>`), scroll it, or put padding inside the scroll or around it
+(which it takes as insets) so a ring at its edge has room. beui-demo's
 `tabbing_through_every_page_shows_each_focus_ring_whole` checks every page's focus rings.
 
 ### Accepting and reviewing paintings
