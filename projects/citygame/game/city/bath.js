@@ -42,7 +42,7 @@ SITE_PLANS.push(() => {
   SITE.build = () => {
     carveSite(SITE); const r = rng(77), hall = siteAirOf(SITE, 'hall'), deck = (q, y, c = 0xd9ccb0) => box(q[0], y - .28, q[1], q[2], y, q[3], c, 5, 1);
     // ---- the door in the terrace wall
-    R = 0; for (const s of [-1, 1]) { box(s * 1.18 - .28, 4, -.1, s * 1.18 + .28, 6.62, .2, STONE, 19, 1); box(s * 1.18 - .34, 4, -.1, s * 1.18 + .34, 4.35, .28, 0xbfb296, 19); beam([s * 1.18, 5.9, .2], [s * 1.18, 6.05, .55], .04, .04, 0x3a2a20, 11); lamp(s * 1.18, 5.82, .56, .13, 0xffb35a); glow(...toW(FR, wx(s * 1.18, .6), wz(s * 1.18, .6)), 5, '255,175,90', 5.8); }
+    R = 0; for (const s of [-1, 1]) { box(s * 1.18 - .28, 4, -.1, s * 1.18 + .28, 6.62, .2, STONE, 19, 1); box(s * 1.18 - .34, 4, -.1, s * 1.18 + .34, 4.35, .28, 0xbfb296, 19); beam([s * 1.18, 5.9, .2], [s * 1.18, 6.05, .55], .04, .04, 0x3a2a20, 11); lamp(s * 1.18, 5.82, .56, .13, 0xffb35a); glow(s * 1.18, .6, 5, '255,175,90', 5.8); }
     for (let i = 0; i < 8; i++) { const P = []; for (let q = 0; q < 8; q++) { const t = Math.PI * (i + (q & 1)) / 8, d = q & 2 ? 1.5 : .92; P.push([-Math.cos(t) * d, 6.5 + Math.sin(t) * d * .62, q & 4 ? .22 : -.05]); } hex(P, i & 1 ? STONE : 0xc4b698, 19); } for (let i = 0; i < 8; i++) { const P = []; for (let q = 0; q < 8; q++) { const t = Math.PI * (i + (q & 1)) / 8; P.push([-Math.cos(t) * .92, 6.5 + (q & 2 ? Math.sin(t) * .57 : 0), q & 4 ? .1 : -.05]); } hex(P, TILE, 5); }
     siteBoard(SITE, 0, 7.62, .72, 0, .4); for (const s of [-1, 1]) beam([s * 1.1, 7.62, 0], [s * 1.1, 7.62, .7], .05, .05, 0x3a2a20, 11); at(1.9, 7.05, .5, 0, () => kettle(.3)); beam([1.9, 7.62, 0], [1.9, 7.62, .55], .05, .05, 0x3a2a20, 11); beam([1.9, 7.62, .5], [1.9, 7.42, .5], .02, .02, 0x3a2a20, 11);
     // ---- towels: a counter, rolls on the shelves, sandals
@@ -81,7 +81,7 @@ SITE_PLANS.push(() => {
     for (const z of [-22.6, -26.6]) bench(U1 - .32, z, 3, 2.2, 0xe0b04c); bench(-3.1, -31.6, 0, 1.6, 0xe0b04c); bench(1.2, -31.6, 0, 2.2, 0xd9694c); for (const x of [-1.4, 2.8]) bench(x, -31.6, 0, 1.6, TILE, 8); for (const [x, y, z] of [[5.9, 4, -31.5], [5.9, 8, -31.5], [-4.6, 8, -17.95]]) at(x, y, z, 0, () => F.plant(0, 0, 1.3)); for (const [x, z] of [[3.6, -17.95], [-1.2, -31.5]]) at(x, 4, z, 0, () => { cyl(0, 0, 0, .26, .3, .5, 0xc79a58, 13, 10, 1); for (let i = 0; i < 6; i++) roll(Math.cos(i) * .12, .52, Math.sin(i) * .12 - .15, pickR(r, [0xf4efe4, 0x3fa39a, 0xe0b04c])); }); spot(3.9, 4, -20.2, 3, 'staff'); siteJob('pool keeper');
     sign('Warm rooms and way out', -1.4, 6.72, V1 - .04, .2, { bg: '#1f6f74', em: 1.2 }, 0);
     // ---- over its two doors on the top terrace
-    R = 0; at(U1 + .36, 10.95, -20.8, 1, () => siteBoard(SITE, 0, 0, .02, 0, .32)); at(U0 - .36, 10.95, -28.4, 3, () => siteBoard(SITE, 0, 0, .02, 0, .32)); for (const [x, z, s] of [[U1 + .5, -20.8, 1], [U0 - .5, -28.4, -1]]) { for (const q of [-1.15, 1.15]) lamp(x, 9.9, z + q, .13, 0xffb35a); glow(...toW(FR, wx(x + s, z), wz(x + s, z)), 5, '255,175,90', 10); }
+    R = 0; at(U1 + .36, 10.95, -20.8, 1, () => siteBoard(SITE, 0, 0, .02, 0, .32)); at(U0 - .36, 10.95, -28.4, 3, () => siteBoard(SITE, 0, 0, .02, 0, .32)); for (const [x, z, s] of [[U1 + .5, -20.8, 1], [U0 - .5, -28.4, -1]]) { for (const q of [-1.15, 1.15]) lamp(x, 9.9, z + q, .13, 0xffb35a); glow(x + s, z, 5, '255,175,90', 10); }
   };
   /** Someone sits facing outwards, at any angle. */
   const seat9 = (x, y, z, r) => slot(x, y, z, r, 1, 'bench', .47);

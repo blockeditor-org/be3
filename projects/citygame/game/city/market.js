@@ -48,7 +48,7 @@ SITE_PLANS.push(() => {
     { let q = -X + .1; while (q < X - .35) { const s = .3 + r() * .32, k = r(), z = -.12 - r() * .2; if (q + s > X - .08) break; const m = q + s / 2; k < .3 ? bx(m, LOFT + .1, z, s, .3 + r() * .5, .45, pickR(r, WOOD), 3) : k < .55 ? (blob(m, LOFT + .32, z, s * .52, pickR(r, [0xc9b083, 0xb99a6a, 0xd8c8a0]), 4, .85), r() < .5 && blob(m + .04, LOFT + .66, z, s * .42, 0xc9b083, 4, .8)) : k < .8 ? (basket(m, LOFT + .1, z, s * 1.9), r() < .6 && basket(m + .02, LOFT + .36, z, s * 1.7)) : [0, 1, 2].forEach(j => at(m, LOFT + .2 + j * .17, z, 0, () => cyl9(0, 0, -.3, .085, .62, pickR(r, CLOTH), 4))); q += s + .06; } }
     if (roomy) {
       at(0, 0, -d + .38, 0, () => F9bench(w - .3, c)); if (t === 'stools') { box(-X + .1, .98, -.42, X - .1, 1.04, -.04, 0xc79a68, 3, 1); for (const s of [-1, 1]) bx(s * (X - .2), 0, -.22, .08, .98, .08, 0x5b3f2c, 3); for (const q of [-.55, .1, .75]) pot(q, 1.04, -.24, 0xf4efe4, .5); } else { box(-X + .12, 1.05, -d + .02, X - .12, 1.12, -d + .2, wd, 3); for (let q = -X + .3; q < X - .2; q += .33) blob(q, 1.26, -d + .12, .13, pickR(r, LEAF)); }
-      blob(0, 2.12, -d / 2, .09, 0xffc070, 14); cyl(0, 2.2, -d / 2, .01, .01, .2, 0x333333, 0, 4); return;
+      blob(0, 2.12, -d / 2, .09, 0xffc070, 14); glow(0, -d / 2, 3.4, '255,190,115', 2); cyl(0, 2.2, -d / 2, .01, .01, .2, 0x333333, 0, 4); return;
     }
     // counter with a gap to slip in by, shelves behind, somebody between them
     const x0 = -X + .06, x1 = X - .58; box(x0, 0, -.56, x1, .82, -.02, wd, 3, 1); box(x0 - .02, .82, -.6, x1 + .03, .87, .02, 0xc79a68, 3); box(x0 + .06, .12, -.02, x1 - .06, .7, -.008, c, 4); const m = (x0 + x1) / 2, wc = x1 - x0;
@@ -57,7 +57,7 @@ SITE_PLANS.push(() => {
     else if (food) for (let i = 0; i < 14; i++) good(x0 + .16 + (i % 7) * Math.min(.17, (wc - .3) / 6), .93, -.4 + (i / 7 | 0) * .17, 'show', WARES[t][1]);
     else { for (let i = 0; i < 6; i++) good(x0 + .2 + (i % 3) * Math.min(.36, (wc - .7) / 2), .88, i < 3 ? -.42 : -.16, 'thing', i); for (let i = 0; i < 2; i++) good(x1 - .16, .88, i ? -.42 : -.16, 'worn', i); }
     if (food && t) { bx(x1 - .16, .87, -.3, .2, .16, .2, 0x3a4048, 11); cyl(x1 - .16, 1.03, -.3, .14, .14, .02, 0xc9a04a, 11, 10); }
-    spot(m, 0, -.95, 0, 'staff'); if (t) SPOTS[SPOTS.length - 1].trade = t; slot(m, 0, .42, 2, 0, 'buy'); blob(m, 2.08, -.75, .085, 0xffc070, 14); cyl(m, 2.15, -.75, .01, .01, .28, 0x333333, 0, 4);
+    spot(m, 0, -.95, 0, 'staff'); if (t) SPOTS[SPOTS.length - 1].trade = t; slot(m, 0, .42, 2, 0, 'buy'); blob(m, 2.08, -.75, .085, 0xffc070, 14); glow(m, -.75, 3.4, '255,190,115', 1.95); cyl(m, 2.15, -.75, .01, .01, .28, 0x333333, 0, 4);
     sign(t || 'Fruit', 0, LOFT + .32, .345, .27, { bg: '#' + c.toString(16).padStart(6, '0'), fg: '#fff3d8', em: 1.2 });
   };
   /** A bench along the back wall. */
