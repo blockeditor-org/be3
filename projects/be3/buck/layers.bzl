@@ -157,10 +157,10 @@ COMPONENT_USERS = [
 # Who may depend on what only some may: the block stack's interface is for the stack, what
 # serves it, and the roots that reach it.
 LAYER_USERS = {
+    "be-wasm-stack-api": ["be-host", "be-root", "be-sdk", "be-sim", "be-tool"],
     "beui": COMPONENT_USERS,
     "beui-components-styled": COMPONENT_USERS,
     "beui-components-unstyled": COMPONENT_USERS,
-    "be-wasm-stack-api": ["be-host", "be-root", "be-sdk", "be-sim", "be-tool"],
 }
 
 # One spelling for each of beui's items: a crate outside beui that needs beui without the
