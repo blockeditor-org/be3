@@ -38,7 +38,7 @@ fn a_view_that_wants_every_key_loses_them_to_super_escape_alone() {
     let every_key = Hearer {
         at: Some((PROGRAM, PROGRAM_SURFACE)),
         every_key: true,
-        locked: false,
+        holds_pointer: false,
     };
     let taken = |key| Input::InterceptedKey {
         key,

@@ -141,15 +141,15 @@ Buttons beyond beui's five are `PointerButton::Other` with their evdev code
   `window-state.asks` (be-lib-ui-types' `WindowRequests`, filled in by be-host-desktop's
   `linux.rs`): a locked pointer, every key while it inhibits shortcuts, and its text field. The
   root grants the lock and the keys as it does an app's (be-sdk-root's `Windows::lock` and
-  `intercept.rs`), and Super+Escape takes both back.
+  `intercept.rs`), and Super+Escape takes both back, and lets a confined pointer (which
+  the compositor alone keeps) out, until the window is pressed or given the keyboard again
+  (`State::take_back`, on `Input::PointerUnlocked`).
 - **Keys taken from a window**: a press the root or the session's editor takes (Alt+Tab) reaches
   the window with the keyboard as `Input::InterceptedKey`, and while the window holds keys `State::interrupt_keys` makes its keyboard
   leave and enter again, as an X11 grab would, so their release is no lone tap (Alt alone shows
   Firefox's menu bar).
 - **Shortcuts inhibitor** (`shortcuts_inhibit.rs`): while its window has the keyboard,
-  `WindowInfo::inhibits_shortcuts` says so. A key taken from it all the same (Super+Escape, or
-  Super+L) restores the shortcuts until the keyboard leaves it. `Input::PointerUnlocked` while it
-  has the keyboard releases its pointer until it is pressed again.
+  `WindowInfo::inhibits_shortcuts` says so.
 - **Window drags** (`wl_data_device.start_drag`) go to the window the root's router says the
   held pointer is over (`host-input.over`).
   Only a shown window takes a drop, and the drag icon is not drawn (BE3-296). Files dragged in from

@@ -1881,10 +1881,11 @@ impl Embedding {
         }
         self.follow_interceptor();
         let apps = &self.apps;
-        told.extend(
-            self.windows
-                .lock(|layer| asks(apps, layer.surface).is_some_and(|asks| asks.pointer_locked)),
-        );
+        let taken_back = self.intercepting.taken_back.map(|(_, layer)| layer);
+        self.windows.lock(|layer| {
+            taken_back != Some(layer.id)
+                && asks(apps, layer.surface).is_some_and(|asks| asks.pointer_locked)
+        });
         Drawn {
             layers,
             own: self.forward(told).own,

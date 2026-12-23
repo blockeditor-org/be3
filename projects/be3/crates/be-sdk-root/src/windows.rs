@@ -411,9 +411,9 @@ impl Windows {
     /// Grants the pointer lock in each window to its focused layer if `wants` says it asks for
     /// it, and releases it from a layer that no longer asks or lost the focus. A layer whose
     /// lock the window's input took away (the platform released it) is granted it again only
-    /// once it stopped asking and asks anew. Answers what that tells the layer that lost it.
-    pub fn lock(&mut self, wants: impl Fn(&Layer) -> bool) -> Vec<Delivery> {
-        let mut deliveries = Vec::new();
+    /// once it stopped asking and asks anew. A layer that stops asking let go of it itself, so
+    /// it hears nothing: it may have asked again since.
+    pub fn lock(&mut self, wants: impl Fn(&Layer) -> bool) {
         for routing in &mut self.windows {
             if let Some(unlocked) = routing.unlocked
                 && !routing.layers.layer(unlocked).is_some_and(&wants)
@@ -425,30 +425,28 @@ impl Windows {
                     && routing.layers.layer(*focused).is_some_and(&wants)
             });
             if routing.router.locked().is_some() && routing.router.locked() != asking {
-                let released = routing.router.unlock();
-                let modifiers = routing.router.modifiers();
-                let (released, dragged) = delivered(&routing.layers, released, None, modifiers);
-                deliveries.extend(released);
-                self.dragged.extend(dragged);
+                routing.router.unlock();
             }
             if let Some(asking) = asking {
                 routing.router.lock(asking);
             }
         }
-        deliveries
     }
 
-    /// Takes the pointer lock in `window` back from the layer holding it, which is granted it
-    /// again as one the platform released is (`lock`). Answers what that tells it.
-    pub fn take_lock(&mut self, window: Option<u64>) -> Vec<Delivery> {
+    /// Takes the pointer in `window` back from the layer with the keyboard, with whatever else it
+    /// was given (`Embedding::hand_intercepted`). Answers what that tells it.
+    pub fn take_back(&mut self, window: Option<u64>) -> Vec<Delivery> {
         let at = self.at(window);
         let routing = &mut self.windows[at];
-        routing.unlocked = routing.router.locked().or(routing.unlocked);
-        let released = routing.router.unlock();
+        let mut released = routing.router.unlock();
+        if released.is_empty() {
+            released.extend(routing.router.focused().map(|target| Routed::Input {
+                target,
+                input: Input::PointerUnlocked,
+            }));
+        }
         let modifiers = routing.router.modifiers();
-        let (released, dragged) = delivered(&routing.layers, released, None, modifiers);
-        self.dragged.extend(dragged);
-        released
+        delivered(&routing.layers, released, None, modifiers).0
     }
 
     /// The layer a mouse press at `at` in `window` would reach now, as its router would route

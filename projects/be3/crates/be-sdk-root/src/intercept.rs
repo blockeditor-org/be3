@@ -8,7 +8,8 @@
 //!
 //! What has the keyboard may ask for every key (`window-requests.every-key`): each chord then
 //! goes to it as if no one had intercepted it, but for the root's own Super chords, and
-//! Super+Escape, which takes its keys and its pointer lock back. A program window hears that a
+//! Super+Escape, which takes its keys and the pointer it holds back, until it is pressed or given
+//! the keyboard again. A program window hears that a
 //! chord was taken from it (`input.intercepted-key`), so the release of the modifiers it saw
 //! pressed is no lone tap there.
 //!
@@ -24,7 +25,7 @@ use be_sdk_api::ScreenId;
 
 use crate::{Delivery, Embedding, app_surface, asks};
 
-/// Takes the keys and the pointer lock back from what has the keyboard. Where it holds neither,
+/// Takes the keys and the pointer back from what has the keyboard. Where it holds neither,
 /// the chord is the focus's.
 const TAKE_BACK: KeyChord = KeyChord::new(Key::Escape, Modifiers::LOGO);
 
@@ -34,8 +35,8 @@ pub(crate) struct Hearer {
     pub(crate) at: Option<(LayerId, Surface)>,
     /// It hears every key (`window-requests.every-key`).
     pub(crate) every_key: bool,
-    /// It holds the pointer lock.
-    pub(crate) locked: bool,
+    /// It holds the pointer, locked or within it.
+    pub(crate) holds_pointer: bool,
 }
 
 /// What the root's own layer takes ahead of the focus, and what it hands on.
@@ -61,8 +62,8 @@ pub(crate) struct Intercepting {
     /// The app whose screen intercepts and how many times its windows' requests had changed
     /// when they were last read (`Embedded::window_changes`).
     seen: Option<(u64, u64)>,
-    /// The layer whose keys and pointer lock were taken back in its window (`TAKE_BACK`), while
-    /// it has the keyboard.
+    /// The layer whose keys and pointer were taken back in its window (`TAKE_BACK`), until it is
+    /// pressed or loses the keyboard.
     pub(crate) taken_back: Option<(Option<u64>, LayerId)>,
 }
 
@@ -157,10 +158,13 @@ impl Embedding {
         let to = self.hand_to(window);
         if let Some((at, layer)) = self.intercepting.taken_back
             && at == window
-            && self
+            && (self
                 .windows
                 .focused(window)
                 .is_none_or(|focused| focused.id != layer)
+                || (routed.iter()).any(|delivery| {
+                    delivery.target == layer && crate::presses(&delivery.input) == Some(false)
+                }))
         {
             self.intercepting.taken_back = None;
         }
@@ -174,7 +178,7 @@ impl Embedding {
             .intercepting
             .hand(window, compositor, to, focus, routed, modifiers);
         match self.intercepting.taken_back {
-            Some(_) => handed.extend(self.windows.take_lock(window)),
+            Some(_) => handed.extend(self.windows.take_back(window)),
             None => self.intercepting.taken_back = before,
         }
         handed
@@ -186,11 +190,12 @@ impl Embedding {
             return Hearer::default();
         };
         let taken_back = self.intercepting.taken_back == Some((window, layer.id));
+        let asks = asks(&self.apps, layer.surface).filter(|_| !taken_back);
         Hearer {
             at: Some((layer.id, layer.surface)),
-            every_key: !taken_back
-                && asks(&self.apps, layer.surface).is_some_and(|asks| asks.every_key),
-            locked: self.windows.locked(window).is_some(),
+            every_key: asks.as_ref().is_some_and(|asks| asks.every_key),
+            holds_pointer: self.windows.locked(window).is_some()
+                || asks.is_some_and(|asks| asks.pointer_confined),
         }
     }
 
@@ -267,7 +272,8 @@ impl Intercepting {
                     if let Some(at) = held {
                         self.handed.remove(at);
                     }
-                    let takes_back = TAKE_BACK.matches(press) && (focus.every_key || focus.locked);
+                    let takes_back =
+                        TAKE_BACK.matches(press) && (focus.every_key || focus.holds_pointer);
                     if takes_back {
                         self.taken_back = focus.at.map(|(layer, _)| (window, layer));
                     }

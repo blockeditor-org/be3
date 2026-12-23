@@ -20,7 +20,7 @@ fn a_shortcuts_inhibitor_is_active_only_while_its_window_has_the_keyboard() {
     client.exchange(&mut server);
     assert_eq!(client.received.protocols.inhibitor_active, Some(true));
 
-    server.state.restore_shortcuts(id);
+    server.state.take_back();
     client.exchange(&mut server);
     assert_eq!(
         client.received.protocols.inhibitor_active,

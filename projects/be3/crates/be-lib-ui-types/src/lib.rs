@@ -306,6 +306,8 @@ pub mod types {
         PointersCancelled,
         /// Motion of a locked pointer, unaccelerated, in pixels.
         PointerMotion(be_lib_geometry::Vec2),
+        /// The host took the pointer back from what has the keyboard, and with it every key it
+        /// was given.
         PointerUnlocked,
         PointerButton {
             pos: be_lib_geometry::Pos2,
@@ -352,6 +354,9 @@ pub mod types {
     pub struct WindowRequests {
         pub cursor: CursorIcon,
         pub pointer_locked: bool,
+        /// Whether what has the keyboard keeps the pointer within itself, as a program may. It
+        /// moves as ever, and Super+Escape lets it out.
+        pub pointer_confined: bool,
         pub ime: Option<ImeArea>,
         pub handles_back: bool,
         pub wants_keyboard: bool,
@@ -367,8 +372,8 @@ pub mod types {
         /// Whether what has the keyboard here hears every key, as a remote desktop or a nested
         /// one does: the chords its host and what hosts it would take for themselves reach it
         /// as keys. Its host keeps its own Super chords (Super+L, which locks the session) and
-        /// Super+Escape, which takes the keys and the pointer lock back until the keyboard
-        /// leaves it. Nothing shows that it does.
+        /// Super+Escape, which takes the keys and the pointer back until it is pressed or
+        /// given the keyboard again. Nothing shows that it does.
         pub every_key: bool,
         /// The end of the document Tab went past this frame, in a document that
         /// hands Tab on at its ends rather than wrapping (beui's

@@ -724,12 +724,10 @@ impl Compositor {
                 }
                 Forwarded::KeyTaken if state.keyboard_window() == Some(id) => {
                     state.interrupt_keys();
-                    // One that inhibits shortcuts has a key taken only as they are taken back.
-                    state.restore_shortcuts(id);
                 }
-                // The lock was taken back, rather than ending as the window lost the keyboard.
+                // Taken back, rather than a lock ending as the window lost the keyboard.
                 Forwarded::Input(Event::PointerUnlocked) if state.keyboard_window() == Some(id) => {
-                    state.release_pointer(id);
+                    state.take_back();
                 }
                 Forwarded::Input(Event::PointerMotion(delta))
                     if state.keyboard_window() == Some(id) =>

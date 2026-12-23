@@ -449,6 +449,7 @@ fn asks(windows: Windows, info: &be_host_wayland::WindowInfo) -> be_sdk_api::Win
     let field = beui::Rect::from_min_size(beui::Pos2::ZERO, info.size);
     be_sdk_api::WindowRequests {
         pointer_locked: info.pointer == Some(be_host_wayland::HeldPointer::Locked),
+        pointer_confined: info.pointer == Some(be_host_wayland::HeldPointer::Confined),
         every_key: info.inhibits_shortcuts,
         ime: windows.typing(info.id).map(|asks| beui::ImeArea {
             rect: field,

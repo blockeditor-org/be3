@@ -14,8 +14,15 @@ fn a_program_inhibits_shortcuts_until_they_are_taken_back() {
     };
     assert_eq!(inhibits(&mut harness), (Some(true), true));
 
-    // The host took Super+Escape.
-    harness.take_key(id, Key::Escape);
+    // A key the host takes takes nothing back.
+    harness.take_key(id, Key::ArrowUp);
+    harness.settle();
+    assert_eq!(inhibits(&mut harness), (Some(true), true));
+    let taken_back = (Input::PointerUnlocked, Instant::now());
+    (harness.compositor().windows()).deliver(id, [taken_back], None);
     harness.settle();
     assert_eq!(inhibits(&mut harness), (Some(false), false));
+    harness.click(id);
+    harness.settle();
+    assert_eq!(inhibits(&mut harness), (Some(true), true));
 }
