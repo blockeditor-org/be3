@@ -5,7 +5,7 @@ use crate::styled::*;
 use crate::styled::{Frame, List};
 use crate::unstyled::CollectionItem;
 
-/// A tree's or a tile grid's focused item taken away hands the keyboard to the item now in its
+/// A collection's focused item taken away hands the keyboard to the item now in its
 /// place, as a list a row is deleted from keeps it.
 #[test]
 fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {

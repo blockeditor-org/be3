@@ -32,9 +32,10 @@ fn a_tile_carried_over_a_grid_parts_the_tiles_or_drops_into_one() {
             RowDrop::Among { after, .. } => keys.set(moved(key, after)),
         },
     );
+    let width = create_signal(Size::Custom(400.0));
     let document = build_node(move || {
         view! {
-            <Frame width={Size::Custom(400.0)} height={Size::Custom(400.0)}>
+            <Frame width={width} height={Size::Custom(600.0)}>
                 <Collection
                     item={|key: usize| CollectionItem { label: format!("tile {key}"), ..CollectionItem::default() }}
                     drag={|key: usize| Some(crate::drag::Carry::new(key))}
@@ -162,5 +163,23 @@ fn a_tile_carried_over_a_grid_parts_the_tiles_or_drops_into_one() {
         keys.get_untracked(),
         [3, 1, 4, 2, 0],
         "Ctrl+Shift and an arrow move the focused tile to the nearest place that way"
+    );
+
+    width.set(Size::Custom(100.0));
+    harness.settle();
+    let (above, below) = (tile(&harness, 3), tile(&harness, 1));
+    assert_eq!(
+        above.left(),
+        below.left(),
+        "one tile fits across, so they are in a column"
+    );
+    harness.down(tile(&harness, 0).center(), PointerButton::Primary);
+    harness.hover(tile(&harness, 0).center() + Vec2::new(0.0, 10.0));
+    let between = Pos2::new(above.right() - 2.0, above.bottom() + 1.0);
+    assert!(between.y < below.top());
+    assert_eq!(
+        drop_at(&mut harness, between),
+        [3, 0, 1, 4, 2],
+        "the space between two of them takes a drop too"
     );
 }

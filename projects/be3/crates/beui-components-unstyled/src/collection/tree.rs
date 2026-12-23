@@ -45,7 +45,7 @@ where
                 .find(|key| keys.contains(key))
         })
     });
-    let roving = Roving::new(keys, current, RovingOptions::default());
+    let roving = Roving::new(keys, root.tab_stop(keys), RovingOptions::default());
     // The rows part among the siblings of a drop: the group its gap is in.
     let group = create_signal(Vec::new());
     root.arrange(

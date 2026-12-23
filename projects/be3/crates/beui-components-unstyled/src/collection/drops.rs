@@ -155,17 +155,22 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
     }
 
     /// How far apart the rows rest, in the window: between the first two that are beside each
-    /// other.
+    /// other, or in a grid one tile wide, beneath each other.
     fn spacing(self) -> f32 {
+        let across = match self.along {
+            Direction::Vertical => Direction::Horizontal,
+            Direction::Horizontal => Direction::Vertical,
+        };
         self.keys.with(|keys| {
-            keys.windows(2)
-                .find_map(|pair| {
-                    let (row, next) = (
-                        self.parting.resting(&pair[0])?,
-                        self.parting.resting(&pair[1])?,
-                    );
-                    let apart = self.along.main(next.min - row.max);
-                    (apart >= 0.0).then_some(apart)
+            [self.along, across]
+                .into_iter()
+                .find_map(|way| {
+                    keys.windows(2).find_map(|pair| {
+                        let row = self.parting.resting(&pair[0])?;
+                        let next = self.parting.resting(&pair[1])?;
+                        let apart = way.main(next.min - row.max);
+                        (apart >= 0.0).then_some(apart)
+                    })
                 })
                 .unwrap_or_default()
         })

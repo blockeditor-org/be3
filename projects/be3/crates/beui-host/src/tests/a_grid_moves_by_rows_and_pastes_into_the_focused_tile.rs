@@ -6,7 +6,7 @@ use crate::reactive::*;
 use crate::styled::Frame;
 use crate::styled::*;
 
-/// A tile grid is one Tab stop with the arrows inside it: Left and Right go along, Up and Down
+/// A grid is one Tab stop with the arrows inside it: Left and Right go along, Up and Down
 /// to the nearest tile of the row above or below as the tiles wrapped, Enter opens, and a
 /// paste reaches the grid with the key of the tile the focus is on.
 #[test]

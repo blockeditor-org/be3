@@ -5453,7 +5453,7 @@ fn PartingTasks() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "A tree or a tile grid parts its rows like this for a drag the host carries: the gap moves on a spring and nothing is carried."
+                "A collection parts its entries like this for a drag the host carries: the gap moves on a spring and nothing is carried."
             </Text>
             <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
                 <Button

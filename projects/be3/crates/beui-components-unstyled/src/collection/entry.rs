@@ -47,6 +47,7 @@ pub(super) struct CollectionEntryRoot {
     pub(super) item: Memo<CollectionItem>,
     pub(super) toggle: Callback<()>,
     choose: Callback<u32>,
+    editing: Memo<bool>,
     /// Whether the press under way dragged the entry, so its release is no click.
     dragged: StoredCell<bool>,
     hovered: Signal<bool>,
@@ -86,15 +87,9 @@ where
         .expect("a `CollectionEntry` is placed in an arrangement of its `Collection`");
     let key = store(entry_key.clone());
     let item = create_memo(move || root.item.call(key.with(K::clone)));
-    let selected = create_memo(move || {
-        let key = key.with(K::clone);
-        root.selected.with(|selected| selected.contains(&key))
-    });
-    let current = create_memo(move || {
-        let key = key.with(K::clone);
-        root.current.with(|current| current.as_ref() == Some(&key))
-    });
+    let selected = root.chosen.memo(entry_key.clone());
     let named = Some(entry_key.clone());
+    let current = root.opened.memo(named.clone());
     let editing = root.editing.memo(named.clone());
     let buries_current = arrangement.buried.memo(named.clone());
     let landing = arrangement.landing.memo(named);
@@ -122,6 +117,7 @@ where
         item,
         toggle,
         choose,
+        editing,
         dragged,
         hovered,
         active,
@@ -200,18 +196,26 @@ where
 pub fn CollectionEntryArea(children: Child) -> NodeId {
     let CollectionEntryRoot {
         choose,
+        editing,
         dragged,
         hovered,
         active,
         ..
     } = CollectionEntryRoot::of("CollectionEntryArea");
+    // A press that ends a rename does no more than that.
+    let renaming = StoredCell::new(false);
     let press = crate::Press::new()
         .on_click_at(move |press: PointerPress| {
-            if !dragged.get() {
+            if !dragged.get() && !renaming.get() {
                 choose.call(press.clicks);
             }
         })
-        .on_pressed_change(active);
+        .on_pressed_change(move |now: bool| {
+            if now {
+                renaming.set(editing.get_untracked());
+            }
+            active.set(now);
+        });
     view! {
         <Interactive
             presses={press.presses()}
@@ -227,7 +231,6 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
 /// A button opening the menu of the [`CollectionEntry`] it is placed in, for one that has a menu.
 #[component]
 pub fn CollectionEntryMenuButton(
-    #[prop(default = String::from("More actions"))] label: Prop<String>,
     #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,
 ) -> NodeId {
     let ItemContextMenu { items, popup } = CollectionEntryRoot::of("CollectionEntryMenuButton")
@@ -237,7 +240,13 @@ pub fn CollectionEntryMenuButton(
     view! {
         <Menu items={Children::from(items)}>||
             <List spacing=0.0>
-                <MenuTrigger label icon_only=true tab_stop=false capture_presses=true face />
+                <MenuTrigger
+                    label="More actions"
+                    icon_only=true
+                    tab_stop=false
+                    capture_presses=true
+                    face
+                />
                 <MenuPopup face=popup />
             </List>
         </Menu>
@@ -253,7 +262,6 @@ pub fn CollectionEntryMenuButton(
 /// typed here don't reach the collection.
 #[component]
 pub fn CollectionEntryRename(
-    #[prop(default = String::from("Name"))] label: Prop<String>,
     geometry: Prop<TextAreaGeometry>,
     text: RenderFn<TextRowHandle, NodeId>,
     #[prop(children)] face: Render<TextInputHandle, NodeId>,
@@ -298,7 +306,7 @@ pub fn CollectionEntryRename(
             @node_ref=&field
             value={Binding::new(initial, move |text: String| *changed.borrow_mut() = text)}
             placeholder={String::new()}
-            label
+            label="Name"
             focused=true
             select_on_focus=true
             geometry

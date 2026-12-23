@@ -26,7 +26,7 @@ where
     let current = root.current;
     let keys = create_memo(move || keys.get());
     let container = create_memo(move || container.get());
-    let roving = Roving::new(keys, current, RovingOptions::default());
+    let roving = Roving::new(keys, root.tab_stop(keys), RovingOptions::default());
     root.arrange(
         Layout {
             roving,
