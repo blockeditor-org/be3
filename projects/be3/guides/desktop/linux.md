@@ -28,8 +28,8 @@ The parts:
 ## Where the code is
 
 - `projects/be3/crates/be-host-wayland`: the compositor (smithay). `Compositor` is its face to be-host;
-  `state.rs` the protocol handlers; `windows.rs` the window list (`Windows`, `WindowInfo`);
-  `view.rs` the `WindowView`; `compositor/clipboard.rs` the clipboard; `xwayland.rs` the X11 window manager.
+  `state.rs` the protocol handlers; `windows.rs` the window list (`Windows`, `WindowInfo`) and
+  what the host does with each window (`place`, `picture`, `deliver`); `compositor/clipboard.rs` the clipboard; `xwayland.rs` the X11 window manager.
 - `projects/be3/crates/be-host-programs`: the `.desktop` entries, how to run them and their icons,
   which the compositor, the desktop host and the D-Bus services read.
 - `projects/be3/crates/be-host-desktop`: `desktop_host/linux.rs` implements `DesktopHost` over the compositor;

@@ -36,7 +36,7 @@ shows each in a layer of its own over every window, as a view anchored outside i
 escapes it, which takes presses there; over a window, the cursor its program asks for shows
 (`frame-done.cursor-window`). What the
 root's router delivers to a window's layer comes back with the root's frame (`frame-done.host-input`)
-and reaches the compositor as the window's view would catch it (`DesktopHost::deliver`). The root
+and is handed to the compositor (`DesktopHost::deliver`). The root
 floats the app windows the desktop opens (be-sdk-root's `floating.rs`).
 
 To run it headless: `./scripts/buck run //projects/be3/crates/be-host:dev -- --desktop`, then drive it

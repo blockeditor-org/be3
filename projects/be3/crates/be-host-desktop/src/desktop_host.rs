@@ -155,25 +155,22 @@ pub trait DesktopHost {
         Vec::new()
     }
 
-    /// What `window` shows, for a host that composites program windows itself rather than in
-    /// their views (be-host's `RootShell`): none until it drew, and none on a platform whose
-    /// windows are not textures.
+    /// What `window` shows, which the host composites (be-host's `RootShell`): none until it
+    /// drew.
     fn picture(_window: HostWindowId) -> Option<WindowPicture> {
         None
     }
 
-    /// The program windows a host that composites them itself shows this frame, each with its
-    /// size in its logical pixels and the transform from them to the host window's points (its
-    /// layer's, which may zoom or turn it): each configured to its size, as a view laid out there
-    /// configures it, with its popups kept on the screen as it shows there, and every other one
-    /// it showed before let go of, as a view's going does.
+    /// The program windows the host shows this frame, each with its size in its logical pixels
+    /// and the transform from them to the host window's points (its layer's, which may zoom or
+    /// turn it): each configured to its size, with its popups kept on the screen as it shows
+    /// there, and every other one it showed before let go of.
     fn place_windows(_placed: &[(HostWindowId, beui::Vec2, be_lib_layers::Affine)]) {}
 
-    /// Hands `window`, which a host that composites windows itself shows (`place_windows`),
-    /// what its router delivered to it, in the window's logical pixels, each with when it was
-    /// sampled: the pointer, the keys and the keyboard's focus, as its view would catch them.
-    /// `over` is another window the pointer is over while a press on this one holds it, the
-    /// positions in its pixels, which a drag the program began enters.
+    /// Hands `window`, which the host shows (`place_windows`), what the root's router delivered
+    /// to it, in the window's logical pixels, each with when it was sampled: the pointer, the keys
+    /// and the keyboard's focus. `over` is another window the pointer is over while a press on this
+    /// one holds it, which a drag the program began enters.
     fn deliver(
         _window: HostWindowId,
         _input: Vec<(beui::Input, std::time::Instant)>,
@@ -238,8 +235,7 @@ impl WindowPicture {
         self.source.key() == other.source.key()
     }
 
-    /// It was drawn, which the program hears with its next frame callbacks, as when its view
-    /// draws it.
+    /// It was drawn, which the program hears with its next frame callbacks.
     pub fn painted(&self) {
         self.source.painted();
     }

@@ -140,13 +140,9 @@ LAYER_DENY = {
 LAYER_DENY_REACHING = {crate: HOST_PLATFORM_DENY for crate in HOST_PLATFORM + ["be-sdk-api", "be-sdk-descriptors"]}
 
 # Who may build UI of beui's components, by themselves or with the facade that holds them: every
-# family that may use beui but be-host's, as the host shows its root and draws no UI of its own
-# (projects/be3/plans/host_as_platform_adapter.md, step 31a, which says what the crates of its
-# family named here still draw).
+# family that may use beui but be-host's, as the host shows its root and draws no UI of its own.
 COMPONENT_USERS = [
     "be-app",
-    "be-host-desktop",
-    "be-host-wayland",
     "be-root",
     "be-sdk",
     "be-server-portal-ui",

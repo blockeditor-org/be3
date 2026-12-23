@@ -1351,8 +1351,7 @@ impl Draw for ShownLayers {
                     };
                     bound.push((pipelines.bind(texture), quad));
                 }
-                // Each of a program window's surfaces, as its view's drawing draws them
-                // (be-host-wayland's `WindowDraw`).
+                // Each of a program window's surfaces.
                 Shown::Window(picture) => {
                     for surface in &picture.surfaces {
                         let Some(placed) = surface_layer(layer, surface) else {
@@ -1363,7 +1362,7 @@ impl Draw for ShownLayers {
                             opaque: surface.opaque,
                             ..compose::quad(&placed, at.pixels_per_point, [0.0; 2])
                         };
-                        // On whole pixels when upright, as its view's drawing places it, so a
+                        // On whole pixels when upright, so a
                         // buffer drawn one texel a pixel stays sharp.
                         if quad.rotation == 0.0 {
                             let [left, top, right, bottom] = quad.rect;

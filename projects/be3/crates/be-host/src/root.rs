@@ -1425,8 +1425,7 @@ impl RootShell {
                 .filter(|request| matches!(request, WindowRequest::Open { .. }))
                 .map(|request| WindowReport::Closed(request.window())),
         );
-        // What the root's router delivered to the program windows it placed, which each hears
-        // as its view would have caught it.
+        // What the root's router delivered to the program windows it placed.
         if self.core.desktop {
             let clock = self.time_origin.unwrap_or_else(|| context.clock().now());
             for delivered in &done.host_input {
@@ -1914,7 +1913,7 @@ impl beui::native::Program for RootShell {
             every_sample,
             fullscreen,
         } = self.requests;
-        // Over a program window, the cursor its program asks for, as its view showed it.
+        // Over a program window, the cursor its program asks for.
         let (cursor, image) = match cursor_window.filter(|_| self.core.desktop) {
             Some(window) => program_cursor(window),
             None => (cursor, None),
