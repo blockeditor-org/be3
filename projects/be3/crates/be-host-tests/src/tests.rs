@@ -722,9 +722,8 @@ fn work_in_a_text(host: &mut HostTest) {
 /// panel.
 fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     open_add_to_my_files(host);
-    host.settles_at_once("the card of block types opening", |host| {
-        tap(host, "#picker.more")
-    });
+    tap(host, "#picker.more");
+    host.wait("#picker.search");
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
     host.settles_at_once("a chat made", |host| tap(host, "ListBoxOption \"Chat\""));
     host.key("Enter");

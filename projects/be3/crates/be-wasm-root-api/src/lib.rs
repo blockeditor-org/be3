@@ -1006,19 +1006,6 @@ pub mod frames {
         pub safe_area: SafeArea,
     }
 
-    /// What a frame shows that its placer has yet to make room for (`frame-done.unsettled`).
-    #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum Unsettled {
-        #[default]
-        Nothing,
-        /// A view as large as its content, which is another size: an editor may do so without end.
-        Resized,
-        /// An editor that has its content as of this frame, having shown nothing before: it does so
-        /// once.
-        Opened,
-    }
-
     /// A drawn frame.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -1065,11 +1052,13 @@ pub mod frames {
         /// nothing the lock hides shows after a lock request or a resume, and counts them as the
         /// lock drawn, which a suspend waits for.
         pub locked: bool,
-        /// What the frame shows that its placer has yet to make room for. What follows from it is
-        /// still under way: the placer takes it in, and what it holds is drawn in the room that
-        /// leaves. A host that can wait on the root's instances steps the root again in the same
-        /// frame until they are done with that, so it shows whole at once and not piece by piece.
-        pub unsettled: Unsettled,
+        /// The instances something opens in as of this frame, by their handles: each app that has
+        /// the content of an editor (a tab's or a window's, or a dialog, not a block among
+        /// another's content), having shown nothing of it before, and those that place it. What follows is still under way: the placers make room for it,
+        /// and it is drawn in the room that leaves. A host that can wait on the root's instances
+        /// steps the root again in the same frame until these are done with that, so it shows
+        /// whole at once and not piece by piece.
+        pub opening: Vec<u64>,
     }
 
     /// What the root asks of one window in a frame (`frame-done.windows`).
@@ -1239,7 +1228,7 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 pub use compositor::{Fit, Picture, Pictures, PlacedWindow};
 pub use frames::{
     AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, SafeArea,
-    ShownWindow, Unsettled, WindowSize,
+    ShownWindow, WindowSize,
 };
 
 impl AskedOfWindow {

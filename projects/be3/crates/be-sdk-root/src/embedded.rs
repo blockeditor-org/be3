@@ -61,7 +61,7 @@ use be_sdk_app_host::{
     session::{LOAD_TIMEOUT, Session, SessionFailure, SessionState},
     wire::Wire,
 };
-use be_wasm_root_api::{Unsettled, host::guest as host};
+use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::{OpenedEditor, Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
@@ -310,9 +310,9 @@ struct State {
     /// The children each of its editors' views placed, as its last layout applied said
     /// (`Embedded::placed`).
     placed: Vec<ChildPlacements>,
-    /// What it showed since the root last asked that its placer has yet to make room for
-    /// (`Embedded::take_unsettled`).
-    unsettled: Unsettled,
+    /// Its editors shown as editors, not previews, whose content came in since the root last asked
+    /// (`Embedded::take_opened`).
+    opened: Vec<EditorInstanceId>,
     /// Whether what its views placed changed since the root last read it (`Embedded::placed`):
     /// the root owes its host the frame that shows that.
     placing: bool,
@@ -582,7 +582,7 @@ impl Embedded {
             windows: HashMap::default(),
             window_changes: 0,
             placed: Vec::new(),
-            unsettled: Unsettled::Nothing,
+            opened: Vec::new(),
             placing: false,
             docks: Vec::new(),
             told: Vec::new(),
@@ -1602,9 +1602,9 @@ impl Embedded {
         Some((painted.width, painted.height))
     }
 
-    /// What it showed since this was last asked that its placer has yet to make room for.
-    pub(crate) fn take_unsettled(&self) -> Unsettled {
-        std::mem::take(&mut self.state.borrow_mut().unsettled)
+    /// Its editors shown as editors whose content came in since this was last asked.
+    pub(crate) fn take_opened(&self) -> Vec<EditorInstanceId> {
+        std::mem::take(&mut self.state.borrow_mut().opened)
     }
 
     /// Whether its screen `screen` was last painted while its view still waited for something
@@ -3222,7 +3222,7 @@ impl State {
                     screen.instance == instance
                         && screen.placement == ViewPlacement::Parent(be_sdk_api::ParentView::Main)
                 }) {
-                    self.unsettled = Unsettled::Opened;
+                    self.opened.push(instance);
                 }
                 self.presenting.forget(instance);
                 let views = self.view_states.keys().copied();
@@ -3425,10 +3425,6 @@ impl State {
         for size in sizes {
             let before = self.used.insert(size.screen, size);
             changed |= before != Some(size);
-            // A placer shows nothing before it hears a first size.
-            if before.is_some_and(|before| before != size) {
-                self.unsettled = self.unsettled.max(Unsettled::Resized);
-            }
         }
         // A Running Apps panel lists the room each screen used.
         if changed {

@@ -49,8 +49,7 @@ use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
-    AskedOfWindow, FrameDone, FrameRequest, Unsettled, frames, host::guest as host, input,
-    paintings, status,
+    AskedOfWindow, FrameDone, FrameRequest, frames, host::guest as host, input, paintings, status,
 };
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, guest::Instance};
 
@@ -505,15 +504,15 @@ impl Frames {
 
     /// Whether the frame it draws is to be followed by another (`NEVER_SETTLES`): it then asks its
     /// host something, whose answer steps it again.
-    fn unsettled(&self) -> Unsettled {
+    fn opening(&self) -> Vec<u64> {
         let Some(left) = self.unsettled.get().checked_sub(1) else {
-            return Unsettled::Nothing;
+            return Vec::new();
         };
         self.unsettled.set(left);
         be_wasm_ops::guest::spawn(async {
             let _ = host::share_sheet().await;
         });
-        Unsettled::Opened
+        vec![0]
     }
 
     /// Fills its own surface with `ROOT_COLOR`.
@@ -654,7 +653,7 @@ impl Frames {
             apps_in_use: None,
             window_requests: opened.take_requests(),
             locked: false,
-            unsettled: self.unsettled(),
+            opening: self.opening(),
         }
     }
 

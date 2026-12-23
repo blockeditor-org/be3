@@ -1171,6 +1171,12 @@ impl Child {
         self.editor.hosted()
     }
 
+    /// Whether something opens as its content comes in: it has a frame of its own or is a dialog. A
+    /// block among its placer's content only comes into view: scrolling shows one after another.
+    fn opens(&self) -> bool {
+        self.placement.own_frame || matches!(self.shown, Shown::Dialog(_))
+    }
+
     /// Whether it is placed as a preview, which shows its editor's preview view.
     fn previewed(&self) -> bool {
         self.placement.mode == ChildMode::Preview
@@ -3201,6 +3207,33 @@ impl Children {
             }
         }
         apps
+    }
+
+    /// The instances something opens in (`frame-done.opening`) of `parent` and its children, any
+    /// number of levels deep: of each of the editors `opened` (`Embedding::take_opened`) that opens
+    /// something (`Child::opens`), its own and those of the editors placing it. Each found is taken
+    /// from `opened`, which keeps those that have no place yet.
+    pub fn take_opening(
+        &self,
+        parent: &Hosted,
+        opened: &mut Vec<(u64, EditorInstanceId)>,
+    ) -> Vec<u64> {
+        let mut opening = Vec::new();
+        for child in &self.shown {
+            if let Showing::Shown { hosted, .. } = &*child.editor.showing.borrow() {
+                let instance = hosted.app.instance();
+                let before = opened.len();
+                opened.retain(|opened| *opened != (instance, hosted.editor));
+                if child.opens() && opened.len() < before {
+                    opening.push(instance);
+                }
+                opening.extend(child.editor.nested.borrow().take_opening(hosted, opened));
+            }
+        }
+        if !opening.is_empty() {
+            opening.push(parent.app.instance());
+        }
+        opening
     }
 
     /// The host panels placed, any number of levels deep, which the root draws itself and shows

@@ -96,7 +96,6 @@ use be_sdk_api::HostWindowId;
 use be_sdk_app_host::pacing::FrameClock;
 use be_wasm_root_api::FrameRequest;
 #[cfg(not(target_arch = "wasm32"))]
-use be_wasm_root_api::Unsettled;
 use be_wasm_root_host::Root;
 use beui::color::{Color, Color32};
 use beui::reactive::*;
@@ -200,12 +199,22 @@ pub(crate) const SHOWN: &str = "root";
 /// and the stores take what the files and the session wrote for that.
 const ROOT_PASSES: usize = 8;
 
-/// How long a frame is held from when it first was unsettled, as one an editor opens in, for what
-/// follows from it (`frame-done.unsettled`), after which it shows what it has and what is still to
-/// come shows in the frames after. Everything else in the window (a scroll, a drag, what an app
-/// animates) is held with it.
+/// How long a frame something opens in (`frame-done.opening`) is held for what follows from that,
+/// after which it shows what it has and what is still to come shows in the frames after. Everything
+/// else in the window (a scroll, a drag, what an app animates) is held with it.
 #[cfg(not(target_arch = "wasm32"))]
-const SETTLING_PATIENCE: Duration = Duration::from_millis(100);
+const SETTLING_PATIENCE: Duration = Duration::from_millis(50);
+
+/// How long after a frame was held the next may be: of a burst of openings (a restored session's
+/// tabs) one frame is held, not one after another.
+#[cfg(not(target_arch = "wasm32"))]
+const HOLDS_APART: Duration = Duration::from_millis(500);
+
+/// Whether a frame may be held at `now`, the last one having been until `settled_at`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn may_hold(settled_at: Option<Instant>, now: Instant) -> bool {
+    settled_at.is_none_or(|settled_at| now >= settled_at + HOLDS_APART)
+}
 
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
 /// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before
@@ -404,6 +413,9 @@ pub struct RootShell {
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
+    /// When a frame was last held for something opening in it (`HOLDS_APART`).
+    #[cfg(not(target_arch = "wasm32"))]
+    settled_at: Option<Instant>,
     /// Wakes the window for a frame, which asks the root for what drive asked.
     waker: Option<be_lib_window_system::app::Waker>,
     /// The generation of the host's notices the root was last handed.
@@ -756,6 +768,8 @@ impl RootShell {
             #[cfg(target_os = "android")]
             splash_gone: false,
             passes: beui::native::FrameTimes::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            settled_at: None,
             waker: None,
             notices: None,
             pasted: Rc::default(),
@@ -1174,11 +1188,10 @@ impl RootShell {
             let mut until = deadline;
             let mut longest_work = Duration::ZERO;
             let mut made_room = false;
-            // Whether what follows from the frame is taken in with it (`frame-done.unsettled`),
-            // and until when while the clock runs.
-            let mut unsettled = false;
+            // The instances something opened in, whose answers are taken in with this frame
+            // (`frame-done.opening`), and until when while the clock runs.
+            let mut opening: Vec<u64> = Vec::new();
             let mut settling: Option<Instant> = None;
-            let mut opened = false;
             let window = loop {
                 let pass_started = Instant::now();
                 let Some(root) = &mut self.root else {
@@ -1196,7 +1209,7 @@ impl RootShell {
                 } else if request.clock_stopped {
                     root.finish_app_steps(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);
                 } else if let Some(patience) = settling {
-                    root.settle(patience);
+                    root.settle(&opening, patience);
                 }
                 let done = match root.frame(request.clone(), until) {
                     Ok(done) => done,
@@ -1208,17 +1221,17 @@ impl RootShell {
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
                 let waited = root.waited();
-                if done.unsettled != Unsettled::Nothing && !request.presents_late {
-                    unsettled = true;
-                    if self.sim.is_none() && !request.clock_stopped {
-                        settling.get_or_insert_with(|| Instant::now() + SETTLING_PATIENCE);
-                    }
-                    // What led up to an editor's opening showed nothing of it, so what follows has
-                    // all the passes: once, as an app may open one after another without end.
-                    if done.unsettled == Unsettled::Opened && !std::mem::replace(&mut opened, true)
-                    {
+                let now = Instant::now();
+                let timed = self.sim.is_none() && !request.clock_stopped;
+                let holds = !timed || may_hold(self.settled_at, now);
+                if !done.opening.is_empty() && !request.presents_late && holds {
+                    // What led up to it showed nothing of it, so what follows has all the passes:
+                    // once, as an app may open one editor after another without end.
+                    if opening.is_empty() {
                         passes = 0;
+                        settling = timed.then(|| now + SETTLING_PATIENCE);
                     }
+                    opening.extend(&done.opening);
                 }
                 let wants_more = done
                     .next
@@ -1254,13 +1267,14 @@ impl RootShell {
                 let served = !request.presents_late
                     && self.root.as_mut().is_some_and(|root| {
                         root.host_sent() > left
-                            || ((request.clock_stopped || unsettled) && {
+                            || ((request.clock_stopped || !opening.is_empty()) && {
                                 // Once they finished their steps, so whether they owe the root
                                 // does not depend on how fast their threads ran.
+                                let among = settling.map(|_| &opening[..]);
                                 match settling {
                                     _ if self.sim.is_some() => {}
                                     Some(patience) => {
-                                        root.settle(patience);
+                                        root.settle(&opening, patience);
                                     }
                                     None => {
                                         root.finish_app_steps(
@@ -1268,7 +1282,7 @@ impl RootShell {
                                         );
                                     }
                                 }
-                                root.instances_owe() || (unsettled && wants_more)
+                                root.instances_owe(among) || (!opening.is_empty() && wants_more)
                             })
                     });
                 let again = self.passes_again(served, passes, longest_work, deadline, settling);
@@ -1299,6 +1313,9 @@ impl RootShell {
                     false => Instant::now(),
                 };
             };
+            if settling.is_some() {
+                self.settled_at = Some(Instant::now());
+            }
             self.show_window(context, window);
             self.publish_trees(context, area);
             // The root's frame is the wait on its apps; what follows until the window's frame is

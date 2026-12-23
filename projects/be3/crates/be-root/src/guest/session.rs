@@ -764,6 +764,20 @@ impl Root {
         }
     }
 
+    /// The instances something opens in as of this frame (`frame-done.opening`).
+    pub(super) fn opening(&self, embedding: &be_sdk_root::Embedding) -> Vec<u64> {
+        let mut opened = embedding.take_opened();
+        if opened.is_empty() {
+            return Vec::new();
+        }
+        let mut opening = self
+            .with_session(|hosted, children| children.take_opening(hosted, &mut opened))
+            .unwrap_or_default();
+        // The session's own, and one that makes a block whose tab has yet to open.
+        opening.extend(opened.iter().map(|(instance, _)| *instance));
+        opening
+    }
+
     /// Takes back the active children the presses and Escapes of a window's input took back
     /// (`Routed::pressed`, `Children::revoke`), whose placers hear it with the next frame.
     pub(super) fn revoke_children(&self, pressed: &[Pressed]) {
