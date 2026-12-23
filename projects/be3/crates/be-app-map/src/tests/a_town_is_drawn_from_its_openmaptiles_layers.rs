@@ -20,9 +20,12 @@ fn a_town_is_drawn_from_its_openmaptiles_layers() {
     })));
     let mut editor = holding(BeuiTest::editing(Uuid::new_v4()), content);
 
+    let mut tile = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(ZELL_AM_SEE), &mut tile)
+        .expect("the tile unpacks");
     let served = serve_tiles_with_each(&mut editor, |url| {
         match url.ends_with("/14/8774/5741.pbf") {
-            true => ZELL_AM_SEE.to_vec(),
+            true => tile.clone(),
             false => Vec::new(),
         }
     });
