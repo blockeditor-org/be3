@@ -58,6 +58,7 @@ struct Response
   1 status
   2 headers
   3 body
+  4 url
 
 struct TimersSleepUntilArgs
   1 at
