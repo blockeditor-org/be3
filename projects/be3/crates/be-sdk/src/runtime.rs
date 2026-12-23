@@ -68,13 +68,18 @@ impl Runtime {
         self.session.hello()
     }
 
-    pub(crate) fn step(
-        &mut self,
-        batch: Vec<Delivery>,
-        woken: bool,
-        wire: &Shared,
-    ) -> Result<bool, String> {
-        let mut changed = woken;
+    /// The app begins to take in what came, before the calls that wait for it hear it.
+    pub(crate) fn begin_step(&self) {
+        self.screens.begin_step();
+    }
+
+    /// The step is done, and all it said is on its way.
+    pub(crate) fn end_step(&self) {
+        self.screens.end_step();
+    }
+
+    pub(crate) fn step(&mut self, batch: Vec<Delivery>, wire: &Shared) -> Result<bool, String> {
+        let mut changed = false;
         if let Some((serial, ran, answers)) = self.laid.take()
             && let Some(surfaces) = &mut self.surfaces
         {
@@ -125,13 +130,11 @@ impl Runtime {
                     }
                     // The host took the last screen away after it asked, and both came in one
                     // step: no frame follows to answer the draw, and a host waits on each it asked.
-                    // Nor does one follow for an app of no screens, which has what its editors
-                    // say of themselves to send all the same.
+                    // Nor does one follow for an app of no screens. What it laid out is sent all
+                    // the same, with what its editors say of themselves: a `frame-needed` before
+                    // it would be met by this draw.
                     None => {
-                        let commit = self.screens.commit();
-                        if !commit.editors.is_empty() || !commit.views.is_empty() {
-                            be_sdk_api::host::guest::laid_out(commit).detach();
-                        }
+                        be_sdk_api::host::guest::laid_out(self.screens.commit()).detach();
                         wire.drawn(
                             PresentCommit {
                                 serial: self.screens.serial(),
@@ -156,7 +159,10 @@ impl Runtime {
         for painted in paintings {
             painted.send(self.screens.paintings());
         }
-        if self.screens.outbound() && !self.asked && self.surfaces.is_some() {
+        // What an editor heard, in this step too, asks for a frame, but for what a frame just laid
+        // out marked: that waits for its painting (`Screens::dirty`, above).
+        let marked = self.screens.take_woken() && self.laid.is_none();
+        if (self.screens.outbound() || marked) && !self.asked && self.surfaces.is_some() {
             self.asked = true;
             be_sdk_api::host::guest::frame_needed().detach();
         }

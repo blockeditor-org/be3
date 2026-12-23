@@ -337,12 +337,8 @@ fn live_text(
 ) -> TextAreaState {
     let object = ObjectId::from_uuid(id);
     let editor = state.editor();
-    let host = editor.host();
     let content = state.content();
-    let document = Arc::new(LiveText::new(
-        FieldOf::<Canvas>::rich(object, Entity::TEXT),
-        host.waker(),
-    ));
+    let document = Arc::new(LiveText::new(FieldOf::<Canvas>::rich(object, Entity::TEXT)));
     let _ = untrack(|| content.read(|content| document.adopt(content)));
     document.take_external_edit();
     let area = TextAreaState::with_schema(
