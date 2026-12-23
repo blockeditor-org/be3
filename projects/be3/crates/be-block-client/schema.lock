@@ -273,6 +273,7 @@ struct Pending
   8 references
   9 metadata
   10 journal
+  11 journaled
 
 struct Pinned
   1 root

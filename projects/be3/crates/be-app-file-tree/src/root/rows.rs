@@ -14,12 +14,12 @@ use be_sdk_beui::be_block::{HomeContent, SettingsContent, my_files};
 use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
 use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStateKind};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
+use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_BOXES, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK,
     ICON_USERS, named,
 };
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
