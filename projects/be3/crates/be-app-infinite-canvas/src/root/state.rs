@@ -567,7 +567,10 @@ struct CanvasCells {
     written_points: Cell<usize>,
     drafting: Cell<Option<Uuid>>,
     color: Cell<Option<PresenceColor>>,
-    stage: Cell<Rect>,
+    stage: Signal<Rect>,
+    /// The canvas point a block is picked for, and where the frame shows it.
+    picking_at: Signal<CanvasPoint>,
+    picking_from: Memo<Pos2>,
     stroke: RefCell<Option<Stroke>>,
     drawing_tool: Cell<PixelTool>,
     /// The drag board the canvas's moves are carried on.
@@ -736,6 +739,16 @@ impl CanvasState {
         let peer_carets = create_memo(move || presence.with(|presence| presence.carets.clone()));
         let pointer = create_signal(None);
         let caret = create_signal(None);
+        let stage = create_signal(Rect::ZERO);
+        let picking_at = create_signal(CanvasPoint::default());
+        let picking_from = create_memo(move || {
+            let (stage, at) = (stage.get(), picking_at.get());
+            let seen = Rect::from_min_size(Pos2::ZERO, stage.size());
+            camera_view(editor.canvas().get(), editor.world().get(), seen, None)
+                .map_or(stage.center(), |camera| {
+                    camera.to_screen(pos2(at.x, at.y)) + stage.min.to_vec2()
+                })
+        });
         let cells = store(CanvasCells {
             content,
             rendering: RefCell::new(Vec::new()),
@@ -761,7 +774,9 @@ impl CanvasState {
             written_points: Cell::new(0),
             drafting: Cell::new(None),
             color: Cell::new(None),
-            stage: Cell::new(Rect::ZERO),
+            stage,
+            picking_at,
+            picking_from,
             stroke: RefCell::new(None),
             drawing_tool: Cell::new(PixelTool::Pencil),
             board: beui::styled::drag_board(),
@@ -893,12 +908,12 @@ impl CanvasState {
 
     /// The stage in its canvas's own points, which the camera is in.
     fn seen(&self) -> Rect {
-        Rect::from_min_size(Pos2::ZERO, self.cells.value().stage.get().size())
+        Rect::from_min_size(Pos2::ZERO, self.cells.value().stage.get_untracked().size())
     }
 
     /// Where the stage's canvas is in the frame, whose points the pointer and drops are in.
     fn stage_corner(&self) -> Vec2 {
-        self.cells.value().stage.get().min.to_vec2()
+        self.cells.value().stage.get_untracked().min.to_vec2()
     }
 
     pub(crate) fn framed(&self) -> Option<WorldRect> {
@@ -2808,11 +2823,9 @@ impl CanvasState {
 
     pub(crate) fn open_block_picker(self, center: Option<CanvasPoint>) {
         let at = center.unwrap_or_else(|| self.viewport_center());
-        let Some(camera) = self.camera() else {
-            return;
-        };
-        let on_screen = camera.to_screen(pos2(at.x, at.y)) + self.stage_corner();
-        self.pick_block_from(center, Rect::from_min_size(on_screen, Vec2::ZERO));
+        let cells = self.cells.value();
+        cells.picking_at.set(at);
+        self.pick_block_from(Some(at), cells.picking_from);
     }
 
     pub(crate) fn open_block_picker_at(self, button: NodeRef) {
@@ -3810,7 +3823,7 @@ impl CanvasState {
             return;
         };
         let shown = camera.rect_to_screen(bounds.rect());
-        let stage = self.cells.value().stage.get();
+        let stage = self.cells.value().stage.get_untracked();
         self.editor.fit(
             view.rect_to_canvas(shown),
             stage.expand(-FIT_MARGIN),

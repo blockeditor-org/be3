@@ -25,6 +25,7 @@ use crate::root::state::{attach_component, remove_component, set_component_value
 use be_sdk_beui::beui::{PenPhase, PointerButton};
 use be_type_infinite_canvas::CanvasContent;
 
+mod a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it;
 mod a_canvas_copy_names_its_blocks_only_in_refs;
 mod a_canvas_paste_refuses_refs_that_do_not_match_its_blocks;
 mod a_card_dragged_out_of_a_canvas_is_its_block_elsewhere;

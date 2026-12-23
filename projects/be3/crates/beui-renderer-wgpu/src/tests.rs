@@ -99,6 +99,7 @@ mod turning_a_filter_off_repaints_the_frame_it_had_blurred;
 mod two_fills_meeting_on_a_seam_paint_as_one;
 mod two_filters_each_change_the_region_they_cover;
 mod two_regions_repainted_under_a_blur_match_a_full_repaint;
+mod two_renderers_on_one_set_of_resources_make_their_pipelines_once;
 mod two_renderers_on_one_set_of_resources_share_their_glyphs_and_images;
 mod zoomed_text_stretches_the_glyphs_it_was_rasterised_at;
 
@@ -185,7 +186,11 @@ impl Target {
     }
 
     pub fn in_format(format: wgpu::TextureFormat) -> Self {
-        let instance = wgpu::Instance::default();
+        Self::of(&wgpu::Instance::default(), format)
+    }
+
+    /// One on a device of its own of `instance`.
+    pub fn of(instance: &wgpu::Instance, format: wgpu::TextureFormat) -> Self {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
             force_fallback_adapter: false,

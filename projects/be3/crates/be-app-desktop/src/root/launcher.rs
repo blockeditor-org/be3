@@ -8,7 +8,7 @@ use be_sdk_beui::{Editor, HostProgram, ProgramAction, ProgramCatalog, ProgramsWa
 const ICON_POINTS: f32 = 32.0;
 const RUN: &str = "run";
 const COLUMNS: usize = 4;
-const RESULTS_HEIGHT: f32 = 320.0;
+const RESULTS_HEIGHT: Size = Size::Custom(320.0);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Programs {
@@ -154,8 +154,10 @@ pub(super) fn ProgramSearch(
                     false => COLUMNS,
                 }}
                 focused
-                list_height=RESULTS_HEIGHT
-                fill_height={steady}
+                list_height={move || match steady.get() {
+                    true => Length::Size(RESULTS_HEIGHT),
+                    false => Length::AtMost(RESULTS_HEIGHT),
+                }}
                 placeholder="Search programs, or type a command"
                 label="Search programs"
                 id="desktop.apps"

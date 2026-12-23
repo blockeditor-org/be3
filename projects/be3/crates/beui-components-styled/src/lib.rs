@@ -126,7 +126,7 @@ pub use color_input::ColorInput;
 pub use color_picker::{ColorPicker, DEFAULT_SWATCHES};
 pub use color_wheel::{ColorWheel, WHEEL_SIZE, WheelModel};
 pub use command_palette::CommandPalette;
-pub use context_menu::{ContextMenu, MenuPopup, MenuRows};
+pub use context_menu::{ContextMenu, MenuAnchor, MenuPopup, MenuRows};
 pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
 pub use date_time_picker::DateTimePicker;
 pub use dialog::{Dialog, DialogBody, DialogFrame, DialogMessage};

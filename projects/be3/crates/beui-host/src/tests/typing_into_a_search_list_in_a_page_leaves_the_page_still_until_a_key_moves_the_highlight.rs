@@ -29,7 +29,7 @@ fn typing_into_a_search_list_in_a_page_leaves_the_page_still_until_a_key_moves_t
                                 api={list}
                                 items
                                 query
-                                list_height=2000.0
+                                list_height={Length::AtMost(Size::Custom(2000.0))}
                                 on_select={|_: String| {}}
                             />
                         </List>

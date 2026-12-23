@@ -20,13 +20,13 @@ use beui_components_unstyled::{
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::Pos2;
 use beui_view::types::TextAlign;
 use beui_view::types::Track;
 use beui_view::types::icons::{
     ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_DOT,
 };
 use beui_view::types::{Align, Align2, Direction};
+use beui_view::types::{Pos2, Vec2};
 
 const PADDING_HORIZONTAL: Space = Space::Lg;
 const PADDING_VERTICAL: Space = Space::Sm;
@@ -79,13 +79,36 @@ pub(crate) fn TextMenuParts(grow: Prop<f32>, children: Child) -> NodeId {
     }
 }
 
-/// A menu of its own beside `anchor`, or, without one, filling the window it is the menu of.
+/// Where a menu of its own opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum MenuAnchor {
+    /// Over the whole window it is the menu of.
+    #[default]
+    Window,
+    /// Beside a node.
+    Node(NodeRef),
+    /// At a point of a node, in the node's own units. The menu then moves with the node.
+    Point(NodeRef, Vec2),
+}
+
+impl IntoProp<MenuAnchor> for &NodeRef {
+    fn into_prop(self) -> Prop<MenuAnchor> {
+        Prop::Static(MenuAnchor::Node(*self))
+    }
+}
+
+impl IntoProp<MenuAnchor> for NodeRef {
+    fn into_prop(self) -> Prop<MenuAnchor> {
+        (&self).into_prop()
+    }
+}
+
+/// A menu of its own at its `anchor`.
 #[component]
 pub fn MenuPopup(
     items: Children<MenuItem>,
-    anchor: Option<Prop<OverlayAnchor>>,
+    #[prop(default = MenuAnchor::Window)] anchor: Prop<MenuAnchor>,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = false)] sheet: Prop<bool>,
     overlay: Option<NodeRef>,
 ) -> NodeId {
@@ -93,11 +116,28 @@ pub fn MenuPopup(
         true => SheetWhen::Always,
         false => SheetWhen::Touched,
     });
-    let placement = match anchor.is_some() {
-        true => Placement::Menu,
-        false => Placement::Fill,
-    };
-    let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Point(Pos2::ZERO)));
+    let anchor = create_memo(move || anchor.get());
+    let placement = create_memo(move || match anchor.get() {
+        MenuAnchor::Window => Placement::Fill,
+        MenuAnchor::Node(_) | MenuAnchor::Point(..) => Placement::Menu,
+    });
+    // Where the point is as the menu opens: the popup then follows the node itself.
+    let at = create_memo(move |was: Option<&Option<Pos2>>| {
+        if !open.get() {
+            return was.copied().flatten();
+        }
+        let MenuAnchor::Point(node, at) = anchor.get() else {
+            return None;
+        };
+        let shown = measure(node.try_get()?);
+        // Followed only until the node is laid out.
+        let shown = shown.get_untracked().or_else(|| shown.get())?;
+        Some(shown.rect.min + at * shown.scale())
+    });
+    let anchor = create_memo(move || match anchor.get() {
+        MenuAnchor::Window => OverlayAnchor::Point(Pos2::ZERO),
+        MenuAnchor::Node(node) | MenuAnchor::Point(node, _) => OverlayAnchor::Node(node),
+    });
     view! {
         <unstyled::Menu items open at>||
             <List spacing=Space::None>

@@ -7,8 +7,8 @@ use crate::anchored::{Anchored, PopupHandle, SheetWhen};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::Placement;
 use beui_view::types::{Key, KeyPhase, PointerPress};
-use beui_view::types::{Placement, Pos2};
 
 pub const TOOLTIP_DELAY: Duration = Duration::from_millis(450);
 
@@ -71,7 +71,6 @@ pub fn Tooltip(
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = TOOLTIP_DELAY)] delay: Duration,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
     children: Child,
     face: RenderFn<TooltipHandle, NodeId>,
@@ -195,7 +194,6 @@ pub fn Tooltip(
                 {children}
                 <Anchored
                     anchor=anchor
-                    at
                     placement
                     sheet=SheetWhen::Never
                     policy=LayerPolicy::Inert

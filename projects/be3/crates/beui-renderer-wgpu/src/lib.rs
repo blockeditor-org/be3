@@ -1638,7 +1638,9 @@ impl Renderer {
         let wanted = (onto.first || onto.drawn.get()) && !self.resources.lost();
         if wanted {
             if vello.format != format || !vello.made() {
-                vello.make(device, queue, format, onto.size);
+                let mut shared = self.resources.0.borrow_mut();
+                vello.renderer = Some(shared.vello(queue, format, onto.size));
+                vello.format = format;
             }
             // vello_gpu's buffers hold one render, so a render after another (past a drawing, into
             // a group's or filter's layer) waits for the encoder to be submitted: a frame split N
@@ -2126,22 +2128,6 @@ impl Vello {
 
     fn made(&self) -> bool {
         self.renderer.is_some()
-    }
-
-    fn make(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        format: wgpu::TextureFormat,
-        (width, height): (u32, u32),
-    ) {
-        let config = vello_gpu::RenderTargetConfig {
-            format,
-            width: width.clamp(1, u32::from(u16::MAX)) as u16,
-            height: height.clamp(1, u32::from(u16::MAX)) as u16,
-        };
-        self.renderer = Some(vello_gpu::Renderer::new(device, queue, &config));
-        self.format = format;
     }
 }
 

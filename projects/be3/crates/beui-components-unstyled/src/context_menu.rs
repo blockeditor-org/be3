@@ -62,7 +62,7 @@ pub fn ContextMenu(
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let (open, at) = (create_signal(false), create_signal(None));
-    let root = MenuRoot::new(items, built, open.into(), at.into());
+    let root = MenuRoot::new(items, built, open.into(), at.into_prop());
     let (holder, focusing) = (root.anchor, root.focusing);
     // Only a menu the toolbar's More opened leaves the focus where it was.
     create_effect(move || {
