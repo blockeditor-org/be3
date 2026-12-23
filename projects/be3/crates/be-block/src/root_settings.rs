@@ -53,8 +53,9 @@ pub fn own_settings_blocks(graph: &dyn SettingsGraph) -> Option<Vec<Uuid>> {
     Some(blocks)
 }
 
-pub fn is_own_settings(graph: &dyn SettingsGraph, block: Uuid) -> bool {
-    own_settings_blocks(graph).is_some_and(|blocks| blocks.contains(&block))
+/// Whether the account authored the settings `block`, or `None` until the roots have been listed.
+pub fn is_own_settings(graph: &dyn SettingsGraph, block: Uuid) -> Option<bool> {
+    own_settings_blocks(graph).map(|blocks| blocks.contains(&block))
 }
 
 #[derive(Clone, Debug, PartialEq)]
