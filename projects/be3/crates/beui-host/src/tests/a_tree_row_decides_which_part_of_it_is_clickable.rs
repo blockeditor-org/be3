@@ -21,7 +21,7 @@ fn a_tree_row_decides_which_part_of_it_is_clickable() {
             <unstyled::Collection
                 @node_ref=&tree
                 item
-                on_open={move |(key, _): (usize, u32)| chosen.update(|chosen| chosen.push(key))}
+                on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| chosen.update(|chosen| chosen.push(key))}
             >||
                 <unstyled::CollectionTree
                     keys={vec![0usize, 1]}

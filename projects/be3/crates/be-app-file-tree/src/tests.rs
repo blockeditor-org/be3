@@ -8,6 +8,9 @@ use be_type_workspace::{FolderContent, WorkspaceContent};
 use uuid::Uuid;
 
 use crate::root::FileTreeRoot;
+use be_sdk_beui::beui::clipboard::{Blocks, formats};
+use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent};
+use be_sdk_test::HostCall;
 
 mod a_block_carried_in_from_elsewhere_drops_into_a_folder_row;
 mod a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_dialog;
@@ -18,6 +21,7 @@ mod a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be
 mod a_chat_row_counts_its_unread_messages_until_they_are_read;
 mod a_folder_opened_from_elsewhere_is_revealed_open_and_selected;
 mod a_folder_reopened_from_the_view_is_listed_before_the_files_are_shown;
+mod a_folder_selected_with_what_is_in_it_goes_once;
 mod a_folder_shown_as_icons_takes_a_paste_on_its_tiles;
 mod a_folder_sorted_by_size_reorders_as_a_child_grows;
 mod a_folder_still_loading_says_so_only_after_a_moment;
@@ -76,6 +80,7 @@ mod renaming_one_row_of_many_lays_out_and_paints_only_around_it;
 mod renaming_one_row_of_many_wakes_only_what_reads_that_row;
 mod reopening_a_folder_shows_its_children_at_once;
 mod rows_sorted_by_size_stay_under_a_finger_until_it_lifts;
+mod several_rows_are_carried_among_their_siblings_in_their_order;
 mod sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone;
 mod swiping_back_in_a_folder_shows_the_one_above_it;
 mod the_account_s_system_blocks_are_reached_from_the_bottom_of_the_files;
@@ -87,6 +92,7 @@ mod the_filter_shows_the_rows_that_match_and_what_holds_them;
 mod the_first_add_menu_shows_once_the_picker_has_said_how_big_it_is;
 mod the_folder_zoomed_into_is_kept_in_the_view_and_reopens_zoomed;
 mod the_inspect_dialog_stays_on_a_narrow_screen;
+mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
 mod the_new_menu_offers_each_workspace_then_a_new_workspace;
 mod the_view_menu_follows_the_block_zoomed_into;
 mod tiles_in_large_icons_take_drops_as_rows_do;
@@ -470,4 +476,40 @@ fn says_within(document: &Document, node: NodeId, words: &str) -> bool {
             .children(node)
             .into_iter()
             .any(|child| says_within(document, child, words))
+}
+
+struct Listed {
+    fixture: Fixture,
+    folder: BlockInfo,
+    inside: [BlockInfo; 4],
+}
+
+/// A folder of four blocks, open.
+fn listed() -> Listed {
+    let mut fixture = editor();
+    containers_hold_blocks(&mut fixture);
+    let folder = Uuid::from_u128(4);
+    let inside = [
+        named_block(5, PLAIN, folder, "First"),
+        named_block(6, PLAIN, folder, "Second"),
+        named_block(7, PLAIN, folder, "Third"),
+        named_block(8, PLAIN, folder, "Fourth"),
+    ];
+    let folder = folder_of(&mut fixture, 4, "Folder", inside.to_vec());
+    my_files(&mut fixture, vec![folder.clone()]);
+    fixture.settle();
+    expand(&mut fixture, &folder, inside.to_vec());
+    Listed {
+        fixture,
+        folder,
+        inside,
+    }
+}
+
+fn click_with(fixture: &mut Fixture, block: Uuid, held: Modifiers) {
+    let at = fixture.row(block).center();
+    fixture.test.step(vec![Input::Modifiers(held)]);
+    fixture.test.click(at);
+    fixture.test.step(vec![Input::Modifiers(Modifiers::NONE)]);
+    fixture.settle();
 }

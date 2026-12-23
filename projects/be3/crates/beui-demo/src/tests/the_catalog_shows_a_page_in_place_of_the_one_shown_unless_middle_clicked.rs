@@ -8,7 +8,7 @@ fn close(page: Page) -> String {
 }
 
 #[test]
-fn the_catalog_shows_a_page_in_place_of_the_one_shown_unless_ctrl_is_held() {
+fn the_catalog_shows_a_page_in_place_of_the_one_shown_unless_middle_clicked() {
     let mut test = demo(WIDE);
     assert!(test.shown(&close(Page::Docking)));
 
@@ -21,7 +21,7 @@ fn the_catalog_shows_a_page_in_place_of_the_one_shown_unless_ctrl_is_held() {
     open_beside(&mut test, Page::Buttons);
     assert!(
         test.shown(&close(Page::Text)) && test.shown(&close(Page::Buttons)),
-        "Ctrl and a click opens the page in a tab of its own"
+        "a middle click opens the page in a tab of its own"
     );
 
     open(&mut test, Page::Text);

@@ -329,28 +329,25 @@ impl<K: Clone> Laid<K> {
     }
 }
 
-/// What a row lifts when it is dragged, by its key: `None` for a row that stays where it is.
-pub type RowDrag<K> = Func<K, Option<Carry>>;
+/// What a drag of the rows of these keys lifts, in their order: `None` where they stay where they
+/// are.
+pub type RowDrag<K> = Func<Vec<K>, Option<Carry>>;
 
-/// A row that lifts what `drag` gives, by the pointer or by the keyboard while the focus is in
-/// it; with no `drag`, the row alone. `dragged` is whether the press under way dragged, so its
+/// A row that lifts what `lift` gives, by the pointer or by the keyboard while the focus is in
+/// it; with no `lift`, the row alone. `dragged` is whether the press under way dragged, so its
 /// release is no click.
 #[component]
-pub(crate) fn DraggedRow<K>(
-    row_key: K,
-    drag: Option<RowDrag<K>>,
+pub(crate) fn DraggedRow(
+    lift: Option<Func<(), Option<Carry>>>,
     dragged: StoredCell<bool>,
     children: NodeId,
-) -> NodeId
-where
-    K: Clone + 'static,
-{
-    let Some(drag) = drag else {
+) -> NodeId {
+    let Some(lift) = lift else {
         return children;
     };
     let lift = move |press: PointerPress| {
         dragged.set(press.pointer != PointerId::Keyboard);
-        drag.call(row_key.clone())
+        lift.call(())
     };
     let press = crate::Press::new().on_press(move |_: PointerPress| dragged.set(false));
     let source = DragSource::new(Func::new(lift))

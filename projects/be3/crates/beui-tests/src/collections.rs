@@ -63,7 +63,7 @@ pub fn TreeFixture() -> NodeId {
                             <MenuItem label="Delete" />
                         },
                     })}
-                    on_open={move |(row, _): (usize, u32)| selected.set(Some(row))}
+                    on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<usize>| selected.set(Some(row))}
                 >||
                     <CollectionTree
                         keys

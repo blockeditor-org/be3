@@ -877,7 +877,6 @@ fn CatalogGroup(
     pages: Pages,
     active: Memo<Option<Page>>,
 ) -> NodeId {
-    let modifiers = held_modifiers();
     view! {
         <List spacing=Space::None>
             <Frame padding=CATALOG_GROUP_PADDING>
@@ -893,10 +892,7 @@ fn CatalogGroup(
                     ..CollectionItem::default()
                 }}
                 current={active}
-                on_open={move |(page, _): (Page, u32)| {
-                    let held = modifiers.get_untracked();
-                    pages.open(page, held.ctrl || held.logo);
-                }}
+                on_open={move |open: CollectionOpen<Page>| pages.open(open.key, open.beside)}
             >||
                 <CollectionList
                     keys={listed}

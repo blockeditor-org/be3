@@ -18,7 +18,7 @@ fn a_tree_selects_the_row_last_chosen_or_made_current() {
                     ..CollectionItem::default()
                 }}
                 current
-                on_open={move |(key, count): (usize, u32)| {
+                on_open={move |CollectionOpen { key, clicks: count, .. }: CollectionOpen<usize>| {
                     clicks.update(|clicks| clicks.push((key, count)));
                 }}
             >||

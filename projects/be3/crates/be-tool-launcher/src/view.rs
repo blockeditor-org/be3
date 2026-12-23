@@ -165,7 +165,6 @@ fn Sidebar(model: Model) -> NodeId {
         );
     let refresh = move || model.refresh_list();
     let query = model.query;
-    let modifiers = held_modifiers();
     view! {
         <List spacing=Space::None>
             <Frame padding=PADDING>
@@ -235,10 +234,7 @@ fn Sidebar(model: Model) -> NodeId {
                                 }
                             }}
                             current={model.selection}
-                            on_open={move |(number, _): (u64, u32)| {
-                                let held = modifiers.get_untracked();
-                                model.select(number, held.ctrl || held.logo);
-                            }}
+                            on_open={move |open: CollectionOpen<u64>| model.select(open.key, open.beside)}
                         >||
                             <CollectionList
                                 keys={visible}

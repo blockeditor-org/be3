@@ -1,3 +1,5 @@
+use be_lib_stable_hash::HashSet;
+
 use be_sdk_beui::be_block::{self, SettingsContent};
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::ClipItem;
@@ -9,7 +11,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::block_menu::{DeleteBlock, ExportAs, Exporter, MenuBlock, MoveTo};
+use be_sdk_beui::block_menu::{DeleteBlocks, ExportAs, Exporter, MenuBlock, MoveTo};
 use be_sdk_beui::{BlockParent, Editor};
 use uuid::Uuid;
 
@@ -32,6 +34,15 @@ pub(crate) struct RowTools {
     pub(crate) renaming: Renaming,
     pub(crate) collection: ComponentRef<CollectionApi<RowKey>>,
     pub(crate) arrangements: Arrangements,
+    pub(crate) several: Several,
+}
+
+/// The rows selected, while several are.
+#[derive(Clone, Copy)]
+pub(crate) struct Several {
+    pub(crate) keys: Selector<RowKey, HashSet<RowKey>>,
+    /// The blocks they show, but for those beneath another of them.
+    pub(crate) rows: Memo<Vec<Row>>,
 }
 
 impl RowTools {
@@ -49,7 +60,8 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Option<ItemMenu> {
     let shown = row.get_untracked()?;
     let zoom = tools.zoom;
     let unfiled = shown.key == RowKey::Unfiled;
-    let zoom_in = move || zoom.enter(key.clone());
+    let entered = key.clone();
+    let zoom_in = Callback::new(move |()| zoom.enter(entered.clone()));
     if unfiled {
         return Some(view! {
             <UnfiledMenu tools zoom_in />
@@ -63,10 +75,10 @@ pub(crate) fn RowMenu(tools: RowTools, key: RowKey) -> Option<ItemMenu> {
             })]),
         }),
         (Some(_), true) => Some(view! {
-            <SectionMenu tools row zoom_in />
+            <SectionMenu tools row row_key={key} zoom_in />
         }),
         (Some(_), false) => Some(view! {
-            <BlockMenu tools row zoom_in />
+            <BlockMenu tools row row_key={key} zoom_in />
         }),
     }
 }
@@ -86,7 +98,7 @@ fn ZoomIn(on_click: Callback<()>) -> MenuItem {
 /// Unfiled's own menu: besides zooming in, the one thing to do with the whole section is to
 /// move what nothing uses to Recently Deleted. Nothing there is deleted automatically.
 #[component]
-fn UnfiledMenu<F: Fn() + 'static>(tools: RowTools, zoom_in: F) -> ItemMenu {
+fn UnfiledMenu(tools: RowTools, zoom_in: Callback<()>) -> ItemMenu {
     let RowTools { editor, tree, .. } = tools;
     // Unfiled's own rows alone: another row's change runs it not.
     let outline = tree.outline();
@@ -131,7 +143,13 @@ fn UnfiledMenu<F: Fn() + 'static>(tools: RowTools, zoom_in: F) -> ItemMenu {
 }
 
 #[component]
-fn SectionMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in: F) -> ItemMenu {
+fn SectionMenu(
+    tools: RowTools,
+    row: Memo<Option<Row>>,
+    row_key: RowKey,
+    zoom_in: Callback<()>,
+) -> ItemMenu {
+    let several = tools.several.keys.memo(row_key);
     let RowTools {
         editor,
         picker,
@@ -181,58 +199,69 @@ fn SectionMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_
     };
     ItemMenu {
         items: view! {
-            <ZoomIn on_click={zoom_in} />
-            <ViewMenu tools row />
-            <MenuItem
-                label="Add"
-                glyph=ICON_FILE_PLUS
-                disabled={unaddable}
-                @test_id={"file-tree.section.add".to_owned()}
-                on_click={add}
-            />
-            <MenuItem
-                label="Rename"
-                glyph=ICON_PENCIL_LINE
-                disabled={edit}
-                @test_id={"file-tree.section.rename".to_owned()}
-                on_click={rename}
-            />
-            <Show value={move || offers_share}>
+            <Show value={move || !several.get()}>
+                <ZoomIn on_click={zoom_in} />
+                <ViewMenu tools row />
                 <MenuItem
-                    label="Share"
-                    glyph=ICON_SHARE_2
-                    disabled={unshareable}
-                    @test_id={"file-tree.section.share".to_owned()}
-                    on_click={share}
+                    label="Add"
+                    glyph=ICON_FILE_PLUS
+                    disabled={unaddable}
+                    @test_id={"file-tree.section.add".to_owned()}
+                    on_click={add}
                 />
+                <MenuItem
+                    label="Rename"
+                    glyph=ICON_PENCIL_LINE
+                    disabled={edit}
+                    @test_id={"file-tree.section.rename".to_owned()}
+                    on_click={rename}
+                />
+                <Show value={move || offers_share}>
+                    <MenuItem
+                        label="Share"
+                        glyph=ICON_SHARE_2
+                        disabled={unshareable}
+                        @test_id={"file-tree.section.share".to_owned()}
+                        on_click={share}
+                    />
+                </Show>
+                <Show value={offers_delete}>
+                    <MenuItem
+                        label="Delete"
+                        glyph=ICON_TRASH
+                        disabled={deletable}
+                        danger=true
+                        @test_id={"file-tree.section.delete".to_owned()}
+                        on_click={delete}
+                    />
+                </Show>
+                <Appearance editor picker row />
+                <BlockSettings editor row row_test_id={"file-tree.section.settings".to_owned()} />
+                <Show value={leavable}>
+                    <MenuItem
+                        label="Leave"
+                        glyph=ICON_LOG_OUT
+                        danger=true
+                        @test_id={"file-tree.section.leave".to_owned()}
+                        on_click={leave}
+                    />
+                </Show>
             </Show>
-            <Show value={offers_delete}>
-                <MenuItem
-                    label="Delete"
-                    glyph=ICON_TRASH
-                    disabled={deletable}
-                    danger=true
-                    @test_id={"file-tree.section.delete".to_owned()}
-                    on_click={delete}
-                />
-            </Show>
-            <Appearance editor picker row />
-            <BlockSettings editor row row_test_id={"file-tree.section.settings".to_owned()} />
-            <Show value={leavable}>
-                <MenuItem
-                    label="Leave"
-                    glyph=ICON_LOG_OUT
-                    danger=true
-                    @test_id={"file-tree.section.leave".to_owned()}
-                    on_click={leave}
-                />
+            <Show value={several}>
+                <SeveralMenu tools />
             </Show>
         },
     }
 }
 
 #[component]
-fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in: F) -> ItemMenu {
+fn BlockMenu(
+    tools: RowTools,
+    row: Memo<Option<Row>>,
+    row_key: RowKey,
+    zoom_in: Callback<()>,
+) -> ItemMenu {
+    let several = tools.several.keys.memo(row_key);
     let RowTools {
         editor,
         tree,
@@ -296,24 +325,9 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
             })
         })
     };
-    // The sections' rows alone (a workspace is a section): another row's change runs it not.
-    let outline = tree.outline();
-    let destinations = create_memo(move || {
-        let sections: Vec<RowKey> = outline.with(|outline| {
-            outline
-                .iter()
-                .filter(|row| row.depth == 0 && row.id.is_some())
-                .map(|row| row.key.clone())
-                .collect()
-        });
-        sections
-            .iter()
-            .filter_map(|key| tree.find(key))
-            .filter(|other| other.is_workspace())
-            .filter_map(|other| Some((other.id?, other.label.clone())))
-            .collect::<Vec<_>>()
-    });
-    let block = menu_block(row);
+    let destinations = workspaces(tree);
+    let block = create_memo(move || row.with(|row| row.as_ref().and_then(menu_block)));
+    let blocks = create_memo(move || block.get().into_iter().collect::<Vec<_>>());
     let shown = move || row.get_untracked().and_then(|row| Some((row.id?, row)));
     let add_into = move || {
         if let Some((id, shown)) = shown() {
@@ -372,78 +386,88 @@ fn BlockMenu<F: Fn() + 'static>(tools: RowTools, row: Memo<Option<Row>>, zoom_in
     };
     ItemMenu {
         items: view! {
-            <ZoomIn on_click={zoom_in} />
-            <Show value={move || row.with(|row| row.as_ref().is_some_and(holds_others))}>
-                <ViewMenu tools row />
-            </Show>
-            <OpenWith editor={editor} row={row} />
-            <MenuItem label="Add" glyph=ICON_FILE_PLUS disabled={add} on_click={add_into} />
-            <MoveTo editor block destinations named={"file-tree.move-to".to_owned()} />
-            <MenuItem label="Rename" glyph=ICON_PENCIL_LINE disabled={edit} on_click={rename} />
-            <MenuItem
-                label="Copy"
-                glyph=ICON_COPY
-                @test_id={"file-tree.copy".to_owned()}
-                on_click={copy_row}
-            />
-            <MenuItem
-                label="Cut"
-                glyph=ICON_SCISSORS
-                disabled={rooted}
-                @test_id={"file-tree.cut".to_owned()}
-                on_click={cut}
-            />
-            <MenuItem
-                label="Paste"
-                glyph=ICON_CLIPBOARD_PASTE
-                disabled={add}
-                @test_id={"file-tree.paste".to_owned()}
-                on_click={paste}
-            />
-            <Show value={move || offers_share}>
+            <Show value={move || !several.get()}>
+                <ZoomIn on_click={zoom_in} />
+                <Show value={move || row.with(|row| row.as_ref().is_some_and(holds_others))}>
+                    <ViewMenu tools row />
+                </Show>
+                <OpenWith editor={editor} row={row} />
+                <MenuItem label="Add" glyph=ICON_FILE_PLUS disabled={add} on_click={add_into} />
+                <MoveTo editor blocks destinations named={"file-tree.move-to".to_owned()} />
+                <MenuItem label="Rename" glyph=ICON_PENCIL_LINE disabled={edit} on_click={rename} />
                 <MenuItem
-                    label="Share"
-                    glyph=ICON_SHARE_2
-                    disabled={unshareable}
-                    on_click={share}
+                    label="Copy"
+                    glyph=ICON_COPY
+                    @test_id={"file-tree.copy".to_owned()}
+                    on_click={copy_row}
                 />
-            </Show>
-            <MenuItem label="Unlink" glyph=ICON_UNLINK disabled={unlinkable} on_click={unlink} />
-            <DeleteBlock editor block />
-            <MenuItem
-                label="Inspect"
-                glyph=ICON_INFO
-                disabled={uninspectable}
-                on_click={on_inspect}
-            />
-            <ExportAs exporter block named={"file-tree.export".to_owned()} />
-            <Show value={restorable}>
                 <MenuItem
-                    label="Restore"
-                    glyph=ICON_ROTATE_CCW_CLOCK
-                    @test_id={"file-tree.restore".to_owned()}
-                    on_click={restore}
+                    label="Cut"
+                    glyph=ICON_SCISSORS
+                    disabled={rooted}
+                    @test_id={"file-tree.cut".to_owned()}
+                    on_click={cut}
                 />
-            </Show>
-            <Appearance editor picker row />
-            <BlockSettings editor row row_test_id={"file-tree.settings".to_owned()} />
-            <Show value={taggable}>
-                <TagsMenu editor row />
-            </Show>
-            <Show value={choosable}>
-                <OpensIn editor row />
-            </Show>
-            <Show value={homeable}>
-                <HomeItems editor row />
-            </Show>
-            <Show value={leavable}>
                 <MenuItem
-                    label="Leave"
-                    glyph=ICON_LOG_OUT
-                    danger=true
-                    @test_id={"file-tree.leave".to_owned()}
-                    on_click={leave}
+                    label="Paste"
+                    glyph=ICON_CLIPBOARD_PASTE
+                    disabled={add}
+                    @test_id={"file-tree.paste".to_owned()}
+                    on_click={paste}
                 />
+                <Show value={move || offers_share}>
+                    <MenuItem
+                        label="Share"
+                        glyph=ICON_SHARE_2
+                        disabled={unshareable}
+                        on_click={share}
+                    />
+                </Show>
+                <MenuItem
+                    label="Unlink"
+                    glyph=ICON_UNLINK
+                    disabled={unlinkable}
+                    on_click={unlink}
+                />
+                <DeleteBlocks editor blocks />
+                <MenuItem
+                    label="Inspect"
+                    glyph=ICON_INFO
+                    disabled={uninspectable}
+                    on_click={on_inspect}
+                />
+                <ExportAs exporter block named={"file-tree.export".to_owned()} />
+                <Show value={restorable}>
+                    <MenuItem
+                        label="Restore"
+                        glyph=ICON_ROTATE_CCW_CLOCK
+                        @test_id={"file-tree.restore".to_owned()}
+                        on_click={restore}
+                    />
+                </Show>
+                <Appearance editor picker row />
+                <BlockSettings editor row row_test_id={"file-tree.settings".to_owned()} />
+                <Show value={taggable}>
+                    <TagsMenu editor row />
+                </Show>
+                <Show value={choosable}>
+                    <OpensIn editor row />
+                </Show>
+                <Show value={homeable}>
+                    <HomeItems editor row />
+                </Show>
+                <Show value={leavable}>
+                    <MenuItem
+                        label="Leave"
+                        glyph=ICON_LOG_OUT
+                        danger=true
+                        @test_id={"file-tree.leave".to_owned()}
+                        on_click={leave}
+                    />
+                </Show>
+            </Show>
+            <Show value={several}>
+                <SeveralMenu tools />
             </Show>
         },
     }
@@ -529,19 +553,133 @@ pub(crate) fn paste_into(editor: Editor, row: Option<Row>, pasted: ClipItem) {
 }
 
 /// A block row as the shared menu items act on it (be_sdk_beui's `block_menu`).
-fn menu_block(row: Memo<Option<Row>>) -> Memo<Option<MenuBlock>> {
+fn menu_block(row: &Row) -> Option<MenuBlock> {
+    Some(MenuBlock {
+        id: row.id?,
+        block_type: row.block_type,
+        source: row.source,
+        is_reference: row.is_reference,
+        access: row.access,
+        can_delete: row.can_delete,
+    })
+}
+
+/// The workspaces a block may be moved to, by id and name.
+fn workspaces(tree: FileTree) -> Memo<Vec<(Uuid, String)>> {
+    // The sections' rows alone (a workspace is a section): another row's change runs it not.
+    let outline = tree.outline();
     create_memo(move || {
-        row.get().and_then(|row| {
-            Some(MenuBlock {
-                id: row.id?,
-                block_type: row.block_type,
-                source: row.source,
-                is_reference: row.is_reference,
-                access: row.access,
-                can_delete: row.can_delete,
+        let sections: Vec<RowKey> = outline.with(|outline| {
+            outline
+                .iter()
+                .filter(|row| row.depth == 0 && row.id.is_some())
+                .map(|row| row.key.clone())
+                .collect()
+        });
+        sections
+            .iter()
+            .filter_map(|key| tree.find(key))
+            .filter(|other| other.is_workspace())
+            .filter_map(|other| Some((other.id?, other.label.clone())))
+            .collect::<Vec<_>>()
+    })
+}
+
+/// What the menu of each of several selected rows offers: what can be done to all of them.
+#[component]
+fn SeveralMenu(tools: RowTools) -> Children<MenuItem> {
+    let RowTools {
+        editor,
+        tree,
+        several: Several { rows, .. },
+        ..
+    } = tools;
+    let destinations = workspaces(tree);
+    let my_files = be_block::my_files(editor.host().organization_id(), editor.host().account_id());
+    let all =
+        move |may: fn(&Row) -> bool| rows.with(|rows| !rows.is_empty() && rows.iter().all(may));
+    // Those that may go only together: none where one of them stays.
+    let blocks_where = move |stays: fn(&Row, Uuid) -> bool| {
+        create_memo(move || {
+            rows.with(|rows| match rows.iter().any(|row| stays(row, my_files)) {
+                true => Vec::new(),
+                false => rows.iter().filter_map(menu_block).collect(),
             })
         })
-    })
+    };
+    let movable = blocks_where(|row, _| row.is_workspace());
+    let deletable = blocks_where(|row, my_files| row.id == Some(my_files));
+    // A cut is out of one block, which it leaves once pasted.
+    let holder = create_memo(move || {
+        rows.with(|rows| {
+            let holder = rows.first()?.container?;
+            let together = rows.iter().all(|row| row.container == Some(holder));
+            together.then_some(holder)
+        })
+    });
+    let uncut = move || {
+        holder.get().is_none()
+            || movable.with(|blocks| blocks.is_empty() || !blocks.iter().all(MenuBlock::can_move))
+    };
+    let copy = move || {
+        let copied: Vec<_> = rows.with_untracked(|rows| {
+            rows.iter()
+                .filter_map(|row| Some((row.id?, row.block_type, row.label.clone())))
+                .collect()
+        });
+        editor.copy_blocks(&copied);
+    };
+    let cut = move || {
+        if let Some(holder) = holder.get_untracked() {
+            let cut: Vec<Uuid> =
+                rows.with_untracked(|rows| rows.iter().filter_map(|row| row.id).collect());
+            copy();
+            editor.host().cut_blocks(&cut, holder);
+        }
+    };
+    let unlink = move || {
+        for row in rows.get_untracked() {
+            if let (Some(id), Some(container)) = (row.id, row.container) {
+                editor.host().unlink_block(id, container);
+            }
+        }
+    };
+    let restore = move || {
+        for id in rows.get_untracked().iter().filter_map(|row| row.id) {
+            editor.host().restore_block(id);
+        }
+    };
+    view! {
+        <MenuItem
+            label="Copy"
+            glyph=ICON_COPY
+            @test_id={"file-tree.several.copy".to_owned()}
+            on_click={copy}
+        />
+        <MenuItem
+            label="Cut"
+            glyph=ICON_SCISSORS
+            disabled={uncut}
+            @test_id={"file-tree.several.cut".to_owned()}
+            on_click={cut}
+        />
+        <MoveTo
+            editor
+            blocks={movable}
+            destinations
+            named={"file-tree.several.move-to".to_owned()}
+        />
+        <MenuItem
+            label="Unlink"
+            glyph=ICON_UNLINK
+            disabled={move || !all(|row| row.is_reference && row.unlink.is_ok())}
+            on_click={unlink}
+        />
+        <DeleteBlocks editor blocks={deletable} />
+        <Show value={move || all(|row| row.deleted && row.can_edit)}>
+            <MenuItem label="Restore" glyph=ICON_ROTATE_CCW_CLOCK on_click={restore} />
+        </Show>
+    }
 }
 
 /// Whether a row's block holds others, or can: what has children gets a View menu.

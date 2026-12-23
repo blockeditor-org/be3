@@ -45,7 +45,8 @@ pub fn Collection<K>(
     #[prop(default = Vec::new())] drops: Vec<unstyled::RowDrops<K>>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
-    on_open: Callback<(K, u32)>,
+    on_open: Callback<unstyled::CollectionOpen<K>>,
+    on_select: Callback<Vec<K>>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
@@ -72,6 +73,7 @@ where
             pastes
             on_paste={on_paste}
             on_open={on_open}
+            on_select={on_select}
             on_edit={on_edit}
             on_rename={on_rename}
             on_cancel_edit={on_cancel_edit}

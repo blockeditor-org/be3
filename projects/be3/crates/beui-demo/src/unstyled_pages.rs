@@ -1918,7 +1918,7 @@ fn FolderTree() -> NodeId {
             <unstyled::Collection
                 item
                 current={selected}
-                on_open={move |(key, _): (usize, u32)| selected.set(Some(key))}
+                on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| selected.set(Some(key))}
             >||
                 <List spacing=Space::None>
                     <ListItem grow=1.0>

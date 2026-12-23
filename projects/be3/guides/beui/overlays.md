@@ -458,12 +458,24 @@ places its parts, which find it through context: a `CollectionEntryArea` where a
 `CollectionEntryMenuButton`. `CollectionReveal` goes after a tree. Styled's arrangements are given
 `leading` and `content` for an entry, each called with its `CollectionEntryHandle`.
 
-A collection behaves one way. A click, Space and Enter select an item and open it (`on_open`), and
-the arrows move the focus alone. `on_open` is given how many clicks it was, two for a double click
-and for Enter: the link picker selects on one and takes the item on two. `current` is the item that
-is open, which is not the selection: it is what gets selected when it changes, and an entry that is
-current and not selected shows it apart. F2 asks to rename (`on_edit`), leaving the field keeps the
-name and Escape does not. The file tree and the beui inspector are the full examples.
+A collection behaves one way, whatever its arrangement, with no props for it:
+
+- A click, Space and Enter select an item alone and open it (`on_open`).
+- A click with Ctrl (Command) puts an item in what is selected or takes it out, one with Shift
+  selects from the item last chosen up to it (with both, adding to what is selected), and Shift
+  with a key that moves the focus selects as far as it went. None of them opens anything.
+- A middle click and Ctrl+Enter open an item `beside` what is shown and select nothing, and a
+  middle click leaves the keyboard where it was.
+- The arrows, Home, End and typing move the focus alone.
+
+`on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many
+`clicks` it was, two for a double click and for Enter, by which the link picker takes the item it
+selects on one. `current` is the item that is open, which is not the selection: it is what gets
+selected when it changes, and an entry that is current and not selected shows it apart. `on_select`
+reports what is selected of the entries shown, in their order, for what acts on all of it: the files
+pane gives each of several selected rows one menu for them all, and the link picker links only one.
+F2 asks to rename (`on_edit`), leaving the field keeps the name and Escape does not. The file tree
+and the beui inspector are the full examples.
 
 The collection takes the clipboard formats `pastes` names for the focused item's key and
 reports a paste as `on_paste` with that key: one paste listener on it, which a
@@ -477,7 +489,8 @@ and the treemap keep their own arrows: a calendar steps through dates
 itself, neither of which is a list of keys that wraps.
 
 A collection drags on the board (projects/be3/guides/beui/components.md, "Drag and drop"). `drag` gives
-what an item lifts, a `Carry`, floating as its entry. `drops` lists what lands in it, a
+what the items of some keys lift, a `Carry`, floating as the entry pressed: all that is selected
+when the drag begins on a selected entry, else that entry alone, which is then what is selected. `drops` lists what lands in it, a
 `RowDrops::new(allows, commit)` for each type of payload: an item goes into a row
 (`RowDrop::Into`) over its middle, which outlines it, or beside it (`RowDrop::Among { parent,
 after }`, the shape of be-block-model's `Anchor`; `parent` is a grid's `container`) near its start and end, or up to its middle where the row takes
