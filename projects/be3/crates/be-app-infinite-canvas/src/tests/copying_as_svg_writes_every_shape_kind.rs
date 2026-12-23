@@ -4,8 +4,8 @@ use be_sdk_beui::beui::{Key, Modifiers};
 use be_type_infinite_canvas::{CanvasStrokeStyle, CanvasTextSize};
 use beui_text_editor_core::schema::basic::{BOLD, ITALIC, STRIKETHROUGH, UNDERLINE, mark};
 
-const EXPECTED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="288" height="136" viewBox="-52 -40 288 136">
-<rect x="-52" y="-40" width="288" height="136" fill="#0e1117"/>
+const EXPECTED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="286.6" height="133" viewBox="-50.6 -37 286.6 133">
+<rect x="-50.6" y="-37" width="286.6" height="133" fill="#0e1117"/>
 <path d="M-30 -20 L30 -20 L30 20 L-30 20 Z" fill="#fac850"/>
 <path d="M-30 -20 L30 -20 L30 20 L-30 20 Z" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <text font-family="sans-serif" font-size="16" fill="#1e1e1e"><tspan x="-20.41" y="6">A &amp; </tspan><tspan x="9.95" y="6" text-decoration="line-through">B</tspan></text>

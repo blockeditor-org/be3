@@ -6,8 +6,8 @@ fn the_intrinsic_size_follows_the_first_frame() {
     let mut editor = editor(&[card()]);
     assert_eq!(
         editor.intrinsic_size(),
-        Some(Vec2::new(180.0, 120.0)),
-        "without an frame an embed shows everything on the canvas"
+        Some(Vec2::new(182.0, 122.0)),
+        "without a frame an embed shows everything on the canvas, strokes included"
     );
 
     let first = frame(7, CanvasPoint::default(), CanvasPoint::new(960.0, 540.0));

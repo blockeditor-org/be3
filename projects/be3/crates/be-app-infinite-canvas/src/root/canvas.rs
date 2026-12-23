@@ -773,6 +773,8 @@ fn reference_of(entity: &CanvasEntity) -> Option<Uuid> {
     entity.block.filter(|_| entity.shape.embeds_block())
 }
 
+/// The box an entity is painted in, roomier than what it draws (`drawn_bounds`), for softened
+/// edges and what is drawn over it.
 pub(crate) fn item_bounds(entity: &CanvasEntity) -> Rect {
     let bounds = entity_bounds(entity);
     let stroke = entity.style.stroke_width.max(0.0);
