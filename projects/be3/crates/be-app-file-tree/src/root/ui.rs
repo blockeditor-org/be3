@@ -34,7 +34,6 @@ use beui::{Align, Direction};
 
 pub(crate) const PADDING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Sm;
-const INSPECT_WIDTH: Size = Size::Dialog;
 const FIELD_SPACING: Space = Space::Xs2;
 const SETTINGS_TYPE: Uuid = <Settings as Root>::CONTENT_TYPE;
 
@@ -348,7 +347,6 @@ fn Inspector(
         <Dialog
             open={move || inspecting.with(Option::is_some)}
             title="Inspect"
-            width=INSPECT_WIDTH
             anchor={DialogAnchor::Control(opened_from)}
             id="file-tree.inspect"
             on_dismiss={dismiss}

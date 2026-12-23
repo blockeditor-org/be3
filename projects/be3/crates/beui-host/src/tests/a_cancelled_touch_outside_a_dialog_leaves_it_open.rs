@@ -15,7 +15,6 @@ fn a_cancelled_touch_outside_a_dialog_leaves_it_open() {
                 <Dialog
                     open={open}
                     title="Event"
-                    width={Size::Custom(300.0)}
                     on_dismiss={move || dismissed.update(|dismissed| *dismissed += 1)}
                 >
                     <Text color=Color32::WHITE>"Body"</Text>

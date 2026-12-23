@@ -1,6 +1,7 @@
 use super::*;
+use crate::primitives::{List, Text};
 use crate::reactive::*;
-use crate::styled::*;
+use crate::unstyled::{ChoiceKind, ChoiceOptionHandle};
 
 #[test]
 fn tabs_have_one_tab_stop_and_wrap_with_arrow_keys() {
@@ -10,14 +11,19 @@ fn tabs_have_one_tab_stop_and_wrap_with_arrow_keys() {
                 <LabelledButton label="Before" />
             },
             view! {
-                <Tabs
-                    options={view! {
-                        <unstyled::ChoiceItem value="One" label="One" />
-                        <unstyled::ChoiceItem value="Two" label="Two" />
-                        <unstyled::ChoiceItem value="Three" label="Three" />
-                    }}
-                    selected="Two"
-                />
+                <unstyled::Choice
+                    values={vec!["One", "Two", "Three"]}
+                    selected=Some("Two")
+                    kind=ChoiceKind::Tabs
+                >
+                    <List direction=Direction::Horizontal spacing=0.0>
+                        <ForEach value={vec!["One", "Two", "Three"]}>|value: &'static str|
+                            <unstyled::ChoiceOption value label=value>|_: ChoiceOptionHandle|
+                                <Text color=Color32::WHITE>{value}</Text>
+                            </unstyled::ChoiceOption>
+                        </ForEach>
+                    </List>
+                </unstyled::Choice>
             },
             view! {
                 <LabelledButton label="After" />

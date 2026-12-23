@@ -53,13 +53,11 @@ pub fn TogglesFixture() -> NodeId {
 pub fn ChoicesFixture() -> NodeId {
     let mode = create_signal(Some("Automatic"));
     let period = create_signal("Week");
-    let tab = create_signal("Overview");
     let report = create_memo(move || {
         format!(
-            "Mode {} period {} tab {}",
+            "Mode {} period {}",
             mode.get().unwrap_or("none"),
             period.get(),
-            tab.get()
         )
     });
     view! {
@@ -80,14 +78,6 @@ pub fn ChoicesFixture() -> NodeId {
                     <ChoiceItem value="Month" label="Month" />
                 }}
                 selected={period}
-            />
-            <Tabs
-                label="Section"
-                options={view! {
-                    <ChoiceItem value="Overview" label="Overview" />
-                    <ChoiceItem value="Details" label="Details" />
-                }}
-                selected={tab}
             />
             <Text>{report}</Text>
         </List>

@@ -16,7 +16,6 @@ fn a_dialog_with_nothing_to_point_at_opens_at_the_top_of_its_frame_and_a_large_o
                     open={small}
                     title="Find"
                     anchor={DialogAnchor::Rect(None)}
-                    width={Size::Custom(200.0)}
                     on_dismiss={move || small.set(false)}
                 >
                     <Frame @node_ref=&small_body height=40.0 />
@@ -26,7 +25,6 @@ fn a_dialog_with_nothing_to_point_at_opens_at_the_top_of_its_frame_and_a_large_o
                     title="Share"
                     size=DialogSize::Large
                     anchor={DialogAnchor::Rect(None)}
-                    width={Size::Custom(300.0)}
                     on_dismiss={move || large.set(false)}
                 >
                     <Frame @node_ref=&large_body height=40.0 />

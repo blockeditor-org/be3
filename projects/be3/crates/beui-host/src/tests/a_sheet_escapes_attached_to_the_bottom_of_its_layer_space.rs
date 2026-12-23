@@ -8,7 +8,7 @@ fn a_sheet_escapes_attached_to_the_bottom_of_its_layer_space() {
     let body = NodeRef::new();
     let document = build_node(move || {
         view! {
-            <ModalSheet open=true fit=true on_close={|| {}}>
+            <ModalSheet open=true detent=Detent::Fit on_close={|| {}}>
                 <Frame @node_ref=&body height=120.0 />
             </ModalSheet>
         }

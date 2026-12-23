@@ -8,7 +8,7 @@ use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
-use crate::tabs::Tabs;
+use crate::segmented_control::SegmentedControl;
 use crate::text::{Icon, Text, TextColor};
 use crate::theme::field_border;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
@@ -294,12 +294,13 @@ fn PanelBody(
         },
         DateTimeParts::DateTime => view! {
             <List spacing=PANEL_SPACING>
-                <Tabs
+                <SegmentedControl
                     options={view! {
                         <ChoiceItem value=DateTimePickerPage::Date label="Date" />
                         <ChoiceItem value=DateTimePickerPage::Time label="Time" />
                     }}
                     selected={page}
+                    label="Date or time"
                 />
                 <Show
                     value={move || page.get() == DateTimePickerPage::Date}

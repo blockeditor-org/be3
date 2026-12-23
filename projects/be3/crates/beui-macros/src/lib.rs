@@ -381,8 +381,8 @@ fn take_prop_attr(attrs: &mut Vec<Attribute>) -> syn::Result<PropAttr> {
 /// `Callback` or `Children`, a signal in the component's scope holding `T::default()` for a
 /// `Binding<T>`. A prop of any other type with no default is required, and leaving it out is
 /// a compile error at the tag. `#[prop(required)]` is the one manual tag: it requires a prop
-/// whose type has an absent value (a `Binding` with no sensible default, such as the tab
-/// `Tabs` shows), and is an error on a prop that has a default or whose type has none.
+/// whose type has an absent value (a `Binding` with no sensible default, such as what a
+/// `SegmentedControl` picks), and is an error on a prop that has a default or whose type has none.
 /// `Option<Prop<T>>` tells "unset" apart from any value but settles at build time, so a prop
 /// that must go back to nothing while alive is `Prop<Option<T>>` with
 /// `#[prop(default = None)]`.

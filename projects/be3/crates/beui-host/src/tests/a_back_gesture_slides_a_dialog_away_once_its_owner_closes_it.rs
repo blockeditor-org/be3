@@ -11,7 +11,6 @@ fn a_back_gesture_slides_a_dialog_away_once_its_owner_closes_it() {
             <List spacing=0.0>
                 <Dialog
                     open={open}
-                    width={Size::Custom(300.0)}
                     on_dismiss={move || {
                         dismissed.update(|dismissed| *dismissed += 1);
                         open.set(false);
