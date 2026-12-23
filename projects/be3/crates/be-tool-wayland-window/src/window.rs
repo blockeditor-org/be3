@@ -25,18 +25,18 @@ const KEY_I: u32 = 23;
 /// The evdev code of M, which asks it to be minimized.
 const KEY_M: u32 = 50;
 
-/// The evdev code of P, which opens its popup.
+/// The evdev code of P, which opens a popup.
 const KEY_P: u32 = 25;
 
 /// The evdev codes of the left Alt and the left Super.
 const KEY_LEFTALT: u32 = 56;
 const KEY_LEFTMETA: u32 = 125;
 
-/// Its popup's size, which it opens 10 pixels above its own bottom edge, 20 in from its left:
-/// most of it reaches past the window.
+/// Its popups' size. The first opens 10 pixels above its own bottom edge, 20 in from its left,
+/// and each other as far right of the last: most of them reaches past the window.
 const POPUP: (i32, i32) = (120, 80);
 
-/// Its popup's color: a yellow.
+/// Its popups' color: a yellow.
 const POPUP_COLOR: [u8; 4] = [0x30, 0xd0, 0xe0, 0xff];
 
 /// Its app id, which names it in the desktop's windows bar.
@@ -64,7 +64,7 @@ enum Heard {
     Typed,
     /// The keyboard left it after it was typed into.
     Left,
-    /// A pointer pressed its popup.
+    /// A pointer pressed a popup of its.
     Popped,
     /// Alt or Super was pressed and let go alone, which shows a program's menu bar or launcher.
     Tapped,
@@ -139,16 +139,16 @@ struct State {
     changed: bool,
     /// Whether M asked it to be minimized since it last asked.
     minimize: bool,
-    /// Whether P asked for its popup.
+    /// Whether P asked for a popup.
     popup_asked: bool,
-    /// Its popup, its xdg_surface and its surface, once open, until a press on it closes it.
-    popup: Option<(
+    /// Its popups, each with its xdg_surface and its surface, until a press on one closes it.
+    popups: Vec<(
         xdg_popup::XdgPopup,
         xdg_surface::XdgSurface,
         wl_surface::WlSurface,
     )>,
-    /// The serial of its popup's configure to acknowledge.
-    popup_serial: Option<u32>,
+    /// The popups' configures to acknowledge.
+    popup_configures: Vec<(xdg_surface::XdgSurface, u32)>,
     /// The surface the pointer is over.
     pointer_on: Option<wl_surface::WlSurface>,
     asks: Asks,
@@ -222,26 +222,26 @@ pub(super) fn run(title: &str) -> Result<(), String> {
         }
         state.asks.ask(&surface, &toplevel, &handle);
         if std::mem::take(&mut state.popup_asked)
-            && state.popup.is_none()
             && let Some((_, height)) = state.size
         {
             let popup = compositor.create_surface(&handle, ());
             let popup_xdg = wm_base.get_xdg_surface(&popup, &handle, Popup);
             let positioner = wm_base.create_positioner(&handle, ());
             positioner.set_size(POPUP.0, POPUP.1);
-            positioner.set_anchor_rect(20, height - 10, 1, 1);
+            let beside = i32::try_from(state.popups.len()).unwrap_or(0) * (POPUP.0 + 20);
+            positioner.set_anchor_rect(20 + beside, height - 10, 1, 1);
             positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
             positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
             let role = popup_xdg.get_popup(Some(&xdg), &positioner, &handle, ());
             positioner.destroy();
             popup.commit();
-            state.popup = Some((role, popup_xdg, popup));
+            state.popups.push((role, popup_xdg, popup));
         }
-        if let (Some(serial), Some((_, popup_xdg, popup))) =
-            (state.popup_serial.take(), &state.popup)
-        {
-            popup_xdg.ack_configure(serial);
-            draw(popup, &shm, &handle, POPUP, POPUP_COLOR)?;
+        for (popup_xdg, serial) in std::mem::take(&mut state.popup_configures) {
+            if let Some((_, _, popup)) = state.popups.iter().find(|(_, xdg, _)| *xdg == popup_xdg) {
+                popup_xdg.ack_configure(serial);
+                draw(popup, &shm, &handle, POPUP, POPUP_COLOR)?;
+            }
         }
         // What it heard says itself in its app id, and in its color unless the configure it
         // took in with it drew that already.
@@ -348,20 +348,20 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for State {
     }
 }
 
-/// Marks its popup's xdg_surface, whose configures are its popup's.
+/// Marks a popup's xdg_surface, whose configures are the popup's.
 struct Popup;
 
 impl Dispatch<xdg_surface::XdgSurface, Popup> for State {
     fn event(
         state: &mut Self,
-        _: &xdg_surface::XdgSurface,
+        surface: &xdg_surface::XdgSurface,
         event: xdg_surface::Event,
         _: &Popup,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         if let xdg_surface::Event::Configure { serial } = event {
-            state.popup_serial = Some(serial);
+            state.popup_configures.push((surface.clone(), serial));
         }
     }
 }
@@ -432,9 +432,10 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 state.asks.grabs(serial);
                 state.asks.tapped();
                 let on = state.pointer_on.as_ref();
-                let popup = state.popup.take_if(|(_, _, popup)| on == Some(&*popup));
+                let popup = (state.popups.iter()).position(|(_, _, popup)| on == Some(popup));
                 state.heard = match popup {
-                    Some((role, xdg, popup)) => {
+                    Some(at) => {
+                        let (role, xdg, popup) = state.popups.remove(at);
                         role.destroy();
                         xdg.destroy();
                         popup.destroy();
@@ -490,7 +491,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
             } => state.minimize = true,
-            // P opens its popup, reaching past its bottom edge.
+            // P opens a popup, reaching past its bottom edge.
             wl_keyboard::Event::Key {
                 key: KEY_P,
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),

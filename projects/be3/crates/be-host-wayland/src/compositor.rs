@@ -1014,8 +1014,9 @@ impl Compositor {
         self.server.state.presentation.flipped(screen, presented);
     }
 
-    /// Why the desktop is not settled, if it is not: a program window shown has yet to draw what it was last configured to, so
-    /// what shows of it is still arriving. One that stopped responding is not waited for.
+    /// Why the desktop is not settled, if it is not: a program window shown has yet to draw what
+    /// it was last configured to, so what shows of it is still arriving. One that stopped
+    /// responding is not waited for.
     pub fn busy(&self) -> Option<String> {
         let state = &self.server.state;
         state
