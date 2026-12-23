@@ -585,7 +585,9 @@ that places a child in the body of one of its dock's tabs names that tab
 (`dock-message.declare`, a `dock-declaration`: a `dock-tree` flattened as
 `dock-item`s with depths, as menus are, and each tab's `dock-tab`, with a key
 that names it for good, and what the root shows of it: a `notice` in place of
-its title, a `picture` in place of its glyph, the `group` whose windows the user
+its title, a `picture` in place of its glyph (named after
+what it shows, its pixels sent only where the dock's declaration before had no
+picture of that name), the `group` whose windows the user
 steps through together, and whether it `may-fullscreen`) and draws no
 chrome. The host splices each declaration into its placer's in place of that tab, as a pinned group
 (`dock-group.child`) that names the tab it took the place of (`dock-group.host`,
