@@ -8,6 +8,9 @@ use std::{io, time::Duration};
 /// How long the window waits for the changes to be saved before it closes without.
 pub(crate) const WAIT: Duration = Duration::from_secs(3);
 
+/// How often it asks the root meanwhile whether everything is saved.
+pub(crate) const ASK: Duration = Duration::from_millis(200);
+
 /// How long after it was stopped the process ends whatever it does, such as one whose hidden
 /// window gets no frames to close in. Windows ends it itself after five seconds.
 const LIMIT: Duration = Duration::from_secs(6);

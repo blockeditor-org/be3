@@ -326,10 +326,10 @@ pub struct RootShell {
     origin: Option<Instant>,
     /// When the root wants its next frame, in its time, as its last frame said.
     next: Option<Duration>,
-    /// When it closes whatever is still unsaved, on the frame clock, once the system stops it
-    /// (`stopped_by_the_system`).
+    /// Once the system stops it, when it closes whatever is still unsaved and when it asks the
+    /// root again, on the frame clock (`stopped_by_the_system`).
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    closes_by: Option<Duration>,
+    closes_by: Option<(Duration, Duration)>,
     /// What the root owes now, as its last frame said (`frame-done.owes`): be-host is busy
     /// while it names something.
     owes: Vec<String>,
@@ -1831,20 +1831,24 @@ impl RootShell {
 }
 
 impl RootShell {
-    /// Whether the window closes at `time`, as the system stops be-host: the root is asked once,
-    /// which closes it as soon as everything is saved (`host-command.close`), and has
-    /// `stopping::WAIT` to.
+    /// Whether the window closes at `time`, as the system stops be-host: the root, asked every
+    /// `stopping::ASK`, closes it once everything is saved (`host-command.close`), and has
+    /// `stopping::WAIT` to. Asked once, it would wait for the person where an edit was still on
+    /// its way.
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     fn stopped_by_the_system(&mut self, context: &beui::native::Context, time: Duration) -> bool {
         let Some(root) = &mut self.root else {
             return true;
         };
-        let by = *self.closes_by.get_or_insert_with(|| {
-            // Whatever it last said is unsaved: an edit may still be on its way to the stack.
+        let (by, asks) = self
+            .closes_by
+            .get_or_insert((time + crate::stopping::WAIT, time));
+        if time >= *asks {
+            *asks = time + crate::stopping::ASK;
             root.ask_close();
-            time + crate::stopping::WAIT
-        });
-        context.request_repaint_after(by.saturating_sub(time));
+        }
+        let (by, next) = (*by, (*by).min(*asks));
+        context.request_repaint_after(next.saturating_sub(time));
         time >= by
     }
 
