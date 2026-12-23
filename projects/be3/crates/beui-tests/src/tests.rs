@@ -96,6 +96,7 @@ mod portal;
 mod press;
 mod progress;
 mod reorder;
+mod reveal;
 mod rows;
 mod scroll;
 mod scroll_chain;

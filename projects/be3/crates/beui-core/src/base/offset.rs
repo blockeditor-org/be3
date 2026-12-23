@@ -2,7 +2,7 @@ use std::any::Any;
 
 use crate::painter::Painter;
 use beui_types::Direction;
-use beui_types::{Rect, Vec2, pos2, vec2};
+use beui_types::{Rect, Sides, Vec2, pos2, vec2};
 
 use crate::base::canvas::CanvasNode;
 use crate::document::Document;
@@ -29,6 +29,8 @@ pub struct OffsetNode {
     /// placed, so code outside the Offset does not read it for that.
     pub offset: f32,
     pub fits: bool,
+    /// How far in from its edges what a reveal brings into view stops.
+    insets: Sides,
     pub position: Option<ScrollPosition>,
     anchored: bool,
     kept: Option<(u64, Option<OffsetAnchor>)>,
@@ -54,6 +56,7 @@ impl OffsetNode {
             child: Some(child),
             offset: 0.0,
             fits: false,
+            insets: Sides::ZERO,
             position: None,
             anchored: false,
             kept: None,
@@ -252,7 +255,9 @@ impl OffsetNode {
                 start + self.direction.main(extent.max - rect.min) / scale,
             ),
         };
-        let Some(revealed) = revealed_offset(start, end, self.offset, main) else {
+        let (before, after) = self.insets.along(self.direction);
+        let shown = revealed_offset(start - before, end + after, self.offset, main);
+        let Some(revealed) = shown else {
             return 0.0;
         };
         if !self.on_steer.is_empty() {
@@ -494,6 +499,12 @@ impl Document {
     pub fn set_offset_fits(&mut self, offset: NodeOf<OffsetNode>, fits: bool) {
         if self.arena.get_as::<OffsetNode>(offset).fits != fits {
             self.arena.get_mut_as::<OffsetNode>(offset).fits = fits;
+        }
+    }
+
+    pub fn set_offset_insets(&mut self, offset: NodeOf<OffsetNode>, insets: Sides) {
+        if self.arena.get_as::<OffsetNode>(offset).insets != insets {
+            self.arena.touch_mut_as::<OffsetNode>(offset).insets = insets;
         }
     }
 
