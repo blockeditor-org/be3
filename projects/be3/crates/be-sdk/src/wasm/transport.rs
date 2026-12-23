@@ -54,9 +54,10 @@ impl Editor {
     pub fn step(
         &mut self,
         inbound: Vec<Vec<u8>>,
-        woken: bool,
+        _woken: bool,
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<Flow, String> {
+        self.runtime.begin_step();
         be_wasm_gpu_guest::poll();
         self.executor
             .step(inbound, outbound)
@@ -65,9 +66,10 @@ impl Editor {
         let (runtime, wire) = (&mut self.runtime, &self.wire);
         let closed = self
             .executor
-            .enter(|| runtime.step(batch, woken, wire))
+            .enter(|| runtime.step(batch, wire))
             .map_err(failed)?;
         self.executor.step(Vec::new(), outbound)?;
+        self.runtime.end_step();
         Ok(match closed {
             true => Flow::Finished,
             false => Flow::Running,

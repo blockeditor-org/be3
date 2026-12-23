@@ -1,7 +1,6 @@
 use be_sdk_beui::be_block_content::block_url::block_url;
 use uuid::Uuid;
 
-use be_sdk_beui::Waker;
 use be_type_text::TextBlock;
 use beui_text_editor_core::{Document, TextChange};
 

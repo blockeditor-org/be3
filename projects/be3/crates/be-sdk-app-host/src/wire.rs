@@ -751,19 +751,23 @@ impl Wire {
     }
 
     /// Relays the app `frames` its root's host sent from its relayed wire (`Wire::relayed`), as
-    /// they are, which complete the ops the app started under the host's editors.
-    pub fn relay_forwarded(&mut self, frames: Vec<Vec<u8>>) -> Result<(), String> {
+    /// they are, which complete the ops the app started under the host's editors. Answers
+    /// whether they told it anything: more than that calls which answer with nothing are done.
+    pub fn relay_forwarded(&mut self, frames: Vec<Vec<u8>>) -> Result<bool, String> {
+        let mut told = false;
         for frame in frames {
-            let head = FrameHead::of(&frame).map_err(|error| {
+            let (head, carried) = FrameHead::split(&frame).map_err(|error| {
                 format!("the host relayed a frame that did not decode: {error}")
             })?;
             if let FrameHead::Complete { op, .. } = head {
                 self.forwarding.ops.remove(&op);
             }
+            told |=
+                !(carried.is_empty() && matches!(head, FrameHead::Complete { error: None, .. }));
             self.forwarding.relayed = true;
             self.connection.relay(frame);
         }
-        Ok(())
+        Ok(told)
     }
 
     /// The frames the app sent that are its root's host's to answer, in order: those of the

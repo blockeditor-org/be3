@@ -3,10 +3,7 @@ use super::*;
 #[test]
 fn plain_text_takes_no_formats() {
     let content = note("hello");
-    let plain = LiveText::new(
-        FieldOf::plain(ObjectId::ROOT, Note::PLAIN),
-        Waker::default(),
-    );
+    let plain = LiveText::new(FieldOf::plain(ObjectId::ROOT, Note::PLAIN));
     plain.adopt(&content);
 
     plain.edit(Vec::new(), &mut |edit| {

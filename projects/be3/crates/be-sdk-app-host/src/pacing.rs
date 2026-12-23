@@ -153,6 +153,12 @@ impl Pacing {
         self.needed_again |= self.requested_at.is_some();
     }
 
+    /// The app said it needs a frame (`frame-needed`). Heard before it laid out one asked for, it
+    /// said so before it began that one, which shows what it needs it for.
+    pub fn app_needs(&mut self) {
+        self.need_if(self.requested_at.is_none() || self.painting);
+    }
+
     pub fn need_if(&mut self, needed: bool) {
         if needed {
             self.need();

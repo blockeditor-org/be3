@@ -84,7 +84,7 @@ impl State {
         let block_id = editor.block_id();
         let content = editor.block_content::<TextContent>();
         content.record();
-        let document = Arc::new(BlockDocument::new(TextBody, editor.host().waker()));
+        let document = Arc::new(BlockDocument::new(TextBody));
         let text =
             TextAreaState::new(Arc::clone(&document) as Arc<dyn beui_text_editor_core::Document>);
         text.with_core_mut(|core| core.config.inside_atomic_unit = inside_block_url);

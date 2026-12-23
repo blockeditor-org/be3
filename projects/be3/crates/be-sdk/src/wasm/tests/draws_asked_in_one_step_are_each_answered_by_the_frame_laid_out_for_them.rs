@@ -35,7 +35,6 @@ fn draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them() {
         .enter(|| {
             runtime.step(
                 vec![Delivery::Screens(requests), Delivery::Configure(1)],
-                false,
                 &wire,
             )
         })
@@ -56,11 +55,11 @@ fn draws_asked_in_one_step_are_each_answered_by_the_frame_laid_out_for_them() {
     let asked = wire.take_inbox();
     assert_eq!(asked.len(), 2, "both draws reach the app in one step");
     executor
-        .enter(|| runtime.step(asked, false, &wire))
+        .enter(|| runtime.step(asked, &wire))
         .expect("the frame is laid out");
     // The frame laid out woke the app, whose next step paints it.
     executor
-        .enter(|| runtime.step(Vec::new(), true, &wire))
+        .enter(|| runtime.step(Vec::new(), &wire))
         .expect("the frame is painted");
     executor
         .step(Vec::new(), &mut sent)
