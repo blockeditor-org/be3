@@ -537,10 +537,16 @@ impl Windows {
         let mut deliveries = Vec::new();
         for Timed { input, time } in events {
             let locked = routing.router.locked();
-            // The layers a press holds the pointer or the pen for as it came, its release among
-            // them: what they hear over another screen of their app says so (`over`).
+            let finger = match &input {
+                Input::Touch { id, .. } => Some(Pointer::Touch(*id)),
+                _ => None,
+            };
+            // The layers a press holds the pointer, the pen or the finger for as it came, its
+            // release among them: what they hear over another screen of their app says so
+            // (`over`).
             let holding: Vec<LayerId> = [Pointer::Mouse, Pointer::Pen]
                 .into_iter()
+                .chain(finger)
                 .filter_map(|pointer| routing.router.held(pointer))
                 .collect();
             let mut routed = routing.router.route(&routing.layers, input);
@@ -693,7 +699,8 @@ fn over(layers: &WindowLayers, target: LayerId, input: &mut Input) -> Option<Sur
     let at = match input {
         Input::PointerMoved(at)
         | Input::PointerButton { pos: at, .. }
-        | Input::Pen { pos: at, .. } => at,
+        | Input::Pen { pos: at, .. }
+        | Input::Touch { pos: at, .. } => at,
         _ => return None,
     };
     let window = layer.transform.apply(*at);
