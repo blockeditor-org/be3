@@ -12,9 +12,9 @@ dependency_archive(
 # Everything but the scripts that only draw the city or run the page.
 city_tables(
     name = "tables",
-    srcs = glob(["game/*.js"], exclude = ["game/" + name + ".js" for name in ["bench", "game", "inspect", "light", "maps", "props", "shaders"]]),
     build = "tools/build.mjs",
     day = "tools/day.js",
+    srcs = glob(["game/*.js"], exclude = ["game/" + name + ".js" for name in ["bench", "game", "inspect", "light", "maps", "props", "shaders"]]),
     world = "checks/world.mjs",
 )
 
