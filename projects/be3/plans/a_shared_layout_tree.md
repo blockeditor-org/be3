@@ -132,7 +132,8 @@ whoever serves the layout interface, never of the host directly, and that a view
 
 ## Steps
 
-1. **The tree and bars.** The protocol's layout types become tabs, stacks, splits, views and the
+1. **The tree and bars.** The root runs the dock already (Today); what is left is its types. The
+   protocol's layout types become tabs, stacks, splits, views and the
    root's floating windows, with revisions (The tree, The window manager and owners); bars become
    stacks in the same step (Bars), with the floating children on a node's edge they need, so there
    are never two trees. The root reports the tree to the shell, which saves it; the canvas's tool

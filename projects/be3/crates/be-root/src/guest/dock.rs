@@ -52,6 +52,9 @@ pub(super) struct RootDock {
     trapped: bool,
     /// What each window shows of its surface.
     pieces: Vec<Piece>,
+    /// The screens its bodies ask for as its last frame placed them, and the session's app and
+    /// editor.
+    asks: Option<(u64, EditorInstanceId, Vec<be_sdk_api::ScreenRequest>)>,
 }
 
 #[derive(Default)]
@@ -253,8 +256,8 @@ impl RootDock {
     /// Where its last frame placed its bodies, bottom first, and what it drew over them.
     fn bodies(&mut self, shown: &[DisplayShown]) -> (Vec<RootBody>, Vec<Occluder>) {
         let corner = self.at.to_vec2();
-        let bodies = self.held.bodies.borrow().clone();
-        let works = self.held.works.borrow().clone();
+        let bodies = self.held.bodies.borrow();
+        let works = self.held.works.borrow();
         self.surface.read(|document| {
             let mut placed = Vec::new();
             let mut occluders = Vec::new();
@@ -262,8 +265,8 @@ impl RootDock {
                 let node = body.slot.node()?;
                 Some((node, document.node_rect(node)?, body.slot.placement()?))
             };
-            let bodies = bodies.into_iter().filter_map(|body| {
-                let (node, rect, place) = shows(&body)?;
+            let bodies = bodies.iter().filter_map(|body| {
+                let (node, rect, place) = shows(body)?;
                 Some((Some(node), (body, rect, place)))
             });
             for part in stacked(document, WindowId::MAIN, bodies) {
@@ -486,6 +489,7 @@ impl Root {
             watched: WatchedScreen::default(),
             trapped: false,
             pieces: Vec::new(),
+            asks: None,
         })
     }
 
@@ -503,6 +507,8 @@ impl Root {
         };
         let around = self.around(hosted, shown);
         dock.show_on(shown, around, self.screen_input.borrow().as_ref());
+        // Whatever moves its bodies has it run a frame.
+        let still = !dock.surface.wants_frame();
         dock.surface.frame();
         for (of, id) in dock.held.picked.take() {
             if let ActionOf::DockTab(tab) = of {
@@ -514,10 +520,18 @@ impl Root {
         }
         dock.watch();
         let said = dock.take_messages();
-        let (bodies, occluders) = dock.bodies(shown);
-        let screens = children.place_docked(hosted, bodies, occluders);
         children.hear_root_dock(said);
-        screens
+        let (app, editor) = (hosted.app.instance(), hosted.editor);
+        if let Some((of, by, asks)) = &dock.asks
+            && still
+            && (*of, *by) == (app, editor)
+        {
+            return asks.clone();
+        }
+        let (bodies, occluders) = dock.bodies(shown);
+        let asks = children.place_docked(hosted, bodies, occluders);
+        dock.asks = Some((app, editor, asks.clone()));
+        asks
     }
 
     /// Has the root's dock move or resize the program windows in its bodies that asked, by the

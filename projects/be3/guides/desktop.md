@@ -197,13 +197,14 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
 - Every screen request carries the view's `origin` in desktop points; an app keeps each window's
   rect from it (`WindowReport::Moved`), and asks to move a window with the `place` request.
   `BeginMove`/`BeginResize` hand the press to the host.
-- A display's work area is the display less its bars' bands (`DockHostLayout::area`). A window keeps only its grip, the top-left corner
+- A display's work area is what its bars leave of it, which the root's dock says
+  (`DockHostLayout::area`). A window keeps only its grip, the top-left corner
   where its handle is (`be_sdk_window_stack::KEPT`), on some display's work area (`reachable`), so
   it can always be grabbed again; the rest of it may hang off any edge or over any band.
   be-lib-geometry's `Rect::grabbable` is that one rule, which be-sdk-window-stack and beui-dock-host's floating windows
   call, each with its own grip. A window taller or wider than a work area a band insets shrinks
-  to it (`fitted`), except a `WindowLevel::Fullscreen` window (the dock's fullscreen), which covers
-  the whole display; a window on no display (unplugged) moves to the nearest. A window moved past
+  to it (`fitted`), except a `WindowLevel::Fullscreen` window (a fullscreen tab's, of a dock
+  the root does not host), which covers the whole display; a window on no display (unplugged) moves to the nearest. A window moved past
   where its grip can be reached follows the pointer on a rubber band, and let go, springs back from
   there at the speed it was moving (be-sdk-root's `floating::Sprung`, on be-lib-motion's `Band`);
   a move or resize follows only the pointer that pressed the window. Keeping only changes where a window shows

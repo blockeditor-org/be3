@@ -6,7 +6,11 @@ with them under both. The code is `projects/be3/crates/be-root-desk` (`Desk`), a
 beui-dock-host's `DockHost` (projects/be3/guides/beui/docking.md), tested on its own (`src/tests/`,
 which hold the paintings of what docks draw on the desk). be-root's `guest/dock.rs` puts it over the
 session's views: one document spanning every display, whose dock's bodies are the session's own
-views showing through it.
+views showing through it. It is laid out once, at the lowest of the displays' scales, and drawn on
+a surface for each (be-sdk-beui-root's `Canvas`), its text drawn anew at that display's scale and
+only where something changed there. Each display's window describes to assistive technology what of
+the document it shows (`Described`), and the root's layers and input go by the whole
+(`Embedding::show_pieces` says which window shows which piece).
 
 The shell declares its dock as any docked app does (projects/be3/guides/beui/docking.md, the host
 seam): its main view the windows and the first display's bars, its view of each further display
@@ -14,9 +18,11 @@ that display's bars alone. It hears each window's place, the tab focused and the
 leave, and asks for a window's place with one request (`DockWindowPlace`). It binds no window key
 and knows of no hidden band.
 
-A display's area less its docked bars is its work area: `Desk` hands them all to
-`DockHostLayout::set_areas`, so a window snaps to, is maximized over and is kept within the work
-area of the display it is mostly on, or nearest. A window dragged over a bar passes beneath it. A
+A display's area less its docked bars is its work area: `Desk` hands them all, by display number,
+to `DockHostLayout::set_areas`, so a window snaps to, is maximized over and is kept within the work
+area of the display it is mostly on, or nearest, and a snapped one fills its share again whenever
+that area changes or its display goes. Bars and views go by a display's number, never its place
+among those shown. A window dragged over a bar passes beneath it. A
 fullscreen window covers its display's bars alone (`set_covered` for a further display's).
 
 ## Bands that hide

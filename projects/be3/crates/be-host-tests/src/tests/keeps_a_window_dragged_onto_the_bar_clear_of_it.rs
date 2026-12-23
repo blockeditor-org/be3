@@ -4,9 +4,8 @@ use super::*;
 fn keeps_a_window_dragged_onto_the_bar_clear_of_it() {
     // Under the root, a desktop window dragged by its grip down onto the desktop's bottom bar
     // follows the pointer while held, on a rubber band once its grip is past the work area the
-    // desktop's view keeps (`frame-report.work-area`). It passes under the bar, as be-host draws
-    // a view's overlays over the windows it opens. Let go, it springs back until its grip is clear of the bar, as
-    // be-host's desktop springs one.
+    // root's dock keeps clear of its bars. It passes under the bar. Let go, it springs back until
+    // its grip is clear of the bar.
     let mut host = HostTest::start(Options {
         desktop: true,
         ..Options::default()

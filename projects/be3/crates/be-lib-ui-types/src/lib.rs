@@ -611,8 +611,8 @@ pub mod types {
         pub end: f32,
     }
 
-    /// A rect of the desktop, in desktop points, where a desktop's shell hears the pointer and
-    /// fingers. With `captures-touch`, a finger landing in it is the shell's until it lifts and
+    /// A rect of the desktop, in desktop points, where the root hears the pointer and
+    /// fingers. With `captures-touch`, a finger landing in it is the root's until it lifts and
     /// never reaches what is under it.
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
