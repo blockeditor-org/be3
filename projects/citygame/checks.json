@@ -34,5 +34,9 @@
     {"name": "seats", "file": "player/seats.js"},
     {"name": "streets", "file": "player/streets.js"},
     {"name": "track", "file": "city/track.js"},
+    {"name": "below", "file": "city/below.js"},
+    {"name": "below-crew", "file": "life/below.js"},
+    {"name": "below-ways-0", "file": "player/below.js", "args": ["part=0"]},
+    {"name": "below-ways-1", "file": "player/below.js", "args": ["part=1"]},
     {"name": "panel", "file": "page/panel.mjs"}
 ]
