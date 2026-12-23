@@ -193,7 +193,7 @@ void main(){ vec3 v=vW-cameraPosition; float d=length(v),t=smoothstep(24.,34.,d)
   // what stands before the pane is mirrored faintly, blurred to its light; streaks of wiping catch the light and slide past as one walks
   vec3 th=vec3(n.z,0,-n.x);vec2 g=vec2(dot(vW,th),vW.y);Vol V=vol(vW+rd*2.2);vec3 near=irr(V,rd)*.16;float hz=step(abs(n.y),.7),sl=g.x+g.y*.55+dot(v,th)*1.3,
     band=(smoothstep(.0,.05,fract(sl*.37))*smoothstep(.20,.13,fract(sl*.37))+.6*smoothstep(.26,.28,fract(sl*.37))*smoothstep(.34,.31,fract(sl*.37)))*hz,wipe=vn(vec2(g.x*2.1+g.y*.7,g.y*.5-g.x*.3))*vn(g*9.);
-  float body=.055+.075*band+.05*wipe; vec3 bodyC=near*(1.+1.4*band+wipe)+vec3(.012,.02,.022);
+  float body=.06+.04*band+.02*wipe; vec3 bodyC=near*(1.+.7*band+.4*wipe)+vec3(.012,.02,.022);
 #endif
   float y=fract(vW.y/4.); vec3 lit=pow(vC.rgb,vec3(2.2))*mix(.12,1.,smoothstep(-.02,.02,vC.a-1.+uLit))*(.45+.75*smoothstep(.0,.9,y));
   float cur=step(.72,fract(vC.a*13.7))*step(.45,y); lit*=1.-.5*cur;

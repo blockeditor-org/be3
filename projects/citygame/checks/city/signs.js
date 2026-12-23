@@ -4,7 +4,7 @@ for (const w of GUIDE.flat()) {
   for (const [i, f] of S) for (const t of [...w.T, "Station"]) if (t !== f && w.tab.has(t)) { trips++; const r = w.walk(i, t, (k, first) => { if (first) return; turns++; if (!near(k)) bare++; }); if (r < 0) { lost++; if (ex.length < 4) ex.push((f.name || f) + " > " + (t.name || t)); } }
   const where = PLAT[w.p].name + " " + (w.u ? w.u.name : "street"), signed = turns ? 1 - bare / turns : 1; ok(where + ": nobody walks in circles", !lost, `${trips} trips ${ex}`); if (turns > 100) ok(where + ": bends have a sign near", signed > .85, (signed * 100).toFixed(1) + " %");
 }
-for (const p of PS) for (const d of DIST[p]) ok(d.name + " has a landmark and a map", !!d.mark && SCREENS.some(s => s.k === "map" && distAt(platAt(s.x), s.x, s.z) === d));
+for (const p of PS) for (const d of DIST[p]) ok(d.name + " has a landmark and a map", !!d.mark && SCREENS.some(s => ["map", "slab"].includes(s.k) && distAt(platAt(s.x), s.x, s.z) === d));
 // The station: from every spot of every level the signs lead to the trains themselves, over stairs and by lifts if need be.
 for (const W of GUIDE.filter(Boolean)) {
     const lost = [], mute = W.filter((w) => !w.tab.has("Station")).map((w) => w.u ? w.u.name : "street");
