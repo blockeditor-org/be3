@@ -1756,7 +1756,7 @@ pub mod stack {
         /// drops any other.
         async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
         /// What the editor `editor`, opened in the root's `instance`, says of
-        /// itself now (be-sdk-api's `EditorState`, by be-wasm-ops' `wire::Schema`),
+        /// itself now (be-sdk-api's `EditorState`, encoded),
         /// each time it differs: its placer's status of it says it, and the
         /// stack works out from it where the focus is.
         async fn report_editor(instance: u64, editor: u64, state: Vec<u8>);

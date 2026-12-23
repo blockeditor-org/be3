@@ -103,7 +103,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
     app.under(|| {
         let add = CounterContent::encode_operation(&Counter::add(4));
         replica
-            .send(be_sdk_type_api::encode_frame(&FromEditor::Operate {
+            .send(be_sdk_type_api::ops::encode(&FromEditor::Operate {
                 gesture: None,
                 operation: add,
             }))
