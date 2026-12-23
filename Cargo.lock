@@ -1757,7 +1757,7 @@ dependencies = [
  "be-lib-window-system",
  "be-sdk-api",
  "be-wasm-guest-host",
- "beui",
+ "beui-documents",
  "beui-host",
  "beui-platform-drm",
  "beui-types",

@@ -6,18 +6,17 @@ use std::time::Instant;
 use super::{DesktopHost, DesktopSettings};
 use crate::known_window::KnownWindow;
 use crate::programs::ProgramSource;
-use crate::window_body::WindowStatus;
+use crate::window_status::WindowStatus;
 use be_host_programs::{DesktopEntry, Entries, Environment, IconThemes, NamedIcons, load_icon};
-use be_host_wayland::{Compositor, Launch, Server, WindowId, WindowView, Windows};
+use be_host_wayland::{Compositor, Launch, Server, WindowId, Windows};
 use be_lib_window_system::app::Setup;
 use be_sdk_api::{
     HostImage, HostProgram, HostWindow, HostWindowId, MenuAsk, Picture, WindowKind, WindowOrigin,
 };
+use beui::Rect;
 use beui::native::Context;
 use beui::native::Document;
 use beui::reactive::*;
-use beui::styled::*;
-use beui::{NodeId, Rect};
 
 struct Running {
     compositor: Compositor,
@@ -98,7 +97,6 @@ impl super::PictureSource for Drawn {
     }
 }
 
-#[component]
 impl DesktopHost for Linux {
     type Source = LinuxPrograms;
 
@@ -455,47 +453,6 @@ impl DesktopHost for Linux {
         be_host_base::host::wake();
         true
     }
-
-    #[component]
-    fn WindowActions() -> NodeId {
-        if let Some(windows) = windows() {
-            be_host_wayland::register_restore_shortcuts(windows);
-        }
-        view! {
-            <Frame />
-        }
-    }
-
-    #[component]
-    fn WindowSurface(window: HostWindowId, focus: Trigger) -> NodeId {
-        let occluders = crate::occlusion::occlusion();
-        let occluders = create_memo(move || {
-            occluders
-                .as_ref()
-                .map(|occluders| occluders.get())
-                .unwrap_or_default()
-        });
-        let carrier = crate::carrier::carrier().map(|carrier| {
-            let begin = carrier.begin;
-            be_host_wayland::Carrier {
-                begin: std::rc::Rc::new(move |grab| {
-                    begin(match grab {
-                        be_host_wayland::Grab::Move => crate::carrier::Carry::Move,
-                        be_host_wayland::Grab::Resize(edge) => crate::carrier::Carry::Resize(edge),
-                    })
-                }),
-                steer: carrier.steer,
-            }
-        });
-        match windows() {
-            Some(windows) => view! {
-                <WindowView windows id={WindowId(window.0)} occluders carrier focus={Some(focus)} />
-            },
-            None => view! {
-                <Frame />
-            },
-        }
-    }
 }
 
 fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWindow {
@@ -710,5 +667,5 @@ fn status_of(
         .and_then(|parent| list.iter().find(|info| info.id == parent))
         .map(|parent| known_window(windows, parent.clone()));
     let record = known_window(windows, info.clone());
-    WindowStatus::of(&record, parent.as_ref(), info.drawn)
+    WindowStatus::of(&record, parent.as_ref())
 }

@@ -1,30 +1,32 @@
 use super::*;
-use beui::{Input, TouchId, TouchPhase, WindowId};
+use beui::{TouchId, TouchPhase};
 
 /// As the lock screen or a dialog opens over the window it is on.
 #[test]
 fn a_cancelled_laser_lets_go_of_what_it_pressed() {
-    let heard = Recorded::default();
-    let (press, held) = (RefCell::default(), RefCell::default());
-    let mut catch = beui::Catch::default();
+    let at = Pos2::new(10.0, 10.0);
     let landed = Input::Touch {
         id: TouchId {
             device: beui_types::input::CONTROLLER_TOUCH_DEVICE,
             finger: 0,
         },
         phase: TouchPhase::Start,
-        pos: Pos2::new(10.0, 10.0),
+        pos: at,
         force: None,
     };
-    let now = Context::new(SkrifaFonts::default()).clock().now();
-    let inputs = [(landed, now), (Input::PointersCancelled, now)];
-    let forwarded = catch.caught(inputs, WindowId::MAIN, SIZE);
-    route(&press, &held, &forwarded, &heard, true);
+    let inputs = vec![landed.clone(), Input::PointersCancelled];
     assert_eq!(
-        heard.0.take(),
+        heard(&mut Content::default(), inputs),
         [
-            Heard::Laser(Laser::Press(PointerButton::Primary)),
-            Heard::Laser(Laser::Release(PointerButton::Primary)),
+            Act::Laser(at, Laser::Press(PointerButton::Primary)),
+            Act::Laser(at, Laser::Release(PointerButton::Primary)),
         ]
+    );
+
+    let inputs = [landed, Input::PointersCancelled].map(|input| (input, Instant::now()));
+    assert_eq!(
+        Content::default().heard(inputs, |_| false),
+        [],
+        "one landing where none is taken (a popup) presses nothing"
     );
 }

@@ -1,0 +1,49 @@
+use be_sdk_api::{MenuAsk, Picture};
+
+use crate::known_window::KnownWindow;
+use beui::Vec2;
+
+use crate::naming::{program_name, window_name};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WindowStatus {
+    pub name: String,
+    pub title: String,
+    pub icon: Option<Picture>,
+    pub group: String,
+    pub raised: u64,
+    pub rung: u64,
+    pub minimized: u64,
+    pub fullscreen: bool,
+    pub notice: Option<String>,
+    pub menu: Option<MenuAsk>,
+    pub size: Vec2,
+}
+
+impl WindowStatus {
+    pub fn of(window: &KnownWindow, parent: Option<&KnownWindow>) -> Self {
+        let group = match window.program_id.trim() {
+            "" => parent.map(|parent| parent.program_id.clone()),
+            _ => None,
+        }
+        .unwrap_or_else(|| window.program_id.clone());
+        Self {
+            name: program_name(window, parent),
+            title: window_name(window, parent),
+            icon: window.icon.clone(),
+            group,
+            raised: window.raised,
+            rung: window.rung,
+            minimized: window.minimized,
+            fullscreen: window.fullscreen.is_some(),
+            notice: (window.note.clone())
+                .or_else(|| (!window.responding).then(|| "Not responding".to_owned())),
+            menu: window.menu,
+            size: window.size,
+        }
+    }
+
+    pub fn intrinsic(&self) -> Option<Vec2> {
+        (self.size.x >= 1.0 && self.size.y >= 1.0).then_some(self.size)
+    }
+}
