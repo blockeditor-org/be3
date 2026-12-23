@@ -939,7 +939,9 @@ impl<S: ObjectStore> Peer<S> {
                 // this device may have built on it as a head it heard of and could not fetch (a
                 // holder's seal, followed while offline). Nor can one be walked to past what the
                 // server thinned away of the new head's history: then too the merge is based on
-                // the head the waiting commits left, as a merge base walk falls back.
+                // the head the waiting commits left, as a merge base walk falls back. One that
+                // entries are replayed on is no base by itself: whoever replays them loads it,
+                // and merges nothing where it does not load.
                 let left = self.left_head(block, ours);
                 let (base, shared) = match self.commits.common_ancestor(ours, theirs, left)? {
                     MergeBase::Base(base) if self.try_hold(base).await? => (Some(base), None),
@@ -1253,16 +1255,23 @@ impl<S: ObjectStore> Peer<S> {
     /// never takes (a base naming a part's object the block does not hold, or a state too
     /// large): the commit then goes without the seal, or the edits it holds, and every later
     /// one's, would be sealed and refused again while the journal fills. Whoever opens the block
-    /// next counts what it holds of the journal by its mark, and the next seal trims the journal.
+    /// next counts what it holds of the journal by its mark, and the journal is trimmed by the next
+    /// seal whose base the server takes.
     pub(super) async fn send_sealed(
         &self,
         pending: &Pending,
     ) -> Result<PublishOutcome, ClientError> {
         match self.send_pending(pending).await {
-            Err(ClientError::Refused(code, why)) if self.never_taken(code) => self
-                .send_unsealing(pending)
-                .await
-                .unwrap_or(Err(ClientError::Refused(code, why))),
+            Err(ClientError::Refused(code, why)) if self.never_taken(code) => {
+                let unsealing = self.send_unsealing(pending).await;
+                if let Some(Ok(PublishOutcome::Published(_))) = unsealing {
+                    tracing::warn!(
+                        "the journal of {} was not trimmed, as the server does not take its new base: {why}",
+                        pending.block
+                    );
+                }
+                unsealing.unwrap_or(Err(ClientError::Refused(code, why)))
+            }
             sent => sent,
         }
     }
