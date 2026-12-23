@@ -1280,7 +1280,7 @@ impl Document {
             }
             Action::Click => {
                 if let Some(focusable) = focusable {
-                    self.update_focus(Some(focusable));
+                    self.press_focus(Some(focusable));
                     self.activate_focusable(focusable);
                 }
             }
