@@ -1582,11 +1582,11 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub fn unsent(&self) -> Vec<UnsentBlock> {
-        self.refs
+        let mut listed: Vec<UnsentBlock> = self
+            .refs
             .unsent()
             .into_iter()
             .map(|(block, unsent)| UnsentBlock {
-                block,
                 head: unsent.head,
                 commits: unsent
                     .ops
@@ -1601,23 +1601,40 @@ impl<S: ObjectStore> Peer<S> {
                     .refs
                     .summary(block)
                     .is_some_and(|summary| summary.access.can_edit()),
-                name: self
-                    .refs
-                    .summary(block)
-                    .and_then(|summary| self.metadata(&summary).ok())
-                    .and_then(|metadata| metadata.name()),
                 refused: unsent.refused,
-                kept_edits: self
-                    .refs
-                    .open_edits(block)
-                    .map_or(0, |kept| kept.edits.len()),
-                belongs_to: self
-                    .refs
-                    .summary(block)
-                    .filter(|summary| be_block_graph::held_by_metadata(summary.content_type))
-                    .and_then(|summary| summary.parent?.block()),
+                ..self.unsent_block(block)
             })
-            .collect()
+            .collect();
+        for (block, _) in self.not_appended() {
+            if !listed.iter().any(|unsent| unsent.block == block) {
+                listed.push(self.unsent_block(block));
+            }
+        }
+        listed
+    }
+
+    /// `block` as `unsent` lists it for entries of its log alone.
+    fn unsent_block(&self, block: Uuid) -> UnsentBlock {
+        let summary = self.refs.summary(block);
+        UnsentBlock {
+            block,
+            head: None,
+            commits: Vec::new(),
+            since: now_milliseconds(),
+            offerable: false,
+            refused: Some(crate::refs::Aside::Entries),
+            kept_edits: self
+                .refs
+                .open_edits(block)
+                .map_or(0, |kept| kept.edits.len()),
+            name: summary
+                .as_ref()
+                .and_then(|summary| self.metadata(summary).ok())
+                .and_then(|metadata| metadata.name()),
+            belongs_to: summary
+                .filter(|summary| be_block_graph::held_by_metadata(summary.content_type))
+                .and_then(|summary| summary.parent?.block()),
+        }
     }
 
     /// Puts what was set aside of `block` back in the outbox, with what was made under it and
@@ -1647,12 +1664,12 @@ impl<S: ObjectStore> Peer<S> {
     /// local edits kept beside it go too: they can never reach the block, and kept they would
     /// keep it from being forgotten.
     pub fn discard_unsent(&self, block: Uuid) -> Result<bool, ClientError> {
-        let Some(unsent) = self.refs.discard_unsent(block)? else {
+        let Some(ops) = self.refs.discard_unsent(block)? else {
             return Ok(false);
         };
         // A creation discarded unsent never reached a server: the root and log made with it
         // (`new_log`) are no block's, and kept they would refuse making it again.
-        for op in &unsent.ops {
+        for op in &ops {
             if let Op::Create(creation) = op
                 && creation.block == block
             {

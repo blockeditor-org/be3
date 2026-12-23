@@ -383,7 +383,9 @@ the connection a stopping stack closed.
   which in the same step drops its kept edits, its journal and the commits it
   sealed still in the outbox, and puts its local head back on the server's;
   the unsent list shows how many kept edits it holds,
-  `UnsentBlock::kept_edits`). Its open replica closes
+  `UnsentBlock::kept_edits`). The list has the blocks with log entries that were
+  not sent too (`Aside::Entries`): discarding lets go of them, and their app sends
+  them again. Its open replica closes
   (`Replicas::stop_keeping`), and one opened next starts under a fresh origin.
   Until the discard no replica that joined shows the edits set aside, though the
   local head stays on them: one that lost edit access follows the server's
