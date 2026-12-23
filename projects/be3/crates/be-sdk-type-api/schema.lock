@@ -330,7 +330,6 @@ struct ReplicasReplicaRefusedArgs
   1 entries
 
 struct ReplicasReplicaRejoinFailedArgs
-  1 refused
 
 struct ReplicasReplicaReopenArgs
   1 opening

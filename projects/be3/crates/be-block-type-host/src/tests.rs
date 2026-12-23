@@ -19,6 +19,7 @@ mod a_block_closed_while_its_rejoin_is_held_and_opened_online_again_holds_its_jo
 mod a_block_closed_while_its_rejoin_is_held_lets_go_of_the_join_and_closes;
 mod a_block_reopened_while_its_rejoin_is_held_opens_again_holding_its_journaled_edits;
 mod a_block_sent_while_its_replica_owes_a_seal_is_asked_for_it_once;
+mod a_block_whose_access_comes_back_joins_again_without_reconnecting;
 mod a_block_whose_creation_waits_joins_once_it_is_sent_not_on_reconnecting;
 mod a_block_whose_kept_edits_stop_opening_as_its_replica_starts_opens_again_unlocked;
 mod a_build_of_other_formats_types_on_an_empty_journal_and_every_later_opening_holds_it;
@@ -37,7 +38,7 @@ mod a_held_rejoin_takes_no_entry_another_order_numbered_next;
 mod a_host_crash_with_a_held_drag_saves_nothing;
 mod a_join_answered_after_its_replica_went_keeps_the_session_for_the_one_opening;
 mod a_join_answered_after_this_device_numbered_offline_joins_once_its_seal_is_sent;
-mod a_join_refused_for_lost_access_is_told_once_and_not_made_again;
+mod a_join_refused_while_the_block_seems_viewable_is_made_again;
 mod a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the_seal;
 mod a_journal_on_a_commit_gone_everywhere_opens_on_the_head;
 mod a_journal_that_does_not_open_is_kept_and_opened_once_it_does;
@@ -1783,6 +1784,31 @@ async fn add_on_the_laptop(laptop: &Arc<Peer<MemoryStore>>, block: Uuid, by: &[i
             .await
             .expect("the laptop leaves");
     }
+}
+
+/// As the server refuses to let an account that lost a block join its session.
+fn lost_access() -> ClientError {
+    ClientError::Refused(
+        be_block_protocol::ErrorCode::PermissionDenied,
+        "not viewable".into(),
+    )
+}
+
+/// `peer` hears, as from a tree it reads, that this account's access to `summary`'s block is now
+/// `access`: newer than anything the test's server, where it never changed, says of the block.
+async fn learn_access(
+    peer: &Peer<MemoryStore>,
+    summary: &be_block_protocol::BlockSummary,
+    access: be_block_graph::Access,
+) {
+    let known = peer.known_summary(summary.id).expect("the block is known");
+    peer.learn(&[be_block_protocol::BlockSummary {
+        access,
+        changed: known.changed + 1_000,
+        ..summary.clone()
+    }])
+    .await
+    .expect("the summary is taken");
 }
 
 /// Waits until the join on its way failed (`Replicas::failing_joins`).

@@ -1959,8 +1959,8 @@ pub struct Replicas<H: Host> {
     holding_calls: Option<(HeldCall, usize)>,
     #[cfg(test)]
     held_calls: Vec<(usize, ReplicaId, Call)>,
-    /// Blocks opened here while their creation waited in the outbox: they join their session
-    /// once it is sent (`created`).
+    /// Blocks opened here while their creation waited in the outbox, or that this account may not
+    /// view: they join their session once it is sent, or the account may (`created`).
     uncreated: HashSet<Uuid>,
     /// Blocks whose replica opens beside the host's commands while its join is out (`open`).
     opening: HashMap<Uuid, EarlyOpening>,
@@ -3166,7 +3166,7 @@ impl<H: Host> Replicas<H> {
         if offline {
             self.tell_past(replica, load_at, head);
             if !joins_later {
-                self.tell_join_failed(peer, replica, false);
+                self.join_failed(peer, replica, false);
             }
             return Ok(());
         }
@@ -3658,7 +3658,7 @@ impl<H: Host> Replicas<H> {
                     "its join failed: a made-up session".to_owned()
                 });
                 self.make_up_session(replica);
-                self.tell_join_failed(peer, replica, refused);
+                self.join_failed(peer, replica, refused);
                 self.close_if_asked(replica);
                 // Keys arrived while it joined, after `unlock` ran: it joins again.
                 if keyed {
@@ -6476,15 +6476,29 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    /// Tells `replica` its join failed: it asks for it again after a while (`Call::Rejoin`), its
-    /// wait growing until a join opens it again, or no more if it was `refused`, as it would be
-    /// again. Not while disconnected: reconnecting joins.
-    fn tell_join_failed(&mut self, peer: &Peer<H::Store>, replica: ReplicaId, refused: bool) {
-        if peer.is_attached() {
-            self.with_replica(replica, |handle, connection| {
-                handle.rejoin_failed(connection, refused);
-            });
+    /// Has `replica`'s join, which failed, made again. One `refused` as this account lost the
+    /// block waits in a made-up session until the account has it back (`created`), if this device
+    /// heard that it lost it (`cannot_join`): `created` would otherwise join at once, to be
+    /// refused again. Any other the replica asks for after a while (`Call::Rejoin`), its wait
+    /// growing until a join opens it again. Nothing while disconnected: reconnecting joins.
+    fn join_failed(&mut self, peer: &Peer<H::Store>, replica: ReplicaId, refused: bool) {
+        let Some(open) = self.open.get(&replica) else {
+            return;
+        };
+        let (block, made_up) = (open.block, open.made_up);
+        if !peer.is_attached() {
+            return;
         }
+        if refused && cannot_join(peer, block) {
+            if !made_up {
+                self.make_up_session(replica);
+            }
+            self.uncreated.insert(block);
+            return;
+        }
+        self.with_replica(replica, |handle, connection| {
+            handle.rejoin_failed(connection);
+        });
     }
 
     /// Joins `block`'s session again, as a reconnect does for every replica: what it holds past
@@ -6659,7 +6673,8 @@ impl<H: Host> Replicas<H> {
     /// Replicas opened while their block's creation waited in the outbox join their sessions
     /// once the server has taken it (after a drain). As on reconnecting, a replica first seals
     /// what it owns in its made-up session, so it joins owning nothing: one with edits is sealed
-    /// and joins after a later drain sends that.
+    /// and joins after a later drain sends that. So do those of a block this account lost, once
+    /// this device hears that it may view it again.
     pub fn created(&mut self, (peer, _): Ctx<'_, H>) {
         if !peer.is_attached() {
             return;
@@ -6902,7 +6917,7 @@ impl<H: Host> Replicas<H> {
                     let rejoin = self.rejoins;
                     return self.rejoin(peer, replica, rejoin);
                 }
-                self.tell_join_failed(peer, replica, refused);
+                self.join_failed(peer, replica, refused);
                 self.close_if_asked(replica);
                 return;
             }

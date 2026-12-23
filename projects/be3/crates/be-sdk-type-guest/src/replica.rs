@@ -299,10 +299,7 @@ pub(crate) enum Input {
     },
     Close,
     Claim,
-    /// The host failed to join the session, `refused` if it would be again.
-    RejoinFailed {
-        refused: bool,
-    },
+    RejoinFailed,
     Change {
         id: RequestId,
         change: Change,
@@ -1187,8 +1184,7 @@ where
             }
             // Asked for at once, whatever waits: a replica that could not read what it opened on
             // may read what the join brings. One that asked itself asks again already.
-            Input::RejoinFailed { refused: true } => self.rejoin_retry.settled(),
-            Input::RejoinFailed { refused: false } => {
+            Input::RejoinFailed => {
                 if self.rejoin_retry.at.is_none() {
                     self.rejoin_retry.failed(self.now);
                 }
@@ -2611,7 +2607,7 @@ where
             | Input::Appended { .. }
             | Input::LogRead { .. }
             | Input::Refused(_)
-            | Input::RejoinFailed { .. }
+            | Input::RejoinFailed
             | Input::Resumed { .. }
             | Input::Submitted { .. }
             | Input::Sequenced(_)
