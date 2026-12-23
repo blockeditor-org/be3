@@ -51,6 +51,9 @@ pub(crate) struct CollectionRoot<K: 'static> {
     item: Func<K, CollectionItem>,
     current: Memo<Option<K>>,
     selected: Signal<HashSet<K>>,
+    /// The same two, for each entry to hear of itself alone.
+    chosen: Selector<K, HashSet<K>>,
+    opened: Selector<Option<K>>,
     editing: Selector<Option<K>>,
     menu: Option<ItemMenus<K>>,
     drag: Option<RowDrag<K>>,
@@ -199,6 +202,21 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         built
     }
 
+    /// Which of `keys` the Tab key comes to: a selected one, else the current item.
+    fn tab_stop(self, keys: Memo<Vec<K>>) -> Memo<Option<K>> {
+        create_memo(move || {
+            let current = self.current.get();
+            self.selected.with(|selected| {
+                keys.with(|keys| {
+                    keys.iter()
+                        .find(|key| selected.contains(key))
+                        .or_else(|| keys.iter().find(|key| Some(*key) == current.as_ref()))
+                        .cloned()
+                })
+            })
+        })
+    }
+
     fn focus(self, key: K) {
         if let Some(arrangement) = self.arranged.get_untracked() {
             arrangement.roving.focus(Some(key));
@@ -256,6 +274,8 @@ where
         item,
         current,
         selected,
+        chosen: create_set_selector(move || selected.get()),
+        opened: create_selector(move || current.get()),
         editing: create_selector(move || editing.get()),
         menu,
         drag,

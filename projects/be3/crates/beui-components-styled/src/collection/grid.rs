@@ -12,6 +12,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Direction, Justify};
 
+const TILE_SPACING: Space = Space::Sm;
 const TILE_PADDING: Space = Space::Xs;
 const RENAME_HEIGHT: Size = Size::Custom(Size::Row.px() - 2.0 * OUTLINE_WIDTH.px());
 
@@ -25,7 +26,6 @@ pub fn CollectionGrid<K>(
     keys: Prop<Vec<K>>,
     #[prop(default = None)] container: Prop<Option<K>>,
     size: Prop<TileSize>,
-    #[prop(default = Space::Sm)] spacing: Prop<Space>,
     #[prop(default = Space::Xs)] padding: Prop<Space>,
     entry_test_id: Option<Func<K, String>>,
     leading: RenderFn<CollectionEntryHandle<K>, Children<ListItem>>,
@@ -40,7 +40,7 @@ where
         <Scroll>
             <Frame padding={padding.map(Padding::all)}>
                 <unstyled::CollectionGrid keys container>|tiles: CollectionEntriesHandle<K>|
-                    <List direction=Direction::Horizontal wrap=true spacing>
+                    <List direction=Direction::Horizontal wrap=true spacing=TILE_SPACING>
                         <ForEach value={tiles.keys} handle={tiles.entries}>|key: K|
                             <unstyled::CollectionEntry
                                 entry_key={key}

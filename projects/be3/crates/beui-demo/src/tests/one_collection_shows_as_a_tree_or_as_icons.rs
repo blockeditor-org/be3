@@ -1,7 +1,7 @@
 use super::*;
 
-/// What is selected and a name being edited are the collection's, so they stay as its arrangement
-/// changes; the arrows and a paste are heard in either.
+/// What is selected is the collection's, so it stays as its arrangement changes; the arrows and a
+/// paste are heard in either.
 #[test]
 fn one_collection_shows_as_a_tree_or_as_icons() {
     // Tall enough to show the sample without scrolling the page.

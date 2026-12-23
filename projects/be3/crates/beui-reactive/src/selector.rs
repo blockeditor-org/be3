@@ -1,6 +1,7 @@
-use be_lib_stable_hash::HashMap;
+use be_lib_stable_hash::{HashMap, HashSet};
 use std::cell::RefCell;
 use std::hash::Hash;
+use std::marker::PhantomData;
 use std::rc::Rc;
 
 use crate::arena::{self, Key};
@@ -21,24 +22,66 @@ type Keys<K> = Rc<RefCell<HashMap<K, Watched>>>;
 /// it and the key that gained it rerun, rather than every row. Reads are current at once,
 /// before effects run. A key is forgotten once nothing reads it. Its notifications stop
 /// when its scope is disposed.
-pub struct Selector<K> {
-    value: Memo<K>,
+pub struct Selector<K, S = K> {
+    value: Memo<S>,
     keys: Key,
+    of: PhantomData<fn(K)>,
+}
+
+/// What a `Selector` reads its keys from: the one selected, or a set of them.
+pub trait Selection<K>: PartialEq + 'static {
+    fn holds(&self, key: &K) -> bool;
+
+    /// Hands `changed` each key that only one of the two holds.
+    fn differing(&self, other: &Self, changed: impl FnMut(&K));
+}
+
+impl<K: Eq + 'static> Selection<K> for K {
+    fn holds(&self, key: &K) -> bool {
+        self == key
+    }
+
+    fn differing(&self, other: &Self, mut changed: impl FnMut(&K)) {
+        if self != other {
+            changed(self);
+            changed(other);
+        }
+    }
+}
+
+impl<K: Eq + Hash + 'static> Selection<K> for HashSet<K> {
+    fn holds(&self, key: &K) -> bool {
+        self.contains(key)
+    }
+
+    fn differing(&self, other: &Self, changed: impl FnMut(&K)) {
+        self.symmetric_difference(other).for_each(changed);
+    }
 }
 
 pub fn create_selector<K: Clone + Eq + Hash + 'static>(
-    mut source: impl FnMut() -> K + 'static,
+    source: impl FnMut() -> K + 'static,
 ) -> Selector<K> {
+    selector_of::<K, _>(source)
+}
+
+/// A `Selector` of a set of keys: one that is put in or taken out reruns alone.
+pub fn create_set_selector<K: Clone + Eq + Hash + 'static>(
+    source: impl FnMut() -> HashSet<K> + 'static,
+) -> Selector<K, HashSet<K>> {
+    selector_of::<K, _>(source)
+}
+
+fn selector_of<K: Clone + Eq + Hash + 'static, S: Selection<K>>(
+    mut source: impl FnMut() -> S + 'static,
+) -> Selector<K, S> {
     let keys: Keys<K> = Rc::new(RefCell::new(HashMap::default()));
     let value = {
         let keys = keys.clone();
-        create_memo(move |previous: Option<&K>| {
+        create_memo(move |previous: Option<&S>| {
             let next = source();
-            if let Some(previous) = previous
-                && *previous != next
-            {
-                notify(&keys, previous);
-                notify(&keys, &next);
+            if let Some(previous) = previous {
+                previous.differing(&next, |key| notify(&keys, key));
             }
             next
         })
@@ -47,6 +90,7 @@ pub fn create_selector<K: Clone + Eq + Hash + 'static>(
     Selector {
         value,
         keys: arena::insert_owned(keys),
+        of: PhantomData,
     }
 }
 
@@ -57,20 +101,20 @@ fn notify<K: Eq + Hash>(keys: &Keys<K>, key: &K) {
     }
 }
 
-impl<K> Clone for Selector<K> {
+impl<K, S> Clone for Selector<K, S> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<K> Copy for Selector<K> {}
+impl<K, S> Copy for Selector<K, S> {}
 
-impl<K: Clone + Eq + Hash + 'static> Selector<K> {
+impl<K: Clone + Eq + Hash + 'static, S: Selection<K>> Selector<K, S> {
     /// Subscribes to `key` alone, never to the source.
     #[track_caller]
     pub fn is_selected(&self, key: &K) -> bool {
         check_tracked_read::<Self>();
-        let selected = self.value.with_untracked(|current| current == key);
+        let selected = self.value.with_untracked(|selection| selection.holds(key));
         self.watch(key);
         selected
     }

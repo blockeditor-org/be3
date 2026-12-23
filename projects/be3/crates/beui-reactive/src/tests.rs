@@ -5,7 +5,8 @@ use std::rc::Rc;
 use crate::create_linked_signal;
 use crate::{
     Get, KeyedItems, OwnedKeyedStore, OwnedStored, RootScope, Scope, Set, Store, create_effect,
-    create_memo, create_selector, create_signal, flush, on_cleanup, owner_scope, store, untrack,
+    create_memo, create_selector, create_set_selector, create_signal, flush, on_cleanup,
+    owner_scope, store, untrack,
 };
 
 mod a_binding_inside_an_effect_tracks_for_itself;
@@ -59,6 +60,7 @@ mod a_scope_pausing_effects_still_runs_its_bindings;
 mod a_selector_forgets_keys_whose_watchers_were_disposed;
 mod a_selector_memo_tracks_one_key_without_watching_the_source;
 mod a_selector_only_reruns_the_keys_that_gained_or_lost_selection;
+mod a_set_selector_reruns_the_keys_put_in_or_taken_out;
 mod a_shared_async_memo_first_read_by_a_paused_view_answers_its_other_readers;
 mod a_store_wakes_only_the_field_that_changed;
 mod a_stored_value_is_shared_by_its_copies_and_freed_with_its_scope;
