@@ -16,10 +16,10 @@ fn a_sheet_opened_as_another_closes_takes_its_place_without_sliding() {
                 <ListItem grow=1.0>
                     <Frame />
                 </ListItem>
-                <ModalSheet open={first} fit=true on_close={move || first.set(false)}>
+                <ModalSheet open={first} detent=Detent::Fit on_close={move || first.set(false)}>
                     <Frame @node_ref=&first_content height=120.0 />
                 </ModalSheet>
-                <ModalSheet open={second} fit=true on_close={move || second.set(false)}>
+                <ModalSheet open={second} detent=Detent::Fit on_close={move || second.set(false)}>
                     <Frame @node_ref=&second_content height=250.0 />
                 </ModalSheet>
             </List>

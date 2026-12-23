@@ -32,7 +32,7 @@ fn every_styled_interactive_control_paints_a_keyboard_focus_ring() {
         },
         || {
             view! {
-                <Tabs
+                <SegmentedControl
                     options={view! {
                         <unstyled::ChoiceItem value="One" label="One" />
                         <unstyled::ChoiceItem value="Two" label="Two" />

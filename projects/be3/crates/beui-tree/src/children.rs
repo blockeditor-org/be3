@@ -495,7 +495,7 @@ impl<S> RunState<S> {
 /// The children of a slot: those written now and those a `Show`, `Dynamic` or `ForEach`
 /// inside it builds later. `items` subscribes; `build` turns them into children of the
 /// component's own and keeps the two in step. Cheap to clone, and fills a `Children<C>`
-/// slot again, so one run of options reaches two controls (`styled::Tabs`).
+/// slot again, so a control reads the options it also builds (`styled::SegmentedControl`).
 pub struct Run<C: SlotChild> {
     state: Rc<RunState<C::Stored>>,
 }

@@ -7,7 +7,7 @@ use beui_view::types::text::Phrase;
 use crate::backdrop::Backdrop;
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::scroll::{Bleed, Scroll};
-use crate::sheet::{ModalSheet, SHEET_STOPS};
+use crate::sheet::{Detent, ModalSheet};
 use crate::text::{Text, TextColor, TextStyle};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
@@ -26,14 +26,13 @@ pub(crate) const PADDING: Padding = Padding::symmetric(Space::Xl2, Space::Xl);
 pub(crate) const SPACING: Space = Space::Lg;
 pub const MARGIN: Space = Space::Lg;
 const ACTION_SPACING: Space = Space::Md;
-pub const DIALOG_WIDTH: Size = Size::Dialog;
+const LARGE: Size = Size::Custom(480.0);
 
 #[component]
 pub fn Dialog(
     open: Prop<bool>,
     #[prop(default = DialogKind::Dialog)] kind: DialogKind,
     #[prop(default = Phrase::new())] title: Prop<Phrase>,
-    #[prop(default = DIALOG_WIDTH)] width: Prop<Size>,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
     #[prop(default = String::new())] id: Prop<String>,
@@ -45,7 +44,7 @@ pub fn Dialog(
     #[prop(children)] content: BuildFn<Children<ListItem>>,
 ) -> NodeId {
     view! {
-        <DialogFrame open kind width size anchor level on_dismiss={on_dismiss}>
+        <DialogFrame open kind size anchor level on_dismiss={on_dismiss}>
             <DialogBody
                 kind
                 title={title.clone()}
@@ -68,7 +67,6 @@ pub fn Dialog(
 pub fn DialogFrame(
     open: Prop<bool>,
     #[prop(default = DialogKind::Dialog)] kind: DialogKind,
-    #[prop(default = DIALOG_WIDTH)] width: Prop<Size>,
     #[prop(default = DialogSize::Small)] size: DialogSize,
     #[prop(default = DialogAnchor::None)] anchor: Prop<DialogAnchor>,
     /// Whether a press on the scrim dismisses it (`unstyled::Dialog`'s).
@@ -92,29 +90,20 @@ pub fn DialogFrame(
             body={content}
         >|dialog: DialogHandle| {
             let DialogHandle { sheet, open, close, outside, pointer, room, body } = dialog;
-            let large = size == DialogSize::Large;
-            let (rest, stops) = match large {
-                true => (1.0, vec![1.0]),
-                false => (SHEET_STOPS[2], SHEET_STOPS.to_vec()),
+            let (width, detent) = match size {
+                DialogSize::Small => (Size::Dialog, Detent::Fit),
+                DialogSize::Large => (LARGE, Detent::Full),
             };
             match sheet {
                 true => view! {
-                    <ModalSheet
-                        open
-                        rest
-                        stops
-                        fit={!large}
-                        room
-                        on_close={close}
-                        on_outside={outside}
-                    >|| {
+                    <ModalSheet open detent room on_close={close} on_outside={outside}>|| {
                         body.call()
                     }</ModalSheet>
                 },
                 false => view! {
                     <Backdrop>
                         <Frame padding=MARGIN>
-                            <Card padding=Space::None max_width={width.clone().map(Some)} pointer>
+                            <Card padding=Space::None max_width={Some(width)} pointer>
                                 {body.call()}
                             </Card>
                         </Frame>

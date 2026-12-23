@@ -16,9 +16,9 @@ use beui::primitives::Span;
 use beui::primitives::Text;
 use beui::primitives::{Grid, List};
 use beui::reactive::Painter;
+use beui::unstyled;
 use beui::unstyled::LayerPolicy;
 use beui::unstyled::Window;
-use beui::unstyled::{self, FirstFit};
 use beui::{
     Align, Align2, Corners, Dismiss, Extent, InsetSides, Justify, Outline, Placement, Track,
 };
@@ -549,9 +549,6 @@ pub(crate) fn ListsPage() -> NodeId {
             <Sample title="measure" code={vec![ColumnsForWidth::SOURCE, Tile::SOURCE]}>
                 <ColumnsForWidth />
             </Sample>
-            <Sample title="FirstFit" code={vec![FittingLabels::SOURCE, Tile::SOURCE]}>
-                <FittingLabels />
-            </Sample>
             <Sample
                 title="Sticky items"
                 code={vec![StickyHeaders::SOURCE, PlainScroll::SOURCE, StickyHeader::SOURCE, Tile::SOURCE]}
@@ -576,27 +573,6 @@ fn Tile(label: Prop<String>) -> NodeId {
         >
             <Text color={theme.text}>{label}</Text>
         </Frame>
-    }
-}
-
-#[sample]
-#[component]
-fn FittingLabels() -> NodeId {
-    view! {
-        <List @test_id="demo.lists.first_fit" direction=Direction::Horizontal spacing=8.0>
-            <Frame width={Extent::px(PANEL_WIDTH)}>
-                <FirstFit>
-                    <Tile label="Mercury, Venus, Earth" />
-                    <Tile label="Mercury" />
-                </FirstFit>
-            </Frame>
-            <Frame width={Extent::px(PANEL_WIDTH / 2.0)}>
-                <FirstFit>
-                    <Tile label="Mercury, Venus, Earth" />
-                    <Tile label="Mercury" />
-                </FirstFit>
-            </Frame>
-        </List>
     }
 }
 

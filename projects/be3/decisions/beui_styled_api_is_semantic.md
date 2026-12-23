@@ -19,8 +19,9 @@ the API.
   which are private.
 - Interaction state (hovered, pressed) is never a prop: a terminal or a touch screen has none.
 - One way per concept: one button (with an optional menu or popover), one row per role, one
-  toolbar. Tabs, segments and radios stay components of their own, built on shared parts: they
-  differ in role and keyboard behaviour (tabs switch panels, radios set a form's value).
+  toolbar. Segments and radios stay components of their own, built on shared parts: segments are a
+  row of a few short values or views, radios a form's list of options. There are no tabs
+  (projects/be3/decisions/beui_segments_do_not_collapse.md).
 - `Frame` and `List` stay in styled for layout the semantic components do not cover; lists
   keep their props (projects/be3/decisions/beui_list_props_over_row_column_aliases.md) with relationship
   spacing.

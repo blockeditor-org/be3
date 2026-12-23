@@ -40,8 +40,8 @@ fn on_a_narrow_screen_picking_a_date_moves_on_to_the_time() {
     harness.click(pos2(rect.left() + 20.0, rect.top() + 3.0));
     harness.frame(Vec::new());
     assert!(
-        find(&harness, Role::Tab, "Date").is_some(),
-        "a narrow picker shows tabs"
+        find(&harness, Role::RadioButton, "Date").is_some(),
+        "a narrow picker shows one part at a time"
     );
     assert!(
         find(&harness, Role::ListBox, "Time").is_none(),

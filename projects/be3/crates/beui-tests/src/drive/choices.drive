@@ -1,17 +1,12 @@
-# Radio groups, segments and tabs choose by pointer and move their choice with
+# Radio groups and segments choose by pointer and move their choice with
 # the arrow keys.
 clock stop
-wait 'value="Mode Automatic period Week tab Overview"'
+wait 'value="Mode Automatic period Week"'
 click 'RadioButton "Manual"'
-wait 'value="Mode Manual period Week tab Overview"'
+wait 'value="Mode Manual period Week"'
 key down
-wait 'value="Mode Scheduled period Week tab Overview"'
+wait 'value="Mode Scheduled period Week"'
 click 'RadioButton "Month"'
-wait 'value="Mode Scheduled period Month tab Overview"'
+wait 'value="Mode Scheduled period Month"'
 key left
-wait 'value="Mode Scheduled period Week tab Overview"'
-click 'Tab "Details"'
-wait 'value="Mode Scheduled period Week tab Details"'
-wait 'Tab "Details" selected'
-key left
-wait 'value="Mode Scheduled period Week tab Overview"'
+wait 'value="Mode Scheduled period Week"'

@@ -27,6 +27,8 @@ pub fn PointerOver(over: Signal<bool>, #[prop(children)] children: Child) -> Nod
         false
     };
     view! {
-        <Interactive touch_target=false on_hover_change={hovered} on_pointer={hear}>{children}</Interactive>
+        <Interactive touch_target=false on_hover_change={hovered} on_pointer={hear}>
+            {children}
+        </Interactive>
     }
 }

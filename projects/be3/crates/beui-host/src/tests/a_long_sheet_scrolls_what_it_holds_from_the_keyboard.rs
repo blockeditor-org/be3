@@ -9,7 +9,7 @@ fn a_long_sheet_scrolls_what_it_holds_from_the_keyboard() {
     let sheet = NodeRef::new();
     let document = build_node(move || {
         view! {
-            <ModalSheet @node_ref=&sheet open=true rest=0.9 on_close={|| ()}>
+            <ModalSheet @node_ref=&sheet open=true on_close={|| ()}>
                 <Frame height=2000.0 />
             </ModalSheet>
         }

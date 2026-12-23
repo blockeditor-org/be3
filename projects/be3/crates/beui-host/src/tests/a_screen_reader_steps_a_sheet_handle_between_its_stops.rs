@@ -11,7 +11,7 @@ fn a_screen_reader_steps_a_sheet_handle_between_its_stops() {
     let sheet = NodeRef::new();
     let document = build_node(move || {
         view! {
-            <ModalSheet @node_ref=&sheet open=true rest=0.5 on_close={|| ()}>
+            <ModalSheet @node_ref=&sheet open=true detent=Detent::Middle on_close={|| ()}>
                 <Frame height=1000.0 />
             </ModalSheet>
         }

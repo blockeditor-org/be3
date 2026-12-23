@@ -31,7 +31,7 @@ colour area's or a wheel's `thumb` and `ring_width`.
 - `lib.rs`'s 75 flat modules grouped into behaviour primitives and widgets.
 - `projects/be3/guides/beui/components.md`'s unstyled sections describe parts.
 - beui-demo has a page that builds a second, deliberately different brand (a terminal look) from
-  unstyled parts alone, for Button, TextInput, Menu, Select, Dialog, Tabs and a `Collection`,
+  unstyled parts alone, for Button, TextInput, Menu, Select, Dialog, SegmentedControl and a `Collection`,
   with a painting.
 
 Trees, tile grids and list boxes are not converted here: projects/be3/plans/beui_collections.md replaces them

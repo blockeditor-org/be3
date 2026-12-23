@@ -33,7 +33,6 @@ use beui::{Align, Direction};
 
 pub(crate) const PADDING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Sm;
-const INSPECT_WIDTH: Size = Size::Dialog;
 const FIELD_SPACING: Space = Space::Xs2;
 const SETTINGS_TYPE: Uuid = <Settings as Root>::CONTENT_TYPE;
 
@@ -237,116 +236,116 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         landing.set(landed);
     });
     view! {
-            <List spacing=Space::None>
-                <FilesToolbar adding shown={chrome} />
-                <ListItem grow=1.0>
-                    <Frame @node_ref={&content_node}>
-                        <BackSlide
-                            enabled={move || narrow.get() && focus.with(Option::is_some)}
-                            on_back={move || zoom.up()}
-                        >
-                            <Frame fill=ColorRole::Background>
-                                <List spacing=Space::None>
-                                    <Show value={filtering}>
-                                        <Frame
-                                            padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
+        <List spacing=Space::None>
+            <FilesToolbar adding shown={chrome} />
+            <ListItem grow=1.0>
+                <Frame @node_ref={&content_node}>
+                    <BackSlide
+                        enabled={move || narrow.get() && focus.with(Option::is_some)}
+                        on_back={move || zoom.up()}
+                    >
+                        <Frame fill=ColorRole::Background>
+                            <List spacing=Space::None>
+                                <Show value={filtering}>
+                                    <Frame
+                                        padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
+                                    >
+                                        <Text
+                                            style=TextStyle::CAPTION
+                                            @test_id={"file-tree.matches"}
                                         >
-                                            <Text
-                                                style=TextStyle::CAPTION
-                                                @test_id={"file-tree.matches"}
-                                            >
-                                                {count}
-                                            </Text>
-                                        </Frame>
-                                        <ContentHits editor hits={content} />
-                                    </Show>
-                                    <ListItem grow=1.0>
-                                        <PointerOver over={tree.under_pointer()}>
-                                            <Dynamic value={display}>|shown: Display| {
-                                                if shown != Display::Tree {
-                                                    return view! {
-                                                        <IconGrid
-                                                            tools
-                                                            display={shown}
-                                                            focus
-                                                            shown={shown_keys}
-                                                            selected={focused}
-                                                            outline={outline}
-                                                            on_open={open}
-                                                            on_drag_start={start}
-                                                        />
-                                                    };
-                                                }
-                                                view! {
-                                                    <Tree
-                                                        api=tree_ref
-                                                        keys={shown_keys}
-                                                        item={item}
+                                            {count}
+                                        </Text>
+                                    </Frame>
+                                    <ContentHits editor hits={content} />
+                                </Show>
+                                <ListItem grow=1.0>
+                                    <PointerOver over={tree.under_pointer()}>
+                                        <Dynamic value={display}>|shown: Display| {
+                                            if shown != Display::Tree {
+                                                return view! {
+                                                    <IconGrid
+                                                        tools
+                                                        display={shown}
+                                                        focus
+                                                        shown={shown_keys}
                                                         selected={focused}
-                                                        ancestors={move |key: RowKey| ancestors(&key)}
-                                                        spacing=Space::Xs2
-                                                        padding=PADDING
-                                                        row_test_id={move |key: RowKey| row_test_id(&key)}
-                                                        reveal_test_id={"file-tree.reveal".to_owned()}
                                                         outline={outline}
-                                                        menu={move |key: RowKey| view! {
-                                                            <RowMenu tools key />
-                                                        }}
-                                                        editing={renaming.editing()}
-                                                        reorder=true
-                                                        pastes={move |key: RowKey| {
-                                                            match tree.find(&key).is_some_and(|row| row.can_add) {
-                                                                true => vec![formats::BLOCKS.to_owned()],
-                                                                false => Vec::new(),
-                                                            }
-                                                        }}
-                                                        on_paste={move |(key, pasted): (RowKey, ClipItem)| {
-                                                            paste_into(editor, tree.find(&key), pasted)
-                                                        }}
-                                                        on_select={open}
-                                                        on_expand={expand}
-                                                        on_reveal={reveal}
+                                                        on_open={open}
                                                         on_drag_start={start}
-                                                        on_edit={move |key: RowKey| renaming.start(key)}
-                                                        on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
-                                                        on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                                                        leading={move |item: TreeRow<RowKey>| view! {
-                                                            <RowGlyph row={tree.row(item.key)} />
-                                                        }}
-                                                    >|item: TreeRow<RowKey>| {
-                                                        let row = tree.row(item.key.clone());
-                                                        let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
-                                                        if workspace {
-                                                            return view! {
-                                                                <SectionRow
-                                                                    editor={editor}
-                                                                    row={row}
-                                                                    item
-                                                                    filter={filter}
-                                                                />
-                                                            };
+                                                    />
+                                                };
+                                            }
+                                            view! {
+                                                <Tree
+                                                    api=tree_ref
+                                                    keys={shown_keys}
+                                                    item={item}
+                                                    selected={focused}
+                                                    ancestors={move |key: RowKey| ancestors(&key)}
+                                                    spacing=Space::Xs2
+                                                    padding=PADDING
+                                                    row_test_id={move |key: RowKey| row_test_id(&key)}
+                                                    reveal_test_id={"file-tree.reveal".to_owned()}
+                                                    outline={outline}
+                                                    menu={move |key: RowKey| view! {
+                                                        <RowMenu tools key />
+                                                    }}
+                                                    editing={renaming.editing()}
+                                                    reorder=true
+                                                    pastes={move |key: RowKey| {
+                                                        match tree.find(&key).is_some_and(|row| row.can_add) {
+                                                            true => vec![formats::BLOCKS.to_owned()],
+                                                            false => Vec::new(),
                                                         }
-                                                        view! {
-                                                            <TreeRow
+                                                    }}
+                                                    on_paste={move |(key, pasted): (RowKey, ClipItem)| {
+                                                        paste_into(editor, tree.find(&key), pasted)
+                                                    }}
+                                                    on_select={open}
+                                                    on_expand={expand}
+                                                    on_reveal={reveal}
+                                                    on_drag_start={start}
+                                                    on_edit={move |key: RowKey| renaming.start(key)}
+                                                    on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
+                                                    on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
+                                                    leading={move |item: TreeRow<RowKey>| view! {
+                                                        <RowGlyph row={tree.row(item.key)} />
+                                                    }}
+                                                >|item: TreeRow<RowKey>| {
+                                                    let row = tree.row(item.key.clone());
+                                                    let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
+                                                    if workspace {
+                                                        return view! {
+                                                            <SectionRow
                                                                 editor={editor}
                                                                 row={row}
                                                                 item
                                                                 filter={filter}
                                                             />
-                                                        }
-                                                    }</Tree>
-                                                }
-                                            }</Dynamic>
-                                        </PointerOver>
-                                    </ListItem>
-                                </List>
-                            </Frame>
-                        </BackSlide>
-                    </Frame>
-                </ListItem>
-                <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
-            </List>
-        }
+                                                        };
+                                                    }
+                                                    view! {
+                                                        <TreeRow
+                                                            editor={editor}
+                                                            row={row}
+                                                            item
+                                                            filter={filter}
+                                                        />
+                                                    }
+                                                }</Tree>
+                                            }
+                                        }</Dynamic>
+                                    </PointerOver>
+                                </ListItem>
+                            </List>
+                        </Frame>
+                    </BackSlide>
+                </Frame>
+            </ListItem>
+            <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
+        </List>
+    }
 }
 
 #[component]
@@ -388,7 +387,6 @@ fn Inspector(
         <Dialog
             open={move || inspecting.with(Option::is_some)}
             title="Inspect"
-            width=INSPECT_WIDTH
             anchor={DialogAnchor::Control(opened_from)}
             id="file-tree.inspect"
             on_dismiss={dismiss}

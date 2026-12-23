@@ -15,7 +15,7 @@ fn a_fitted_sheet_taller_than_half_the_screen_stops_at_the_middle_and_scrolls() 
                 <ListItem grow=1.0>
                     <Frame />
                 </ListItem>
-                <ModalSheet open={open} fit=true on_close={|| ()}>
+                <ModalSheet open={open} detent=Detent::Fit on_close={|| ()}>
                     <List @node_ref=&rows spacing=0.0>
                         <ForEach value={indices(SHEET_ROWS)}>|_: usize|
                             <Frame height=SHEET_ROW_HEIGHT />

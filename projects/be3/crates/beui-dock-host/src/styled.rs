@@ -530,8 +530,8 @@ fn dialog_outline(focused: Memo<bool>, attention: Memo<bool>) -> Memo<Option<Bor
     })
 }
 
-/// A dialog on a phone: a sheet titled as its window would be, at its body's height, rising to
-/// the top stop for a large form.
+/// A dialog on a phone: a sheet titled as its window would be, at its body's height, up to
+/// `Detent::High` for a large form, which can be lowered to the stops below.
 #[component]
 fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
     let DockDialogSheetHandle {
@@ -543,7 +543,7 @@ fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
         body,
     } = handle;
     view! {
-        <ModalSheet open fit=true grows=true on_close={close} on_outside={outside}>||
+        <ModalSheet open on_close={close} on_outside={outside}>||
             <List spacing=Space::Md @test_id={format!("dock.dialog.{}.sheet", tab.value())}>
                 <Frame padding={Padding::horizontal(Space::Xl)}>
                     <Text size=TextSize::Lg>{title}</Text>

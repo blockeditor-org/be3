@@ -149,7 +149,7 @@ pub(super) fn KeyPicker(
             on_dismiss={move || picking.set(None)}
         >
             <List spacing=SPACING>
-                <Tabs
+                <SegmentedControl
                     options={view! {
                         <ForEach value={tabs}>|which: Tab|
                             <ChoiceItem value=which label={which.label()} />
@@ -157,7 +157,7 @@ pub(super) fn KeyPicker(
                     }}
                     selected={tab}
                     label="Find the key by"
-                    @test_id={"input-remaps.picker.tabs"}
+                    @test_id={"input-remaps.picker.way"}
                 />
                 <Show value={current}>|current: ReadSignal<Tab>|
                     <Match value={current}>
@@ -307,7 +307,7 @@ fn PressTab(
             (true, _) => "Press a key or mouse button",
             (false, Some(Target::Held)) => "Press the key that must be held as well.",
             (false, _) => {
-                "Hold Shift, Ctrl, Alt or Super first to include them. Nothing else sees what you press while it listens. Left click is on the Mouse tab."
+                "Hold Shift, Ctrl, Alt or Super first to include them. Nothing else sees what you press while it listens. Left click is under Mouse."
             }
         }
         .to_owned()

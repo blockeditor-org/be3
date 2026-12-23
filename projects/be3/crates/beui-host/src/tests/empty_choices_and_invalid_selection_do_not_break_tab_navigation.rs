@@ -4,7 +4,7 @@ use crate::styled::*;
 
 #[test]
 fn empty_choices_and_invalid_selection_do_not_break_tab_navigation() {
-    let (document, [empty, tabs, after]) = toolbar_of(|| {
+    let (document, [empty, segments, after]) = toolbar_of(|| {
         [
             view! {
                 <RadioGroup
@@ -13,7 +13,7 @@ fn empty_choices_and_invalid_selection_do_not_break_tab_navigation() {
                 />
             },
             view! {
-                <Tabs
+                <SegmentedControl
                     options={view! {
                         <unstyled::ChoiceItem value="One" label="One" />
                         <unstyled::ChoiceItem value="Two" label="Two" />
@@ -27,9 +27,9 @@ fn empty_choices_and_invalid_selection_do_not_break_tab_navigation() {
         ]
     });
     assert_eq!(
-        document.api::<styled::ChoiceApi<&str>>(tabs).selected(),
+        document.api::<styled::ChoiceApi<&str>>(segments).selected(),
         None,
-        "a value no tab holds selects none of them"
+        "a value no segment holds selects none of them"
     );
     assert_eq!(
         document.api::<styled::ChoiceApi<&str>>(empty).selected(),
