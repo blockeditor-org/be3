@@ -296,9 +296,9 @@ impl Editor {
         let (op, starts) = match FrameHead::of(frame).expect("the app's frame has a head") {
             FrameHead::Start { op, parent, .. } => (parent.unwrap_or(op), parent.is_none()),
             FrameHead::Cancel { op }
-            | FrameHead::Credit { op }
+            | FrameHead::Credit { op, .. }
             | FrameHead::Yield { op }
-            | FrameHead::Complete { op } => (op, false),
+            | FrameHead::Complete { op, .. } => (op, false),
         };
         match starts {
             true => self.holds.iter().find_map(|(editor, holds)| {
