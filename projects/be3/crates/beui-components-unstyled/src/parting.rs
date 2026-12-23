@@ -174,6 +174,32 @@ where
         resting(glide, inner)
     }
 
+    /// Each row built, in order: its place among the keys shown, where it rests with the gap where
+    /// it is, and how much of the gap is open before it and after it.
+    pub(crate) fn laid(&self) -> Vec<(usize, Rect, f32, f32)> {
+        let length = |node: NodeId| {
+            let rect = measure(node).get_untracked()?.rect;
+            Some(self.direction.get_untracked().main(rect.size()))
+        };
+        let before = self
+            .gap
+            .with_untracked(|gap| gap.as_ref().and_then(|gap| gap.before.clone()));
+        let rows = self.shown_glides().into_iter();
+        let mut laid: Vec<_> = rows
+            .filter_map(|(key, outer, inner, glide)| {
+                let at = self.rows.index_of(&key)?;
+                let open = length(outer)? - length(inner)?;
+                let rect = resting(glide, inner)?;
+                Some(match before.as_ref() == Some(&key) {
+                    true => (at, rect, open, 0.0),
+                    false => (at, rect, 0.0, open),
+                })
+            })
+            .collect();
+        laid.sort_unstable_by_key(|(at, ..)| *at);
+        laid
+    }
+
     /// The row folded out of the order, if any.
     pub(crate) fn folded(&self) -> Signal<Option<(K, bool)>> {
         self.state.with(|state| state.folded)

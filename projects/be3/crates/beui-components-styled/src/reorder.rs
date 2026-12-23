@@ -20,8 +20,6 @@ pub fn Reorder<K, P>(
     payload: Func<K, Option<P>>,
     accepts: Option<Func<P, bool>>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = false)] fixed: Prop<bool>,
-    slot: Option<Func<P, Option<usize>>>,
     #[prop(default = false)] lifts_on_long_press: bool,
     text: Callback<K, String>,
     on_move: Callback<ReorderMove<K, P>>,
@@ -40,8 +38,6 @@ where
             payload
             accepts
             disabled
-            fixed
-            slot
             lifts_on_long_press
             text={text}
             on_move={on_move}

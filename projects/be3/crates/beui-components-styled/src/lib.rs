@@ -118,7 +118,9 @@ pub use calendar::Calendar;
 pub use card::{BEAK, Card};
 pub use checkbox::Checkbox;
 pub use chip::Chip;
-pub use collection::{Collection, CollectionGrid, CollectionList, CollectionTree};
+pub use collection::{
+    Collection, CollectionGrid, CollectionGroups, CollectionList, CollectionTree,
+};
 pub use color_input::ColorInput;
 pub use color_picker::{ColorPicker, DEFAULT_SWATCHES};
 pub use color_wheel::{ColorWheel, WHEEL_SIZE, WheelModel};

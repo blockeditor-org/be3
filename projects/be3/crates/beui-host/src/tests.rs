@@ -227,8 +227,6 @@ mod a_fitted_sheet_taller_than_half_the_screen_stops_at_the_middle_and_scrolls;
 mod a_fitted_window_of_its_own_asks_its_host_for_the_size_it_measured;
 mod a_fixed_child_that_shrinks_gives_way_inside_a_shrinking_row;
 mod a_fixed_half_of_a_dock_keeps_its_width_when_the_dock_resizes;
-mod a_fixed_lists_carried_row_holding_the_focus_stays_read_in_its_slot;
-mod a_fixed_lists_carried_row_is_read_once_as_its_preview;
 mod a_floating_bar_grabbed_stays_floating_until_pulled_into_its_edge;
 mod a_floating_child_pins_itself_over_the_scroll_it_names;
 mod a_floating_overlay_follows_an_anchor_that_only_moves;
@@ -293,6 +291,7 @@ mod a_grip_touch_cancelled_by_a_second_finger_lets_the_sheet_go;
 mod a_growing_child_stops_at_its_max_and_hands_the_rest_on;
 mod a_half_typed_date_field_goes_back_to_its_value_when_the_focus_leaves;
 mod a_headless_window_fills_its_screen_when_the_program_goes_fullscreen;
+mod a_held_finger_lifts_a_row_of_a_collection_that_has_no_menu;
 mod a_hidden_show_gives_its_share_of_the_space_to_its_visible_siblings;
 mod a_hidden_tabs_content_taking_the_keyboard_late_leaves_the_tab_shown_in_its_place;
 mod a_horizontal_scroll_lays_its_items_out_in_a_row;
@@ -352,6 +351,7 @@ mod a_locked_dock_tab_over_a_pane_outside_its_area_draws_no_drop_marker;
 mod a_locked_tab_over_a_pane_it_cannot_enter_is_offered_no_drop_there_and_goes_home;
 mod a_lone_child_fills_a_children_prop_as_a_run_of_one;
 mod a_long_change_is_cut_short_unless_asked_for_in_full;
+mod a_long_collection_builds_the_rows_in_view_and_the_keyboard_reaches_the_rest;
 mod a_long_press_in_a_text_area_selects_the_word_and_its_toolbar_steps_aside_while_a_handle_moves;
 mod a_long_press_in_a_zoomed_text_area_selects_the_word_and_its_handles_and_toolbar_follow_the_zoom;
 mod a_long_press_lifts_a_row_a_finger_then_moves;
@@ -780,6 +780,7 @@ mod an_embed_reports_its_placement_when_it_moves;
 mod an_embed_reports_the_rect_and_the_clip_it_was_laid_out_in;
 mod an_embed_taken_out_of_the_tree_forgets_where_it_was;
 mod an_embed_that_appears_in_a_rastered_window_is_placed_at_its_raster;
+mod an_empty_collection_parts_for_what_is_carried_over_it_and_takes_it;
 mod an_empty_field_shows_its_placeholder_until_something_is_typed;
 mod an_empty_view_builds_a_children_prop_with_nothing_in_it;
 mod an_error_toast_stays_until_it_is_dismissed;
@@ -2092,6 +2093,67 @@ pub(crate) fn PlainScroll(
         >|_: crate::unstyled::ScrollHandle|
             <unstyled::ScrollViewport>{content}</unstyled::ScrollViewport>
         </unstyled::Scroll>
+    }
+}
+
+/// Two collections side by side, each too long to build whole, whose rows are carried within and
+/// between them: `drops` lists each row dropped, the collection and the row it went after.
+pub(crate) struct LongCollections {
+    pub(crate) harness: Harness,
+    pub(crate) drops: Signal<Vec<(usize, usize, Option<usize>)>>,
+}
+
+impl LongCollections {
+    pub(crate) fn new(rows: [usize; 2]) -> Self {
+        let drops = create_signal(Vec::new());
+        let document = build_node(move || {
+            let column = move |column: usize| {
+                let commit = move |row: usize, drop: RowDrop<usize>| {
+                    if let RowDrop::Among { after, .. } = drop {
+                        drops.update(|drops| drops.push((row, column, after)));
+                    }
+                };
+                view! {
+                    <Frame width=200.0 height=300.0 @test_id={format!("column.{column}")}>
+                        <Collection
+                            item={|key: usize| CollectionItem {
+                                label: format!("row {key}"),
+                                ..CollectionItem::default()
+                            }}
+                            drag={|keys: Vec<usize>| Some(crate::drag::Carry::new(keys[0]))}
+                            drops={vec![RowDrops::new(|_: &usize| |_: &RowDrop<usize>| true, commit)]}
+                        >||
+                            <Scroll @test_id={format!("scroll.{column}")}>
+                                <CollectionList
+                                    keys={(0..rows[column]).map(|row| column * 1000 + row).collect::<Vec<_>>()}
+                                    item_size=26.0
+                                    entry_test_id={|key: usize| format!("row.{key}")}
+                                />
+                            </Scroll>
+                        </Collection>
+                    </Frame>
+                }
+            };
+            view! {
+                <List direction=Direction::Horizontal spacing=8.0>{column(0)}{column(1)}</List>
+            }
+        });
+        let mut harness = Harness::new(document);
+        harness.settle();
+        Self { harness, drops }
+    }
+
+    pub(crate) fn built(&self, row: usize) -> Option<Rect> {
+        let node = self
+            .harness
+            .document()
+            .find_test_id(&format!("row.{row}"))?;
+        Some(self.harness.rect(node))
+    }
+
+    /// The middle of a row, as a pointer over it.
+    pub(crate) fn at(&self, row: usize) -> Pos2 {
+        self.built(row).expect("the row is built").center()
     }
 }
 

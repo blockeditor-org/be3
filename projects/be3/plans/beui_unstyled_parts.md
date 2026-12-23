@@ -34,11 +34,10 @@ colour area's or a wheel's `thumb` and `ring_width`.
   unstyled parts alone, for Button, TextInput, Menu, Select, Dialog, SegmentedControl and a `Collection`,
   with a painting.
 
-List boxes are not converted here: projects/be3/plans/beui_collections.md replaces them
-with one collection model built from parts.
+List boxes are not converted here: `Collection` (projects/be3/guides/beui/overlays.md) took their
+place.
 
 ## Steps
 
 7. **Modules, guide and the second brand.** `lib.rs` grouped,
    `projects/be3/guides/beui/components.md`'s unstyled sections, and the terminal-look demo page.
-   Depends on: projects/be3/plans/beui_collections.md step 2, for the demo's `Collection`.
