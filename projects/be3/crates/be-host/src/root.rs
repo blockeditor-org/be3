@@ -202,7 +202,7 @@ const ROOT_PASSES: usize = 8;
 /// (`frame-done.opening`): the window keeps its last picture meanwhile, so a slow app gives the
 /// frame up and shows in the ones after.
 #[cfg(not(target_arch = "wasm32"))]
-const OPENING_PATIENCE: Duration = Duration::from_millis(500);
+const OPENING_PATIENCE: Duration = Duration::from_secs(1);
 
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
 /// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before

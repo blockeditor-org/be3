@@ -1700,7 +1700,12 @@ impl Children {
             let placer = self.requests.iter().find(|screen| {
                 (screen.instance, screen.view) == (placements.instance, placements.view)
             });
-            let raster = placer.map_or(1.0, |screen| screen.metrics.raster);
+            // A dock tab's body has no screen yet as it is first placed, and what it places is
+            // asked for at the raster its editor is shown at.
+            let shown = placer.or_else(|| {
+                (self.requests.iter()).find(|screen| screen.instance == placements.instance)
+            });
+            let raster = shown.map_or(1.0, |screen| screen.metrics.raster);
             let space = placer.and_then(|screen| screen.anchor_space);
             for (index, placement) in placements.children.iter().enumerate() {
                 let child = placement.child;

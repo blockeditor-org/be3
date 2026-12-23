@@ -217,7 +217,12 @@ pub(crate) fn BlockPanel(
     });
     let previewing = create_memo(move || preview.with(Option::is_some));
     let child_menu = create_signal(Vec::<MenuNode>::new());
+    // The block's own entries come with the editor's, in the frame that shows it.
+    let opening = create_signal(true);
     dock_menu(create_memo(move || {
+        if opening.get() {
+            return Vec::new();
+        }
         let nodes = child_menu.get();
         match session {
             true => nodes,
@@ -271,6 +276,7 @@ pub(crate) fn BlockPanel(
                                                 editor={editor}
                                                 info={info.read_only()}
                                                 menu={child_menu}
+                                                opening
                                                 docked_tab
                                                 top_bar={top_bar}
                                                 on_details={on_details}
@@ -316,6 +322,7 @@ fn BlockChild(
     editor: Editor,
     info: ReadSignal<Option<TabInfo>>,
     menu: Signal<Vec<MenuNode>>,
+    opening: Signal<bool>,
     docked_tab: RenderFn<ChildDockTab, NodeId>,
     top_bar: Memo<TopBar>,
     on_details: be_sdk_beui::beui::reactive::Callback<()>,
@@ -345,7 +352,14 @@ fn BlockChild(
         >|handle: ChildBlockHandle| {
             let own = handle.menu;
             create_effect(move || menu.set(own.get()));
-            on_cleanup(move || menu.set(Vec::new()));
+            let state = handle.state;
+            create_effect(move || {
+                opening.set(state.with(|state| !state.available && state.error.is_none()));
+            });
+            on_cleanup(move || {
+                menu.set(Vec::new());
+                opening.set(false);
+            });
             view! {
                 <PanelStatus state={handle.state} loading="Loading the block" />
             }
