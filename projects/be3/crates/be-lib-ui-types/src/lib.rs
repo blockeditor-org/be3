@@ -368,6 +368,9 @@ pub mod types {
         /// hands Tab on at its ends rather than wrapping (beui's
         /// `DocumentInput::set_tab_hands_on`): its host moves the keyboard on.
         pub tabbed_past: Option<TabEnd>,
+        /// The chords pressed this frame that nothing in the document took, for its host
+        /// to hand on.
+        pub unheard_keys: Vec<KeyChord>,
     }
 
     /// An end of a document's Tab order.

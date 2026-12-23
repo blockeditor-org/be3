@@ -359,6 +359,21 @@ pub(crate) fn declaration_from_api(
 ) -> Option<DockDeclaration> {
     let nodes = declaration.nest().ok()?;
     let spec = nodes_spec(&nodes, &mut |path| Some(paths.tab(path)));
+    let bars = declaration.bars.iter().map(|bar| DockSpecBar {
+        bar: paths.tab(&bar.tab),
+        owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
+        placement: placement_from_api(&bar.placement),
+        hidden: false,
+        pane: bar
+            .pane
+            .as_ref()
+            .map(|pane| DockBarPane::own(paths.tab(pane))),
+        slot: None,
+    });
+    let spec = DockSpec {
+        bars: bars.collect(),
+        ..spec
+    };
     let spec = DockSpec {
         focus: declaration
             .tree

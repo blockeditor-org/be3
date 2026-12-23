@@ -15,7 +15,7 @@
 
 use be_lib_layers::{LayerId, Surface};
 use be_lib_ui_types::KeyChord;
-use be_lib_ui_types::input::{Input, Key, KeyPress, Modifiers};
+use be_lib_ui_types::input::{Input, Key, KeyPress, Keystroke, Modifiers};
 use be_sdk_api::ScreenId;
 
 use crate::{Delivery, Embedding, app_surface};
@@ -91,6 +91,38 @@ impl Embedding {
         if self.intercepting.by != by {
             self.intercepting.by = by;
             self.reintercept();
+        }
+    }
+
+    /// Presses `chord` in the intercepting screen, which does not have the focus: a surface of
+    /// the root's own that shows a part of what the screen's app does (its dock) had it and
+    /// nothing there took it.
+    pub fn press_in_screen(&mut self, chord: KeyChord) {
+        let Some((instance, surface)) = self
+            .interceptor(None)
+            .and_then(|(_, surface)| app_surface(surface))
+        else {
+            return;
+        };
+        let Some(app) = self.apps.iter().find(|app| app.instance() == instance) else {
+            return;
+        };
+        let key = |pressed| {
+            Input::Key(Keystroke {
+                key: Some(chord.key),
+                pressed,
+                repeat: false,
+                evdev: None,
+                text: None,
+            })
+        };
+        for input in [
+            Input::Modifiers(chord.modifiers),
+            key(true),
+            key(false),
+            Input::Modifiers(Modifiers::NONE),
+        ] {
+            app.input(surface, input, None, None);
         }
     }
 

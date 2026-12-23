@@ -225,8 +225,9 @@ pub struct Children {
     /// meanwhile (a press, another ask) keeps it.
     restood: Option<Ask>,
     /// The bodies of joined docks' tabs its editors place that the docks do not show yet, by
-    /// placer and id: an ask naming one waits until they do.
-    unresolved_bodies: Vec<(EditorInstanceId, ChildId)>,
+    /// placer, view and id: an ask naming one waits until they do, and so does a view handing
+    /// the keyboard on.
+    unresolved_bodies: Vec<(EditorInstanceId, ViewId, ChildId)>,
     /// The layer an ask moved the keyboard into, while it holds it and the view it shows has no
     /// child filling it yet to hand it on to (`keyboard`): the outermost `Children`' alone.
     handing: Option<LayerId>,
@@ -1693,7 +1694,8 @@ impl Children {
                             space,
                         });
                     } else {
-                        self.unresolved_bodies.push((placements.instance, child));
+                        self.unresolved_bodies
+                            .push((placements.instance, placements.view, child));
                     }
                     continue;
                 }
@@ -2531,9 +2533,9 @@ impl Children {
         // A press decides where the keyboard goes: an ask still waiting for its child (a tab's
         // body the docks do not show yet) gives way to it.
         if pressed.iter().any(|press| !press.escape) {
-            let unresolved = &self.unresolved_bodies;
-            self.asks
-                .retain(|ask| !unresolved.contains(&(ask.editor, ask.child)));
+            let mut asks = std::mem::take(&mut self.asks);
+            asks.retain(|ask| !self.unresolved(ask.editor, ask.child));
+            self.asks = asks;
         }
         for child in &self.shown {
             child.editor.nested.borrow_mut().revoke(pressed);
@@ -2711,7 +2713,7 @@ impl Children {
                 }
                 continue;
             }
-            if self.unresolved_bodies.contains(&(ask.editor, ask.child)) {
+            if self.unresolved(ask.editor, ask.child) {
                 self.asks.push(ask);
                 continue;
             }
@@ -2786,14 +2788,28 @@ impl Children {
                 HandOn::Ends
             }
             // Settled with nothing filling it: there is nothing to hand it on to.
-            None if self.placing.contains(&(editor, view)) => HandOn::Ends,
+            None if self.placing.contains(&(editor, view))
+                && !self
+                    .unresolved_bodies
+                    .iter()
+                    .any(|(placer, shows, _)| (*placer, *shows) == (editor, view)) =>
+            {
+                HandOn::Ends
+            }
             None => HandOn::Waits,
         }
     }
 
+    /// Whether `body`, which `editor` places, is one the docks do not show yet.
+    fn unresolved(&self, editor: EditorInstanceId, body: ChildId) -> bool {
+        self.unresolved_bodies
+            .iter()
+            .any(|(placer, _, child)| (*placer, *child) == (editor, body))
+    }
+
     /// Of the view `layer` shows, if one of these children's editors': the child that fills it,
-    /// as be-host finds it (`filling_child`): the one child placed live with a frame of its own,
-    /// showing over at least four fifths of the view.
+    /// as be-host finds it (`filling_child`): the one child placed live with a frame of its own, or
+    /// the one body of its joined dock's (a text's tab in the workspace's dock), showing over at least four fifths of the view.
     fn filling(&self, layer: LayerId) -> Option<(EditorInstanceId, ChildId)> {
         let (_, editor, view) = *self.placers.iter().find(|(placer, ..)| *placer == layer)?;
         let size = self
@@ -2803,22 +2819,30 @@ impl Children {
             .metrics
             .logical;
         let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.x, size.y));
-        let live: Vec<&Child> = self
+        let children = self
             .shown
             .iter()
             .filter(|child| {
                 (child.placer, child.view) == (editor, view)
                     && child.placed
                     && child.placement.own_frame
-                    && child.placement.mode == ChildMode::Live
             })
+            .map(|child| (child.child, &child.placement));
+        let bodies = self
+            .bodies
+            .iter()
+            .filter(|body| (body.editor, body.view) == (editor, view))
+            .map(|body| (body.body, &body.placement));
+        let live: Vec<_> = children
+            .chain(bodies)
+            .filter(|(_, placement)| placement.mode == ChildMode::Live)
             .collect();
-        let [child] = live[..] else {
+        let [(child, placement)] = live[..] else {
             return None;
         };
         let area = |rect: Rect| rect.width() * rect.height();
-        let shown = child.placement.clip.intersect(whole);
-        (area(shown) >= area(whole) * 0.8).then_some((editor, child.child))
+        let shown = placement.clip.intersect(whole);
+        (area(shown) >= area(whole) * 0.8).then_some((editor, child))
     }
 
     /// Whether the layer `layer` shows one of `editor`'s views or a child it placed, any number

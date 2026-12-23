@@ -490,6 +490,11 @@ impl Context {
         self.inner.windows.window.borrow_mut().requests.tabbed_past = Some(end);
     }
 
+    pub(crate) fn unheard_key(&self, chord: KeyChord) {
+        let mut window = self.inner.windows.window.borrow_mut();
+        window.requests.unheard_keys.push(chord);
+    }
+
     pub(crate) fn handle_back(&self) {
         self.inner.windows.window.borrow_mut().requests.handles_back = true;
     }

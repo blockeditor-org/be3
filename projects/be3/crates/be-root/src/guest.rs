@@ -1559,6 +1559,17 @@ impl Root {
         self.heard(&told);
     }
 
+    /// Hands the chords nothing on its dock took on to the session's editor, whose dock it is.
+    fn keys_on(&self) {
+        let unheard = match &mut *self.dock.borrow_mut() {
+            Some(dock) => dock.surface().take_unheard_keys(),
+            None => return,
+        };
+        for chord in unheard {
+            self.embedding.borrow_mut().press_in_screen(chord);
+        }
+    }
+
     /// Moves the keyboard on from a surface of its own whose document Tab went past an end
     /// (`BeuiSurface::take_tabbed_past`), to the layer after it or before it
     /// (`Embedding::tab_on`): an app's view, or a surface of its own, focused at the end Tab came
@@ -2660,6 +2671,7 @@ impl frames::exports::Guest for Root {
             be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
             layers.extend(root.session_frame(time).await);
             root.tab_on();
+            root.keys_on();
             layers.extend(root.session_notice_layer());
             // Its accounts while the block stack waits for one, over the app, taking every press.
             if let Some(accounts) = &*root.onboarding.borrow() {

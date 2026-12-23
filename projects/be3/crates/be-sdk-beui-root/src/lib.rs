@@ -267,6 +267,8 @@ pub struct BeuiSurface {
     serial: u64,
     /// The end of its document Tab went past since the root last took it (`take_tabbed_past`).
     tabbed_past: Option<TabEnd>,
+    /// The chords nothing in it took since the root last took them (`take_unheard_keys`).
+    unheard_keys: Vec<be_lib_ui_types::KeyChord>,
 }
 
 thread_local! {
@@ -442,6 +444,7 @@ impl BeuiSurface {
             described: None,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
             tabbed_past: None,
+            unheard_keys: Vec::new(),
         })
     }
 
@@ -562,6 +565,8 @@ impl BeuiSurface {
         if let Some(past) = self.runner.windows()[0].state.requests.tabbed_past {
             self.tabbed_past = Some(past);
         }
+        let unheard = &self.runner.windows()[0].state.requests.unheard_keys;
+        self.unheard_keys.extend(unheard);
         if self.describing {
             self.keep_description();
         }
@@ -661,6 +666,11 @@ impl BeuiSurface {
     /// frame's window requests said: the root moves the keyboard on (`Embedding::tab_on`).
     pub fn take_tabbed_past(&mut self) -> Option<TabEnd> {
         self.tabbed_past.take()
+    }
+
+    /// The chords pressed in it since this was last asked that nothing in its document took.
+    pub fn take_unheard_keys(&mut self) -> Vec<be_lib_ui_types::KeyChord> {
+        std::mem::take(&mut self.unheard_keys)
     }
 
     /// Focuses the document's first Tab stop, or its last from `TabEnd::Last`, as Tab or
