@@ -714,15 +714,20 @@ input for a screen it was never given.
 ### A frame something opens in
 
 An editor's first word is followed by more: its placer's header takes its menu, its dock joins
-the placer's, and it draws its tabs and bars in the room those leave. A picker that takes
-another size is framed again. So that this shows at once and not piece by piece, the root says
-in `frame-done.unsettled` that the frame shows an editor that has just opened or a view that
-fits its content at another size, and be-host goes on with that frame (`RootShell::frame`): it
-waits for the apps to finish their steps and steps the root again until nothing follows.
+the placer's, and it draws its tabs and bars in the room those leave. So that this shows at once
+and not piece by piece, the root names in `frame-done.opening` the instances something opens in,
+the editor's own and those placing it, and be-host goes on with that frame (`RootShell::frame`): it
+waits for those, and for the stack that answers them, to finish their steps and steps the root
+again until nothing follows.
 
-- With the clock running it does so for at most `SETTLING_PATIENCE`, as everything else in the
+Only an opening holds a frame: a tab, a window or a dialog whose content came in (`Child::opens`).
+A block among its placer's content does not, as scrolling shows one after another, nor does a view
+that takes another size, as typing does that; what they lead to shows in the frames after.
+
+- With the clock running a frame is held for at most `SETTLING_PATIENCE`, as everything else in the
   window is held with it, then shows what it has. It counts no passes: how many the same opening
-  takes depends on how its apps' threads are scheduled.
+  takes depends on how its apps' threads are scheduled. The next is not held until `HOLDS_APART`
+  later, so a session that opens many tabs stalls once.
 - Under `sim` and with drive's clock stopped, where the order is fixed, `ROOT_PASSES` bounds it,
   counted from the frame's first opening, so the tests that open something hold how long the chain
   of answers is (`HostTest::settles_at_once`).
