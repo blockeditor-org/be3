@@ -500,17 +500,32 @@ impl GraphState {
         self.revision.get()
     }
 
+    /// Asks `command` of the host. What it makes or names is known so at once, so an editor
+    /// never shows the old name between a rename and the host's answer.
     pub(crate) fn push(&self, command: GraphCommand) {
-        if let GraphCommand::Create {
-            id,
-            block_type,
-            parent,
-            defined,
-            ..
-        } = &command
-        {
-            let mut info = BlockInfo::new(*id, *block_type, *parent);
-            info.metadata.defined.clone_from(defined);
+        let known = match &command {
+            GraphCommand::Create {
+                id,
+                block_type,
+                parent,
+                defined,
+                ..
+            } => {
+                let mut info = BlockInfo::new(*id, *block_type, *parent);
+                info.metadata.defined.clone_from(defined);
+                Some(info)
+            }
+            GraphCommand::Define { id, key, value } => self.known(*id).map(|mut info| {
+                let defined = &mut info.metadata.defined;
+                match value {
+                    Some(value) => defined.insert(*key, value.clone()),
+                    None => defined.remove(key),
+                };
+                info
+            }),
+            _ => None,
+        };
+        if let Some(info) = known {
             self.know(info);
             self.changed();
         }
