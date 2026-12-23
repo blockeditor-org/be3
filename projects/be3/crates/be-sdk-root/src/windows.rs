@@ -29,7 +29,7 @@ pub struct Delivery {
 pub struct Dragged {
     pub target: LayerId,
     pub surface: Surface,
-    pub drag: Drag<LayerId>,
+    pub drag: Drag,
     /// The modifier keys held as it did, which say what a drop does.
     pub modifiers: Modifiers,
 }
@@ -287,13 +287,6 @@ impl Windows {
         routing.layers.layer(routing.router.hovered()?)
     }
 
-    /// The layer a pointer at `at` in `window`, in its points, lands on, as it was drawn last.
-    pub fn layer_at(&self, window: Option<u64>, at: be_lib_geometry::Pos2) -> Option<&Layer> {
-        use be_lib_input_router::HitTest;
-        let routing = self.routing(window)?;
-        routing.layers.layer(routing.layers.hit(at)?)
-    }
-
     /// Starts carrying something from the layer showing `surface`, whose press `pointer` holds, in
     /// whichever window it is held (be-lib-input-router's `start_drag`): its press ends
     /// cancelled, and from then on the layer under the pointer hears the carry, until the release
@@ -318,6 +311,33 @@ impl Windows {
             return Some(deliveries);
         }
         None
+    }
+
+    /// Carries something over `window` from outside it, where the mouse is there
+    /// (be-lib-input-router's `carry_in`), until `drop_in` or `put_down` (`take_dragged`).
+    pub fn carry_in(&mut self, window: Option<u64>) {
+        self.carry_with(window, |routing| routing.router.carry_in(&routing.layers));
+    }
+
+    /// Lets go of what is carried over `window` from outside it, where the mouse is there.
+    pub fn drop_in(&mut self, window: Option<u64>) {
+        self.carry_with(window, |routing| {
+            routing.router.drop_carried(&routing.layers)
+        });
+    }
+
+    fn carry_with(
+        &mut self,
+        window: Option<u64>,
+        carry: impl FnOnce(&mut Window) -> Vec<Routed<LayerId>>,
+    ) {
+        let mut windows = self.windows.iter_mut();
+        if let Some(routing) = windows.find(|routing| routing.window == window) {
+            let routed = carry(routing);
+            let modifiers = routing.router.modifiers();
+            let (_, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            self.dragged.extend(dragged);
+        }
     }
 
     /// The layer showing `surface`, in whichever window.
