@@ -302,8 +302,9 @@ pub struct Searching {
     /// Blocks queued that the mirror cannot place, with the first block on their way up it
     /// does not hold, which `Owner::Search` asks it for: queued again once it is listed.
     unplaced: BTreeMap<Uuid, Uuid>,
-    /// The connection is not attached, for an account with a server: `unplaced` waits for the mirror, which cannot list
-    /// anything until it is, so the blocks in it leave a search complete meanwhile.
+    /// The connection is not attached, for an account with a server: `unplaced` waits for the
+    /// mirror, which cannot list anything until it is, so the blocks in it leave a search
+    /// complete meanwhile.
     offline: bool,
     /// Blocks dropped from indexing because the mirror could not place them even once it had
     /// listed what they wait on (no access, gone): counted, and logged.

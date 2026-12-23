@@ -87,5 +87,16 @@ async fn one_bad_entry_among_good_ones_is_the_only_one_refused() {
         .collect();
     assert_eq!(refused, [bad], "only the bad entry is refused");
     assert_eq!(laptop.pending().operations, 0);
+
+    // It stays until the person lets go of it: no timer discards it, nor forgetting the block.
+    let listed = || {
+        let unsent = laptop.unsent();
+        unsent.iter().map(|unsent| unsent.entries).sum::<usize>()
+    };
+    assert!(!laptop.expire_unsent(chat).unwrap());
+    laptop.forget_cached(chat).unwrap();
+    assert_eq!(listed(), 1);
+    assert!(laptop.discard_unsent(chat).unwrap());
+    assert_eq!(listed(), 0);
     harness.stop().await;
 }

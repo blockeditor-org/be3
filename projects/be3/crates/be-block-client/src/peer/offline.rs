@@ -169,14 +169,15 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
+    /// Takes `commit` of `block` back out of the outbox, its head back on `before`: one that waits
+    /// there no more, settled or set aside meanwhile, stays as it is.
     pub fn withdraw(
         &self,
         block: Uuid,
         commit: CommitId,
         before: Option<CommitId>,
     ) -> Result<(), ClientError> {
-        self.abandon(block, commit)?;
-        if self.local_head(block) == Some(commit) {
+        if self.abandon(block, commit)? && self.local_head(block) == Some(commit) {
             self.refs.set_head_to(block, before)?;
         }
         Ok(())
@@ -387,11 +388,13 @@ impl<S: ObjectStore> Peer<S> {
         Ok(summary)
     }
 
-    pub fn abandon(&self, block: Uuid, commit: CommitId) -> Result<(), ClientError> {
-        if let Some((sequence, _)) = self.pending_publish(block, commit) {
-            self.refs.remove(&[sequence])?;
-        }
-        Ok(())
+    /// Takes `commit` of `block` out of the outbox, telling whether it waited there.
+    fn abandon(&self, block: Uuid, commit: CommitId) -> Result<bool, ClientError> {
+        let Some((sequence, _)) = self.pending_publish(block, commit) else {
+            return Ok(false);
+        };
+        self.refs.remove(&[sequence])?;
+        Ok(true)
     }
 
     /// The server holds `head` of `block`: drops from the outbox every commit `head` is or
@@ -1597,32 +1600,40 @@ impl<S: ObjectStore> Peer<S> {
                     })
                     .collect(),
                 since: unsent.since,
-                offerable: self
-                    .refs
-                    .summary(block)
-                    .is_some_and(|summary| summary.access.can_edit()),
                 refused: unsent.refused,
                 ..self.unsent_block(block)
             })
             .collect();
-        for (block, _) in self.not_appended() {
-            if !listed.iter().any(|unsent| unsent.block == block) {
-                listed.push(self.unsent_block(block));
+        for (block, kept) in self.not_appended() {
+            match listed.iter_mut().find(|unsent| unsent.block == block) {
+                Some(unsent) => {
+                    unsent.entries = kept.count;
+                    unsent.since = unsent.since.min(kept.since);
+                }
+                None => listed.push(UnsentBlock {
+                    entries: kept.count,
+                    since: kept.since,
+                    refused: Some(crate::refs::Aside::Entries),
+                    ..self.unsent_block(block)
+                }),
             }
         }
         listed
     }
 
-    /// `block` as `unsent` lists it for entries of its log alone.
+    /// `block` as `unsent` lists it, short of what of it was not sent.
     fn unsent_block(&self, block: Uuid) -> UnsentBlock {
         let summary = self.refs.summary(block);
         UnsentBlock {
             block,
             head: None,
             commits: Vec::new(),
-            since: now_milliseconds(),
-            offerable: false,
-            refused: Some(crate::refs::Aside::Entries),
+            since: 0,
+            offerable: summary
+                .as_ref()
+                .is_some_and(|summary| summary.access.can_edit()),
+            refused: None,
+            entries: 0,
             kept_edits: self
                 .refs
                 .open_edits(block)
@@ -1660,10 +1671,17 @@ impl<S: ObjectStore> Peer<S> {
         Ok(restored)
     }
 
+    /// Discards all that was not sent of `block`, as the person says: what was set aside of it
+    /// (`expire_unsent`) and the entries of its log that were refused (`refused_entries`).
+    pub fn discard_unsent(&self, block: Uuid) -> Result<bool, ClientError> {
+        let entries = self.refs.let_all_refused_go(block)?;
+        Ok(self.expire_unsent(block)? || entries)
+    }
+
     /// Discards what was set aside of `block`. Set aside because this account lost access, the
     /// local edits kept beside it go too: they can never reach the block, and kept they would
     /// keep it from being forgotten.
-    pub fn discard_unsent(&self, block: Uuid) -> Result<bool, ClientError> {
+    pub fn expire_unsent(&self, block: Uuid) -> Result<bool, ClientError> {
         let Some(ops) = self.refs.discard_unsent(block)? else {
             return Ok(false);
         };

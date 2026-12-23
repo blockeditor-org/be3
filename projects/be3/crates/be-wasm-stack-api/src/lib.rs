@@ -227,13 +227,17 @@ pub mod types {
         pub block: BlockId,
         /// The block's name, if it has one.
         pub name: Option<String>,
-        /// Whether the person may edit it again, so restoring sends them.
+        /// Whether the person may edit it again, so restoring sends them,
+        /// unless they are `entries` alone.
         pub offerable: bool,
         /// Why they were set aside, or none when access to it was lost.
         pub aside: Option<SetAside>,
         /// How many of its changes on this device never became a commit; a
         /// host with more says as many as fit.
         pub kept_edits: u32,
+        /// How many things said in it (a chat's messages) could not be sent,
+        /// which discarding lets go of too; a host with more says as many as fit.
+        pub entries: u32,
     }
 
     /// What the block stack waits for the person to do before it opens an
