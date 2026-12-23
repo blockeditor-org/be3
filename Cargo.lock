@@ -1634,7 +1634,6 @@ name = "be-host-base"
 version = "0.1.0"
 dependencies = [
  "be-host-stack-guest-testing",
- "be-lib-build-id",
  "be-lib-sqlite-schema",
  "be-lib-ui-preferences",
  "be-lib-ui-types",

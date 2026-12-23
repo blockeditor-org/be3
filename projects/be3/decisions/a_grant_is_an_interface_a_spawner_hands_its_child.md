@@ -59,7 +59,7 @@ and every other frame goes to the spawner, which steps it.
   - a worker's own messages;
   - a type module's protocol, which is wholly its spawner's (the stack's) and names no call
     anyone else answers;
-  - the watches the block stack publishes itself (`watches::STACK_OWNED`), which whoever serves
+  - the watches the block stack publishes itself (an account's storage, say), which whoever serves
     the editor answers.
 
 ## Why

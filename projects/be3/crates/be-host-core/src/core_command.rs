@@ -360,7 +360,7 @@ impl StackState {
     /// Lets go of the notice `id`: an account's notice from the server it dismisses there too,
     /// for every device of the account.
     pub fn dismiss_notice(&self, id: u64) {
-        if let Some(account) = notices::dismiss(id) {
+        for account in accounts::notices::dismiss(id) {
             let dismissing = accounts::dismiss_account_notice(
                 self.server_url.clone(),
                 self.account.token.clone(),

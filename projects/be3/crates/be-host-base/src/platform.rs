@@ -21,9 +21,5 @@ pub use web::{Request, spawn_request};
 /// the browser, which refuses those a page may not send. A guest's network is its host's.
 pub const SENDS_HEADERS: bool = cfg!(any(not(target_arch = "wasm32"), be_guest));
 
-pub fn default_account_server() -> Option<be_lib_build_id::DefaultServer> {
-    be_lib_build_id::metadata().ok()?.default_server.clone()
-}
-
 mod browser;
 pub use browser::{forget_opened_pages, keep_opened_pages, open_link, opened_pages};
