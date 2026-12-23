@@ -212,6 +212,8 @@ pub struct SealedKey {
     pub organization: OrganizationId,
     pub key: KeyId,
     pub sender: AccountId,
+    /// The sender's recovery key it is sealed as from (`WrappedKey::sealed_by`).
+    pub sealed_by: Option<PublicKey>,
     pub sealed: Vec<u8>,
 }
 

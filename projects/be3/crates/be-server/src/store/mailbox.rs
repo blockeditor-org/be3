@@ -113,6 +113,22 @@ pub(crate) fn leave(
     Ok(())
 }
 
+/// Whether a key change of `from`'s waits in `account`'s mailbox, not yet followed.
+pub(crate) fn holds_key_change(
+    connection: &Connection,
+    account: Uuid,
+    from: Uuid,
+) -> Result<bool, ServerError> {
+    Ok(connection
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM mailbox
+             WHERE account_id = ?1 AND sender_id = ?2 AND kind = 'key-change')",
+        )?
+        .query_row(params![account.to_string(), from.to_string()], |row| {
+            row.get(0)
+        })?)
+}
+
 /// Deletes what `a` and `b` left in each other's mailboxes, as they stop being contacts. An
 /// accepted link's card goes with the link itself, which `remove_contact` deletes in the same
 /// transaction, so no link is left to finish without its card. A record of the other as a

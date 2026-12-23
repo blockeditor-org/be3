@@ -58,6 +58,7 @@ async fn a_new_recovery_key_brings_back_no_key_revoked_while_it_was_sealed() {
         organization,
         key,
         sender,
+        sealed_by: None,
         sealed: format!("{key} resealed").into_bytes(),
     };
     let identity = new.identity();
