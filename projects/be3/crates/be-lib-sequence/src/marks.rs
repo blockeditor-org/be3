@@ -483,8 +483,16 @@ impl Marks {
         }
     }
 
-    pub fn is_fresh(&self) -> bool {
-        self.removed.is_empty() && self.marks.iter().all(|mark| mark.id.client == LOADED)
+    /// Whether loading `text`, itself fresh, with these marks gives the same marks. That every
+    /// mark has the id of a loaded one is not enough: a mark put back on text that was removed
+    /// and put back since still has the ends it had on the text before.
+    fn is_fresh(&self, text: &Sequence<u8>) -> bool {
+        if self.marks.is_empty() {
+            return self.removed.is_empty() && self.clock == 0;
+        }
+        self.removed.is_empty()
+            && self.marks.iter().all(|mark| mark.id.client == LOADED)
+            && *self == Self::loaded(text, &self.seeds(text))
     }
 
     pub fn revive(&mut self, text: &Sequence<u8>, mark: Mark) -> bool {
@@ -1084,7 +1092,7 @@ impl Rich {
     }
 
     pub fn is_fresh(&self) -> bool {
-        self.text.is_fresh() && self.marks.is_fresh()
+        self.text.is_fresh() && self.marks.is_fresh(&self.text)
     }
 
     pub fn refreshed(&self) -> Self {
