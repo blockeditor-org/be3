@@ -310,7 +310,7 @@ impl<S: ObjectStore> Peer<S> {
     /// now holds, asking the server for its keys if need be; one whose key still is not held
     /// stays as it is, and `send_appends` sends nothing from it on.
     ///
-    /// One sealed under a key the logs show outdated since, which someone who lost access may
+    /// One sealed under a key outdated since, which someone who lost access may
     /// hold, is taken for unsealed again first: it goes under the key there is now, or waits.
     /// Of an account that may append no more, it is refused here, never sent.
     async fn seal_waiting(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
@@ -382,7 +382,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// `appending` as it was before it was sealed, when its key is outdated
-    /// (`Peer::key_shown_outdated`).
+    /// (`Peer::key_outdated`).
     async fn unsealed_outdated(
         &self,
         appending: &Appending,
@@ -392,7 +392,7 @@ impl<S: ObjectStore> Peer<S> {
         let Ok(key) = be_block_store::sealed_key(&appending.payload) else {
             return Ok(None);
         };
-        if !self.key_shown_outdated(appending.block, key).await {
+        if !self.key_outdated(appending.block, key).await? {
             return Ok(None);
         }
         let opened = |sealed: &[u8]| vault.open(sealed).map_err(super::locked);

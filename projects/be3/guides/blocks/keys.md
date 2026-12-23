@@ -733,8 +733,12 @@ names the organization's head in its signed record (`EscrowKey::head`).
   server fails it as unreachable. Offline, a person's edit
   for the outbox is never refused (`sealing_key_kept`, for a commit and the
   content it holds): it is sealed under the epoch at hand and kept, and judged
-  again before it is sent (`Peer::send_pending`, `KeyBook::shown_outdated`).
-  When the logs show its key outdated, the drain seals every commit of the
+  again before it is sent (`Peer::send_pending`), by the one rule everything that
+  leaves the device goes by (`Peer::key_outdated`): with the scope untold, or a
+  log unread only for now (`ClientError::is_for_now`: out of reach, or the
+  server's store or a rate limit in the way), nothing is sent and it waits. A
+  log's entries are judged batch by batch (`Peer::send_appends`).
+  When its key is outdated, the drain seals every commit of the
   block waiting in the outbox again (`Peer::reseal`, `Drained::Resealed`):
   content, commit, metadata and journal state, under the key `sealing_key`
   gives now (a new epoch, which it makes first), each on the commits it went
@@ -748,7 +752,7 @@ names the organization's head in its signed record (`EscrowKey::head`).
   epoch the logs do not outdate; otherwise, or when no epoch can be made, the
   edit is set aside among the unsent (`refs::Aside::KeyOutdated`). Whatever
   path uploads (an outbox commit, a snapshot or a fork through `Peer::hold`),
-  an object the server lacks that is sealed under a key the logs show outdated
+  an object the server lacks that is sealed under an outdated key
   is not uploaded (`ClientError::Outdated`), so what was first sealed never
   leaves the device. `write_content`, public, is strict; only the outbox's own
   writes keep. As for an edit the server refuses, only what goes on one set

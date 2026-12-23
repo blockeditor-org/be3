@@ -1675,23 +1675,13 @@ impl KeyBook {
     /// whoever's head it names (`Roots::through`), or when the organization's log demoted an
     /// administrator after the head of it the key names (`demoted_since`).
     pub fn outdated(&self, key: Uuid, block: Uuid) -> bool {
-        self.judged(key, block, true)
-    }
-
-    /// `outdated`, but a scope this device neither read nor kept the log of counts for nothing:
-    /// what an edit already made is judged by before it is sent, set aside only on evidence.
-    pub fn shown_outdated(&self, key: Uuid, block: Uuid) -> bool {
-        self.judged(key, block, false)
-    }
-
-    fn judged(&self, key: Uuid, block: Uuid, unknown_outdates: bool) -> bool {
         let roots = self.roots.lock().unwrap();
         let Some(path) = roots.path(key, block) else {
             return true;
         };
         // A key opened through no other (made here, or sealed to this account, whose sender
         // was checked as it was taken) is judged only by logs this device holds or kept.
-        let opened_through = unknown_outdates && path.len() > 1;
+        let opened_through = path.len() > 1;
         path.into_iter().any(|(key, block)| {
             let heads = roots.heads.get(&key).copied().unwrap_or_default();
             if self.demoted_since(&roots, key, heads.organization) {

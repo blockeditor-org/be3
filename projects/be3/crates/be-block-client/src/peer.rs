@@ -1948,7 +1948,7 @@ impl<S: ObjectStore> Peer<S> {
         let Some(scope) = kept.and_then(|kept| scope_of(&kept).ok()) else {
             return Ok(chosen);
         };
-        let (outdated, unreachable) = self.outdated_reading(chosen, scope).await;
+        let (outdated, failed) = self.outdated_reading(chosen, scope).await;
         if outdated {
             // A log still short of a lowering this device appended to it, or unsure of one (its
             // read just failed or was withheld), outdates every epoch it judges, a new one too:
@@ -1962,7 +1962,7 @@ impl<S: ObjectStore> Peer<S> {
             // else is asked of the server for a seal that cannot succeed. Fully offline the
             // rotation fails as unreachable first either way.
             if self.awaiting(chosen, scope) {
-                return match unreachable {
+                return match failed {
                     Some(_) if outbox => Ok(chosen),
                     Some(error) => Err(error),
                     None => Err(ClientError::Locked(block)),
@@ -2014,14 +2014,14 @@ impl<S: ObjectStore> Peer<S> {
         self.outdated_reading(key, scope).await.0
     }
 
-    /// `outdated`, with the first read that failed for want of the server, if any: what a seal
+    /// `outdated`, with the first read that failed only for now, if any: what a seal
     /// refused for a log still short of this device's lowering (`awaiting`) answers offline.
     async fn outdated_reading(&self, key: Uuid, scope: Uuid) -> (bool, Option<ClientError>) {
         if self.local {
             return (false, None);
         }
-        let unreachable = self.read_logs(key, scope).await;
-        (self.keys.outdated(key, scope), unreachable)
+        let failed = self.read_logs(key, scope).await;
+        (self.keys.outdated(key, scope), failed)
     }
 
     /// Reads the logs `outdated` judges `key`, of `scope`, by that this device has not checked
@@ -2029,9 +2029,9 @@ impl<S: ObjectStore> Peer<S> {
     /// in a run that it answered; one short of a lowering this device appended, or unsure of one
     /// (`KeyBook::awaiting`), is read every time, as nothing can be sealed under its scope until
     /// it shows the lowering, or a read answers after the dropped append. Answers the first read
-    /// that failed for want of the server.
+    /// that failed only for now (`ClientError::is_for_now`).
     async fn read_logs(&self, key: Uuid, scope: Uuid) -> Option<ClientError> {
-        let mut unreachable = None;
+        let mut failed = None;
         for log in self.keys.logs_to_read(key, scope) {
             if self.uncreated(log)
                 || !(self.keys.awaiting(log) || self.log_reads.lock().unwrap().insert((key, log)))
@@ -2042,12 +2042,12 @@ impl<S: ObjectStore> Peer<S> {
             // by what was kept from before.
             if let Err(error) = self.bounded_read(log).await {
                 self.log_reads.lock().unwrap().remove(&(key, log));
-                if error.is_unreachable() {
-                    unreachable.get_or_insert(error);
+                if error.is_for_now() {
+                    failed.get_or_insert(error);
                 }
             }
         }
-        unreachable
+        failed
     }
 
     /// Whether a log `outdated` judges `key`, of `scope`, by still falls short of a lowering this
@@ -2060,42 +2060,39 @@ impl<S: ObjectStore> Peer<S> {
             .any(|log| self.keys.awaiting(log))
     }
 
-    /// Whether `commit`, an edit of `block` waiting to be sent, is sealed under a key the logs
-    /// show outdated (`KeyBook::shown_outdated`), each read first as `outdated` reads them.
-    async fn sent_outdated(&self, block: Uuid, commit: CommitId) -> Result<bool, ClientError> {
-        let key = self.commits.vault().sealed_under(commit.hash())?;
-        Ok(self.key_shown_outdated(block, key).await)
-    }
-
-    /// Whether the logs show `key`, which something of `block` waiting to be sent is sealed
-    /// under, outdated (`KeyBook::shown_outdated`), each read first as `outdated` reads them.
-    pub(crate) async fn key_shown_outdated(&self, block: Uuid, key: Uuid) -> bool {
-        let kept = match self.refs.summary(block) {
-            Some(kept) => Some(kept),
-            None => self.summary(block).await.ok(),
-        };
-        let Some(scope) = kept.and_then(|kept| scope_of(&kept).ok()) else {
-            return false;
-        };
-        self.read_logs(key, scope).await;
-        self.keys.shown_outdated(key, scope)
-    }
-
-    /// The block `hash` is an object of, when it is sealed under a key of it that the logs
-    /// this device holds or kept show outdated (`KeyBook::shown_outdated`): an object not
-    /// sealed, or under a key it cannot place, is none. The block's scope comes from its kept
-    /// summary, else the server's; one whose scope cannot be told counts as outdated.
-    pub(crate) async fn sealed_outdated(&self, hash: Hash) -> Option<Uuid> {
-        let key = self.commits.vault().sealed_under(hash).ok()?;
-        let block = self.keys.block_of(key)?;
+    /// Whether `key`, which something of `block` about to leave this device is sealed under, is
+    /// outdated (`KeyBook::outdated`): the one rule a commit, a log entry and an object go by.
+    /// Each log is read first as `outdated` reads them, and what cannot be judged is not sent: a
+    /// scope that cannot be told, or a log whose read failed only for now, is the error.
+    pub(crate) async fn key_outdated(&self, block: Uuid, key: Uuid) -> Result<bool, ClientError> {
+        if self.local {
+            return Ok(false);
+        }
         let summary = match self.refs.summary(block) {
-            Some(kept) => Some(kept),
-            None => self.summary(block).await.ok(),
+            Some(kept) => kept,
+            None => self.summary(block).await?,
         };
-        let Some(scope) = summary.and_then(|summary| scope_of(&summary).ok()) else {
-            return Some(block);
+        match self.outdated_reading(key, scope_of(&summary)?).await {
+            (_, Some(error)) => Err(error),
+            (outdated, None) => Ok(outdated),
+        }
+    }
+
+    /// The block `hash` is an object of, when it is sealed under an outdated key of it
+    /// (`Peer::key_outdated`): an object not sealed, or under a key it cannot place, is none. One
+    /// whose block's scope cannot be told counts as outdated.
+    pub(crate) async fn object_outdated(&self, hash: Hash) -> Result<Option<Uuid>, ClientError> {
+        let Ok(key) = self.commits.vault().sealed_under(hash) else {
+            return Ok(None);
         };
-        self.keys.shown_outdated(key, scope).then_some(block)
+        let Some(block) = self.keys.block_of(key) else {
+            return Ok(None);
+        };
+        match self.key_outdated(block, key).await {
+            Ok(outdated) => Ok(outdated.then_some(block)),
+            Err(error) if error.is_for_now() => Err(error),
+            Err(_) => Ok(Some(block)),
+        }
     }
 
     /// Gives `scope`, whose key at hand is outdated, a new epoch: from the highest scope above
@@ -2182,11 +2179,11 @@ impl<S: ObjectStore> Peer<S> {
                     .ok_or(ClientError::Locked(scope))?
             }
         };
-        let (outdated, unreachable) = self.outdated_reading(key, scope).await;
+        let (outdated, failed) = self.outdated_reading(key, scope).await;
         if outdated {
             // As `sealing_key_for`: no epoch minted now would be current.
             if self.awaiting(key, scope) {
-                return Err(unreachable.unwrap_or(ClientError::Locked(scope)));
+                return Err(failed.unwrap_or(ClientError::Locked(scope)));
             }
             self.rotate_outdated(scope)
                 .await
@@ -4897,7 +4894,8 @@ impl<S: ObjectStore> Peer<S> {
         // now, and never sent under an epoch the logs show outdated. Refused
         // as the server would refuse it, so the drain seals the edit again (`reseal`) or sets it
         // aside, never loses it.
-        if self.sent_outdated(block, id).await? {
+        let key = self.commits.vault().sealed_under(id.hash())?;
+        if self.key_outdated(block, key).await? {
             return Err(ClientError::Outdated(block));
         }
         let previous = match expected {

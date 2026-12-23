@@ -251,6 +251,19 @@ impl ClientError {
     pub fn is_unreachable(&self) -> bool {
         matches!(self, Self::Disconnected(_) | Self::TimedOut(_))
     }
+
+    /// Whether asking the same again later may answer: the server is out of reach, or refused
+    /// for its own state (its store failed, a rate limit) rather than for what was asked.
+    pub fn is_for_now(&self) -> bool {
+        self.is_unreachable()
+            || matches!(
+                self,
+                Self::Refused(
+                    ErrorCode::Storage | ErrorCode::SlowDown | ErrorCode::OverQuota,
+                    _
+                )
+            )
+    }
 }
 
 impl From<be_wasm_ops::OpError> for ClientError {

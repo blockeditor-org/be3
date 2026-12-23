@@ -135,11 +135,10 @@ impl<S: ObjectStore> Peer<S> {
                 .zip(urls)
                 .filter_map(|(hash, url)| Some((*hash, url?)))
                 .collect();
-            // What the server lacks goes up only if no log this device holds shows its key
-            // outdated: whatever path asks (an outbox commit, a snapshot, a fork), what was
+            // What the server lacks goes up only once its key is judged, and not outdated: whatever path asks (an outbox commit, a snapshot, a fork), what was
             // sealed offline under such a key never leaves it.
             for (hash, _) in &wanted {
-                if let Some(block) = Box::pin(self.sealed_outdated(*hash)).await {
+                if let Some(block) = Box::pin(self.object_outdated(*hash)).await? {
                     return Err(ClientError::Outdated(block));
                 }
             }
