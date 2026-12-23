@@ -49,9 +49,16 @@ pub const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Opens the database at `path`, waiting up to `BUSY_TIMEOUT` on other connections to it.
 pub fn open(path: impl AsRef<std::path::Path>) -> rusqlite::Result<Connection> {
+    // No one else has a guest's files, and SQLite leaves WAL out of a wasm build, so each commit
+    // goes through a rollback journal: holding the database keeps that journal's file and the
+    // pages read, rather than making, deleting and reading them again at every commit.
     #[cfg(target_os = "wasi")]
-    let connection =
-        Connection::open_with_flags_and_vfs(path, rusqlite::OpenFlags::default(), "unix-none")?;
+    let connection = {
+        let flags = rusqlite::OpenFlags::default();
+        let connection = Connection::open_with_flags_and_vfs(path, flags, "unix-none")?;
+        connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+        connection
+    };
     #[cfg(not(target_os = "wasi"))]
     let connection = Connection::open(path)?;
     connection.busy_timeout(BUSY_TIMEOUT)?;
