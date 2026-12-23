@@ -14,11 +14,14 @@ fn a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_
     wait_until("told the message was refused", |held| {
         held.sync_error.is_some()
     });
+    wait_until("heard it may not write there now", |held| {
+        held.unsent.iter().all(|unsent| !unsent.offerable)
+    });
     let listed = crate::unsent();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].block, chat);
     assert_eq!(listed[0].aside, Some(be_block_client::Aside::Entries));
-    assert!(!listed[0].offerable, "only its chat sends it again");
+    assert_eq!(listed[0].entries, 1);
 
     // Open, the chat shows it too, and hears that it is gone.
     let mut editor = Editor::<be_type_chat::ChatContent>::attach_as(chat, "be3.chat");
