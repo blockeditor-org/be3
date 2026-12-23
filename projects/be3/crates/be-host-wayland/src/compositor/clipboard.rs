@@ -42,6 +42,8 @@ impl Compositor {
         if state.take_program_copied() {
             clipboard.host_offered = false;
             clipboard.program = None;
+            // What the host is asked for now is older than the program's copy.
+            clipboard.checking = None;
         }
         if let Some(items) = state.take_selection_items() {
             clipboard.program = Some(items.clone());

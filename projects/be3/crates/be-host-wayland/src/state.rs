@@ -237,6 +237,8 @@ pub struct State {
     pub(crate) tablet: crate::tablet::Tablet,
     pub(crate) touch: crate::touch::Touch,
     pub(crate) constraints: crate::pointer::Constraints,
+    /// The window with the keyboard while what it holds is taken back (`take_back`).
+    pub(crate) taken_back: Option<WindowId>,
 }
 
 pub(crate) type SurfaceAt = (WlSurface, Point<f64, Logical>);
@@ -337,6 +339,7 @@ impl State {
             tablet: crate::tablet::Tablet::new(handle),
             touch: crate::touch::Touch::default(),
             constraints: crate::pointer::Constraints::default(),
+            taken_back: None,
         };
         state.set_heads(vec![crate::heads::HeadSpec {
             id: "be-wayland".to_owned(),
@@ -1162,6 +1165,9 @@ impl State {
         }
         self.dismiss_popups();
         self.keyboard_window = id;
+        if let Some(had) = self.taken_back.take() {
+            self.changed(had);
+        }
         self.activation.focus_moved();
         let focus = id.and_then(|id| self.keyboard_focus(id));
         let keyboard = self.keyboard();

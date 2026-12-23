@@ -36,5 +36,11 @@ fn a_program_that_inhibits_shortcuts_hears_every_chord_until_super_escape() {
     host.key("F6");
     host.run(&["settle"]);
     host.gone("Button \"Typed — Test window\"");
+    // Pressed again, the program has every key again.
+    host.click("#workspace.window");
+    host.wait("Button \"Pressed — Test window\"");
+    host.run(&["settle"]);
+    host.key("F6");
+    host.wait("Button \"Typed — Test window\"");
     host.close();
 }

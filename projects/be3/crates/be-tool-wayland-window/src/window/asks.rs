@@ -13,7 +13,7 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
     zwp_keyboard_shortcuts_inhibit_manager_v1, zwp_keyboard_shortcuts_inhibitor_v1,
 };
 use wayland_protocols::wp::pointer_constraints::zv1::client::{
-    zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
+    zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
 };
 use wayland_protocols::wp::relative_pointer::zv1::client::{
     zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1,
@@ -26,6 +26,9 @@ use super::{Heard, State};
 
 /// The evdev code of L, which locks the pointer.
 const KEY_L: u32 = 38;
+
+/// The evdev code of O, which keeps the pointer within the window.
+const KEY_O: u32 = 24;
 
 /// The evdev code of K, which inhibits the desktop's shortcuts.
 const KEY_K: u32 = 37;
@@ -84,7 +87,7 @@ impl Asks {
 
     /// Whether `key` asks for something, which `ask` then does.
     pub(super) fn pressed(&mut self, key: u32) -> bool {
-        let asks = matches!(key, KEY_L | KEY_K | KEY_T | KEY_C);
+        let asks = matches!(key, KEY_L | KEY_O | KEY_K | KEY_T | KEY_C);
         if asks {
             self.pressed.push(key);
         }
@@ -109,6 +112,18 @@ impl Asks {
                     {
                         relative.get_relative_pointer(pointer, handle, ());
                         constraints.lock_pointer(
+                            surface,
+                            pointer,
+                            None,
+                            zwp_pointer_constraints_v1::Lifetime::Persistent,
+                            handle,
+                            (),
+                        );
+                    }
+                }
+                KEY_O => {
+                    if let (Some(constraints), Some(pointer)) = (&self.constraints, &self.pointer) {
+                        constraints.confine_pointer(
                             surface,
                             pointer,
                             None,
@@ -154,6 +169,23 @@ impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for State {
         match event {
             zwp_locked_pointer_v1::Event::Locked => state.hear(Heard::Locked),
             zwp_locked_pointer_v1::Event::Unlocked => state.hear(Heard::Unlocked),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwp_confined_pointer_v1::ZwpConfinedPointerV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &zwp_confined_pointer_v1::ZwpConfinedPointerV1,
+        event: zwp_confined_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_confined_pointer_v1::Event::Confined => state.hear(Heard::Locked),
+            zwp_confined_pointer_v1::Event::Unconfined => state.hear(Heard::Unlocked),
             _ => {}
         }
     }

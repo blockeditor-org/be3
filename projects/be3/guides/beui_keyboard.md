@@ -191,9 +191,10 @@ own shortcuts included; a key the program should keep is a window capture
 `KeyEvent::target.program` says so (be-host's Ctrl+Shift+P opens its palette over app
 views but leaves it to a focused Wayland window). With
 `inhibits_shortcuts` (a remote desktop, a VM) only `.at(KeyAt::Host).capture()`
-actions answer. Under the root, a program window or an app's screen asks for the same with
+actions answer. Under the root, a program window asks for the same with
 `WindowRequests::every_key`, which leaves the root its Super+L and Super+Escape
-(projects/be3/guides/desktop/wayland.md, Input).
+(projects/be3/guides/desktop/wayland.md, Input), the latter taking the keys back until the
+window is pressed or given the keyboard again.
 
 A document inside a host - an app's - intercepts the same way: the chords of
 its enabled capturing host and window actions are
@@ -238,7 +239,8 @@ text, IME and drops. The host keeps no capture, hover or
 focus of its own. A program window's input comes from the root's router, which
 `beui::Catch` turns into the same `ForwardedInput` for the compositor
 (`be_host_wayland::Windows::deliver`), so capture, claims, overlays, focus,
-interception and the lock apply to both by one set of rules. Those rules are `be-lib-input-router`'s `Router`, which beui-core keeps one of per document
+interception and the lock apply to both by one set of rules. Those rules are
+`be-lib-input-router`'s `Router`, which beui-core keeps one of per document
 (`interact::forward`): a press holds its catcher per pointer and button until it
 lifts (a middle press that pans a camera holds none), a held scroll or touchpad
 gesture stays with the catcher it began on, a catcher hears `Left` once the
