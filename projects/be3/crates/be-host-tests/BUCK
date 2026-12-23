@@ -227,6 +227,7 @@ APPS = {
     "quick_opens_a_file_from_the_workspace": ["text"],
     "quick_opens_a_text_by_a_word_inside_it": ["text"],
     "quitting_right_after_closing_a_tab_waits_for_its_last_edits": ["text"],
+    "quitting_while_an_app_is_closing_an_editor_can_be_cancelled_or_not_wait": ["text"],
     "reopening_a_block_keeps_the_view_the_person_moved": ["example-pan-zoom"],
     "resizing_the_window_draws_the_workspace_and_its_files_at_the_new_size_in_the_same_frame": [],
     "revision_history_previews_and_restores_a_text_file": ["text"],

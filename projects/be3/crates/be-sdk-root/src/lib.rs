@@ -83,7 +83,7 @@ mod windows;
 
 pub use children::{
     ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, PanelPlace,
-    PanelReport, Spawning, apps_in_use, child_screen, closes_answered, display_screen,
+    PanelReport, Spawning, apps_in_use, child_screen, closes_answered, closing_app, display_screen,
     embed_pooled, framing_screen, let_go_of_apps, main_screen, preview_screen, preview_screen_of,
     release_pooled, set_host_popups, set_memory_pressure, set_window, settle_pictures,
     stop_idle_apps, warm_app,
@@ -138,7 +138,7 @@ impl StoppedApp {
         let why = app.failure().filter(|_| app.started())?;
         Some(Self {
             instance: app.instance(),
-            name: app.name().unwrap_or_else(|| app.app()),
+            name: app.in_words(),
             why,
             lost_a_close: app.closes_any(),
         })
@@ -151,6 +151,9 @@ pub struct Embedding {
     /// Apps it let go of that had stopped (`remove`), for the root to say so once
     /// (`take_stopped`), though it no longer runs them.
     stopped: Vec<StoppedApp>,
+    /// The names of the apps that did not finish closing an editor in time, for the root to say so
+    /// once (`take_given_up`).
+    given_up: Vec<String>,
     /// The cameras of the pan-and-zoom editors shown with a frame of their own (`camera`).
     cameras: camera::Cameras,
     /// The press that promotes a child, replayed in it (`handoff`).
@@ -406,6 +409,7 @@ impl Embedding {
         Self {
             apps: Vec::new(),
             stopped: Vec::new(),
+            given_up: Vec::new(),
             cameras: camera::Cameras::default(),
             handoff: handoff::Handoff::default(),
             windows: Windows::new(compositor),
@@ -563,6 +567,18 @@ impl Embedding {
     /// it stop, which it still says.
     pub fn take_stopped(&mut self) -> Vec<StoppedApp> {
         std::mem::take(&mut self.stopped)
+    }
+
+    /// The root gave up on `app` finishing closing an editor (`Embedded::give_up_closes`).
+    fn gave_up_on(&mut self, app: &Embedded) {
+        self.given_up.push(app.in_words());
+        embedded::apps_changed();
+    }
+
+    /// The names of the apps that did not finish closing an editor in time since this was last
+    /// asked, whose last changes may be lost.
+    pub fn take_given_up(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.given_up)
     }
 
     /// The apps embedded, in the order they were.

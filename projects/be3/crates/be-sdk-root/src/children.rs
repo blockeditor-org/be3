@@ -763,9 +763,6 @@ struct Pool {
 /// for one to finish closing an editor.
 pub(crate) const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Why an app stopped that had yet to answer the close of an editor once it idled that long.
-const NOT_CLOSED: &str = "It did not finish closing an editor within 30 seconds.";
-
 /// An app the root runs for its children's editors.
 struct PooledApp {
     app: Embedded,
@@ -868,9 +865,11 @@ fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
     let mut due: Option<Duration> = None;
     POOL.with_borrow_mut(|pool| {
         pool.apps.retain(|_, pooled| {
-            if let Some(closes) = pooled.app.closes_due(now) {
-                due = Some(due.map_or(closes, |due| due.min(closes)));
+            let (gave_up, closes) = pooled.app.give_up_closes(now);
+            if gave_up {
+                embedding.gave_up_on(&pooled.app);
             }
+            due = due.into_iter().chain(closes).min();
             if pooled.editors > 0 {
                 if pooled.idle_since.take().is_some() {
                     pooled.app.set_idle(false);
@@ -889,9 +888,6 @@ fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
                 due = Some(due.map_or(goes, |due| due.min(goes)));
                 return true;
             }
-            if pooled.app.closes_any() {
-                pooled.app.stop(NOT_CLOSED.to_owned());
-            }
             if pooled.embedded {
                 embedding.remove(pooled.app.instance());
             }
@@ -901,19 +897,32 @@ fn sweep_apps(embedding: &mut Embedding) -> Option<Duration> {
     due
 }
 
-/// Answers once every app the root runs answered the closes asked of it, whether they all did: one
-/// that stops first, or is given up on after `IDLE_TIMEOUT` (`sweep_apps`), did not.
-pub async fn closes_answered() -> bool {
-    let closing: Vec<Embedded> = POOL.with_borrow(|pool| {
+/// The apps the root runs that have yet to answer a close, by their instances.
+fn closing_apps() -> Vec<Embedded> {
+    let mut closing: Vec<Embedded> = POOL.with_borrow(|pool| {
         let apps = pool.apps.values().map(|pooled| &pooled.app);
         apps.filter(|app| app.failure().is_none() && app.closes_any())
             .cloned()
             .collect()
     });
-    for app in &closing {
-        app.closes_answered().await;
+    closing.sort_by_key(Embedded::instance);
+    closing
+}
+
+/// Answers once every app the root runs answered the closes asked of it, whether they all did: one
+/// that stops first, or is given up on after `IDLE_TIMEOUT` (`sweep_apps`), did not.
+pub async fn closes_answered() -> bool {
+    let mut answered = true;
+    for app in closing_apps() {
+        answered &= app.closes_answered().await;
     }
-    closing.iter().all(|app| !app.closes_any())
+    answered
+}
+
+/// The first app `closes_answered` waits for, if any: its instance, and its name in words.
+pub fn closing_app() -> Option<(u64, String)> {
+    let app = closing_apps().into_iter().next()?;
+    Some((app.instance(), app.in_words()))
 }
 
 /// Starts the staged app `app` from its entry point ahead of its first use, as be-host
