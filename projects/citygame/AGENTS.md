@@ -16,7 +16,7 @@ A change reruns only what its layer reaches: `page/` two checks, `player/` those
 
 Commands (with `BE3_BUILD_SERVER=local` they run on this machine, which is quick enough here):
 - `./scripts/buck build //projects/citygame:game --out DIR`: the game as it is served, to update the artifact from or to open in a browser.
-- `./scripts/buck test //projects/citygame/...`: every check that a change reaches; `//projects/citygame:NAME` is one, by its name in projects/citygame/checks.json.
+- `./scripts/buck build //projects/citygame:checks`: every check that a change reaches; `'//projects/citygame:NAME[run]'` is one, by its name in projects/citygame/checks.json. `./scripts/buck test` runs them again even if nothing changed.
 
 The city is the same for everybody: planning uses only its own seeded `rng`, never `Math.random`. A change that should not alter the city must leave every tower, door and post where it was, and a change that does shifts everything planned after it.
 

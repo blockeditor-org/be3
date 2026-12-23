@@ -41,10 +41,16 @@ city_tables(
 # The game as it is served.
 filegroup(
     name = "game",
-    srcs = {path.removeprefix("game/page/").removeprefix("game/"): path for path in _PLAYER + glob(["game/page/index.html"])} | {path.removeprefix("game/"): path for path in glob(["game/page/*.js"])} | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]},
+    srcs = {"index.html": "game/page/index.html"} | {path.removeprefix("game/"): path for path in _PLAYER + glob(["game/page/*.js"])} | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]},
 )
 
 # One test a check, so that they run side by side and each is cached on its own.
 [city_check(name = check["name"], args = check.get("args", []), check = "checks/" + check["file"]) for check in CHECKS]
+
+# Every check that has not run on what it reads. buck2 test would run them all, whatever changed, when it builds on this machine.
+filegroup(
+    name = "checks",
+    srcs = {check["name"]: ":" + check["name"] + "[run]" for check in CHECKS},
+)
 
 package_fix()
