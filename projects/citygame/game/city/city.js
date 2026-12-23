@@ -21,7 +21,7 @@ function finish(x0, z0, x1, z1, fc, fm, light, inten = 1, ring = 0) {
 }
 // ---------- building plans
 /** The slab under a floor covers that floor and the one below, so that a step back leaves a terrace. */
-const slabExt = (b, f) => { const a = ext(b, f); if (f === b.g) return a; const c = ext(b, f - 1); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])]; };
+const slabExt = (b, f) => { if (isGiant(b)) return ext(b, Math.min(f, b.hi - 1)); const a = ext(b, f); if (f === b.g) return a; const c = ext(b, f - 1); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])]; };
 const PITCHED = ['hip', 'gable', 'cone', 'dome', 'spire'], attic = b => PITCHED.includes(b.hat);
 /** The board with all floors, on the wall between the stairs and the lift: its middle and its size. */
 const FLOORS = { x: .3, y: 1.53, w: 1.86, h: 1.64 };
@@ -68,7 +68,7 @@ function roomOut(b, f, u) { const s = u.r === 2 ? -1 : 1, w = side(ext(b, f), u.
 /** Street doors on every side, and terrace doors where a tower steps in. Runs before the bridges are planned. */
 function planDoors() {
   for (const b of B) { const Q = [0, HPI, Math.PI, -HPI], cl = d => clear(b.p, ...toW(b.F, d.x + Math.sin(d.a) * 1.9, d.z + Math.cos(d.a) * 1.9), b, 1); let D = doorsWhere(b, b.g, (q, d) => cl(d) > .75); if (!D.length) D = [bays(b, b.g).map(d => [cl(d), d]).sort((u, v) => v[0] - u[0])[0][1]]; b.doors[b.g] = D.map(d => ({ ang: d.ang, to: 'Street' }));
-    for (let f = b.g + 1; f < b.hi; f++) { if (b.poly) { if (b.poly.R(f - 1) - b.poly.R(f) > 1.9) b.doors[f] = Q.map(ang => ({ ang, to: 'Terrace' })); } else { const S2 = setbacks(b, f); for (const [r, ang] of [[1, HPI], [3, -HPI], [0, 0], [2, Math.PI]]) if (S2[r] > 1.7) (b.doors[f] ??= []).push({ ang, to: 'Terrace' }); } }
+    for (let f = b.g + 1; f < b.hi; f++) { if (isGiant(b)) giantTerraces(b, f); else if (b.poly) { if (b.poly.R(f - 1) - b.poly.R(f) > 1.9) b.doors[f] = Q.map(ang => ({ ang, to: 'Terrace' })); } else { const S2 = setbacks(b, f); for (const [r, ang] of [[1, HPI], [3, -HPI], [0, 0], [2, Math.PI]]) if (S2[r] > 1.7) (b.doors[f] ??= []).push({ ang, to: 'Terrace' }); } }
     b.dp = openings(b, b.g).map(d => toW(b.F, d.x + Math.sin(d.a) * 1.5, d.z + Math.cos(d.a) * 1.5)); }
 }
 // ---------- shells: every tower is modelled in its own frame, seen from anywhere
@@ -307,11 +307,11 @@ function stairs3(c) {
 /** Ground, terraces, stairs, rim, street furniture. World coordinates. */
 function deck(p) {
   const P = PLAT[p], rn = RN = rng(500 + p), L = !p, pave = P.ground, acc = P.acc[0]; SPOTS = P.spots = []; R = 0;
-  for (const g of REG[p]) { const holes = B.filter(b => b.p === p && b.g * FH === g.h).map(b => footAt(b, b.g)); slabUnder(p, g, holes, pave, L ? 19 : 18, L ? [0x9c8468, 19] : [0xf4f6f6, 0]); }
+  if (p !== GIANT.p) for (const g of REG[p]) { const holes = B.filter(b => b.p === p && b.g * FH === g.h).map(b => footAt(b, b.g)); slabUnder(p, g, holes, pave, L ? 19 : 18, L ? [0x9c8468, 19] : [0xf4f6f6, 0]); }
   for (const w of WALLS[p]) for (let i = 0; i < w.pts.length - 1; i++) { const a = w.pts[i], b = w.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), s = Math.sign(w.up) * Math.sign(b[0] - a[0]) || 1; at(a[0], 0, a[1], -Math.atan2(b[1] - a[1], b[0] - a[0]) / HPI, () => { solid(-.1, w.lo - .3, w.up > 0 ? 0 : -1, l + .1, w.hi, w.up > 0 ? 1 : 0); let x = 0; const gaps = STAIRS[p].filter(q => WALLS[p][q.w] === w && q.i === i).map(q => q.t * l).sort((u, v) => u - v); const run = (u, v) => { if (v - u > .3) { const z = w.up * .3; box(u, w.hi, z - .16, v, w.hi + .85, z + .16, 0xa88e70, 19, 1); box(u, w.hi + .85, z - .22, v, w.hi + .95, z + .22, 0xe0cfae, 0); for (let q = u + 2; q < v - 1; q += 4.5) if (rn() < .6) for (let k = 0; k < 4; k++) blob(q + k * .5, w.hi - .1 - k % 2 * .5, -w.up * .12, .3 + rn() * .25, pick(LEAF)); } }; for (const g of gaps) { run(x, g - 1.8); x = g + 1.8; } run(x, l); }); }
   for (const q of STAIRS[p]) at(q.x, q.lo, q.z, q.F.a / HPI, () => { for (let i = 0; i < 20; i++) { const y = 4 - i * .2, z = i * .35; box(-1.75, 0, z, 1.75, y - .2 + .2 * (i === 0 ? 1 : 1), z + .36, i & 1 ? 0xcbb595 : 0xc0a988, 0, 1); } for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const y = 4 - i * 4 / 7, a = s * 1.92; hex([[a - .17, 0, i], [a + .17, 0, i], [a - .17, y + .9, i], [a + .17, y + .9, i], [a - .17, 0, i + 1], [a + .17, 0, i + 1], [a - .17, y + .33, i + 1], [a + .17, y + .33, i + 1]], 0xa88e70, 19); solid(a - .17, 0, i, a + .17, y + .9, i + 1); } });
   for (const c of CLIMBS) if (c.p === p) piece('stair street', () => stairs3(c));
-  // rim: parapet in Lantern, glass rail and light line on Mast; Warren has walls there
+  // rim: parapet in Lantern, glass rail and light line on Mast; Warren sees to its own
   if (p !== GIANT.p) for (const g of REG[p]) g.pts.forEach((a, i) => { const b = g.pts[(i + 1) % g.pts.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (sdPoly(RIM[p], ...m) < -.5) return; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l], s = inPoly(RIM[p], m[0] + n[0], m[1] + n[1]) ? 1 : -1, off = (q, k) => [q[0] + n[0] * s * k, q[1] + n[1] * s * k]; const A = off(a, .3), Z = off(b, .3);
     at(0, g.h, 0, 0, () => { railTo(A, Z, L ? 0x3a4a52 : 0xf4f6f6); if (L) beam([A[0], .12, A[1]], [Z[0], .12, Z[1]], .4, .24, 0xe0cfae, 0); }); beam([a[0], L ? -1.6 : -1.2, a[1]], [b[0], L ? -1.6 : -1.2, b[1]], .3, .5, L ? 0xb5452c : 0xffe2b8, L ? 15 : 14); if (!L) beam([a[0], -3.2, a[1]], [b[0], -3.2, b[1]], .5, .8, 0x2b5a9c, 0); });
   const ground0 = G; G = DETAIL;
@@ -323,7 +323,7 @@ function deck(p) {
   } else if (p === 1) {
     at(P.cx, 0, 0, 0, () => { for (const [r, n, c, m] of [[15.5, 48, 0xffe2b8, 14], [47, 90, 0x2b5a9c, 0], [72, 130, 0x2b5a9c, 0], [96, 170, 0xffe2b8, 14]]) for (let i = 0; i < n; i++) { const a = i / n * 6.28319, w = 3.1416 / n * r * (m ? .7 : .96), x = Math.sin(a) * r, z = Math.cos(a) * r; if (clear(p, P.cx + x, z) > w + .1) at(0, 0, 0, a / HPI, () => box(-w, 0, r - .1, w, .012, r + .1, c, m, 0, 4)); } });
   }
-  G = ground0; if (p === GIANT.p) giantHull();
+  G = ground0; if (p === GIANT.p) giantRock();
   for (const q of POSTS) if (q.leg && q.p === p) pier(q, acc);
   SPOTS = null;
 }
@@ -393,33 +393,34 @@ const BRIDGE = {
 };
 const beam3 = (x, y0, z0, y1, z1, t, c) => { const P = []; for (let k = 0; k < 8; k++) { const e = k & 4 ? 1 : 0, lo = z0 < z1 ? 0 : 1, a = e === lo; P.push([x + (k & 1 ? t / 2 : -t / 2), (a ? y0 : y1) + (k & 2 ? t / 2 : -t / 2), a ? z0 : z1]); } hex(P, c, 3); };
 function station(p) {
-  const P = PLAT[p], x0 = 20.67, x1 = 78.33, zz = 12.33, acc = P.acc[0], y = 12; SPOTS = P.spots; const rn = RN = rng(900 + p); if (P.s < 0) T = { ...T, r: 2, c: -1, s: 0 }; const thru = through(p); const wd = p ? 0xf4f6f6 : 0x5b3f2c, shut = GATES[p].filter(g => !g.used).map(g => g.key);
+  if (through(p)) return giantStation();
+  const P = PLAT[p], x0 = 20.67, x1 = 78.33, zz = 12.33, acc = P.acc[0], y = 12; SPOTS = P.spots; const rn = RN = rng(900 + p); if (P.s < 0) T = { ...T, r: 2, c: -1, s: 0 }; const wd = p ? 0xf4f6f6 : 0x5b3f2c, shut = GATES[p].filter(g => !g.used).map(g => g.key);
   const hall = newRoom(x0, 0, -zz, x1, 10.2, zz, 0xffe6c4, .8, 0), top = newRoom(x0, y, -zz, x1, 22, zz, 0xfff0dc, .7, 0); R = hall;
   for (const s of [-1, 1]) { Z = (a, b) => s > 0 ? [a, b] : [-b, -a], bz = (a, ya, za, b, yb, zb, ...o) => { const [q, w] = Z(za, zb); box(a, ya, q, b, yb, w, ...o); };
     // platform slab with stair opening x 37..55.2, z 8.6..11.6
     const al = { f: 8, r: hall, c: 0xe9e4da, m: 1 }; R = top; for (const [a, b, c, d] of [[23.2, 3.7, x1, 8.6], [23.2, 11.6, x1, zz], [23.2, 8.6, 37, 11.6], [55.2, 8.6, x1, 11.6]]) bz(a, y - .6, b, c, y, d, 0xd8cdb8, 5, 1, 63, al);
     bz(23.2, y, 3.7, x1, y + .012, 4.1, 0xffd05a, 0, 0, 4); bz(23.2, y - .4, 3.69, x1, y - .3, 3.7, 0xffd9a0, 6);
     R = hall; for (let i = 0; i < 60; i++) { const yy = (i + 1) * .2, x = 37 + i * .3; bz(x, yy - .3, 8.7, x + .3, yy, 11.5, i & 1 ? 0xe9e4da : 0xdcd5c6, 0, 1); } for (const zq of [8.65, 11.55]) for (let i = 0; i < 18; i++) { const a = 37 + i, h = i * 2 / 3; const [q, w] = Z(zq - .04, zq + .04); hex([[a, h, q], [a + 1, h + .67, q], [a, h + 1.05, q], [a + 1, h + 1.72, q], [a, h, w], [a + 1, h + .67, w], [a, h + 1.05, w], [a + 1, h + 1.72, w]], acc, 0); solid(a, h, q, a + 1, h + 1.7, w); }
-    R = top; at(0, y, 0, 0, () => { rail(37, 55.2, s * 8.55); rail(37, 55.2, s * 11.65); railZ(...Z(8.55, 11.65), 37); for (const [a, b] of [[23.2, 31.2], [34.8, 64.2], [67.8, x1]]) rail(a, b, s * (zz - .08)); for (const x of [33, 66]) if (shut.includes(s + ',' + x)) rail(x - 1.8, x + 1.8, s * (zz - .08)); railZ(...Z(3.7, zz), x1 - .1); if (thru) railZ(...Z(3.7, zz), x0 + .1);
+    R = top; at(0, y, 0, 0, () => { rail(37, 55.2, s * 8.55); rail(37, 55.2, s * 11.65); railZ(...Z(8.55, 11.65), 37); for (const [a, b] of [[23.2, 31.2], [34.8, 64.2], [67.8, x1]]) rail(a, b, s * (zz - .08)); for (const x of [33, 66]) if (shut.includes(s + ',' + x)) rail(x - 1.8, x + 1.8, s * (zz - .08)); railZ(...Z(3.7, zz), x1 - .1);
       for (const x of [26, 29, 53, 57, 61, 70, 74]) F.seatBench(x, s * 7.4, s > 0 ? 2 : 0, 2.2, 0xa9764a, .55); for (const x of [59.5, 72]) F.planter(x, s * 10.6, 3, .9); F.vending(63, s * 11.6, s > 0 ? 2 : 0); for (let i = 0; i < 9; i++) spot(25 + rn() * 50, 0, s * (4.7 + rn() * 1.6), s > 0 ? 2 : 0, 'platform');
       for (const x of [30, 48, 66]) at(x, 4.2, s * 6.2, s > 0 ? 2 : 0, () => { sign(P.name, 0, 0, .09, 1, { bg: '#e8553a' }); at(0, 0, 0, 2, () => sign(P.name, 0, 0, .09, 1, { bg: '#e8553a' })); box(-2.1, -.55, -.05, 2.1, .55, .05, 0xf4efe4); for (const q of [-1.8, 1.8]) box(q - .03, .55, -.03, q + .03, p ? 4.05 : 2.05, .03, 0xf4efe4, 11); }); });
     R = hall; at(33.4, 3.2, s * 10.1, 3, () => { box(-1.35, -.38, -.06, 1.35, .38, .06, 0x23282e, 11); putScreen(p, 0, 0, .085, 2.6, .65); for (const q of [-1.2, 1.2]) box(q - .03, -3.2, -.03, q + .03, -.38, .03, 0x3a4a52, 11); });
     R = top; for (const x of [39, 57, 74.6]) at(x, y + 3.9, s * 5.2, 1, () => { box(-1.55, -.44, -.06, 1.55, .44, .06, 0x23282e, 11); for (const r of [0, 2]) at(0, 0, 0, r, () => { putScreen(p, 0, 0, .085, 3, .75); putScreen('clock', 0, -.68, .085, .9, .42); }); box(-.5, -.94, -.06, .5, -.44, .06, 0x23282e, 11); for (const q of [-1.3, 1.3]) box(q - .025, .44, -.025, q + .025, 4.8, .025, 0xf4efe4, 11); });
-    if (!thru) for (const z of p ? [6.2] : [6.2, 6.5, 3.9]) box(x0 + .4, y + (p ? 8.2 : 6.2), s * z - .06, x0 + 57.4, y + (p ? 8.4 : 6.34), s * z + .06, wd, p ? 11 : 3); if (p && !thru) for (const z of [6.5, 3.9]) box(x0 + .4, y + 8.6, s * z - .06, x0 + 57.4, y + 8.8, s * z + .06, wd, 11);
+    for (const z of p ? [6.2] : [6.2, 6.5, 3.9]) box(x0 + .4, y + (p ? 8.2 : 6.2), s * z - .06, x0 + 57.4, y + (p ? 8.4 : 6.34), s * z + .06, wd, p ? 11 : 3); if (p) for (const z of [6.5, 3.9]) box(x0 + .4, y + 8.6, s * z - .06, x0 + 57.4, y + 8.8, s * z + .06, wd, 11);
     R = hall; for (let x = 24.5; x < 78; x += 8.8) { const [q, w] = Z(4.1, 5.1); box(x - .5, 0, q, x + .5, y - .6, w, 0xf4efe4, 1, 1); hex([[x - .56, 8, q - .06], [x + .56, 8, q - .06], [x - .56, 11.39, q - 1.4], [x + .56, 11.39, q - 1.4], [x - .56, 8, w + .06], [x + .56, 8, w + .06], [x - .56, 11.39, w + 1.4], [x + .56, 11.39, w + 1.4]], acc, 0); glow(x, s * 6, 9, '255,205,150', 10.8); if (x > 23.3 - 3.4 && x < x1 - 5.4) box(x + 3.4, 11.3, s * 7 - .5, x + 5.4, 11.4, s * 7 + .5, 0xffe6c4, 6, 0, 8); }
     for (const x of [58, 70]) { F.cafe(x, s * 9); F.cafe(x + 2.4, s * 10.6); } F.planter(28, s * 8.5, 1, 4);
   }
   R = hall; box(x0, 0, -zz, x1, .014, zz, p ? 0xdfe5e8 : 0xc9a884, 5, 0, 4);
   // concourse end, pit, track
-  R = top; if (thru) for (const s of [-1, 1]) box(x0, y - .6, s > 0 ? 3.7 : -zz, 23.2, y, s > 0 ? zz : -3.7, 0xd8cdb8, 5, 1); else box(x0, y - .6, -zz, 23.2, y, zz, 0xd8cdb8, 5, 1); at(0, y, 0, 0, () => { if (thru) { for (const s of [-1, 1]) rail(x0, 23.2, s * (zz - .08)); return; } railZ(-zz, -2.2, x0 + .1); railZ(2.2, zz, x0 + .1); if (shut.includes('end')) railZ(-2.2, 2.2, x0 + .1); railZ(-3.7, 3.7, 23.1); rail(x0, 23.2, -zz + .08); rail(x0, 23.2, zz - .08); });
-  R = 0; const e0 = thru ? 50 - GIANT.X - 1 : 23.2, e1 = thru ? 50 + GIANT.X + 1 : HALF + 1; box(e0, 10.2, -3.7, e1, 10.8, 3.7, 0x8f979d, 1, 1); for (const z of [-2.6, -1.1, 1.1, 2.6]) box(thru ? e0 : 24, 10.8, z - .06, e1, 10.95, z + .06, 0xd8dcdc, 11);
+  R = top; box(x0, y - .6, -zz, 23.2, y, zz, 0xd8cdb8, 5, 1); at(0, y, 0, 0, () => { railZ(-zz, -2.2, x0 + .1); railZ(2.2, zz, x0 + .1); if (shut.includes('end')) railZ(-2.2, 2.2, x0 + .1); railZ(-3.7, 3.7, 23.1); rail(x0, 23.2, -zz + .08); rail(x0, 23.2, zz - .08); });
+  R = 0; const e0 = 23.2, e1 = HALF + 1; box(e0, 10.2, -3.7, e1, 10.8, 3.7, 0x8f979d, 1, 1); for (const z of [-2.6, -1.1, 1.1, 2.6]) box(24, 10.8, z - .06, e1, 10.95, z + .06, 0xd8dcdc, 11);
   // hall furniture: post office under the tracks
   R = hall; at(26, 0, 0, 3, () => { }); at(40, 0, 0, 0, () => { box(-4, 0, -1.6, 4, 3, -1.4, 0xe8553a, 0, 1); F.counter(0, .6, 0, 6, 0xe8553a); F.shelf(-2, -1.1, 0, 2.6, 2.4); F.shelf(2, -1.1, 0, 2.6, 2.4); spot(0, 0, -.2, 0, 'staff'); sign('Post office', 0, 3.5, -1.344, .9, { bg: '#e8553a' }); at(0, 0, -1.6, 2, () => sign('Post office', 0, 3.5, -.044, .9, { bg: '#e8553a' })); box(-3, 3, -1.55, 3, 4, -1.35, 0xf4efe4); });
   for (const [x, r] of [[35.88, 3], [44.12, 1]]) at(x, 0, 0, r, () => { box(-1.75, .55, -.05, 1.75, 2.45, .05, 0x23282e, 11, 1); for (const s of [-1, 1]) box(s * 1.6 - .05, 0, -.04, s * 1.6 + .05, .56, .04, 0x3a4a52, 11); putScreen('plan', 0, 1.5, .075, 3.3, 1.774); });
   F.model(54, 0); F.stall(64, 0, 0); F.stall(68, 0, 2);
   at(x0, 8.6, 0, 3, () => { box(-9, -1, -.3, 9, 1.05, -.02, 0xf4efe4, 1); for (let q = -8; q < 9; q += 4) box(q - .07, 1.05, -.25, q + .07, 2.85, -.11, acc, 11); sign(P.name + ' Central', 0, 0, -.015, 1.7, { bg: '#f7f3ea', fg: '#e8553a' }); }); for (const s of [-1, 1]) at(49.5, 10.8, s * zz, s > 0 ? 0 : 2, () => { sign(P.name + ' Central', 0, .1, .006, 1, { bg: '#e8553a' }); });
   // arched canopy
-  if (thru) giantStation(P); else if (p) {  R = top; for (let i = 0; i < 11; i++) { const x = x0 + .4 + i * 5.7; ringYZ(x, y + 3, 0, zz - .5, .4, .5, 0xf4f6f6, 0, 0, Math.PI, 24, 6.4); for (const s of [-1, 1]) box(x - .25, y, s * (zz - .3) - .22, x + .25, y + 3.1, s * (zz - .3) + .22, 0xf4f6f6, 0, 1); if (i < 10) { ringYZ(x + 2.85, y + 3.2, 0, zz - .45, .12, 5.2, 0x8fa3ae, 1, .15, 1.15, 8, 6.45); ringYZ(x + 2.85, y + 3.2, 0, zz - .45, .12, 5.2, 0x8fa3ae, 1, 1.99, 2.99, 8, 6.45); box(x, y + 9.1, -.15, x + 5.7, y + 9.25, .15, 0xfff0d8, 6); } } }
+  if (p) { R = top; for (let i = 0; i < 11; i++) { const x = x0 + .4 + i * 5.7; ringYZ(x, y + 3, 0, zz - .5, .4, .5, 0xf4f6f6, 0, 0, Math.PI, 24, 6.4); for (const s of [-1, 1]) box(x - .25, y, s * (zz - .3) - .22, x + .25, y + 3.1, s * (zz - .3) + .22, 0xf4f6f6, 0, 1); if (i < 10) { ringYZ(x + 2.85, y + 3.2, 0, zz - .45, .12, 5.2, 0x8fa3ae, 1, .15, 1.15, 8, 6.45); ringYZ(x + 2.85, y + 3.2, 0, zz - .45, .12, 5.2, 0x8fa3ae, 1, 1.99, 2.99, 8, 6.45); box(x, y + 9.1, -.15, x + 5.7, y + 9.25, .15, 0xfff0d8, 6); } } }
   else { R = top; for (let i = 0; i < 11; i++) { const x = x0 + .4 + i * 5.7, Y = y + 4, H = y + 11; for (const s of [-1, 1]) { box(x - .2, y, s * (zz - .3) - .2, x + .2, Y, s * (zz - .3) + .2, wd, 3, 1); beam3(x, Y, s * (zz + .5), H, 0, .36, wd); beam3(x, y + 2.4, s * (zz - .4), Y + 1.6, s * (zz - 3.2), .2, wd); if (i < 10) { plank([[x, Y - .1, s * (zz + 1)], [x + 5.7, Y - .1, s * (zz + 1)], [x + 5.7, lerp(Y, H, .42), s * zz * .6], [x, lerp(Y, H, .42), s * zz * .6]], .1, 0xa8573a, 16, 0x9a6b42, 3, 0); plank([[x, H - 1.2, s * 2.2], [x + 5.7, H - 1.2, s * 2.2], [x + 5.7, H + .25, 0], [x, H + .25, 0]], .08, 0xa8573a, 16, 0x9a6b42, 3, 0); } } box(x - .12, Y + 2.2, -7.2, x + .12, Y + 2.45, 7.2, wd, 3); if (i < 10) box(x + .1, Y + 2.08, -.12, x + 5.6, Y + 2.21, .12, 0xffd9a0, 6); } }
   SPOTS = null;
 }

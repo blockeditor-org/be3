@@ -1,5 +1,5 @@
 // The levels above the street leave buildings out, and the buildings without a street door can be reached all the same.
-// Warren is one building, with a whole floor of streets on every level.
+// Warren is one building, whose lanes lead to nearly every block on every level.
 for (const p of PS.filter((p) => p !== GIANT.p)) {
     const f = LEVELS[p][0], T = B.filter((b) => b.p === p && meets(b, f) === "wall"), on = T.filter((b) => (b.doors[f] || []).some((d) => !d.join));
     ok(`${PLAT[p].name}: the first level up does not reach every building`, on.length > T.length * 0.3 && on.length < T.length * 0.75, `${on.length} of ${T.length}`);

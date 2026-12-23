@@ -1,87 +1,129 @@
-// Warren: one building as large as a platform. Its blocks are towers like any other, with stairs and a lift of their own, but all
-// of them stand on one grid of window bays inside one hull and under one lid. What lies between them is indoors: the ground, and
-// a whole floor of streets on every level of LEVELS. The trains run right through the middle, along the nave.
-// Everything here is measured in bays from the middle of the building, u along the line and v across it.
-const GIANT = { p: 2, rect: [-26.5, -20.5, 26.5, 20.5], X: 26.5 * M, Z: 20.5 * M, lid: 13, courts: [] };
-/** The outline of a rectangle of bays, in the same order as the walls of a tower. */
-const rectP = (p, [u0, v0, u1, v1]) => [[u0, v1], [u1, v1], [u1, v0], [u0, v0]].map(([u, v]) => [PLAT[p].cx + u * M, v * M]);
-/** How wide the blocks of a row are, and the gaps after them, so that both ends of the row stand against the hull. */
-function giantRow(r, courts) {
-  const full = GIANT.rect[2] * 2; for (;;) { const o = []; let u = 0, c = 0; for (;;) { const w = pickR(r, [5, 6, 7, 7, 8, 9, 9, 10, 11]); u += w; o.push({ w, gap: 0 }); if (u >= full) break; const court = c < courts && o.length > 1 && r() < .4, g = court ? 6 : pickR(r, [1, 1, 2, 2, 2, 3]); c += court; o[o.length - 1].gap = g; u += g; } if (u === full && c === courts) return o; }
-}
-/** Two rows of blocks on each side of the nave. Here and there a block reaches over the street beside it, for a few floors, until it
- * touches the next one: then the corridors of the two run on into each other. */
+// Warren: one building as large as a platform, piled up like a crag. crag.js decides where everything is; this puts it up. Its
+// blocks are towers like any other, with stairs and a lift of their own, that all stand on one grid of window bays and have a
+// rectangle of their own on every floor. The lanes between them are decks (UPS) on the levels in LEVELS, and what neither a lane
+// nor a block has taken is machinery behind panels. The trains run right through it, through an old station of its own.
+const GIANT = { p: 2, X: 0 };
+/** From the middle of the station: half its length, half its width between the doors, and the height of its vault above the platforms. */
+const OLDST = { x: 10.5 * M, z: 2.5 * M, h: 3.55 };
+/** The corners of a rectangle of whole bays (last ones included), in the same order as the walls of a tower. */
+const rectP = ([u0, v0, u1, v1]) => [[u0 - .5, v1 + .5], [u1 + .5, v1 + .5], [u1 + .5, v0 - .5], [u0 - .5, v0 - .5]].map(([u, v]) => [u * M, v * M]);
+const isGiant = b => b.p === GIANT.p;
 function planGiant() {
-  const { p, rect: [U0, , , V1], courts } = GIANT, r = rng(2718), grp = []; let k = 0;
-  for (const s of [-1, 1]) for (const outer of [0, 1]) {
-    let u = U0; const row = giantRow(r, outer ? 1 : 2), core = s * (outer ? V1 - 2.5 : 9), away = outer ? -s : s; // the side a block can be deeper on: that of the long street between the rows
-    row.forEach(({ w, gap }, i) => {
-      const cu = u + Math.floor(w / 2) + .5, deep = (r() < .5 ? 1 : 0) + outer, first = !i, last = i === row.length - 1, hi = outer || first || last ? ri(r, 14, 17) : r() < .4 ? 11 : ri(r, 14, 16), base = [u - cu, away < 0 ? -2.5 - deep : -2.5, u + w - cu, away > 0 ? 2.5 + deep : 2.5], T = [[0, base]];
-      if (gap && gap < 4 && w + gap < 14 && r() < .75) { const over = [...base], f = 2 * ri(r, 1, 4); over[2] += gap; T.push([f, over], [f + 2 * ri(r, 1, 2), base]); }
-      if (w > 7 && hi > 11 && r() < .5) { const top = [...base]; top[first ? 2 : 0] += first ? -2 : 2; if (top[0] <= -2.5 && top[2] >= 2.5) T.push([12, top]); }
-      grp.push(mkBuilding(p, PLAT[p].names[k++], cu * M, core * M, 0, { grp, hi, hat: 'none', lo: outer && r() < .6 ? -3 - (r() * 4 | 0) : 0, tiers: T.map(([f, [x0, z0, x1, z1]]) => [f, (x1 - x0) * M, (z1 - z0) * M, (x0 + x1) / 2 * M, (z0 + z1) / 2 * M]) }, r));
-      u += w; if (gap > 3) { const v = outer ? [V1 - 5, V1] : [7.5, 11]; courts.push({ outer, rect: [u + 1.5, s > 0 ? v[0] : -v[1], u + gap - 1.5, s > 0 ? v[1] : -v[0]] }); } u += gap;
-    });
+  const { p } = GIANT, r = rng(2718), grp = []; for (const b of crag().blocks) {
+    const F = mkFrame(b.u * M, b.v * M, b.turn ? HPI : 0), T = []; let was = ''; b.floors.forEach((q, f) => { if (was === (was = q.join())) return; const P = rectP(q).map(c => toL(F, ...c)), X = P.map(c => c[0]), Z = P.map(c => c[1]), [x0, x1, z0, z1] = [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)]; T.push([f, x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2]); });
+    const o = mkBuilding(p, PLAT[p].names[b.id], b.u * M, b.v * M, F.a, { grp, hi: b.hi, lo: b.lo, hang: [5 * M, 5 * M], hat: 'none', tiers: T }, r), low = b.floors.slice(0, 2); grp.push(o); o.mp = rectP([0, 1, 2, 3].map(k => Math[k < 2 ? 'min' : 'max'](...low.map(q => q[k])))); }
+}
+/** Doors onto the terraces a floor leaves on the one below it: in the middle of the longest side that has one. */
+function giantTerraces(b, f) {
+  if (LEVELS[b.p].includes(f)) return; const { cave, floors } = crag(), good = d => [1.4, 3.4].every(k => { const [x, z] = toW(b.F, d.x + Math.sin(d.a) * k, d.z + Math.cos(d.a) * k), u = Math.round(x / M), v = Math.round(z / M); return k > 3 && !cave(u, v, f) || ledge(f, u, v) && !(floors[f - 1].own[bayAt(u, v)] >= 0 && crag().blocks[floors[f - 1].own[bayAt(u, v)]].hi === f); }), L = bays(b, f).map(d => [d, good(d)]);
+  let best = null; for (let r = 0; r < 4; r++) { const c = L.filter(([d]) => d.r === r); for (let i = 0; i < c.length;) { let j = i; while (j < c.length && c[j][1]) j++; if (j - i > 2 && (!best || j - i > best[0])) best = [j - i, c[i + (j - i >> 1)][0]]; i = j + 1; } } if (best) (b.doors[f] ??= []).push({ ang: best[1].ang, to: 'Terrace' });
+}
+/** Is this bay part of the station or of the bore? */
+const oldBore = (f, u, v) => /tunnel|station/.test(crag().cave(u, v, f)?.[0]);
+/** Is floor f of this bay the open top of something, other than the roof of a block? */
+const ledge = (f, u, v) => { if (bayKind(f, u, v) || !bayKind(f - 1, u, v) || oldBore(f, u, v)) return false; const o = crag().floors[f - 1].own[bayAt(u, v)]; return o < 0 || crag().blocks[o].hi !== f; };
+/** The lanes above the ground. At the height of the trains the line keeps the two sides apart. */
+function giantStreets() {
+  const { p } = GIANT, r = rng(1213 + p); coarse(p);
+  LEVELS[p].forEach((f, tier) => { const { way } = crag().floors[f]; for (const s of PARTS[f] ? [1, -1] : [0]) {
+    const on = (u, v, i) => way[i] && partOf(f, u, v) === s, gates = f === 3 ? GATES[p].filter(g => Math.sign(g.z) === s) : [];
+    for (const g of gates) g.used = true; const name = WALKS[p][tier] + (s ? ' ' + PARTS[f][s > 0 ? 1 : 0] : ''); if (!finishDeck({ p, f, h: f * FH, tier, parts: bayRuns(on).map(q => ({ P: rectP(q) })), gates, net: 1, name }, r)) console.warn('no way round ' + name);
+  } SKY[p].push(f); });
+}
+/** Stairs down from a deck through the stairwells that end at it. */
+function giantStairs(u) {
+  for (const w of crag().wells) if (w[2] === u.f && inUp(u, (w[3] + w[5]) / 2 * M, (w[4] + w[6]) / 2 * M)) {
+    const a = [0, 1, 2, 3][w.k] * HPI, F0 = mkFrame((w[3] + w[5]) / 2 * M, (w[4] + w[6]) / 2 * M, a), [x, z] = toW(F0, 0, 2 * M - 3.45), base = UPS.find(o => o.p === u.p && o.f === w[1] && hullD(o, x, z) < 0) || null, s = { p: u.p, x, z, F: mkFrame(x, z, a), u, base, y0: w[1] * FH, y1: u.h }; u.wells.push(s); raster(u); if (joined(u)) STEPS.push(s); else { console.warn('no room for stairs on ' + u.name); u.wells.pop(); raster(u); }
   }
 }
-/** The holes in the streets of one level: the nave with the ways across it, and the courts, some of which are filled in on some levels. */
-function giantVoids(f) {
-  const [U0, , U1] = GIANT.rect, half = { 5: 4.5, 7: 3.5, 9: 4.5, 11: 2.5 }[f], cross = { 5: [-17, 17], 7: [-8, 21], 9: [0, -21], 11: [-13, 9] }[f], o = GIANT.courts.filter((c, i) => (i + (f >> 1)) % 3).map(c => c.rect); if (!half) return o; let u = U0; for (const c of [...cross].sort((a, b) => a - b)) { o.push([u, -half, c - 1.5, half]); u = c + 1.5; } o.push([u, -half, U1, half]); return o;
-}
-/** Every rectangle inside `box` that keeps clear of the holes and cannot be made any larger. */
-function largest(box, holes) {
-  const cut = k => [...new Set([box[k], box[k + 2], ...holes.flatMap(h => [h[k], h[k + 2]])])].filter(v => v >= box[k] && v <= box[k + 2]).sort((a, b) => a - b), U = cut(0), V = cut(1), free = q => !holes.some(h => q[0] < h[2] && q[2] > h[0] && q[1] < h[3] && q[3] > h[1]), o = [];
-  for (let a = 0; a < U.length; a++) for (let b = a + 1; b < U.length; b++) for (let c = 0; c < V.length; c++) for (let d = c + 1; d < V.length; d++) if (free([U[a], V[c], U[b], V[d]]) && !(a && free([U[a - 1], V[c], U[b], V[d]])) && !(b < U.length - 1 && free([U[a], V[c], U[b + 1], V[d]])) && !(c && free([U[a], V[c - 1], U[b], V[d]])) && !(d < V.length - 1 && free([U[a], V[c], U[b], V[d + 1]]))) o.push([U[a], V[c], U[b], V[d]]); return o;
-}
-/** The streets above the ground: a whole floor on every level. At the height of the trains the line keeps the two sides apart. */
-function giantStreets() {
-  const { p, rect: [U0, , U1, V1] } = GIANT, r = rng(1213 + p); coarse(p);
-  LEVELS[p].forEach((f, tier) => { const sides = f === 3 ? [1, -1] : [0], holes = giantVoids(f); for (const s of sides) { const box = s ? [U0, s > 0 ? 1.6 : -V1, U1, s > 0 ? V1 : -1.6] : GIANT.rect, gates = s ? GATES[p].filter(g => Math.sign(g.z) === s) : []; for (const g of gates) g.used = true; const name = WALKS[p][tier] + (s ? s > 0 ? ' South' : ' North' : ''); if (!finishDeck({ p, f, h: f * FH, tier, parts: largest(box, holes).map(q => ({ P: rectP(p, q) })), gates, net: 1, name }, r)) console.warn('no way round ' + name); } SKY[p].push(f); });
+/** Is this bay taken up by a flight of stairs? A door there would open onto the side of it. */
+function besideStairs(f, x, z) { const u = Math.round(x / M), v = Math.round(z / M); return crag().wells.some(w => (w[1] === f || w[2] === f) && u >= w[3] && u <= w[5] && v >= w[4] && v <= w[6] && !w.front.includes(bayAt(u, v))); }
+/** Where people walk: from the middle of one bay to the middle of the next. u is a deck, or null for the ground. */
+function giantNav(u) {
+  const { p } = GIANT, f = u ? u.f : 0, { way } = crag().floors[f], room = (x, z) => u ? clearUp(u, x, z) : clear(p, x, z), at4 = new Map(), y = f * FH; for (let i = 0; i < CN; i++) if (way[i]) { const x = bayU(i) * M, z = bayV(i) * M; if (room(x, z) > .7) at4.set(i, { x, z, y, e: [], ...(u && { up: u }) }); }
+  const link = (a, b) => { if (!a || !b) return; for (let t = 1; t < 6; t++) if (room(lerp(a.x, b.x, t / 6), lerp(a.z, b.z, t / 6)) < .6) return; a.e.push(b); b.e.push(a); }; for (const [i, a] of at4) for (const [x, z] of [[1, 0], [0, 1], [1, 1], [1, -1]]) if (inRock(bayU(i) + x, bayV(i) + z)) link(a, at4.get(bayAt(bayU(i) + x, bayV(i) + z))); return [...at4.values()].filter(n => n.e.length);
 }
 
-// ---------- hull and lid
-/** Which block stands in a bay of the hull, or of the lid (r = -1), at floor f. */
-const giantAt = (f, u, v) => B.find(b => b.p === GIANT.p && f >= b.g && f < b.hi && inPoly(footAt(b, f), PLAT[b.p].cx + u * M, v * M));
-/** What is not closed by the walls of a block is closed here: kind of wall for every bay of side r, floor by floor. */
-function hullBays(r) {
-  const [, , U1, V1] = GIANT.rect, n = r & 1 ? V1 * 2 : U1 * 2, h = (r & 1 ? U1 : V1) - .3, c = [1, 0, -1, 0][r], s = [0, 1, 0, -1][r], o = []; for (let f = 0; f < GIANT.lid; f++) for (let i = 0; i < n; i++) { const w = -n / 2 + i + .5, u = w * c + h * s, v = h * c - w * s; let k = giantAt(f, u, v) ? '' : hsh(i >> 2, f >> 1, 61 + r) < .55 || GIANT.courts.some(q => q.outer && u > q.rect[0] - 1 && u < q.rect[2] + 1 && Math.sign(v) === Math.sign(q.rect[1] + q.rect[3])) ? 'glass' : hsh(i >> 1, f, 71 + r) < .4 ? 'port' : 'wall'; if (r & 1 && Math.abs(w) < 1.6 && (f === 2 || f === 3)) k = f === 2 ? 'sill' : ''; if (r & 1 && Math.abs(w) < 4.4 && f > 3) k = 'glass'; (o[f] ??= []).push(k); } return o;
-}
+// ---------- everything that is neither a block nor a deck
+const HULLC = [0x9a5a3c, 0x7d8a86, 0x4d6b67, 0xb8a48a, 0x5b6460];
 /** Runs of equal neighbours: [value, from, to]. */
 const runsOf = L => { const o = []; L.forEach((k, i) => { const q = o[o.length - 1]; if (q && q[0] === k) q[2] = i + 1; else o.push([k, i, i + 1]); }); return o; };
-const HULLC = [0x9a5a3c, 0x7d8a86, 0x4d6b67, 0xb8a48a, 0x5b6460];
-function giantHull() {
-  R = 0; const { X, Z, lid } = GIANT, frame = 0x3b4644, y = lid * FH;
-  for (let r = 0; r < 4; r++) at(PLAT[GIANT.p].cx, 0, 0, r, () => { const h = r & 1 ? X : Z, x0 = -(r & 1 ? Z : X); hullBays(r).forEach((L, f) => { for (const [k, a, b] of runsOf(L)) { if (!k) continue; const u = x0 + a * M, v = x0 + b * M, y0 = f * FH, c = HULLC[hsh(a >> 1, f, r) * 5 | 0];
-    if (k === 'glass') { solid(u, y0, h - .1, v, y0 + FH, h + .1); box(u, y0, h - .12, v, y0 + .5, h + .14, frame, 11); for (let i = a; i <= b; i++) { const q = x0 + i * M; box(q - .06, y0 + .5, h - .1, q + .06, y0 + FH, h + .12, frame, 11); } }
-    else if (k === 'sill') box(u, y0, h - .2, v, y0 + 2.2, h + .3, 0xe8553a, 11, 1);
-    else if (k === 'wall') { box(u, y0, h - .15, v, y0 + FH, h + .1, c, 1, 1); for (let q = u + .7; q < v; q += 1.37) box(q - .05, y0 + .1, h + .1, q + .05, y0 + FH - .1, h + .2, frame, 11); }
-    else for (let i = a; i < b; i++) { const q = x0 + (i + .5) * M; for (const [a0, b0, a1, b1] of [[-M / 2, 0, M / 2, 1.1], [-M / 2, 2.9, M / 2, FH], [-M / 2, 1.1, -.9, 2.9], [.9, 1.1, M / 2, 2.9]]) box(q + a0, y0 + b0, h - .15, q + a1, y0 + b1, h + .1, c, 1); solid(q - M / 2, y0, h - .15, q + M / 2, y0 + FH, h + .1); at(q, y0 + 2, 0, 0, () => { for (const [a0, b0, a1, b1] of [[-.9, -.9, .9, -.74], [-.9, .74, .9, .9], [-.9, -.74, -.74, .74], [.74, -.74, .9, .74]]) box(a0, b0, h - .2, a1, b1, h + .22, 0xd9a13a, 11); }); } } });
-    if (r & 1) { for (const [a, b, c, d] of [[-4.6, 9.9, -4, 16.6], [4, 9.9, 4.6, 16.6], [-4.6, 16, 4.6, 16.6]]) box(a, b, h - .3, c, d, h + 1.4, 0xe8553a, 11, 1); for (const s of [-1, 1]) box(Math.min(s * 4, s * 4.3), 12.2, h + 1.4, Math.max(s * 4, s * 4.3), 16, h + 1.5, 0xffd9a0, 14); } });
-  // the lid: plates between the blocks that stick out of it, and glass over the nave and the courts
-  for (const [k, u0, v0, u1, v1] of lidPlates()) if (!k) box(u0 * M, y, v0 * M, u1 * M, y + .35, v1 * M, HULLC[hsh(u0, v0, 5) * 5 | 0], 1, 1); else { for (let u = u0; u <= u1; u += 2) box(u * M - .1, y - .5, v0 * M, u * M + .1, y + .1, v1 * M, frame, 11); for (let v = v0; v <= v1; v += 2) box(u0 * M, y - .25, v * M - .07, u1 * M, y + .1, v * M + .07, frame, 11); solid(u0 * M, y, v0 * M, u1 * M, y + .15, v1 * M); }
-  // the keel
-  const rn = rng(77); let a = X - 8, b = Z - 19, h = -4; for (let i = 0; i < 6; i++) { const d = 4 + rn() * 3; box(-a, h - d, -b, a, h, b, HULLC[i % 5], 1); box(-a - .3, h - d, -b - .3, a + .3, h - d + .35, b + .3, 0xffd9a0, 14); for (let q = -a + 3; q < a; q += 6 + rn() * 8) for (const s of [-1, 1]) box(q, h - d - rn() * 2, s * b - .6, q + 1 + rn() * 2, h, s * b + .6, HULLC[rn() * 5 | 0], 11); h -= d; a *= .78; b *= .8; }
-}
-/** The lid in rectangles as large as possible: [1 for glass, u0, v0, u1, v1]. */
-function lidPlates() {
-  const [U0, V0, U1, V1] = GIANT.rect, n = U1 - U0, m = V1 - V0, K = []; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const u = U0 + i + .5, v = V0 + j + .5; K.push(giantAt(GIANT.lid, u, v) ? -1 : Math.abs(v) < 4.5 || GIANT.courts.some(c => u > c.rect[0] && u < c.rect[2] && v > c.rect[1] && v < c.rect[3]) ? 1 : 0); }
-  const o = []; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = K[j * n + i]; if (k < 0) continue; let a = i, b = j; while (a < n && K[j * n + a] === k) a++; for (;;) { b++; if (b >= m) break; let ok = true; for (let q = i; q < a; q++) if (K[b * n + q] !== k) ok = false; if (!ok) break; } for (let q = j; q < b; q++) for (let w = i; w < a; w++) K[q * n + w] = -1; o.push([k, U0 + i, V0 + j, U0 + a, V0 + b]); } return o;
-}
-/** What a building this size needs hangs under its ceilings: ducts and pipes along the long streets, wherever nothing is in their way. */
-function giantPipes(mesh) {
-  G = mesh; R = 0; const r = rng(4711), [U0, , U1] = GIANT.rect; for (const f of [...LEVELS[GIANT.p], GIANT.lid]) for (const s of [-1, 1]) for (const v of [6.2, 12.62, 12.84, 13.1, 13.36, 14.4]) {
-    if (r() < .25) continue; const duct = r() < .3, w = duct ? .3 : .09, y = f * FH - .34 - (duct ? .2 : .1), c = duct ? 0x9aa8a4 : pickR(r, [0xc2552d, 0x1f6f6b, 0xd9a13a, 0xb8a48a]), z = s * v * M, one = (a, b) => box(a, y - (duct ? .18 : .09), z - w, b, y + (duct ? .18 : .09), z + w, c, 11), free = []; for (let u = U0 + .5; u < U1 - .5; u++) free.push(!giantAt(f - 1, u + .5, s * v) && !clash(tryOn(() => one(u * M, (u + 1) * M)), .01));
-    for (const [ok, a, b] of runsOf(free)) if (ok && b - a > 3) piece(duct ? 'air duct' : 'pipe', () => { const x0 = (U0 + .5 + a) * M, x1 = (U0 + .5 + b) * M; one(x0, x1); for (let x = x0 + .3; x < x1; x += 2 * M) box(x - .04, y - (duct ? .22 : .13), z - w - .04, x + .04, f * FH - .3, z + w + .04, 0x2f3a38, 11); });
+/** A box over a rectangle of whole bays. */
+const bayBox = ([u0, v0, u1, v1], y0, y1, c, m, col = 1, mask) => box((u0 - .5) * M, y0, (v0 - .5) * M, (u1 + .5) * M, y1, (v1 + .5) * M, c, m, col, mask);
+function giantRock() {
+  R = 0; const { inside, floors, deep, blocks } = crag(), all = floors.length;
+  for (const q of bayRects((u, v) => inside(u, v, 0) && bayKind(0, u, v) !== 1)) { bayBox(q, -4, 0, PLAT[GIANT.p].ground, 18); }
+  for (let f = 0; f < all; f++) {
+    const { way, rock } = floors[f], y = f * FH; for (const q of bayRects((u, v, i) => rock[i], 6)) { const c = HULLC[hsh(q[0] >> 2, f >> 1, q[1] >> 2) * 5 | 0]; bayBox(q, f ? y - .3 : 0, y + FH - .3, c, 1); }
+    if (!f) continue; for (const street of [0, 1]) for (const q of bayRects((u, v, i) => !!way[i] === !!street && ledge(f, u, v), 5)) { const g = !street && hsh(...q, f) < .5; bayBox(q, y - .3, street ? y - .03 : y, street ? 0x5b6460 : g ? 0x7f9455 : 0xb9ab98, g ? 13 : 2); if (g) detail(() => { for (let k = 0, n = (q[2] - q[0] + 1) * (q[3] - q[1] + 1); k < n; k++) blob(lerp(q[0] - .3, q[2] + .3, hsh(k, ...q)) * M, y + .16, lerp(q[1] - .3, q[3] + .3, hsh(q[0], k, f)) * M, .24 + hsh(k, f) * .22, LEAF[k % 4]); }); }
+    for (let i = 0; i < CN; i++) { const u = bayU(i), v = bayV(i); if (!way[i] && ledge(f, u, v)) for (const [k, [a, b]] of BESIDE.entries()) if (!bayKind(f, u + a, v + b) && !bayKind(f - 1, u + a, v + b) && !(inRock(u + a, v + b) && way[bayAt(u + a, v + b)])) at(u * M, y, v * M, [1, 3, 0, 2][k], () => { box(-M / 2, 0, M / 2 - .22, M / 2, .18, M / 2, 0x8a8478, 1); rail(-M / 2, M / 2, M / 2 - .11, 0x3b4644); }); }
   }
+  // lanes on the ground that end at the edge
+  for (let i = 0; i < CN; i++) if (floors[0].way[i]) for (const [k, [a, b]] of BESIDE.entries()) if (!inside(bayU(i) + a, bayV(i) + b, 0)) at(bayU(i) * M, 0, bayV(i) * M, [1, 3, 0, 2][k], () => rail(-M / 2, M / 2, M / 2 - .11, 0x3b4644));
+  // under the ground it goes on for a few floors, and thins out; the blocks that hang there stand free
+  const pods = blocks.filter(b => b.lo < 0), thick = (u, v) => pods.some(b => Math.abs(b.u - u) < 4 && Math.abs(b.v - v) < 4) || !inside(u, v, 0) ? 0 : deep(u, v);
+  for (let k = 0; k < 8; k++) for (const q of bayRects((u, v) => thick(u, v) * 1.4 - 1 > k + (hsh(u >> 2, v >> 2, k) - .5), 9)) { const y = -4 - k * 3, c = HULLC[hsh(q[0], q[1], k) * 5 | 0]; bayBox(q, y - 3, y, c, hsh(...q) < .3 ? 11 : 1); if (q[2] - q[0] > 2 && hsh(q[1], k) < .5) box((q[0] - .52) * M, y - 1.7, (q[1] + .2) * M, (q[2] + .52) * M, y - 1.4, (q[1] + .4) * M, 0xffd9a0, 14); }
+  detail(giantWalls); detail(giantSkin);
 }
-/** The panes of hull and lid. */
-function giantGlass() {
-  const { X, Z, lid } = GIANT, y = lid * FH + .1; G = GLASS; R = 0; const see = 0xdff0ff;
-  for (let r = 0; r < 4; r++) at(PLAT[GIANT.p].cx, 0, 0, r, () => { const h = r & 1 ? X : Z, x0 = -(r & 1 ? Z : X); hullBays(r).forEach((L, f) => { for (const [k, a, b] of runsOf(L)) if (k === 'glass') sheet([[x0 + a * M, f * FH + .5, h], [x0 + b * M, f * FH + .5, h], [x0 + b * M, f * FH + FH, h], [x0 + a * M, f * FH + FH, h]], see, 40, 1); else if (k === 'port') for (let i = a; i < b; i++) { const q = x0 + (i + .5) * M; sheet([[q - .8, f * FH + 1.2, h], [q + .8, f * FH + 1.2, h], [q + .8, f * FH + 2.8, h], [q - .8, f * FH + 2.8, h]], see, 40, 1); } }); });
-  for (const [k, u0, v0, u1, v1] of lidPlates()) if (k) sheet([[u0 * M, y, v0 * M], [u0 * M, y, v1 * M], [u1 * M, y, v1 * M], [u1 * M, y, v0 * M]], see, 40, 1);
+/** Ribs, louvres, radiators and portholes on the machinery one sees from outside. */
+function giantSkin() {
+  const { floors } = crag(), st = 0x3b4644; floors.forEach(({ rock, way }, f) => { for (let i = 0; i < CN; i++) if (rock[i]) { const u = bayU(i), v = bayV(i); for (const [k, [a, b]] of BESIDE.entries()) { if (bayKind(f, u + a, v + b) || oldBore(f, u + a, v + b) || inRock(u + a, v + b) && way[bayAt(u + a, v + b)]) continue; const s = hsh(u, v, f, k + 9), wide = hsh(u >> 1, v >> 1, f >> 1, k), h = M / 2, y = f ? -.3 : 0; at(u * M, f * FH, v * M, [1, 3, 0, 2][k], () => {
+    box(-h, y, h, -h + .16, FH - .3, h + .16, st, 11); box(-h + .16, FH - .55, h, h, FH - .3, h + .1, st, 11);
+    if (wide < .22) for (let q = .3; q < 3.3; q += .24) box(-h + .3, q, h, h - .14, q + .09, h + .12, 0x6b7672, 11); else if (wide < .4) for (let q = -h + .3; q < h - .1; q += .2) box(q, .2, h, q + .05, 3.2, h + .3, 0xe4e6e0, 11);
+    else if (s < .16) { box(-.5, 1.2, h, .5, 2.2, h + .08, st, 11); box(-.4, 1.3, h + .08, .4, 2.1, h + .09, s < .1 ? 0xffd9a0 : 0x20282c, s < .1 ? 14 : 11); } else if (s < .26) cyl(.3, y, h + .2, .16, .16, FH, pick([0xc2552d, 0x1f6f6b, 0xb8a48a]), 11, 8);
+  }); } } });
 }
-/** Steel portals over the platforms in place of the roof other stations have. */
-function giantStation(P) {
-  const y = 12, st = 0x2f4a4a; for (let i = 0; i < 11; i++) { const x = 21.07 + i * 5.7; for (const s of [-1, 1]) { box(x - .2, y, s * 12.03 - .22, x + .2, y + 8, s * 12.03 + .22, st, 11, 1); beam3(x, y + 6.2, s * 11.9, y + 8.1, s * 9.6, .22, P.acc[2]); } box(x - .2, y + 8, -12.25, x + .2, y + 8.5, 12.25, st, 11); }
-  for (const s of [-1, 1]) { for (const z of [3.9, 6.2, 6.5]) box(21.07, y + 8.2, s * z - .06, 78.07, y + 8.4, s * z + .06, st, 11); for (let i = 0; i < 10; i++) box(22 + i * 5.7, y + 7.85, s * 8 - .15, 26 + i * 5.7, y + 7.98, s * 8 + .15, 0xffe0b0, 14); }
+/** What shows on the panels where machinery stands beside a lane. */
+function giantWalls() {
+  const { floors } = crag(), st = 0x2f3a38; for (const f of STREETS) { const { way, rock } = floors[f]; for (let i = 0; i < CN; i++) if (way[i]) for (const [k, [a, b]] of BESIDE.entries()) { const u = bayU(i) + a, v = bayV(i) + b; if (!inRock(u, v) || !rock[bayAt(u, v)] && !(f === 3 && oldBore(f, u, v) && Math.abs(Math.abs(u) - 6) > 1)) continue; const s = hsh(u, v, f, k), t = hsh(v, u, k, f); at(bayU(i) * M, f * FH, bayV(i) * M, [1, 3, 0, 2][k], () => at(0, 0, M / 2, 2, () => {
+    box(-M / 2, 0, 0, M / 2, .3, .04, st, 11); box(-M / 2, 3.3, 0, M / 2, 3.42, .07, st, 11);
+    if (s < .16) { box(-.95, .5, 0, .95, 2.3, .05, 0x7d8a86, 11); for (let y = .62; y < 2.2; y += .17) box(-.85, y, .05, .85, y + .06, .1, 0x5b6460, 11); }
+    else if (s < .3) for (let j = 0; j < 4 + t * 3; j++) cyl(-.8 + j * .27, .04, .13, .05 + hsh(j, u) * .05, .05 + hsh(j, u) * .05, 3.6, [0xc2552d, 0x1f6f6b, 0xd9a13a, 0xb8a48a][(j + u) & 3], 11, 7);
+    else if (s < .42) for (let j = 0; j < 3; j++) { box(-.95 + j * .65, 1.1, 0, -.4 + j * .65, 1.9, .16, 0x8b7f73, 11); box(-.87 + j * .65, 1.55, .16, -.48 + j * .65, 1.8, .17, j === (t * 3 | 0) ? 0xffd98a : 0xdfe5e8, j === (t * 3 | 0) ? 14 : 0); }
+    else if (s < .53) { box(-.62, .02, 0, .62, 2.12, .03, st, 11); box(-.54, .06, .03, .54, 2.04, .07, HULLC[t * 5 | 0], 1); box(.34, .95, .07, .42, 1.15, .12, 0xd8dcdc, 11); }
+    else if (s < .62) { for (const z of [-.42, .42]) box(z - .04, .3, 0, z + .04, 3.3, .05, 0xd9a13a, 11); for (let y = .5; y < 3.2; y += .34) box(-.4, y, .02, .4, y + .04, .06, 0xd9a13a, 11); }
+    else if (s < .74) for (const x of [-.7, 0, .7]) box(x - .03, .3, 0, x + .03, 3.3, .05, st, 11);
+  })); } }
+}
+/** Lamps under the ceilings of the lanes, and what a building this size needs beside them: ducts and pipes, wherever nothing is in their way. */
+function giantPipes(mesh) {
+  G = mesh; R = 0; const r = rng(4711), { p } = GIANT; for (const f of STREETS) { const { way } = crag().floors[f], y = (f + 1) * FH - .3, over = (u, v) => inRock(u, v) && way[bayAt(u, v)] === 1 && bayKind(f + 1, u, v) > 0;
+    for (let i = 0; i < CN; i++) { const u = bayU(i), v = bayV(i); if (over(u, v) && (u + 2 * v + 300) % 3 === 0 && !besideStairs(f, u * M, v * M)) { const go = () => { box(u * M - .3, y - .07, v * M - .12, u * M + .3, y, v * M + .12, 0x3b4644, 11); box(u * M - .26, y - .09, v * M - .09, u * M + .26, y - .07, v * M + .09, 0xffe0b0, 14); }; go(); LIGHTS[p].push([u * M, v * M, 7, PLAT[p].glow, y - .3]); }
+      else if (way[i] === 2 && (u + 300) % 3 === 0 && (v + 300) % 2 === 0 && rockTop(u * M, v * M, f * FH) < 1e8) { const Y = rockTop(u * M, v * M, f * FH), b = [u * M, Y - 1.1, v * M]; if (inWall(p, b[0], b[2], b[1], .5) || clash(tryOn(() => bx(...b, .6, .3, .6, 0)))) continue; beam([b[0], b[1], b[2]], [b[0], Y, b[2]], .04, .04, 0x2f3a38, 11); cyl(b[0], b[1] - .12, b[2], .34, .1, .3, 0x2f4a4a, 11, 12); cyl(b[0], b[1] - .16, b[2], .28, .28, .04, 0xffe0b0, 14, 12); LIGHTS[p].push([b[0], b[2], 13, PLAT[p].glow, b[1] - .4]); } }
+    for (const along of [0, 1]) for (let b = -CU; b <= CU; b++) for (const o of [-1, 1]) for (const n of [0, 1]) { if (r() < .4) continue; const duct = !n && r() < .35, w = duct ? .24 : .07, h = duct ? .15 : .07, c = duct ? 0x9aa8a4 : pickR(r, [0xc2552d, 0x1f6f6b, 0xd9a13a, 0xb8a48a]), q = b * M + o * (duct ? .95 : 1.05 - n * .22), Y = y - (duct ? .2 : .1), bx2 = (a0, a1, d0, d1, y0, y1, c) => along ? box(d0, y0, a0, d1, y1, a1, c, 11) : box(a0, y0, d0, a1, y1, d1, c, 11), one = (a, e) => bx2(a, e, q - w, q + w, Y - h, Y + h, c), L = [];
+      for (let a = -CU; a <= CU; a++) L.push((along ? over(b, a) : over(a, b)) && !clash(tryOn(() => one((a - .5) * M, (a + .5) * M)), .01)); for (const [ok, a, e] of runsOf(L)) if (ok && e - a > 2) piece(duct ? 'air duct' : 'pipe', () => { const x0 = (a - CU - .5) * M, x1 = (e - CU - .5) * M; one(x0, x1); for (let x = x0 + .4; x < x1; x += 1.5 * M) bx2(x - .03, x + .03, q - w - .04, q + w + .04, Y - h - .03, y, 0x2f3a38); }); } }
+}
+/** The bore through the rock that the trains use, and the station in it. It is as old as the platform, from the days when every cubic metre of air was
+ * paid for: one low vault over the tracks, platforms no wider than they need to be, and a pressure door at every way in. */
+function giantStation() {
+  const { p } = GIANT, P = PLAT[p], y = 12, { x: hx, z: hz, h } = OLDST, x0 = 50 - hx, x1 = 50 + hx, st = 0x2f4a4a, wall = 0xd6cdb8, tile = 0x1f6f6b, X = GIANT.X; SPOTS = P.spots; const rn = RN = rng(900 + p), air = newRoom(x0, y - 1.8, -hz, x1, y + h, hz, 0xffe2b8, 1.1, 0), bore = newRoom(50 - X, 8, -4.1, 50 + X, y + 3.7, 4.1, 0xffd0a0, .35, 0);
+  // the vault, from the wall over the platform to the crown, as points [z, height above the platform]
+  const V = [[hz - .3, 2.35], [6, 3.05], [4.9, 3.42], [3.2, h], [0, h]], arch = (a, b, t, c, m) => { for (const s of [-1, 1]) V.forEach((q, i) => { const n = V[i + 1]; if (n) hex((s > 0 ? [n, q] : [q, n]).flatMap(e => [[a, y + e[1], s * e[0]], [b, y + e[1], s * e[0]], [a, y + e[1] + t, s * e[0]], [b, y + e[1] + t, s * e[0]]]), c, m); }); };
+  R = bore; box(50 - X - 1, 10.2, -3.7, 50 + X + 1, 10.8, 3.7, 0x8f979d, 1, 1); for (const z of [-2.6, -1.1, 1.1, 2.6]) box(50 - X - 1, 10.8, z - .06, 50 + X + 1, 10.95, z + .06, 0xd8dcdc, 11);
+  for (const s of [-1, 1]) { const a = Math.min(s * 3.75, s * 4.1), b = Math.max(s * 3.75, s * 4.1); for (const [e, w] of [[50 - X, x0], [x1, 50 + X]]) { box(e, 8, a, w, y + 3.7, b, 0x6f7f7a, 1, 1); for (let x = e + 1; x < w; x += M) box(x - .12, 8, s > 0 ? 3.6 : -3.75, x + .12, y + 3.7, s > 0 ? 3.75 : -3.6, st, 11); for (let x = e + 3; x < w; x += 9) { bx(x, y + 1.9, s * 3.66, .5, .12, .12, 0xffd9a0, 14); glow(x, s * 3.2, 7, P.glow, y + 1.9); } } box(x0, 8, a, x1, y - .6, b, 0x8f979d, 1, 1); }
+  for (const [e, w] of [[50 - X, x0], [x1, 50 + X]]) box(e, y + 3.55, -4.1, w, y + 3.7, 4.1, 0x5b6460, 1, 1);
+  R = 0; for (const e of [50 - X, 50 + X]) { for (const s of [-1, 1]) { box(e - .7, 8, s > 0 ? 3.5 : -4.4, e + .7, y + 4, s > 0 ? 4.4 : -3.5, 0xe8553a, 11, 1); box(e - .74, y + .2, s > 0 ? 3.44 : -3.5, e + .74, y + 3.2, s > 0 ? 3.5 : -3.44, 0xffd9a0, 14); } box(e - .7, y + 3.5, -4.4, e + .7, y + 4, 4.4, 0xe8553a, 11, 1); }
+  R = air; arch(x0, x1, .1, 0xe6dfcd, 17); for (let x = x0 + M / 2; x < x1; x += M) arch(x - .11, x + .11, -.09, st, 11);
+  // where the bore comes in: a frame with the leaves of a gate drawn back into it
+  for (const [e, s] of [[x0, 1], [x1, -1]]) { const f = (z0, y0, z1, y1, d, c, m) => box(Math.min(e, e + s * d), y0, z0, Math.max(e, e + s * d), y1, z1, c, m, 1); for (const q of [-1, 1]) { f(q > 0 ? 3.7 : -hz, y, q > 0 ? hz : -3.7, y + h, .25, wall, 17); f(q > 0 ? 3.66 : -4.3, y, q > 0 ? 4.3 : -3.66, y + 3.3, .5, st, 11); f(q > 0 ? 3.5 : -3.7, y - .5, q > 0 ? 3.7 : -3.5, y + 3.2, .2, 0xd9a13a, 11); } f(-4.3, y + 3.2, 4.3, y + h, .5, st, 11); for (let z = -3.9; z < 4; z += .65) bx(e + s * .52, y + 3.33, z, .06, .09, .09, 0x8fa3ae, 11); }
+  for (const s of [-1, 1]) {
+    const bz = (a, ya, za, b, yb, zb, ...o) => box(a, ya, Math.min(s * za, s * zb), b, yb, Math.max(s * za, s * zb), ...o), face = s > 0 ? 2 : 0, doors = [-6 * M, 6 * M].map(q => 50 + q), in0 = hz - .3;
+    bz(x0, y - .6, 3.7, x1, y, hz, 0xc9bda4, 5, 1); bz(x0, y, 3.7, x1, y + .012, 4.02, 0xffd05a, 0, 0, 4); bz(x0, y - .16, 3.69, x1, y - .06, 3.7, 0xffd9a0, 6); for (const x of [x0 + .1, x1 - .1]) at(x, 0, 0, 0, () => { });
+    // walls: tiles below, plaster above, and a round-shouldered steel frame at each way in
+    let a = x0; for (const d of [...doors, 1e3]) { const e = Math.min(d - 1.05, x1); bz(a, y, in0, e, y + 1.15, hz, tile, 17, 1); bz(a, y + 1.15, in0, e, y + 1.22, hz - .02, 0xe0cfae, 0); bz(a, y + 1.22, in0, e, y + 3.7, hz, wall, 17, 1); a = d + 1.05; } for (const d of doors) {
+      bz(d - 1.05, y + 2.35, in0, d + 1.05, y + 3.7, hz, wall, 17, 1); bz(d - 1.3, y, in0 - .2, d - .95, y + 2.6, hz + .06, st, 11, 1); bz(d + .95, y, in0 - .2, d + 1.3, y + 2.6, hz + .06, st, 11, 1); bz(d - 1.3, y + 2.3, in0 - .2, d + 1.3, y + 2.6, hz + .06, st, 11, 1); for (const q of [-1, 1]) for (const k of [0, 1]) bz(d + (q > 0 ? .75 - k * .0 + k * .1 : -.95), y + 2.1 + k * .1, in0 - .2, d + (q > 0 ? .95 : -.75 - k * .1), y + 2.2 + k * .1, hz + .06, st, 11); bz(d - .95, y, in0 - .2, d + .95, y + .013, hz, 0xd9a13a, 11, 0, 4);
+      // its leaf stands open against the wall, thick as an arm, with the wheel that pulls the bolts
+      const lx = d - 2.32; piece('pressure door', () => { bz(lx - .98, y + .06, in0 - .26, lx + .98, y + 2.26, in0 - .06, 0x4d6b67, 11, 1); bz(lx - .8, y + .24, in0 - .29, lx + .8, y + 2.08, in0 - .26, 0x3f5a57, 11); at(lx, y + 1.2, s * (in0 - .34), face, () => { for (let i = 0; i < 12; i++) { const u = i / 12 * 6.28319, w = (i + 1) / 12 * 6.28319; beam([Math.cos(u) * .3, Math.sin(u) * .3, 0], [Math.cos(w) * .3, Math.sin(w) * .3, 0], .04, .04, 0xd9a13a, 11); } for (const u of [.4, 2.5, 4.6]) beam([0, 0, 0], [Math.cos(u) * .3, Math.sin(u) * .3, 0], .035, .035, 0xd9a13a, 11); }); });
+      at(d, y + 2.86, s * (in0 - .02), face, () => { const e = sign('Third Street ' + (s > 0 ? 'South' : 'North'), 0, 0, .05, .26, { bg: '#2f4a4a', fg: '#ffe2b0', em: 1.4 }); box(-e[0] / 2 - .05, -.19, 0, e[0] / 2 + .05, .19, .04, st, 11); });
+      at(d + 1.75, y + 1.6, s * in0, face, () => { cyl(0, 0, .06, .02, .02, .01, st); box(-.17, -.17, 0, .17, .17, .06, 0xb8a48a, 11); box(-.13, -.13, .06, .13, .13, .07, 0xf4efe4, 0); beam([0, 0, .08], [.07, .08, .08], .016, .016, 0xc2552d); }); }
+    // folding seats, name plates, the time of the next train
+    at(0, y, 0, 0, () => { for (const x of [24.5, 40.5, 46, 57, 61.2, 74]) F.seatBench(x, s * (in0 - .3), face, 1.7, 0x8a5a38, .4); for (let i = 0; i < 9; i++) spot(25 + rn() * 50, 0, s * (4.5 + rn() * .9), face, 'platform'); });
+    for (const x of [28, 50, 72]) at(x, y + 1.85, s * (in0 - .01), face, () => { const e = sign(P.name, 0, 0, .05, .62, { bg: '#c2552d' }); box(-e[0] / 2 - .08, -.42, 0, e[0] / 2 + .08, .42, .04, 0xf4efe4, 11); });
+    for (const x of [38, 62]) at(x, y + 2.82, s * 5.15, 1, () => { box(-.95, -.29, -.05, .95, .29, .05, 0x23282e, 11); for (const k of [0, 2]) at(0, 0, 0, k, () => putScreen(p, 0, 0, .07, 1.84, .46)); for (const q of [-.8, .8]) box(q - .02, .29, -.02, q + .02, .62, .02, st, 11); });
+    at(53.2, y + 2.4, s * (in0 - .01), face, () => { box(-.3, -.16, 0, .3, .16, .05, 0x23282e, 11); putScreen('clock', 0, 0, .06, .54, .26); });
+    at(43.2, y + 1.62, s * (in0 - .01), face, () => { box(-1.1, -.62, 0, 1.1, .62, .04, 0x23282e, 11); putScreen('plan', 0, 0, .05, 2.05, 1.1); });
+    for (let x = x0 + M; x < x1 - 1; x += 2 * M) { box(x - .8, y + 3.2, s * 5.35 - .07, x + .8, y + 3.27, s * 5.35 + .07, 0xffe6c4, 6); glow(x, s * 5.1, 6, P.glow, y + 3); }
+    for (const [q, r2, c] of [[in0 - .13, .07, 0xc2552d], [in0 - .3, .045, 0xb8a48a]]) box(x0, y + 2.68 - r2 + (r2 < .05 ? .18 : 0), s * q - r2, x1, y + 2.68 + r2 + (r2 < .05 ? .18 : 0), s * q + r2, c, 11);
+  }
+  SPOTS = null;
 }
