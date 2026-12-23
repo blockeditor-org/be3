@@ -272,8 +272,13 @@ impl<S: ObjectStore> Peer<S> {
         }
         let drained = match self.send_appends(block).await {
             Ok(drained) => drained,
-            Err(error) if error.is_unreachable() => return Ok(Appended::Kept { id }),
-            Err(error) => return Err(error),
+            // It waits in the outbox all the same, for a later drain.
+            Err(error) => {
+                if !error.is_unreachable() {
+                    tracing::warn!("an entry waits to be sent: {error}");
+                }
+                return Ok(Appended::Kept { id });
+            }
         };
         // What the entries taken announce goes now, unless a drain is under way, which sends
         // it at its end.
@@ -569,18 +574,12 @@ impl<S: ObjectStore> Peer<S> {
                 // An entry the server refuses (over a limit, a redaction it will not take)
                 // refuses the batch it came in: the rest go again alone. A refusal of the whole
                 // call (no access, no block) would refuse each alone just the same.
-                Err(ClientError::Refused(ErrorCode::InvalidRequest, _)) if batch.len() > 1 => {
+                Err(ClientError::Refused(code, _)) if self.never_taken(code) && batch.len() > 1 => {
                     alone = batch.len();
                 }
-                // Over a quota, a rate limit's among them, the entries wait in the outbox for a
-                // later drain rather than being refused for good.
-                Err(error @ ClientError::Refused(ErrorCode::OverQuota, _)) => {
-                    return match outcomes.is_empty() {
-                        true => Err(error),
-                        false => Ok(outcomes),
-                    };
-                }
-                Err(ClientError::Refused(code, why)) => {
+                Err(ClientError::Refused(code, why))
+                    if self.never_taken(code) || super::offline::lost_access(code) =>
+                {
                     // Kept until the app lets it go, so what it shows of the refusal outlives
                     // the editor that appended it.
                     let refused = batch
@@ -598,6 +597,8 @@ impl<S: ObjectStore> Peer<S> {
                         code,
                     }));
                 }
+                // Out of reach, or refused for what may come right (a quota, a rate limit, the
+                // server's store): the entries wait in the outbox for a later drain.
                 Err(error) if outcomes.is_empty() => return Err(error),
                 Err(_) => return Ok(outcomes),
             }

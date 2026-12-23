@@ -488,8 +488,8 @@ taken unproven.
   keys), it keeps the entry as written (`refs::Op::Unsealed`, shown in
   `kept_entries`) and answers `Appended::Kept`; the drain seals it in its place
   right before sending (`seal_waiting`), and while the key cannot be had it and
-  the entries after it wait, never sent unsealed. One sealed under a key the logs show
-  outdated since is sealed again under the key there is then, its announcement too, or
+  the entries after it wait, never sent unsealed. One sealed under a key outdated
+  since is sealed again under the key there is then, its announcement too, or
   waits the same way (`unsealed_outdated`); from an account that may append no more, it
   is refused on the device. Opening strips the
   salt (`LoggedEntry::opened`, a `Said`; `LoggedEntry::bytes`); a payload that
@@ -501,8 +501,8 @@ taken unproven.
   arrival; otherwise `Appended::Kept`, and the drain sends it in order
   (`Drained::Appended`). A log's entries wait only behind the block's
   creation, never behind its content: a diverged publish holds none back. One
-  the server refuses leaves the outbox (`Drained::NotAppended`,
-  `Appended::Refused`) and is kept, with why, until the app lets it go
+  the server refuses for good (`Peer::never_taken`, or access lost) leaves the outbox
+  (`Drained::NotAppended`, `Appended::Refused`) and is kept, with why, until the app lets it go
   (`refused_entries`, `let_go_refused`; `Table::NotAppended`), so what the app
   shows of it outlives the editor and the device starting again. A local
   account numbers and stamps entries on the device (`append_locally`),
