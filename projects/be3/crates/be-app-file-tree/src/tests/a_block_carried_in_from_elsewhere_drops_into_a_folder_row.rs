@@ -61,37 +61,12 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
         fixture.test.take_block_commands(),
         vec![(
             notes.id,
-            BlockCommand::Move {
+            BlockCommand::Place {
                 block_type: PLAIN.into_bytes(),
-                source: be_sdk_beui::BlockParent::Block(MY_FILES).encode(),
-                destination: listed.id.into_bytes(),
-                is_reference: false,
+                parent: listed.id.into_bytes(),
+                linked: false,
             }
         )],
-        "a block from another folder moves out of it"
-    );
-
-    let mut loose =
-        be_sdk_beui::BlockInfo::new(Uuid::from_u128(11), PLAIN, be_sdk_beui::BlockParent::Root);
-    loose.set_name("Loose");
-    let files = files_workspace(&fixture.host, &[listed.clone(), notes.clone()]);
-    fixture
-        .host
-        .set_blocks(be_sdk_beui::BlockQuery::Roots, vec![files, loose.clone()]);
-    fixture.settle();
-    fixture.test.drag_block(folder, loose.id, PLAIN, true);
-    fixture.settle();
-    assert_eq!(
-        fixture.test.take_block_commands(),
-        vec![(
-            loose.id,
-            BlockCommand::Move {
-                block_type: PLAIN.into_bytes(),
-                source: be_sdk_beui::BlockParent::Root.encode(),
-                destination: listed.id.into_bytes(),
-                is_reference: false,
-            }
-        )],
-        "a block at the top moves out of it too, rather than being linked from both places"
+        "a block that is somewhere already is placed too, which its host takes out of there"
     );
 }
