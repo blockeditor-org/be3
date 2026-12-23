@@ -127,7 +127,8 @@ pub struct DockHosted {
     /// What the dock's own docked bars leave of it, in its window's points: for the dock hosted
     /// itself, not one joined to a tab of it.
     pub area: Option<Rect>,
-    /// Where the floating window of each tab in one is.
+    /// Where the floating window of each tab in one is, for the dock hosted itself as `area` is:
+    /// a joined one hears nothing of the moves of the window it is in.
     pub windows: Vec<(TabId, DockWindowPlace)>,
     /// The tab the user was last called back to (a modal dialog, by a press on what it blocks),
     /// and how many calls there were.
@@ -576,11 +577,7 @@ impl Registry {
                     .filter_map(|(tab, rect)| Some((inner(*tab)?, *rect)))
                     .collect(),
                 area: None,
-                windows: above
-                    .windows
-                    .iter()
-                    .filter_map(|(tab, place)| Some((inner(*tab)?, *place)))
-                    .collect(),
+                windows: Vec::new(),
                 called: above
                     .called
                     .and_then(|(tab, count)| Some((inner(tab)?, count))),
