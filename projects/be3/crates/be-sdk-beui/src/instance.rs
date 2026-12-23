@@ -707,16 +707,22 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
         A::create_block(creation)
     }
 
-    fn connect_artifact(&mut self, artifact: Artifact, data: &[u8], settings: bool) {
+    fn connect_artifact(&mut self, artifact: Artifact, data: &[u8]) {
+        self.connect_artifact_settings(artifact);
+        let mut views = self.parts.views.borrow_mut();
+        let run = views.artifacts.as_ref().map(|artifacts| {
+            let exporter = crate::export::named(&A::exporters(), artifacts.exporter());
+            crate::export::ArtifactRun::start(artifacts, exporter, data)
+        });
+        views.artifact_run = run;
+    }
+
+    fn connect_artifact_settings(&mut self, artifact: Artifact) {
         let mut views = self.parts.views.borrow_mut();
         let artifacts = match views.artifacts.take() {
             Some(artifacts) if *artifacts.artifact() == artifact => artifacts,
             _ => Artifacts::new(self.host.clone(), artifact),
         };
-        views.artifact_run = (!settings).then(|| {
-            let exporter = crate::export::named(&A::exporters(), artifacts.exporter());
-            crate::export::ArtifactRun::start(&artifacts, exporter, data)
-        });
         views.artifacts = Some(artifacts);
     }
 

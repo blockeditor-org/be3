@@ -465,13 +465,16 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             }),
             Kind::Artifact | Kind::Settings => {
                 let (block, source, exporter) = artifact.clone().unwrap_or_default();
-                OpeningKind::Artifact(OpenArtifact {
+                let open = OpenArtifact {
                     block_id: block.into_bytes(),
                     block_type: block_type.into_bytes(),
                     source: source.into_bytes(),
                     exporter,
-                    settings: matches!(kind, Kind::Settings),
-                })
+                };
+                match kind {
+                    Kind::Settings => OpeningKind::ArtifactSettings(open),
+                    _ => OpeningKind::Artifact(open),
+                }
             }
             Kind::Export => {
                 let request = EXPORT
@@ -1621,10 +1624,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             EditorHeard::Published(started) => {
                 // Taken whatever it asks: the test hosts no previews or shell, which are all
                 // be-host denies a published call to.
-                self.editor_wire.answer(
-                    started.op,
-                    Outcome::returned(&()),
-                );
+                self.editor_wire.answer(started.op, Outcome::returned(&()));
                 self.extension_calls.push(started);
             }
             EditorHeard::Ended(op) => {

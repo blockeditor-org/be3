@@ -252,8 +252,8 @@ settings stand. The host gives the saved settings as `editor-context.artifact`;
 the instance's settings view edits its own copy, which the host hears only once
 the user applies it (`shell-message.apply-settings`) and then stores on the
 artifact. An instance opened to show the settings
-(`open-artifact.settings`) writes nothing; the one opened without makes the
-artifact, again whenever its source changes. A
+(`opening-kind.artifact-settings`) writes nothing; the one opened as
+`opening-kind.artifact` makes the artifact, again whenever its source changes. A
 regeneration request carries the settings to rebuild from and is answered
 exactly once, after the instance has written the artifact through its own
 client, with success or with why it failed.

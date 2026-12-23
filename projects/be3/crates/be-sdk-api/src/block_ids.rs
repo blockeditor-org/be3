@@ -74,7 +74,7 @@ impl Opening {
                 existing(&mut open.block_id);
                 open.view_block.iter_mut().for_each(existing);
             }
-            OpeningKind::Artifact(open) => {
+            OpeningKind::Artifact(open) | OpeningKind::ArtifactSettings(open) => {
                 existing(&mut open.block_id);
                 existing(&mut open.source);
             }

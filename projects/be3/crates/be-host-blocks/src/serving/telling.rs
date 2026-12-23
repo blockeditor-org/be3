@@ -11,7 +11,7 @@ use be_sdk_app_host::blocks::Subject;
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 use uuid::Uuid;
 
-use super::{InstanceRole, Serving, ServingHost, head_value};
+use super::{EditorBlock, InstanceRole, Serving, ServingHost, head_value};
 
 /// What a pass tells one instance (`Serving::tell`).
 pub struct Telling {
@@ -122,15 +122,17 @@ impl Serving {
                         template: template.to_string(),
                     }),
                 ),
-                InstanceRole::Artifact(editor, block, source, settings) => (
+                InstanceRole::Artifact(editor, block, source) => (
                     editor,
-                    OpeningKind::Artifact(OpenArtifact {
-                        block_id: block.id.into_bytes(),
-                        block_type: block.block_type.into_bytes(),
-                        source: source.into_bytes(),
-                        exporter: blocks.state.exporter.clone(),
-                        settings,
-                    }),
+                    OpeningKind::Artifact(open_artifact(block, source, &blocks.state.exporter)),
+                ),
+                InstanceRole::ArtifactSettings(editor, block, source) => (
+                    editor,
+                    OpeningKind::ArtifactSettings(open_artifact(
+                        block,
+                        source,
+                        &blocks.state.exporter,
+                    )),
                 ),
                 InstanceRole::Export(editor, block) => (
                     editor,
@@ -246,5 +248,15 @@ impl Serving {
             &mut reported,
         );
         out.extend(reported);
+    }
+}
+
+/// The artifact `block` as an editor opens on it: made from `source` by the exporter `exporter`.
+fn open_artifact(block: EditorBlock, source: Uuid, exporter: &str) -> OpenArtifact {
+    OpenArtifact {
+        block_id: block.id.into_bytes(),
+        block_type: block.block_type.into_bytes(),
+        source: source.into_bytes(),
+        exporter: exporter.to_owned(),
     }
 }

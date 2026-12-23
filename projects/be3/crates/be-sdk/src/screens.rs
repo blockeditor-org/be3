@@ -723,15 +723,10 @@ impl Screens {
                 block: Uuid::from_bytes(open.block_id),
                 sheet: open.sheet,
             }),
-            OpeningKind::Artifact(open) => session.connect_artifact(
-                crate::Artifact {
-                    block_id: Uuid::from_bytes(open.block_id),
-                    block_type: Uuid::from_bytes(open.block_type),
-                    source: Uuid::from_bytes(open.source),
-                    exporter: open.exporter,
-                },
-                open.settings,
-            ),
+            OpeningKind::Artifact(open) => session.connect_artifact(artifact(open)),
+            OpeningKind::ArtifactSettings(open) => {
+                session.connect_artifact_settings(artifact(open));
+            }
             OpeningKind::Export(open) => session.connect_export(crate::host::ExportDialogRequest {
                 source: Uuid::from_bytes(open.block_id),
                 source_type: Uuid::from_bytes(open.block_type),
@@ -1095,6 +1090,16 @@ static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 
 pub(crate) fn seen() -> bool {
     SEEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The artifact `open` names.
+fn artifact(open: be_sdk_api::OpenArtifact) -> crate::Artifact {
+    crate::Artifact {
+        block_id: Uuid::from_bytes(open.block_id),
+        block_type: Uuid::from_bytes(open.block_type),
+        source: Uuid::from_bytes(open.source),
+        exporter: open.exporter,
+    }
 }
 
 #[cfg(test)]

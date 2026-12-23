@@ -43,9 +43,13 @@ pub trait Instance: std::any::Any {
         Err("this editor does not create blocks".into())
     }
 
-    /// Opens on an artifact block (`opening-kind.artifact`), made from `data`, its settings as
-    /// stored: to keep it made, or as the dialog of its `settings`, which makes nothing.
-    fn connect_artifact(&mut self, _artifact: Artifact, _data: &[u8], _settings: bool) {}
+    /// Opens to keep an artifact block made (`opening-kind.artifact`) from `data`, its settings as
+    /// stored.
+    fn connect_artifact(&mut self, _artifact: Artifact, _data: &[u8]) {}
+
+    /// Opens as the dialog of an artifact's settings (`opening-kind.artifact-settings`), which
+    /// makes nothing.
+    fn connect_artifact_settings(&mut self, _artifact: Artifact) {}
 
     /// Opens as the Export dialog of another block (`opening-kind.export`), which the instance
     /// draws and closes with a dialog answer once the export is done or cancelled.
