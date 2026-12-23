@@ -477,6 +477,36 @@ impl ViewData {
         }
     }
 
+    /// Whether `moved` put in `group` after `after` are not all there already.
+    pub fn moves(&self, moved: &[ObjectId], group: GroupKey, after: Option<ObjectId>) -> bool {
+        self.groups.with_untracked(|groups| {
+            let Some(group) = groups.iter().find(|held| held.key == group) else {
+                return false;
+            };
+            let after = place_after(&group.rows, moved, after);
+            let mut placed = group.rows.clone();
+            placed.retain(|row| !moved.contains(row));
+            let at = after.map_or(0, |after| {
+                let before = placed.iter().position(|row| *row == after);
+                before.map_or(placed.len(), |before| before + 1)
+            });
+            placed.splice(at..at, moved.iter().copied());
+            placed != group.rows
+        })
+    }
+
+    /// Puts `moved` in `group` after `after`, one after the other.
+    pub fn move_rows(&self, moved: &[ObjectId], group: GroupKey, after: Option<ObjectId>) {
+        let mut after = self.groups.with_untracked(|groups| {
+            let group = groups.iter().find(|held| held.key == group)?;
+            place_after(&group.rows, moved, after)
+        });
+        for row in moved {
+            self.move_row(*row, group, after);
+            after = Some(*row);
+        }
+    }
+
     pub fn slot_in(&self, row: ObjectId, group: GroupKey) -> Option<usize> {
         let field = self.group_by.get_untracked()?;
         let (value, others) = self.groups.with_untracked(|groups| {
@@ -876,4 +906,11 @@ fn row_references(rows: &[Rc<DatabaseRow>]) -> Vec<Uuid> {
             _ => None,
         })
         .collect()
+}
+
+/// The row that what goes after `after` is after, once those `moved` are gone from `rows`.
+fn place_after(rows: &[ObjectId], moved: &[ObjectId], after: Option<ObjectId>) -> Option<ObjectId> {
+    let at = rows.iter().position(|row| Some(*row) == after)?;
+    let before = rows[..=at].iter().rev();
+    before.copied().find(|row| !moved.contains(row))
 }

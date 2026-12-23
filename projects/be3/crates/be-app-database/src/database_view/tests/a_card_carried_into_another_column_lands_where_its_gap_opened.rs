@@ -9,7 +9,7 @@ fn a_card_carried_into_another_column_lands_where_its_gap_opened() {
         ..
     } = board(&[("A", false), ("B", false), ("C", true), ("D", true)]);
     let [a, b, c, d] = [0, 1, 2, 3].map(|index| fixture.row(index));
-    let card = |row: ObjectId| format!("database-view.card.{}", row.as_uuid());
+    let card = |row: ObjectId| format!("database-view.card.{}.lines", row.as_uuid());
     let before = fixture.harness.applied(Some(fixture.database));
     let first = fixture.harness.rect_of(&card(c));
     let second = fixture.harness.rect_of(&card(d));

@@ -3842,17 +3842,20 @@ const DISK: [(&str, Option<usize>, u64, bool); 16] = [
 
 const TREEMAP_HEIGHT: f32 = 280.0;
 const DISK_HEIGHT: f32 = 240.0;
+/// About how tall a row of the groups is.
+const GROUP_ROW: f32 = 24.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Arranged {
     Tree,
     List,
+    Groups,
     Icons(TileSize),
 }
 
-/// The disk as a tree of all of it, or its top level as a list or icons: one collection, whose
-/// arrangement the control picks. What is selected stays, text pasted on an item (Ctrl+V) reaches the collection
-/// with its key, and F2 edits a name in either.
+/// The disk as a tree of all of it, its top folders as headers over their files, or its top level as
+/// a list or icons: one collection, whose arrangement the control picks. What is selected stays,
+/// text pasted on an item (Ctrl+V) reaches the collection with its key, and F2 edits a name in any.
 #[sample]
 #[component]
 fn DiskFiles() -> NodeId {
@@ -3862,6 +3865,18 @@ fn DiskFiles() -> NodeId {
     let expanded = create_signal(vec![0usize]);
     let status = create_signal(String::from("Nothing pasted yet"));
     let rows = create_memo(move || expanded.with(|expanded| disk_rows(None, expanded)));
+    // The top folders as headers, over the files in them.
+    let disk_groups = create_memo(move || {
+        let mut groups = rows.get();
+        groups.retain(|at| disk_depth(*at) == 0 || (disk_depth(*at) == 1 && !DISK[*at].3));
+        groups
+    });
+    let expand = move |(at, open): (usize, bool)| {
+        expanded.update(|expanded| match open {
+            true => expanded.push(at),
+            false => expanded.retain(|shown| *shown != at),
+        });
+    };
     let glyph = |at: usize| match DISK[at].3 {
         true => ICON_FOLDER,
         false => ICON_FILE,
@@ -3875,13 +3890,18 @@ fn DiskFiles() -> NodeId {
                     <ChoiceItem value={Arranged::Tree} label="Tree" @test_id="demo.disk.tree" />
                     <ChoiceItem value={Arranged::List} label="List" @test_id="demo.disk.list" />
                     <ChoiceItem
+                        value={Arranged::Groups}
+                        label="Groups"
+                        @test_id="demo.disk.groups"
+                    />
+                    <ChoiceItem
                         value={Arranged::Icons(TileSize::Small)}
-                        label="Small icons"
+                        label="Small"
                         @test_id="demo.disk.small"
                     />
                     <ChoiceItem
                         value={Arranged::Icons(TileSize::Large)}
-                        label="Large icons"
+                        label="Large"
                         @test_id="demo.disk.large"
                     />
                 }}
@@ -3915,12 +3935,7 @@ fn DiskFiles() -> NodeId {
                                 <CollectionTree
                                     keys={rows}
                                     entry_test_id={|at: usize| format!("demo.disk.{at}")}
-                                    on_expand={move |(at, open): (usize, bool)| {
-                                        expanded.update(|expanded| match open {
-                                            true => expanded.push(at),
-                                            false => expanded.retain(|shown| *shown != at),
-                                        });
-                                    }}
+                                    on_expand={expand}
                                     leading={move |row: CollectionEntryHandle<usize>| {
                                         Children::from([into_segment(view! {
                                             <Text color=TextColor::Muted>
@@ -3944,6 +3959,28 @@ fn DiskFiles() -> NodeId {
                                         })])
                                     }}
                                 />
+                            },
+                            Arranged::Groups => view! {
+                                <Scroll>
+                                    <CollectionGroups
+                                        keys={disk_groups}
+                                        item_size=GROUP_ROW
+                                        entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                        on_expand={expand}
+                                        header={move |row: CollectionEntryHandle<usize>| view! {
+                                            <Frame
+                                                fill=ColorRole::Surface
+                                                padding={Padding::symmetric(Space::Md, Space::Xs)}
+                                            >
+                                                <Text style=TextStyle::CAPTION>
+                                                    {name(row.key)}
+                                                </Text>
+                                            </Frame>
+                                        }}
+                                    >|row: CollectionEntryHandle<usize>|
+                                        <Text>{name(row.key)}</Text>
+                                    </CollectionGroups>
+                                </Scroll>
                             },
                             Arranged::Icons(size) => view! {
                                 <CollectionGrid

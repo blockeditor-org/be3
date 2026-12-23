@@ -450,12 +450,19 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
 - `CollectionList`: rows down a column, none beneath another. Styled's rows are a `RowSize` tall and
   show the item's label over its description unless given `content`; it has no `Scroll`, so lists
   under headings go in one scroll, each a `Collection` with the same `current` (the demo's
-  catalogue).
+  catalogue). Given an `item_size`, about how tall a row is, it builds only the rows in view (a
+  board's columns).
+- Styled's `CollectionGroups`: another face of `CollectionTree`, rows under headers. Its expandable
+  items are headers, drawn by `header` over the whole width, and the rest rows as `CollectionList`
+  shows them; it builds only the rows in view (the database's list).
 
 In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, and an entry's face
 places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a
 `CollectionTreeToggle`, a `CollectionEntryRename` while its handle reads `editing`, and a
-`CollectionEntryMenuButton`. `CollectionReveal` goes after a tree. Styled's arrangements are given
+`CollectionEntryMenuButton`. An arrangement too long to build whole is laid out in a `VirtualList`
+given its handle's `entries` and, as its `node_ref`, `virtual_list`: a `CollectionEntry` builds its
+face anew for each key its row is handed, and the focus sent to a row not built, or
+`CollectionApi::reveal`, scrolls to it. `CollectionReveal` goes after a tree. Styled's arrangements are given
 `leading` and `content` for an entry, each called with its `CollectionEntryHandle`.
 
 A collection behaves one way, whatever its arrangement, with no props for it:
@@ -498,7 +505,12 @@ no drop into it. The entries part where it would go among them, and `commit` mov
 once, so the gap closes with it in it. `allows` is given
 what is carried once, as it is lifted, and answers what turns down a place that would change
 nothing, which it asks of each place the pointer comes to: work out there what is the same for
-every place.
+every place. All of the collection takes what is carried over it, and nothing beside it does: past
+the last entry is the last place, and an empty one has a first place, which its face holds `room`
+open for. A list that sorts its entries gives `RowDrops::sorted(place, commit)`: an item has the one
+place `place` names, wherever over the collection it is. `CollectionApi::visited` is whether what is
+carried has a place there (a board outlines that column). A finger lifts an entry by holding it,
+unless the collection has a `menu`, which a held finger opens.
 
 ## Claiming presses
 
