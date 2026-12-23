@@ -6,7 +6,13 @@ const convex = P => { P = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]); con
 const rectD = (s, x, z, w, a, b) => { const [u, v] = toL(s.F, x, z); return Math.max(Math.abs(u) - w, a - v, v - b); };
 /** Distance to everything the upper decks put on the level `base` (null = the ground). */
 /** Inside, or within m of, a tower or house at height y? Towers change shape as they rise, so this looks at the floor concerned. */
-const inWall = (p, x, z, y, m = 0) => p === GIANT.p && y > 0 && rockD(Math.floor(y / FH), x, z) < m || B.some(b => b.p === p && Math.abs(b.x - x) < 34 && Math.abs(b.z - z) < 34 && y > b.g * FH - 1 && y < b.hi * FH + .3 && sdPoly(footAt(b, Math.min(b.hi - 1, Math.max(b.g, Math.floor(y / FH)))), x, z) < m) || HOUSES.some(h => h.p === p && Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && y > h.y - .1 && y < h.y + h.n * h.fh + 1.2 && sdPoly(h.fp, x, z) < m);
+/** How far a spot is from the nearest building, house or rock at that height; less than 0 inside one, and 34 or more counts as nothing near. */
+function wallGap(p, x, z, y, towers = B, houses = HOUSES) {
+  let d = p === GIANT.p && y > 0 ? rockD(Math.floor(y / FH), x, z) : 34;
+  for (const b of towers) { if (b.p !== p || Math.abs(b.x - x) >= 34 || Math.abs(b.z - z) >= 34 || y <= b.g * FH - 1 || y >= b.hi * FH + .3 || Math.hypot(b.x - x, b.z - z) - b.rad > d) continue; d = Math.min(d, sdPoly(footAt(b, Math.min(b.hi - 1, Math.max(b.g, Math.floor(y / FH)))), x, z)); }
+  for (const h of houses) if (h.p === p && Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && y > h.y - .1 && y < h.y + h.n * h.fh + 1.2) d = Math.min(d, sdPoly(h.fp, x, z)); return d;
+}
+const inWall = (p, x, z, y, m = 0) => wallGap(p, x, z, y) < m;
 /** Does a pier or a stair stand inside this outline? The edge test alone misses one in the middle. */
 const holds = (p, fp, base = null) => [...POSTS, ...STEPS].some(q => q.p === p && q.base === base && sdPoly(fp, q.x, q.z) < .6);
 const OBST = { n: -1, m: -1, at: PLAT.map(() => new Map()) };

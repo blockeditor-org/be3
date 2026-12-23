@@ -36,7 +36,7 @@ function clash(Q, eps = .05) {
 /** Is there something here, in the current drawing space, for a bracket to hold on to? */
 const holds9 = (...b) => tryOn(() => noteBox(...b)).some(q => OUT.hit(q, .01, -2));
 /** Where a bracket at the current frame reaches a wall of a tower from x = t0: [height, length]. Tries these heights in turn; glass holds nothing. */
-const reach9 = (p, ys, t0, t1) => { for (const y of ys) for (let t = t0; t < t1; t += .02) { const [X, Z] = toW(FR, wx(t, 0), wz(t, 0)); if (!inWall(p, X, Z, T.y + y, 0)) continue; for (let k = 0; k < 9; k++) if (inWall(p, ...toW(FR, wx(t - .002, 0), wz(t - .002, 0)), T.y + y, 0)) t -= .002; if (holds9(t + .015, y - .012, -.012, t + .06, y + .012, .012)) return [y, t]; break; } return null; };
+const reach9 = (p, ys, t0, t1) => { const [x0, z0] = toW(FR, wx(t0, 0), wz(t0, 0)), by = (q, r) => q.p === p && Math.hypot(q.x - x0, q.z - z0) < r + t1, towers = B.filter(b => by(b, b.rad)), houses = HOUSES.filter(h => by(h, 13)); for (const y of ys) for (let t = t0, d; t < t1; t += Math.max(1, Math.floor(d / .02)) * .02) { /* no wall is nearer than d */ d = wallGap(p, ...toW(FR, wx(t, 0), wz(t, 0)), T.y + y, towers, houses); if (d >= 0) continue; for (let k = 0; k < 9; k++) if (wallGap(p, ...toW(FR, wx(t - .002, 0), wz(t - .002, 0)), T.y + y, towers, houses) < 0) t -= .002; else break; if (holds9(t + .015, y - .012, -.012, t + .06, y + .012, .012)) return [y, t]; break; } return null; };
 const ground0 = (x, z) => !B.some(b => Math.abs(b.x - x) + Math.abs(b.z - z) < 30 && inPoly(b.fp, x, z));
 const ifFree = (fn, eps) => { const Q = tryOn(fn); if (!Q.length || clash(Q, eps)) return false; fn(); return true; };
 // ---------- things that wait until the walls, roofs and bridges stand
