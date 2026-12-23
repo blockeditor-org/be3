@@ -8,14 +8,7 @@ fn the_menu_key_opens_a_dock_tabs_menu_beneath_the_tab() {
     harness.frame(Vec::new());
     harness.click(harness.center(harness.find("dock.tab.2")));
     harness.frame(Vec::new());
-    for _ in 0..8 {
-        if holds_tab(&harness) {
-            break;
-        }
-        harness.key(Key::Tab, Modifiers::NONE);
-        harness.frame(Vec::new());
-    }
-    assert!(holds_tab(&harness), "Tab reaches the second tab");
+    focus_dock_tab(&mut harness, "dock.tab.2");
     let tab = harness.rect(harness.find("dock.tab.2"));
 
     for (key, modifiers) in [
@@ -60,19 +53,4 @@ fn the_menu_key_opens_a_dock_tabs_menu_beneath_the_tab() {
         "the menu the key opened is the focused tab's"
     );
     assert!(harness.document().find_test_id("dock.tab.1").is_some());
-}
-
-fn holds_tab(harness: &Harness) -> bool {
-    let document = harness.document();
-    let Some(focused) = document.input().focused() else {
-        return false;
-    };
-    let mut next = Some(harness.find("dock.tab.2"));
-    while let Some(node) = next {
-        if node == focused {
-            return true;
-        }
-        next = document.arena.parent(node);
-    }
-    false
 }

@@ -6,7 +6,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
-use beui_view::drag::{Carry, DragSpec, Stop, custom, floating, into};
+use beui_view::drag::{Carry, DragSpec, Stop, custom};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::input::PointerId;
@@ -32,19 +32,31 @@ pub enum RowDrop<K> {
 
 type Allows<K> = Box<dyn Fn(&RowDrop<K>) -> bool>;
 
-/// Where the item carried may go, as the rows are now.
+/// Where an item carried may go, as the rows are now.
 type AllowsNow<K> = Rc<dyn Fn() -> Allows<K>>;
 
-/// Where an item goes: to the place under the pointer, where it may go there, or to the one place
-/// a list that sorts its rows has for it, wherever over the list it is.
-enum Places<K> {
+/// Where an item goes, asked again as the rows change under it.
+pub enum RowPlaces<K> {
+    /// The place under the pointer, where it may go there (`RowPlaces::pointed`).
     Pointed(AllowsNow<K>),
-    Sorted(Option<RowDrop<K>>),
+    /// The one place a collection that sorts its entries has for it, wherever over the collection
+    /// it is (`RowPlaces::sorted`).
+    Sorted(Rc<dyn Fn() -> Option<RowDrop<K>>>),
+}
+
+impl<K> RowPlaces<K> {
+    pub fn pointed<A: Fn(&RowDrop<K>) -> bool + 'static>(allows: impl Fn() -> A + 'static) -> Self {
+        Self::Pointed(Rc::new(move || Box::new(allows()) as Allows<K>))
+    }
+
+    pub fn sorted(place: impl Fn() -> Option<RowDrop<K>> + 'static) -> Self {
+        Self::Sorted(Rc::new(place))
+    }
 }
 
 /// What a site needs of the rows: the places they give, and what to run around a commit.
 struct Site<K: 'static> {
-    spec: Func<Places<K>, DragSpec<RowDrop<K>>>,
+    spec: Func<RowPlaces<K>, DragSpec<RowDrop<K>>>,
     settling: StoredCell<bool>,
 }
 
@@ -70,24 +82,16 @@ impl<K: Clone + PartialEq + 'static> RowDrops<K> {
         Self::placed(
             move |carried: P| {
                 let allows = Rc::clone(&allows);
-                Places::Pointed(Rc::new(move || Box::new(allows(&carried)) as Allows<K>))
+                RowPlaces::pointed(move || allows(&carried))
             },
             commit,
         )
     }
 
-    /// The items of one type that a `Collection` which sorts its entries takes: `place` says where
-    /// one would go, as it is lifted, which is the place wherever over the collection it is let
-    /// go; none for one that it does not take.
-    pub fn sorted<P: Clone + 'static>(
-        place: impl Fn(&P) -> Option<RowDrop<K>> + 'static,
-        commit: impl Fn(P, RowDrop<K>) + 'static,
-    ) -> Self {
-        Self::placed(move |carried: P| Places::Sorted(place(&carried)), commit)
-    }
-
-    fn placed<P: Clone + 'static>(
-        places: impl Fn(P) -> Places<K> + 'static,
+    /// The items of one type a `Collection` that may sort its entries takes: `places` says, as one
+    /// is lifted, whether it goes where it is pointed or where the sort has it.
+    pub fn placed<P: Clone + 'static>(
+        places: impl Fn(P) -> RowPlaces<K> + 'static,
         commit: impl Fn(P, RowDrop<K>) + 'static,
     ) -> Self {
         let (places, commit) = (Rc::new(places), Rc::new(commit));
@@ -154,9 +158,8 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
     pub(crate) fn take(self, drops: Vec<RowDrops<K>>) -> Memo<Option<RowDrop<K>>> {
         let settling = StoredCell::new(false);
         let spec = Func::new(move |places| match places {
-            Places::Pointed(allows) => self.spec(allows),
-            Places::Sorted(Some(place)) => into(self.area, place),
-            Places::Sorted(None) => floating(),
+            RowPlaces::Pointed(allows) => self.spec(allows),
+            RowPlaces::Sorted(place) => self.sorted_spec(place),
         });
         let overs: Vec<_> = drops
             .into_iter()
@@ -172,6 +175,18 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
                 self.part(over);
             }
         });
+        // What is carried over rows that change goes where they are now.
+        create_effect_on_change(
+            move || self.keys.track(),
+            move |(), _| {
+                if untrack(|| over.get()).is_some()
+                    && !settling.get()
+                    && let Some(driver) = beui_view::drag::driver()
+                {
+                    driver.retrack();
+                }
+            },
+        );
         // A gap kept open for a drop closes once the keys change to show the row in it.
         create_effect(move || {
             self.keys.track();
@@ -188,31 +203,28 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
             let item = drag_board().carried_item().unwrap_or(Rect::ZERO);
             PartingGap {
                 before,
-                size: self.along.main(item.size()) + untrack(|| self.spacing()),
+                size: self.along.main(item.size()) + self.spacing(&self.parting.laid()),
             }
         }));
     }
 
-    /// How far apart the rows rest, in the window: between the first two that are beside each
-    /// other, or in a grid one tile wide, beneath each other.
-    fn spacing(self) -> f32 {
+    /// How far apart the rows that are built (`Parting::laid`) rest, in the window: between the
+    /// first two that are beside each other, or in a grid one tile wide, beneath each other.
+    fn spacing(self, built: &[(usize, Rect, f32, f32)]) -> f32 {
         let across = match self.along {
             Direction::Vertical => Direction::Horizontal,
             Direction::Horizontal => Direction::Vertical,
         };
-        self.keys.with(|keys| {
-            [self.along, across]
-                .into_iter()
-                .find_map(|way| {
-                    keys.windows(2).find_map(|pair| {
-                        let row = self.parting.resting(&pair[0])?;
-                        let next = self.parting.resting(&pair[1])?;
-                        let apart = way.main(next.min - row.max);
-                        (apart >= 0.0).then_some(apart)
-                    })
+        [self.along, across]
+            .into_iter()
+            .find_map(|way| {
+                built.windows(2).find_map(|pair| {
+                    let ((at, row, ..), (next_at, next, ..)) = (&pair[0], &pair[1]);
+                    let apart = way.main(next.min - row.max);
+                    (at + 1 == *next_at && apart >= 0.0).then_some(apart)
                 })
-                .unwrap_or_default()
-        })
+            })
+            .unwrap_or_default()
     }
 
     fn laid(self, allows: &AllowsNow<K>) -> Laid<K> {
@@ -239,11 +251,12 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         let Some((list, scale)) = list else {
             return Vec::new();
         };
-        let spacing = untrack(|| self.spacing()) / scale;
+        let built = self.parting.laid();
+        let spacing = self.spacing(&built) / scale;
         let local = |pos: Pos2| Pos2::ZERO + (pos - list.min) / scale;
         let mut opened = Vec2::ZERO;
-        let shown = self.parting.laid().into_iter();
-        shown
+        built
+            .into_iter()
             .map(|(at, rect, before, after)| {
                 // Down a column, what is below the gap parted for the carry rests that much higher.
                 if self.along == Direction::Vertical {
@@ -275,6 +288,39 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         };
         let stops = move |size| untrack(|| self.stops(&stepped.borrow(), size));
         custom(self.area, place).stepping(stops)
+    }
+
+    /// The one place `place` gives, wherever over the area an item is.
+    fn sorted_spec(self, place: Rc<dyn Fn() -> Option<RowDrop<K>>>) -> DragSpec<RowDrop<K>> {
+        let stepped = Rc::clone(&place);
+        let stops = move |size| {
+            let stop = untrack(|| stepped()).map(|drop| {
+                let label = untrack(|| self.place_label(drop));
+                Stop::new(Rect::from_min_size(Pos2::ZERO, size), label)
+            });
+            stop.into_iter().collect()
+        };
+        custom(self.area, move |at, _| {
+            let (size, _) = self.offset()?;
+            let within = Rect::from_min_size(Pos2::ZERO, size).contains(at);
+            within.then(|| untrack(|| place())).flatten()
+        })
+        .stepping(stops)
+    }
+
+    /// What a place is called for a screen reader.
+    fn place_label(self, drop: RowDrop<K>) -> String {
+        match drop {
+            RowDrop::Into(key) => self.label.call(key),
+            RowDrop::Among {
+                after: Some(after), ..
+            } => format!("the place after {}", self.label.call(after)),
+            RowDrop::Among {
+                parent: Some(parent),
+                ..
+            } => format!("the first place in {}", self.label.call(parent)),
+            RowDrop::Among { .. } => "the first place".to_owned(),
+        }
     }
 
     /// `at`, a point of the area, as one of the list, which may be scrolled in it; none for one
@@ -345,21 +391,7 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         stops
             .into_iter()
             .map(|(drop, rect)| {
-                let label = match drop {
-                    RowDrop::Into(key) => self.label.call(key),
-                    RowDrop::Among {
-                        after: Some(after), ..
-                    } => {
-                        format!("the place after {}", self.label.call(after))
-                    }
-                    RowDrop::Among {
-                        parent: Some(parent),
-                        ..
-                    } => {
-                        format!("the first place in {}", self.label.call(parent))
-                    }
-                    RowDrop::Among { .. } => "the first place".to_owned(),
-                };
+                let label = self.place_label(drop);
                 // Each stop has a label of its own.
                 let shown = named.entry(label.clone()).or_insert(0);
                 *shown += 1;

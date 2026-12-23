@@ -5397,7 +5397,7 @@ fn ReorderTabs() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Drag a tab along the strip, or focus one and press Alt with an arrow key."
+                "Drag a tab along the strip, or focus one and press Ctrl+Shift with an arrow key."
             </Text>
             <Reorder
                 value={tabs}
