@@ -90,8 +90,8 @@ pub trait Editors {
         children: Vec<ShownChild>,
         shell: Option<Shell>,
     );
-    /// The id by which the editor `to` knows the block the editor `from` knows as `block`.
-    fn known_as(&self, block: BlockId, from: (u64, u64), to: (u64, u64)) -> BlockId;
+    /// The ids by which the editor `to` knows the blocks the editor `from` knows as `blocks`.
+    fn known_as(&self, blocks: Vec<BlockId>, from: (u64, u64), to: (u64, u64)) -> Vec<BlockId>;
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
     fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
     /// Acts on what the editors raised (a block one opens, a dialog it asks for), the
@@ -1351,8 +1351,13 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
-    fn known_as(&self, block: BlockId, from: (u64, u64), to: (u64, u64)) -> LocalFuture<BlockId> {
-        let known = self.0.editors.borrow().known_as(block, from, to);
+    fn known_as(
+        &self,
+        blocks: Vec<BlockId>,
+        from: (u64, u64),
+        to: (u64, u64),
+    ) -> LocalFuture<Vec<BlockId>> {
+        let known = self.0.editors.borrow().known_as(blocks, from, to);
         Box::pin(async move { known })
     }
 

@@ -919,9 +919,6 @@ enum EditorEvent
   18 CommitCreation
   19 RegenerateArtifact
 
-struct EditorEvent#DragEnded
-  1 taken
-
 newtype EditorInstanceId
 
 struct EditorReport
@@ -2250,7 +2247,9 @@ enum ShellMessage
   26 ReportFailure
   27 RunAction
   28 Copying
-  29 ApplySettings
+  29 Drag
+  30 Dropped
+  31 ApplySettings
 
 struct ShellOpeningArgs
 
@@ -2281,8 +2280,12 @@ enum SurfaceEvent
   1 ChildDetails
   2 ChildFocused
   3 Drag
-  4 Dismiss
-  5 StopPresenting
+  4 DragEnded
+  5 Dismiss
+  6 StopPresenting
+
+struct SurfaceEvent#DragEnded
+  1 taken
 
 enum SurfaceFormat
   1 Rgba8Unorm

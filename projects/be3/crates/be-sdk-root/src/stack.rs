@@ -975,9 +975,14 @@ impl Stack {
         self.ask(|connection| stack::show_children(connection, instance, editor, view, children))
     }
 
-    /// The id by which the editor `to` knows the block the editor `from` knows as `block`.
-    pub fn known_as(&self, block: BlockId, from: (u64, u64), to: (u64, u64)) -> Answer<BlockId> {
-        self.ask(|connection| stack::known_as(connection, block, from, to))
+    /// The ids by which the editor `to` knows the blocks the editor `from` knows as `blocks`.
+    pub fn known_as(
+        &self,
+        blocks: Vec<BlockId>,
+        from: (u64, u64),
+        to: (u64, u64),
+    ) -> Answer<Vec<BlockId>> {
+        self.ask(|connection| stack::known_as(connection, blocks, from, to))
     }
 
     pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {

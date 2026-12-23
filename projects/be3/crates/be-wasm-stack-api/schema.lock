@@ -570,7 +570,7 @@ struct StackKeepThumbnailArgs
   6 picture
 
 struct StackKnownAsArgs
-  1 block
+  1 blocks
   2 from
   3 to
 

@@ -965,14 +965,15 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.hosts.keep(block, false);
     }
 
-    fn known_as(&self, block: BlockId, from: (u64, u64), to: (u64, u64)) -> BlockId {
-        let mut known = block;
+    fn known_as(&self, mut blocks: Vec<BlockId>, from: (u64, u64), to: (u64, u64)) -> Vec<BlockId> {
         for ((instance, editor), inward) in [(from, true), (to, false)] {
             if let Some(app) = self.served.get(&instance) {
-                app.translate(EditorInstanceId(editor), &mut known, inward);
+                for block in &mut blocks {
+                    app.translate(EditorInstanceId(editor), block, inward);
+                }
             }
         }
-        known
+        blocks
     }
 
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>) {

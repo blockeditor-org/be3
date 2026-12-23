@@ -361,7 +361,7 @@ lies in the view, and the pointer that holds a press in that view. The host
 takes the pointer over, cancelling the press, and carries it from there over
 any editor, drawing the label beside the pointer except over the editor it
 came from, which draws it itself. Once it is carried no more the host says so
-(`editor-event.drag-ended`), and whether another editor took it. The editor may
+(`surface-event.drag-ended`), and whether another editor took it. The editor may
 take back what it dragged, when that is gone.
 
 An editor instance may ask the host to act on one of the blocks it draws: to
@@ -500,7 +500,7 @@ host's structural edits - adding, deleting and replacing a child - blocks of
 that type accept.
 
 The host reports what is dragged over a view that holds an editor instance's
-content (`editor-event.drag`) in the view's own points: as it moves, with what
+content (`surface-event.drag`) in the view's own points: as it moves, with what
 the keys held make of a drop (move, copy or link), once more when it is dropped
 there, and once with nothing when it left. It names what is dragged as it comes
 over the view, not again while it stays, and not at all to the editor it came
