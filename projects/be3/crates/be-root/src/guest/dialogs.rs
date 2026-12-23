@@ -1390,6 +1390,9 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
         (Some(SetAside::Uncombined), _) => {
             "It could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again".to_owned()
         }
+        (Some(SetAside::Entries), _) => {
+            "Something written in it could not be sent: open it to send it again".to_owned()
+        }
         (None, true) => "You can edit it again".to_owned(),
         (None, false) => "You cannot edit it now".to_owned(),
     };

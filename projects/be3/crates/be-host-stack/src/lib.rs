@@ -262,6 +262,7 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
         be_block_client::Aside::Uncombined => {
             "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
         }
+        be_block_client::Aside::Entries => "what was said in it could not be sent",
     }
 }
 

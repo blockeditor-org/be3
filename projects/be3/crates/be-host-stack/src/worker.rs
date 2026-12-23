@@ -1065,7 +1065,8 @@ pub struct Shared {
     /// block's lease: it seals again, and tells what the server says of that (`report`).
     pub(crate) refused_seals: BTreeMap<Uuid, RefusedSeal>,
     /// The head each open block's replica reported last, once it loaded: none while nothing of
-    /// the block is saved; and whether a seal held every edit then. The graph's may be ahead of it (`Graph::drained_head`).
+    /// the block is saved; and whether a seal held every edit then. The graph's may be ahead of it
+    /// (`Graph::drained_head`).
     pub(crate) replica_heads: HashMap<Uuid, (Option<CommitId>, bool)>,
     /// Whether locked nodes are being read again as keys arrived (`Tasks::relearn_locked`), and
     /// whether more arrived meanwhile.
@@ -2954,7 +2955,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
             let (block, why) = not_appended?;
             let named = named_block(peer, block);
             Some(format!(
-                "Something written in {named} was not sent: {why}. Open it to send it again or let it go."
+                "Something written in {named} was not sent: {why}. Open it to send it again, or discard it among the unsent edits."
             ))
         });
     held.refused_seals = refused;
@@ -2963,7 +2964,10 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     let in_step = held.connected
         && !held.draining
         && held.waiting + held.unsealed() == 0
-        && held.unsent.is_empty();
+        && held
+            .unsent
+            .iter()
+            .all(|unsent| unsent.refused == Some(be_block_client::Aside::Entries));
     if (in_step || held.sync_error.is_none()) && held.sync_error != stands {
         held.sync_error = stands;
         changed = true;
@@ -4476,6 +4480,7 @@ async fn apply(
                         replicas.stop_keeping(block);
                         let _ = peer.forget_cached(block);
                     }
+                    replicas.not_appended((peer, shared), block);
                     set_marked(shared, block, peer.discarded(block));
                     (discarded, Vec::new())
                 }

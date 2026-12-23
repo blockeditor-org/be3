@@ -641,6 +641,9 @@ pub enum Aside {
     /// merge them: it no longer has them, or another build wrote them in formats this one does
     /// not read. Merged all the same, they would count twice.
     Uncombined,
+    /// Only entries of its log were not sent (`Peer::refused_entries`), which its app shows and
+    /// sends again. Told by `Peer::unsent` alone.
+    Entries,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -692,8 +695,8 @@ impl Unsent {
     }
 }
 
-/// Entries set aside because the block's access was refused. Only `Peer::discard_unsent`
-/// deletes anything here.
+/// What this device made of a block that could not be sent, set aside or refused entries of its
+/// log. Only `Peer::discard_unsent` deletes anything here.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct UnsentBlock {
@@ -1534,6 +1537,7 @@ impl State {
                 let (block, order) = row.key.split_at_checked(16).ok_or(StoreError::Corrupt)?;
                 let order = sequence_key(order)?;
                 self.next = self.next.max(order + 1);
+                self.unsent_revision += 1;
                 self.not_appended
                     .entry(uuid_key(block)?)
                     .or_default()
@@ -2428,6 +2432,7 @@ impl Refs {
                     });
                 }
             }
+            state.unsent_revision += 1;
             for entry in refused {
                 let order = state.take();
                 rows.push(row(
@@ -2466,6 +2471,17 @@ impl Refs {
         first.collect()
     }
 
+    /// Lets go of every refused entry of `block`, telling whether there were any.
+    fn let_entries_go(state: &mut State, block: Uuid, rows: &mut Vec<Row>) -> bool {
+        let held = state.not_appended.remove(&block).unwrap_or_default();
+        rows.extend(held.keys().map(|order| Row {
+            table: Table::NotAppended,
+            key: journal_entry_key(block, *order),
+            value: None,
+        }));
+        !held.is_empty()
+    }
+
     /// Lets go of the refused entry `id` of `block`.
     pub fn let_go_refused(&self, block: Uuid, id: Uuid) -> Result<(), StoreError> {
         let mut rows = Vec::new();
@@ -2486,6 +2502,7 @@ impl Refs {
                 if held.is_empty() {
                     state.not_appended.remove(&block);
                 }
+                state.unsent_revision += 1;
             }
         }
         self.write(rows)
@@ -3974,18 +3991,7 @@ impl Refs {
                         value: None,
                     });
                 }
-                for order in state
-                    .not_appended
-                    .remove(block)
-                    .unwrap_or_default()
-                    .into_keys()
-                {
-                    rows.push(Row {
-                        table: Table::NotAppended,
-                        key: journal_entry_key(*block, order),
-                        value: None,
-                    });
-                }
+                Self::let_entries_go(state, *block, &mut rows);
                 if let Some(kept) = state.open_edits.get(block) {
                     rows.extend(open_edit_rows_gone(*block, kept));
                 }
@@ -4463,28 +4469,33 @@ impl Refs {
 
     /// Takes `block`'s unsent edits away, discarding them. Set aside as this account lost access
     /// to it, its local edits go with them (`discard_unsent`), in the same step: a commit the
-    /// server refuses meanwhile is not set aside again.
-    pub fn discard_unsent(&self, block: Uuid) -> Result<Option<Unsent>, StoreError> {
+    /// server refuses meanwhile is not set aside again. The entries of its log that were not
+    /// sent (`not_appended`) go too. The operations discarded, none when nothing was unsent.
+    pub fn discard_unsent(&self, block: Uuid) -> Result<Option<Vec<Op>>, StoreError> {
         let mut rows = Vec::new();
         let unsent = {
             let mut state = self.state.lock().unwrap();
-            let Some(unsent) = state.unsent.remove(&block) else {
+            let entries = Self::let_entries_go(&mut state, block, &mut rows);
+            let unsent = state.unsent.remove(&block);
+            if unsent.is_none() && !entries {
                 return Ok(None);
-            };
-            state.unsent_revision += 1;
-            rows.push(Row {
-                table: Table::Unsent,
-                key: block.as_bytes().to_vec(),
-                value: None,
-            });
-            if unsent.refused.is_none() {
-                Self::dropping_local_edits(&mut state, block, &mut rows);
             }
-            Self::forget_replaced(&mut state, block, &mut rows);
+            state.unsent_revision += 1;
+            if let Some(unsent) = &unsent {
+                rows.push(Row {
+                    table: Table::Unsent,
+                    key: block.as_bytes().to_vec(),
+                    value: None,
+                });
+                if unsent.refused.is_none() {
+                    Self::dropping_local_edits(&mut state, block, &mut rows);
+                }
+                Self::forget_replaced(&mut state, block, &mut rows);
+            }
             unsent
         };
         self.write(rows)?;
-        Ok(Some(unsent))
+        Ok(Some(unsent.map_or_else(Vec::new, |unsent| unsent.ops)))
     }
 }
 
