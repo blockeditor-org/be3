@@ -1,6 +1,7 @@
 use super::*;
 
 mod a_frame_redrawn_soon_after_in_four_greys_is_reported;
+mod a_stroke_that_never_inks_is_reported_and_an_eraser_that_misses_is_not;
 mod a_wheels_turns_are_drawn_fast_and_settle_once;
 mod frames_drawn_while_the_pen_is_held_are_fast_and_settle_once;
 mod pen_latency_counts_the_frames_until_ink_covers_each_sample;

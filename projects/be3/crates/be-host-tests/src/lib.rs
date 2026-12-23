@@ -638,6 +638,9 @@ impl HostTest {
             judged = be_tool_drive::epaper::report(&dir, true);
         }
         let report = judged.unwrap_or_else(|error| self.fail(&format!("{gesture}: {error}")));
+        if report.changes == 0 {
+            self.fail(&format!("{gesture} changes nothing the window shows"));
+        }
         if report.problems > 0 {
             self.fail(&format!(
                 "an e-paper panel shows {gesture} with {} problem(s), each drawn before, in and after its frame in {}/problem-N.png (`stress` keeps them under target/stress):\n{}",

@@ -4,11 +4,14 @@ use super::*;
 const MIDDLE: &str = "Heading \"No file open\"";
 
 #[test]
-fn resizing_the_window_draws_the_workspace_and_its_files_at_the_new_size_in_the_same_frame() {
+fn resizing_the_window_draws_the_workspace_at_the_new_size_in_the_same_frame() {
     let mut host = HostTest::start(Options::default());
     host.wait("#file-tree.unfiled.row");
     host.run(&["move", "#file-tree.unfiled.row"]);
     host.run(&["settle"]);
+    host.run(&["hurry", "off"]);
+    host.run(&["clock", "stop"]);
+    host.run(&["step", "on"]);
 
     let mut before = host.place(MIDDLE);
     for size in ["1000x640", "1180x760"] {

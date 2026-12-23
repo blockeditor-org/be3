@@ -138,7 +138,7 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   `record.rs`). `drive epaper DIR` reads it back as an e-paper panel would draw it, paced as
   beui-platform-drm's `epaper.rs` paces it (projects/be3/crates/be-tool-drive's `epaper.rs`): every update
   drawn in the slow four-grey mode, the same place drawn so twice in a row, a state drawn over a
-  frame or two later, and pen samples inked in a later frame than theirs; `--strips` saves a
+  frame or two later, and pen samples inked in a later frame than theirs or never; `--strips` saves a
   picture of each. Under a stopped clock two frames at one time count as drawn apart, the first
   settled: what lands in the second was late, however soon it came.
   Drawing each frame makes frames slower than a person would see them, so record a release
@@ -169,7 +169,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   another match is the same target; unrelated matches are an error that lists them.
 
 Targets are found in the main window; `in WINDOW` at the end of an input command or `shot` picks another
-from `drive windows` (each display's window in a login session, say).
+from `drive windows` (each display's window in a login session, say). A press gives the window it
+lands in the keyboard, as a platform does.
 
 A command that presses, points or types at a target first scrolls it into view when a scroll
 hides or cuts it (the accessibility `ScrollIntoView`), then aims at the middle of the part that

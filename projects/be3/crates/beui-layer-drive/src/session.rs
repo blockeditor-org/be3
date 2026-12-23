@@ -29,7 +29,7 @@ use beui_types::Keyboard;
 use beui_types::WindowId;
 use beui_types::clipboard::formats;
 use beui_types::drive;
-use beui_types::{Input, PointerButton};
+use beui_types::{Input, PointerButton, TouchPhase, WindowReport};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::gestures::{Frames, Gestures};
@@ -612,6 +612,8 @@ struct Session {
     /// `step on`: with the clock stopped, frames run only for commands (`holds_frames`).
     stepping: bool,
     focused: bool,
+    /// The window last pressed in.
+    keyboard_in: WindowId,
     picks: Vec<(u64, FilePickRequest, FilePickAnswer)>,
     saves: Vec<(u64, FileSaveRequest, FileSaveAnswer)>,
     dialogs: u64,
@@ -656,6 +658,7 @@ impl Session {
             held: None,
             stepping: false,
             focused: true,
+            keyboard_in: WindowId::MAIN,
             picks: Vec::new(),
             saves: Vec::new(),
             dialogs: 0,
@@ -883,16 +886,28 @@ impl Session {
         let Some(step) = steps.pop_front() else {
             return;
         };
-        for event in &step {
-            if let Incoming::Input {
-                input: Input::Focus(focused),
-                ..
-            } = event
-            {
-                self.focused = *focused;
+        for event in step {
+            if let Incoming::Input { window, input, .. } = &event {
+                match input {
+                    Input::Focus(focused) => self.focused = *focused,
+                    // As a platform gives the window pressed in the keyboard.
+                    Input::PointerButton { pressed: true, .. }
+                    | Input::Touch {
+                        phase: TouchPhase::Start,
+                        ..
+                    } if self.keyboard_in != *window => {
+                        let left = std::mem::replace(&mut self.keyboard_in, *window);
+                        incoming.extend([(left, false), (*window, true)].map(
+                            |(window, focused)| {
+                                Incoming::Window(WindowReport::Focused { window, focused })
+                            },
+                        ));
+                    }
+                    _ => {}
+                }
             }
+            incoming.push(event);
         }
-        incoming.extend(step);
     }
 
     fn pick_file(&mut self, request: FilePickRequest, answer: FilePickAnswer) {
