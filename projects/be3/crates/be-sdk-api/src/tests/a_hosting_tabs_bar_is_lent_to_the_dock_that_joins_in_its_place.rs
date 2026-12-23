@@ -15,7 +15,6 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         }),
         size: Vec2 { x: 200.0, y: 40.0 },
         open: false,
-        open: false,
         pane: None,
     };
     let mut spliced = declaration();

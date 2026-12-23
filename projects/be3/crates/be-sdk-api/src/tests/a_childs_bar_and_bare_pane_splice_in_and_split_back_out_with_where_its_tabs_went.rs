@@ -17,7 +17,6 @@ fn barred() -> DockDeclaration {
         }),
         size: Vec2 { x: 200.0, y: 32.0 },
         open: false,
-        open: false,
         pane: None,
     });
     declaration

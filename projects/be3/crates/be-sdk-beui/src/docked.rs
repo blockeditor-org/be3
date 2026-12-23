@@ -20,8 +20,8 @@ use beui::dock::{
     dock_menu,
 };
 use beui::reactive::*;
+use beui::styled::OverlaysWithin;
 use beui::styled::WindowHandle;
-use beui::unstyled::OverlaysWithin;
 use uuid::Uuid;
 
 use crate::child::{ChildDockTab, run_actions};

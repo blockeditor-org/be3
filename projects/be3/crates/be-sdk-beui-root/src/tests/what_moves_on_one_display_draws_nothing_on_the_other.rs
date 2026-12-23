@@ -23,12 +23,12 @@ fn moving(root: &BeuiRoot, left: Signal<f32>) -> BeuiSurface {
             view! {
                 <Root clear_color=ColorRole::Background>
                     <Frame
-                    width=Size::Track
-                    height=Size::Track
-                    fill=ColorRole::Accent
-                    translate={move || vec2(left.get(), 0.0)}
-                />
-            </Root>
+                        width=Size::Track
+                        height=Size::Track
+                        fill=ColorRole::Accent
+                        translate={move || vec2(left.get(), 0.0)}
+                    />
+                </Root>
             }
         },
     )

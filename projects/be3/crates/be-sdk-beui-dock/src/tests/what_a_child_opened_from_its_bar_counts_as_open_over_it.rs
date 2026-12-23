@@ -2,7 +2,7 @@ use super::*;
 use be_sdk_api::{
     DockAlign, DockBar, DockBarEdge, DockBarPlacement, DockEdge, DockHold, DockRequest, DockTree,
 };
-use beui::unstyled::OverlaysWithin;
+use beui::styled::OverlaysWithin;
 use beui_host::native::with_reactive_scope;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -50,7 +50,12 @@ impl HostsChildren for Barred {
 #[component]
 fn Room(docks: Rc<dyn HostsChildren>, heard: Trigger) -> NodeId {
     let shown = (ChildId(1), DockTabPath::own(5));
-    let body = RenderFn::new(move |()| view! { <beui::styled::Frame /> }).call(());
+    let body = RenderFn::new(move |()| {
+        view! {
+            <beui::styled::Frame />
+        }
+    })
+    .call(());
     view! {
         <DockBarRoom docks heard shown body />
     }

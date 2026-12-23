@@ -102,7 +102,7 @@ pub use beui_components_unstyled::{
 };
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
 pub use beui_components_unstyled::{LayerPolicy, dismiss_layer, escape_layer, on_back};
-pub use beui_components_unstyled::{Modality, use_modal};
+pub use beui_components_unstyled::{Modality, OverlaysWithin, use_modal};
 pub use beui_components_unstyled::{
     Parting, PartingEntry, PartingGap, ReorderEntryHandle, ReorderHandle, ReorderMove,
 };
