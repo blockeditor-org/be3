@@ -13,7 +13,7 @@ fn the_arrow_keys_step_a_focused_sheet_handle_between_its_stops() {
             <ModalSheet
                 @node_ref=&sheet
                 open=true
-                rest=0.5
+                detent=Detent::Middle
                 on_close={move || closed.update(|closed| *closed += 1)}
             >
                 <Frame height=1000.0 />

@@ -200,7 +200,6 @@ pub(crate) fn UnreadableBarsDialog(editor: Editor) -> NodeId {
             open={move || report.with(Option::is_some) && further.get() && !kept.get()}
             kind=DialogKind::Alert
             title="The bars of the other displays could not be read"
-            width=Size::Dialog
             id="desktop.display-bars"
             level=be_sdk_beui::beui::LayerLevel::Raised
             actions={vec![

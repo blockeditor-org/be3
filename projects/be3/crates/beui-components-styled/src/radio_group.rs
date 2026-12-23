@@ -19,7 +19,7 @@ where
     view! {
         <ChoiceLine
             api
-            options={options.into_run()}
+            options
             selected
             kind=Kind::Radio
             direction=Direction::Vertical

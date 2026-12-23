@@ -28,9 +28,8 @@ fn clicking_a_tab_selects_the_panel_it_names() {
         Some("List")
     );
 
-    let list = shown_fit(harness.document(), tabs);
-    let second = harness.document().children(list)[1];
-    harness.click(harness.center(second));
+    let second = text_rects(&harness)[1].1.expect("the second tab shows");
+    harness.click(second.center());
     harness.frame(Vec::new());
 
     assert_eq!(

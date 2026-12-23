@@ -15,7 +15,7 @@ fn a_sheet_pulled_past_its_top_stretches_and_springs_back() {
                 <ListItem grow=1.0>
                     <Frame />
                 </ListItem>
-                <ModalSheet @node_ref=&sheet open={open} fit=true on_close={|| ()}>
+                <ModalSheet @node_ref=&sheet open={open} detent=Detent::Fit on_close={|| ()}>
                     <Frame height=120.0 />
                 </ModalSheet>
             </List>

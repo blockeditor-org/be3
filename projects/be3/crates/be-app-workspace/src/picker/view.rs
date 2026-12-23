@@ -517,17 +517,11 @@ fn PickerSheet(
     });
     view! {
         <Layers>
-            <ModalSheet
-                open
-                rest=1.0
-                stops={vec![1.0]}
-                room
-                on_close={move || close_surface(picker)}
-            >||
+            <ModalSheet open detent=Detent::Full room on_close={move || close_surface(picker)}>||
                 <Frame
                     height={move || match creating.get() {
                         true => Length::INTRINSIC,
-                        false => Length::Size(Size::Custom(room.at(SHEET_STOPS[2]))),
+                        false => Length::Size(Size::Custom(room.at(Detent::High.share()))),
                     }}
                 >
                     <PickerSurface picker />
@@ -536,7 +530,6 @@ fn PickerSheet(
             <Dialog
                 open={move || error.with(Option::is_some)}
                 title={error_title(error)}
-                width=Size::Popover
                 kind=DialogKind::Alert
                 actions={vec![DialogAction::cancel("Dismiss")]}
                 on_dismiss={move || act.call(PickAction::DismissError)}

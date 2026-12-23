@@ -7,11 +7,8 @@ use beui_view::types::Overflow;
 use beui_view::types::TextAlign;
 
 use crate::list::List;
-use crate::select::Select;
 use crate::tokens::{Padding, Size, Space, Stroke};
-use beui_components_unstyled::{
-    Choice, ChoiceApi, ChoiceButton, ChoiceButtonHandle, ChoiceOption, FirstFit,
-};
+use beui_components_unstyled::{Choice, ChoiceApi, ChoiceButton, ChoiceButtonHandle, ChoiceOption};
 use beui_view::reactive::*;
 
 use crate::text::{Text, TextColor};
@@ -29,17 +26,21 @@ const SEGMENT_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Xs);
 #[component]
 pub(super) fn ChoiceLine<T>(
     api: ComponentRef<ChoiceApi<T>>,
-    options: Run<ChoiceOption<T>>,
+    options: Children<ChoiceOption<T>>,
     selected: Binding<Option<T>>,
     kind: Kind,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Direction,
     spacing: Space,
+    /// Whether the options give up width, their labels ellipsized, where the line has no room.
+    #[prop(default = false)]
+    shrink: bool,
     #[prop(children)] face: RenderFn<ChoiceButtonHandle, NodeId>,
 ) -> NodeId
 where
     T: Clone + Eq + Hash + 'static,
 {
+    let options = options.into_run();
     let held = options.clone();
     let values = create_memo(move || {
         let options = held.items();
@@ -48,6 +49,7 @@ where
             .map(|option| option.value().clone())
             .collect::<Vec<_>>()
     });
+    let shrink = if shrink { 1.0 } else { 0.0 };
     let buttons = options.build_keyed(move |option, _| {
         let label = option.label();
         let button = view! {
@@ -65,7 +67,7 @@ where
             bind_test_id(button, test_id);
         }
         view! {
-            <ListItem>{button}</ListItem>
+            <ListItem shrink>{button}</ListItem>
         }
     });
     view! {
@@ -166,41 +168,18 @@ fn background(active: bool, hovered: bool) -> ColorRole {
     }
 }
 
-pub(super) struct Wide<T: 'static> {
-    pub options: Run<ChoiceOption<T>>,
-    pub selected: Binding<Option<T>>,
-}
-
-/// Tabs or segments that become a `Select` without room for every option. Both
-/// bind one value, which is always chosen.
-#[component]
-pub(super) fn Collapsing<T>(
-    options: Children<ChoiceOption<T>>,
-    #[prop(required)] selected: Binding<T>,
-    label: Memo<String>,
-    #[prop(children)] wide: Render<Wide<T>, NodeId>,
-) -> NodeId
-where
-    T: Clone + PartialEq + 'static,
-{
-    let options = options.into_run();
-    let shown = Prop::dynamic(move || Some(selected.get()));
-    let chosen = Binding::new(shown, move |chosen: Option<T>| {
-        if let Some(chosen) = chosen {
-            selected.set(chosen);
-        }
-    });
-    let narrow = options.clone();
-    let wide = wide.call(Wide {
-        options,
-        selected: chosen,
-    });
-    view! {
-        <FirstFit>
-            {wide}
-            <Select options={narrow} selected={chosen} label />
-        </FirstFit>
-    }
+/// The value of tabs or segments, which is always chosen, for a [`ChoiceLine`].
+pub(super) fn always_chosen<T: Clone + PartialEq + 'static>(
+    selected: Binding<T>,
+) -> Binding<Option<T>> {
+    Binding::new(
+        Prop::dynamic(move || Some(selected.get())),
+        move |chosen: Option<T>| {
+            if let Some(chosen) = chosen {
+                selected.set(chosen);
+            }
+        },
+    )
 }
 
 #[component]

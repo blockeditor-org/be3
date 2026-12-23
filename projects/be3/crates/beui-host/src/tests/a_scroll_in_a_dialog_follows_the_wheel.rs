@@ -15,7 +15,7 @@ fn a_scroll_in_a_dialog_follows_the_wheel() {
                 <ListItem grow=1.0>
                     <Frame />
                 </ListItem>
-                <Dialog open=true title="Add block" width={Size::Custom(300.0)} on_dismiss={|| {}}>
+                <Dialog open=true title="Add block" on_dismiss={|| {}}>
                     <Frame height=200.0>
                         <List spacing=8.0>
                             <Show value={move || true}>

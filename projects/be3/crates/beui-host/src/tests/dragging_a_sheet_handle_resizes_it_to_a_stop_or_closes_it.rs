@@ -14,7 +14,7 @@ fn dragging_a_sheet_handle_resizes_it_to_a_stop_or_closes_it() {
             <ModalSheet
                 @node_ref=&sheet
                 open=true
-                rest=0.5
+                detent=Detent::Middle
                 on_close={move || closed.update(|closed| *closed += 1)}
             >
                 <Frame height=1000.0 />

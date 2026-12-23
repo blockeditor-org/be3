@@ -220,8 +220,6 @@ mod a_finger_press_that_moves_the_focus_keeps_it_when_the_finger_lifts;
 mod a_finger_pressed_while_the_mouse_carries_neither_moves_nor_drops_its_carry;
 mod a_finger_swiping_a_sheet_raises_it_before_scrolling_what_it_holds;
 mod a_finger_swiping_along_a_tab_bar_moves_no_tab;
-mod a_first_fit_moves_on_when_the_child_it_shows_grows_too_wide;
-mod a_first_fit_sized_by_its_row_shows_its_first_child_again_when_the_row_widens;
 mod a_fitted_sheet_taller_than_half_the_screen_stops_at_the_middle_and_scrolls;
 mod a_fitted_sheet_that_grows_rises_to_its_top_stop_when_it_holds_more_than_its_middle;
 mod a_fitted_window_of_its_own_asks_its_host_for_the_size_it_measured;
@@ -1147,8 +1145,8 @@ mod tab_moves_focus_from_one_text_input_to_the_next;
 mod tab_moves_focus_to_the_next_button;
 mod tab_skips_virtual_rows_without_a_control;
 mod tabbing_to_an_offscreen_control_reveals_it;
-mod tabs_collapse_into_a_select_when_their_container_is_narrow;
 mod tabs_have_one_tab_stop_and_wrap_with_arrow_keys;
+mod tabs_without_room_scroll_and_keep_the_chosen_one_in_view;
 mod tapping_a_calendar_day_picks_it;
 mod tapping_a_checkbox_with_touch_toggles_it;
 mod tapping_another_input_takes_the_caret_handle_off_the_first;
@@ -1429,17 +1427,6 @@ pub(crate) fn prompt_and_late<T>(run: impl Fn() -> T) -> (T, T) {
     let prompt = run();
     crate::native::testing::delay_measurement(true);
     (prompt, run())
-}
-
-pub(crate) fn shown_fit(document: &Document, first_fit: NodeId) -> NodeId {
-    let mut node = *document
-        .children(first_fit)
-        .last()
-        .expect("a first fit shows one of its children");
-    while document.node_kind(node) != "portal" {
-        node = document.children(node)[0];
-    }
-    document.children(node)[0]
 }
 
 pub(crate) fn text_rects(harness: &Harness) -> Vec<(String, Option<Rect>)> {
@@ -2307,16 +2294,23 @@ pub(crate) fn flashed(output: &crate::native::FrameOutput, bounds: Rect, color: 
     })
 }
 
+/// How wide a styled `ColorPicker` lays itself out, at the left of the room it is given.
+pub(crate) const PICKER_WIDTH: f32 = 244.0;
+
 pub(crate) const SHEET_ROWS: usize = 20;
 pub(crate) const SHEET_ROW_HEIGHT: f32 = 60.0;
 
-pub(crate) fn sheet_of_rows(rest: f32, sheet: NodeRef, closed: Signal<usize>) -> Document {
+pub(crate) fn sheet_of_rows(
+    detent: styled::Detent,
+    sheet: NodeRef,
+    closed: Signal<usize>,
+) -> Document {
     build_node(move || {
         view! {
             <styled::ModalSheet
                 @node_ref=&sheet
                 open=true
-                rest
+                detent
                 on_close={move || closed.update(|closed| *closed += 1)}
             >
                 <List @test_id="rows" spacing=0.0>
@@ -2351,7 +2345,7 @@ pub(crate) fn sheet_scrolled(harness: &Harness, sheet: NodeId) -> f32 {
 }
 
 fn sheet_top(harness: &Harness, sheet: NodeId) -> f32 {
-    harness.rect(sheet).height() * styled::SHEET_STOPS[2]
+    harness.rect(sheet).height() * styled::Detent::High.share()
 }
 
 pub(crate) fn indices(count: usize) -> Vec<usize> {

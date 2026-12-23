@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::{Frame, List};
 use crate::reactive::*;
-use crate::styled::ModalSheet;
+use crate::styled::{Detent, ModalSheet};
 
 #[test]
 fn a_modal_sheet_rests_where_it_would_when_measurement_comes_late() {
@@ -15,7 +15,7 @@ fn a_modal_sheet_rests_where_it_would_when_measurement_comes_late() {
                     <ListItem grow=1.0>
                         <Frame />
                     </ListItem>
-                    <ModalSheet open={open} fit=true on_close={move || open.set(false)}>
+                    <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
                         <Frame @node_ref=&content height=120.0 />
                     </ModalSheet>
                 </List>

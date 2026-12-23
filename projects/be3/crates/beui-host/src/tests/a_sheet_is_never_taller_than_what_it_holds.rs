@@ -8,7 +8,7 @@ fn a_sheet_is_never_taller_than_what_it_holds() {
     let rows = NodeRef::new();
     let document = build_node(move || {
         view! {
-            <styled::ModalSheet @node_ref=&sheet open=true rest=0.9 on_close={|| ()}>
+            <styled::ModalSheet @node_ref=&sheet open=true on_close={|| ()}>
                 <List @node_ref=&rows spacing=0.0>
                     <ForEach value={indices(3)}>|_: usize|
                         <Frame height=SHEET_ROW_HEIGHT />

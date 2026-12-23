@@ -18,7 +18,7 @@ fn a_modal_sheet_fits_its_content_and_a_tap_above_it_closes_it() {
                 </ListItem>
                 <ModalSheet
                     open={open}
-                    fit=true
+                    detent=Detent::Fit
                     on_close={move || closed.update(|closed| *closed += 1)}
                 >
                     <Frame @node_ref=&content height=120.0 />

@@ -14,7 +14,7 @@ fn a_wheel_raises_a_sheet_and_scrolls_what_it_holds_but_never_lowers_it() {
             <ModalSheet
                 @node_ref=&sheet
                 open=true
-                rest=0.5
+                detent=Detent::Middle
                 on_close={move || closed.update(|n| *n += 1)}
             >
                 <Frame height=2000.0 />

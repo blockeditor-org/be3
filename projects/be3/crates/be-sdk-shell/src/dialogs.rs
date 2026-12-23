@@ -54,7 +54,6 @@ fn UnreadableLayoutDialog(workspace: Workspace) -> NodeId {
             open={move || report.with(Option::is_some)}
             kind=DialogKind::Alert
             title="The layout of this session could not be read"
-            width=Size::Dialog
             id="workspace.layout"
             level=be_sdk_beui::beui::LayerLevel::Raised
             actions={vec![
@@ -96,7 +95,6 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
             open={move || block.with(Option::is_some)}
             kind=DialogKind::Alert
             title="Unlink from the source block?"
-            width=Size::Dialog
             id="workspace"
             actions={vec![
                 DialogAction::destructive("Unlink", move || {
@@ -442,7 +440,6 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
         <Dialog
             open={open}
             title={title}
-            width={Size::Custom(460.0)}
             size=DialogSize::Large
             anchor={move || DialogAnchor::Rect(tab.get())}
             id="share"

@@ -33,7 +33,6 @@ const NESTED_SCROLL_HEIGHT: f32 = 160.0;
 const NESTED_SCROLL_ROWS: usize = 30;
 const SWATCH_HEIGHT: Size = Size::Custom(28.0);
 const PROGRESS_WIDTH: Size = Size::Custom(120.0);
-const DIALOG_WIDTH: Size = Size::Dialog;
 const LAUNCHER_ICON_PIXELS: u32 = 64;
 const LAUNCHER_ICON_BORDER: u32 = 6;
 const ROW_COUNT: usize = 10_000;
@@ -300,7 +299,6 @@ fn PointingCard(open: Signal<bool>, control: NodeRef) -> NodeId {
             open={open}
             title="Choose something"
             anchor={DialogAnchor::Control(control)}
-            width={Size::Custom(520.0)}
             on_dismiss={move || open.set(false)}
         >
             <List @test_id="demo.pointing.card" spacing=SECTION_SPACING>
@@ -469,7 +467,6 @@ fn TabSettings() -> NodeId {
                 open={open}
                 title="Tab settings"
                 anchor={move || DialogAnchor::Rect(tab.get())}
-                width={Size::Custom(240.0)}
                 on_dismiss={move || open.set(false)}
             >
                 <Text @test_id="demo.tab-settings.body" style=TextStyle::CAPTION>
@@ -1706,7 +1703,7 @@ fn NarrowChoices() -> NodeId {
                         <ChoiceOption value="details" label="Details" />
                         <ChoiceOption value="history" label="History" />
                     }}
-                    selected="overview"
+                    selected="history"
                 />
             </Frame>
             <Frame width=NARROW_CHOICE_WIDTH>
@@ -2979,7 +2976,6 @@ fn DiscardDialog() -> NodeId {
             <Dialog
                 open={dialog}
                 title="Discard changes?"
-                width=DIALOG_WIDTH
                 kind=DialogKind::Alert
                 id="demo.discard"
                 actions={vec![
@@ -3029,7 +3025,6 @@ fn RenameDialog() -> NodeId {
             <Dialog
                 open={dialog}
                 title="Rename"
-                width=DIALOG_WIDTH
                 anchor={DialogAnchor::Control(opener)}
                 id="demo.rename"
                 actions={vec![
@@ -3106,7 +3101,6 @@ fn InviteDialog() -> NodeId {
             <Dialog
                 open={dialog}
                 title="Invite member"
-                width=DIALOG_WIDTH
                 id="demo.invite"
                 actions={vec![
                     DialogAction::secondary("Clear", move || asking.set(true))
@@ -3293,7 +3287,7 @@ fn LongSheet() -> NodeId {
                 "Swipe up on the sheet to raise it, then keep swiping to scroll its rows."
             </Text>
             <Text style=TextStyle::CAPTION>{picked}</Text>
-            <ModalSheet open={sheet} rest=0.5 on_close={move || sheet.set(false)}>
+            <ModalSheet open={sheet} detent=Detent::Middle on_close={move || sheet.set(false)}>
                 <List spacing=Space::None>
                     <ForEach value={(1..=60).collect::<Vec<usize>>()}>|row: usize|
                         <ActionRow

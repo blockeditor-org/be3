@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::Frame;
 use crate::reactive::*;
-use crate::styled::{Button, ModalSheet};
+use crate::styled::{Button, Detent, ModalSheet};
 
 fn tap(harness: &mut Harness, at: Pos2) {
     harness.touch(TouchPhase::Start, at);
@@ -28,7 +28,7 @@ fn a_second_tap_on_a_sheets_button_reaches_nothing_beneath_the_leaving_sheet() {
                         <Frame />
                     </Interactive>
                 </ListItem>
-                <ModalSheet open={open} fit=true on_close={move || open.set(false)}>
+                <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
                     <Frame height=300.0>
                         <Button
                             @node_ref=&cancel

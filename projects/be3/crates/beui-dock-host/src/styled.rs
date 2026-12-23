@@ -26,7 +26,7 @@ use beui_components_styled::button::{Button, ButtonSize, ButtonVariant};
 use beui_components_styled::card::BEAK;
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
-use beui_components_styled::sheet::ModalSheet;
+use beui_components_styled::sheet::{Detent, ModalSheet};
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_theme};
 use beui_components_styled::tokens::{Movement, Padding, Size, Space, Stroke};
@@ -543,7 +543,7 @@ fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
         body,
     } = handle;
     view! {
-        <ModalSheet open fit=true grows=true on_close={close} on_outside={outside}>||
+        <ModalSheet open detent=Detent::FitHigh on_close={close} on_outside={outside}>||
             <List spacing=Space::Md @test_id={format!("dock.dialog.{}.sheet", tab.value())}>
                 <Frame padding={Padding::horizontal(Space::Xl)}>
                     <Text size=TextSize::Lg>{title}</Text>

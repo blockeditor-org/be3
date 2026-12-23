@@ -17,11 +17,42 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Vec2, vec2};
 
-/// Where a sheet stops, as shares of the screen: low, middle and high. A sheet fitted to what
-/// it holds rises at most to the middle stop, and past that what it holds scrolls.
-pub const SHEET_STOPS: [f32; 3] = [0.3, 0.5, 0.9];
-/// The highest a fitted sheet rises: the middle stop.
-const FITTED: f32 = SHEET_STOPS[1];
+/// Where a sheet rests as it opens, and whether a person can move it to others.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Detent {
+    /// At its own height, up to the middle of the screen: past that what it holds scrolls.
+    Fit,
+    /// At its own height, up to `High` where it holds more than fits below the middle: a large
+    /// form.
+    FitHigh,
+    /// Half the screen. It moves to the low and the high stop too.
+    Middle,
+    /// Nearly the whole screen. It moves to the middle and the low stop too.
+    #[default]
+    High,
+    /// As much of the screen as it needs, which nothing but closing it changes.
+    Full,
+}
+
+const LOW: f32 = 0.3;
+
+impl Detent {
+    /// The share of the screen the sheet rests at, at most.
+    pub const fn share(self) -> f32 {
+        match self {
+            Detent::Fit | Detent::FitHigh | Detent::Middle => 0.5,
+            Detent::High => 0.9,
+            Detent::Full => 1.0,
+        }
+    }
+
+    fn stops(self) -> Vec<f32> {
+        match self {
+            Detent::Full => vec![self.share()],
+            _ => vec![LOW, Detent::Middle.share(), Detent::High.share()],
+        }
+    }
+}
 
 const HANDLE_HEIGHT: Size = Size::Md;
 const GRIP_WIDTH: Size = Size::Custom(36.0);
@@ -30,16 +61,7 @@ const GRIP_HEIGHT: Size = Size::Custom(4.0);
 #[component]
 pub fn ModalSheet(
     open: Prop<bool>,
-    #[prop(default = SHEET_STOPS[2])] rest: f32,
-    #[prop(default = SHEET_STOPS.to_vec())] stops: Vec<f32>,
-    /// Rests at its own height, never above the middle stop: past that what it holds scrolls.
-    /// It then takes no `rest` or `stops` of its own.
-    #[prop(default = false)]
-    fit: bool,
-    /// A `fit` sheet holding more than the middle stop rises to the top stop before what it
-    /// holds scrolls: a large form.
-    #[prop(default = false)]
-    grows: bool,
+    #[prop(default = Detent::High)] detent: Detent,
     /// Told the room it has (see `unstyled::ModalSheet`).
     #[prop(default = SheetRoom::new())]
     room: SheetRoom,
@@ -48,17 +70,13 @@ pub fn ModalSheet(
     on_outside: Option<Callback<()>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    let rest = match fit {
-        true => FITTED,
-        false => rest,
-    };
     view! {
         <unstyled::ModalSheet
             open
-            rest
-            stops
-            fit
-            grows
+            rest={detent.share()}
+            stops={detent.stops()}
+            fit={matches!(detent, Detent::Fit | Detent::FitHigh)}
+            grows={detent == Detent::FitHigh}
             room
             on_close={on_close}
             on_outside={on_outside}
@@ -80,7 +98,7 @@ pub(crate) fn AnchoredSheet(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     view! {
-        <ModalSheet open={popup.shown} fit=true on_close={popup.close}>||
+        <ModalSheet open={popup.shown} detent=Detent::Fit on_close={popup.close}>||
             <Frame padding>{content.call()}</Frame>
         </ModalSheet>
     }

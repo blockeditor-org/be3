@@ -5,7 +5,6 @@ use beui_view::types::Overflow;
 
 use crate::styled::{BarRoom, DockMenu};
 use crate::unstyled::{DockStackHandle, DockSwitcherCardHandle, DockSwitcherHandle};
-use beui_components_styled::SHEET_STOPS;
 use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
@@ -238,7 +237,7 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     let none = create_memo(move || tabs.with(Vec::is_empty));
     let rowed = create_memo(move || fixed.with(|fixed| !fixed.is_empty()));
     view! {
-        <ModalSheet open rest={SHEET_STOPS[2]} on_close={close}>
+        <ModalSheet open on_close={close}>
             <List spacing=Space::None>
                 <Frame padding={Padding::horizontal(SHEET_PADDING)}>
                     <Text style=TextStyle::HEADING>"Open tabs"</Text>
