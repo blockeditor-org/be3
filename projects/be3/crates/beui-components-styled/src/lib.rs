@@ -91,10 +91,10 @@ pub use beui_components_unstyled::{
     PopupHandle, Press, SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures,
 };
 pub use beui_components_unstyled::{
-    ChoiceItem, Container, DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes,
-    MenuThen, PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine, RemoteTextCursor,
-    RowDrag, RowDrop, RowDrops, ScrollAnchor, SliderScale, TextAreaState, TextWidget, TreeItem,
-    container_size, narrower_than,
+    ChoiceItem, CollectionApi, CollectionItem, Container, DragPoint, Edge, Floating, MenuCaption,
+    MenuGrid, MenuItem, MenuNodes, MenuThen, PointerLock, PointerLockHandle, PointerOver, Prose,
+    ProseLine, RemoteTextCursor, RowDrag, RowDrop, RowDrops, ScrollAnchor, SliderScale,
+    TextAreaState, TextWidget, container_size, narrower_than,
 };
 pub use beui_components_unstyled::{CommandPaletteItem, CommandPaletteItems};
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
@@ -193,7 +193,7 @@ pub use beui_components_unstyled::{
     ButtonApi, ChoiceApi, ColorAreaApi, ColorWheelApi, CommandPaletteApi, ContextMenuApi,
     DateTimeParts, DisclosureApi, InputKind, ItemMenu, MenuContentApi, PopoverApi, ScrollApi,
     SelectApi, SliderApi, TOAST_DURATION, TextAreaApi, TextInputApi, TileGridApi, TileItem, Toast,
-    ToastAction, ToggleApi, TreeApi,
+    ToastAction, ToggleApi,
 };
 pub use radio_group::RadioGroup;
 pub use toggle_button::ToggleButton;

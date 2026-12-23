@@ -8,6 +8,7 @@ pub mod bar_chart;
 pub mod button;
 pub mod calendar;
 pub mod choice;
+pub mod collection;
 pub mod color_area;
 pub mod color_picker;
 pub mod color_wheel;
@@ -68,7 +69,6 @@ pub mod toast;
 pub mod toggle;
 pub mod toolbar;
 pub mod tooltip;
-pub mod tree;
 pub mod treemap;
 pub mod typeahead;
 pub mod value_drag;
@@ -95,6 +95,12 @@ pub use calendar::{
     CalendarRow, CalendarWeekday,
 };
 pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, ChoiceOptionHandle};
+pub use collection::{
+    Collection, CollectionApi, CollectionEntriesHandle, CollectionEntry, CollectionEntryArea,
+    CollectionEntryHandle, CollectionEntryMenuButton, CollectionEntryRename, CollectionItem,
+    CollectionReveal, CollectionRevealHandle, CollectionTree, CollectionTreeToggle,
+    CollectionTreeToggleHandle,
+};
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
 pub use color_picker::{
     ColorModel, ColorPickerAlpha, ColorPickerArea, ColorPickerHue, ColorPickerState,
@@ -213,10 +219,6 @@ pub use toast::{
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
 pub use toolbar::Toolbar;
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
-pub use tree::{
-    Tree, TreeApi, TreeItem, TreeReveal, TreeRevealHandle, TreeRowArea, TreeRowEdit, TreeRowEditor,
-    TreeRowHandle, TreeRowMenuButton, TreeRowTarget, TreeToggle, TreeToggleHandle,
-};
 pub use treemap::{
     TREEMAP_MOST_TILES, Treemap, TreemapHandle, TreemapItem, TreemapTile, TreemapTileHandle,
     TreemapTileKey,

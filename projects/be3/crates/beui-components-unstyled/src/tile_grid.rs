@@ -159,7 +159,6 @@ where
             list: grid,
             keys,
             parting,
-            spacing,
             along: Direction::Horizontal,
             ends: Func::new(|keys: Vec<K>| ends(&keys)),
             gap: Func::new(move |drop| keys.with(|keys| gap_before(keys, &drop))),

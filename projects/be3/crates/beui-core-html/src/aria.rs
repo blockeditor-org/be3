@@ -1,4 +1,4 @@
-use accesskit::{HasPopup, Orientation, Role, Toggled};
+use accesskit::{AriaCurrent, HasPopup, Orientation, Role, Toggled};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Toggle {
@@ -201,6 +201,12 @@ pub(crate) fn attributes(node: &accesskit::Node, tag: Option<&str>) -> Vec<(&'st
         ("aria-checked", toggle(Toggle::Checked)),
         ("aria-pressed", toggle(Toggle::Pressed)),
         ("aria-selected", boolean(node.is_selected())),
+        (
+            "aria-current",
+            node.aria_current()
+                .filter(|current| *current == AriaCurrent::True)
+                .map(|_| "true".to_owned()),
+        ),
         ("aria-expanded", boolean(node.is_expanded())),
         ("aria-disabled", flag(node.is_disabled())),
         ("aria-valuenow", ranged(number(node.numeric_value()))),

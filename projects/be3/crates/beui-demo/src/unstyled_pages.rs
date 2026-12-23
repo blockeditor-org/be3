@@ -18,12 +18,16 @@ use beui::unstyled::{
     TextInputHandle, TextLeafHandle, TextLineHandle, TextRowHandle, TextRuns, TextTone,
     ToggleHandle, TooltipHandle,
 };
+use beui::unstyled::{
+    CollectionEntriesHandle, CollectionEntryHandle, CollectionRevealHandle,
+    CollectionTreeToggleHandle,
+};
 use beui::unstyled::{ColorAreaHandle, ColorPickerArea, ColorPickerHue, ColorPickerSwatches};
 use beui::unstyled::{
     ColorPickerState, CompletionMenu, CompletionRowHandle, DateTimePickerCalendarHandle,
     DateTimePickerContentHandle, DateTimePickerFieldHandle, DateTimePickerSegmentHandle, HexText,
     ModalSheetHandle, NumberInputFieldHandle, NumberInputScrubberHandle, SheetGripHandle,
-    SheetHandle, TreeRevealHandle, TreeRowHandle, TreeToggleHandle,
+    SheetHandle,
 };
 use beui::unstyled::{
     CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
@@ -1900,73 +1904,80 @@ fn FolderTree() -> NodeId {
     });
     let item = Func::new(move |key: usize| {
         let (label, depth, parent) = OUTLINE[key];
-        TreeItem {
+        CollectionItem {
             label: label.to_owned(),
             depth,
             expandable: parent.is_none(),
             expanded: expanded.get().contains(&key),
+            ..CollectionItem::default()
         }
     });
-    let tree = ComponentRef::new();
     let viewport = NodeRef::new();
     view! {
         <Frame width=PANEL_WIDTH height=TREE_HEIGHT>
-            <List spacing=Space::None>
-                <ListItem grow=1.0>
-                    <PlainScroll @node_ref={&viewport}>
-                        <unstyled::Tree
-                            api=tree
-                            keys
-                            item
-                            selected={selected}
-                            ancestors={|key: usize| OUTLINE[key].2.into_iter().collect::<Vec<usize>>()}
-                            on_select={move |key: usize| selected.set(Some(key))}
-                            on_expand={move |(key, open): (usize, bool)| {
-                                expanded.update(|expanded| match open {
-                                    true => expanded.push(key),
-                                    false => expanded.retain(|held| *held != key),
-                                });
-                            }}
-                        >|handle: TreeRowHandle<usize>|
-                            <FolderRow handle />
-                        </unstyled::Tree>
-                    </PlainScroll>
-                </ListItem>
-                <unstyled::TreeReveal
-                    tree
-                    viewport
-                    on_reveal={move |_: usize| {}}
-                    face={move |handle: TreeRevealHandle| {
-                        let reveal = handle.reveal;
-                        view! {
-                            <unstyled::Button on_click={reveal}>|handle: ButtonHandle|
-                                <PillFace handle label="Show the selection" />
-                            </unstyled::Button>
-                        }
-                    }}
-                />
-            </List>
+            <unstyled::Collection
+                item
+                current={selected}
+                on_open={move |(key, _): (usize, u32)| selected.set(Some(key))}
+            >||
+                <List spacing=Space::None>
+                    <ListItem grow=1.0>
+                        <PlainScroll @node_ref={&viewport}>
+                            <unstyled::CollectionTree
+                                keys
+                                ancestors={|key: usize| OUTLINE[key].2.into_iter().collect::<Vec<usize>>()}
+                                on_expand={move |(key, open): (usize, bool)| {
+                                    expanded.update(|expanded| match open {
+                                        true => expanded.push(key),
+                                        false => expanded.retain(|held| *held != key),
+                                    });
+                                }}
+                            >|rows: CollectionEntriesHandle<usize>|
+                                <List spacing=Space::None>
+                                    <ForEach value={rows.keys} handle={rows.entries}>|key: usize|
+                                        <unstyled::CollectionEntry
+                                            entry_key={key}
+                                        >|handle: CollectionEntryHandle<usize>|
+                                            <FolderRow handle />
+                                        </unstyled::CollectionEntry>
+                                    </ForEach>
+                                </List>
+                            </unstyled::CollectionTree>
+                        </PlainScroll>
+                    </ListItem>
+                    <unstyled::CollectionReveal
+                        viewport
+                        on_reveal={move |_: usize| {}}
+                        face={move |handle: CollectionRevealHandle| {
+                            let reveal = handle.reveal;
+                            view! {
+                                <unstyled::Button on_click={reveal}>|handle: ButtonHandle|
+                                    <PillFace handle label="Show the selection" />
+                                </unstyled::Button>
+                            }
+                        }}
+                    />
+                </List>
+            </unstyled::Collection>
         </Frame>
     }
 }
 
 #[sample]
 #[component]
-fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
-    let TreeRowHandle {
+fn FolderRow(handle: CollectionEntryHandle<usize>) -> NodeId {
+    let CollectionEntryHandle {
         item,
         selected,
-        marked,
+        buries_current,
         focused,
         hovered,
-        toggle,
-        target,
         ..
     } = handle;
     let indent = create_memo(move || item.get().depth as f32 * 16.0);
     let label = create_memo(move || item.get().label);
     let fill = create_memo(
-        move || match (selected.get(), marked.get(), hovered.get()) {
+        move || match (selected.get(), buries_current.get(), hovered.get()) {
             (true, _, _) => ColorRole::AccentSoft,
             (false, true, _) => ColorRole::Control,
             (false, false, true) => ColorRole::State(StateShade::Hover),
@@ -1980,7 +1991,7 @@ fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
             </ListItem>
             <Frame width={Size::Xs}>
                 <List spacing=Space::None>
-                    <unstyled::TreeToggle item={item} toggle={toggle}>|handle: TreeToggleHandle| {
+                    <unstyled::CollectionTreeToggle>|handle: CollectionTreeToggleHandle| {
                         let glyph = create_memo(move || match handle.expanded.get() {
                             true => beui::icons::ICON_CHEVRON_DOWN,
                             false => beui::icons::ICON_CHEVRON_RIGHT,
@@ -1990,7 +2001,7 @@ fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
                                 <Icon glyph={glyph} />
                             </Text>
                         }
-                    }</unstyled::TreeToggle>
+                    }</unstyled::CollectionTreeToggle>
                 </List>
             </Frame>
             <ListItem grow=1.0>
@@ -2000,9 +2011,9 @@ fn FolderRow(handle: TreeRowHandle<usize>) -> NodeId {
                     focus={focused}
                     padding={Padding::symmetric(Space::Sm, Space::Xs2)}
                 >
-                    <unstyled::TreeRowArea target>
+                    <unstyled::CollectionEntryArea>
                         <Text>{label}</Text>
-                    </unstyled::TreeRowArea>
+                    </unstyled::CollectionEntryArea>
                 </Frame>
             </ListItem>
         </List>

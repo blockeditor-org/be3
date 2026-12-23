@@ -3,7 +3,7 @@ use crate::primitives::Text;
 use crate::reactive::*;
 use crate::styled::*;
 use crate::styled::{Frame, List};
-use crate::unstyled::TreeItem;
+use crate::unstyled::CollectionItem;
 
 /// A tree's or a tile grid's focused item taken away hands the keyboard to the item now in its
 /// place, as a list a row is deleted from keeps it.
@@ -19,10 +19,9 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
                 <Frame height={Size::Custom(200.0)}>
                     <Tree
                         keys={rows}
-                        item={|key: usize| TreeItem { label: format!("row {key}"), depth: 0, expandable: false, expanded: false }}
-                        selected=None
+                        item={|key: usize| CollectionItem { label: format!("row {key}"), ..CollectionItem::default() }}
                         row_test_id={|key: usize| format!("row.{key}")}
-                        on_open={move |key: usize| opened.update(|opened| opened.push(format!("row {key}")))}
+                        on_open={move |(key, _): (usize, u32)| opened.update(|opened| opened.push(format!("row {key}")))}
                     >|row: TreeRow<usize>|
                         <Text>{format!("row {}", row.key)}</Text>
                     </Tree>

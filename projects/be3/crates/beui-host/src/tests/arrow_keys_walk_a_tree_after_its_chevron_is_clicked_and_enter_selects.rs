@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::Text;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::TreeItem;
+use crate::unstyled::CollectionItem;
 
 #[test]
 fn arrow_keys_walk_a_tree_after_its_chevron_is_clicked_and_enter_selects() {
@@ -15,20 +15,20 @@ fn arrow_keys_walk_a_tree_after_its_chevron_is_clicked_and_enter_selects() {
             true => vec![0usize, 1, 2],
             false => vec![0usize],
         });
-        let item = move |key: usize| TreeItem {
+        let item = move |key: usize| CollectionItem {
             label: format!("row {key}"),
             depth: usize::from(key > 0),
             expandable: key == 0,
             expanded: expanded.get(),
+            ..CollectionItem::default()
         };
         view! {
             <Tree
                 api=tree
                 keys
                 item
-                selected=None
                 row_test_id={|key: usize| format!("tree.{key}")}
-                on_select={move |key: usize| chosen.update(|chosen| chosen.push(key))}
+                on_open={move |(key, _): (usize, u32)| chosen.update(|chosen| chosen.push(key))}
                 on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
             >|row: TreeRow<usize>|
                 <Text>{format!("row {}", row.key)}</Text>

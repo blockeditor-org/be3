@@ -1,4 +1,4 @@
-//! What a `Tree`'s rows and a `TileGrid`'s tiles share of dragging: each lifts a carry onto the
+//! What a `CollectionTree`'s rows and a `TileGrid`'s tiles share of dragging: each lifts a carry onto the
 //! drag board, and the whole collection is a drop site where an item lands into a row or among
 //! the rows, which part for it.
 
@@ -41,7 +41,7 @@ struct Site<K: 'static> {
     settling: StoredCell<bool>,
 }
 
-/// The items of one type a `Tree` or a `TileGrid` takes: `allows` says of an item, as it is
+/// The items of one type a `Collection` or a `TileGrid` takes: `allows` says of an item, as it is
 /// lifted and as the rows change under it, where it may go, which is asked of each place the
 /// pointer comes to; `commit` puts one there. A place that leaves everything as it is is no
 /// place, so `allows` turns it down: once a place among the rows is committed, the gap parted
@@ -92,12 +92,11 @@ struct Laid<K> {
     ends: Vec<(RowDrop<K>, RowDrop<K>)>,
 }
 
-/// The rows of a `Tree` or a `TileGrid`, as a drop reads them.
+/// The rows of a `CollectionTree` or a `TileGrid`, as a drop reads them.
 pub(crate) struct DropRows<K: 'static> {
     pub(crate) list: NodeRef,
     pub(crate) keys: Memo<Vec<K>>,
     pub(crate) parting: Parting<K>,
-    pub(crate) spacing: f32,
     /// The way a row is split: down a tree's row, across a tile.
     pub(crate) along: Direction,
     /// The places at the start and end of each of the keys.
@@ -150,9 +149,26 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
             let item = drag_board().carried_item().unwrap_or(Rect::ZERO);
             PartingGap {
                 before,
-                size: self.along.main(item.size()) + self.spacing,
+                size: self.along.main(item.size()) + untrack(|| self.spacing()),
             }
         }));
+    }
+
+    /// How far apart the rows rest, in the window: between the first two that are beside each
+    /// other.
+    fn spacing(self) -> f32 {
+        self.keys.with(|keys| {
+            keys.windows(2)
+                .find_map(|pair| {
+                    let (row, next) = (
+                        self.parting.resting(&pair[0])?,
+                        self.parting.resting(&pair[1])?,
+                    );
+                    let apart = self.along.main(next.min - row.max);
+                    (apart >= 0.0).then_some(apart)
+                })
+                .unwrap_or_default()
+        })
     }
 
     fn laid(self, allows: &AllowsNow<K>) -> Laid<K> {
@@ -162,13 +178,14 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
             .try_get()
             .and_then(|list| beui_view::drag::space().placed(list));
         let rows = list.map_or_else(Vec::new, |(list, scale)| {
+            let spacing = untrack(|| self.spacing()) / scale;
             let local = |pos: Pos2| Pos2::ZERO + (pos - list.min) / scale;
             keys.iter()
                 .enumerate()
                 .filter_map(|(at, key)| {
                     let rect = self.parting.resting(key)?;
                     let rect = Rect::from_min_max(local(rect.min), local(rect.max));
-                    Some((rect.expand(self.spacing / 2.0), at))
+                    Some((rect.expand(spacing / 2.0), at))
                 })
                 .collect()
         });

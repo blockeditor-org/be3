@@ -34,14 +34,16 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
     });
     let item = Func::new(move |path: String| {
         rows.with(|rows| {
-            rows.iter()
-                .find(|row| row.path == path)
-                .map_or_else(TreeItem::default, |row: &Row| TreeItem {
+            rows.iter().find(|row| row.path == path).map_or_else(
+                CollectionItem::default,
+                |row: &Row| CollectionItem {
                     label: row.label.clone(),
                     depth: row.depth,
                     expandable: row.expandable,
                     expanded: row.expanded,
-                })
+                    ..CollectionItem::default()
+                },
+            )
         })
     });
     // The block's first child, in an editor of its own: a block is never placed inside itself.
@@ -75,11 +77,9 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 <Tree
                     keys={keys}
                     item={item}
-                    selected={None}
                     spacing=ROW_SPACING
                     padding=PADDING
                     row_test_id={Func::new(|path: String| format!("block-debug.{path}"))}
-                    on_select={move |_: String| {}}
                     on_expand={move |(path, _): (String, bool)| {
                         toggled.update(|toggled| {
                             if !toggled.insert(path.clone()) {

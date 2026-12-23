@@ -758,19 +758,17 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
     };
     let item = move |key: TreeKey| {
         rows.with(|rows| {
-            rows.iter().find(|row| row.key == key).map(|row| TreeItem {
-                label: row.name.clone(),
-                depth: row.depth,
-                expandable: row.expandable,
-                expanded: row.expanded,
-            })
+            rows.iter()
+                .find(|row| row.key == key)
+                .map(|row| CollectionItem {
+                    label: row.name.clone(),
+                    depth: row.depth,
+                    expandable: row.expandable,
+                    expanded: row.expanded,
+                    ..CollectionItem::default()
+                })
         })
-        .unwrap_or(TreeItem {
-            label: String::new(),
-            depth: 0,
-            expandable: false,
-            expanded: false,
-        })
+        .unwrap_or_default()
     };
     let selected_key =
         create_memo(move || held.with(|held| held.as_ref().and_then(|held| held.selected.clone())));
@@ -811,15 +809,18 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                 <Tree
                     keys
                     item
-                    selected={selected_key}
+                    current={selected_key}
                     spacing=Space::Xs2
                     row_test_id={move |key: TreeKey| match key.id() {
                         Some(id) => format!("picker.link.{id}"),
                         None => "picker.link.shared".to_owned(),
                     }}
-                    on_select={move |key: TreeKey| act.call(PickAction::Select(key))}
-                    on_open={move |key: TreeKey| {
-                        if let Some(row) = rows.with_untracked(|rows| rows.iter().find(|row| row.key == key).cloned()) {
+                    on_open={move |(key, clicks): (TreeKey, u32)| {
+                        act.call(PickAction::Select(key.clone()));
+                        let row = rows.with_untracked(|rows| {
+                            rows.iter().find(|row| row.key == key).cloned()
+                        });
+                        if let Some(row) = row.filter(|_| clicks >= 2) {
                             link(row);
                         }
                     }}

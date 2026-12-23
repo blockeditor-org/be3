@@ -1,6 +1,6 @@
 use super::*;
 use crate::styled::{ItemMenu, Text, Tree, TreeRow};
-use crate::unstyled::TreeItem;
+use crate::unstyled::CollectionItem;
 
 #[test]
 fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
@@ -9,11 +9,10 @@ fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
         view! {
             <Tree
                 keys={vec![0usize, 1]}
-                item={|row: usize| TreeItem {
+                item={|row: usize| CollectionItem {
                     label: format!("Row {row}"),
-                    ..TreeItem::default()
+                    ..CollectionItem::default()
                 }}
-                selected=None
                 row_test_id={|row: usize| format!("tree.{row}")}
                 menu={move |_: usize| Some(ItemMenu {
                     items: view! {
