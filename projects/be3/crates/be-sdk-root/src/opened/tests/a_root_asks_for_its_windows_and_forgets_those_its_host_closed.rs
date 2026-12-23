@@ -1,5 +1,5 @@
 use be_lib_geometry::vec2;
-use be_wasm_root_api::ShownWindow;
+use be_wasm_root_api::{ShownWindow, WindowSize};
 
 use super::*;
 
