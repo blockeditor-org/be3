@@ -36,8 +36,8 @@ pub fn panic_on_errors(device: &wgpu::Device, lost: &Lost) {
 }
 
 #[derive(Clone)]
-/// What every renderer on one device and surface format shares: the glyph atlases and
-/// uploaded images (kept while any renderer drew them last frame). Give every window or panel
+/// What every renderer on one device and surface format shares: Vello's pipelines, the glyph
+/// atlases and uploaded images (kept while any renderer drew them last frame). Give every window or panel
 /// on a device a `Renderer` over the same `Resources`. A full atlas is replaced rather than
 /// cleared and a renderer draws with what it was prepared against, so renderers sharing it may
 /// prepare, render and submit in any order.
@@ -49,6 +49,9 @@ pub(crate) struct Shared {
     pub(crate) atlas: Atlas,
     pub(crate) colors: Option<Atlas>,
     pub(crate) pictures: HashMap<ImageId, Picture>,
+    /// The Vello renderer for each format drawn on that the others share the pipelines of, as
+    /// making those compiles Vello's shaders. It draws nothing itself.
+    vello: HashMap<wgpu::TextureFormat, vello_gpu::Renderer>,
     pub(crate) epoch: u64,
     pub(crate) lost: Lost,
 }
@@ -70,6 +73,7 @@ impl Resources {
             atlas: Atlas::new(device, "beui glyph atlas"),
             colors: None,
             pictures: HashMap::default(),
+            vello: HashMap::default(),
             epoch: 0,
         })))
     }
@@ -119,6 +123,28 @@ impl Resources {
 }
 
 impl Shared {
+    /// A Vello renderer for targets of `format`, `size` large to begin with.
+    pub(crate) fn vello(
+        &mut self,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        (width, height): (u32, u32),
+    ) -> (vello_gpu::Renderer, vello_gpu::Resources) {
+        let device = &self.device;
+        let side = |side: u32| side.clamp(1, u32::from(u16::MAX)) as u16;
+        self.vello
+            .entry(format)
+            .or_insert_with(|| {
+                let config = vello_gpu::RenderTargetConfig {
+                    format,
+                    width: 1,
+                    height: 1,
+                };
+                vello_gpu::Renderer::new(device, queue, &config).0
+            })
+            .another(side(width), side(height))
+    }
+
     pub(crate) fn full(&self) -> bool {
         self.atlas.full || self.colors.as_ref().is_some_and(|colors| colors.full)
     }
