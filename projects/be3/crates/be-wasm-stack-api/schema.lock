@@ -458,6 +458,7 @@ enum SetAside
   3 Withheld
   4 Misplaced
   5 Uncombined
+  6 Entries
 
 enum ShareAccess
   1 View
@@ -726,6 +727,7 @@ struct UnsentEdit
   3 offerable
   4 aside
   5 kept_edits
+  6 entries
 
 interface services
   1 pick_file

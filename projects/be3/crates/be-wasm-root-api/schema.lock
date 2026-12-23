@@ -14,6 +14,10 @@ struct AskedOfWindow
   9 accessibility
   10 background
 
+struct CloseAsked
+  1 times
+  2 stopping
+
 struct CompositorDeliverArgs
   1 window
   2 scale
