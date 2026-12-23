@@ -6,11 +6,5 @@ use beui::styled::*;
 
 #[component]
 fn Case(numbers: Signal<Vec<u32>>) -> NodeId {
-    view! {
-        <List spacing=Space::None>
-            <ForEach value={numbers}>|number: String|
-                <Spacer />
-            </ForEach>
-        </List>
-    } //~ ERROR u32
+    view! { <List spacing=Space::None><ForEach value={numbers}>|number: String| <Spacer /></ForEach></List> } //~ ERROR u32
 }
