@@ -60,7 +60,8 @@ pub struct Docks {
     declared: HashMap<EditorInstanceId, DockDeclaration>,
     hosting: HashMap<(EditorInstanceId, ChildId), Hosting>,
     /// The children whose placer holds the tab they are placed in (`DockHold`, until `Released`):
-    /// each stays open while that tab is hidden, whether or not it declares a dock.
+    /// each stays open while that tab is hidden. A placer that joins another dock holds none of
+    /// its tabs itself: its declaration says which it has (`alive`).
     held: HashSet<(EditorInstanceId, ChildId)>,
     delivered: HashMap<(EditorInstanceId, ChildId), DockDeclaration>,
     /// The `epoch` of the last declaration or withdrawal sent for each docked child, from one
@@ -438,18 +439,23 @@ impl Docks {
         if record.placed || self.offscreen.contains(&placer) {
             return true;
         }
-        let held = self.held.contains(&(placer, child));
         match docked.contains(&placer) {
+            // The root holds its tabs, so its own declaration says whether it still has this one,
+            // unless the tab shows another child by now.
             true => {
-                let declares = self
-                    .instance_of(placer, record)
-                    .is_some_and(|instance| self.declared.contains_key(&instance));
-                (held || declares)
+                let shows_another = self.children.get(&placer).is_some_and(|children| {
+                    children
+                        .values()
+                        .any(|other| other.placed && !other.frame && other.tab == record.tab)
+                });
+                !shows_another
                     && self.declared.get(&placer).is_some_and(|declaration| {
                         declaration.tab(&DockTabPath::own(record.tab)).is_some()
                     })
             }
-            false => held || self.hosting.contains_key(&(placer, child)),
+            false => {
+                self.held.contains(&(placer, child)) || self.hosting.contains_key(&(placer, child))
+            }
         }
     }
 
@@ -745,14 +751,11 @@ impl Docks {
             instance: root,
             child,
         } = child;
-        let changed = match hold {
+        match hold {
             DockHold::Released => self.held.remove(&(root, child)),
             DockHold::Hosted(_) | DockHold::Placing => self.held.insert((root, child)),
         };
         if self.joins(root) {
-            if changed {
-                self.refresh();
-            }
             return;
         }
         let Some(record) = self

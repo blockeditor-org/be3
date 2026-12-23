@@ -15,7 +15,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::is_own_settings;
 use be_sdk_beui::{
-    BlockParent, BlockQuery, ContentProjection, Editor, LayeredSettings, PushDevice,
+    BlockParent, BlockQuery, ContentProjection, Editor, LayeredSettings, LoadingPane, PushDevice,
     PushDeviceWatch,
 };
 use be_type_settings::EditorSettingsContent;
@@ -66,7 +66,8 @@ impl Layer for SettingsProfileContent {
 pub fn SettingsView(editor: Editor) -> NodeId {
     let settings = editor.block_content::<SettingsContent>();
     let block = editor.block_id();
-    let own = create_memo(move || is_own_settings(&editor, block));
+    let ours = create_memo(move || is_own_settings(&editor, block));
+    let own = create_memo(move || ours.get() == Some(true));
     let blocked = blocked(editor, settings, own);
     let blocks = editor.blocks();
     let _graph = store((
@@ -75,9 +76,18 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     ));
     let shown = shown_block(editor);
     let push_device = editor.watch::<PushDeviceWatch>();
+    // Nothing of it shows before the account's settings are known, which say what of it can be
+    // changed: it would be drawn twice.
+    let known = create_memo(move || ours.get().is_some());
+    let loading = || {
+        view! {
+            <LoadingPane label="Loading settings…" />
+        }
+    };
     view! {
+        <Show value={known} fallback={loading}>
         <Page>
-            <Show value={move || !own.get()}>
+            <Show value={move || ours.get() == Some(false)}>
                 <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
             </Show>
             <Section title="This device">
@@ -127,6 +137,7 @@ pub fn SettingsView(editor: Editor) -> NodeId {
             </Show>
             <Organization editor={editor} shown={shown} />
         </Page>
+        </Show>
     }
 }
 
@@ -428,11 +439,8 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
             .and_then(|list| list.into_iter().next())
             .and_then(|info| info.parent?.block())
     });
-    let own = create_memo(move || {
-        parent
-            .get()
-            .is_some_and(|parent| is_own_settings(&editor, parent))
-    });
+    let ours = create_memo(move || is_own_settings(&editor, parent.get()?));
+    let own = create_memo(move || ours.get() == Some(true));
     let setup = DeviceSetup::new(editor, profile, parent);
     let blocked = blocked(editor, profile, own);
     let client = editor.host().client_id();
@@ -497,7 +505,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                 false => String::new(),
             }}
         >
-            <Show value={move || !own.get()}>
+            <Show value={move || ours.get() == Some(false)}>
                 <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
             </Show>
             <DeviceSection setup={setup} blocked={blocked} />
