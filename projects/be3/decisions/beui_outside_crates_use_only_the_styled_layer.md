@@ -8,7 +8,7 @@ needs from one opt-in module, `beui::canvas` (`Drawing`, `Canvas`, `CanvasItem`,
 crates and files that may use it (`CANVAS_USERS`): those that draw their own content and those that show
 what other programs draw. One that lacks a component gets it in styled instead: a surface over a page
 is a `Dialog`, a `Fullscreen` or a `Toasts`; what shows in one place or another is a
-`Kept`; a bar whose presses leave the focus alone is a `ToolPill`, which always does. A native or terminal port of the styled
+`Kept`; a bar whose presses leave the focus alone is a `Toolbar`, which always does. A native or terminal port of the styled
 layer would host that as one custom view, as an `NSView` or an Android `View` is hosted
 (projects/be3/decisions/beui_styled_api_is_semantic.md).
 
@@ -24,4 +24,4 @@ need nightly's rustdoc JSON or a list kept by hand.
 
 ## Why
 
-A crate that needs a face of its own is a sign of a missing styled component. Auditing each import produced styled components such as `SwatchButton`, `TileButton`, `ToolPill`, `Banner`, and `MenuButton`'s `leading` slot, replacing private faces (database's `ControlFace`, be-sdk-beui's `BottomDock` and infinite-canvas's `ZoomPill`).
+A crate that needs a face of its own is a sign of a missing styled component. Auditing each import produced styled components such as `SwatchButton`, `TileButton`, `Toolbar`, `Banner`, and `Button`'s `leading` slot, replacing private faces (database's `ControlFace`, be-sdk-beui's `BottomDock` and infinite-canvas's `ZoomPill`).

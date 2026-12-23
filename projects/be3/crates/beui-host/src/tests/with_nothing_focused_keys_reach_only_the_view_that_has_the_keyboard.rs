@@ -1,7 +1,7 @@
 use super::*;
 use crate::WindowHandle;
 use crate::reactive::*;
-use crate::styled::{Button, ToolPill};
+use crate::styled::{Button, Toolbar};
 use crate::unstyled::Window;
 use crate::{WindowId, WindowReport};
 
@@ -22,9 +22,9 @@ fn Tools(name: &'static str, group: u64, bar: WindowId, hits: Signal<Vec<&'stati
                 <Button @test_id={format!("{name}.page")} label="Page" />
             </Window>
             <Window id={bar} group={Some(group)} size={vec2(200.0, 40.0)}>|_: WindowHandle|
-                <ToolPill>
+                <Toolbar>
                     <Button @test_id={name} label={name} />
-                </ToolPill>
+                </Toolbar>
             </Window>
         </List>
     }

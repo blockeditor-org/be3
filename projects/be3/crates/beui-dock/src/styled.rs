@@ -1,8 +1,9 @@
 use beui_components_styled::button::{Button, ButtonRole, ButtonSize};
-use beui_components_styled::frame::{ColorRole, Frame as PanelFrame};
+use beui_components_styled::frame::{Border, ColorRole, Frame as PanelFrame, Radius};
+use beui_components_styled::list::List as PanelList;
 use beui_components_styled::scroll::Scroll;
-use beui_components_styled::tokens::Space;
-use beui_components_styled::tool_pill::ToolPill;
+use beui_components_styled::tokens::{Padding, Space};
+use beui_components_styled::toolbar::Toolbar;
 use beui_components_unstyled::menu::MenuNodes;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -25,6 +26,12 @@ pub(crate) fn DockPanel(content: BuildFn<NodeId>) -> NodeId {
     }
 }
 
+/// The fill of a bar beside its dock, and of the band beui-dock-host lays such bars in.
+pub const BAND_FILL: ColorRole = ColorRole::Surface;
+
+/// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded over
+/// its dock, flat in a band beside it. Offered less than it needs, it lets `.shrink(..)`
+/// children narrow (through `least_length`) before it scrolls.
 #[component]
 pub fn DockBarSurface(
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
@@ -32,14 +39,40 @@ pub fn DockBarSurface(
 ) -> NodeId {
     let bar = use_dock_bar();
     let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
+    let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
+    let band = create_memo(move || bar.is_some_and(|bar| bar.placement().is_beside()));
+    let fill = create_memo(move || match band.get() {
+        true => BAND_FILL,
+        false => ColorRole::Control,
+    });
+    let border = create_memo(move || (!band.get()).then_some(Border::DEFAULT));
+    let radius = create_memo(move || match band.get() {
+        true => Radius::None,
+        false => Radius::Full,
+    });
+    // The first and last tools stand further in than the rest of the bar's edge, clear of the
+    // curve its ends are cut to.
+    let padding = create_memo(move || match (band.get(), direction.get()) {
+        (true, _) => Padding::all(Space::Xs),
+        (false, Direction::Horizontal) => Padding::symmetric(Space::Md, Space::Xs),
+        (false, Direction::Vertical) => Padding::symmetric(Space::Xs, Space::Md),
+    });
     view! {
-        <ToolPill
-            @node_ref=&surface
-            direction={move || bar.map_or(Direction::Horizontal, |bar| bar.direction())}
-            band={move || bar.is_some_and(|bar| bar.placement().is_beside())}
-            spacing={spacing}
-            children
-        />
+        <Interactive @node_ref=&surface press_focus=false>
+            <PanelFrame fill={fill} border={border} radius={radius}>
+                <PanelList direction={direction} spacing=Space::None>
+                    <ListItem shrink=1.0>
+                        <Scroll direction={direction} fit=true>
+                            <ListItem shrink=1.0>
+                                <PanelFrame padding={padding}>
+                                    <Toolbar direction={direction} spacing={spacing} children />
+                                </PanelFrame>
+                            </ListItem>
+                        </Scroll>
+                    </ListItem>
+                </PanelList>
+            </PanelFrame>
+        </Interactive>
     }
 }
 

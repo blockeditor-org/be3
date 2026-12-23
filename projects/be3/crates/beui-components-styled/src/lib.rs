@@ -1,4 +1,3 @@
-pub mod action_bar;
 pub mod action_row;
 mod back_slide;
 pub mod backdrop;
@@ -61,11 +60,10 @@ pub mod theme;
 pub mod tile_button;
 pub mod toast;
 pub mod tokens;
-pub mod tool_pill;
+pub mod toolbar;
 pub mod tooltip;
 pub mod treemap;
 
-pub use action_bar::{ActionBar, ActionLabels};
 pub use action_row::ActionRow;
 pub use back_slide::BackSlide;
 pub use backdrop::{Backdrop, Scrim};
@@ -179,7 +177,7 @@ pub use theme::{
 pub use tile_button::TileButton;
 pub use toast::Toasts;
 pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke, TileSize};
-pub use tool_pill::ToolPill;
+pub use toolbar::{Toolbar, ToolbarRoom};
 pub use tooltip::{TOOLTIP_PLACEMENT, Tooltip};
 pub use treemap::Treemap;
 

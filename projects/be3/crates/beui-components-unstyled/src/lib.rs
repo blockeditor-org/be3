@@ -1,5 +1,4 @@
 pub mod accessibility;
-pub mod action_bar;
 pub mod actions;
 pub mod anchored;
 pub mod back_slide;
@@ -74,7 +73,6 @@ mod wheel_latch;
 pub mod window;
 
 pub use accessibility::labelled_node;
-pub use action_bar::{ActionBar, ActionBarHandle, ActionLabels, title_action};
 pub use actions::{
     Action, ActionBuilder, ActionScope, Chord, MenuNode, Pin, Submenu, action_checked,
     action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,
@@ -212,7 +210,7 @@ pub use toast::{
     ToastsHandle,
 };
 pub use toggle::{Toggle, ToggleApi, ToggleHandle};
-pub use toolbar::Toolbar;
+pub use toolbar::{Toolbar, ToolbarActions, ToolbarActionsHandle, ToolbarRoom, title_action};
 pub use tooltip::{TOOLTIP_COOL_DOWN, TOOLTIP_DELAY, Tooltip, TooltipHandle};
 pub use treemap::{
     TREEMAP_MOST_TILES, Treemap, TreemapHandle, TreemapItem, TreemapTile, TreemapTileHandle,

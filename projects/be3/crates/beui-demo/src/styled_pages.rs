@@ -790,7 +790,7 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Pressable content" code={vec![PressableRow::SOURCE]}>
                 <PressableRow />
             </Sample>
-            <Sample title="Tool pill" code={vec![ZoomControls::SOURCE]}>
+            <Sample title="Toolbar" code={vec![ZoomControls::SOURCE]}>
                 <ZoomControls />
             </Sample>
             <Sample title="Tooltips on hover and focus" code={vec![HoverTooltip::SOURCE]}>
@@ -1034,7 +1034,7 @@ fn ZoomControls() -> NodeId {
     let readout = create_memo(move || format!("{}%", zoom.get()));
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <ToolPill @test_id="demo.tool-pill">
+            <Toolbar @test_id="demo.toolbar-sample">
                 <Button
                     icon_only=true
                     glyph=ICON_ZOOM_OUT
@@ -1055,10 +1055,10 @@ fn ZoomControls() -> NodeId {
                     label="Zoom in"
                     role=ButtonRole::Quiet
                     size=ButtonSize::Toolbar
-                    @test_id="demo.tool-pill.zoom-in"
+                    @test_id="demo.toolbar-sample.zoom-in"
                     on_click={move || zoom.update(|zoom| *zoom += 25)}
                 />
-            </ToolPill>
+            </Toolbar>
         </List>
     }
 }
@@ -1883,7 +1883,7 @@ pub(crate) fn MenusPage() -> NodeId {
             <Sample title="Menus built from actions" code={vec![ActionMenu::SOURCE]}>
                 <ActionMenu />
             </Sample>
-            <Sample title="Action bar" code={vec![EditorActions::SOURCE]}>
+            <Sample title="Toolbar of actions" code={vec![EditorActions::SOURCE]}>
                 <EditorActions />
             </Sample>
             <Sample title="Menu buttons" code={vec![SortMenus::SOURCE]}>
@@ -1948,23 +1948,24 @@ fn EditorActions() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text color=TextColor::Muted>
-                "An action bar shows the actions pinned to it and offers the rest under More. \
-                 A bar of icons shows a labelled action by its icon, and one with no icon \
-                 (Publish) in the menu. Where there is no room for labels, the actions pinned \
-                 with one move into the menu too."
+                "A toolbar shows the actions pinned to it and offers the rest under More. Where \
+                 there is no room for labels, the actions pinned with one move into the menu \
+                 too. One down a side shows a labelled action by its icon, and one with no icon \
+                 (Publish) in the menu."
             </Text>
-            <ActionBar menu={menu.clone()} test_prefix={"bar".to_owned()} />
-            <ActionBar
-                menu={menu.clone()}
-                labels=ActionLabels::Icons
-                test_prefix={"bar.icons".to_owned()}
-            />
-            <ActionBar
-                menu
-                labels=ActionLabels::Overflow
-                size=ButtonSize::Regular
+            <Toolbar actions={menu.clone()} test_prefix={"bar".to_owned()} />
+            <Toolbar
+                actions={menu.clone()}
+                room=ToolbarRoom::Phone
                 test_prefix={"bar.narrow".to_owned()}
             />
+            <List direction=Direction::Horizontal spacing=Space::None>
+                <Toolbar
+                    actions={menu}
+                    direction=Direction::Vertical
+                    test_prefix={"bar.icons".to_owned()}
+                />
+            </List>
             <Text style=TextStyle::CAPTION>{said}</Text>
         </List>
     }

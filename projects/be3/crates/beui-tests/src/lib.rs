@@ -284,8 +284,8 @@ pub fn Fixture(name: String) -> Root {
         "pointer_lock" => view! {
             <surfaces::PointerLockFixture />
         },
-        "action_bar" => view! {
-            <surfaces::ActionBarFixture />
+        "toolbar" => view! {
+            <surfaces::ToolbarFixture />
         },
         "progress" => view! {
             <surfaces::ProgressFixture />

@@ -118,9 +118,8 @@ forward, as the canvas's selection bar does with the Inspector.
 Prefer one layout for both. The canvas keeps tools and zoom in `DockBar`s the
 user can move to any edge or window, and the text editor its format bar, in a
 band beside its bottom edge (`DockBarPlacement::Beside`), so on a phone it sits
-above the on-screen keyboard and never covers the text. `be_sdk_beui::Toolbar` is for a band
-outside a dock (the file tree's); its buttons scroll sideways on a narrow
-frame. `narrow_chrome()` tests the frame's width, which a desktop pane can be
+above the on-screen keyboard and never covers the text. A `Toolbar`
+outside a dock lies on what the app draws under it (the file tree's band). `narrow_chrome()` tests the frame's width, which a desktop pane can be
 too; `phone_layout()` says the shell lays out as on a phone (its frame's
 `FrameSpec::phone`, which the host sets on every frame from what the shell
 says, `EditorHost::set_phone_layout`).

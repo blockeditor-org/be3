@@ -12,7 +12,7 @@ fn laid_out(harness: &Harness, test_id: &str) -> bool {
 }
 
 #[test]
-fn an_action_bar_keeps_the_pins_it_has_room_for_and_offers_the_rest() {
+fn a_toolbar_keeps_the_pins_it_has_room_for_and_offers_the_rest() {
     let _root = crate::reactive::RootScope::new();
     let narrow = create_signal(false);
     let document = build_node(move || {
@@ -39,10 +39,10 @@ fn an_action_bar_keeps_the_pins_it_has_room_for_and_offers_the_rest() {
                     let menu = menu.clone();
                     match narrow {
                         false => view! {
-                            <ActionBar menu />
+                            <Toolbar actions=menu />
                         },
                         true => view! {
-                            <ActionBar menu labels=ActionLabels::Overflow title=true />
+                            <Toolbar actions=menu room=ToolbarRoom::Phone />
                         },
                     }
                 }</Dynamic>
