@@ -110,14 +110,14 @@ pub(crate) trait Backend: ActionsHost {
 }
 
 /// What the action registry (`crate::actions`) asks of a document, which each core answers its
-/// own way: the focus path, the key window and which window hosts which, listening for keys,
+/// own way: the focus path, the view with the keyboard and which window hosts which, listening for keys,
 /// running requested actions, publishing groups and intercepted keys, and the document's scope.
 /// `crate::actions_host` reaches the active core's.
 pub(crate) trait ActionsHost {
     /// The focused node and its ancestors, innermost first.
     fn focus_ancestry() -> Vec<NodeId>;
-    /// The window that has the keyboard, if any.
-    fn key_window() -> Option<WindowId>;
+    /// Whether `window` is of the view that has the keyboard.
+    fn in_key_view(window: WindowId) -> bool;
     /// Which window hosts which, as (hosted, host) pairs.
     fn window_hosts() -> Vec<(WindowId, WindowId)>;
     /// The focused node, as it changes.

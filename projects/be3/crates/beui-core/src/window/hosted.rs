@@ -252,17 +252,6 @@ impl Document {
         WindowId::MAIN
     }
 
-    /// The hosted window an overlay window is shown inside. Key listeners at
-    /// `KeyAt::Window` and actions belong to this window, so two app views each keep their
-    /// own Escape and shortcuts.
-    pub(crate) fn host_window_of(&self, window: WindowId) -> WindowId {
-        self.windows
-            .nodes
-            .iter()
-            .find(|(id, node)| *id == window && self.contains(*node))
-            .map_or(WindowId::MAIN, |(_, node)| self.window_of((*node).into()))
-    }
-
     pub fn window_hosts(&self) -> Vec<(WindowId, WindowId)> {
         self.windows
             .nodes
@@ -300,12 +289,19 @@ impl Document {
 
     /// Whether `node` is in the view that has the keyboard.
     pub(crate) fn in_key_view(&self, node: NodeId) -> bool {
-        self.key_window().is_none_or(|window| {
-            let key = self
-                .window_node(window)
-                .and_then(|root| self.view_of(root.into()));
-            self.view_of(node) == key
-        })
+        self.key_window()
+            .is_none_or(|window| self.view_of(node) == self.view_of_window(window))
+    }
+
+    /// Whether `window` is of the view that has the keyboard.
+    pub fn window_in_key_view(&self, window: WindowId) -> bool {
+        self.key_window()
+            .is_none_or(|key| self.view_of_window(window) == self.view_of_window(key))
+    }
+
+    fn view_of_window(&self, window: WindowId) -> Option<KeyView> {
+        self.window_node(window)
+            .and_then(|root| self.view_of(root.into()))
     }
 
     /// Whether `node` is around the window keys go to, as an editor's scope is around the window
