@@ -48,13 +48,15 @@ pub(crate) struct Intercepting {
     seen: Option<(u64, u64)>,
 }
 
-/// A surface of the root's own that takes chords ahead of the focus.
+/// A surface of the root's own that takes chords ahead of the focus, and the system's back where
+/// no app does.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Interceptor {
     /// The layer showing it, and its surface.
     pub layer: LayerId,
     pub surface: Surface,
     pub chords: Vec<KeyChord>,
+    pub handles_back: bool,
 }
 
 /// Where the chords of each that takes some ahead of the focus go.
@@ -86,7 +88,7 @@ impl Embedding {
     }
 
     /// Has the surface of the root's own `by` take its chords ahead of the focus, and of the
-    /// session's screen; none for none.
+    /// session's screen, and the system's back after the apps; none for none.
     pub fn intercept_by(&mut self, by: Option<Interceptor>) {
         if self.intercepting.by != by {
             self.intercepting.by = by;

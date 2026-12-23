@@ -737,7 +737,8 @@ impl Embedding {
 
     /// Hands the system's back (`Input::Back`), which the router gives the root's own layer, to
     /// the topmost screen shown in `window` whose app takes it (`window-requests.handles-back`),
-    /// as be-host gives it to the topmost view that handles it. A surface of the root's own that
+    /// as be-host gives it to the topmost view that handles it, or to the root's own surface that
+    /// shows what the apps are in (`intercept_by`), which goes back once nothing in it does. A surface of the root's own that
     /// captures presses (a dialog, the lock screen) takes it from everything beneath, and while an
     /// editor presents, the root's layer answers for it.
     fn hand_back(&self, window: Option<u64>, delivered: Vec<Delivery>) -> Vec<Delivery> {
@@ -761,7 +762,12 @@ impl Embedding {
                                 .is_some_and(|requests| requests.handles_back)
                         })
                 });
-                match over.or(taker.filter(|_| !presenting)) {
+                let around = self.intercepting.by.as_ref().filter(|by| by.handles_back);
+                let around = around.and_then(|by| {
+                    let mut shown = self.windows.layers(window).iter();
+                    shown.find(|layer| layer.shown && layer.id == by.layer)
+                });
+                match over.or(taker.or(around).filter(|_| !presenting)) {
                     Some(layer) => Delivery {
                         target: layer.id,
                         surface: layer.surface,

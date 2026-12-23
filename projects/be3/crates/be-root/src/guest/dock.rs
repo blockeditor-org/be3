@@ -320,12 +320,15 @@ impl RootDock {
         self.surface.ime(layer)
     }
 
-    /// The chords it takes ahead of the apps in its bodies (`Embedding::intercept_by`).
+    /// The chords it takes ahead of the apps in its bodies, and whether it goes back
+    /// (`Embedding::intercept_by`).
     pub(super) fn interceptor(&self) -> Interceptor {
+        let requests = self.surface.requests();
         Interceptor {
             layer: DOCK_LAYER,
             surface: Surface::Root(DOCK_SURFACE),
-            chords: self.surface.requests().intercepted_keys.clone(),
+            chords: requests.intercepted_keys.clone(),
+            handles_back: requests.handles_back,
         }
     }
 }
