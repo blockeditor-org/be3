@@ -1008,8 +1008,10 @@ in the account's block (`Peer::save_pin`); an unverifiable newer key is not used
   opens a wrap depends on its sender:
   - **A contact's** opens with the reader's retired secret while the contact may not have followed
     the reader's move (`OwnContact::holds`), and by the contact's old key until the reader follows
-    the contact's; the reader's device seals it again to its own new key (`PutKeys::Reseal`), so
-    one the contact sealed with a key it replaced still counts. The escrow key and the settings'
+    the contact's; the reader's device seals it again to its own new key, as from the contact's
+    (`PutKeys::Reseal`). So one the contact sealed with a key it replaced still counts only while
+    its key change waits in the reader's mailbox: followed, or its chain broken and the two linked
+    again, there is nothing left to open it by, and the contact or an editor seals the key again. The escrow key and the settings'
     data keys are sealed only between contacts, so an administrator's new phrase always reads
     those.
   - **Anyone else's** opens with neither: a retired secret would open what whoever took the old
@@ -1672,8 +1674,10 @@ keeps, so it can also withhold or drop them, or put one there that does not
 open: the device then finds the contact's chain broken and lists them as not
 confirmed, sealing nothing to them and taking what their verified keys sign as
 a replaced key's, until a new link. That is a downgrade to unverified, which
-the server could already cause by withholding; it cannot forge a change, nor
-hide one beyond withholding it.
+the server could already cause by withholding; it cannot forge a change. If it
+withholds every change of a contact's, a device learns of none: it keeps the
+key it verified, so whoever stole that key still passes for the contact, and
+what they seal with it still opens, within that contact's access.
 
 It still decides, and devices trust it for: which held key is a block's current
 data key and which epoch is newest, among the rows its keys name, since a wrap

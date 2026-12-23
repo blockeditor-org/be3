@@ -100,9 +100,13 @@ async fn a_kind_open_inside_passes_from_one_viewer_inside_to_another() {
         unsealed(&mut sharer).await.contains(&(key, viewer_id)),
         "the viewer is nobody's contact but the sharer's, and the sharer is not asked to pass the kind on"
     );
+    let from_sharer = |sealed: &[u8]| WrappedKey {
+        sealed_by: Some(test_secret(sharer_id).public().0),
+        ..wrap(key, WrappedBy::Account(viewer_id), sealed)
+    };
     let passed = put(
         &mut sharer,
-        vec![wrap(key, WrappedBy::Account(viewer_id), b"for the viewer")],
+        vec![from_sharer(b"for the viewer")],
     )
     .await;
     assert!(matches!(passed, Ok(())), "{passed:?}");
@@ -129,11 +133,7 @@ async fn a_kind_open_inside_passes_from_one_viewer_inside_to_another() {
         assert!(unsealed(&mut sharer).await.contains(&(key, viewer_id)));
         let again = put(
             &mut sharer,
-            vec![wrap(
-                key,
-                WrappedBy::Account(viewer_id),
-                b"for the viewer again",
-            )],
+            vec![from_sharer(b"for the viewer again")],
         )
         .await;
         assert!(matches!(again, Ok(())), "{again:?}");
