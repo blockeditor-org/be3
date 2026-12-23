@@ -48,60 +48,67 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
         crate::Waker::default(),
         &[accepted(spec), Delivery::New(INSTANCE)],
     );
-    let mut sent = Vec::new();
     executor
         .enter(|| runtime.step(vec![opening()], &wire))
         .expect("the editor opens");
-    let mut host = Wire::default();
-    let mut heard = Vec::new();
-    executor
-        .step(Vec::new(), &mut sent)
-        .expect("the app's frames go out");
-    for frame in sent.drain(..) {
-        host.receive(&frame, &mut heard)
-            .expect("the app's frames decode");
-    }
-    heard.clear();
 
-    let asking = |pass| Asking {
-        drawing: true,
-        seen: true,
-        now: Duration::from_millis(1),
-        pass,
-        held: false,
-        holds_input: false,
-    };
+    let mut host = Wire::default();
     let mut pacing = Pacing::default();
-    pacing.need();
-    assert_eq!(pacing.ask(asking(1)), Ask::Draw);
-    host.send([AppCall::Draw {
-        now_micros: 1,
-        wall_micros: 1,
-        seen: true,
-    }]);
-    executor
-        .step(host.take_outbound(), &mut sent)
-        .expect("the host's frames decode");
-    HOST.with_borrow(|host| host.as_ref().expect("it opened").waker().wake());
-    executor
-        .enter(|| runtime.step(wire.take_inbox(), &wire))
-        .expect("the draw is taken in");
-    executor
-        .step(Vec::new(), &mut sent)
-        .expect("the app's frames go out");
-    for frame in sent {
-        host.receive(&frame, &mut heard)
-            .expect("the app's frames decode");
-    }
-    for heard in &heard {
-        match heard {
-            Heard::LaidOut(_) => pacing.laid_out(),
-            Heard::FrameNeeded => pacing.app_needs(),
-            Heard::Presented(_) => {
-                pacing.presented(Duration::from_millis(1), false, None, false);
-            }
-            _ => {}
+    // The app takes a draw in and answers it, and the host hears what it said, in order.
+    let mut draw = |pacing: &mut Pacing| {
+        let mut sent = Vec::new();
+        host.send([AppCall::Draw {
+            now_micros: 1,
+            wall_micros: 1,
+            seen: true,
+        }]);
+        executor
+            .step(host.take_outbound(), &mut sent)
+            .expect("the host's frames decode");
+        executor
+            .enter(|| runtime.step(wire.take_inbox(), &wire))
+            .expect("the draw is taken in");
+        executor
+            .step(Vec::new(), &mut sent)
+            .expect("the app's frames go out");
+        let mut heard = Vec::new();
+        for frame in sent {
+            host.receive(&frame, &mut heard)
+                .expect("the app's frames decode");
         }
+        for heard in heard {
+            match heard {
+                Heard::LaidOut(_) => pacing.laid_out(),
+                Heard::FrameNeeded => pacing.app_needs(),
+                Heard::Presented(_) => pacing.presented(Duration::ZERO, false, None, false),
+                _ => {}
+            }
+        }
+    };
+    let mut passes = 0..;
+    let mut ask = |pacing: &mut Pacing| {
+        pacing.ask(Asking {
+            drawing: true,
+            seen: true,
+            now: Duration::ZERO,
+            pass: passes.next().expect("passes never end") + 1,
+            held: false,
+            holds_input: false,
+        })
+    };
+
+    // What its editor says of itself as it opens goes with its first layouts, not empty yet.
+    pacing.need();
+    let mut drawn = 0;
+    while ask(&mut pacing) == Ask::Draw {
+        draw(&mut pacing);
+        drawn += 1;
+        assert!(drawn < 10, "an app that hears nothing asks for no more");
     }
-    assert_eq!(pacing.ask(asking(2)), Ask::Draw, "heard {heard:?}");
+
+    pacing.need();
+    assert_eq!(ask(&mut pacing), Ask::Draw);
+    HOST.with_borrow(|host| host.as_ref().expect("it opened").waker().wake());
+    draw(&mut pacing);
+    assert_eq!(ask(&mut pacing), Ask::Draw, "the news is still to be drawn");
 }
