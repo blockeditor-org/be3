@@ -13,6 +13,7 @@ function gather() {
   if (lift.b && !(lift.riding && lift.moving)) { push([1.4, lift.y - .3, 1.2, 4.2, lift.y + .05, 4, lift.b.F]); }
   pushBelow();
   for (const t of trains) if (Math.abs(P.x - t.x) < 30 && Math.abs(P.z) < 8 && P.y > 8 && P.y < 19) { const s = t.k ? -1 : 1, tr = b => { const a = b[0] * s, c = b[3] * s, d = b[2] * s, e = b[5] * s; push([t.x + Math.min(a, c), 12 + b[1], t.z + Math.min(d, e), t.x + Math.max(a, c), 12 + b[4], t.z + Math.max(d, e)]); }; for (const b of game.TR.col) tr(b); if (t.open < .7) for (const d of game.TR.doors) tr([d - .8, 0, 1.5, d + .8, 2.2, 1.6]); }
+  if (Math.abs(P.x - stopX(GIANT.p)) < 32 && P.y > 10 && P.y < 16) for (const t of trains) if (screenOpen(t) < .7) { const g = t.k ? -1 : 1, z = g * (SCREEN.z + SCREEN.w / 2); for (const d of game.TR.doors) push([stopX(GIANT.p) + d * g - .86, 12, z - .08, stopX(GIANT.p) + d * g + .86, 14.3, z + .08]); }
 }
 function push(b) { const F = b[6]; let x = P.x, z = P.z; if (F && F !== F_WORLD) [x, z] = toL(F, x, z); if (b[3] > x - 2 && b[0] < x + 2 && b[5] > z - 2 && b[2] < z + 2 && b[4] > P.y - 1.5 && b[1] < P.y + 3.4) near.push(b); }
 /** Ground height under a point, unless a tower stands there (towers bring their own floor). */

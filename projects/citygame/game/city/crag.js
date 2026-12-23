@@ -7,7 +7,7 @@ const BESIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /** Smooth noise between 0 and 1. */
 const wavy = seed => { const g = (i, j) => rng(seed + (i * 977 + j) * 31)(), e = t => t * t * (3 - 2 * t); return (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = e(x - i), b = e(y - j); return lerp(lerp(g(i, j), g(i + 1, j), a), lerp(g(i, j + 1), g(i + 1, j + 1), a), b); }; };
 /** The rooms that are carved whole: name, first floor, floor above the last one, and the bays u0, v0, u1, v1 they cover. */
-const CAVES = [['tunnel', 2, 4, -CU, -1, CU, 1], ['station', 3, 4, -10, -2, 10, 2], ['well', 5, 40, -3, -2, 5, 2], ['village', 0, 2, -23, 5, -15, 9], ['garden', 11, 14, -21, -14, -13, -9], ['market', 5, 7, 12, -10, 20, -6], ['light', 5, 40, 17, 15, 18, 17], ['light', 3, 40, -9, 14, -8, 15], ['light', 8, 40, -27, -3, -25, 1]];
+const CAVES = [['tunnel', 2, 4, -CU, -1, CU, 1], ['station', 3, 4, -10, -2, 10, 2], ['well', 5, 9, -3, -2, 5, 2], ['village', 0, 2, -23, 5, -15, 9], ['garden', 11, 14, -21, -14, -13, -9], ['market', 5, 7, 12, -10, 20, -6]];
 /** From which street to which the open stairs go, and how many of them there are. */
 const FLIGHTS = [[0, 3, 5], [3, 5, 4], [5, 8, 4], [8, 11, 3]];
 /** The streets of some levels are two that do not meet: the line parts the third, and higher up there is open air between two peaks. */
@@ -35,14 +35,14 @@ function carve(seed) {
     // k: which way the steps go in, away from the first row; 0 = +v, 1 = +u, 2 = -v, 3 = -u
     const front = []; for (let y = q[1]; y <= q[3]; y++) for (let x = q[0]; x <= q[2]; x++) if ([y === q[1], x === q[0], y === q[3], x === q[2]][k]) front.push(bayAt(x, y)); const [dx, dy] = [[0, -1], [-1, 0], [0, 1], [1, 0]][k]; if (front.some(i => [f0, f1].some(f => { const x = bayU(i) + dx, y = bayV(i) + dy; return !inside(x, y, f) || cave(x, y, f) || inCore(x, y, f); }))) continue; wells.push(Object.assign(['stairs', f0, f1, ...q], { front, k })); n++;
   }
-  const roofs = new Uint8Array(CN); let prev = null; // roofs: bays above the roof of a block stay open to the sky
+  const roofs = new Uint8Array(CN); let prev = null; // roofs: nothing is ever built on top of a block
   for (let f = 0; f < CTOP; f++) {
     const way = STREETS.includes(f) ? lanes(f) : new Uint8Array(CN), own = new Int16Array(CN).fill(-1), rock = new Uint8Array(CN); if (prev) for (const b of blocks) if (b.hi === f) for (let i = 0; i < CN; i++) if (prev.own[i] === b.id) roofs[i] = 1;
     grow(f, own, way); rest(f, own, way, rock); const at2 = floors[f] = { own, way, rock }; prev = { own, held: Uint8Array.from(own, (o, i) => o >= 0 || rock[i] || way[i] || cave(bayU(i), bayV(i), f) && inside(bayU(i), bayV(i), f) ? 1 : 0) }; at2.held = prev.held;
   }
   /** The lanes of one street level: from the big rooms and the stairs to a side of nearly every block. */
   function lanes(f) {
-    const q = rng(700 + f), no = wavy(800 + f), cost = new Float32Array(CN).fill(1e9), way = new Uint8Array(CN), core = blocks.filter(b => b.hi > f), stair = wells.filter(s => s[1] === f || s[2] === f), shut = c => c[0] === 'light' || c[0] === 'tunnel' || c[0] === 'station' || c[0] === 'well' && f > c[1] || c[0] === 'stairs';
+    const q = rng(700 + f), no = wavy(800 + f), cost = new Float32Array(CN).fill(1e9), way = new Uint8Array(CN), core = blocks.filter(b => b.hi > f), stair = wells.filter(s => s[1] === f || s[2] === f), shut = c => c[0] === 'tunnel' || c[0] === 'station' || c[0] === 'well' && f > c[1] || c[0] === 'stairs';
     for (let i = 0; i < CN; i++) { const u = bayU(i), v = bayV(i); if (!inside(u, v, f)) continue; const c = cave(u, v, f); if (c && shut(c) || roofs[i]) continue; const bare = f > 3 && !prev.held[i] && !c; if (bare && !BESIDE.some(([a, b]) => inRock(u + a, v + b) && prev.held[bayAt(u + a, v + b)])) continue; cost[i] = c ? .3 : 1 + 5 * no(u / 2.5 + 90, v / 2.5 + 90) * q() + (bare ? 4 : 0); }
     for (const b of core) for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) cost[bayAt(b.u + x, b.v + y)] = 1e9;
     for (const s of stair) { for (let y = s[4]; y <= s[6]; y++) for (let x = s[3]; x <= s[5]; x++) cost[bayAt(x, y)] = 1e9; for (const i of s.front) cost[i] = 1; }
@@ -81,12 +81,20 @@ function carve(seed) {
 }
 /** What fills bay (u, v) of floor f: 0 nothing, 1 a block, 2 machinery. */
 const bayKind = (f, u, v) => { const F = crag().floors[f]; if (!F || !inRock(u, v)) return 0; const i = bayAt(u, v); return F.own[i] >= 0 ? 1 : F.rock[i] ? 2 : 0; };
+/** Is there air to breathe in this bay of floor f, outside the blocks? Only the lanes, the stairwells and the carved rooms have any: around Warren is nothing. */
+const airAt = (f, u, v) => { const C = crag(), F = C.floors[f]; if (!F || !inRock(u, v)) return false; const i = bayAt(u, v); if (F.own[i] >= 0 || F.rock[i]) return false; if (F.way[i]) return true; const c = C.cave(u, v, f); return !!c && c[0] !== 'tunnel' && c[0] !== 'station' && C.inside(u, v, f); };
+/** Is this bay the top floor of a block, under its lid? */
+const lidAt = (f, u, v) => { const C = crag(), o = f > 0 && f <= CTOP && inRock(u, v) ? C.floors[f - 1].own[bayAt(u, v)] : -1; return o >= 0 && C.blocks[o].hi === f; };
+/** Is this bay part of the station or of the bore? */
+const oldBore = (f, u, v) => /tunnel|station/.test(crag().cave(u, v, f)?.[0]);
+/** Is this bay open space? A wall towards it is a pressure hull. */
+const voidAt = (f, u, v) => !bayKind(f, u, v) && !airAt(f, u, v) && !lidAt(f, u, v) && !oldBore(f, u, v);
 /** Metres from a point to the nearest machinery on its floor, or to the nearest bay for which `is` holds; less than 0 inside. Looks no further than one bay. */
 function rockD(f, x, z, is = (u, v) => bayKind(f, u, v) === 2) {
   const U = Math.round(x / M), V = Math.round(z / M); if (is(U, V)) return -.5; let d = 9; for (let v = V - 1; v <= V + 1; v++) for (let u = U - 1; u <= U + 1; u++) if (is(u, v)) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(x - u * M) - M / 2), Math.max(0, Math.abs(z - v * M) - M / 2))); return d;
 }
 /** The first ceiling above a point, in metres. */
-const rockTop = (x, z, y) => { const u = Math.round(x / M), v = Math.round(z / M); for (let f = Math.ceil(y / FH + .5); f < CTOP; f++) if (bayKind(f, u, v)) return f * FH - .3; return 1e9; };
+const rockTop = (x, z, y) => { const u = Math.round(x / M), v = Math.round(z / M); for (let f = Math.ceil(y / FH + .5); f < CTOP; f++) if (!airAt(f, u, v)) return f * FH - .3; return 1e9; };
 /** Bays for which `is` holds, as few rectangles as easily found: [u0, v0, u1, v1], whole bays, the last ones included. */
 function bayRects(is, tall = 99) {
   const K = new Uint8Array(CN), o = []; for (let i = 0; i < CN; i++) K[i] = is(bayU(i), bayV(i), i) ? 1 : 0;

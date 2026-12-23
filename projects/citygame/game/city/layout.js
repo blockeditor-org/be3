@@ -46,7 +46,9 @@ const side = (E, r) => r === 0 ? { h: E[3], x0: E[0], x1: E[2] } : r === 1 ? { h
 const setbacks = (b, f) => { const A = ext(b, f), D = ext(b, f - 1); return [0, 1, 2, 3].map(r => side(D, r).h - side(A, r).h); };
 const SHUT = { shut: 1 };
 /** The block of the same building that stands right against bay i of a wall, if there is one, or SHUT where something else does. */
-const mate = (b, f, w, i) => { if (!b.grp) return null; const u = w.x0 + (i + .5) * (w.x1 - w.x0) / w.n, h = w.h + .4, c = Math.cos(w.a), s = Math.sin(w.a), q = toW(b.F, u * c + h * s, h * c - u * s); if (isGiant(b)) { const [i, j] = q.map(v => Math.round(v / M)); if (bayKind(f, i, j) === 2 || /tunnel|station/.test(crag().cave(i, j, f)?.[0])) return SHUT; } return b.grp.find(o => o !== b && f >= o.g && f < o.hi && inPoly(footAt(o, f), ...q)) || null; };
+/** The bay of Warren behind bay i of a wall. */
+const bayPast = (b, w, i) => { const u = w.x0 + (i + .5) * (w.x1 - w.x0) / w.n, h = w.h + .4, c = Math.cos(w.a), s = Math.sin(w.a); return toW(b.F, u * c + h * s, h * c - u * s).map(v => Math.round(v / M)); };
+const mate = (b, f, w, i) => { if (!b.grp) return null; const u = w.x0 + (i + .5) * (w.x1 - w.x0) / w.n, h = w.h + .4, c = Math.cos(w.a), s = Math.sin(w.a), q = toW(b.F, u * c + h * s, h * c - u * s); if (isGiant(b)) { const [i, j] = q.map(v => Math.round(v / M)); if (bayKind(f, i, j) === 2 || oldBore(f, i, j) || lidAt(f, i, j)) return SHUT; } return b.grp.find(o => o !== b && f >= o.g && f < o.hi && inPoly(footAt(o, f), ...q)) || null; };
 /** The stretches of one side of a roof or terrace that no neighbouring block closes: those need a railing. */
 function openRuns(b, f, s, r) { if (!b.grp) return [[s.x0, s.x1]]; const n = Math.round((s.x1 - s.x0) / M), w = { ...s, a: r * HPI, n }, o = []; for (let i = 0; i < n; i++) if (!mate(b, f, w, i) && !mate(b, f - 1, w, i)) { const x = s.x0 + i * M, l = o[o.length - 1]; l && Math.abs(l[1] - x) < .01 ? l[1] = x + M : o.push([x, x + M]); } return o; }
 /** Outer polygon of a floor in building space, clockwise from +z. */

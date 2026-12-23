@@ -136,7 +136,7 @@ function signGeo(s) { const g = new THREE.BufferGeometry(), A = THREE.Float32Buf
 // ---- global collider hash (8 m cells)
 const HASH = new Map(), hk = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
 function worldBox(b) { const F = b[6]; if (!F || F === F_WORLD) return b; let r = [1e9, b[1], 1e9, -1e9, b[4], -1e9]; for (const x of [b[0], b[3]]) for (const z of [b[2], b[5]]) { const [u, v] = toW(F, x, z); r[0] = Math.min(r[0], u); r[3] = Math.max(r[3], u); r[2] = Math.min(r[2], v); r[5] = Math.max(r[5], v); } return r; }
-function addStatic(list) { for (const b of list) { const w = worldBox(b); for (let x = w[0] >> 3; x <= w[3] >> 3; x++) for (let y = w[1] >> 3; y <= w[4] >> 3; y++) for (let z = w[2] >> 3; z <= w[5] >> 3; z++) { const k = hk(x, y, z); let a = HASH.get(k); if (!a) HASH.set(k, a = []); a.push(b); } } }
+function addStatic(list) { for (const b of list) { const w = worldBox(b); for (let x = Math.floor(w[0]) >> 3; x <= Math.floor(w[3]) >> 3; x++) for (let y = Math.floor(w[1]) >> 3; y <= Math.floor(w[4]) >> 3; y++) for (let z = Math.floor(w[2]) >> 3; z <= Math.floor(w[5]) >> 3; z++) { const k = hk(x, y, z); let a = HASH.get(k); if (!a) HASH.set(k, a = []); a.push(b); } } }
 /** Railing along local x at z. */
 function rail(x0, x1, z, c) { piece('railing', () => railing(x0, x1, z, c)); }
 function railing(x0, x1, z, c = 0xe9e6de) {
