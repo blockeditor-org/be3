@@ -1102,7 +1102,11 @@ it paints anything, so the host can place the children and send their
 apps their new sizes while it paints. The present commit, the answer to
 `draw`, follows once the frame is painted, with how long the app wants to
 wait before being drawn again and the surfaces it presented. Every draw has
-exactly one of each, the layout commit first. Each part of the layout commit
+exactly one of each, the layout commit first, even if it is empty. A
+`frame-needed` the host hears after it sent the `draw` and before the layout
+commit is met by that frame: an app that needs another after it, such as one
+whose framework asks for a repaint as it lays out, says so after the layout
+commit. Each part of the layout commit
 is present only for a screen it changed; one a frame leaves out still holds
 at the frame's serial, since an app lays out again every instance whose
 host state changed. A frame may move children without painting anything, and

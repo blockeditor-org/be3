@@ -2916,7 +2916,7 @@ impl State {
                     commit.input_waiting,
                 );
             }
-            Heard::FrameNeeded => self.run.pacing.need(),
+            Heard::FrameNeeded => self.run.pacing.app_needs(),
             Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
                 self.painted_answer = Some(painted);

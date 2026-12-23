@@ -7,7 +7,7 @@ use be_block_content::be_block_model::marks::Rich;
 use be_block_content::be_block_model::{
     Change, Document as Content, Edit, FieldRef, ObjectId, RichText, Text, Value,
 };
-use be_sdk::{EditorHost, LiveContent, Projected, Waker};
+use be_sdk::{EditorHost, LiveContent, Projected};
 use beui_text_editor_core::{
     ChangeLog, CursorPosition, Document, DocumentEdit, DocumentRead, Formats, Pos, SeqOp,
     TextChange, TextIndentation, TextLanguage, anchor_in, anchor_index_in, changed,
@@ -138,11 +138,10 @@ impl State {
 pub struct LiveText<F: TextField> {
     state: RwLock<State>,
     field: F,
-    waker: Waker,
 }
 
 impl<F: TextField> LiveText<F> {
-    pub fn new(field: F, waker: Waker) -> Self {
+    pub fn new(field: F) -> Self {
         let mut rich = Rich::default();
         rich.text.mirror();
         Self {
@@ -161,7 +160,6 @@ impl<F: TextField> LiveText<F> {
                 client: Uuid::new_v4().as_u64_pair().0 | 1 << 63,
             }),
             field,
-            waker,
         }
     }
 
@@ -332,7 +330,6 @@ impl<F: TextField> LiveText<F> {
         let mut state = self.write_state();
         state.history = Some(history);
         state.bump(Some(TextChange::NONE));
-        self.waker.wake();
         None
     }
 
@@ -340,7 +337,6 @@ impl<F: TextField> LiveText<F> {
         if let Some(edit) = edit {
             state.outgoing.push(Outgoing::Edit(edit));
             state.unbroken = true;
-            self.waker.wake();
         }
     }
 }

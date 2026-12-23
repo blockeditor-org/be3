@@ -41,7 +41,7 @@ fn a_fit_view_that_measures_new_content_asks_the_host_for_its_frame() {
         },
     ];
     executor
-        .enter(|| runtime.step(batch, false, &wire))
+        .enter(|| runtime.step(batch, &wire))
         .expect("the frame runs");
     let mut sent = Vec::new();
     executor

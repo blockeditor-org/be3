@@ -35,7 +35,6 @@ fn a_draw_that_finds_its_screens_gone_is_answered_with_nothing_presented() {
         .enter(|| {
             runtime.step(
                 vec![Delivery::Screens(requests), Delivery::Configure(1)],
-                false,
                 &wire,
             )
         })
@@ -56,7 +55,7 @@ fn a_draw_that_finds_its_screens_gone_is_answered_with_nothing_presented() {
         .step(host.take_outbound(), &mut sent)
         .expect("the host's frames decode");
     executor
-        .enter(|| runtime.step(wire.take_inbox(), false, &wire))
+        .enter(|| runtime.step(wire.take_inbox(), &wire))
         .expect("the draw and the screens are taken in");
     executor
         .step(Vec::new(), &mut sent)

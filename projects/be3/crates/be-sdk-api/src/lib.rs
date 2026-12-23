@@ -4084,7 +4084,10 @@ pub mod host {
         async fn laid_out(commit: LayoutCommit);
         /// Something changed that the next frame shows; the host answers with `draw`.
         /// The host answers input, `run-action` and `node-action` with a `draw` of
-        /// its own, so the app need not ask for one for them.
+        /// its own, so the app need not ask for one for them. One the host hears
+        /// after it sent a `draw` and before that draw's `laid-out` is met by that
+        /// frame: an app that needs another after it, such as one whose framework
+        /// asks for a repaint as it lays out, sends it after `laid-out`.
         /// Standing: the host acks it lazily, with what it next sends the app (`Wire::acks`),
         /// and nothing in the app waits on the ack.
         #[standing]

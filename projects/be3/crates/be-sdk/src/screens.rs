@@ -9,7 +9,10 @@ use be_sdk_ui::{BlockCatalog, BlockTypeEntry, EditorEntry, TemplateEntry};
 use beui_lucide::Glyph;
 use std::{
     rc::Rc,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use uuid::Uuid;
 
@@ -38,7 +41,7 @@ pub(crate) struct Screens {
     catalog: Catalog,
     debug_templates: Vec<DebugTemplate>,
     surface: Option<SurfaceSpec>,
-    dirty: Arc<Mutex<HashSet<EditorInstanceId>>>,
+    dirty: Arc<Marks>,
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     everything: bool,
     reporting: HashSet<EditorInstanceId>,
@@ -49,6 +52,23 @@ pub(crate) struct Screens {
     /// How each editor is shown, as it was last handed (`screen-request.shown`), so one asked
     /// for again unchanged changes nothing.
     shown: Handed,
+}
+
+/// The editors that changed since the last frame took them in, marked from any thread.
+#[derive(Default)]
+struct Marks {
+    editors: Mutex<HashSet<EditorInstanceId>>,
+    /// The app is in a step, which sees to what is marked before it ends: marking then wakes the
+    /// app for no step of its own (`Screens::end_step`).
+    stepping: AtomicBool,
+    /// An editor was marked since the step last saw to them (`Screens::take_woken`).
+    woken: AtomicBool,
+}
+
+impl Marks {
+    fn editors(&self) -> std::sync::MutexGuard<'_, HashSet<EditorInstanceId>> {
+        self.editors.lock().unwrap_or_else(|held| held.into_inner())
+    }
 }
 
 /// How each editor is shown, as it was last handed (`screen-request.shown`), so one asked for
@@ -403,20 +423,36 @@ impl Screens {
         commit
     }
 
+    /// The app begins a step, which sees to every editor marked before it ends.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn begin_step(&self) {
+        self.dirty.stepping.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether an editor was marked since last asked.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn take_woken(&self) -> bool {
+        self.dirty.woken.swap(false, Ordering::SeqCst)
+    }
+
+    /// The step ends: what was marked since it last looked (`take_woken`) wakes the app for
+    /// another.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn end_step(&self) {
+        self.dirty.stepping.store(false, Ordering::SeqCst);
+        if self.dirty.woken.load(Ordering::SeqCst) {
+            self.waker.wake();
+        }
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn dirty(&self) -> bool {
-        self.everything
-            || !self
-                .dirty
-                .lock()
-                .unwrap_or_else(|held| held.into_inner())
-                .is_empty()
+        self.everything || !self.dirty.editors().is_empty()
     }
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn take_dirty(&mut self) -> Dirty {
-        let dirty =
-            std::mem::take(&mut *self.dirty.lock().unwrap_or_else(|held| held.into_inner()));
+        let dirty = std::mem::take(&mut *self.dirty.editors());
         match std::mem::take(&mut self.everything) {
             true => Dirty::Everything,
             false => Dirty::Instances(dirty),
@@ -442,10 +478,7 @@ impl Screens {
 
     fn mark(&mut self, instance: EditorInstanceId) {
         if self.sessions.contains_key(&instance) {
-            self.dirty
-                .lock()
-                .unwrap_or_else(|held| held.into_inner())
-                .insert(instance);
+            self.dirty.editors().insert(instance);
             self.reporting.insert(instance);
         }
     }
@@ -456,11 +489,11 @@ impl Screens {
         let inner = self.waker.clone();
         let waker = Waker::default();
         waker.install(move || {
-            marks
-                .lock()
-                .unwrap_or_else(|held| held.into_inner())
-                .insert(instance);
-            inner.wake();
+            marks.editors().insert(instance);
+            marks.woken.store(true, Ordering::SeqCst);
+            if !marks.stepping.load(Ordering::SeqCst) {
+                inner.wake();
+            }
         });
         let module = &self.module;
         self.sessions.entry(instance).or_insert_with(|| {
@@ -776,11 +809,7 @@ impl Screens {
         if !missing.is_empty() {
             be_sdk_api::host::guest::missing_characters(missing).detach();
         }
-        let woken = self
-            .dirty
-            .lock()
-            .unwrap_or_else(|held| held.into_inner())
-            .clone();
+        let woken = self.dirty.editors().clone();
         let everything = std::mem::take(&mut self.reporting_everything);
         let reporting = std::mem::take(&mut self.reporting);
         let mut passed = Vec::new();
@@ -795,7 +824,7 @@ impl Screens {
             }
         }
         // A host component is never drawn, so no frame takes its mark: its pass just did.
-        let mut dirty = self.dirty.lock().unwrap_or_else(|held| held.into_inner());
+        let mut dirty = self.dirty.editors();
         for instance in passed {
             dirty.remove(&instance);
         }
