@@ -5,7 +5,7 @@ const LIN = Float32Array.from({ length: 256 }, (_, i) => Math.pow(i / 255, 2.2))
 const lampAt = (x, y, z, r, c, i) => LAMPS.push({ x, y, z, r, c: c.split(',').map(v => LIN[+v]), i });
 function gatherLamps() {
   LIGHTS.forEach((L, p) => { for (const [x, z, r, c, y] of L) lampAt(x, y ?? (deckH(x, z) ?? 0) + 3.3, z, r + 3, c, 9); });
-  const tints = [['255,190,120', '255,150,90', '255,170,100', '255,215,150'], ['190,220,255', '140,220,220', '255,215,160', '200,225,255']];
+  const tints = [['255,190,120', '255,150,90', '255,170,100', '255,215,150'], ['190,220,255', '140,220,220', '255,215,160', '200,225,255'], ['255,205,150', '255,180,100', '190,230,215', '255,225,180']];
   for (const b of B) if (!b.sealed) b.dp.forEach((d, i) => { const y = deckH(...d); if (y !== null) lampAt(d[0], y + 2.9, d[1], 8.5, tints[b.p][(b.id + i) % 4], 5); });
   HOUSES.forEach((h, i) => { if (i % 3) lampAt(h.door[0], h.y + 2.4, h.door[1], 6.5, tints[0][i % 4], 2.6); });
   for (const u of UPS) u.dp.forEach((d, i) => lampAt(d[0], u.h + 2.9, d[1], 8.5, tints[u.p][i % 4], 4.5));
