@@ -1038,6 +1038,25 @@ impl Embedded {
         })
     }
 
+    /// Whether it has yet to take in something it was sent (`took_in`).
+    pub(crate) fn takes_in(&self) -> bool {
+        self.state.borrow().takes_in()
+    }
+
+    /// Answers once it took in what it was sent until now (`Run::took_in`), a key pressed among it:
+    /// at once where it shows nothing, as nothing is sent it then, or stopped.
+    pub(crate) fn took_in(&self) -> impl Future<Output = ()> + use<> {
+        let state = Rc::clone(&self.state);
+        std::future::poll_fn(move |context| {
+            let mut state = state.borrow_mut();
+            if !state.takes_in() {
+                return Poll::Ready(());
+            }
+            state.waiting.push(context.waker().clone());
+            Poll::Pending
+        })
+    }
+
     /// Lets go of each editor it has yet to answer the close of `IDLE_TIMEOUT` after that was
     /// asked, by the frame clock's `now`, as if it had: whether there was any, and when the next
     /// is due.
@@ -2656,6 +2675,11 @@ impl State {
         }
     }
 
+    /// Whether it has yet to take in something it was sent (`Embedded::took_in`).
+    fn takes_in(&self) -> bool {
+        self.failure.is_none() && !self.idle && !self.run.took_in()
+    }
+
     /// What the app owes the root now, each in words (`Embedded::owes`).
     fn owes(&self) -> Vec<&'static str> {
         if self.failure.is_some() || self.held() {
@@ -2673,6 +2697,9 @@ impl State {
             }
             _ => Vec::new(),
         };
+        if self.takes_in() {
+            owes.push("has yet to take in its input");
+        }
         owes.extend(closing);
         owes.extend(self.read_owed());
         owes

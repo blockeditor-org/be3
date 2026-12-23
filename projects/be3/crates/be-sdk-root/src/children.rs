@@ -933,6 +933,26 @@ pub async fn closes_answered() -> bool {
     answered
 }
 
+/// Answers once every app the root runs took in the input the root was handed until now, that of
+/// the frame it is handed next among it, as a host may be asked to close before it hands over the
+/// keys pressed just before.
+pub async fn input_taken() {
+    crate::next_frame().await;
+    let apps: Vec<_> = POOL.with_borrow(|pool| {
+        let apps = pool.apps.values().map(|pooled| pooled.app.took_in());
+        apps.collect()
+    });
+    for app in apps {
+        app.await;
+    }
+}
+
+/// Whether `input_taken` or `closes_answered` would wait for an app, which owes that itself.
+pub fn waits_for_apps() -> bool {
+    POOL.with_borrow(|pool| pool.apps.values().any(|pooled| pooled.app.takes_in()))
+        || closing_app().is_some()
+}
+
 /// The name in words of the first app `closes_answered` waits for, if any.
 pub fn closing_app() -> Option<String> {
     Some(closing_apps().first()?.in_words())

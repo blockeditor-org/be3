@@ -83,6 +83,20 @@ impl InProcess {
         self.stepped.program_mut().core.stopped(());
     }
 
+    /// Types `text` and asks its window to close before its next frame hands the root what was
+    /// typed, as the last key and the click on the close button may come between two frames:
+    /// fails if it would close at once, without it.
+    pub fn type_and_close(&mut self, text: &str) -> Result<(), String> {
+        use beui::native::Program as _;
+        let shell = self.stepped.program_mut();
+        let typed = beui::Input::Text(text.to_owned());
+        shell.input(beui::WindowId::MAIN, &typed, 1.0, None);
+        match shell.close_requested() {
+            true => Err("it closes at once, before the root heard what was typed".to_owned()),
+            false => Ok(()),
+        }
+    }
+
     /// Locks the session with it, as logind does: its next frame shows the lock.
     pub fn lock(&mut self) {
         self.start_screen_lock();
