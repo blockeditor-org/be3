@@ -118,9 +118,9 @@ pub enum Event {
         block: Uuid,
         entry: MembershipEntry,
     },
-    /// A block's journal starts from `commit` now, under its head `head`, sealed on `on` and holding
-    /// its session's order through `through` in its `run`, with its base's sealed `state` when that
-    /// is news to whoever is on `on` (`SessionEvent::Sealed`).
+    /// A block's journal starts from `commit` now, under its head `head`, sealed on `on` and
+    /// holding its session's order through `through` in its `run`, with its base's sealed `state`
+    /// when that is news to whoever is on `on` (`SessionEvent::Sealed`).
     Sealed {
         block: Uuid,
         commit: CommitId,

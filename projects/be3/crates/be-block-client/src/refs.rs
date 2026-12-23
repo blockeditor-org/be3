@@ -1030,10 +1030,10 @@ struct JournalHead {
     /// This device numbered the entry the base stands at, offline: the server's of that number
     /// is another one.
     base_here: bool,
-    /// The name of the order this device numbers entries in while offline: given with the first
-    /// of them, or the first seal of them, and gone once the journal is the server's again, as
-    /// what it numbers after that is another order (`SealedThrough::offline`).
-    own: Option<u64>,
+    /// The name of the order this device numbers entries in while offline, which a seal of them
+    /// says (`SealedThrough::run`): another once the journal is the server's again, as what it
+    /// numbers after that is another order.
+    own: u64,
     /// Where the order stands: what this device heard the server number, or numbered itself
     /// offline.
     order: be_block_session::Sequencer,
@@ -1193,7 +1193,7 @@ impl Journaled {
                     parts: Vec::new(),
                 },
                 base_here: false,
-                own: None,
+                own: order_name(),
                 order: be_block_session::Sequencer::starting(0),
             },
             entries: BTreeMap::new(),
@@ -3318,28 +3318,12 @@ impl Refs {
     }
 
     /// The name of the order this device numbers `block`'s entries in while offline
-    /// (`JournalHead::own`), if it has one.
-    pub fn own_order(&self, block: Uuid) -> Option<u64> {
-        self.state.lock().unwrap().journals.get(&block)?.head.own
-    }
-
-    /// `own_order`, named now if it has no name, for a seal of it. A block with no journal has
-    /// no order a seal could be found in later: each answer is another name.
-    pub fn name_own_order(&self, block: Uuid) -> Result<u64, StoreError> {
-        let _writing = self.writing_journal.lock().unwrap();
-        let (tag, own) = match self.state.lock().unwrap().journals.get(&block) {
-            Some(journal) => (journal.head.tag, journal.head.own),
-            None => return Ok(order_name()),
-        };
-        if let Some(own) = own {
-            return Ok(own);
-        }
-        let own = order_name();
-        self.write_journal_held(block, tag, |journal| {
-            journal.head.own = Some(own);
-            vec![base_row(block, &journal.head)]
-        })?;
-        Ok(own)
+    /// (`JournalHead::own`). A block with no journal has no order a seal could be found in later:
+    /// each answer is another name.
+    pub fn own_order(&self, block: Uuid) -> u64 {
+        let state = self.state.lock().unwrap();
+        let journal = state.journals.get(&block);
+        journal.map_or_else(order_name, |journal| journal.head.own)
     }
 
     fn journaled(state: &mut State, block: Uuid, tag: Hash) -> &mut Journaled {
@@ -3416,7 +3400,7 @@ impl Refs {
             journal.head.tag = tag;
             journal.head.base.state = Vec::new();
             journal.head.base.parts = Vec::new();
-            journal.head.own = None;
+            journal.head.own = order_name();
         }
         for entry in entries {
             if entry.sequence <= journal.head.order.sequence {
@@ -3483,13 +3467,7 @@ impl Refs {
         };
         let numbered = vec![entry.clone()];
         let written = self.write_journal_held(block, tag, |journal| {
-            let own = journal.head.own.filter(|_| journal.head.tag == tag);
-            let mut rows = Self::appended(journal, block, tag, numbered);
-            if own.is_none() {
-                journal.head.own = Some(order_name());
-                rows.push(base_row(block, &journal.head));
-            }
-            rows
+            Self::appended(journal, block, tag, numbered)
         });
         if let Err(error) = written {
             if let Some(journal) = self.state.lock().unwrap().journals.get_mut(&block) {
@@ -3505,8 +3483,8 @@ impl Refs {
     }
 
     /// Starts the journal from `base` (sealed) in `run`, as the server does: keeps the entries
-    /// after it, and for another `tag` or order drops every entry. A base that goes back while nothing after the
-    /// journal's own base was numbered starts the order afresh from it.
+    /// after it, and for another `tag` or order drops every entry. A base that goes back while
+    /// nothing after the journal's own base was numbered starts the order afresh from it.
     pub fn rebase_journal(
         &self,
         block: Uuid,
@@ -3523,7 +3501,7 @@ impl Refs {
                     || base.sequence >= journal.head.base.sequence);
             if !goes_on {
                 journal.head.order = be_block_session::Sequencer::starting(base.sequence);
-                journal.head.own = None;
+                journal.head.own = order_name();
             }
             // On a base past what it heard, it numbers on from the base, or the replica that
             // sealed it would pass over the next entry as applied.
@@ -3578,7 +3556,7 @@ impl Refs {
                 run: journal.run,
                 base: journal.base,
                 base_here: false,
-                own: None,
+                own: order_name(),
                 order,
             };
             for entry in journal.entries {

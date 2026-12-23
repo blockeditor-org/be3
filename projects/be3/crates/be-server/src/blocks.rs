@@ -1080,7 +1080,7 @@ impl ServerStore {
             }
             // A trim with no new commit: the head is the base's commit already. Only the
             // lease holder trims so, held as the holder while the trim is written; anyone
-                // else's is refused, as a seal the journal does not take is.
+            // else's is refused, as a seal the journal does not take is.
             if current == Some(commit) {
                 let trimmed = match trim {
                     // A trim with no new commit rests on the head itself.
@@ -1102,7 +1102,7 @@ impl ServerStore {
                                     tag: asked.tag,
                                     run: asked.run,
                                     base: asked.base,
-                                        on: expected,
+                                    on: expected,
                                     new_commit: false,
                                 },
                             )?;
@@ -1111,21 +1111,21 @@ impl ServerStore {
                         }
                         None => None,
                     },
-                        None => return Ok(PublishOutcome::Published(commit, Vec::new(), None)),
+                    None => return Ok(PublishOutcome::Published(commit, Vec::new(), None)),
                 };
-                    if trimmed.is_none() {
-                        return Ok(PublishOutcome::Rejected(current));
-                    }
-                return Ok(PublishOutcome::Published(commit, Vec::new(), trimmed));
-            }
-                // A merge that trims the journal to a commit it brought in goes through whatever
-                // the journal takes of it.
-                if let Some(asked) = &trim
-                    && asked.base.commit == Some(commit)
-                    && crate::journal::refuses(database, identity.organization, block, asked)?
-                {
+                if trimmed.is_none() {
                     return Ok(PublishOutcome::Rejected(current));
                 }
+                return Ok(PublishOutcome::Published(commit, Vec::new(), trimmed));
+            }
+            // A merge that trims the journal to a commit it brought in goes through whatever
+            // the journal takes of it.
+            if let Some(asked) = &trim
+                && asked.base.commit == Some(commit)
+                && crate::journal::refuses(database, identity.organization, block, asked)?
+            {
+                return Ok(PublishOutcome::Rejected(current));
+            }
             require_descends(expected, &parents)?;
             let organization = identity.organization.to_string();
             let base = match expected {

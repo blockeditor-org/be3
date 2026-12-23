@@ -334,18 +334,17 @@ offline edit on it merges with no base. A fetch that fails is not tried again;
 
 ## The journal
 
-What the order numbered since the last seal is durable in the block's journal,
-so a commit can wait for a pause. A journal is a base (a commit, or none for no
-content; the last sequence number it holds; the session state as of it, sealed
-with the block key) and entries (sequence number, the submission's id and base,
-its floor, when the server took it, and the sealed payload); the server keeps it
-beside history, never in it (`be_server::journal`), and records its tag, a hash of the formats it
-is written in (projects/be3/guides/type_modules.md, "Formats"). A journal starts on the block's head when the first submission
-arrives.
+What the order numbered since the last seal is durable in the block's journal, so a commit can wait
+for a pause. A journal is a base (a commit, or none for no content; the last sequence number it
+holds; the session state as of it, sealed with the block key) and entries (sequence number, the
+submission's id and base, its floor, when the server took it, and the sealed payload); the server
+keeps it beside history, never in it (`be_server::journal`), and records its tag, a hash of the
+formats it is written in (projects/be3/guides/type_modules.md, "Formats"). A journal starts on the
+block's head when the first submission arrives.
 
 - The server numbers and keeps each submission in one transaction
   (`journal::submit`, with `be_block_session::Sequencer`), refusing one of another
-  tag while the journal holds entries; a submission whose id the journal holds
+  tag while the journal holds entries or session state; a submission whose id the journal holds
   is answered and not numbered again.
 - **Runs.** A `Run` is an order's name, which says whose entries its numbers count, and a
   number, which says how far along that order it is: a later run of one order holds everything
@@ -355,24 +354,21 @@ arrives.
   formats, or ones that no longer read) gets a name of its own, as every journal does when the
   server is restored from a backup, which numbers again what a device away may hold a seal of. So
   a seal made in another order is merged, never taken for held by its number.
-- A seal trims it: the journal starts from the seal's commit at the sequence it
-  holds, keeping what came after. The server's is trimmed by the seal's publish
-  itself (`Write::seals_journal`, kept with the commit in the outbox
-  (`Pending::journal`, with its tag) so a drained seal trims too), only as it wins the
-  head; `Peer::rebase_journal` trims this device's, and
-  `Peer::trim_journal` the server's with no new commit (a publish of the head on
-  itself, which the server takes only from the holder; none for a base with no
-  commit, which stays on this device). A seal says its tag and its run of the order, and the
-  server refuses one its journal cannot start from, whose holder merges the newest head or
-  tries again (projects/be3/guides/blocks/server.md, "Membership"); a drain sends one the server
-  refuses on its own head, or refuses for good as it may do for the trim alone (a session state
-  too large), again without its trim (`send_waiting`), as nothing would make it
-  anew. A merge is a seal too (projects/be3/decisions/a_merge_is_a_seal.md). A base that goes back while nothing after the
-  journal's own base was numbered (the last one out, sequence zero) starts the
+- A seal trims it: the journal starts from the seal's commit at the sequence it holds, keeping what
+  came after. The server's is trimmed by the seal's publish itself (`Write::seals_journal`, kept
+  with the commit in the outbox (`Pending::journal`, with its tag) so a drained seal trims too),
+  only as it wins the head; `Peer::rebase_journal` trims this device's, and `Peer::trim_journal` the
+  server's with no new commit (a publish of the head on itself, which the server takes only from the
+  holder; none for a base with no commit, which stays on this device). A seal says its tag and its
+  run of the order, and the server refuses one its journal cannot start from, whose holder merges
+  the newest head or tries again (projects/be3/guides/blocks/server.md, "Membership"); a drain sends
+  one the server refuses on its own head, or refuses for good as it may do for the trim alone (a
+  session state too large), again without its trim (`send_waiting`), as nothing would make it anew.
+  A merge is a seal too (projects/be3/decisions/a_merge_is_a_seal.md). A base that goes back while
+  nothing after the journal's own base was numbered (the last one out, sequence zero) starts the
   order afresh. A trim that starts the order over under another name (`JournalSeal::run`) drops the
   entries it had, those of other formats or ones that no longer read, and the journal is marked
-  `lost` until it moves to another commit, so every device opening the block
-  meanwhile is told.
+  `lost` until it moves to another commit, so every device opening the block meanwhile is told.
 - This device's journal in the refs database copies what it heard
   (`Peer::heard_entry`), and is trimmed by
   this device's seals, so a replica opened offline opens on the order as this
@@ -418,33 +414,33 @@ arrives.
   So every seal of the server's order made on the journal's base trims it as it,
   or a merge over it, wins the head
   (`every_seal_of_the_order_made_on_the_journals_base_trims_it`).
-- **A head past the journal's base.** A replica can open on a journal whose entries the head
-  holds already: the seals wait in the outbox when it joins, or the crash came before
-  this device's journal moved to a seal or a merge. Merged in from the journal's base, the head would count
-  them twice. So the replica first settles at the newest seal in the head's history of the
-  order it is in, from the commit it is on (`CommitStore::sealed_on`), if it holds one it can
-  reach, and merges the head from there.
-- **What a history holds of the order.** A seal of the server's order holds the commit it goes
-  on from and the entries through its number, and nothing else. Two devices may start one order
-  from different commits (a head written beside the session moved the block's), so a number
-  alone does not say what a seal holds. Every commit records the most of the order its history
-  holds and the commit that goes on from (`Commit::ordered`, filled in by `CommitStore::put`), so
-  a head still says so once the server thinned the seals below it, one commit a minute kept. A
-  merge starts from the nearest commit of one side that the other holds all of
-  (`CommitStore::common_ancestor`): one in its history; a seal, when the other side holds as much
-  of the order and what the seal goes on from; or a session's merge of commits it holds, which
-  adds nothing to them. A seal that keeps a stash has two parents too, and holds the entries it
-  sealed besides, and a repository's merge holds how someone resolved it: neither is held for
-  its parents' sake. A cut history of the block's head also holds the commit the server last
-  took from this device (`left_head`).
-  A device numbers another order each time it leaves the server's, so each has a name
-  (`Peer::own_order`), kept with this device's journal until the journal is the server's again,
-  and a seal of one counts in that one only (`sealed_offline_on`; be-block-type-host's
-  `a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next`), and a seal of the server's order counts for a journal or a made-up
-  session only through the entries the server numbered there: this device's own entry of a later
-  number is another one. Before a merge, a holder stashes the server's order it holds past its
-  last seal by itself, marked as a seal is (`stash_ordered`), and asks how the head relates to
-  that. (be-block-commit's `a_merge_starts_from_the_most_of_the_order_both_sides_hold`,
+- **A head past the journal's base.** A replica can open on a journal whose entries the head holds
+  already: the seals wait in the outbox when it joins, or the crash came before this device's
+  journal moved to a seal or a merge. Merged in from the journal's base, the head would count them
+  twice. So the replica first settles at the newest seal in the head's history of the order it is
+  in, from the commit it is on (`CommitStore::sealed_on`), if it holds one it can reach, and merges
+  the head from there.
+- **What a history holds of the order.** A seal of the server's order holds the commit it goes on
+  from and the entries through its number, and nothing else. Two devices may start one order from
+  different commits (a head written beside the session moved the block's), so a number alone does
+  not say what a seal holds. Every commit records the most of the order its history holds and the
+  commit that goes on from (`Commit::ordered`, filled in by `CommitStore::put`), so a head still
+  says so once the server thinned the seals below it, one commit a minute kept. A merge starts from
+  the nearest commit of one side that the other holds all of (`CommitStore::common_ancestor`): one
+  in its history; a seal, when the other side holds as much of the order and what the seal goes on
+  from; or a session's merge of commits it holds, which adds nothing to them. A seal that keeps a
+  stash has two parents too, and holds the entries it sealed besides, and a repository's merge holds
+  how someone resolved it: neither is held for its parents' sake. A cut history of the block's head
+  also holds the commit the server last took from this device (`left_head`). A device numbers
+  another order each time it leaves the server's, so each has a name (`Peer::own_order`), kept with
+  this device's journal until the journal is the server's again, and a seal of one counts in that
+  one only (`sealed_offline_on`; be-block-type-host's
+  `a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next`), and a seal of the server's order
+  counts for a journal or a made-up session only through the entries the server numbered there: this
+  device's own entry of a later number is another one. Before a merge, a holder stashes the server's
+  order it holds past its last seal by itself, marked as a seal is (`stash_ordered`), and asks how
+  the head relates to that. (be-block-commit's
+  `a_merge_starts_from_the_most_of_the_order_both_sides_hold`,
   `a_seal_that_keeps_a_stash_is_held_only_as_far_as_its_order_is` and
   `seals_of_one_number_on_different_commits_hold_different_content`, be-host-stack's
   `a_block_opened_before_the_outbox_drained_counts_each_edit_once`.)

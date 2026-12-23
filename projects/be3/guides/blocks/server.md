@@ -840,7 +840,7 @@ index the registry wrote (`Sessions::issued`), so an entry of an earlier session
 of the same block that arrives late (its own leave, say) never follows on from
 the new one's. The holder is derived from them by one function,
 `Membership::holder`, which the server and every replica use: of the
-participants with edit access that run the session's build, the last claimant,
+participants with edit access with the session's tag, the last claimant,
 else the earliest joined. The server applies an entry as it writes it, and a
 replica as it hears it, so a replica lags the server's view by its stream, which
 only means two may seal at once (below). So a session of viewers alone has no
@@ -857,53 +857,58 @@ leaving them all costs what that client joined, and forgets an empty session.
 After a restart every session is empty and rebuilds from joins.
 
 Each block's journal (projects/be3/guides/blocks/client.md, "The journal") is two tables,
-`block_journals` (tag, the order's name and run, base, the order's last number and barrier, and its last number
-as the run started) and
-`journal_entries` (an id unique per block), written by `be_server::journal` and
-deleted with the block. It is kept whether or not anyone is in the session, so
-what nobody sealed waits for the next holder. A seal trims it: `publish` with a
-`JournalSeal` whose base names the commit published (or, for a merge, a commit other
-than the head it goes on that the publish holds, among the objects it carries over or
-uploads, never what the block's other commits hold: a seal that never won the head, the
-parent it brings in or one below it under seals made offline, which the journal then
-rests on; a trim with no new commit rests on the head) trims the journal to the base only
-if the publish wins the head's compare-and-swap, in the same transaction
-(`journal::rebase`), and every participant hears which commit the journal starts from now,
-under which head, holding which number, on which commit it went, and the base's state when
-the journal started from another commit (`SessionEvent::Sealed`). Under a merge that is the
-seal it brought in: a replica settles there first, as the merge's content says nothing of
-which entries it holds. Content never rested on the lease, since every replica applies
-one order: of two devices that both take themselves for the holder, the
-compare-and-swap takes one, and the other is rejected and trims nothing, so a
-trim never outruns its commit, nor a sealing commit its trim, and a sealing publish needs no holder check. A
-trim with no new commit (the last one out restarting the session, a build of
-other formats or one that cannot read an entry starting the journal over: a publish of the head on itself) needs the head to be
-the base's commit and the caller to be the holder at the order's tip, by the
-server's derivation, checked with the registry held while the trim is written
-(`SessionRegistry::holding`). A seal says its journal's tag and the run of
-the order it seals (`JournalSeal`): a new run starts each time the session starts over,
-and each time it merges a head in (projects/be3/decisions/a_merge_is_a_seal.md). One the
-outbox sends before its replica joins again still trims. A stale one is rejected with the
-head as it is, and its publish with it (`journal::refuses`): of an earlier run (sequence
-numbers are reused once the order starts over), below the journal's base, past
-the order's last number, before a barrier, or short of what the order had numbered as its
-run started. Its holder merges the newest head, or tries again once it heard more; the
-outbox sends it once more without the seal (`Peer::send_waiting`). A trim with no new
-commit that names another order than the journal's (one of other formats, or its own started over
-without entries that no longer read) is taken whatever run it names: it drops the entries and
-marks the journal `lost`. One whose numbers are more than `LARGEST_STEP` past the journal's is
-refused, publish and all, as numbers that ran out would have every later seal refused. A publish that
-carries a journal's seal holds the block's place in line (`SessionRegistry::ordering`) from its
-transaction to its push, as a submission does, so every participant hears the seal before an
-entry numbered after it. A seal of another order
-than the journal's, or a merge's that starts the journal from a commit it brings in, is no
-reason to refuse the publish, which goes through untrimmed and untold. Only a later run's
-base, with nothing numbered past the journal's base, goes back, starting the
-order afresh (`journal::Trimmed::restarted`, which alone moves the registry's tip
-back). A submission is
-refused while the journal holds entries of another tag, and bounded by
-`MAX_JOURNAL_BYTES`; a `blocks` read with `contents` answers journals while they fit in a
-quarter of a frame.
+`block_journals` (tag, the order's name and run, base, the order's last number and barrier, and its
+last number as the run started) and `journal_entries` (an id unique per block), written by
+`be_server::journal` and deleted with the block. It is kept whether or not anyone is in the session,
+so what nobody sealed waits for the next holder. A seal trims it: `publish` with a `JournalSeal`
+whose base names the commit published (or, for a merge, a commit other than the head it goes on that
+the publish holds, among the objects it carries over or uploads, never what the block's other
+commits hold: a seal that never won the head, the parent it brings in or one below it under seals
+made offline, which the journal then rests on; a trim with no new commit rests on the head) trims
+the journal to the base only if the publish wins the head's compare-and-swap, in the same
+transaction (`journal::rebase`), and every participant hears which commit the journal starts from
+now, under which head, holding which number, on which commit it went, and the base's state when the
+journal started from another commit (`SessionEvent::Sealed`). Under a merge that is the seal it
+brought in: a replica settles there first, as the merge's content says nothing of which entries it
+holds. Content never rested on the lease, since every replica applies one order: of two devices that
+both take themselves for the holder, the compare-and-swap takes one, and the other is rejected and
+trims nothing, so a trim never outruns its commit, nor a sealing commit its trim, and a sealing
+publish needs no holder check. A trim with no new commit (the last one out restarting the session, a
+build of other formats or one that cannot read an entry starting the journal over: a publish of the
+head on itself) needs the head to be the base's commit and the caller to be the holder at the
+order's tip, by the server's derivation, checked with the registry held while the trim is written
+(`SessionRegistry::holding`). A seal says its journal's tag and the run of the order it seals
+(`JournalSeal`): a new run starts each time the session starts over, and each time it merges a head
+in (projects/be3/decisions/a_merge_is_a_seal.md). One the outbox sends before its replica joins
+again still trims.
+
+What becomes of a seal (`journal::refuses`, `journal::rebase`):
+
+- **It trims the journal**, once its publish wins the head.
+- **It is rejected with the head as it is, and its publish with it**, when it is stale: of an
+  earlier run (sequence numbers are reused once the order starts over), below the journal's base,
+  past the order's last number, before a barrier, or short of what the order had numbered as its
+  run started. Its holder merges the newest head, or tries again once it heard more; the outbox
+  sends it once more without the seal (`Peer::send_waiting`).
+- **Its publish goes through, untrimmed and untold**, when it is of another order than the
+  journal's, or is a merge's that starts the journal from a commit it brings in and the journal
+  cannot start there.
+- **It is refused for good, publish and all**, when its numbers are more than `LARGEST_STEP` past
+  the journal's: numbers that ran out would have every later seal refused.
+- **It starts the order over**, when it is a trim with no new commit that names another order (one
+  of other formats, or its own started over without entries that no longer read), whatever run it
+  names: it drops the entries and marks the journal `lost`.
+- **It starts the order afresh**, when it is of a later run, starts at zero, and nothing past the
+  journal's base was numbered: only then does a base go back (`journal::Trimmed::restarted`, which
+  alone moves the registry's tip back).
+
+A publish that carries a journal's seal holds the block's place in line
+(`SessionRegistry::ordering`) from its transaction to its push, as a submission does, so every
+participant hears the seal before an entry numbered after it.
+
+A submission is refused while the journal holds entries or session state of another tag, and
+bounded by `MAX_JOURNAL_BYTES`; a `blocks` read with `contents` answers journals while they fit in
+a quarter of a frame.
 
 ### Signed logs
 

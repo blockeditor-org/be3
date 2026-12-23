@@ -38,7 +38,7 @@ async fn seal(
     let write = Write::encoded(Sections::CONTENT_TYPE, content.parts(), parent).sealed_through(
         Some(SealedThrough {
             run: be_block_commit::Run {
-                order: peer.own_order(block).expect("it numbered entries"),
+                order: peer.own_order(block),
                 ..peer.first_run()
             },
             sequence: through,

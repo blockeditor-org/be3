@@ -311,15 +311,10 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.base_numbered_here(block)
     }
 
-    /// The name of the order this device numbers `block`'s entries in while offline, if it has
-    /// one: what a seal of it says it counts (`SealedThrough::offline`).
-    pub fn own_order(&self, block: Uuid) -> Option<u64> {
+    /// The name of the order this device numbers `block`'s entries in while offline, which a seal
+    /// of them says it counts (`SealedThrough::run`).
+    pub fn own_order(&self, block: Uuid) -> u64 {
         self.refs.own_order(block)
-    }
-
-    /// `own_order`, named now if it has no name, for a seal of it.
-    pub fn name_own_order(&self, block: Uuid) -> Result<u64, ClientError> {
-        Ok(self.refs.name_own_order(block)?)
     }
 
     /// This device's journal of `block`, opened.

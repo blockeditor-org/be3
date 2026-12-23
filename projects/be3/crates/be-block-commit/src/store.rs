@@ -294,18 +294,15 @@ impl<S: ObjectStore> CommitStore<S> {
     }
 
     /// The seal of the order `order` a device numbered offline that `head`'s history holds the
-    /// most of, among those made on `base` itself that `wanted` takes; none of no order. What
-    /// lies past `base` is not walked.
+    /// most of, among those made on `base` itself that `wanted` takes. What lies past
+    /// `base` is not walked.
     pub fn sealed_offline_on(
         &self,
         head: CommitId,
         base: Option<CommitId>,
-        order: Option<u64>,
+        order: u64,
         wanted: impl Fn(&SealedThrough) -> bool,
     ) -> Result<Option<(CommitId, SealedThrough)>, StoreError> {
-        let Some(order) = order else {
-            return Ok(None);
-        };
         let mut found: Option<(CommitId, SealedThrough)> = None;
         let mut seen = HashSet::new();
         let mut queue = VecDeque::from([head]);
@@ -333,20 +330,17 @@ impl<S: ObjectStore> CommitStore<S> {
 
     /// The commit a merge of `ours` and `theirs` starts from, which holds what both do: `Behind`
     /// when `theirs` is in `ours`'s history, and `Unreached` rather than `Unrelated` when there is
-    /// none and a side passed a commit the store lacks.
-    ///
-    /// One side holds all that a commit of the other holds when it has that commit in its own
-    /// history; or, for a seal of an order the server numbered, when it holds as much of that order and what
-    /// the seal goes on from (`Commit::ordered`); or, for a merge, when it holds all it merged. So
-    /// two devices that sealed one order, or merged one head into it, meet though neither has the
-    /// other's commits, and so do histories the server thinned. Only a merge a session made
-    /// (`CommitKind::Merge`) adds nothing to what it merged: a seal that keeps a stash holds the
-    /// entries it sealed, and a repository's merge how someone resolved it. The base is the one
-    /// of them, of either side, whose history holds the most of the order, or of two that hold as
-    /// much, `ours`'s.
-    ///
-    /// `left` is the newest commit of `ours`'s history that `theirs`, a later head of the same
-    /// block, is known to go on from, though the server may have thinned away what says so.
+    /// none and a side passed a commit the store lacks.  One side holds all that a commit of the
+    /// other holds when it has that commit in its own history; or, for a seal of an order the
+    /// server numbered, when it holds as much of that order and what the seal goes on from
+    /// (`Commit::ordered`); or, for a merge, when it holds all it merged. So two devices that
+    /// sealed one order, or merged one head into it, meet though neither has the other's commits,
+    /// and so do histories the server thinned. Only a merge a session made (`CommitKind::Merge`)
+    /// adds nothing to what it merged: a seal that keeps a stash holds the entries it sealed, and a
+    /// repository's merge how someone resolved it. The base is the one of them, of either side,
+    /// whose history holds the most of the order, or of two that hold as much, `ours`'s.  `left` is
+    /// the newest commit of `ours`'s history that `theirs`, a later head of the same block, is
+    /// known to go on from, though the server may have thinned away what says so.
     pub fn common_ancestor(
         &self,
         ours: CommitId,
@@ -472,8 +466,7 @@ impl History {
             .filter(|(id, reached)| {
                 other.holds(**id)
                     || reached.sealed.is_some_and(|sealed| {
-                        other.reaches(&sealed)
-                            && sealed.from.is_none_or(|from| other.holds(from))
+                        other.reaches(&sealed) && sealed.from.is_none_or(|from| other.holds(from))
                     })
             })
             .map(|(id, _)| *id)

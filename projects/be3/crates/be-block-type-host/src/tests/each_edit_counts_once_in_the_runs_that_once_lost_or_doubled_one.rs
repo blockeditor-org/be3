@@ -6,7 +6,8 @@ use super::fleet::{
 };
 
 /// Short runs that each lost an edit or counted one twice before a merge was a seal
-/// (projects/be3/decisions/a_merge_is_a_seal.md): what each asks is hard to come by in a seeded run.
+/// (projects/be3/decisions/a_merge_is_a_seal.md): what each asks is hard to come by in a seeded
+/// run.
 #[test]
 fn each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one() {
     let runs: [(&str, &[Step]); 8] = [

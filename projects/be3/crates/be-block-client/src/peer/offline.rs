@@ -1230,9 +1230,10 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Sends a publish that waited in the outbox. One that seals a journal the server's will not
     /// start from, though its head is the server's (the order numbered a replacement meanwhile,
-    /// say), or whose journal seal may be what the server never takes (a base's state too large,
-    /// or naming a part's object it does not hold), goes without the seal: no replica is there to make it again on what the order holds
-    /// since. Whoever opens the block next counts what it holds of the journal by its mark.
+    /// say), or whose journal seal may be what the server never takes (a base's state too large, or
+    /// naming a part's object it does not hold), goes without the seal: no replica is there to make
+    /// it again on what the order holds since. Whoever opens the block next counts what it holds of
+    /// the journal by its mark.
     async fn send_waiting(&self, pending: &Pending) -> Result<PublishOutcome, ClientError> {
         let sent = self.send_pending(pending).await;
         let refused = match &sent {

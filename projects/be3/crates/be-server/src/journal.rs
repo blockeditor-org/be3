@@ -380,14 +380,13 @@ pub fn refuses(
 }
 
 /// The seal's base starts the journal, inside the publish's `transaction`, keeping the entries
-/// after it, and the order goes on from the number answered; none when the seal is stale and
-/// the journal stays as it was.
-///
-/// A seal is stale when it is `behind` the journal, or, with a new commit, of another order
-/// (`Head::other_order`; a block with no journal is in `first_run`'s). A trim with no new commit that names another order starts the journal
-/// over: it drops the entries numbered before, which the holder could not have applied (another
-/// build's, or ones that no longer read), whatever run they were in, and every device opening the
-/// block is told so until the journal moves to another commit.
+/// after it, and the order goes on from the number answered; none when the seal is stale and the
+/// journal stays as it was.  A seal is stale when it is `behind` the journal, or, with a new
+/// commit, of another order (`Head::other_order`; a block with no journal is in `first_run`'s). A
+/// trim with no new commit that names another order starts the journal over: it drops the entries
+/// numbered before, which the holder could not have applied (another build's, or ones that no
+/// longer read), whatever run they were in, and every device opening the block is told so until the
+/// journal moves to another commit.
 pub fn rebase(
     transaction: &Connection,
     organization: Uuid,

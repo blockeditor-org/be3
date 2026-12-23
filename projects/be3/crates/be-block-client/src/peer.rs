@@ -4854,11 +4854,11 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Sealed::Sealed(id))
     }
 
-    /// What a commit holds of the commits it brings in besides the one it goes on, `expected`:
-    /// each other parent, and `trimmed`, the seal a merge trims the journal to
-    /// (`Write::trims_journal_to`, `SealsJournal::commit`), a parent or one below it (seals made offline above it), so
-    /// the server keeps it, and the journal's base, as long as the merge. Each with its
-    /// objects.
+    /// What a commit holds of the commits it brings in besides the one it goes on, `expected`: each
+    /// other parent, and `trimmed`, the seal a merge trims the journal to
+    /// (`Write::trims_journal_to`, `SealsJournal::commit`), a parent or one below it (seals made
+    /// offline above it), so the server keeps it, and the journal's base, as long as the merge.
+    /// Each with its objects.
     pub(crate) async fn brought_in(
         &self,
         expected: Option<CommitId>,

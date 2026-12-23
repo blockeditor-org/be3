@@ -39,7 +39,7 @@ fn a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next() {
         peer.keep_journal(block, &servers)
             .expect("the server's journal is kept");
         numbers(1).await.expect("the first edit is numbered");
-        let through = crate::replicas::sealed_in(&peer, block, true, 1, peer.first_run()).expect("the order has a name");
+        let through = crate::replicas::sealed_in(&peer, block, true, 1, peer.first_run());
         let mut content = super::base();
         content.set(0, "sealed");
         let write = Write::encoded(Sections::CONTENT_TYPE, content.parts(), base.commit)

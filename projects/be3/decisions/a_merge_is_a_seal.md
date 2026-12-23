@@ -13,9 +13,10 @@ What follows from it:
 
 - **A replacement numbered after what the merge holds wins outright.** What the merge brought
   in stays in history, as a parent of the replacement's seal.
-- **A merge starts a new run of the order** (`Run::number`), as a restart does. No entry brings a merged head in, so of two seals the later run's, or in
-  one run the later number's, holds all the other does. For that the server refuses a seal that
-  lacks an entry numbered before the last merge landed (`block_journals.run_starts`).
+- **A merge starts a new run of the order** (`Run::number`), as a restart does. No entry brings a
+  merged head in, so of two seals the later run's, or in one run the later number's, holds all the
+  other does. For that the server refuses a seal that lacks an entry numbered before the last merge
+  landed (`block_journals.run_starts`).
 - **A merge is not marked with `sealed_through`.** The mark says a commit holds just what the
   order made through its number, and a merge holds a head too. The stash of the holder's
   unsealed edits under it is marked.

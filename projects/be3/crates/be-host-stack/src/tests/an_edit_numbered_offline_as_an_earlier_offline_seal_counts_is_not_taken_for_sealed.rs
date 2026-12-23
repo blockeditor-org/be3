@@ -1,8 +1,8 @@
 use super::*;
 
 /// An edit made offline is sealed as number 2 of the device's own order and sent. The connection
-/// goes again before the server started its journal
-/// from that commit, so the next edit is number 2 of another order of the device's own: the seal does not hold it, and it reaches the server.
+/// goes again before the server started its journal from that commit, so the next edit is number 2
+/// of another order of the device's own: the seal does not hold it, and it reaches the server.
 #[test]
 fn an_edit_numbered_offline_as_an_earlier_offline_seal_counts_is_not_taken_for_sealed() {
     let harness = Harness::relayed().on_manual_clock();

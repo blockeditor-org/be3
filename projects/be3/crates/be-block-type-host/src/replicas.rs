@@ -3148,7 +3148,10 @@ impl<H: Host> Replicas<H> {
         let organization = peer.organization();
         let joining = session.has(JOINING_OWNER);
         let tag = self.modules.tag(content_type)?;
-        let (journal, starts_over, journal_kept, head, sealed_head) = openable(
+        let Openable {
+            loads: (journal, journal_kept, head, sealed_head),
+            starts_over,
+        } = openable(
             peer,
             block,
             tag,
@@ -3671,8 +3674,10 @@ impl<H: Host> Replicas<H> {
         open.session = session.clone();
         let tag = open.tag;
         let gone = self.gone.get(&open.block).copied();
-        let (journal, starts_over, journal_kept, head, sealed_head) =
-            openable(peer, open.block, tag, gone, loads);
+        let Openable {
+            loads: (journal, journal_kept, head, sealed_head),
+            starts_over,
+        } = openable(peer, open.block, tag, gone, loads);
         open.heard_through = journal_through(journal.as_ref());
         // After `mirror` made this device's journal the join's: they go on from it there too.
         let (ordered, lost) = open.hear_parked(
@@ -5821,10 +5826,7 @@ impl<H: Host> Replicas<H> {
                         _ => {}
                     }
                 }
-                let tag = self
-                    .open
-                    .get(&replica)
-                    .map(|open| open.tag);
+                let tag = self.open.get(&replica).map(|open| open.tag);
                 let Some(tag) = tag else {
                     return;
                 };
@@ -5892,13 +5894,7 @@ impl<H: Host> Replicas<H> {
     }
 
     /// Has `event`, and what is told of `block` after it, wait for the key it is sealed under.
-    fn wait_for_key(
-        &mut self,
-        peer: &Arc<Peer<H::Store>>,
-        block: Uuid,
-        key: Uuid,
-        event: Event,
-    ) {
+    fn wait_for_key(&mut self, peer: &Arc<Peer<H::Store>>, block: Uuid, key: Uuid, event: Event) {
         self.unsealing
             .insert(block, VecDeque::from([Told::Event(event)]));
         if self.searching.insert(key) {
@@ -7936,9 +7932,7 @@ impl<H: Host> Replicas<H> {
                 };
                 let bases = listed(journal)
                     .and_then(|journal| Ok((journal, numbered.map(listed).transpose()?)));
-                let seals = counts
-                    .then(|| sealed_in(peer, block, made_up, through, run))
-                    .transpose();
+                let seals = counts.then(|| sealed_in(peer, block, made_up, through, run));
                 let shared = Arc::clone(shared);
                 // Asked by an earlier opening, and heard only after this one: still published,
                 // as it holds what that opening sealed, but answered as that opening's, which
@@ -7975,9 +7969,8 @@ impl<H: Host> Replicas<H> {
                 // A merge holds the order this opening is in, and commits that wait by
                 // themselves. One an earlier opening asked for may be of an order made up here.
                 let journaled = match &seals {
-                    Ok(Some(seals)) => bases.is_ok() && !seals.offline,
-                    Ok(None) => current && !made_up,
-                    Err(_) => false,
+                    Some(seals) => bases.is_ok() && !seals.offline,
+                    None => current && !made_up,
                 };
                 // A bookmark asked of this opening goes on its own seal.
                 let bookmark = current.then(|| self.bookmarks.remove(&block)).flatten();
@@ -8016,7 +8009,7 @@ impl<H: Host> Replicas<H> {
                         expected,
                     )
                     .described(content.references, content.derived)
-                    .sealed_through(seals.as_ref().ok().copied().flatten())
+                    .sealed_through(seals)
                     .journaled(journaled)
                     .seals_journal(seals_journal);
                     if let Some(merging) = merging {
@@ -8025,7 +8018,7 @@ impl<H: Host> Replicas<H> {
                     if let Some(label) = &bookmark {
                         write = write.bookmark(label);
                     }
-                    let (reached, base) = match seals.and(bases) {
+                    let (reached, base) = match bases {
                         Ok(((_, base), _)) => {
                             let reached =
                                 reach::reaches_all(&reach, &peer, block, &content.parts).await;
@@ -8140,20 +8133,13 @@ impl<H: Host> Replicas<H> {
                 if let Some(open) = self.open.get_mut(&replica) {
                     open.publishing += 1;
                 }
-                let sealed = sealed_through
-                    .map(|through| sealed_in(peer, block, made_up, through, run))
-                    .transpose();
+                let sealed =
+                    sealed_through.map(|through| sealed_in(peer, block, made_up, through, run));
                 let peer = Arc::clone(peer);
                 self.answer_later(replica, module, async move {
-                    let reached = match sealed {
-                        Ok(sealed) => reach::reaches_all(&reach, &peer, block, &content.parts)
-                            .await
-                            .map(|reached| reached.then_some(sealed)),
-                        Err(error) => Err(error),
-                    };
                     let stashed =
-                        match reached {
-                            Ok(Some(sealed)) => {
+                        match reach::reaches_all(&reach, &peer, block, &content.parts).await {
+                            Ok(true) => {
                                 let write = Write::encoded(
                                     content_type,
                                     be_lib_parts::written_parts(&content.bytes, &content.parts),
@@ -8165,7 +8151,7 @@ impl<H: Host> Replicas<H> {
                                     .await
                                     .map_err(|error| error.to_string())
                             }
-                            Ok(None) => Err(OUTSIDE_REACH.to_owned()),
+                            Ok(false) => Err(OUTSIDE_REACH.to_owned()),
                             Err(error) => Err(error.to_string()),
                         };
                     (Answered::Stash(reply, stashed), None)
@@ -8349,19 +8335,19 @@ pub(crate) fn sealed_in<S: be_block_store::ObjectStore>(
     made_up: bool,
     sequence: u64,
     run: be_block_commit::Run,
-) -> Result<be_block_commit::SealedThrough, ClientError> {
+) -> be_block_commit::SealedThrough {
     let offline = made_up && !server_numbered(peer, block, sequence);
-    Ok(be_block_commit::SealedThrough {
+    be_block_commit::SealedThrough {
         run: match offline {
             true => be_block_commit::Run {
-                order: peer.name_own_order(block)?,
+                order: peer.own_order(block),
                 ..run
             },
             false => run,
         },
         sequence,
         offline,
-    })
+    }
 }
 
 /// Whether this device's journal of `block` holds every entry of its order past its base through
@@ -8628,15 +8614,13 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
     let run = journal.run;
     let commits = peer.commits();
     // The server's journal holds none of what this device numbered.
-    let own = peer.own_order(block).filter(|_| !from_server);
+    let offline = |wanted: &dyn Fn(&be_block_commit::SealedThrough) -> bool| match from_server {
+        true => Ok(None),
+        false => commits.sealed_offline_on(ahead, base, peer.own_order(block), wanted),
+    };
     let last = journal_through(Some(&journal));
     // This device's order, sealed past all its journal holds: the journal has nothing to add.
-    if commits
-        .sealed_offline_on(ahead, base, own, |seal| {
-            seal.run.number == run.number && Some(seal.sequence) > last
-        })?
-        .is_some()
-    {
+    if offline(&|seal| seal.run.number == run.number && Some(seal.sequence) > last)?.is_some() {
         return Ok((None, false, head, None));
     }
     let reach = match from_server || !peer.base_numbered_here(block) {
@@ -8648,11 +8632,10 @@ pub fn journal_for<S: be_block_store::ObjectStore>(
     })?;
     let sealed = match ordered {
         Some(sealed) => Some(sealed),
-        None => commits
-            .sealed_offline_on(ahead, base, own, |seal| {
-                seal.run.number == run.number && seal.sequence > journal.base.sequence
-            })?
-            .map(|(seal, held)| (seal, held.sequence)),
+        None => {
+            offline(&|seal| seal.run.number == run.number && seal.sequence > journal.base.sequence)?
+                .map(|(seal, held)| (seal, held.sequence))
+        }
     }
     .filter(|(seal, _)| from_server || kept || *seal == ahead);
     if sealed.is_none() && !from_server && !kept {
@@ -8811,7 +8794,12 @@ fn sealed_here<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     made_up: bool,
-    (local, on, sealed, run): (Option<CommitId>, Option<CommitId>, u64, be_block_commit::Run),
+    (local, on, sealed, run): (
+        Option<CommitId>,
+        Option<CommitId>,
+        u64,
+        be_block_commit::Run,
+    ),
     resume: be_block_session::Resume,
 ) -> Result<be_block_session::Resume, ClientError> {
     use be_block_session::Resume;
@@ -9042,43 +9030,40 @@ fn opens_past<S: be_block_store::ObjectStore>(
 /// names.
 fn needs(journal: &be_block_protocol::Journal, commit: CommitId) -> bool {
     use be_sdk_type_guest::wire::{Entry, Submitted};
-    journal.base.commit == Some(commit)
-        || journal.entries.iter().any(|entry| {
-            matches!(
-                Submitted::decode(&entry.payload),
-                Some(Submitted { entry: Entry::Reload { commit: named, .. }, .. }) if named == commit
-            )
-        })
+    journal.base.commit == Some(commit) || journal.entries.iter().any(|entry| {
+        matches!(
+            Submitted::decode(&entry.payload),
+            Some(Submitted { entry: Entry::Reload { commit: named, .. }, .. }) if named == commit
+        )
+    })
+}
+
+/// What a replica opens on (`openable`).
+struct Openable {
+    loads: Loads,
+    /// Its journal is without its entries, which this build cannot replay: the holder starts the
+    /// order over (`Opening::starts_over`).
+    starts_over: bool,
 }
 
 /// What `loads` opens a replica on once a load of `block` found the commit `gone` gone for good:
 /// a journal that needs it is opened without its entries on the head, as one of other formats
-/// is, and the replica tells the edits they made are lost. As they are otherwise. The second is
-/// `Opening::starts_over`.
+/// is, and the replica tells the edits they made are lost. As they are otherwise.
 fn openable<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     tag: be_sdk_type_api::SessionTag,
     gone: Option<CommitId>,
     loads: Loads,
-) -> (
-    Option<be_block_protocol::Journal>,
-    bool,
-    bool,
-    Option<CommitId>,
-    Option<be_sdk_type_api::SealedHead>,
-) {
+) -> Openable {
     let (journal, kept, head, sealed_head) = loads;
     match (journal, gone) {
         (Some(journal), Some(commit)) if needs(&journal, commit) => {
             let head = opens_past(peer, block, gone).or(head);
-            (
-                Some(emptied(journal, tag, head)),
-                true,
-                false,
-                head,
-                None,
-            )
+            Openable {
+                loads: (Some(emptied(journal, tag, head)), false, head, None),
+                starts_over: true,
+            }
         }
         (journal, _) => {
             let head = match gone.is_some() && head == gone {
@@ -9086,7 +9071,10 @@ fn openable<S: be_block_store::ObjectStore>(
                 false => head,
             };
             let (journal, starts_over) = replayable(journal, tag, head);
-            (journal, starts_over, kept, head, sealed_head)
+            Openable {
+                loads: (journal, kept, head, sealed_head),
+                starts_over,
+            }
         }
     }
 }

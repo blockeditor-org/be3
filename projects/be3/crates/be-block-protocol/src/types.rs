@@ -373,7 +373,7 @@ pub struct Journal {
     pub base: JournalBase,
     pub entries: Vec<JournalEntry>,
     /// The order was started over without entries numbered since the base's commit, which another
-    /// build wrote or which no longer read: every device opening the block is told so until the next
-    /// commit.
+    /// build wrote or which no longer read: every device opening the block is told so until the
+    /// next commit.
     pub lost: bool,
 }

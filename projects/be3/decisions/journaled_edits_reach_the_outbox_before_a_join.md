@@ -74,9 +74,9 @@ the server's journal, or on its head when the server has none, so the order two 
 only ever the server's.
 
 Edits of other formats are lost by design
-(projects/be3/decisions/a_journal_is_tagged_by_its_formats.md): a journal of another tag is opened with none
-of its entries (`replayable`), and the replica says its edits were lost (`lost_edits`). That
-covers a module that comes back with other formats after a crash.
+(projects/be3/decisions/a_journal_is_tagged_by_its_formats.md): a journal of another tag is opened
+with none of its entries (`replayable`), and the replica says its edits were lost (`lost_edits`).
+That covers a module that comes back with other formats after a crash.
 
 Tests in be-block-type-host:
 `edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_replica_diverges`,

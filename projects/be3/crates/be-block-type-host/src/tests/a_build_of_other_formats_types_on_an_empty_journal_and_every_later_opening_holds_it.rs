@@ -1,10 +1,10 @@
 use super::*;
 
-/// A text is typed and sealed, so its journal holds no entry, and the session state the typing left.
-/// A build of other formats opens it, which cannot read that state, and types more: the edit names
-/// what this opening made of the text. Opened again before the next seal, by the same build, the
-/// text holds the edit: the journal it is in starts from what the edit was made on. So it is with
-/// the server's journal, and offline with this device's own.
+/// A text is typed and sealed, so its journal holds no entry, and the session state the typing
+/// left. A build of other formats opens it, which cannot read that state, and types more: the edit
+/// names what this opening made of the text. Opened again before the next seal, by the same build,
+/// the text holds the edit: the journal it is in starts from what the edit was made on. So it is
+/// with the server's journal, and offline with this device's own.
 #[test]
 fn a_build_of_other_formats_types_on_an_empty_journal_and_every_later_opening_holds_it() {
     use be_type_text::TextContent;
