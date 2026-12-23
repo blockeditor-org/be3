@@ -71,7 +71,7 @@ radius, border, translate, rotate, opacity):
 5. **Rows by role.** `Item` for the rows that act as buttons, and the action row with its
    accessories and grouped `Section`s. Move every app; delete `ListRow` (styled's and unstyled's), `SettingsLink` (if
    merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
-   projects/be3/plans/beui_collections.md step 5, for the database's rows.
+   projects/be3/plans/beui_collections.md steps 7 and 8, whose rows are `ListRow`s.
 7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
    and the toolbar; every app moves. `SegmentedControl` and
    `RadioGroup` stay, on the shared parts of `unstyled::Choice`.
