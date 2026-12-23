@@ -532,6 +532,23 @@ impl GraphState {
         self.commands.borrow_mut().push(command);
     }
 
+    /// The host refused a `Define` of block `id`, so what it last said of the block stands.
+    pub(crate) fn refused(&self, id: Uuid) {
+        let last = {
+            let (results, retired) = (self.results.borrow(), self.retired.borrow());
+            let answered = results.values().filter_map(|result| result.as_ref().ok());
+            answered
+                .chain(retired.iter().map(|(_, blocks)| blocks))
+                .flatten()
+                .find(|block| block.id == id)
+                .cloned()
+        };
+        if let Some(info) = last {
+            self.know(info);
+            self.changed();
+        }
+    }
+
     pub(crate) fn take_commands(&self) -> Vec<GraphCommand> {
         std::mem::take(&mut self.commands.borrow_mut())
     }
