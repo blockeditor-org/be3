@@ -2,8 +2,8 @@
 //! `epaper.rs` paces it would draw of a `drive record` (projects/be3/guides/running/drive.md).
 //!
 //! The panel draws a frame fast (dithered black and white) while anything animates or a button,
-//! finger or the pen tip is held, and for `QUIET` after the last such frame or release; any
-//! other frame is heavy (four greys, the slow waveform that flashes). Settling back to grey
+//! finger or the pen tip is held, for `QUIET` after the last such frame or release, and for
+//! `TURNING` after a wheel turns; any other frame is heavy (four greys, the slow waveform that flashes). Settling back to grey
 //! redraws everything drawn fast in one heavy update. Reported:
 //!
 //! - every heavy update, so the noisy places stand out;
@@ -23,6 +23,8 @@ use std::path::{Path, PathBuf};
 /// beui-platform-drm's `epaper::QUIET`: how long after the last fast frame or release the panel
 /// settles back to grey.
 const QUIET: f64 = 100.0;
+/// Its `epaper::TURNING`: how long after a scroll's last turn it does.
+const TURNING: f64 = 250.0;
 /// How long a four-grey transition keeps its pixels busy, with room for a recording's frames
 /// coming slower than a person's would.
 const BUSY: f64 = 600.0;
@@ -50,6 +52,7 @@ pub(crate) struct Tick {
     pub(crate) animating: bool,
     pub(crate) held: bool,
     pub(crate) released: bool,
+    pub(crate) turned: bool,
     pub(crate) pen: Vec<(f32, f32)>,
     /// The kept frame this tick drew, when it changed what shows.
     pub(crate) frame: Option<usize>,
@@ -308,25 +311,29 @@ impl Recording {
         let mut updates = Vec::new();
         let mut fast_frames = Vec::new();
         let mut hurried = false;
-        let mut active = 0.0;
+        // When the panel settles, if nothing else happens.
+        let mut quiet: f64 = 0.0;
         let mut drawn_fast: Option<Mask> = None;
         let start = self.ticks.iter().position(|tick| tick.frame == Some(0));
         for tick in self.ticks.iter().skip(start.map_or(0, |start| start + 1)) {
             if tick.released {
-                active = tick.ms;
+                quiet = quiet.max(tick.ms + QUIET);
             }
             let busy = tick.animating || tick.held;
-            if hurried && !busy && tick.ms >= active + QUIET {
+            if hurried && !busy && tick.ms >= quiet {
                 if let Some(mask) = drawn_fast.take() {
                     updates.push(Update {
-                        ms: active + QUIET,
+                        ms: quiet,
                         mask,
                         frame: None,
                     });
                 }
                 hurried = false;
             }
-            hurried |= busy;
+            if tick.turned {
+                quiet = quiet.max(tick.ms + TURNING);
+            }
+            hurried |= busy || tick.turned;
             let Some(frame) = tick.frame else {
                 continue;
             };
@@ -335,7 +342,7 @@ impl Recording {
             };
             match hurried {
                 true => {
-                    active = tick.ms;
+                    quiet = quiet.max(tick.ms + QUIET);
                     fast_frames.push(frame);
                     drawn_fast = Some(match drawn_fast {
                         Some(drawn) => drawn.or(mask),
@@ -351,7 +358,7 @@ impl Recording {
         }
         if let Some(mask) = drawn_fast {
             updates.push(Update {
-                ms: active + QUIET,
+                ms: quiet,
                 mask,
                 frame: None,
             });
@@ -462,6 +469,7 @@ fn tick(line: &str) -> Option<Tick> {
         animating,
         held,
         released,
+        turned,
         _changed,
         _left,
         _top,
@@ -487,6 +495,7 @@ fn tick(line: &str) -> Option<Tick> {
         animating: animating == "1",
         held: held == "1",
         released: released == "1",
+        turned: turned == "1",
         pen,
         frame: match frame {
             "-" => None,
