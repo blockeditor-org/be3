@@ -181,21 +181,27 @@ float k=clamp(.03/fw-.05,0.,1.);if(k>0.){float e=max(fw*.5,.002),b=max(fw,.006),
 // Windows: opaque lit panes far away, real transparent glass up close.
 const GVS = `in vec3 anrm; in vec4 acol; out vec3 vW,vN; out vec4 vC;
 void main(){vW=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*anrm;vC=acol;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`;
-const GFS = GLSL_COMMON + `in vec3 vW,vN; in vec4 vC; out vec4 o;
+const GFS = GLSL_COMMON + GLSL_VOL + `in vec3 vW,vN; in vec4 vC; out vec4 o;
 void main(){ vec3 v=vW-cameraPosition; float d=length(v),t=smoothstep(24.,34.,d); v/=d; vec3 n=normalize(vN); if(dot(v,n)>0.)n=-n;
 #ifdef FAR
   if(t<1.)discard;
 #else
   if(t>=1.)discard;
 #endif
-  float f=.05+.95*pow(1.-abs(dot(v,n)),5.); vec3 r=skyRefl(reflect(v,n));
+  float f=.05+.95*pow(1.-abs(dot(v,n)),5.); vec3 rd=reflect(v,n),r=skyRefl(rd);
+#ifndef FAR
+  // what stands before the pane is mirrored faintly, blurred to its light; streaks of wiping catch the light and slide past as one walks
+  vec3 th=vec3(n.z,0,-n.x);vec2 g=vec2(dot(vW,th),vW.y);Vol V=vol(vW+rd*2.2);vec3 near=irr(V,rd)*.16;float hz=step(abs(n.y),.7),sl=g.x+g.y*.55+dot(v,th)*1.3,
+    band=(smoothstep(.0,.05,fract(sl*.37))*smoothstep(.20,.13,fract(sl*.37))+.6*smoothstep(.26,.28,fract(sl*.37))*smoothstep(.34,.31,fract(sl*.37)))*hz,wipe=vn(vec2(g.x*2.1+g.y*.7,g.y*.5-g.x*.3))*vn(g*9.);
+  float body=.055+.075*band+.05*wipe; vec3 bodyC=near*(1.+1.4*band+wipe)+vec3(.012,.02,.022);
+#endif
   float y=fract(vW.y/4.); vec3 lit=pow(vC.rgb,vec3(2.2))*mix(.12,1.,smoothstep(-.02,.02,vC.a-1.+uLit))*(.45+.75*smoothstep(.0,.9,y));
   float cur=step(.72,fract(vC.a*13.7))*step(.45,y); lit*=1.-.5*cur;
   vec3 fc=lit*mix(1.7,.75,uDay)+r*(.35+f*1.2)+vec3(.015,.025,.035);
 #ifdef FAR
   o=vec4(fc,1./gl_FragCoord.w);
 #else
-  o=vec4(mix(r*f*1.5/max(.07+f*.6,.01),fc,t),mix(.07+f*.6,1.,t));
+  float al=body+f*.6;o=vec4(mix((r*f*1.5+near*f*2.+bodyC*(.35+body*3.))/al,fc,t),mix(al,1.,t));
 #endif
 }`;
 const SVS = `in vec2 auv; in float em; out vec2 vU; out float vE; out vec3 vW; void main(){vU=auv;vE=em;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
@@ -241,17 +247,22 @@ void main(){
   o0=vec4(la,1.)*val;o1=vec4(ga*3./max(dot(la,vec3(.33)),1e-4),sv/su)*val;o2=vec4(lb,1.)*val;o3=vec4(gb*3./max(dot(lb,vec3(.33)),1e-4),sv)*val;
 }`;
 // ---------- screen: contact shade (alpha) and light caught in the air (colour), at half size
+const GLSL_DEPTH = `uniform highp sampler2D uZ; uniform vec2 uNF;
+/** How far away: near by from the depth buffer, since the picture's own depth has only 11 bits and would show as ripples; beyond that, and for one's own hands, from the picture. */
+float dz(vec2 u){float z=textureLod(uT,u,0.).a,d=textureLod(uZ,u,0.).r;return z<=0.?4000.:d<1.&&z>.9?uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)):z;}
+/** How 1/depth changes from one step e to the next. On a flat surface it is the same all over, so a neighbour that lies on the same slanted wall can be told from one behind it. */
+vec2 slope(vec2 u,vec2 e){float c=1./dz(u),l=c-1./dz(u-vec2(e.x,0)),r=1./dz(u+vec2(e.x,0))-c,d=c-1./dz(u-vec2(0,e.y)),t=1./dz(u+vec2(0,e.y))-c;return vec2(abs(l)<abs(r)?l:r,abs(d)<abs(t)?d:t);}
+`;
 const FX_FS = GLSL_COMMON + GLSL_VOL + GLSL_SUN + `
 uniform highp sampler2D uT; uniform vec2 uP,uTan; uniform mat4 uCM; uniform vec3 uCP; in vec2 vU; out vec4 o;
-float dz(vec2 u){float z=textureLod(uT,u,0.).a;return z<=0.?4000.:z;}
-vec3 vp(vec2 u,float z){return vec3((u*2.-1.)*uTan,-1.)*z;}
+${GLSL_DEPTH}vec3 vp(vec2 u,float z){return vec3((u*2.-1.)*uTan,-1.)*z;}
 void main(){
   float z=dz(vU);vec3 P=vp(vU,z);float ao=1.;ivec2 ip=ivec2(gl_FragCoord.xy)&3;float bay=float(((ip.x^ip.y)&1)*8+(ip.y&1)*4+(((ip.x^ip.y)>>1)&1)*2+((ip.y>>1)&1))/16.+.03;
   if(z>.8&&z<90.){
-    vec2 e=uP*4.; // wide steps: depth has 11 bits, neighbours alone would give a rippled surface
+    vec2 e=uP*1.5;
     vec3 xa=vp(vU+vec2(e.x,0),dz(vU+vec2(e.x,0)))-P,xb=P-vp(vU-vec2(e.x,0),dz(vU-vec2(e.x,0))),ya=vp(vU+vec2(0,e.y),dz(vU+vec2(0,e.y)))-P,yb=P-vp(vU-vec2(0,e.y),dz(vU-vec2(0,e.y)));
     vec3 n=normalize(cross(abs(xa.z)<abs(xb.z)?xa:xb,abs(ya.z)<abs(yb.z)?ya:yb));float s=0.;const int N=12;
-    for(int i=0;i<N;i++){float q=(float(i)+bay)/float(N),a=(float(i)*2.4+bay*6.283),R=mix(.06,1.5,q*q);vec2 u=vU+vec2(cos(a),sin(a))*min(R/(z*uTan)*.5,vec2(.22));vec3 v=vp(u,dz(u))-P;float d=dot(v,v);s+=max(dot(v,n)-.012-z*.002,0.)/(d+.012)*smoothstep(2.6,.4,d)*mix(.25,1.,q);}
+    for(int i=0;i<N;i++){float q=(float(i)+bay)/float(N),a=(float(i)*2.4+bay*6.283),R=mix(.06,1.5,q*q);vec2 u=vU+vec2(cos(a),sin(a))*min(R/(z*uTan)*.5,vec2(.22));vec3 v=vp(u,dz(u))-P;float d=dot(v,v);s+=max(dot(v,n)-.008-z*mix(.0006,.002,smoothstep(34.,42.,z)),0.)/(d+.012)*smoothstep(2.6,.4,d)*mix(.25,1.,q);}
     ao=clamp(1.-s*1.9/float(N),0.,1.);ao=mix(ao*ao*.5+ao*.5,1.,smoothstep(50.,90.,z));}
   vec3 D=mat3(uCM)*vec3((vU*2.-1.)*uTan,-1.);float ln=length(D);D/=ln;float len=min(z*ln,95.);vec3 S=vec3(0);
   if(z>.8&&abs(uCP.x-platX(platOf(uCP.x)))<150.){const int M=14;float cs=dot(D,uSunD),ph=.022+.10*pow(max(cs*.5+.5,0.),7.),ds=len/float(M);
@@ -259,14 +270,14 @@ void main(){
       vec4 a=mix(textureLod(uVA,u,0.),textureLod(uVA,v,0.),f),b=mix(textureLod(uVB,u,0.),textureLod(uVB,v,0.),f);float g=1./max(a.a,.1),lm=mix(textureLod(uWB,u,0.).a,textureLod(uWB,v,0.).a,f)*g;
       vec3 L=a.rgb*g*dayA()*.16+(b.rgb*g*.7+lm*lampC(w.x)*1.6)*lampK();if(uDay>.01)L+=SUNC*uDay*ph*5.*shadow1(w);S+=L*de*ds;}}
   o=vec4(S,ao);}`;
-const FXB_FS = `precision highp float; uniform highp sampler2D uT,uD; uniform vec2 uP; in vec2 vU; out vec4 o;
-void main(){float z=textureLod(uD,vU,0.).a;z=z<=0.?4000.:z;vec4 s=vec4(0);float w=0.;for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 u=vU+vec2(x,y)*uP;float d=textureLod(uD,u,0.).a;d=d<=0.?4000.:d;float k=1./(.02+abs(d-z)/z*18.);s+=textureLod(uT,u,0.)*k;w+=k;}o=s/w;}`;
+const FXB_FS = `precision highp float; uniform highp sampler2D uT,uX; uniform vec2 uP; in vec2 vU; out vec4 o;
+${GLSL_DEPTH}void main(){float c=1./dz(vU),w=0.;vec2 g=slope(vU,uP);vec4 s=vec4(0);for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 q=vec2(x,y),u=vU+q*uP;float k=1./(.04+abs((1./dz(u)-c-dot(g,q))/c)*18.);s+=textureLod(uX,u,0.)*k;w+=k;}o=s/w;}`;
 const EXP_FS = `precision highp float; uniform sampler2D uT,uL,uF; uniform float uK; out vec4 o;
 void main(){float s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 u=(vec2(x,y)+.5)/vec2(12.,9.);vec3 c=min(textureLod(uT,u,0.).rgb+textureLod(uF,u,0.).rgb,vec3(6.));vec2 q=u-vec2(.5,.45);float k=exp(-dot(q,q)*5.),l=dot(c,vec3(.25,.6,.15));k*=smoothstep(.0008,.01,l)*.97+.03;s+=k*log(l+.004);m+=k*l;w+=k;}
  float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,2.6),p=texelFetch(uL,ivec2(0),0).r;o=vec4(p>0.?mix(p,e,uK):e);}`;
 const OUT_FS = `precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
-vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){vec4 t=texture(uT,vU);float z=t.a<=0.?4000.:t.a,E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5);for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float d=textureLod(uT,u,0.).a;d=d<=0.?4000.:d;float k=b.x*b.y/(.01+abs(d-z)/z*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
+${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU),E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=slope(vU,uP);for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
  vec3 c=t.rgb;float ao=mix(fx.a,1.,smoothstep(1.2,3.5,dot(c,vec3(.33))));vec3 al=c/(max(c.r,max(c.g,c.b))+.05);c*=mix(vec3(ao),vec3(1.),(1.-ao)*al*.35);
  c+=fx.rgb;c+=texture(uB,vU).rgb*.13;c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=pow(aces(c),vec3(1./2.2));
  c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.99,78.23)))*43758.5)-.5)/160.;o=vec4(c,1.);}`;
