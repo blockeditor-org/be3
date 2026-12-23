@@ -24,16 +24,16 @@ fn a_child_added_at_a_head_not_read_yet_is_not_taken_for_deleted() {
     let mut graph = Graph::default();
     graph.want(Owner::Editor(1), vec![Query::Children(folder)]);
     graph.take_wanted();
-    graph.listed(Listing::Block(folder), vec![at(one)], 1);
-    graph.listed(
+    graph.listed([(Listing::Block(folder), vec![at(one)], 1)]);
+    graph.listed([(
         Listing::Children(BlockParent::Block(folder)),
         vec![child(first, true)],
         1,
-    );
+    )]);
     assert_eq!(graph.take_to_read(), [(folder, one)]);
     graph.read_references(folder, one, vec![first]);
 
-    graph.listed(Listing::Block(folder), vec![changed_at(at(two), 2)], 2);
+    graph.listed([(Listing::Block(folder), vec![changed_at(at(two), 2)], 2)]);
     graph.put(changed_at(child(added, true), 2), 2);
     assert_eq!(
         graph.deleted_root(added),

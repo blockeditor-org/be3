@@ -7,7 +7,7 @@ fn a_head_change_hands_over_one_node_not_the_graph() {
     let mut graph = Graph::default();
     graph.want(Owner::Host, vec![Query::Roots]);
     let nodes: Vec<Node> = (1..=20_000).map(|id| node(Uuid::from_u128(id))).collect();
-    graph.listed(Listing::Children(BlockParent::Root), nodes, 1);
+    graph.listed([(Listing::Children(BlockParent::Root), nodes, 1)]);
     let handed = graph.clone();
     let whole = be_wasm_schema::encode(&Diff::diff(&Graph::default(), &graph))
         .expect("it encodes")

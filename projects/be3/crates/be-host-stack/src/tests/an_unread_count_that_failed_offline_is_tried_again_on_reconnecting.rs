@@ -36,7 +36,7 @@ fn an_unread_count_that_failed_offline_is_tried_again_on_reconnecting() {
         shared
             .graph
             .want(Owner::Editor(u64::MAX - 2), vec![Query::Children(parent)]);
-        shared.graph.listed(
+        shared.graph.listed([(
             crate::graph::Listing::Children(be_block_graph::BlockParent::Block(parent)),
             vec![Node {
                 id: chat,
@@ -57,7 +57,7 @@ fn an_unread_count_that_failed_offline_is_tried_again_on_reconnecting() {
                 unread: 0,
             }],
             u64::MAX,
-        );
+        )]);
     });
     crate::unread::publish(ChatReads::CONTENT_TYPE, Vec::new());
     wait_until("tried to load the chat's head offline", |shared| {
