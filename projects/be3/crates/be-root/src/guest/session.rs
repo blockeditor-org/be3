@@ -762,7 +762,7 @@ impl Root {
     }
 
     /// Does `act` with the children the session's editor places, while it runs.
-    fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
+    pub(super) fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
         match &mut *self.session.borrow_mut() {
             Some(Session {
                 state: Showing::Running(_),
@@ -800,8 +800,15 @@ impl Root {
     /// from and to hear. Beneath a dialog or the lock screen they get it once that goes.
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
         let focused = self.embedding.borrow().keyed(None);
+        let trapped = match &mut *self.dock.borrow_mut() {
+            Some(dock) => dock.traps_keyboard(),
+            None => false,
+        };
         let moved = self
             .with_session(|hosted, children| {
+                if trapped {
+                    children.focus_docked(None);
+                }
                 children.keyboard(
                     &|editor| hosted.app.traps_keyboard(editor),
                     focused,

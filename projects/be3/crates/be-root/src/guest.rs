@@ -1601,18 +1601,19 @@ impl Root {
         loop {
             let (told, own) = self.embedding.borrow_mut().tab_on(None, from, past);
             self.heard(&told);
-            let Some(own) = own else {
-                return;
-            };
-            let mut focused = false;
-            self.each_surface(&mut |surface| {
-                if surface.id() == own {
-                    focused = surface.tab_into(into);
-                }
-            });
             let Some(now) = self.embedding.borrow().focused(None).map(|layer| layer.id) else {
                 return;
             };
+            // A view something placed in it fills has no stops of its own.
+            let mut focused = own.is_none()
+                && !self
+                    .with_children(|children| children.is_filled(now))
+                    .unwrap_or_default();
+            self.each_surface(&mut |surface| {
+                if Some(surface.id()) == own {
+                    focused = surface.tab_into(into);
+                }
+            });
             if focused || passed.contains(&now) {
                 return;
             }
@@ -2820,7 +2821,17 @@ impl frames::exports::Guest for Root {
             root.heard(&presented);
             root.follow_focus();
             let mut embedding = root.embedding.borrow_mut();
-            let requests = embedding.requests(None);
+            // A surface of its own asks for what an app's screen does (a splitter's cursor).
+            let own = |surface| {
+                let mut asks = None;
+                root.each_surface(&mut |own| {
+                    if own.id() == surface {
+                        asks = Some(own.requests().clone());
+                    }
+                });
+                asks
+            };
+            let requests = embedding.requests(None, own);
             // Its documents want a frame at once (one heard input or was woken) or later.
             let documents = [&root.own, &root.toasts, &root.menu, &root.session_notice]
                 .into_iter()
@@ -2884,13 +2895,7 @@ impl frames::exports::Guest for Root {
                 else {
                     return Vec::new();
                 };
-                let mut pastes = Vec::new();
-                root.each_surface(&mut |surface| {
-                    if surface.id() == focused {
-                        pastes = surface.pastes();
-                    }
-                });
-                pastes
+                own(focused).map(|asks| asks.pastes).unwrap_or_default()
             });
             // Its layer list only when it changed: a frame that changes none (a key settling)
             // sends none.

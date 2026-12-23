@@ -272,6 +272,13 @@ impl RootDock {
         })
     }
 
+    /// Whether something it opened over its bodies keeps the keyboard (a tab's menu, whose
+    /// button's press also gave the tab the keyboard).
+    pub(super) fn traps_keyboard(&mut self) -> bool {
+        self.surface
+            .read(|document| document.layers().takes_keyboard())
+    }
+
     /// The keyboard went into the body `into`: its dock shows its tab, and brings its window to
     /// the front.
     pub(super) fn focused_into(&mut self, into: ChildId) {
@@ -318,7 +325,7 @@ impl RootDock {
         Interceptor {
             layer: DOCK_LAYER,
             surface: Surface::Root(DOCK_SURFACE),
-            chords: self.surface.intercepted_keys(),
+            chords: self.surface.requests().intercepted_keys.clone(),
         }
     }
 }
@@ -350,7 +357,7 @@ impl Root {
             }
         }
         if let Some(body) = dock.held.asked.take() {
-            children.focus_docked(body);
+            children.focus_docked(Some(body));
         }
         children.hear_root_dock(dock.take_messages());
         let (bodies, occluders) = dock.bodies(shown);

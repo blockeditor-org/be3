@@ -15,7 +15,7 @@
 
 use be_lib_layers::{LayerId, Surface};
 use be_lib_ui_types::KeyChord;
-use be_lib_ui_types::input::{Input, Key, KeyPress, Keystroke, Modifiers};
+use be_lib_ui_types::input::{Input, Key, KeyPress, Modifiers};
 use be_sdk_api::ScreenId;
 
 use crate::{Delivery, Embedding, app_surface};
@@ -98,31 +98,26 @@ impl Embedding {
     /// the root's own that shows a part of what the screen's app does (its dock) had it and
     /// nothing there took it.
     pub fn press_in_screen(&mut self, chord: KeyChord) {
-        let Some((instance, surface)) = self
-            .interceptor(None)
-            .and_then(|(_, surface)| app_surface(surface))
-        else {
+        let Some((layer, surface)) = self.interceptor(None) else {
             return;
         };
-        let Some(app) = self.apps.iter().find(|app| app.instance() == instance) else {
+        let Some((instance, surface)) = app_surface(surface) else {
             return;
         };
-        let key = |pressed| {
-            Input::Key(Keystroke {
-                key: Some(chord.key),
-                pressed,
-                repeat: false,
-                evdev: None,
-                text: None,
-            })
-        };
-        for input in [
-            Input::Modifiers(chord.modifiers),
-            key(true),
-            key(false),
-            Input::Modifiers(Modifiers::NONE),
-        ] {
-            app.input(surface, input, None, None);
+        if let Some(app) = self.apps.iter().find(|app| app.instance() == instance)
+            && let Some((editor, _)) = app.screen_at(layer)
+        {
+            app.press_chord(surface, editor, chord);
+        }
+    }
+
+    /// The layer whose app acts for `focused`, which has the keyboard in `window`: the
+    /// intercepting screen's for the root's own dock, which shows that screen's.
+    pub(crate) fn acting_for(&self, window: Option<u64>, focused: LayerId) -> LayerId {
+        let docks = self.intercepting.by.as_ref();
+        match docks.is_some_and(|by| by.layer == focused) {
+            true => self.interceptor(window).map_or(focused, |(layer, _)| layer),
+            false => focused,
         }
     }
 

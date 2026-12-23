@@ -1365,12 +1365,12 @@ impl Embedding {
     }
 
     /// The editor whose view has the keyboard in `window`, with the app running it and the
-    /// screen showing that view: what the root's command palette lists the actions of first.
+    /// screen showing that view, the session's own while the root's dock has it: what the root's command palette lists the actions of first.
     pub fn focused_editor(
         &self,
         window: Option<u64>,
     ) -> Option<(Embedded, EditorInstanceId, be_sdk_api::ScreenId)> {
-        let focused = self.focused(window)?.id;
+        let focused = self.acting_for(window, self.focused(window)?.id);
         self.apps.iter().find_map(|app| {
             let (editor, screen) = app.screen_at(focused)?;
             Some((app.clone(), editor, screen))
@@ -1809,13 +1809,17 @@ impl Embedding {
     /// What `window` asks of its host for the apps it shows, as `be3:root`'s `frame-done`
     /// carries it: the cursor shape of the screen under the pointer, the pointer lock while the
     /// focused screen holds it (`drew` grants it), and every sample of the pointer's moves while
-    /// a screen it shows asks for them. Over the root's own surfaces the cursor is the default
-    /// one: a root that draws its own controls sets its own.
-    pub fn requests(&self, window: Option<u64>) -> Requests {
+    /// a screen it shows asks for them. `own` says what a surface of the root's own asks.
+    pub fn requests(
+        &self,
+        window: Option<u64>,
+        own: impl Fn(u32) -> Option<WindowRequests>,
+    ) -> Requests {
         let mut requests = requests(&self.windows, window, |surface| {
-            let Some((instance, surface)) = app_surface(*surface) else {
-                return None;
-            };
+            if let Surface::Root(surface) = surface {
+                return own(*surface);
+            }
+            let (instance, surface) = app_surface(*surface)?;
             let app = self.apps.iter().find(|app| app.instance() == instance)?;
             app.window(surface)
         });

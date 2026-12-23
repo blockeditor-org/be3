@@ -2807,9 +2807,16 @@ impl Children {
             .any(|(placer, _, child)| (*placer, *child) == (editor, body))
     }
 
+    /// Whether what `layer`, one of these children's editors' views, shows is a child that fills
+    /// it.
+    pub fn is_filled(&self, layer: LayerId) -> bool {
+        self.filling(layer).is_some()
+    }
+
     /// Of the view `layer` shows, if one of these children's editors': the child that fills it,
     /// as be-host finds it (`filling_child`): the one child placed live with a frame of its own, or
-    /// the one body of its joined dock's (a text's tab in the workspace's dock), showing over at least four fifths of the view.
+    /// the one body of its joined dock's (a text's tab in the workspace's dock) or host panel,
+    /// showing over at least four fifths of the view.
     fn filling(&self, layer: LayerId) -> Option<(EditorInstanceId, ChildId)> {
         let (_, editor, view) = *self.placers.iter().find(|(placer, ..)| *placer == layer)?;
         let size = self
@@ -2833,8 +2840,15 @@ impl Children {
             .iter()
             .filter(|body| (body.editor, body.view) == (editor, view))
             .map(|body| (body.body, &body.placement));
+        let placed_here = |place: &PanelPlace| (place.editor, place.view) == (editor, view);
+        let panels = self
+            .panels
+            .iter()
+            .filter(|(place, ..)| placed_here(place))
+            .map(|(place, placement, _)| (place.child, placement));
         let live: Vec<_> = children
             .chain(bodies)
+            .chain(panels)
             .filter(|(_, placement)| placement.mode == ChildMode::Live)
             .collect();
         let [(child, placement)] = live[..] else {
@@ -3417,7 +3431,7 @@ impl Children {
                         .shown_content()
                         .unwrap_or_else(|| placement.rect.intersect(placement.clip)),
                 ),
-                (false, true) => stack.uncovered(shown_child.size, &from_window, stacked),
+                (false, true) => Area::Whole,
                 (false, false) => Area::Nowhere,
             };
             if active && !framing && placement.layer == ChildLayer::Below {
@@ -3427,13 +3441,16 @@ impl Children {
                 });
                 stack.holes.push(stack.hole(placement, room, stacked));
             }
+            let mut shown = Vec::new();
+            let nested = child.editor.nested.borrow();
+            nested.layers(&request, shown_child, &mut shown, escaping);
+            if !framing {
+                stack.cover(&mut shown, stacked);
+            }
             let into = match (framing, placement.layer) {
                 (false, ChildLayer::Below) => &mut stack.below,
                 (true, _) | (false, ChildLayer::Above) => &mut stack.over,
             };
-            let mut shown = Vec::new();
-            let nested = child.editor.nested.borrow();
-            nested.layers(&request, shown_child, &mut shown, escaping);
             into.push((stacked.at, shown));
         }
         // The host panels placed here, each the root's own surface (`show_panels`), placed
@@ -3460,17 +3477,19 @@ impl Children {
             let stacked = stacked(place.child);
             let active = takes_input(placement.mode);
             shown_panel.input.hit = match active {
-                true => stack.uncovered(shown_panel.size, &from_window, stacked),
+                true => Area::Whole,
                 false => Area::Nowhere,
             };
+            let mut shown_panel = [shown_panel];
+            stack.cover(&mut shown_panel, stacked);
             if active && placement.layer == ChildLayer::Below {
                 stack
                     .holes
                     .push(stack.hole(placement, placement.rect.size(), stacked));
             }
             match placement.layer {
-                ChildLayer::Below => stack.below.push((stacked.at, vec![shown_panel])),
-                ChildLayer::Above => stack.over.push((stacked.at, vec![shown_panel])),
+                ChildLayer::Below => stack.below.push((stacked.at, shown_panel.into())),
+                ChildLayer::Above => stack.over.push((stacked.at, shown_panel.into())),
             }
         }
         // The program windows placed here, each a surface the host owns (`Surface::Host`),
@@ -3515,7 +3534,7 @@ impl Children {
                 shown: true,
                 input: LayerInput {
                     hit: match active {
-                        true => stack.uncovered(size, &from_window, stacked),
+                        true => Area::Whole,
                         false => Area::Nowhere,
                     },
                     placer: Some(stack.layer.id),
@@ -3545,9 +3564,11 @@ impl Children {
                     })
                     .collect()
             });
+            let mut shown_window = [shown_window];
+            stack.cover(&mut shown_window, stacked);
             match placement.layer {
-                ChildLayer::Below => stack.below.push((stacked.at, vec![shown_window])),
-                ChildLayer::Above => stack.over.push((stacked.at, vec![shown_window])),
+                ChildLayer::Below => stack.below.push((stacked.at, shown_window.into())),
+                ChildLayer::Above => stack.over.push((stacked.at, shown_window.into())),
             }
             escaping.popups.extend(popups);
         }
@@ -3615,15 +3636,25 @@ impl Stack {
         }
     }
 
-    /// Where a layer `size` pixels big shown through `from_window` takes the presses, and the
-    /// hole it makes in its placer: neither on the occluders placed after it, where its placer
-    /// takes them.
-    fn uncovered(&self, size: (u32, u32), from_window: &Affine, stacked: &Stacked) -> Area {
-        let covered = |rect: &Rect| from_window.bounds(self.to_window.bounds(*rect));
-        let covered: Vec<Rect> = stacked.occluders.iter().map(covered).collect();
-        without(size, &covered)
+    /// Has `shown`, the layers of something placed here with all placed in it, leave the presses
+    /// on the occluders placed after it to the placer.
+    fn cover(&self, shown: &mut [Layer], stacked: &Stacked) {
+        if stacked.occluders.is_empty() {
+            return;
+        }
+        for layer in shown {
+            let Some(from_window) = layer.transform.inverse() else {
+                continue;
+            };
+            let covered = |rect: &Rect| from_window.bounds(self.to_window.bounds(*rect));
+            let covered: Vec<Rect> = stacked.occluders.iter().map(covered).collect();
+            let hit = std::mem::take(&mut layer.input.hit);
+            layer.input.hit = without(hit, layer.size, &covered);
+        }
     }
 
+    /// The hole what is placed as `placement` makes in its placer, which takes the presses on
+    /// the occluders placed after it.
     fn hole(
         &self,
         placement: &ChildPlacement,
@@ -3660,11 +3691,12 @@ impl Stack {
             return;
         };
         body.clip = body.clip.intersect(from_window.bounds(clip));
-        body.input.hit = self.uncovered(body.size, &from_window, stacked);
+        body.input.hit = Area::Whole;
         body.input.placer = Some(self.layer.id);
         let request = tab_screen(screen, editor, ask, false);
         let mut shown = Vec::new();
         nested.layers(&request, body, &mut shown, escaping);
+        self.cover(&mut shown, stacked);
         match placement.layer {
             ChildLayer::Below => {
                 self.holes
@@ -3760,14 +3792,17 @@ fn occluders_of(placements: &ChildPlacements, index: usize) -> Vec<Rect> {
         .collect()
 }
 
-/// Where a child's layer `size` pixels big is hit with `occluded` (in its pixels) hidden by its
-/// placer's occluders: everywhere else.
-fn without(size: (u32, u32), occluded: &[Rect]) -> Area {
-    if occluded.is_empty() {
-        return Area::Whole;
-    }
+/// Where a layer `size` pixels big that is hit in `hit` is hit with `occluded` (in its pixels)
+/// hidden by a placer's occluders: everywhere else.
+fn without(hit: Area, size: (u32, u32), occluded: &[Rect]) -> Area {
     let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32));
-    Area::Region(whole.subtract(occluded))
+    let rects = match hit {
+        Area::Whole => vec![whole],
+        Area::Region(rects) => rects,
+        Area::Nowhere => return Area::Nowhere,
+    };
+    let left = rects.into_iter().flat_map(|rect| rect.subtract(occluded));
+    Area::Region(left.collect())
 }
 
 /// From the points of a child's view to its placer's: at its place as `placement` says, scaled

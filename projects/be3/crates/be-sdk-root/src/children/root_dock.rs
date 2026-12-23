@@ -112,22 +112,46 @@ impl Children {
         std::mem::take(&mut self.root_dock.updates)
     }
 
-    /// Moves the keyboard into `body` of the root's dock once it shows.
-    pub fn focus_docked(&mut self, body: ChildId) {
-        self.root_dock.ask = Some(body);
+    /// Moves the keyboard into `body` of the root's dock once it shows; none takes the ask back.
+    pub fn focus_docked(&mut self, body: Option<ChildId>) {
+        self.root_dock.ask = body;
     }
 
-    /// The body of the root's dock `layer` shows, or shows a child of.
+    /// The body of the root's dock `layer` shows, or shows something placed in.
     pub fn docked_into(&self, layer: LayerId) -> Option<ChildId> {
         let bodies = &self.root_dock.bodies;
-        let holding = |body: &&TabAsk| {
-            self.root_dock.layer(body) == Some(layer)
-                || self
-                    .shown
-                    .iter()
-                    .any(|child| child.view == ViewId(body.tab) && child.holds(layer))
+        let holding = |body: &&TabAsk| self.root_dock.layer(body) == Some(layer);
+        bodies
+            .iter()
+            .find(holding)
+            .or_else(|| {
+                let view = self.view_placing(layer)?;
+                bodies.iter().find(|body| ViewId(body.tab) == view)
+            })
+            .map(|body| body.body)
+    }
+
+    /// The view of the editors these are the children of that `layer` shows something placed in:
+    /// the body of a joined dock's tab, a panel of the host's, or a child.
+    fn view_placing(&self, layer: LayerId) -> Option<ViewId> {
+        let shows = |body: &&TabAsk| {
+            self.owner(body.editor, &body.via).is_some_and(|owner| {
+                let tabs = owner.tabs.borrow();
+                let screen = tabs.iter().find(|tab| tab.tab == body.tab);
+                let own = owner
+                    .hosted()
+                    .zip(screen)
+                    .is_some_and(|((app, _), tab)| app.layer_id(tab.screen) == layer);
+                own || owner.nested.borrow().view_placing(layer) == Some(ViewId(body.tab))
+            })
         };
-        bodies.iter().find(holding).map(|body| body.body)
+        let body = self.bodies.iter().find(shows).map(|body| body.view);
+        let panel = || self.panel_of(layer).map(|place| place.view);
+        let child = || {
+            let child = self.shown.iter().find(|child| child.holds(layer))?;
+            Some(child.view)
+        };
+        body.or_else(panel).or_else(child)
     }
 
     /// Where the root's dock's ask for the keyboard moves it.

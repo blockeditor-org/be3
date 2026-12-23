@@ -562,10 +562,10 @@ impl BeuiSurface {
         };
         let frame = self.runner.frame(&mut window, SafeArea::default());
         self.runner.present();
-        if let Some(past) = self.runner.windows()[0].state.requests.tabbed_past {
+        if let Some(past) = self.requests().tabbed_past {
             self.tabbed_past = Some(past);
         }
-        let unheard = &self.runner.windows()[0].state.requests.unheard_keys;
+        let unheard = self.requests().unheard_keys.clone();
         self.unheard_keys.extend(unheard);
         if self.describing {
             self.keep_description();
@@ -694,22 +694,10 @@ impl BeuiSurface {
             .expect("a root's surface runs only the program that shows its document")
     }
 
-    /// The clipboard formats the document's focus takes a paste in, preferred first, as its
-    /// last frame asked: what the root hands its host as `frame-done`'s `pastes` while the
-    /// surface has the focus.
-    pub fn pastes(&self) -> Vec<String> {
-        self.runner.windows()[0].state.requests.pastes.clone()
-    }
-
-    /// The chords the document takes ahead of what it shows of others (`KeyAt::Window`'s
-    /// `capture`), as its last frame asked: what the root's router hands it while the focus is
-    /// in one of those (`Embedding::intercept_by`).
-    pub fn intercepted_keys(&self) -> Vec<be_lib_ui_types::KeyChord> {
-        self.runner.windows()[0]
-            .state
-            .requests
-            .intercepted_keys
-            .clone()
+    /// What its last frame asked of its window: the cursor, the formats its focus takes a paste
+    /// in, the chords it takes ahead of what it shows of others (`KeyAt::Window`'s `capture`).
+    pub fn requests(&self) -> &be_lib_ui_types::WindowRequests {
+        &self.runner.windows()[0].state.requests
     }
 
     /// Reads the document as its last frame laid it out.
