@@ -360,6 +360,8 @@ struct State {
     floats: Signal<BarFloats>,
     covered: Signal<bool>,
     reveal: reveal::BandReveal,
+    /// The displays its floating windows live on (`DockHostLayout::set_areas`).
+    areas: Signal<Vec<DockArea>>,
     bars_away: Memo<bool>,
     /// The host it lends its bars to (`DockHost`'s `bars`): its answers, and where a lent bar's
     /// choices go, which forwards them while the host holds the bar.
@@ -391,13 +393,12 @@ impl DockTabDriver for State {
     }
 
     fn fullscreen(&self, tab: TabId) -> bool {
-        self.state
-            .with(|state| state.fullscreen().is_some_and(|shown| shown.tab == tab))
+        self.state.with(|state| state.fullscreen() == Some(tab))
     }
 
-    fn enter_fullscreen(&self, tab: TabId, area: Option<Rect>) {
+    fn enter_fullscreen(&self, tab: TabId) {
         if self.panels.is_alive() {
-            self.edit(|state| state.set_fullscreen(Some(DockFullscreen { tab, area })));
+            self.edit(|state| state.set_fullscreen(Some(tab)));
         }
     }
 
@@ -748,7 +749,7 @@ impl State {
             self.state.with_untracked(|state| {
                 state
                     .fullscreen()
-                    .is_some_and(|shown| state.surface_tabs(surface).contains(&shown.tab))
+                    .is_some_and(|shown| state.surface_tabs(surface).contains(&shown))
             })
         });
         let in_front = holds || self.fullscreen_in_front();
@@ -962,7 +963,7 @@ impl State {
 
     fn leave_fullscreen(&self, tab: TabId) {
         self.edit(|state| {
-            if state.fullscreen().is_some_and(|shown| shown.tab == tab) {
+            if state.fullscreen() == Some(tab) {
                 state.set_fullscreen(None);
             }
         });
@@ -970,11 +971,8 @@ impl State {
 
     fn toggle_fullscreen(&self, tab: TabId) {
         self.edit(|state| {
-            let fullscreen = match state.fullscreen() {
-                Some(shown) if shown.tab == tab => None,
-                _ => Some(DockFullscreen { tab, area: None }),
-            };
-            state.set_fullscreen(fullscreen);
+            let shown = state.fullscreen() == Some(tab);
+            state.set_fullscreen((!shown).then_some(tab));
         });
     }
 
@@ -1524,6 +1522,7 @@ pub(crate) struct DockConfig {
     pub(crate) covered: Signal<bool>,
     pub(crate) reveal: reveal::BandReveal,
     pub(crate) area: Signal<Rect>,
+    pub(crate) areas: Signal<Vec<DockArea>>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
@@ -1590,6 +1589,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         covered,
         reveal,
         area: dock_rect_held,
+        areas,
         bars_away,
         bars_lent,
         bar_key,
@@ -1696,6 +1696,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         floats,
         covered,
         reveal,
+        areas,
         bars_away,
         bars_lent,
         bar_band: bar_band
@@ -1881,10 +1882,9 @@ fn share_work_area(dock: State) {
 #[component]
 fn DockFullscreenView(dock: State) -> NodeId {
     let state = dock.state;
-    let fullscreen = create_memo(move || state.with(DockState::fullscreen));
-    let panel = create_memo(move || fullscreen.get().map(|shown| shown.tab));
-    let open = create_memo(move || fullscreen.with(Option::is_some));
-    let area = create_memo(move || fullscreen.get().and_then(|shown| shown.area));
+    let panel = create_memo(move || state.with(DockState::fullscreen));
+    let open = create_memo(move || panel.with(Option::is_some));
+    let area = create_memo(move || dock.fullscreen_area());
     let placement = create_memo(move || match area.get() {
         Some(_) => Placement::At,
         None => Placement::Fill,
@@ -1987,9 +1987,7 @@ fn DockStack(dock: State) -> NodeId {
         Some(tree) => state.with(|state| state.stage_tab(tree)).or(stacked.get()),
         None => stacked.get(),
     });
-    let away = create_memo(move || {
-        state.with(|state| state.fullscreen().map(|fullscreen| fullscreen.tab))
-    });
+    let away = create_memo(move || state.with(DockState::fullscreen));
     let panel = create_signal(None);
     let given = StoredCell::new(None);
     create_effect_on(
@@ -2904,9 +2902,7 @@ fn give_keyboard_once_shown(
 #[component]
 fn DockShownBody(dock: State, leaf: Option<LeafId>, shown: Memo<Option<TabId>>) -> NodeId {
     let state = dock.state;
-    let away = create_memo(move || {
-        state.with(|state| state.fullscreen().map(|fullscreen| fullscreen.tab))
-    });
+    let away = create_memo(move || state.with(DockState::fullscreen));
     let panel = create_signal(None);
     let given = StoredCell::new(None);
     create_effect_on(

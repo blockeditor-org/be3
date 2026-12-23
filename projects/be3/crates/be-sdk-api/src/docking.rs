@@ -664,11 +664,7 @@ impl DockRequest {
         match self {
             Self::Show(tab) => tab.validate(),
             Self::Restore(layout) => layout.validate(),
-            Self::Fullscreen(None) => Ok(()),
-            Self::Fullscreen(Some(fullscreen)) => {
-                fullscreen.tab.validate()?;
-                fullscreen.area.map_or(Ok(()), finite)
-            }
+            Self::Fullscreen(tab) => tab.as_ref().map_or(Ok(()), DockTabPath::validate),
             Self::PlaceBar(place) => {
                 place.bar.validate()?;
                 place

@@ -11,8 +11,8 @@ use beui_dock::{
     DockHostSlot, DockHosted, DockJoin, DockRequest, DockSnap, DockWindowPlace,
 };
 use beui_dock_state::{
-    DockAlign, DockEdge, DockFullscreen, DockMode, DockSpec, DockSpecNode, DockState, GroupId,
-    LeafId, TabId, joined_host, joined_key,
+    DockAlign, DockEdge, DockMode, DockSpec, DockSpecNode, DockState, GroupId, LeafId, TabId,
+    joined_host, joined_key,
 };
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::*;
@@ -290,11 +290,11 @@ impl DockHostLayout {
     }
 
     pub fn fullscreen(&self) -> Option<TabId> {
-        Some(self.state.with(DockState::fullscreen)?.tab)
+        self.state.with(DockState::fullscreen)
     }
 
-    pub fn enter_fullscreen(&self, tab: TabId, area: Option<Rect>) {
-        self.edit(|state| state.set_fullscreen(Some(DockFullscreen { tab, area })));
+    pub fn enter_fullscreen(&self, tab: TabId) {
+        self.edit(|state| state.set_fullscreen(Some(tab)));
     }
 
     pub fn leave_fullscreen(&self) {
@@ -384,7 +384,7 @@ impl DockHostLayout {
                     self.reconcile(&structure);
                 }
             }
-            DockRequest::Fullscreen(Some((tab, area))) => self.enter_fullscreen(tab, area),
+            DockRequest::Fullscreen(Some(tab)) => self.enter_fullscreen(tab),
             DockRequest::Fullscreen(None) => self.leave_fullscreen(),
             DockRequest::PlaceBar(bar, Some(placement)) => {
                 self.edit(|state| state.set_bar_placement(bar, placement));
@@ -431,6 +431,8 @@ impl DockHostLayout {
         let covers = self.covers.get();
         let above = self.inner().bars_hosted.get();
         let windows = self.window_places();
+        let corner = self.display(0).map_or(Pos2::ZERO, |first| first.screen.min);
+        let area = self.area.get().translate(-corner.to_vec2());
         let (calls, called) = self.attention.get();
         self.state.with(|state| {
             let mut shared = state.clone();
@@ -455,13 +457,13 @@ impl DockHostLayout {
                     .copied()
                     .filter(|tab| state.is_shown(*tab, mode))
                     .collect(),
-                fullscreen: state.fullscreen().map(|shown| shown.tab),
+                fullscreen: state.fullscreen(),
                 mode,
                 covers: covers
                     .iter()
                     .map(|((tab, ..), rect)| (*tab, *rect))
                     .collect(),
-                area: Some(self.area.get()),
+                area: Some(area),
                 windows,
                 called: called.map(|tab| (tab, calls)),
                 state: shared,
@@ -887,6 +889,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 covered: layout.covered,
                 reveal: layout.reveal,
                 area: layout.area,
+                areas: layout.areas,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
                     hosted: create_memo(move || bars_hosted.get()),

@@ -252,7 +252,7 @@ impl DockState {
     fn forget_hosting_tab(&mut self, tab: TabId) {
         self.recent.retain(|other| *other != tab);
         self.forget_visits(tab);
-        if self.fullscreen.is_some_and(|shown| shown.tab == tab) {
+        if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
     }
@@ -333,7 +333,7 @@ impl DockState {
         self.homes.retain(|home| home.tab != tab);
         self.recent.retain(|other| *other != tab);
         self.forget_visits(tab);
-        if self.fullscreen.is_some_and(|shown| shown.tab == tab) {
+        if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
     }

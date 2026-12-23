@@ -1622,8 +1622,8 @@ pub mod types {
         /// the child's `child-request`s. What the root hosted before it
         /// took the last restore asked shows a smaller count.
         pub restored: u64,
-        /// What the dock's own docked bars leave of it, in the points of the
-        /// view that declares it. `none` for a dock joined in place of a tab
+        /// What the dock's own docked bars leave of it, in points from the
+        /// corner of the display it is on. `none` for a dock joined in place of a tab
         /// of another app's.
         pub area: Option<be_lib_geometry::Rect>,
         /// Where the floating window of each tab in one is.
@@ -1691,15 +1691,6 @@ pub mod types {
         pub place: DockWindowPlace,
     }
 
-    /// `area` is the rectangle the tab covers, in the points of the view
-    /// that shows the tab's body; `none` covers the whole dock.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockFullscreen {
-        pub tab: DockTabPath,
-        pub area: Option<be_lib_geometry::Rect>,
-    }
-
     /// `none` pops the bar out into a window where it now is.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -1738,8 +1729,8 @@ pub mod types {
 
     /// What a hosted dock asks of its holder: to show a tab, to replace the
     /// group with a layout (restoring one saved, or a fresh one to reset),
-    /// to show a tab full screen (`none` leaves full screen), or to place,
-    /// move, hide or show one of its bars. `place-window` puts the floating
+    /// to show a tab full screen, covering the display it is on (`none` leaves
+    /// full screen), or to place, move, hide or show one of its bars. `place-window` puts the floating
     /// window holding a tab somewhere, showing it unless that is `hidden`;
     /// the root keeps it inside what the display's bars leave.
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -1747,7 +1738,7 @@ pub mod types {
     pub enum DockRequest {
         Show(DockTabPath),
         Restore(DockLayout),
-        Fullscreen(Option<DockFullscreen>),
+        Fullscreen(Option<DockTabPath>),
         PlaceBar(DockBarPlace),
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
@@ -5475,12 +5466,11 @@ pub use types::{
 pub use types::{
     DockAlign, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement,
     DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
-    DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge,
-    DockFullscreen, DockGroup, DockHold, DockHome, DockHosted, DockItem, DockItemKind,
-    DockJoinedTab, DockLayout, DockMessage, DockMode, DockOutside, DockOutsidePane,
-    DockOutsidePlace, DockPane, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap,
-    DockSnapped, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockViewRequest,
-    DockWindow, DockWindowAt, DockWindowPlace,
+    DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge, DockGroup,
+    DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockJoinedTab, DockLayout, DockMessage,
+    DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPlace, DockPlacedBar,
+    DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize, DockTab,
+    DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowEdge, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest,
