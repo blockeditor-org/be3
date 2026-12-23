@@ -44,6 +44,10 @@ pub fn Interactive(
     #[prop(default = None)] cursor_image: Prop<Option<CursorImage>>,
     #[prop(default = false)] pointer_locked: Prop<bool>,
     #[prop(default = Area::Nowhere)] capture_presses: Prop<Area>,
+    /// Leaves a primary or middle press on a control inside it to that control, for an item
+    /// pressed anywhere but on its buttons.
+    #[prop(default = false)]
+    leaves_controls: bool,
     /// Which presses it takes: the core makes it a touch target for primary and secondary
     /// ones, hands it the primary presses it owns through `on_pointer` (with `press` set),
     /// routes secondary presses to it and keeps middle ones from what is around it. Set by
@@ -115,6 +119,7 @@ pub fn Interactive(
         cursor_image,
         pointer_locked,
         capture_presses,
+        leaves_controls,
         presses,
         takes,
         touch_target,
@@ -160,6 +165,7 @@ pub(crate) struct InteractiveProps {
     pub(crate) cursor_image: Prop<Option<CursorImage>>,
     pub(crate) pointer_locked: Prop<bool>,
     pub(crate) capture_presses: Prop<Area>,
+    pub(crate) leaves_controls: bool,
     pub(crate) presses: Prop<Presses>,
     pub(crate) takes: Prop<FingerClaim>,
     pub(crate) touch_target: Prop<bool>,

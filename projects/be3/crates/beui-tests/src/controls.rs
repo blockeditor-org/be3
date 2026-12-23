@@ -138,7 +138,19 @@ pub fn MenusFixture() -> NodeId {
                 <Card @test_id="menus.card">
                     <List spacing=Space::Md>
                         <Text>"Right-click here"</Text>
-                        <Button label="Focus me" @test_id="menus.card.focus" />
+                        <List direction=Direction::Horizontal spacing=Space::Md>
+                            <Button label="Focus me" @test_id="menus.card.focus" />
+                            <Button
+                                label="Play"
+                                @test_id="menus.card.play"
+                                glyph=beui::icons::ICON_X
+                                icon_only=true
+                                menu={view! {
+                                    <MenuItem label="Loop" on_click={move || choose("Loop")} />
+                                }}
+                                on_click={move || choose("Play")}
+                            />
+                        </List>
                     </List>
                 </Card>
             </ContextMenu>

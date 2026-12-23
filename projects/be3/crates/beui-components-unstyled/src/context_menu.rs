@@ -8,16 +8,14 @@ use std::rc::Rc;
 use crate as unstyled;
 use crate::button::ButtonHandle;
 use crate::menu::MenuItem;
-use crate::menu_popup::MenuRoot;
+use crate::menu_popup::{MenuRoot, on_menu_key};
 use crate::registered::Placed;
 use beui_view::primitives::*;
-use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
 use beui_view::types::Placement;
 use beui_view::types::PointerPress;
-use beui_view::types::{Key, KeyPhase};
 use beui_view::types::{Pos2, Rect};
 
 /// What the toolbar parts of one `ContextMenu` share, found through context.
@@ -70,30 +68,10 @@ pub fn ContextMenu(
             untrack(|| focusing.set(true));
         }
     });
-    on_key(
-        KeyAt::Control(holder),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let Some(press) = event.press() else {
-                return false;
-            };
-            let held = press.modifiers;
-            let menu_key = match press.key {
-                Key::F10 => held.shift && !held.ctrl && !held.alt,
-                Key::ContextMenu => !held.ctrl && !held.alt,
-                _ => false,
-            };
-            if !menu_key || event.target.node.is_none() || disabled.get_untracked() {
-                return false;
-            }
-            if press.pressed {
-                at.set(None);
-                open.set(true);
-            }
-            true
-        },
-    );
+    on_menu_key(holder, disabled.clone(), move || {
+        at.set(None);
+        open.set(true);
+    });
     let placed = Placed::new();
     let opens_on_hold = toolbar_at.is_none();
     let selected = toolbar_at.unwrap_or(Binding::new(None, Callback::empty()));
@@ -127,10 +105,11 @@ pub fn ContextMenu(
     provide_context(toolbar);
     let press = crate::Press::new().on_secondary_press(move |press: PointerPress| {
         if disabled.get() || (press.touch && !opens_on_hold) {
-            return;
+            return false;
         }
         at.set(Some(press.pos));
         open.set(true);
+        true
     });
     let content = content.call();
     create_effect(move || {

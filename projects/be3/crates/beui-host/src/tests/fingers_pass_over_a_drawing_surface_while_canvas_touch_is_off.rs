@@ -23,7 +23,10 @@ fn fingers_pass_over_a_drawing_surface_while_canvas_touch_is_off() {
             });
         let press = beui::styled::Press::new()
             .on_press(move |press: PointerPress| drawn.update(|drawn| drawn.push(press.touch)))
-            .on_secondary_press(move |_: PointerPress| menus.update(|menus| *menus += 1));
+            .on_secondary_press(move |_: PointerPress| {
+                menus.update(|menus| *menus += 1);
+                false
+            });
         let press_2 =
             beui::styled::Press::new().on_click(move || tapped.update(|tapped| *tapped += 1));
         view! {

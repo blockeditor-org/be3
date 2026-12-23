@@ -980,7 +980,10 @@ pub(super) fn NativeSelectable(
     let press = crate::Press::new()
         .on_press(move |event: PointerPress| press(state, &focusable, on_toolbar, event))
         .on_click_at(move |event: PointerPress| tap(state, on_toolbar, event))
-        .on_secondary_press(move |event: PointerPress| long_press(state, on_toolbar, event));
+        .on_secondary_press(move |event: PointerPress| {
+            long_press(state, on_toolbar, event);
+            false
+        });
     let gesture = crate::Drag::new()
         .on_drag(move |event: PointerPress| drag(state, autoscroll, event))
         .repeat(autoscroll)

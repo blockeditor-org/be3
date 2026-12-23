@@ -210,7 +210,10 @@ fn CanvasSurface(state: CanvasState, children: Option<Child>) -> NodeId {
     });
     let press = beui::styled::Press::new()
         .on_press(move |press: PointerPress| state.press(press))
-        .on_secondary_press(move |press: PointerPress| state.secondary_press(press));
+        .on_secondary_press(move |press: PointerPress| {
+            state.secondary_press(press);
+            false
+        });
     let drag_source =
         beui::styled::DragSource::new(move |press: PointerPress| state.lift_move(press))
             .drag(

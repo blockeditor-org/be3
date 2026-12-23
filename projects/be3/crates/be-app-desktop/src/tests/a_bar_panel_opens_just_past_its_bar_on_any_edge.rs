@@ -35,4 +35,26 @@ fn a_bar_panel_opens_just_past_its_bar_on_any_edge() {
     fixture
         .test
         .snapshot("quick_settings_just_past_a_bar_down_the_right");
+
+    fixture.test.key(Key::Escape, Modifiers::NONE);
+    fixture.settle();
+    let layouts = ["EN", "DE"].map(|label| KeyboardLayout {
+        name: label.to_owned(),
+        label: label.to_owned(),
+    });
+    fixture
+        .test
+        .set_watched::<KeyboardLayoutsWatch>(&KeyboardLayouts {
+            layouts: layouts.to_vec(),
+            active: 0,
+        });
+    fixture.settle();
+    fixture.test.click("desktop.layout");
+    fixture.settle();
+    let layout = fixture.test.rect_of("desktop.layout");
+    let item = fixture.test.rect_of("desktop.layout.0");
+    assert!(
+        item.right() <= bar.left() + 0.5 && item.bottom() > layout.top(),
+        "a menu opens beside that bar too, not over it: {item:?} {bar:?} {layout:?}"
+    );
 }

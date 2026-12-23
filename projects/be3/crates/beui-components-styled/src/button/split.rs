@@ -1,13 +1,12 @@
 use accesskit::Role;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{ButtonHandle, MenuItem, Opens, PopupHandle};
+use beui_components_unstyled::ButtonHandle;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
-use beui_view::types::{Align, Direction, Image, TextAlign};
+use beui_view::types::{Align, Direction, Image, Justify, TextAlign};
 
-use super::{ButtonContent, ButtonRole};
-use crate::context_menu::MenuFace;
+use super::{ButtonContent, ButtonRole, ButtonSize};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::text::{Icon, Text};
@@ -15,46 +14,36 @@ use crate::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 
 const INSET: Space = Space::Xs2;
-const LABEL_PADDING_HORIZONTAL: Space = Space::Lg;
-const ARROW_PADDING_HORIZONTAL: Space = Space::Xs;
-const PADDING_VERTICAL: Space = Space::Sm;
 const DIVIDER_INSET: Space = Space::Sm;
 const DIVIDER_ON_ACCENT_OPACITY: f32 = 0.43;
 
-/// The frame a button shares with the arrow that opens its menu.
+/// The frame a button shares with the arrow that opens its menu or popover.
 #[component]
 pub(super) fn SplitFrame(
     label: Prop<String>,
     role: Memo<ButtonRole>,
+    size: ButtonSize,
     disabled: Memo<bool>,
-    menu: Children<MenuItem>,
-    menu_label: Prop<String>,
-    open: Binding<bool>,
-    main: Build<NodeId>,
+    wide: Memo<bool>,
+    main: NodeId,
+    arrow: NodeId,
 ) -> NodeId {
     component_accessibility(unstyled::labelled_node(Role::Group, None, label));
     let fill = create_memo(move || role.get().fill(disabled.get(), false, false));
     let border =
         create_memo(move || (role.get() == ButtonRole::Secondary).then_some(Border::DEFAULT));
+    let grow = create_memo(move || if wide.get() { 1.0 } else { 0.0 });
     view! {
-        <Frame fill={fill} border={border} radius=Radius::Md padding=INSET>
+        <Frame
+            fill={fill}
+            border={border}
+            radius=Radius::Md
+            padding=INSET
+            height={size.height(false)}
+        >
             <List direction=Direction::Horizontal spacing=Space::None>
-                {main.call()}
-                <unstyled::Menu items=menu open>||
-                    <List spacing=Space::None>
-                        <unstyled::Button
-                            opens=Opens::Menu
-                            label={menu_label}
-                            icon_only=true
-                            disabled={disabled}
-                        >|handle: ButtonHandle|
-                            <ArrowFace handle role />
-                        </unstyled::Button>
-                        <unstyled::MenuPopup>|popup: PopupHandle|
-                            <MenuFace popup />
-                        </unstyled::MenuPopup>
-                    </List>
-                </unstyled::Menu>
+                <ListItem grow={grow}>{main}</ListItem>
+                {arrow}
             </List>
         </Frame>
     }
@@ -64,21 +53,46 @@ pub(super) fn SplitFrame(
 pub(super) fn MainFace(
     handle: ButtonHandle,
     role: Memo<ButtonRole>,
+    size: ButtonSize,
     pressed: Prop<bool>,
     busy: Memo<bool>,
+    wide: Memo<bool>,
     image: Prop<Option<Image>>,
     placeholder: Prop<bool>,
     leading: Option<Child>,
 ) -> NodeId {
+    let justify = create_memo(move || match wide.get() {
+        true => Justify::Center,
+        false => Justify::Start,
+    });
+    let (padding, _, vertical) = size.split_padding();
     view! {
-        <HalfFace handle role held=pressed side=Side::Leading padding=LABEL_PADDING_HORIZONTAL>
-            <ButtonContent handle role image busy={busy} placeholder leading />
-        </HalfFace>
+        <Tooltip label={handle.tooltip}>
+            <HalfFace
+                handle
+                role
+                held=pressed
+                side=Side::Leading
+                padding={Padding::symmetric(padding, vertical)}
+            >
+                <ButtonContent
+                    handle
+                    role
+                    text={size.text()}
+                    image
+                    busy={busy}
+                    justify={justify}
+                    placeholder
+                    leading
+                />
+            </HalfFace>
+        </Tooltip>
     }
 }
 
 #[component]
-fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>) -> NodeId {
+pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, size: ButtonSize) -> NodeId {
+    let (_, padding, vertical) = size.split_padding();
     let ButtonHandle {
         disabled, tooltip, ..
     } = handle;
@@ -103,9 +117,15 @@ fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>) -> NodeId {
                 />
             </Frame>
             <Tooltip label={tooltip}>
-                <HalfFace handle role held side=Side::Trailing padding=ARROW_PADDING_HORIZONTAL>
+                <HalfFace
+                    handle
+                    role
+                    held
+                    side=Side::Trailing
+                    padding={Padding::symmetric(padding, vertical)}
+                >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                        <Text color={ink} align=TextAlign::Center>
+                        <Text size={size.text()} color={ink} align=TextAlign::Center>
                             <Icon glyph=ICON_CHEVRON_DOWN />
                         </Text>
                     </List>
@@ -136,7 +156,7 @@ fn HalfFace(
     role: Memo<ButtonRole>,
     held: Prop<bool>,
     side: Side,
-    padding: Space,
+    padding: Padding,
     children: Child,
 ) -> NodeId {
     let ButtonHandle {
@@ -160,14 +180,7 @@ fn HalfFace(
             radius=Radius::Md
             corners={side.corners()}
         >
-            <Frame
-                fill={fill}
-                radius=Radius::Sm
-                corners={side.corners()}
-                padding={Padding::symmetric(padding, PADDING_VERTICAL)}
-            >
-                {children}
-            </Frame>
+            <Frame fill={fill} radius=Radius::Sm corners={side.corners()} padding>{children}</Frame>
         </Frame>
     }
 }

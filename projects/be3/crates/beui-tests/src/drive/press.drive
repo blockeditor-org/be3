@@ -52,3 +52,11 @@ touch down '#press.plain'
 pause 600
 touch up
 wait 'value="Plain clicks 1"'
+# An item with leaves_controls clicks beside its button, and not on it.
+click 'Button "Its button"'
+wait 'value="Item clicked 0, its button 1"'
+touch down 'Button "Its button"'
+touch up
+wait 'value="Item clicked 0, its button 2"'
+click '#press.item+5,5'
+wait 'value="Item clicked 1, its button 2"'

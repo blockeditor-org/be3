@@ -19,7 +19,8 @@ use beui_view::types::{
 /// The node takes the presses something here hears. `on_press` hears a primary press go down
 /// (after `on_active_change(true)`), `on_click` and `on_click_at` its release over the node (for
 /// a finger, one that has not moved past `TOUCH_DRAG_THRESHOLD`), `on_secondary_press` a
-/// secondary button or a finger held still, and `on_middle_click` a middle button released over
+/// secondary button or a finger held still, innermost node first until one answers that it
+/// took it (a menu opens), and `on_middle_click` a middle button released over
 /// it. A node that also listens to pointers hands its listener to `listening`, which hears what
 /// the node does not own.
 #[derive(Clone, Copy, Default)]
@@ -27,7 +28,7 @@ pub struct Press {
     on_press: Callback<PointerPress>,
     on_click: Callback<()>,
     on_click_at: Callback<PointerPress>,
-    on_secondary_press: Callback<PointerPress>,
+    on_secondary_press: Callback<PointerPress, bool>,
     on_middle_click: Callback<()>,
     on_pressed_change: Callback<bool>,
     on_cancel: Callback<()>,
@@ -75,7 +76,7 @@ impl Press {
 
     pub fn on_secondary_press<M>(
         self,
-        on_secondary_press: impl IntoPropValue<Callback<PointerPress>, M>,
+        on_secondary_press: impl IntoPropValue<Callback<PointerPress, bool>, M>,
     ) -> Self {
         Self {
             on_secondary_press: on_secondary_press.into_prop_value(),
@@ -149,8 +150,7 @@ impl Press {
             };
             match (input.button, input.stage) {
                 (Some(PointerButton::Secondary), PointerStage::Down) => {
-                    self.on_secondary_press.call(press);
-                    false
+                    self.on_secondary_press.call(press)
                 }
                 // A finger held still: a secondary press where the core says so (the secondary
                 // button), and in any case no tap when it lifts.
@@ -158,10 +158,7 @@ impl Press {
                     if let Some(held) = held.iter_mut().find(|held| held.pointer == input.pointer) {
                         held.held = true;
                     }
-                    if button == PointerButton::Secondary {
-                        self.on_secondary_press.call(press);
-                    }
-                    false
+                    button == PointerButton::Secondary && self.on_secondary_press.call(press)
                 }
                 (Some(PointerButton::Middle), PointerStage::Up) => {
                     if input.inside {

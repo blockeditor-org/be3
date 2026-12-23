@@ -28,6 +28,8 @@ pub struct InteractiveNode {
     /// Which presses it takes (projects/be3/decisions/beui_presses_are_declared_and_press_recognises_them.md).
     pub presses: Presses,
     pub press_focus: bool,
+    /// Whether it leaves a primary or middle press on a control inside it to that control.
+    pub leaves_controls: bool,
     /// Which finger movement it takes, where (projects/be3/decisions/beui_touch_claims_are_core_arbitration.md).
     pub takes: FingerClaim,
     /// Whether a finger landing on it hits it directly, rather than the touch reach picking the
@@ -70,6 +72,7 @@ impl InteractiveNode {
             captures: Area::Nowhere,
             presses: Presses::NONE,
             press_focus: true,
+            leaves_controls: false,
             takes: FingerClaim::none(),
             touch_target: true,
             every_sample: false,
