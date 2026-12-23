@@ -45,3 +45,4 @@ interfaces
   40 be3:sandbox/held
   41 be3:sandbox/served
   42 be3:root/status
+  43 be3:root/compositor
