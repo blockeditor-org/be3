@@ -376,8 +376,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   platform's own dialogs, which `be3:root` does not carry yet. `frame-request` carries the frame clock's
   time and the host's wall clock (`wall-clock`), the only clocks a root reads, the host's
   time zone (`utc-offset`, seconds east of UTC), and its windows (`windows`: the host's own
-  first, then each the root opened, by its id, with its size in points and its pixels per
-  point), which a root lays its surfaces out in, resizing them as they change.
+  first, then each the root opened, by its id, with its size in points, its pixels per
+  point and its safe area, how far in from each side it is kept clear), which a root lays its
+  surfaces out in, resizing them as they change (projects/be3/guides/beui/core.md, Insets).
   A root opens windows of its own beside the host's (be-sdk-root's `OpenedWindows`): it asks
   with be-lib-ui-types' `WindowRequest`s (`frame-done.window-requests`, in their encoding),
   names each window by the id it chose in its layer list and input, and hears what came of

@@ -23,7 +23,7 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_password::Password;
 use be_wasm_root_api::{
     DisplayQuestion, FrameDone, FrameRequest, HostCommand, HostStatistics, HostView, LockState,
-    MemoryMinutes, PowerAction, StatisticRow, TaskSaid, WindowSize, frames, host::guest as host,
+    MemoryMinutes, PowerAction, ShownWindow, StatisticRow, TaskSaid, frames, host::guest as host,
     input, paintings, status,
 };
 use be_wasm_stack_api::{
@@ -42,7 +42,8 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::text::Phrase;
 use beui::{
-    Align, Align2, Direction, Justify, KeyPhase, NodeId, Overflow, Pos2, Rect, TextAlign, vec2,
+    Align, Align2, Direction, InsetSides, Justify, KeyPhase, NodeId, Overflow, Pos2, Rect, Sides,
+    TextAlign, vec2,
 };
 
 use crate::{
@@ -309,12 +310,14 @@ struct SentOfWindow {
     ime: Option<be_wasm_root_api::ImeShown>,
 }
 
-/// A window of the root's: its size in points and the pixels a point is drawn at.
+/// A window of the root's: its size in points, the pixels a point is drawn at, and how far in
+/// from each side it is kept clear, in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Window {
     width: f32,
     height: f32,
     pixels_per_point: f32,
+    safe_area: Sides,
 }
 
 impl Default for Window {
@@ -323,13 +326,15 @@ impl Default for Window {
             width: 1.0,
             height: 1.0,
             pixels_per_point: 1.0,
+            safe_area: Sides::ZERO,
         }
     }
 }
 
 impl Window {
     /// The window as `frame-request` tells it, at least a point each way.
-    fn of(size: &WindowSize) -> Self {
+    fn of(shown: &ShownWindow) -> Self {
+        let (size, safe_area) = (shown.size, shown.safe_area);
         Self {
             width: size.width.max(1.0),
             height: size.height.max(1.0),
@@ -337,6 +342,12 @@ impl Window {
                 true => size.pixels_per_point,
                 false => 1.0,
             },
+            safe_area: Sides::new(
+                safe_area.left,
+                safe_area.top,
+                safe_area.right,
+                safe_area.bottom,
+            ),
         }
     }
 
@@ -354,6 +365,17 @@ impl Window {
     /// The whole window as a rect in its points, at its top left.
     fn rect(&self) -> Rect {
         Rect::from_min_size(Pos2::ZERO, vec2(self.width, self.height))
+    }
+
+    /// What of it is clear of what covers its edges.
+    fn clear(&self) -> Rect {
+        self.safe_area.inside(self.rect())
+    }
+
+    /// Has `surface` fill it.
+    fn fill(&self, surface: &mut BeuiSurface) {
+        surface.resize(self.whole(), self.pixels_per_point);
+        surface.set_safe_area(self.safe_area);
     }
 }
 
@@ -614,25 +636,24 @@ impl Root {
         if self.window.replace(window) == window {
             return;
         }
-        let (whole, raster) = (window.whole(), window.pixels_per_point);
         let surfaces = [&self.own, &self.toasts, &self.menu, &self.session_notice];
         for surface in surfaces {
             if let Some(surface) = &mut *surface.borrow_mut() {
-                surface.resize(whole, raster);
+                window.fill(surface);
             }
         }
         if let Some(toasts) = &mut *self.toasts.borrow_mut()
             && let Some(area) = self.toast_area.get()
         {
-            toasts.enter(|| area.set(window.rect()));
+            toasts.enter(|| area.set(window.clear()));
         }
         if let Some(dialog) = &mut *self.dialog.borrow_mut() {
-            dialog.surface.resize(whole, raster);
+            window.fill(&mut dialog.surface);
         }
         if let Some(accounts) = &mut *self.onboarding.borrow_mut() {
-            accounts.surface.resize(whole, raster);
+            window.fill(&mut accounts.surface);
         }
-        self.palette_resize(whole, raster);
+        self.palette_resize(window);
     }
 
     /// Whether its own surfaces draw, so the apps it spawns draw too (`BeuiRoot::draws`): until
@@ -688,7 +709,7 @@ impl Root {
         let waker = self.waker.clone();
         let background = self.theme_background.get();
         let backdrop = Rc::clone(&self.backdrop);
-        let own = BeuiSurface::new(
+        let mut own = BeuiSurface::new(
             &beui,
             OwnSurface::new(ROOT_SURFACE, window.whole()),
             window.pixels_per_point,
@@ -703,6 +724,7 @@ impl Root {
                 }
             },
         )?;
+        window.fill(&mut own);
         let waker = self.waker.clone();
         let shown = Rc::clone(&self.shown);
         let saved = Rc::clone(&self.saving);
@@ -714,13 +736,13 @@ impl Root {
             host: Rc::clone(&self.host_notices),
             stack: Rc::clone(&self.stack_notices),
         };
-        let toasts = BeuiSurface::new(
+        let mut toasts = BeuiSurface::new(
             &beui,
             OwnSurface::new(TOAST_SURFACE, window.whole()),
             window.pixels_per_point,
             move || waker.wake(),
             move || {
-                let area = create_signal(window.rect());
+                let area = create_signal(window.clear());
                 toast_area.set(Some(area));
                 let toasts = create_signal(Vec::<Notice>::new());
                 shown.set(Some(toasts));
@@ -751,6 +773,7 @@ impl Root {
                 }
             },
         )?;
+        window.fill(&mut toasts);
         let waker = self.waker.clone();
         let parts = self.menu_parts(MENU_SURFACE);
         let mut menu = BeuiSurface::new(
@@ -767,6 +790,7 @@ impl Root {
         // Its button and the session's notice sit beside the session's views: Tab walks on out
         // of them, where its dialogs keep it.
         menu.hand_tab_on();
+        window.fill(&mut menu);
         *self.menu.borrow_mut() = Some(menu);
         let waker = self.waker.clone();
         let notice_shown = Rc::clone(&self.session_notice_shown);
@@ -787,6 +811,7 @@ impl Root {
             },
         )?;
         notice.hand_tab_on();
+        window.fill(&mut notice);
         *self.session_notice.borrow_mut() = Some(notice);
         // F2 opens the dialog, wherever the focus is.
         self.embedding.borrow_mut().intercept(chords(false));
@@ -1424,7 +1449,7 @@ impl Root {
         let answered = Rc::clone(&self.onboarding_answer);
         let closing = Closing::default();
         let closes = closing.clone();
-        let surface = BeuiSurface::new(
+        let mut surface = BeuiSurface::new(
             &beui,
             OwnSurface::new(ONBOARDING_SURFACE, self.window.get().whole()),
             self.window.get().pixels_per_point,
@@ -1454,6 +1479,7 @@ impl Root {
                 }
             },
         )?;
+        self.window.get().fill(&mut surface);
         self.shut_palette();
         *self.onboarding.borrow_mut() = Some(Onboarding { surface, closing });
         Ok(())
@@ -1510,9 +1536,7 @@ impl Root {
                         screen.at = shown.at;
                         if screen.size != shown.size {
                             screen.size = shown.size;
-                            screen
-                                .surface
-                                .resize(shown.size.whole(), shown.size.pixels_per_point);
+                            shown.size.fill(&mut screen.surface);
                         }
                     }
                     None => {
@@ -1538,7 +1562,7 @@ impl Root {
         let waker = self.waker.clone();
         let utc_offset = self.utc_offset.get();
         let state = state.clone();
-        let surface = BeuiSurface::new(
+        let mut surface = BeuiSurface::new(
             beui,
             OwnSurface::new(lock_surface(window.window), window.size.whole()),
             window.size.pixels_per_point,
@@ -1554,6 +1578,7 @@ impl Root {
                 }
             },
         )?;
+        window.size.fill(&mut surface);
         let (shown, shown_at) = shown
             .get()
             .ok_or("the lock screen's document made its state")?;
@@ -2054,7 +2079,7 @@ impl Root {
         let guest = self.clone();
         let presented = Presented::of(&opening);
         let dismissing = Rc::clone(&closed);
-        let surface = BeuiSurface::new(
+        let mut surface = BeuiSurface::new(
             &beui,
             OwnSurface::new(DIALOG_SURFACE, self.window.get().whole()),
             self.window.get().pixels_per_point,
@@ -2239,6 +2264,7 @@ impl Root {
                 }
             },
         )?;
+        self.window.get().fill(&mut surface);
         self.shut_palette();
         // Until the dialog is drawn, and so has the focus, Escape is the root's.
         self.embedding.borrow_mut().intercept(chords(true));
@@ -2290,7 +2316,7 @@ impl Presented {
 fn Backdrop(color: Signal<beui::color::Color32>) -> NodeId {
     let fill = create_memo(move || ColorRole::Custom(beui::color::Color::literal(color.get())));
     view! {
-        <Frame width=Length::FILL height=Length::FILL fill={fill} />
+        <Frame takes_insets={InsetSides::ALL} fill={fill} />
     }
 }
 

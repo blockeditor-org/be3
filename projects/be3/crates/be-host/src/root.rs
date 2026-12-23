@@ -1373,6 +1373,7 @@ impl RootShell {
                 height: area.height(),
                 pixels_per_point: context.pixels_per_point(),
             },
+            safe_area: safe_area(context.windows().safe_area()),
         }]
     }
 
@@ -1411,10 +1412,18 @@ impl RootShell {
             let Some(window) = self.surfaces.alone_in(shown.window) else {
                 continue;
             };
+            // It shows in what the platform keeps clear of the host's window.
+            let clear = match shown.window {
+                None => context.windows().safe_area().inside(whole),
+                Some(_) => whole,
+            };
             let room = context
                 .software_keyboard()
-                .room(&self.document, window, whole);
-            shown.size.height = room.height();
+                .room(&self.document, window, clear);
+            if room != clear {
+                shown.size.height = room.bottom();
+                shown.safe_area.bottom = 0.0;
+            }
         }
         windows
     }
@@ -1795,6 +1804,21 @@ impl RootShell {
         if let Err(why) = self.surfaces.show(root, list, context, &mut self.document) {
             self.stopped(&why);
         }
+    }
+}
+
+fn safe_area(sides: beui::Sides) -> be_wasm_root_api::SafeArea {
+    let beui::Sides {
+        left,
+        top,
+        right,
+        bottom,
+    } = sides;
+    be_wasm_root_api::SafeArea {
+        left,
+        top,
+        right,
+        bottom,
     }
 }
 

@@ -37,10 +37,11 @@ impl Document {
             embed.release();
         }
         self.place_after_layout(ctx);
-        let (window_damage, window_moves) = self.paint_frame(ctx, rect, &mut measurement);
+        let reach = self.with_insets(rect);
+        let (window_damage, window_moves) = self.paint_frame(ctx, reach, &mut measurement);
         self.publish_frame(
             ctx,
-            rect,
+            reach,
             measurement,
             window_damage.as_ref(),
             &window_moves,

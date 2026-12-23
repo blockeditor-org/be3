@@ -1,24 +1,18 @@
 use std::time::{Duration, Instant};
 
 use crate::context::Context;
+use beui_types::Rect;
 use beui_types::TouchPhase;
 use beui_types::{Event, Input, WindowId};
-use beui_types::{Rect, Vec2, pos2};
 
 pub mod accessibility_dump;
 
-use be_lib_window_system::app::{Lifecycle, SafeArea, Setup};
-
-pub fn safe_rect(screen: Vec2, area: SafeArea, scale: f32) -> Rect {
-    let min = pos2(area.left / scale, area.top / scale);
-    let max = pos2(
-        screen.x - area.right / scale,
-        screen.y - area.bottom / scale,
-    );
-    Rect::from_min_max(min, pos2(max.x.max(min.x), max.y.max(min.y)))
-}
+use be_lib_window_system::app::{Lifecycle, Setup};
 
 pub trait Program: std::any::Any {
+    /// Runs a frame in the program's window, `rect`. What the platform keeps clear of it (the
+    /// system's bars, a notch, the soft keyboard) is `Windows::safe_area`, which
+    /// `Document::show` lays out clear of.
     fn update(&mut self, context: &Context, rect: Rect);
 
     fn setup(&mut self, _setup: &Setup) {}

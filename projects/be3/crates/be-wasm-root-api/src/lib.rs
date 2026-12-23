@@ -973,6 +973,18 @@ pub mod frames {
         pub pixels_per_point: f32,
     }
 
+    /// How far in from each side of a window its edges are covered (a notch, the system's bars,
+    /// the soft keyboard), in points: what is there still shows wherever nothing covers it, but
+    /// nothing a person reads or presses should lie there.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SafeArea {
+        pub left: f32,
+        pub top: f32,
+        pub right: f32,
+        pub bottom: f32,
+    }
+
     /// A window as a frame is drawn in it (`frame-request.windows`).
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -981,6 +993,7 @@ pub mod frames {
         /// own.
         pub window: Option<u64>,
         pub size: WindowSize,
+        pub safe_area: SafeArea,
     }
 
     /// A drawn frame.
@@ -1197,8 +1210,8 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 
 pub use compositor::{Fit, Picture, Pictures, PlacedWindow};
 pub use frames::{
-    AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, ShownWindow,
-    WindowSize,
+    AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, SafeArea,
+    ShownWindow, WindowSize,
 };
 
 impl AskedOfWindow {

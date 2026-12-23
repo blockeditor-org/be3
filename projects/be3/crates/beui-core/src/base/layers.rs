@@ -89,6 +89,10 @@ impl Element for LayersNode {
         crate::child_list::remove_hosted(self, child);
     }
 
+    fn shows(&self, doc: &Document) -> bool {
+        doc.any_shows(self.items.iter().copied())
+    }
+
     fn pass_insets(&self, _doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
         for item in self.items.iter() {
             offer(*item, offered);

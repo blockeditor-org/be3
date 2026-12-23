@@ -14,11 +14,12 @@ use beui::{ScrollPosition, Vec2};
 /// right, and the menu it opens while it shows.
 pub(super) fn menu_area(menu: &BeuiSurface, window: Window) -> Area {
     let scale = window.pixels_per_point;
-    let right = window.width * scale;
+    let corner = window.clear().right_top();
     let button = Rect::from_min_max(
-        Pos2::new(right - MENU_BUTTON * scale, 0.0),
-        Pos2::new(right, MENU_BUTTON * scale),
-    );
+        pos2(corner.x - MENU_BUTTON, corner.y),
+        pos2(corner.x, corner.y + MENU_BUTTON),
+    )
+    .scaled(scale);
     match menu.overlay_area() {
         Area::Region(mut rects) => {
             rects.push(button);

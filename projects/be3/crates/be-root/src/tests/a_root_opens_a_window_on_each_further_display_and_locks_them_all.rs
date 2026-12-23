@@ -84,10 +84,12 @@ fn a_root_opens_a_window_on_each_further_display_and_locks_them_all() {
                 ShownWindow {
                     window: None,
                     size: window(),
+                    safe_area: Default::default(),
                 },
                 ShownWindow {
                     window: Some(id),
                     size: second().size,
+                    safe_area: Default::default(),
                 },
             ],
             displays: vec![

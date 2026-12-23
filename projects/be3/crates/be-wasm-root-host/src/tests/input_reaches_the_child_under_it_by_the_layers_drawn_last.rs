@@ -30,6 +30,7 @@ fn input_reaches_the_child_under_it_by_the_layers_drawn_last() {
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),
+                    safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
                 describe: false,

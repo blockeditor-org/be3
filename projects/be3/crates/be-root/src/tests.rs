@@ -20,6 +20,7 @@ mod a_root_asks_to_keep_display_settings_its_host_changed;
 mod a_root_describes_its_surfaces_once_asked_and_those_it_opens_after;
 mod a_root_draws_its_own_surface_on_the_hosts_device;
 mod a_root_has_its_host_draw_at_the_scale_it_kept;
+mod a_root_keeps_clear_of_what_covers_its_windows_edges;
 mod a_root_keeps_its_palette_shut_while_locked_or_in_a_dialog;
 mod a_root_locks_from_its_palette_while_its_host_can;
 mod a_root_on_no_display_locks_in_two_frames_once_idle;
@@ -185,6 +186,7 @@ fn request(time: u64) -> FrameRequest {
         windows: vec![be_wasm_root_api::ShownWindow {
             window: None,
             size: window(),
+            safe_area: Default::default(),
         }],
         reports: Vec::new(),
         describe: false,
@@ -229,10 +231,12 @@ fn frame_on(
     let own = ShownWindow {
         window: None,
         size: window(),
+        safe_area: Default::default(),
     };
     let opened = opened.iter().map(|(window, size)| ShownWindow {
         window: Some(window.raw()),
         size: size.clone(),
+        safe_area: Default::default(),
     });
     root.frame(
         FrameRequest {

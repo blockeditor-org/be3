@@ -501,6 +501,10 @@ impl Element for OverlayNode {
         false
     }
 
+    fn shows(&self, _doc: &Document) -> bool {
+        false
+    }
+
     fn measure(&self, _doc: &mut Document, _painter: &Painter, _available: Vec2) -> Vec2 {
         Vec2::ZERO
     }
@@ -547,7 +551,11 @@ impl Element for OverlayNode {
         let viewport = doc.viewport_rect();
         // One that dims goes on dimming once it blocks nothing, as it leaves.
         if self.scrim_covers() && self.kind() != LayerKind::BlocksParent {
-            crate::layout::layout(doc, painter, self.scrim.id(), viewport, out);
+            let covered = match doc.viewport_window().is_main() {
+                true => doc.with_insets(viewport),
+                false => viewport,
+            };
+            crate::layout::layout(doc, painter, self.scrim.id(), covered, out);
         }
         self.place_content(doc, painter, content, out);
         if let Some(outer) = outer {

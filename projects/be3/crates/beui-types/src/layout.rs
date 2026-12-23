@@ -1,4 +1,4 @@
-use be_lib_geometry::{Rect, Vec2, vec2};
+use be_lib_geometry::{Rect, Vec2, pos2, vec2};
 use beui_tree::reactive::into_prop_via;
 use beui_tree::reactive::{Get, IntoProp, Memo, Prop, ReadSignal, Signal};
 
@@ -307,6 +307,20 @@ impl Sides {
 
     pub fn amount(self) -> Vec2 {
         vec2(self.left + self.right, self.top + self.bottom)
+    }
+
+    /// `rect` reaching out by these.
+    pub fn around(self, rect: Rect) -> Rect {
+        Rect::from_min_max(
+            rect.min - self.start(),
+            rect.max + vec2(self.right, self.bottom),
+        )
+    }
+
+    /// What these leave of `rect`, which may be nothing.
+    pub fn inside(self, rect: Rect) -> Rect {
+        let Rect { min, max } = (-self).around(rect);
+        Rect::from_min_max(min, pos2(max.x.max(min.x), max.y.max(min.y)))
     }
 }
 

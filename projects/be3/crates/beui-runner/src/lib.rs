@@ -18,15 +18,15 @@ use be_lib_window_system::platform::{PlatformHandle, Surface};
 use beui_core::context::Context;
 use beui_core::frame_output::{FrameOutput, WindowOutput};
 use beui_core::program::accessibility_dump::AccessibilityDump;
-use beui_core::program::{Program, next_batch, safe_rect};
+use beui_core::program::{Program, next_batch};
 use beui_types::ClipItem;
 use beui_types::Color32;
 use beui_types::Event;
 use beui_types::FilePick;
 use beui_types::FileSave;
 use beui_types::Input;
-use beui_types::Vec2;
 use beui_types::clipboard::formats;
+use beui_types::{Pos2, Rect, Sides, Vec2};
 use beui_types::{WindowId, WindowPlacement, WindowReport, WindowRequest};
 
 pub mod environment;
@@ -618,9 +618,15 @@ impl Runner {
             || self.layers.iter().any(|layer| layer.wants_sight());
         self.context.pacing().set_seen(seen);
         self.context.accessibility().set_viewport(screen);
+        self.context.windows().set_safe_area(Sides::new(
+            safe_area.left / scale,
+            safe_area.top / scale,
+            safe_area.right / scale,
+            safe_area.bottom / scale,
+        ));
         let program = &mut self.program;
         let mut output = self.context.run_with(events, view.now, |context| {
-            program.update(context, safe_rect(screen, safe_area, scale));
+            program.update(context, Rect::from_min_size(Pos2::ZERO, screen));
         });
         // Where the platform has no cursors of its own, each window shows its icon as beui draws
         // it, at the window's scale.

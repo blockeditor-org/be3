@@ -21,6 +21,8 @@ pub enum Role {
     /// Passes none.
     #[default]
     Stops,
+    /// Shows elsewhere, as an overlay does: a list passes it by.
+    Apart,
     /// Passes all of them to each child.
     Passes,
     Frame(FrameInsets),
@@ -149,7 +151,7 @@ impl InsetTree for Page {
             return;
         };
         match shared.borrow().insets {
-            Role::Stops => {}
+            Role::Stops | Role::Apart => {}
             Role::Passes => children.for_each(|child| offer(child, offered)),
             Role::Frame(insets) => {
                 let passed = insets.passed(offered);
@@ -157,8 +159,8 @@ impl InsetTree for Page {
             }
             Role::List(direction) => {
                 let shown = |child: At| {
-                    let shown = placed(&child.0, |shared| !shared.collapsed()).unwrap_or(true);
-                    (child, shown)
+                    let shows = shows(&child.0);
+                    (child, shows)
                 };
                 pass_along(direction, offered, children.map(shown), offer);
             }
@@ -174,6 +176,22 @@ impl InsetTree for Page {
                 pass_to_cells(columns, offered, children.map(spanned), offer);
             }
         }
+    }
+}
+
+/// Whether anything is shown where `element` is placed, as nothing is of an overlay or of what
+/// holds only overlays.
+fn shows(element: &Node) -> bool {
+    let any_child = || element.children().iter().any(shows);
+    let Some(shared) = shared_of(element) else {
+        return slot_holds(element).is_none() || any_child();
+    };
+    let shared = shared.borrow();
+    match shared.insets {
+        _ if shared.collapsed() => false,
+        Role::Apart => false,
+        Role::Passes | Role::List(_) => any_child(),
+        _ => true,
     }
 }
 
