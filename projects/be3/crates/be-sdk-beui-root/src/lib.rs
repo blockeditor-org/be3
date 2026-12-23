@@ -33,6 +33,7 @@
 use std::{
     any::Any,
     cell::{Cell, RefCell},
+    collections::{HashMap, HashSet},
     rc::Rc,
     sync::{
         Arc,
@@ -50,6 +51,7 @@ use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::platform::{Lost, PlatformHandle};
 use be_sdk_root::{Delivery, OwnSurface};
 use be_wasm_root_api::host::guest as host;
+use beui_core::accesskit::TreeUpdate;
 use beui_core::context::{Context, RendererInfo};
 use beui_core::frame_output::WindowOutput;
 use beui_core::painting::{Painting, Punches};
@@ -261,7 +263,7 @@ pub struct BeuiSurface {
     /// Whether the root asks it for its accessibility tree (`set_describing`).
     describing: bool,
     /// What its frames changed of its tree since the root last took it (`take_description`).
-    described: Option<beui_core::accesskit::TreeUpdate>,
+    described: Option<TreeUpdate>,
     /// Which surface this is among every one made on its thread: a surface made in place of
     /// another keeps its id (`id`) but not this.
     serial: u64,
@@ -475,7 +477,7 @@ impl BeuiSurface {
     /// describes itself (`set_describing`): an AccessKit update in the surface's pixels (its
     /// root scaled from its points by its raster), with beui's ids, which the root grafts into
     /// the tree it hands its host (`Embedding::describe`). None while nothing changed.
-    pub fn take_description(&mut self) -> Option<beui_core::accesskit::TreeUpdate> {
+    pub fn take_description(&mut self) -> Option<TreeUpdate> {
         self.described.take()
     }
 
@@ -583,7 +585,7 @@ impl BeuiSurface {
     }
 
     /// Keeps what the frame just run changed of the document's tree, after what earlier frames
-    /// changed that the root has yet to take: a node changed again replaces its earlier change.
+    /// changed that the root has yet to take (`merged`).
     fn keep_description(&mut self) {
         let (width, height) = self.drawn.surface.borrow().size();
         let points = beui_types::Vec2::new(width as f32, height as f32) / self.raster;
@@ -591,19 +593,10 @@ impl BeuiSurface {
             return;
         };
         let update = output.accessibility_tree("", points);
-        match &mut self.described {
-            Some(kept) => {
-                let changed: std::collections::HashSet<_> =
-                    update.nodes.iter().map(|(node, _)| *node).collect();
-                kept.nodes.retain(|(node, _)| !changed.contains(node));
-                kept.nodes.extend(update.nodes);
-                kept.focus = update.focus;
-                if update.tree.is_some() {
-                    kept.tree = update.tree;
-                }
-            }
-            None => self.described = Some(update),
-        }
+        self.described = Some(match self.described.take() {
+            Some(kept) => merged(kept, update),
+            None => update,
+        });
     }
 
     /// Runs `change` in the document, as its own code runs, at the host's frame clock's time the
@@ -889,6 +882,35 @@ impl Renderer for OwnRenderer {
             }
         }
         false
+    }
+}
+
+/// What two frames changed of a document's tree, `earlier` then `later`, as one change: a node
+/// changed again is as `later` has it, and one only `earlier` has that `later` cut off is in
+/// neither, as no node of the tree lists it.
+fn merged(earlier: TreeUpdate, later: TreeUpdate) -> TreeUpdate {
+    let mut nodes: HashMap<_, _> = earlier.nodes.into_iter().collect();
+    let listed: HashSet<_> = later
+        .nodes
+        .iter()
+        .flat_map(|(_, node)| node.children().iter().copied())
+        .collect();
+    let mut cut = Vec::new();
+    for (id, _) in &later.nodes {
+        cut.extend(nodes.remove(id));
+    }
+    while let Some(node) = cut.pop() {
+        let gone = node
+            .children()
+            .iter()
+            .filter(|child| !listed.contains(child));
+        cut.extend(gone.filter_map(|child| nodes.remove(child)));
+    }
+    nodes.extend(later.nodes);
+    TreeUpdate {
+        nodes: nodes.into_iter().collect(),
+        tree: later.tree.or(earlier.tree),
+        ..later
     }
 }
 
