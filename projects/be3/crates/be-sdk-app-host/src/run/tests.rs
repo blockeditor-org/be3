@@ -5,6 +5,7 @@ use be_sdk_api::{
 
 use super::*;
 
+mod an_editor_closed_before_the_app_was_told_of_it_is_never_sent;
 mod what_comes_with_a_frame_asks_for_one_however_it_is_sent;
 mod what_is_sent_asks_for_a_frame_and_waits_for_the_session;
 

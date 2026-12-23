@@ -260,8 +260,6 @@ struct State {
     fonts: Rc<Fonts>,
     /// The generation of the host's catalog it was told last (`tell_types`): 0 for none.
     told_types: u64,
-    /// The editors opened in it before it said hello, in order, which it is told of then.
-    opening: Vec<EditorInstanceId>,
     /// Whether the app said hello: one that stops after it stopped, one that stops before it
     /// could not start.
     started: bool,
@@ -561,7 +559,6 @@ impl Embedded {
             run,
             fonts,
             told_types: 0,
-            opening: Vec::new(),
             started: false,
             loaded: false,
             spawned: now,
@@ -708,7 +705,7 @@ impl Embedded {
                 state.wake();
             }
             // Told with the rest it is sent once it says hello.
-            false => state.opening.push(editor),
+            false => state.run.open_once_started(editor),
         }
         Ok(editor)
     }
@@ -787,17 +784,15 @@ impl Embedded {
         }
         self.regrant();
         let mut state = self.state.borrow_mut();
-        let told = state.opening.len();
-        state.opening.retain(|opening| *opening != editor);
-        match state.opening.len() == told {
-            true => {
+        match state.run.close_unopened(editor) {
+            // The app was yet to be told of it, and never is.
+            true => state.closed(editor),
+            false => {
                 let due = crate::now() + crate::children::IDLE_TIMEOUT;
                 state.closing.insert(editor, (due, UnansweredClose::new()));
                 state.wire.close(editor);
                 state.flush();
             }
-            // The app was yet to be told of it.
-            false => state.closed(editor),
         }
     }
 
@@ -2743,7 +2738,7 @@ impl State {
                 }
                 let accepted = self.run.session.connect(&hello, self.run.preferences());
                 self.wire.accept(&accepted);
-                for editor in std::mem::take(&mut self.opening) {
+                for editor in self.run.take_opening() {
                     self.open(editor);
                 }
                 let queued = self.run.deliverable();
@@ -3361,7 +3356,7 @@ impl State {
             apps_changed();
         }
         self.failure.get_or_insert(failure);
-        self.opening.clear();
+        self.run.take_opening();
         // What a stopped app sent is acted on no more.
         self.deferred.clear();
         self.presenting.fail();
