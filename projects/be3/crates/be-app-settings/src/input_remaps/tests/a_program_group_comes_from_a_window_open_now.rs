@@ -15,6 +15,10 @@ fn a_program_group_comes_from_a_window_open_now() {
             program_id: "org.gnome.Console".to_owned(),
             command: vec!["/usr/bin/kgx".to_owned()],
         },
+        OpenProgram {
+            program_id: "org.gnome.Console".to_owned(),
+            command: vec!["/usr/bin/kgx".to_owned(), "--tab".to_owned()],
+        },
     ]);
     editor.set_watched::<ProgramsWatch>(&ProgramCatalog {
         listed: true,
@@ -42,7 +46,7 @@ fn a_program_group_comes_from_a_window_open_now() {
         ),
         "the dialog asks the host for the installed programs"
     );
-    editor.click("input-remaps.programs.open.0");
+    editor.click("input-remaps.programs.open:steam_app_367520:hollow_knight.exe");
     editor.snapshot("the_program_dialog_lists_open_and_installed_programs");
     editor.click("input-remaps.programs.confirm");
 
@@ -56,7 +60,7 @@ fn a_program_group_comes_from_a_window_open_now() {
     );
 
     editor.click("input-remaps.group.1.scope");
-    editor.click("input-remaps.programs.installed.0");
+    editor.click("input-remaps.programs.installed:org.gimp.GIMP.desktop");
     editor.click("input-remaps.programs.confirm");
     let text = stored(&editor);
     assert!(

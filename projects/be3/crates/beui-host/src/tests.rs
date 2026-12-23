@@ -82,6 +82,7 @@ mod a_closure_child_receives_the_handle_its_slot_hands_over;
 mod a_collapsed_frame_in_a_list_takes_no_space_or_spacing;
 mod a_collapsed_frame_in_a_wrapping_list_neither_breaks_a_line_nor_spaces_one;
 mod a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away;
+mod a_collection_nobody_hears_the_selection_of_picks_one_item;
 mod a_colon_in_a_text_area_offers_emoji_that_enter_inserts;
 mod a_color_input_opens_its_picker_from_the_swatch;
 mod a_color_input_reports_the_hex_it_was_typed;
@@ -345,6 +346,7 @@ mod a_list_in_a_scroll_lays_out_only_the_rows_near_the_view;
 mod a_list_items_reactive_props_move_a_child_between_fixed_and_growing;
 mod a_list_refuses_another_lists_rows_it_does_not_accept_and_nothing_in_it_moves;
 mod a_list_row_activates_on_a_double_press_and_enter_and_reads_as_a_selected_option;
+mod a_list_row_whose_leading_shows_nothing_leaves_no_room_for_it;
 mod a_list_sizes_plain_nodes_handed_to_it_intrinsically;
 mod a_locked_dock_tab_over_a_pane_outside_its_area_draws_no_drop_marker;
 mod a_locked_tab_over_a_pane_it_cannot_enter_is_offered_no_drop_there_and_goes_home;
@@ -800,6 +802,7 @@ mod an_intercepted_press_keeps_its_physical_key_repeats_and_release_from_the_pro
 mod an_intercepting_action_names_its_chords_and_answers_keys_intercepted_for_it;
 mod an_isolated_span_marks_its_bytes_for_the_bidi_step;
 mod an_item_whose_source_goes_mid_carry_is_put_down_dropping_nothing;
+mod an_items_menu_is_built_only_while_it_is_open;
 mod an_occluded_window_shows_itself_for_a_shot_once_the_program_has_drawn;
 mod an_off_switch_shows_its_track_on_any_fill_in_every_theme;
 mod an_offset_leaves_the_wheel_to_the_scroll_around_it;
@@ -887,6 +890,7 @@ mod ctrl_scrolling_a_pan_zoom_zooms_around_the_pointer;
 mod ctrl_shift_f_moves_focus_between_the_inspector_and_the_document;
 mod ctrl_shift_i_opens_and_closes_the_inspector;
 mod ctrl_shift_m_toggles_responsive_design_mode;
+mod ctrl_space_adds_the_focused_item_and_ctrl_a_selects_them_all;
 mod ctrl_tab_leaves_the_tabs_under_an_open_dialog_alone;
 mod ctrl_tab_walks_the_tabs_of_the_pane_the_focus_is_in;
 mod ctrl_v_asks_for_what_the_focus_accepts_and_the_paste_reaches_it;
@@ -2100,6 +2104,15 @@ pub(crate) struct CollectionRows {
 
 impl CollectionRows {
     pub(crate) fn new() -> Self {
+        Self::selecting(true)
+    }
+
+    /// One whose rows are picked one at a time, as nothing hears of the selection.
+    pub(crate) fn picking_one() -> Self {
+        Self::selecting(false)
+    }
+
+    fn selecting(several: bool) -> Self {
         let selected = create_signal(Vec::new());
         let opened = create_signal(Vec::new());
         let lifted = create_signal(Vec::new());
@@ -2110,7 +2123,10 @@ impl CollectionRows {
                         label: format!("row {key}"),
                         ..CollectionItem::default()
                     }}
-                    on_select={selected}
+                    on_select={match several {
+                        true => Callback::from(selected),
+                        false => Callback::empty(),
+                    }}
                     on_open={move |open: CollectionOpen<usize>| opened.update(|opened| opened.push(open))}
                     drag={move |keys: Vec<usize>| {
                         lifted.set(keys.clone());
@@ -2168,6 +2184,19 @@ impl CollectionRows {
             .up(from + Vec2::new(0.0, 20.0), PointerButton::Primary);
         self.harness.settle();
         self.lifted.get_untracked()
+    }
+
+    /// The rows a screen reader calls selected.
+    pub(crate) fn marked(&self) -> Vec<usize> {
+        let nodes = self.harness.accessible();
+        let options = nodes
+            .iter()
+            .filter(|node| node.role() == accesskit::Role::ListBoxOption);
+        options
+            .enumerate()
+            .filter(|(_, option)| option.is_selected() == Some(true))
+            .map(|(row, _)| row)
+            .collect()
     }
 
     pub(crate) fn opened(&self) -> Vec<(usize, bool)> {

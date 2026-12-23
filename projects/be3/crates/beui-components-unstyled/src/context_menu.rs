@@ -53,12 +53,16 @@ impl MenuToolbarRoot {
 pub fn ContextMenu(
     #[prop(default = ComponentRef::new())] api: ComponentRef<ContextMenuApi>,
     items: Children<MenuItem>,
+    /// Whether what it opens is built, from its opening until its close has finished leaving, for
+    /// items that are built only then.
+    #[prop(default = create_signal(false))]
+    built: Signal<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     toolbar_at: Option<Binding<Option<Rect>>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let (open, at) = (create_signal(false), create_signal(None));
-    let root = MenuRoot::new(items, open.into(), at.into());
+    let root = MenuRoot::new(items, built, open.into(), at.into());
     let (holder, focusing) = (root.anchor, root.focusing);
     // Only a menu the toolbar's More opened leaves the focus where it was.
     create_effect(move || {

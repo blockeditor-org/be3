@@ -23,9 +23,9 @@ control's exact keys are in its code and tests. The patterns that span them:
   `CompositeEntry`s on one `unstyled::Roving` (projects/be3/guides/beui/components.md,
   Controls), whose `navigate` takes their arrows, Home, End and pages. Selecting programmatically moves the stop, and moves the
   focus only if the group already has it.
-- In a collection Shift with a key that moves the focus selects as far as it went, and Ctrl+Enter
-  (Command+Enter), as a middle click, opens the item beside what is shown
-  (projects/be3/guides/beui/overlays.md, "Collections").
+- In a collection Ctrl+Enter (Command+Enter), as a middle click, opens the item beside what is
+  shown. In one that selects several, Shift with a key that moves the focus selects as far as it
+  went, Ctrl+Space adds the item or takes it out and Ctrl+A selects them all (projects/be3/guides/beui/overlays.md, "Collections").
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
   (`unstyled::Toolbar`); a control that uses the arrows, such as a
   text input, keeps them.

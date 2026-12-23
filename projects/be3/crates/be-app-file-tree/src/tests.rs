@@ -17,6 +17,7 @@ mod a_block_offered_to_own_is_listed_above_what_is_shared_and_opens_its_share_di
 mod a_block_only_an_open_tab_shows_is_not_used_anywhere;
 mod a_block_s_arrangement_is_kept_in_the_view;
 mod a_block_s_children_show_as_small_or_large_icons;
+mod a_block_selected_in_two_places_is_copied_and_moved_once;
 mod a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be_left;
 mod a_chat_row_counts_its_unread_messages_until_they_are_read;
 mod a_folder_opened_from_elsewhere_is_revealed_open_and_selected;
@@ -80,7 +81,9 @@ mod renaming_one_row_of_many_lays_out_and_paints_only_around_it;
 mod renaming_one_row_of_many_wakes_only_what_reads_that_row;
 mod reopening_a_folder_shows_its_children_at_once;
 mod rows_sorted_by_size_stay_under_a_finger_until_it_lifts;
+mod several_links_are_unlinked_and_several_deleted_blocks_restored_together;
 mod several_rows_are_carried_among_their_siblings_in_their_order;
+mod several_rows_dropped_into_a_folder_or_moved_to_a_workspace_all_go_there;
 mod sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone;
 mod swiping_back_in_a_folder_shows_the_one_above_it;
 mod the_account_s_system_blocks_are_reached_from_the_bottom_of_the_files;
@@ -187,9 +190,21 @@ impl Fixture {
         self.test.rect_of(&format!("file-tree.{block}.row"))
     }
 
+    /// The middle of each row that lists `block`.
+    fn places(&self, block: Uuid) -> Vec<Pos2> {
+        let document = self.test.document();
+        let rows = document.find_test_ids(&format!("file-tree.{block}.row"));
+        rows.into_iter()
+            .filter_map(|row| Some(document.node_rect(row)?.center()))
+            .collect()
+    }
+
     /// Lifts the row of `block` and carries it out of the files, from where the host moves it.
     fn lift(&mut self, block: Uuid) {
-        let from = self.row(block).center();
+        self.lift_at(self.row(block).center());
+    }
+
+    fn lift_at(&mut self, from: Pos2) {
         self.test.down(from, PointerButton::Primary);
         self.test.hover(from + Vec2::new(0.0, 4.0));
         self.test.hover(from + Vec2::new(0.0, 10.0));

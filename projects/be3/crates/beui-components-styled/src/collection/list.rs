@@ -58,13 +58,13 @@ where
             entry_key={key}
             @test_id={named}
         >|handle: CollectionEntryHandle<K>|
-            <RowFace handle renaming size leading content />
+            <EntryFace handle renaming size leading content />
         </unstyled::CollectionEntry>
     }
 }
 
 #[component]
-fn RowFace<K>(
+fn EntryFace<K>(
     handle: CollectionEntryHandle<K>,
     renaming: String,
     size: RowSize,
@@ -77,7 +77,7 @@ where
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
     let renaming = store(renaming);
-    let leading = leading.map(|leading| leading.call(handle.clone()));
+    let leading = leading.map(|leading| leading.call(handle.clone()).into_run());
     view! {
         <unstyled::CollectionEntryArea>
             <Frame
@@ -89,10 +89,20 @@ where
                 focus={focused}
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing={size.spacing()}>
-                    {leading.map(|leading| view! {
-                        <Frame width={size.leading()}>
-                            <List spacing=Space::None align=Align::Center>{leading}</List>
-                        </Frame>
+                    {leading.map(|leading| {
+                        let shown = leading.clone();
+                        view! {
+                            <Show value={move || !shown.is_empty()}>|| {
+                                let leading = Children::from(leading.clone());
+                                view! {
+                                    <Frame width={size.leading()}>
+                                        <List spacing=Space::None align=Align::Center>
+                                            {leading}
+                                        </List>
+                                    </Frame>
+                                }
+                            }</Show>
+                        }
                     })}
                     <ListItem grow=1.0>
                         <Show

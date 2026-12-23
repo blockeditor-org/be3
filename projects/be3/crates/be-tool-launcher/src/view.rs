@@ -225,6 +225,7 @@ fn Sidebar(model: Model) -> NodeId {
                 <Scroll>
                     <Frame padding={Padding::horizontal(PADDING).bottom(PADDING)}>
                         <Collection
+                            label="Pull requests"
                             item={move |number: u64| {
                                 let pull_request = model.pull_requests.get(&number).get();
                                 CollectionItem {

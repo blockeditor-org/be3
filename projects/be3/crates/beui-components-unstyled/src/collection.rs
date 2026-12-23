@@ -70,6 +70,7 @@ struct Range<K> {
 }
 
 pub(crate) struct CollectionRoot<K: 'static> {
+    label: Memo<String>,
     item: Func<K, CollectionItem>,
     current: Memo<Option<K>>,
     selected: Signal<HashSet<K>>,
@@ -79,6 +80,8 @@ pub(crate) struct CollectionRoot<K: 'static> {
     editing: Selector<Option<K>>,
     menu: Option<ItemMenus<K>>,
     drag: Option<RowDrag<K>>,
+    /// Whether several are selected at once, which someone hears of.
+    many: bool,
     /// What is selected of the entries shown, in their order.
     picked: Memo<Vec<K>>,
     /// The entries last selected from and up to.
@@ -216,12 +219,21 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             }
         });
         roving.listen_pastes(list, self.pastes, self.on_paste);
-        let mut list_node = Node::new(match on_expand {
+        let role = match on_expand {
             Some(_) => Role::Tree,
             None => Role::ListBox,
-        });
-        list_node.set_multiselectable();
-        component_accessibility(list_node);
+        };
+        component_accessibility(create_memo(move || {
+            let mut node = Node::new(role);
+            let label = self.label.get();
+            if !label.is_empty() {
+                node.set_label(label);
+            }
+            if self.many {
+                node.set_multiselectable();
+            }
+            node
+        }));
         let built = face.call(CollectionEntriesHandle {
             keys: roving.keys(),
             entries: parting.map(|parting| parting.rows),
@@ -281,19 +293,42 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
     /// What a click does with `held` down.
     fn click(self, key: &K, clicks: u32, held: Modifiers) {
         let adding = commanded(held);
-        if !held.shift && !adding {
-            return self.choose(key, clicks);
+        match self.many {
+            false if adding => self.open(key, clicks, true),
+            true if held.shift => {
+                self.focus(key.clone());
+                let from = self.range.get_untracked().map(|range| range.from);
+                self.select_to(from.as_ref().unwrap_or(key), key, adding);
+            }
+            true if adding => {
+                self.focus(key.clone());
+                self.toggle(key);
+            }
+            _ => self.choose(key, clicks),
         }
-        self.focus(key.clone());
-        if held.shift {
-            let from = self.range.get_untracked().map(|range| range.from);
-            return self.select_to(from.as_ref().unwrap_or(key), key, adding);
-        }
-        let mut selected = self.selected.get_untracked();
+    }
+
+    /// What is selected of the entries shown: what is added to, so that an item taken away since
+    /// is not selected again.
+    fn picked_now(self) -> HashSet<K> {
+        self.picked
+            .with_untracked(|picked| picked.iter().cloned().collect())
+    }
+
+    /// Adds the item of `key` to what is selected, or takes it out.
+    fn toggle(self, key: &K) {
+        let mut selected = self.picked_now();
         if !selected.remove(key) {
             selected.insert(key.clone());
         }
         self.select(selected, key, key);
+    }
+
+    fn select_all(self) {
+        if let Some(arrangement) = self.arranged.get_untracked() {
+            let keys = arrangement.roving.keys().get_untracked();
+            self.selected.set(keys.into_iter().collect());
+        }
     }
 
     /// Selects the entries shown from `from` to `to`, with those selected already where `adding`.
@@ -309,7 +344,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         // The entry selected from may be shown no more.
         let start = at(from).unwrap_or(end);
         let mut selected = match adding {
-            true => self.selected.get_untracked(),
+            true => self.picked_now(),
             false => HashSet::default(),
         };
         selected.extend(keys[start.min(end)..=start.max(end)].iter().cloned());
@@ -351,13 +386,17 @@ fn commanded(held: Modifiers) -> bool {
 /// place a [`CollectionReveal`] after it. One arrangement may take another's place: what is selected and a
 /// name being edited stay.
 ///
-/// It selects one way. A plain click, Space and Enter select an item and open it (`on_open`). A
-/// click with Ctrl (Command) adds an item to what is selected or takes it out, one with Shift
-/// selects from the item last chosen up to it, and Shift with the keys that move the focus
-/// selects as far as they move it: none of them opens anything. A middle click and Ctrl+Enter
-/// open an item beside what is shown and select nothing. The arrow keys, Home, End and typing
-/// move the focus alone. `current` is the item that is open, which is what is selected whenever
-/// it changes. `on_select` hears what is selected of the items shown, in their order.
+/// A plain click, Space and Enter select an item alone and open it (`on_open`). A middle click and
+/// Ctrl+Enter open an item beside what is shown and select nothing. The arrow keys, Home, End and
+/// typing move the focus alone. `current` is the item that is open, which is what is selected
+/// whenever it changes.
+///
+/// One given `on_select` selects several, and reports what is selected of the items shown, in
+/// their order. A click with Ctrl (Command) and Ctrl+Space add an item to what is selected or take
+/// it out, a click with Shift selects from the item last chosen up to it, Shift with the keys that
+/// move the focus selects as far as they move it, and Ctrl+A selects all: none of them opens
+/// anything. In any other, a click with Ctrl opens an item beside, as a middle click does, and
+/// Shift changes nothing.
 ///
 /// F2 reports `on_edit`, and the item `editing` names has its name edited, in the
 /// [`CollectionEntryRename`] its face places. The collection takes the clipboard formats `pastes`
@@ -369,6 +408,9 @@ fn commanded(held: Modifiers) -> bool {
 #[component]
 pub fn Collection<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<CollectionApi<K>>,
+    /// What a screen reader calls it.
+    #[prop(default = String::new())]
+    label: Prop<String>,
     item: Func<K, CollectionItem>,
     #[prop(default = None)] current: Prop<Option<K>>,
     #[prop(default = None)] editing: Prop<Option<K>>,
@@ -412,10 +454,12 @@ where
             })
         })
     });
-    if !on_select.is_empty() {
+    let many = !on_select.is_empty();
+    if many {
         create_effect(move || on_select.call(picked.get()));
     }
     let root = CollectionRoot {
+        label: create_memo(move || label.get()),
         item,
         current,
         selected,
@@ -424,6 +468,7 @@ where
         editing: create_selector(move || editing.get()),
         menu,
         drag,
+        many,
         picked,
         range,
         drops: store(drops),

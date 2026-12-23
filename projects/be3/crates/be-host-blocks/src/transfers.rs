@@ -494,10 +494,10 @@ impl Transfers {
                 }
                 continue;
             }
-            let moving = self
-                .transfers
-                .iter()
-                .any(|transfer| transfer.child == reorder.child);
+            // The block it goes after may still be on its way there too.
+            let moving = self.transfers.iter().any(|transfer| {
+                transfer.child == reorder.child || Some(transfer.child) == reorder.after
+            });
             if !moving {
                 reorder.answer = reorder_child(host, reorder.parent, reorder.child, reorder.after);
                 // Its parent's type is not known yet: it waits, but not for ever.

@@ -4116,10 +4116,15 @@ fn ProjectTree() -> NodeId {
         false => Density::Compact,
     }));
     let keys = create_memo(move || nodes.with(|nodes| visible_tree_rows(nodes, &collapsed.get())));
-    let status_text = create_memo(move || match (chosen.get(), open.get()) {
-        (Some(chosen), _) => chosen,
-        (None, Some(row)) => format!("{} is open", name(row)),
-        (None, None) => "Nothing is open".to_owned(),
+    let selected = create_signal(Vec::<usize>::new());
+    let status_text = create_memo(move || {
+        let several = selected.with(Vec::len);
+        match (chosen.get(), open.get()) {
+            (Some(chosen), _) => chosen,
+            _ if several > 1 => format!("{several} rows are selected"),
+            (None, Some(row)) => format!("{} is open", name(row)),
+            (None, None) => "Nothing is open".to_owned(),
+        }
     });
     // The rows carried are lifted by their keys, which the tree takes back wherever moving them
     // there changes it.
@@ -4144,7 +4149,7 @@ fn ProjectTree() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Arrow keys walk the tree; a click or Enter selects a row, and opens a file, which stays marked while a folder is selected; Ctrl or Shift and a click, or Shift and an arrow, select several rows, which are dragged together; the left of a row, or an arrow key, opens and closes a folder; a row's menu opens from its button, a right click or a long press; F2 or Rename edits a name in place, Enter or clicking away keeps it and Escape puts it back; drag a row between two others to move it there, or onto the middle of a folder to move it inside; Ctrl+Shift and an arrow, or Move in the palette, move the focused row the same way"
+                "Click a row to select it, with Ctrl or Shift to select several. Drag rows to move them, or press F2 to rename one."
             </Text>
             <LabelledSwitch
                 @test_id="demo.tree.comfortable"
@@ -4158,22 +4163,21 @@ fn ProjectTree() -> NodeId {
                     editing
                     drag={|rows: Vec<usize>| Some(beui::drag::Carry::new(rows))}
                     drops={vec![drops.clone()]}
-                    menu={move |row: usize| Some(ItemMenu {
-                        items: view! {
-                            <MenuItem
-                                label="Rename"
-                                glyph=ICON_PENCIL
-                                @test_id={"demo.tree.rename".to_owned()}
-                                on_click={move || editing.set(Some(row))}
-                            />
-                            <MenuItem
-                                label="Delete"
-                                glyph=ICON_TRASH
-                                danger=true
-                                on_click={move || chosen.set(Some(format!("Delete {}", name(row))))}
-                            />
-                        },
-                    })}
+                    menu={move |row: usize| Some(ItemMenu::new(move || view! {
+                        <MenuItem
+                            label="Rename"
+                            glyph=ICON_PENCIL
+                            @test_id={"demo.tree.rename".to_owned()}
+                            on_click={move || editing.set(Some(row))}
+                        />
+                        <MenuItem
+                            label="Delete"
+                            glyph=ICON_TRASH
+                            danger=true
+                            on_click={move || chosen.set(Some(format!("Delete {}", name(row))))}
+                        />
+                    }))}
+                    on_select={selected}
                     on_edit={move |row: usize| editing.set(Some(row))}
                     on_rename={move |(row, renamed): (usize, String)| {
                         chosen.set(Some(format!("Renamed {} to {renamed}", name(row))));
