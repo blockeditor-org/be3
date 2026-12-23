@@ -1,11 +1,12 @@
 use be_sdk_api as api;
 use be_sdk_api::{DockTabPath, ViewState};
+use beui::Image;
 use beui::dock::{
     DockAlign, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredTab, DockDragStage,
-    DockEdge, DockHosted, DockMode, DockOutside, DockOutsidePlace, DockRequest, DockSpec,
+    DockEdge, DockHosted, DockMode, DockOutside, DockOutsidePlace, DockRequest, DockSnap, DockSpec,
     DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane, DockSpecPlace,
-    DockSpecWindow, DockState, SplitSize, TabId,
+    DockSpecWindow, DockState, DockWindowPlace, SplitSize, TabId,
 };
 use beui::icons::Glyph;
 
@@ -211,6 +212,10 @@ pub fn declaration_to_api(
                     closable: tab.closable,
                     back_closes: tab.back_closes,
                     unread: tab.unread,
+                    group: tab.group.clone(),
+                    notice: tab.notice.clone(),
+                    picture: tab.picture.as_ref().map(image_picture),
+                    may_fullscreen: tab.may_fullscreen,
                     view: ViewState::default(),
                 })
             })
@@ -223,6 +228,7 @@ pub fn declaration_to_api(
                     tab: path(dialog.tab)?,
                     parent: path(dialog.parent)?,
                     title: dialog.title.clone(),
+                    notice: dialog.notice.clone(),
                     glyph: dialog
                         .icon
                         .map(|icon| icon.as_str().to_owned())
@@ -343,11 +349,13 @@ pub(crate) fn declaration_from_api(
             key: tab.key.clone(),
             title: tab.title.clone(),
             icon: Glyph::from_codepoint(&tab.glyph),
-            picture: None,
+            picture: paths.picture(&tab.tab, tab.picture.as_ref()),
             closable: tab.closable,
             back_closes: tab.back_closes,
             unread: tab.unread,
-            group: None,
+            group: tab.group.clone(),
+            notice: tab.notice.clone(),
+            may_fullscreen: tab.may_fullscreen,
         })
         .collect();
     let dialogs = declaration
@@ -358,6 +366,7 @@ pub(crate) fn declaration_from_api(
             key: String::new(),
             parent: paths.tab(&dialog.parent),
             title: dialog.title.clone(),
+            notice: dialog.notice.clone(),
             icon: Glyph::from_codepoint(&dialog.glyph),
             size: dialog.size,
             modal: dialog.modal,
@@ -562,6 +571,15 @@ pub fn hosted_from_api(hosted: &api::DockHosted, tab: TabOf<'_>) -> DockHosted {
         |paths: &[DockTabPath]| -> Vec<TabId> { paths.iter().filter_map(&mut *tab).collect() };
     let tabs = list(&hosted.tabs);
     let visible = list(&hosted.visible);
+    let windows = hosted
+        .windows
+        .iter()
+        .filter_map(|window| Some((tab(&window.tab)?, place_from_api(window.place))))
+        .collect();
+    let called = hosted
+        .called
+        .as_ref()
+        .and_then(|called| Some((tab(&called.tab)?, called.count)));
     let covers = hosted
         .covers
         .iter()
@@ -580,6 +598,9 @@ pub fn hosted_from_api(hosted: &api::DockHosted, tab: TabOf<'_>) -> DockHosted {
             api::DockMode::Stacked => DockMode::Stacked,
         },
         covers,
+        area: hosted.area,
+        windows,
+        called,
     }
 }
 
@@ -609,6 +630,23 @@ pub(crate) fn hosted_to_api(hosted: &DockHosted, path: PathOf<'_>) -> api::DockH
             .collect(),
         // The host counts restores (`EditorHost::take_child_dock_requests`).
         restored: 0,
+        area: hosted.area,
+        windows: hosted
+            .windows
+            .iter()
+            .filter_map(|(tab, place)| {
+                Some(api::DockPlacedWindow {
+                    tab: path(*tab)?,
+                    place: place_to_api(*place),
+                })
+            })
+            .collect(),
+        called: hosted.called.and_then(|(tab, count)| {
+            Some(api::DockCalled {
+                tab: path(tab)?,
+                count,
+            })
+        }),
     }
 }
 
@@ -633,6 +671,12 @@ pub fn request_to_api(request: &DockRequest, path: PathOf<'_>) -> Option<api::Do
             bar: path(*bar)?,
             hidden: *hidden,
         }),
+        DockRequest::PlaceWindow(tab, place) => {
+            api::DockRequest::PlaceWindow(api::DockPlacedWindow {
+                tab: path(*tab)?,
+                place: place_to_api(*place),
+            })
+        }
         DockRequest::MoveBar(bar, moved) => api::DockRequest::MoveBar(api::DockBarMove {
             bar: path(*bar)?,
             at: moved.at,
@@ -665,6 +709,9 @@ pub(crate) fn request_from_api(
             place.placement.as_ref().map(placement_from_api),
         ),
         api::DockRequest::HideBar(hide) => DockRequest::HideBar(paths.tab(&hide.bar), hide.hidden),
+        api::DockRequest::PlaceWindow(window) => {
+            DockRequest::PlaceWindow(paths.tab(&window.tab), place_from_api(window.place))
+        }
         api::DockRequest::MoveBar(moved) => DockRequest::MoveBar(
             paths.tab(&moved.bar),
             DockBarMove {
@@ -677,6 +724,58 @@ pub(crate) fn request_from_api(
             },
         ),
     })
+}
+
+fn place_to_api(place: DockWindowPlace) -> api::DockWindowPlace {
+    match place {
+        DockWindowPlace::Hidden => api::DockWindowPlace::Hidden,
+        DockWindowPlace::Snapped { snap, display } => {
+            api::DockWindowPlace::Snapped(api::DockSnapped {
+                snap: match snap {
+                    DockSnap::Left => api::DockSnap::Left,
+                    DockSnap::Right => api::DockSnap::Right,
+                    DockSnap::Fill => api::DockSnap::Fill,
+                },
+                display,
+            })
+        }
+        DockWindowPlace::At { rect, display } => {
+            api::DockWindowPlace::At(api::DockWindowAt { rect, display })
+        }
+    }
+}
+
+fn place_from_api(place: api::DockWindowPlace) -> DockWindowPlace {
+    match place {
+        api::DockWindowPlace::Hidden => DockWindowPlace::Hidden,
+        api::DockWindowPlace::Snapped(snapped) => DockWindowPlace::Snapped {
+            snap: match snapped.snap {
+                api::DockSnap::Left => DockSnap::Left,
+                api::DockSnap::Right => DockSnap::Right,
+                api::DockSnap::Fill => DockSnap::Fill,
+            },
+            display: snapped.display,
+        },
+        api::DockWindowPlace::At(at) => DockWindowPlace::At {
+            rect: at.rect,
+            display: at.display,
+        },
+    }
+}
+
+/// `picture` as an image, if it is whole.
+pub fn picture_image(picture: &api::Picture) -> Option<Image> {
+    picture
+        .whole()
+        .then(|| Image::from_rgba(picture.width, picture.height, picture.rgba.clone()))
+}
+
+fn image_picture(image: &Image) -> api::Picture {
+    api::Picture {
+        width: image.width(),
+        height: image.height(),
+        rgba: image.pixels().to_vec(),
+    }
 }
 
 fn edge_to_api(edge: DockEdge) -> api::DockEdge {

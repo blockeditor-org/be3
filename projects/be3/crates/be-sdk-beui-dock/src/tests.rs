@@ -1,3 +1,4 @@
 use super::*;
 mod a_bar_declared_on_a_pane_the_dock_cannot_name_still_reaches_the_root;
 mod a_groups_title_travels_to_the_host_and_back;
+mod what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back;

@@ -9,12 +9,12 @@ use std::rc::Rc;
 use be_lib_stable_hash::HashMap;
 use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath};
-use beui::NodeId;
 use beui::dock::{
     DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHosted, DockMapping, DockRequest,
     DockState, TabId,
 };
 use beui::reactive::*;
+use beui::{Image, NodeId};
 
 mod convert;
 
@@ -25,6 +25,8 @@ pub use convert::*;
 struct Paths {
     tabs: HashMap<DockTabPath, TabId>,
     paths: HashMap<TabId, DockTabPath>,
+    /// Each tab's picture as the image made of it, which is the same image until it changes.
+    pictures: HashMap<DockTabPath, (api::Picture, Image)>,
     next: u64,
 }
 
@@ -38,6 +40,22 @@ impl Paths {
         self.tabs.insert(path.clone(), tab);
         self.paths.insert(tab, path.clone());
         tab
+    }
+
+    fn picture(&mut self, path: &DockTabPath, picture: Option<&api::Picture>) -> Option<Image> {
+        let Some(picture) = picture else {
+            self.pictures.remove(path);
+            return None;
+        };
+        if let Some((held, image)) = self.pictures.get(path)
+            && held == picture
+        {
+            return Some(image.clone());
+        }
+        let image = picture_image(picture)?;
+        self.pictures
+            .insert(path.clone(), (picture.clone(), image.clone()));
+        Some(image)
     }
 
     fn path(&self, tab: TabId) -> Option<DockTabPath> {

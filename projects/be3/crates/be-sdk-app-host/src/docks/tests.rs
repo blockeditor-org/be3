@@ -52,6 +52,10 @@ fn declaration(key: &str, tabs: &[(u64, &str)]) -> DockDeclaration {
                 closable: true,
                 back_closes: true,
                 unread: 0,
+                group: None,
+                notice: None,
+                picture: None,
+                may_fullscreen: false,
                 view: Default::default(),
             })
             .collect(),
@@ -170,6 +174,9 @@ fn hosted_by_root() -> DockHosted {
         mode: be_sdk_api::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
+        area: None,
+        windows: Vec::new(),
+        called: None,
     }
 }
 

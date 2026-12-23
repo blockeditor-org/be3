@@ -42,6 +42,9 @@ fn root_hosts(docks: &mut Docks, bars: Vec<DockPlacedBar>, covers: Vec<DockCover
             mode: be_sdk_api::DockMode::Tiled,
             covers,
             restored: 0,
+            area: None,
+            windows: Vec::new(),
+            called: None,
         }),
     );
 }

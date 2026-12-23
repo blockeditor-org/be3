@@ -10,7 +10,7 @@ use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::unstyled as dock;
 pub use crate::unstyled::{
-    DockApi, DockArea, DockHostLayout, DockSnap, DockTabKeys, DockWindowActions, HANDLE_REACH,
+    DockApi, DockArea, DockHostLayout, DockTabKeys, DockWindowActions, HANDLE_REACH,
     HiddenBand, holding_area,
 };
 use crate::unstyled::{

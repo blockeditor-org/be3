@@ -2,9 +2,8 @@ use be_wasm_schema::Schema;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_sdk_beui::beui::dock::{
-    DockDialog, DockEntry, DockNode, DockPane, DockTab, DockWindow, TabId, use_dock_tab,
+    DockDialog, DockEntry, DockNode, DockPane, DockSnap, DockTab, DockWindow, TabId, use_dock_tab,
 };
-use be_sdk_beui::beui::dock_host::styled::DockSnap;
 use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_EYE_OFF, ICON_FULLSCREEN, ICON_MONITOR, ICON_X,
@@ -13,6 +12,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Image, NodeId, Pos2, Rect, Vec2, pos2, vec2};
 use be_sdk_beui::desktop;
+use be_sdk_beui::picture_image;
 use be_sdk_beui::{
     ChildId, ChildMode, ChildState, HostProgram, HostWindow, HostWindowId, MenuAsk, Picture,
     ProgramAction, Subregion, SubregionContent, WindowKind,
@@ -134,12 +134,6 @@ pub(crate) fn cascaded(key: u64, size: Vec2, area: Rect) -> Rect {
     };
     let step = WINDOW_ORIGIN + (key % cascades) as f32 * WINDOW_CASCADE;
     Rect::from_min_size(area.min + vec2(step.min(free.x), step.min(free.y)), size)
-}
-
-pub fn picture_image(picture: &Picture) -> Option<Image> {
-    let whole = picture.rgba.len() == picture.width as usize * picture.height as usize * 4;
-    (picture.width > 0 && picture.height > 0 && whole)
-        .then(|| Image::from_rgba(picture.width, picture.height, picture.rgba.clone()))
 }
 
 /// Binds each parentless listed window to a tab: the tab whose key is its `origin.launch`, else a
@@ -779,6 +773,8 @@ pub fn ProgramTab(
         group.map(|group| format!("program:{group}"))
     });
     let window = create_memo(move || workspace.program_window(tab));
+    let notice = create_memo(move || heard.with(|heard| heard.notice.clone()));
+    let may_fullscreen = create_memo(move || floating && window.with(Option::is_some));
     view! {
         <DockTab
             id=tab
@@ -786,6 +782,8 @@ pub fn ProgramTab(
             icon=glyph
             picture
             group
+            notice
+            may_fullscreen
             on_close={move || workspace.close(tab)}
             back_closes=false
         >
@@ -855,6 +853,7 @@ pub fn WindowDialog(workspace: Workspace, window: HostWindowId, parent: HostWind
             .with(|heard| heard.title.clone())
             .unwrap_or_else(|| "Window".to_owned())
     });
+    let notice = create_memo(move || heard.with(|heard| heard.notice.clone()));
     // The listing's size until the window's status is first heard, so a new dialog opens at the
     // size its program picked rather than at the placeholder's for a frame (and its program is
     // never configured to that first).
@@ -876,6 +875,7 @@ pub fn WindowDialog(workspace: Workspace, window: HostWindowId, parent: HostWind
             id={tab}
             parent={move || workspace.window_tab_of(parent)}
             title={title}
+            notice
             size
             modal
             on_close={move || workspace.close(tab)}
@@ -892,13 +892,6 @@ fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId, floating: 
     let heard = workspace.heard_of(tab);
     let control = use_dock_tab();
     let fullscreen = create_memo(move || control.is_some_and(|control| control.fullscreen()));
-    if let Some(control) = control {
-        let notice = create_memo(move || heard.with(|heard| heard.notice.clone()));
-        control.show_notice(notice);
-        if floating {
-            control.offer_fullscreen();
-        }
-    }
     on_cleanup(move || workspace.forget_child(tab));
     let minimized = create_memo(move || heard.with(|heard| heard.minimized));
     create_effect_on_change(
