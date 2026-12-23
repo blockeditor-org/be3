@@ -129,11 +129,15 @@ impl<A> Run<A> {
         self.queue(messages)
     }
 
-    /// Whether the app drew a frame that took in all it was sent for one (`send_for_frame`): what
-    /// a key pressed before changed is with whatever serves its editors by then.
-    pub fn took_in(&self) -> bool {
+    /// What it was last sent for a frame (`send_for_frame`), once it was, for `took_in`.
+    pub fn last_sent(&self) -> Option<u64> {
         self.sent_at
-            .is_none_or(|sent| self.pacing.answered().1 > sent)
+    }
+
+    /// Whether the app drew a frame that took in what it was sent up to `sent` (`last_sent`): what
+    /// a key pressed before changed is with whatever serves its editors by then.
+    pub fn took_in(&self, sent: Option<u64>) -> bool {
+        sent.is_none_or(|sent| self.pacing.answered().1 > sent)
     }
 
     /// Queues `messages` for the app, asking it for a frame if any comes with one
