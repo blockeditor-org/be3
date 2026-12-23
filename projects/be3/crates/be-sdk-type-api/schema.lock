@@ -378,8 +378,9 @@ struct Submission
 enum Submitted
   1 Held
   2 Kept
-  3 Failed
-  4 Refused
+  3 NotTaken
+  4 Unanswered
+  5 Refused
 
 struct TypeInfo
   1 content_type

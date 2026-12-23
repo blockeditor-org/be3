@@ -7349,6 +7349,21 @@ impl<H: Host> Replicas<H> {
                 open.unkept_submissions = true;
             }
         }
+        // An operation that went to the server is never numbered here, though the server may have
+        // refused it: it is given again once the replica joins, on what the order holds then.
+        if !online
+            && self.open.get(&replica).is_some_and(|open| {
+                let counter = submission.id.counter;
+                open.submissions.iter().any(|kept| kept.counter == counter)
+            })
+        {
+            let unanswered = be_sdk_type_api::host::Submitted::Unanswered(
+                "it went to the server, which this device is not connected to".to_owned(),
+            );
+            self.modules
+                .call(module, |connection| reply.send(connection, &unanswered));
+            return;
+        }
         // Written ahead: once the server may hold an edit, a crash must not lose that it was
         // submitted, or under what id, or the edits given again would be numbered anew.
         let mut kept = Ok(());
@@ -7362,9 +7377,9 @@ impl<H: Host> Replicas<H> {
         }
         let submitted = match kept {
             Err(error) if !matches!(error, ClientError::Locked(_)) => {
-                let failed = be_sdk_type_api::host::Submitted::Failed(error.to_string());
+                let unsent = be_sdk_type_api::host::Submitted::Unanswered(error.to_string());
                 self.modules
-                    .call(module, |connection| reply.send(connection, &failed));
+                    .call(module, |connection| reply.send(connection, &unsent));
                 return;
             }
             Ok(()) => peer.submit(block, tag, submission.clone(), online).await,
@@ -7397,13 +7412,21 @@ impl<H: Host> Replicas<H> {
                             H::record_sync(&shared, error);
                             refused
                         }
+                        // Only the server's word says the order lacks it. A connection that
+                        // went took the answer with it: the server may have numbered it.
+                        Err(error @ ClientError::Refused(..)) => {
+                            let not_taken =
+                                be_sdk_type_api::host::Submitted::NotTaken(error.to_string());
+                            H::record_sync(&shared, error);
+                            not_taken
+                        }
                         Err(error) => {
-                            let failed =
-                                be_sdk_type_api::host::Submitted::Failed(error.to_string());
+                            let unanswered =
+                                be_sdk_type_api::host::Submitted::Unanswered(error.to_string());
                             if !unreachable(&error) {
                                 H::record_sync(&shared, error);
                             }
-                            failed
+                            unanswered
                         }
                     };
                     let _ = io.send(Io::Relayed);
@@ -7441,12 +7464,12 @@ impl<H: Host> Replicas<H> {
                 }
             }
             Err(error) => {
-                let failed = be_sdk_type_api::host::Submitted::Failed(error.to_string());
+                let unsent = be_sdk_type_api::host::Submitted::Unanswered(error.to_string());
                 if !unreachable(&error) {
                     H::record(shared, error);
                 }
                 self.modules
-                    .call(module, |connection| reply.send(connection, &failed));
+                    .call(module, |connection| reply.send(connection, &unsent));
             }
         }
     }

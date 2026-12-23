@@ -1,10 +1,11 @@
 use super::*;
 
-/// The holder's base goes by a part. A replica opening on it reads the part again while reads
-/// fail, and opens as the participants hold the block once one lands. When the part never reads,
-/// it gives the part up: the journal's edits were made on that state, so it opens on the
-/// commit with them lost, and says so, until the holder seals them. So it does for an operation's part or a restart's state
-/// part that never reads: it would otherwise replay into other content than the participants'.
+/// The holder's base goes by a part. A replica opening on it reads the part again while reads fail,
+/// and opens as the participants hold the block once one lands. When the part never reads, it gives
+/// the part up: the journal's edits were made on that state, so it opens on the commit with them
+/// lost, and says so, until the holder seals them. So it does for an operation's part or a
+/// restart's state part that never reads: it would otherwise replay into other content than the
+/// participants'.
 #[test]
 fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_lost() {
     crate::replica::LARGEST_INLINE.with(|largest| largest.set(64));

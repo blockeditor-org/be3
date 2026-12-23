@@ -437,9 +437,13 @@ pub mod host {
         /// Numbered in this device's own order, offline: the server lacks it
         /// until a commit that holds it reaches it.
         Kept,
-        /// It did not reach the order (the connection dropped, or the server
-        /// refused it for now): the replica hears nothing of it.
-        Failed(String),
+        /// The server refused it for now (its journal is full, say), so the order
+        /// lacks it: the replica may submit it again.
+        NotTaken(String),
+        /// Nothing says whether the order holds it: the connection went before the
+        /// server answered, say. Submitted again it might be numbered twice, so it
+        /// waits until the replica opens again on what the order holds.
+        Unanswered(String),
         /// The server refused it because this account may not edit the block:
         /// it never reaches the order, so the replica gives it up as one the
         /// order passed over.
@@ -529,9 +533,10 @@ pub mod host {
         /// against the head the device holds; reading follows the log, so what is
         /// appended after reaches the replica through `replica.logged`.
         async fn read_log(from: u64, limit: u32) -> Result<be_block_content::LogPage, String>;
-        /// How `local`, which holds the order through `sealed` in its run `run`, relates to `remote`, or to the block's newest head for none: the host
-        /// fetches both histories and runs `be_block_session::resume`. It is `on`, the commit
-        /// the replica is on, or a stash made on it.
+        /// How `local`, which holds the order through `sealed` in its run `run`, relates to
+        /// `remote`, or to the block's newest head for none: the host fetches both histories and
+        /// runs `be_block_session::resume`. It is `on`, the commit the replica is on, or a stash
+        /// made on it.
         async fn resume_session(
             local: Option<be_block_commit::CommitId>,
             on: Option<be_block_commit::CommitId>,

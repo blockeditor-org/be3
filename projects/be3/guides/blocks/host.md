@@ -29,27 +29,26 @@ whose type no module has has no content in the host (`be_host_stack::provided`).
 
 ## Blocks saved by another build
 
-Every save stamps the derived `SCHEMA` metadata with `schema_fingerprint::<C>()`
-(a hash of `BlockContent::schema()`: the be-wasm-schema descriptor of its root,
-or of a blob's header, which begins with the encoding's own version). `be_host_stack::staleness` calls an unfrozen block (every block, for now)
-stale when its replica could not read it (`Status::unreadable`) or its stamp is
-another schema's; no stamp is not stale. A stale block's frame shows
-`StaleNotice` (`surfaces::StaleBlock`) with Reset (`be_host_stack::reset`, the
-type's default content), Delete, and Try anyway (`try_anyway`, for the
-session). A block the host holds itself is reset without asking, with a notice, but never for
-a commit gone for good (below).
-Only content that was had and does not read is unreadable (`load-error.unreadable`). A load
-whose objects are not to be had now answers `load-error.not-yet`: the commit is a head another
-device replaced, which the server drops at once (it keeps no history the organization did not
-ask for, so a device that heard of a head can find it gone), or the connection is down. The
-replica is opened again (`Replicas::not_yet`): at once when what it loaded is no longer the
-head, once the head moves on or its join answers when it loaded the head it knew while joining,
-and once the connection comes back for a lost one. The same commit missing again after it opened,
-once a join has answered (or after a few openings while it still joins), is unreadable
-(`Replicas::retried`), so the wait is bounded, and nothing is reset for it (`Replicas::gone`):
-a journal that rests on that commit, or names it, is opened without its entries on the head,
-and the replica tells its edits were lost (`openable`). A replica that waits stays unopened rather than loading: it runs its jobs on no content, as an unreadable one does, so one asked to close
-closes.
+Every save stamps the derived `SCHEMA` metadata with `schema_fingerprint::<C>()` (a hash of
+`BlockContent::schema()`: the be-wasm-schema descriptor of its root, or of a blob's header, which
+begins with the encoding's own version). `be_host_stack::staleness` calls an unfrozen block (every
+block, for now) stale when its replica could not read it (`Status::unreadable`) or its stamp is
+another schema's; no stamp is not stale. A stale block's frame shows `StaleNotice`
+(`surfaces::StaleBlock`) with Reset (`be_host_stack::reset`, the type's default content), Delete,
+and Try anyway (`try_anyway`, for the session). A block the host holds itself is reset without
+asking, with a notice, but never for a commit gone for good (below). Only content that was had and
+does not read is unreadable (`load-error.unreadable`). A load whose objects are not to be had now
+answers `load-error.not-yet`: the commit is a head another device replaced, which the server drops
+at once (it keeps no history the organization did not ask for, so a device that heard of a head can
+find it gone), or the connection is down. The replica is opened again (`Replicas::not_yet`): at once
+when what it loaded is no longer the head, once the head moves on or its join answers when it loaded
+the head it knew while joining, and once the connection comes back for a lost one. The same commit
+missing again after it opened, once a join has answered (or after a few openings while it still
+joins), is unreadable (`Replicas::retried`), so the wait is bounded, and nothing is reset for it
+(`Replicas::gone`): a journal that rests on that commit, or names it, is opened without its entries
+on the head, and the replica tells its edits were lost (`openable`). A replica that waits stays
+unopened rather than loading: it runs its jobs on no content, as an unreadable one does, so one
+asked to close closes.
 
 The host keeps `be-objects/` and the refs database across builds.
 
@@ -466,7 +465,10 @@ the connection a stopping stack closed.
   flush and stop). Online, `Resume` reconciles with `Peer::newest_head`: the
   local head while the block has outbox commits (a definition the worker wrote
   beside an open replica), so the replica seals on top of them, not beside them
-  where the server would refuse one side.
+  where the server would refuse one side. An operation that went to the server is
+  never numbered offline, though the server may have refused it (`Submitted::Unanswered`):
+  it waits, and is given again once the replica joins, on what the order holds then
+  (`an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once`).
 - **Draining on connect.** The worker drains the outbox in a task
   (`Tasks::sync`), merges each `Diverged` block (`Replicas::merge_diverged`:
   `Peer::reconcile`, then the module's three-way merge, published with the

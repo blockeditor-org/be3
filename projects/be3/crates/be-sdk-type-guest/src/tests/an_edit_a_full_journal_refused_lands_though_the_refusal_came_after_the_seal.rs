@@ -22,7 +22,7 @@ fn an_edit_a_full_journal_refused_lands_though_the_refusal_came_after_the_seal()
         let Call::Submit { reply, .. } = call else {
             panic!("only the peer's submission waits");
         };
-        let full = be_sdk_type_api::host::Submitted::Failed("the journal is full".into());
+        let full = be_sdk_type_api::host::Submitted::NotTaken("the journal is full".into());
         sim.to(device, |host| reply.send(host, &full));
     }
     sim.settle();

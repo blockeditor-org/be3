@@ -851,15 +851,7 @@ impl Module {
                 counts,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::publish(
-                        epoch,
-                        expected,
-                        merging,
-                        content,
-                        journal,
-                        numbered,
-                        counts,
-                    )
+                    host::publish(epoch, expected, merging, content, journal, numbered, counts)
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|published| published) {
@@ -1042,13 +1034,16 @@ impl Module {
                     outcome: match submitted {
                         Ok(be_sdk_type_api::host::Submitted::Held) => replica::Outcome::Held,
                         Ok(be_sdk_type_api::host::Submitted::Kept) => replica::Outcome::Kept,
-                        Ok(be_sdk_type_api::host::Submitted::Failed(error)) => {
-                            replica::Outcome::Failed(error)
+                        Ok(be_sdk_type_api::host::Submitted::NotTaken(error)) => {
+                            replica::Outcome::NotTaken(error)
+                        }
+                        Ok(be_sdk_type_api::host::Submitted::Unanswered(error)) => {
+                            replica::Outcome::Unanswered(error)
                         }
                         Ok(be_sdk_type_api::host::Submitted::Refused(error)) => {
                             replica::Outcome::Refused(error)
                         }
-                        Err(error) => replica::Outcome::Failed(error.to_string()),
+                        Err(error) => replica::Outcome::Unanswered(error.to_string()),
                     },
                 });
             }

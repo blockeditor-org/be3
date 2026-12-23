@@ -2059,11 +2059,11 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     return self.to(device, |host| reply.send(host, &refused));
                 }
                 if !self.lease.speaks(client) {
-                    let refused = be_sdk_type_api::host::Submitted::Failed("refused".into());
+                    let refused = be_sdk_type_api::host::Submitted::NotTaken("refused".into());
                     return self.to(device, |host| reply.send(host, &refused));
                 }
                 if submission.payload.len() > self.largest_submission {
-                    let refused = be_sdk_type_api::host::Submitted::Failed("too large".into());
+                    let refused = be_sdk_type_api::host::Submitted::NotTaken("too large".into());
                     return self.to(device, |host| reply.send(host, &refused));
                 }
                 if self.offline_submits {

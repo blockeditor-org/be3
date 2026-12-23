@@ -10,8 +10,8 @@ use be_block_session::Membership;
 use be_block_session::{OpId, Payload, Resume, SessionMessage, SessionOp, Submission};
 use be_lib_parts::{Hash, PartRef};
 use be_sdk_type_api::{
-    Change, EditorId, Endpoint, FileChange, JournalStart, KeptSubmission, Merging, Recipients, ReplicaId,
-    SessionTag, Status, UndoState, Unjournaled, Written,
+    Change, EditorId, Endpoint, FileChange, JournalStart, KeptSubmission, Merging, Recipients,
+    ReplicaId, SessionTag, Status, UndoState, Unjournaled, Written,
 };
 use uuid::Uuid;
 
@@ -221,7 +221,10 @@ pub(crate) trait AnyReplica {
 pub(crate) enum Outcome {
     Held,
     Kept,
-    Failed(String),
+    /// The server refused it for now: the order lacks it.
+    NotTaken(String),
+    /// Nothing says whether the order holds it.
+    Unanswered(String),
     /// Refused for want of edit access: it never reaches the order.
     Refused(String),
 }
@@ -523,6 +526,9 @@ struct Sent<C: LiveEdit> {
     submitted_at: u64,
     /// How many seals it had heard as it last went (`Replica::seals_heard`).
     seals_heard: u64,
+    /// The server refused it for now: it goes again once a seal trims the journal, which may have
+    /// been full (`Replica::submit_not_taken`).
+    not_taken: bool,
 }
 
 /// An edit of the tentative layer: made in an open tentative gesture, or one that committed and
@@ -837,9 +843,6 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The undo being taken cancelled the layer, which is all it does.
     undo_spent: bool,
     in_flight: u64,
-    /// The submissions the server did not take while this replica is in its session, by their
-    /// counters: each goes again once a seal trims the journal, which may have been full.
-    not_taken: BTreeSet<u64>,
     /// How many seals it heard: one after a submission went trimmed the journal that had no room
     /// for it, whichever of the seal and the refusal is heard first.
     seals_heard: u64,
@@ -863,8 +866,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The seals heard and not taken yet, in the order they came: past what this replica
     /// applied, or while the state's part or the content of the first is read.
     heard_seals: VecDeque<HeardSeal>,
-    /// The last of `heard_seals` was the answer of a resume: taken, the holder asks again, as the head may
-    /// hold more than the seal.
+    /// The last of `heard_seals` was the answer of a resume: taken, the holder asks again, as the
+    /// head may hold more than the seal.
     resuming_past_seal: bool,
     /// The content of a heard seal that could not be read.
     seal_read_retry: Retry,
@@ -889,10 +892,10 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// Reloads waiting for the part their state goes by (`submit_reloads`): seals wait for
     /// them as for those in `reloading`.
     reloads_putting: VecDeque<PendingReload>,
-    /// While a journal is opened (`load`, `loaded`): the commits its reloads name, loaded
-    /// afresh, which a restart replayed carries what came after its seal onto
-    /// (`carried_from_seal`), and a replacement replaces the content with. Those other than the journal's base are read before replay
-    /// (`journal_reload_commits`); the base, the content opened on, is added in `loaded`.
+    /// While a journal is opened (`load`, `loaded`): the commits its reloads name, loaded afresh,
+    /// which a restart replayed carries what came after its seal onto (`carried_from_seal`), and a
+    /// replacement replaces the content with. Those other than the journal's base are read before
+    /// replay (`journal_reload_commits`); the base, the content opened on, is added in `loaded`.
     reload_commits: BTreeMap<CommitId, C>,
     /// The content opened on, while the commits its journal's reloads name are read.
     opened_content: Option<C>,
@@ -1425,7 +1428,6 @@ where
             held_now: None,
             undo_spent: false,
             in_flight: 0,
-            not_taken: BTreeSet::new(),
             seals_heard: 0,
             covered: true,
             applied: 0,
@@ -2495,12 +2497,7 @@ where
         if self.released {
             return;
         }
-        if self.loaded
-            && self.is_holder()
-            && self.alone()
-            && self.is_clean()
-            && !self.rejoins()
-        {
+        if self.loaded && self.is_holder() && self.alone() && self.is_clean() && !self.rejoins() {
             // The last one out restarts the session for free: whoever opens next loads the
             // commit afresh and the order starts over.
             // It counts as a restart, and keeps how far the order holds each origin's edits.
@@ -2724,8 +2721,7 @@ where
             }
             // A seal of an earlier run counts numbers there: they name other entries here.
             let (run, sealed) = (self.run.number, self.sealed);
-            let passed =
-                seal.run.number < run || (seal.run.number == run && seal.through < sealed);
+            let passed = seal.run.number < run || (seal.run.number == run && seal.through < sealed);
             if passed || self.published == Some(seal.head) {
                 self.heard_seals.pop_front();
                 continue;
@@ -2807,7 +2803,10 @@ where
     fn answer_judged(&mut self, seal: HeardSeal, result: Result<Resume, String>) {
         match result {
             Ok(Resume::FastForward { .. }) => self.take_whole(seal),
-            Ok(_) => {}
+            Ok(resume) => {
+                let on = self.base;
+                self.note(|| format!("passed a seal {:?} over on {on:?}: {resume:?}", seal.head));
+            }
             Err(error) => self.seal_unread(seal, error),
         }
     }
@@ -4026,14 +4025,14 @@ where
                 let sealed = journal.base.sequence;
                 journal.entries.iter().map(move |entry| (sealed, entry))
             })
-            .filter_map(|(sealed, entry)| {
-                match Submitted::decode(&entry.payload)?.entry {
+            .filter_map(
+                |(sealed, entry)| match Submitted::decode(&entry.payload)?.entry {
                     Entry::Reload {
                         restart, commit, ..
                     } if !restart || sealed < entry.base => Some(commit),
                     _ => None,
-                }
-            })
+                },
+            )
             .filter(|commit| {
                 Some(*commit) != self.base && !self.reload_commits.contains_key(commit)
             })
@@ -4276,7 +4275,12 @@ where
 
     /// The content of the commit a reload in the journal names, afresh and under the session
     /// state the reload carries.
-    fn replayed_reload(&mut self, commit: CommitId, state: Payload, sequence: u64) -> Option<(C, C)> {
+    fn replayed_reload(
+        &mut self,
+        commit: CommitId,
+        state: Payload,
+        sequence: u64,
+    ) -> Option<(C, C)> {
         let Some(fresh) = self.reload_commits.get(&commit).cloned() else {
             // Read before replay (`journal_reload_commits`), or the replica did not open.
             self.incompatible = true;
@@ -4624,8 +4628,7 @@ where
         // hold, goes on top of it, carried from what it was made on; every replica does alike.
         let mut carried = false;
         if let Some(at_seal) = at_seal {
-            (content, carried) =
-                self.carried_from_seal(at_seal, content, op.base, op.sequence);
+            (content, carried) = self.carried_from_seal(at_seal, content, op.base, op.sequence);
         }
         self.applied = op.sequence;
         self.confirmed = content;
@@ -5149,6 +5152,7 @@ where
         self.pending.push_back(Sent {
             submitted_at: self.now,
             seals_heard: self.seals_heard,
+            not_taken: false,
             id: submission.id,
             operation: Some(operation),
             through,
@@ -5199,6 +5203,7 @@ where
         self.pending.push_back(Sent {
             submitted_at: self.now,
             seals_heard: self.seals_heard,
+            not_taken: false,
             id,
             operation: Some(operation),
             through,
@@ -5273,6 +5278,7 @@ where
         self.pending.push_back(Sent {
             submitted_at: self.now,
             seals_heard: self.seals_heard,
+            not_taken: false,
             id,
             operation: None,
             through,
@@ -5363,6 +5369,7 @@ where
         self.pending.push_back(Sent {
             submitted_at: self.now,
             seals_heard: self.seals_heard,
+            not_taken: false,
             id,
             operation: None,
             through: local,
@@ -5379,13 +5386,14 @@ where
         });
     }
 
-    /// Submits again, each under its id, what the server did not take (`not_taken`), once a seal
-    /// was heard since it went.
+    /// Submits again, each under its id, what the server did not take (`Sent::not_taken`), once a
+    /// seal was heard since it went.
     fn submit_not_taken(&mut self) {
         for sent in &mut self.pending {
-            if sent.seals_heard == self.seals_heard || !self.not_taken.remove(&sent.id.counter) {
+            if !sent.not_taken || sent.seals_heard == self.seals_heard {
                 continue;
             }
+            sent.not_taken = false;
             sent.seals_heard = self.seals_heard;
             let submission = Submission {
                 id: sent.id,
@@ -5415,20 +5423,22 @@ where
             .find(|sent| sent.id.counter == counter)
             .and_then(|sent| sent.reply.take());
         if let Some(id) = reply {
-            let made = !matches!(outcome, Outcome::Failed(_) | Outcome::Refused(_));
+            let made = matches!(outcome, Outcome::Held | Outcome::Kept);
             self.reply(id, Answer::Changed(made));
         }
         // A restart that never reached the order would hold seals back for good (`reloading`):
         // it is let go, as a replacement is, which its asker was told. Should the server have
         // numbered it after all, it lands as any reload does. A stash to keep goes the way an
         // edit does, below.
-        if matches!(outcome, Outcome::Failed(_) | Outcome::Refused(_))
+        if !matches!(outcome, Outcome::Held | Outcome::Kept)
             && let Some(at) = self.pending.iter().position(|sent| {
                 sent.id.counter == counter && matches!(sent.entry, Entry::Reload { .. })
             })
             && let Some(sent) = self.pending.remove(at)
         {
-            let (Outcome::Failed(error) | Outcome::Refused(error)) = outcome else {
+            let (Outcome::NotTaken(error) | Outcome::Unanswered(error) | Outcome::Refused(error)) =
+                outcome
+            else {
                 return;
             };
             self.restart_settled(sent.id);
@@ -5439,15 +5449,23 @@ where
         match outcome {
             Outcome::Held => self.lacking.held(counter),
             Outcome::Kept => {}
-            Outcome::Failed(error) => {
-                // It never reached the order: the host opens the replica again once it is back
-                // in the session, giving it again what this one had not had numbered. (One
-                // refused for a key not on the device yet is not failed: the host holds it and
-                // submits it again once the key arrives.) One the server refused as its journal
-                // is full goes again once a seal trims it (`submit_not_taken`).
-                self.not_taken.insert(counter);
+            Outcome::NotTaken(error) => {
+                if let Some(sent) = self
+                    .pending
+                    .iter_mut()
+                    .find(|sent| sent.id.counter == counter)
+                {
+                    sent.not_taken = true;
+                }
                 self.error(format!("an edit did not reach the session: {error}"));
                 self.submit_not_taken();
+            }
+            // The order may hold it: the host opens the replica again once it is back in the
+            // session, giving it again what this one had not had numbered. (One refused for a
+            // key not on the device yet is held by the host, which submits it again once the
+            // key arrives.)
+            Outcome::Unanswered(error) => {
+                self.error(format!("an edit did not reach the session: {error}"));
             }
             Outcome::Refused(error) => {
                 // This account may not edit the block: sent again, it would be refused again.
@@ -6557,7 +6575,8 @@ where
         };
         // A restart or a replacement of its own on its way: the seal waits for it, as it would
         // publish on the head that replaces. One waiting to be opened again seals nothing.
-        if skip || self.rejoins() || !self.reloading.is_empty() || !self.reloads_putting.is_empty() {
+        if skip || self.rejoins() || !self.reloading.is_empty() || !self.reloads_putting.is_empty()
+        {
             self.sealing = false;
             if let Some(id) = reply {
                 self.reply(id, Answer::Sealed);

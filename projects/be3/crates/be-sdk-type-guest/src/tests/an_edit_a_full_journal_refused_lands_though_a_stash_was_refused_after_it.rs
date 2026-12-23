@@ -36,7 +36,7 @@ fn an_edit_a_full_journal_refused_lands_though_a_stash_was_refused_after_it() {
             let Call::Submit { reply, .. } = call else {
                 panic!("only submissions wait");
             };
-            let full = be_sdk_type_api::host::Submitted::Failed("the journal is full".into());
+            let full = be_sdk_type_api::host::Submitted::NotTaken("the journal is full".into());
             sim.to(device, |host| reply.send(host, &full));
         }
         sim.settle();
