@@ -170,7 +170,7 @@ pub struct LogRead {
 const READS_WHILE_MOVING: usize = 4;
 
 /// The entries one drain sends of a block in one `append`.
-const ENTRIES_PER_SEND: usize = 64;
+pub(crate) const ENTRIES_PER_SEND: usize = 64;
 /// The sealed bytes of entries one drain sends in one `append`, within the server's
 /// `MAX_APPEND_BYTES`.
 const BYTES_PER_SEND: usize = be_block_protocol::MAX_FRAME_BYTES / 16;
@@ -456,11 +456,26 @@ impl<S: ObjectStore> Peer<S> {
             .collect()
     }
 
+    /// `seal_waiting`, when a key an entry of `batch` is sealed under is outdated.
+    async fn seal_outdated(
+        &self,
+        block: Uuid,
+        batch: &[(u64, Appending)],
+    ) -> Result<Option<Vec<Drained>>, ClientError> {
+        for (_, appending) in batch {
+            if self.unsealed_outdated(appending).await?.is_some() {
+                return self.seal_waiting(block).await.map(Some);
+            }
+        }
+        Ok(None)
+    }
+
     /// Sends the entries of `block` that wait in the outbox, in order, a batch per write: each
     /// one taken leaves the outbox, and one refused does too, told as `NotAppended` and kept
     /// until let go (`refused_entries`). Stops at
     /// the first failure to reach the server, leaving the rest. Sends nothing of a held log
-    /// (`Peer::log_held`): its entries stay in the outbox.
+    /// (`Peer::log_held`): its entries stay in the outbox. The keys of a batch are judged as it is
+    /// sent, since a long send may outlast a rotation.
     pub(super) async fn send_appends(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
         if self.log_held(block) {
             return Ok(Vec::new());
@@ -493,6 +508,15 @@ impl<S: ObjectStore> Peer<S> {
             }
             if batch.is_empty() {
                 return Ok(outcomes);
+            }
+            match self.seal_outdated(block, &batch).await {
+                Ok(None) => {}
+                Ok(Some(refused)) => {
+                    outcomes.extend(refused);
+                    continue;
+                }
+                Err(error) if outcomes.is_empty() => return Err(error),
+                Err(_) => return Ok(outcomes),
             }
             alone = usize::saturating_sub(alone, 1);
             let entries = batch
