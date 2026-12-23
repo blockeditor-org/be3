@@ -97,6 +97,10 @@ something unsaved the root asks first (`host.close-asked`), and staying open
 from when on the ending cannot be cancelled; a refusal ends it as Cancel does. `Session::end` then drops be-host, the outputs, input, the DRM device (restoring
 the console) and the seat, in that order.
 
+A shutdown be-host did not ask for (`systemctl poweroff`, another session's) comes as SIGTERM: it
+closes as the system stopping it does (projects/be3/guides/apps/runtime.md, `stopping`), with no
+ending and no question.
+
 ## The lock screen
 
 Under `--desktop` the screen locks on Super+L, the power row's Lock, once the session was idle

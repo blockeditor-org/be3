@@ -78,6 +78,11 @@ impl InProcess {
         self.stepped.program_mut().core.start_screen_lock();
     }
 
+    /// Stops it as the system does (`crate::stopping`), from its next frame on.
+    pub fn stop(&mut self) {
+        self.stepped.program_mut().core.stopped(());
+    }
+
     /// Locks the session with it, as logind does: its next frame shows the lock.
     pub fn lock(&mut self) {
         self.start_screen_lock();

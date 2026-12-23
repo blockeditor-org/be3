@@ -342,7 +342,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `Root::ask_close`) and stays open; the root reads `saving` of the stack it reaches, asks the
   person to discard what is not saved, if anything is, and closes the host
   (`host-command.close`), as its menu's Close does, or says the person stays
-  (`host-command.stay-open`), which ends what the host closed for, such as a restart. `saving.losing` counts what deleting this
+  (`host-command.stay-open`), which ends what the host closed for, such as a restart. Where the
+  system stops the host (SIGTERM, the end of the Windows session; be-host's `stopping`), nobody is
+  left to answer: the host asks the root again every `stopping::ASK`, and closes by itself after
+  `stopping::WAIT`, whatever is still unsaved. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
   page in the person's browser with the host's own capability, as an app's link
   (`Root::take_pages`); the stack's instance hands the pages it asks to open over through
