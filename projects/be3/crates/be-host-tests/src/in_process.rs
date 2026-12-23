@@ -203,6 +203,11 @@ impl InProcess {
         })
     }
 
+    /// The hosts its network reaches besides the server's.
+    pub(crate) fn web(&self) -> &be_sim_host::Web {
+        self.world.seams.web()
+    }
+
     /// Its own network to the server: none for a host started on no test server.
     pub(crate) fn link(&self) -> Option<&be_host_server::testing::Link> {
         self.link.as_deref()

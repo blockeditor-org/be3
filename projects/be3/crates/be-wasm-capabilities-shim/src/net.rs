@@ -367,6 +367,7 @@ async fn exchange(request: web_sys::Request, limit: u64) -> Result<Response, Fai
     }
     let body = read_body(&response, usize::try_from(limit).unwrap_or(usize::MAX)).await?;
     Ok(Response {
+        url: response.url(),
         status: response.status(),
         headers,
         body,

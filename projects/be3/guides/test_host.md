@@ -121,9 +121,9 @@ The host under test is be-host's own root path, `RootShell` (projects/be3/crates
 in process (`be_host::testing`), so drive's command set, settle, `synced`, the tree, input, paint,
 the lock, the clipboard, file dialogs and the platform calls are be-host's and beui-layer-drive's
 own code, not a copy. be-sim-host builds only the seams `RootShell` takes under `sim`
-(`testing::Seams`): the rounds, the in-memory server and its dial, a temporary directory, the
-virtual clock's origin and its pinned wall clock, the root app and the dev workspace it opens, if
-any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
+(`testing::Seams`): the rounds, the in-memory server and its dial, the other hosts a test answers
+for (`HostTest::serve_web`), a temporary directory, the virtual clock's origin and its pinned wall
+clock, the root app and the dev workspace it opens, if any. projects/be3/crates/be-host-tests/src/in_process.rs runs it for `HostTest`.
 
 - **The clock.** Everything reads the virtual clock: the root's frames and their deadlines, the WASI
   clocks every guest reads, granted timers or not (`sandbox::Config::clock`), timers, the root's

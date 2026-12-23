@@ -40,7 +40,7 @@ impl Player {
         let account = server.account(name);
         let token = server.token(account.id);
         let link = server.link();
-        let dial: be_lib_net::Dial = Arc::new(move || link.connect());
+        let dial: be_lib_net::Dial = Arc::new(move |_| link.connect());
         let url = be_block_client::socket_url(&server.url());
         let phrase = RecoveryPhrase::generate();
         let peer = {
