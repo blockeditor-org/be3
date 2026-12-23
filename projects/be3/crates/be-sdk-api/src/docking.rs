@@ -7,8 +7,10 @@ use crate::{
     DockTab, DockTabPath, DockTree, DockUpdate, DockWindow, Rect, collection, nesting, string,
 };
 
+mod children;
 mod splice;
 
+pub use children::ChildDocks;
 pub use splice::{dock_prefix, dock_prefix_block};
 
 pub const MAX_DOCK_DEPTH: usize = 32;

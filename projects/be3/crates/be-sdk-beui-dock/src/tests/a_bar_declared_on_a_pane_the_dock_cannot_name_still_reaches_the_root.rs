@@ -1,4 +1,5 @@
 use super::*;
+use beui::dock::{DockAlign, DockBarPlacement, DockDeclaredBar, DockEdge, DockSpec};
 
 /// Names tab 5 alone.
 struct OnlyFive;

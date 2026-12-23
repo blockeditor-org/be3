@@ -1,5 +1,6 @@
 use super::*;
 use beui::dock::{DockAlign, DockBarPane, DockBarPlacement, DockEdge, DockSpecBar};
+use beui::dock::{DockSpecEntry, DockSpecNode};
 
 fn pane(key: &str, entries: Vec<DockSpecEntry>) -> DockSpecNode {
     DockSpecNode::Pane(DockSpecPane {
