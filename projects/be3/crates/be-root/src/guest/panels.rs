@@ -427,6 +427,12 @@ impl Root {
             .filter_map(be_sdk_root::StoppedApp::of)
             .collect();
         stopped.extend(self.embedding.borrow_mut().take_stopped());
+        for name in self.embedding.borrow_mut().take_given_up() {
+            self.toast_failure(
+                &format!("{name} did not finish closing"),
+                "Its last changes may be lost.",
+            );
+        }
         self.stops_told
             .borrow_mut()
             .retain(|told| stopped.iter().any(|app| app.instance == *told));

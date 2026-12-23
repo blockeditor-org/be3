@@ -228,17 +228,11 @@ impl Stack {
         self.ask(|connection| stack::start(connection, config))
     }
 
-    /// Stops its stack once the apps answered every close asked of them (`closes_answered`) and it
-    /// settled (`settled`), answering with what it left once what its open blocks held is kept, so
-    /// the root may let it go.
+    /// Stops its stack once it settled (`settled`), answering with what it left once what its
+    /// open blocks held is kept, so the root may let it go.
     pub async fn stop(&self) -> Result<be_wasm_stack_api::StackStopped, String> {
-        let closed = crate::closes_answered().await;
         self.settled().await;
-        let left = self.ask(stack::stop).await?;
-        match closed {
-            true => Ok(left),
-            false => Err("an app did not finish closing an editor".to_owned()),
-        }
+        self.ask(stack::stop).await
     }
 
     /// Answers once it did all it was sent until now, what the apps sent it over the grants of
