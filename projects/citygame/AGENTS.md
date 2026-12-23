@@ -1,15 +1,16 @@
 The city game ("Lantern and Mast")
 
-A first-person game about two small, very vertical platforms in orbit, joined by a train, where buildings have full interiors and the residents live planned days. It is a claude.ai artifact: `game/` is exactly what the page serves, plain scripts with no build step.
+A first-person game about two small, very vertical platforms in orbit, joined by a train, where buildings have full interiors and the residents live planned days. It is a claude.ai artifact made of plain scripts. The target `//projects/citygame:game` is what the page serves: `game/` as it is, and two generated tables.
 
 Layout:
 - `game/`: index.html and its scripts, which share one global scope, so every top-level name is unique across files. `boot()` in game/game.js is the order the city is built in; index.html's is the order the scripts load in.
 - `checks/`: what `./scripts/verify` runs. projects/citygame/checks.json lists each check, its file and its arguments; a check with parts is one entry a part. `world/` checks run in Node against the planned city and its day (checks/world.mjs); `page/` checks run the game in Chromium with nothing drawn (checks/page.mjs). Each reports with `ok(what, passed, seen)`.
-- `tools/tables.js`: writes game/busy.js and game/flow.js, which a simulated day makes and the next one reads. Run it after a change to the layout.
+- `tools/`: what makes busy.js (how long lifts keep people waiting) and flow.js (how many pass each door) by simulating three days in the planned city. They are built, never checked in, and follow every change to the layout by themselves.
 
 Commands:
+- `./scripts/buck build //projects/citygame:game --out DIR`: the game as it is served, to update the artifact from or to open in a browser.
 - `./scripts/buck build '//projects/citygame:NAME[run]'`: one check on the build server, by its name in projects/citygame/checks.json. `./scripts/verify` runs them all.
-- `node projects/citygame/checks/run.mjs [WORD...] [--quick] --three=DIR`: the same checks on this machine, for when no build server is reachable. Playwright comes from NODE_PATH.
+- `node projects/citygame/checks/run.mjs [WORD...] [--quick] --three=DIR`: the same checks on this machine, for when no build server is reachable. Playwright comes from NODE_PATH. It puts the game together first; `--game=DIR` names one that is.
 
 The city is the same for everybody: planning uses only its own seeded `rng`, never `Math.random`. A change that should not alter the city must leave every tower, door and post where it was, and a change that does shifts everything planned after it.
 

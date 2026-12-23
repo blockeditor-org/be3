@@ -5,7 +5,7 @@
 //
 // A check is the body of a function that is given `ok(what, passed, seen)`. It sees every name the
 // game declares at the top level.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, resolve } from "node:path";
 
@@ -30,6 +30,8 @@ const flo = (f, b) => f === b.g ? "G" : f === b.hi ? "R" : f < b.g ? "B" + (b.g 
 const game = {}, SCREENS = [], putScreen = (k, x, y, z, w, h) => TRYING || SCREENS.push({ k, x: wx(x, z), y: T.y + y, z: wz(x, z), r: T.r, w, h });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 `;
+// Made by tools/build.mjs with the help of this very script, so the first time there are none.
+const tables = ["busy", "flow"];
 const scripts = ["build", "space", "rooms", "layout", "upper", "skyway", "flow", "uses", "ways", "houses", "city", "place", "people", "walk", "busy", "lifts", "things", "economy", "access", "home"];
 // The order boot() in game.js builds in, with the meshes thrown away.
 const build = `
@@ -49,7 +51,7 @@ const started = performance.now();
 new Function(
     [
         before,
-        ...scripts.map((s) => readFileSync(`${game}/${s}.js`, "utf8")),
+        ...scripts.map((s) => (tables.includes(s) && !existsSync(`${game}/${s}.js`) ? "" : readFileSync(`${game}/${s}.js`, "utf8"))),
         build,
         `console.log("city built in " + ((performance.now() - ${started}) / 1000).toFixed(1) + " s");`,
         ...checks.map((path) => `((ok) => {\n${readFileSync(path, "utf8")}\n})(report(${JSON.stringify(name(path))}));`),
