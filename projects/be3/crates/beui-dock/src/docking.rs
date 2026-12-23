@@ -779,6 +779,7 @@ impl AnyDockingLayout {
             };
             let parts = DialogParts {
                 title: create_memo(move || described.with(|described| described.title.clone())),
+                notice: create_memo(move || described.with(|described| described.notice.clone())),
                 icon: create_memo(move || described.with(|described| described.icon)),
                 size: create_memo(move || described.with(|described| described.size)),
                 modal: read(|described| described.modal),
@@ -1361,7 +1362,9 @@ impl Found {
                     unread,
                     on_close,
                     back_closes,
+                    may_fullscreen,
                     group,
+                    notice,
                     ..
                 } if title.is_alive() && icon.is_alive() && picture.is_alive() => {
                     Some(DockDeclaredTab {
@@ -1374,6 +1377,8 @@ impl Found {
                         closable: on_close.is_some(),
                         back_closes: *back_closes,
                         group: group.is_alive().then(|| group.get()).flatten(),
+                        notice: notice.is_alive().then(|| notice.get()).flatten(),
+                        may_fullscreen: may_fullscreen.is_alive() && may_fullscreen.get(),
                     })
                 }
                 EntryKind::Tab { .. } | EntryKind::Group { .. } => None,
@@ -1421,6 +1426,7 @@ impl Found {
                         key: String::new(),
                         parent: *parent,
                         title: parts.title.get(),
+                        notice: parts.notice.get(),
                         icon: parts.icon.get(),
                         size: parts.size.get(),
                         modal: parts.modal.get(),

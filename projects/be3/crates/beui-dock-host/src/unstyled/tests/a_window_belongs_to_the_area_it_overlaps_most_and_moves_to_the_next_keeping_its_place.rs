@@ -1,4 +1,5 @@
 use super::*;
+use beui_dock::DockSnap;
 
 #[test]
 fn a_window_belongs_to_the_area_it_overlaps_most_and_moves_to_the_next_keeping_its_place() {

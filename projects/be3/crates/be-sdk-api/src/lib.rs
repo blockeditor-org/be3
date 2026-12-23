@@ -1348,6 +1348,16 @@ pub mod types {
         /// What is unread in the tab's block, which the tab shows beside its
         /// title as a badge; zero shows none.
         pub unread: u32,
+        /// Names the tabs whose windows belong together, such as one
+        /// program's, which the user steps through apart from the others.
+        pub group: Option<String>,
+        /// Shown in place of the title while there is one, such as how to
+        /// come back from what the tab does with the pointer.
+        pub notice: Option<String>,
+        /// Shown in place of the glyph.
+        pub picture: Option<super::types::Picture>,
+        /// Whether the tab's menu offers full screen.
+        pub may_fullscreen: bool,
         /// The menu of the tab's view, with the actions it names, which the
         /// root shows on the tab's bar. The host fills it in as it splices a
         /// declaration; a declaring instance leaves it empty. The root runs one
@@ -1367,6 +1377,8 @@ pub mod types {
         pub tab: DockTabPath,
         pub parent: DockTabPath,
         pub title: String,
+        /// Shown in place of the title, as a tab's.
+        pub notice: Option<String>,
         pub glyph: String,
         pub size: be_lib_geometry::Vec2,
         pub modal: bool,
@@ -1592,6 +1604,15 @@ pub mod types {
         /// the child's `child-request`s. What the root hosted before it
         /// took the last restore asked shows a smaller count.
         pub restored: u64,
+        /// What the dock's own docked bars leave of it, in the points of the
+        /// view that declares it. `none` for a dock joined in place of a tab
+        /// of another app's.
+        pub area: Option<be_lib_geometry::Rect>,
+        /// Where the floating window of each tab in one is.
+        pub windows: Vec<DockPlacedWindow>,
+        /// The tab the user was last called back to, such as a modal dialog
+        /// by a press on what it blocks.
+        pub called: Option<DockCalled>,
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -1599,6 +1620,57 @@ pub mod types {
     pub struct DockCover {
         pub tab: DockTabPath,
         pub rect: be_lib_geometry::Rect,
+    }
+
+    /// `count` goes up with every call, of this tab or another.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockCalled {
+        pub tab: DockTabPath,
+        pub count: u64,
+    }
+
+    /// The part of what a display's bars leave that a window fills.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockSnap {
+        Left,
+        Right,
+        Fill,
+    }
+
+    /// `display` counts the host's displays from 0, in the order it lists them.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockSnapped {
+        pub snap: DockSnap,
+        pub display: u32,
+    }
+
+    /// `rect` is in points from the corner of the display, which `display`
+    /// names as in `dock-snapped`.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockWindowAt {
+        pub rect: be_lib_geometry::Rect,
+        pub display: u32,
+    }
+
+    /// Where a floating window is, or is to go.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockWindowPlace {
+        Hidden,
+        Snapped(DockSnapped),
+        At(DockWindowAt),
+    }
+
+    /// The floating window holding `tab`, at `place`.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockPlacedWindow {
+        pub tab: DockTabPath,
+        pub place: DockWindowPlace,
     }
 
     /// `area` is the rectangle the tab covers, in the points of the view
@@ -1649,7 +1721,9 @@ pub mod types {
     /// What a hosted dock asks of its holder: to show a tab, to replace the
     /// group with a layout (restoring one saved, or a fresh one to reset),
     /// to show a tab full screen (`none` leaves full screen), or to place,
-    /// move, hide or show one of its bars.
+    /// move, hide or show one of its bars. `place-window` puts the floating
+    /// window holding a tab somewhere, showing it unless that is `hidden`;
+    /// the root keeps it inside what the display's bars leave.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
@@ -1659,6 +1733,7 @@ pub mod types {
         PlaceBar(DockBarPlace),
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
+        PlaceWindow(DockPlacedWindow),
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -5395,12 +5470,12 @@ pub use types::{
 };
 pub use types::{
     DockAlign, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement,
-    DockBarWindow, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
+    DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
     DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge,
     DockFullscreen, DockGroup, DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout,
     DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPlace,
-    DockPlacedBar, DockRequest, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree,
-    DockViewRequest, DockWindow,
+    DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize,
+    DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,

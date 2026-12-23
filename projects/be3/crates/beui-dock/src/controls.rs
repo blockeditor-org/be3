@@ -16,12 +16,10 @@ pub trait DockTabDriver {
     fn fullscreen(&self, tab: TabId) -> bool;
     fn enter_fullscreen(&self, tab: TabId, area: Option<Rect>);
     fn leave_fullscreen(&self, tab: TabId);
-    fn offer_fullscreen(&self, tab: TabId);
     fn focused(&self, tab: TabId) -> bool;
     fn attention(&self, tab: TabId) -> Option<u64>;
     fn show(&self, tab: TabId);
     fn content_focused(&self, tab: TabId);
-    fn show_notice(&self, tab: TabId, notice: Memo<Option<String>>);
     fn window_size(&self, tab: TabId) -> Option<Vec2>;
     fn resize_window(&self, tab: TabId, size: Vec2);
     fn carry_window(&self, tab: TabId, edge: Option<WindowEdge>);
@@ -145,14 +143,6 @@ impl DockTabControl {
         }
     }
 
-    /// Adds Full screen / Leave full screen to the tab's right-click menu. The dock binds no key to
-    /// leave fullscreen, so content that enters it some other way offers its own way out.
-    pub fn offer_fullscreen(&self) {
-        if let Some(driver) = self.driver() {
-            driver.offer_fullscreen(self.tab);
-        }
-    }
-
     pub fn focused(&self) -> bool {
         if let Some(focused) = self.read_hosted(|hosted| hosted.focused == Some(self.tab)) {
             return focused;
@@ -163,6 +153,11 @@ impl DockTabControl {
     /// Changes each time a press on the parent's panel flashes this modal dialog, so content whose
     /// keyboard lives in another document can take it there.
     pub fn attention(&self) -> Option<u64> {
+        if let Some(called) = self.read_hosted(|hosted| hosted.called) {
+            return called
+                .filter(|(tab, _)| *tab == self.tab)
+                .map(|(_, count)| count);
+        }
         self.driver()?.attention(self.tab)
     }
 
@@ -180,14 +175,6 @@ impl DockTabControl {
         self.ask(DockRequest::Show(self.tab));
         if let Some(driver) = self.driver() {
             driver.content_focused(self.tab);
-        }
-    }
-
-    /// While `Some`, the tab, the dialog's header and the stacked bar show the notice in place of the
-    /// title. Kept until the calling scope ends.
-    pub fn show_notice(&self, notice: Memo<Option<String>>) {
-        if let Some(driver) = self.driver() {
-            driver.show_notice(self.tab, notice);
         }
     }
 

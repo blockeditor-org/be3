@@ -205,6 +205,9 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored: 0,
+            area: None,
+            windows: Vec::new(),
+            called: None,
         }),
     })
 }
@@ -504,6 +507,10 @@ fn joined_dock() -> be_sdk_api::DockDeclaration {
             closable: false,
             back_closes: true,
             unread: 0,
+            group: None,
+            notice: None,
+            picture: None,
+            may_fullscreen: false,
             view: Default::default(),
         }],
         dialogs: Vec::new(),

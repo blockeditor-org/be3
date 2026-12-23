@@ -1,4 +1,5 @@
 use super::*;
+use crate::{DockCalled, DockPlacedWindow, DockWindowPlace};
 
 #[test]
 fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
@@ -25,6 +26,12 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
         Some(format!("{prefix}/side-tab"))
     );
 
+    let area = Rect::from_min_size(be_lib_geometry::Pos2::ZERO, Vec2::new(300.0, 200.0));
+    let placed = |tab: DockTabPath| DockPlacedWindow {
+        tab,
+        place: DockWindowPlace::Hidden,
+    };
+    let second = DockTabPath::own(5).through(child);
     let hosted = DockHosted {
         layout: DockLayout {
             tree: spliced.tree.clone(),
@@ -49,20 +56,56 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
         mode: crate::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
+        area: Some(area),
+        windows: vec![placed(side.clone()), placed(second)],
+        called: Some(DockCalled {
+            tab: side.clone(),
+            count: 2,
+        }),
     };
     let own = hosted.own(&[(child, 3)]).unwrap();
     assert_eq!(own.layout.tree, declaration().tree);
     assert_eq!(own.visible, [DockTabPath::own(2)]);
     assert_eq!(own.focused, Some(DockTabPath::own(3)));
+    assert_eq!(
+        own.area,
+        Some(area),
+        "the dock hosted itself hears its free area"
+    );
+    assert_eq!(
+        own.windows,
+        [placed(DockTabPath::own(3))],
+        "a window of the child's tabs is one of the tab hosting it, once"
+    );
+    assert_eq!(
+        own.called.map(|called| called.tab),
+        Some(DockTabPath::own(3))
+    );
 
     let inner = hosted.child(child, &prefix).unwrap().unwrap();
     assert_eq!(inner.layout.tree, child_declaration().tree);
     assert_eq!(inner.tabs, [DockTabPath::own(4)]);
     assert_eq!(inner.visible, [DockTabPath::own(4)]);
     assert_eq!(inner.focused, Some(DockTabPath::own(4)));
+    assert_eq!(inner.area, None, "a dock joined to a tab hears none");
+    assert_eq!(
+        inner.windows,
+        [placed(DockTabPath::own(4)), placed(DockTabPath::own(5))]
+    );
+    assert_eq!(
+        inner.called,
+        Some(DockCalled {
+            tab: DockTabPath::own(4),
+            count: 2,
+        })
+    );
 
     assert_eq!(
         DockRequest::Show(DockTabPath::own(4)).through(child, &prefix),
-        Ok(DockRequest::Show(side))
+        Ok(DockRequest::Show(side.clone()))
+    );
+    assert_eq!(
+        DockRequest::PlaceWindow(placed(DockTabPath::own(4))).through(child, &prefix),
+        Ok(DockRequest::PlaceWindow(placed(side)))
     );
 }

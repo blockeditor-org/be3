@@ -79,7 +79,12 @@ pub struct DockDeclaredTab {
     pub back_closes: bool,
     /// An unread count shown beside the title as a badge; zero shows none.
     pub unread: u32,
+    /// Whose windows a key goes through together (`DockTab`'s `group`).
     pub group: Option<String>,
+    /// Shown in place of the title while there is one.
+    pub notice: Option<String>,
+    /// The tab's menu offers full screen.
+    pub may_fullscreen: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +93,7 @@ pub struct DockDeclaredDialog {
     pub key: String,
     pub parent: TabId,
     pub title: String,
+    pub notice: Option<String>,
     pub icon: Option<Glyph>,
     pub size: Vec2,
     pub modal: bool,
@@ -118,6 +124,50 @@ pub struct DockHosted {
     pub fullscreen: Option<TabId>,
     pub mode: DockMode,
     pub covers: Vec<(TabId, Rect)>,
+    /// What the dock's own docked bars leave of it, in its window's points: for the dock hosted
+    /// itself, not one joined to a tab of it.
+    pub area: Option<Rect>,
+    /// Where the floating window of each tab in one is.
+    pub windows: Vec<(TabId, DockWindowPlace)>,
+    /// The tab the user was last called back to (a modal dialog, by a press on what it blocks),
+    /// and how many calls there were.
+    pub called: Option<(TabId, u64)>,
+}
+
+/// Where a floating window of a dock is, or is to go. Displays count from 0 in the order the host
+/// lists them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DockWindowPlace {
+    Hidden,
+    /// Filling a part of what the bars leave of the display.
+    Snapped {
+        snap: DockSnap,
+        display: u32,
+    },
+    /// At `rect`, from the display's corner.
+    At {
+        rect: Rect,
+        display: u32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DockSnap {
+    Left,
+    Right,
+    Fill,
+}
+
+impl DockSnap {
+    /// The part of `area` it fills.
+    pub fn rect(self, area: Rect) -> Rect {
+        let middle = (area.min.x + area.width() / 2.0).round();
+        match self {
+            Self::Left => Rect::from_min_max(area.min, Pos2::new(middle, area.max.y)),
+            Self::Right => Rect::from_min_max(Pos2::new(middle, area.min.y), area.max),
+            Self::Fill => area,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -128,6 +178,9 @@ pub enum DockRequest {
     PlaceBar(TabId, Option<DockBarPlacement>),
     MoveBar(TabId, DockBarMove),
     HideBar(TabId, bool),
+    /// Puts the floating window holding the tab at a place, showing it unless the place is
+    /// `Hidden`.
+    PlaceWindow(TabId, DockWindowPlace),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -522,6 +575,15 @@ impl Registry {
                     .iter()
                     .filter_map(|(tab, rect)| Some((inner(*tab)?, *rect)))
                     .collect(),
+                area: None,
+                windows: above
+                    .windows
+                    .iter()
+                    .filter_map(|(tab, place)| Some((inner(*tab)?, *place)))
+                    .collect(),
+                called: above
+                    .called
+                    .and_then(|(tab, count)| Some((inner(tab)?, count))),
             })
         })
     }
@@ -658,6 +720,9 @@ impl JoinedLink {
             }
             DockRequest::MoveBar(bar, moved) => DockRequest::MoveBar(self.outer(bar)?, moved),
             DockRequest::HideBar(bar, hidden) => DockRequest::HideBar(self.outer(bar)?, hidden),
+            DockRequest::PlaceWindow(tab, place) => {
+                DockRequest::PlaceWindow(self.outer(tab)?, place)
+            }
             DockRequest::Restore(from) => {
                 let registry = &self.registry;
                 let mut state = registry.state.get_untracked();

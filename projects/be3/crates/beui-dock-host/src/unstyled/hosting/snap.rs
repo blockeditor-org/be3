@@ -1,27 +1,9 @@
 use beui_view::reactive::*;
-use beui_view::types::{Pos2, Rect, pos2};
+use beui_view::types::{Pos2, Rect};
 
-use super::{DockHostLayout, TabId, standing_in};
+use super::{DockHostLayout, DockSnap, TabId, standing_in};
 
 const SNAP_SLACK: f32 = 0.5;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum DockSnap {
-    Left,
-    Right,
-    Fill,
-}
-
-impl DockSnap {
-    pub fn rect(self, area: Rect) -> Rect {
-        let middle = (area.min.x + area.width() / 2.0).round();
-        match self {
-            DockSnap::Left => Rect::from_min_max(area.min, pos2(middle, area.max.y)),
-            DockSnap::Right => Rect::from_min_max(pos2(middle, area.min.y), area.max),
-            DockSnap::Fill => area,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Snapped {

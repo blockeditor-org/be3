@@ -622,6 +622,10 @@ struct DockBarWindow
   1 edge
   2 origin
 
+struct DockCalled
+  1 tab
+  2 count
+
 struct DockChild
   1 instance
   2 child
@@ -679,6 +683,7 @@ struct DockDialog
   6 modal
   7 dismiss_on_outside_press
   8 closable
+  9 notice
 
 enum DockDirection
   1 Horizontal
@@ -730,6 +735,9 @@ struct DockHosted
   7 mode
   8 covers
   9 restored
+  10 area
+  11 windows
+  12 called
 
 struct DockHostedView
   1 view
@@ -802,6 +810,10 @@ struct DockPlacedBar
   4 hidden
   5 pane
 
+struct DockPlacedWindow
+  1 tab
+  2 place
+
 enum DockRequest
   1 Show
   2 Restore
@@ -809,6 +821,16 @@ enum DockRequest
   4 PlaceBar
   5 MoveBar
   6 HideBar
+  7 PlaceWindow
+
+enum DockSnap
+  1 Left
+  2 Right
+  3 Fill
+
+struct DockSnapped
+  1 snap
+  2 display
 
 struct DockSplit
   1 key
@@ -830,6 +852,10 @@ struct DockTab
   7 unread
   8 retired menu
   9 view
+  10 group
+  11 notice
+  12 picture
+  13 may_fullscreen
 
 struct DockTabPath
   1 via
@@ -854,6 +880,15 @@ struct DockWindow
   2 rect
   3 placed
   4 hidden
+
+struct DockWindowAt
+  1 rect
+  2 display
+
+enum DockWindowPlace
+  1 Hidden
+  2 Snapped
+  3 At
 
 struct DockedTab
   1 child
