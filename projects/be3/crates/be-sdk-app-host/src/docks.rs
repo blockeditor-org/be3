@@ -974,6 +974,8 @@ impl Docks {
         }
     }
 
+    /// Keeps where `own` has `instance`'s bars, and adds to it, where they last were, those it
+    /// lacks: a child took the frame they show in, or the root has yet to hear of them.
     fn park(&mut self, instance: EditorInstanceId, own: &mut DockHosted) {
         self.shown_bars.retain(|(held, _)| *held != instance);
         for bar in &own.layout.bars {
@@ -987,22 +989,13 @@ impl Docks {
                 },
             );
         }
-        let Some((_, record)) = self.frame_record(instance) else {
-            return;
-        };
         let Some(declaration) = self.declared.get(&instance) else {
             return;
         };
-        let taken = (record.tab != ViewId::MAIN.0).then(|| DockTabPath::own(record.tab));
         let hidden: Vec<DockPlacedBar> = declaration
             .bars
             .iter()
             .filter(|bar| bar.tab.is_own())
-            .filter(|bar| {
-                taken
-                    .as_ref()
-                    .is_none_or(|taken| bar.owner.as_ref() == Some(taken))
-            })
             .filter(|bar| !self.shown_bars.contains(&(instance, bar.tab.tab)))
             .map(|bar| {
                 let parked = self.parked.get(&(instance, bar.tab.tab));
