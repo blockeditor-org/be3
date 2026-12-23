@@ -3,7 +3,9 @@
 
 use std::time::{Duration, Instant};
 
-use crate::documents::{FOLDER, large_and_small};
+use be_block_keys::RecoveryPhrase;
+
+use crate::documents::{Author, FOLDER, large_and_small};
 use crate::{Host, LONG, SHAPE, Settings, longest_app, server};
 
 /// What the large folder holds.
@@ -11,6 +13,9 @@ const ITEMS: usize = 5_000;
 const CLOSE: &str = "Button \"Close tab\"";
 /// A point in the open block, clear of its toolbars.
 const INSIDE: &str = "600,500";
+const UNDO: &str = "Button \"Undo\"";
+/// Between two presses that are not to be a double click.
+const APART: &[&str] = &["pause", "1000"];
 const FILTER: &str = "TextInput \"Filter files\"";
 const PALETTE: &str = "Dialog \"Command palette\"";
 /// The kinds of block opened, as the documents are named, and what shows once one opened.
@@ -24,13 +29,18 @@ const KINDS: [(&str, &str); 4] = [
 pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), String> {
     let mut host = Host::start(settings)?;
     host.add_account(server, &server.url)?;
-    host.save_phrase()?;
+    let phrase = host.save_phrase()?.join(" ");
+    let phrase = RecoveryPhrase::parse(&phrase).map_err(|error| error.to_string())?;
+    let author = Author {
+        account: server.account,
+        secret: phrase.secret(),
+    };
     host.click("Button \"Personal\"")?;
     host.wait("Pane \"Files\"")?;
     host.run(&["settle"])?;
     host.run(&["hurry", "off"])?;
     let file = settings.out.join("documents.block");
-    std::fs::write(&file, large_and_small(ITEMS)).map_err(|error| error.to_string())?;
+    std::fs::write(&file, large_and_small(ITEMS, &author)).map_err(|error| error.to_string())?;
     host.click("#file-tree.new")?;
     host.click("MenuItem \"New in My files…\"")?;
     host.wait("#picker.import")?;
@@ -65,11 +75,8 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
         host.twice(
             &format!("into {size} folder"),
             &["click", &row],
-            Some(&["#file-tree.back"]),
-            &[
-                &["click", "#file-tree.back"],
-                &["wait", "not", "#file-tree.back"],
-            ],
+            Some(&["TreeItem \"Item 0\""]),
+            &[&["click", "#file-tree.back"], &["wait", &row]],
         )?;
     }
     host.around()?;
@@ -154,10 +161,21 @@ impl Host {
             }
             "canvas" => {
                 let shape = self.shown_id(SHAPE)?;
-                self.twice(&name("select"), &["click", &shape], None, &[])?;
-                let to = format!("{shape}+60,40");
-                self.twice(&name("drag"), &["drag", &shape, &to, "6"], None, &[])?;
-                self.twice(&name("undo"), &["key", "ctrl+z"], None, &[])?;
+                // An unfilled shape is held by its outline.
+                let outline = format!("{shape}+0,20");
+                self.run(&["click", INSIDE])?;
+                let escape: &[&str] = &["key", "Escape"];
+                self.twice(
+                    &name("select"),
+                    &["click", &outline],
+                    None,
+                    &[escape, APART],
+                )?;
+                self.run(&["click", &outline])?;
+                self.run(APART)?;
+                let to = format!("{shape}+140,90");
+                self.twice(&name("drag"), &["drag", &outline, &to, "6"], None, &[APART])?;
+                self.twice(&name("undo"), &["click", UNDO], None, &[])?;
             }
             "database" => {
                 self.run(&["click", "#database-view.search"])?;
@@ -165,8 +183,11 @@ impl Host {
                 self.run(&["key", "ctrl+a", "Delete"])?;
                 let cell = self.shown_id("database-view.cell.3.")?;
                 self.run(&["click", &cell])?;
+                let field = self.shown_id("database-view.cell-editor.field.")?;
+                let edit: &[&str] = &["click", &field];
+                self.run(edit)?;
                 self.twice(&name("type in a cell"), &["type", "7"], None, &[])?;
-                let again: &[&[&str]] = &[&["click", &cell], &["type", "7"]];
+                let again: &[&[&str]] = &[edit, &["type", "7"]];
                 self.twice(&name("enter a cell"), &["key", "Enter"], None, again)?;
             }
             "chat" => {

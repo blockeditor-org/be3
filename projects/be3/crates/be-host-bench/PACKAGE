@@ -20,6 +20,8 @@ write_package_value("rust.crate", {
                 "host-bench": [
                     "//projects/be3/crates/be-block-client:be-block-client",
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-block-keys:be-block-keys",
+                    "//projects/be3/crates/be-block-protocol:be-block-protocol",
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-server:be-server",
                     "//projects/be3/crates/be-tool-bench:be-tool-bench",
@@ -48,6 +50,8 @@ write_package_value("rust.crate", {
                 "host-bench": [
                     "//projects/be3/crates/be-block-client:be-block-client",
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-block-keys:be-block-keys",
+                    "//projects/be3/crates/be-block-protocol:be-block-protocol",
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-server:be-server",
                     "//projects/be3/crates/be-tool-bench:be-tool-bench",
@@ -76,6 +80,8 @@ write_package_value("rust.crate", {
                 "host-bench": [
                     "//projects/be3/crates/be-block-client:be-block-client",
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-block-keys:be-block-keys",
+                    "//projects/be3/crates/be-block-protocol:be-block-protocol",
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-server:be-server",
                     "//projects/be3/crates/be-tool-bench:be-tool-bench",
@@ -104,6 +110,8 @@ write_package_value("rust.crate", {
                 "host-bench": [
                     "//projects/be3/crates/be-block-client:be-block-client",
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-block-keys:be-block-keys",
+                    "//projects/be3/crates/be-block-protocol:be-block-protocol",
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-server:be-server",
                     "//projects/be3/crates/be-tool-bench:be-tool-bench",
@@ -132,6 +140,8 @@ write_package_value("rust.crate", {
                 "host-bench": [
                     "//projects/be3/crates/be-block-client:be-block-client",
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-block-keys:be-block-keys",
+                    "//projects/be3/crates/be-block-protocol:be-block-protocol",
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-server:be-server",
                     "//projects/be3/crates/be-tool-bench:be-tool-bench",
@@ -160,6 +170,8 @@ write_package_value("rust.crate", {
                 "host-bench": [
                     "//projects/be3/crates/be-block-client:be-block-client",
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-block-keys:be-block-keys",
+                    "//projects/be3/crates/be-block-protocol:be-block-protocol",
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-server:be-server",
                     "//projects/be3/crates/be-tool-bench:be-tool-bench",
@@ -188,6 +200,8 @@ write_package_value("rust.crate", {
                 "host-bench": [
                     "//projects/be3/crates/be-block-client:be-block-client",
                     "//projects/be3/crates/be-block-content:be-block-content",
+                    "//projects/be3/crates/be-block-keys:be-block-keys",
+                    "//projects/be3/crates/be-block-protocol:be-block-protocol",
                     "//projects/be3/crates/be-lib-build-id:be-lib-build-id",
                     "//projects/be3/crates/be-server:be-server",
                     "//projects/be3/crates/be-tool-bench:be-tool-bench",

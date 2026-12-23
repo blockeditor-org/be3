@@ -44,7 +44,11 @@ fn main() -> ExitCode {
             .parse()
             .map_err(|_| format!("{items} is no count of items"))
             .and_then(|items| {
-                std::fs::write(file, documents::large_and_small(items))
+                let author = documents::Author {
+                    account: uuid::Uuid::now_v7(),
+                    secret: be_block_keys::RecoveryPhrase::generate().secret(),
+                };
+                std::fs::write(file, documents::large_and_small(items, &author))
                     .map_err(|error| error.to_string())
             }),
         [] => run(LATENCY, documents_and_devices),
