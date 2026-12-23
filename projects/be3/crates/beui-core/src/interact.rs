@@ -266,9 +266,9 @@ fn outer(doc: &Document, route: &Route, phase: KeyPhase) -> Vec<Placed> {
     };
     let listening = |stop: Stop| match stop == Stop::Window && route.inhibited {
         true => Vec::new(),
-        false => doc.keys.at(stop, phase, doc.key_window(), &|window| {
-            doc.host_window_of(window)
-        }),
+        false => doc
+            .keys
+            .at(stop, phase, &|window| doc.window_in_key_view(window)),
     };
     let mut placed = Vec::new();
     match phase {

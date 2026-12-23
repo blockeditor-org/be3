@@ -16,8 +16,8 @@ impl crate::contract::ActionsHost for super::Native {
         with_document(|document| document.focus_ancestry())
     }
 
-    fn key_window() -> Option<WindowId> {
-        with_document(|document| document.key_window())
+    fn in_key_view(window: WindowId) -> bool {
+        with_document(|document| document.window_in_key_view(window))
     }
 
     fn window_hosts() -> Vec<(WindowId, WindowId)> {

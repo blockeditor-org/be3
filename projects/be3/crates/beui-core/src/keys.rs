@@ -82,16 +82,12 @@ impl KeyListeners {
         &self,
         stop: Stop,
         phase: KeyPhase,
-        window: Option<WindowId>,
-        host: &dyn Fn(WindowId) -> WindowId,
+        heard_in: &dyn Fn(WindowId) -> bool,
     ) -> Vec<Placed> {
         self.live()
             .iter()
             .filter(|listener| listener.phase == phase)
-            .filter(|listener| match (listener.window, window) {
-                (Some(own), Some(window)) => host(own) == window,
-                _ => true,
-            })
+            .filter(|listener| listener.window.is_none_or(heard_in))
             .filter(|listener| {
                 matches!(
                     (&listener.at, stop),

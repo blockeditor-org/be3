@@ -1669,6 +1669,8 @@ version = "0.1.0"
 dependencies = [
  "be-block-client",
  "be-block-content",
+ "be-block-keys",
+ "be-block-protocol",
  "be-lib-build-id",
  "be-server",
  "be-tool-bench",
