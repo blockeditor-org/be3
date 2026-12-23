@@ -238,10 +238,7 @@ impl Fleet {
     }
 
     fn config(&self, device: usize) -> PeerConfig {
-        let (wire, server) = (
-            Arc::clone(&self.devices[device].wire),
-            self.server.clone(),
-        );
+        let (wire, server) = (Arc::clone(&self.devices[device].wire), self.server.clone());
         PeerConfig::new(
             be_block_client::socket_url(&self.server.url()),
             self.phrase.secret(),
@@ -254,9 +251,16 @@ impl Fleet {
 
     /// Starts `device`'s process: signed in for the first time, or from what it kept.
     pub(super) fn start(&mut self, device: usize, first: bool) {
-        assert!(self.devices[device].process.is_none(), "one process at a time");
-        let (config, account, token, block) =
-            (self.config(device), self.account, self.token.clone(), self.block);
+        assert!(
+            self.devices[device].process.is_none(),
+            "one process at a time"
+        );
+        let (config, account, token, block) = (
+            self.config(device),
+            self.account,
+            self.token.clone(),
+            self.block,
+        );
         let dialed = self.config(device).dial.expect("a dialed device");
         let url = config.url.clone();
         let held = &mut self.devices[device];
@@ -272,7 +276,9 @@ impl Fleet {
         let local = tokio::task::LocalSet::new();
         local.spawn_local(async move {
             let peer = match first {
-                true => Peer::connect(config, store).await.expect("the device signs in"),
+                true => Peer::connect(config, store)
+                    .await
+                    .expect("the device signs in"),
                 false => Peer::cached(config, account, store).expect("it kept its session"),
             };
             Process {
@@ -352,19 +358,16 @@ impl Fleet {
     pub(super) fn settle(&mut self) {
         let devices = &mut self.devices;
         let mut polls = 0;
-        let _: Option<()> = self
-            .rounds
-            .polled()
-            .run(std::future::poll_fn(|context| {
-                polls += 1;
-                assert!(polls < POLLS, "the fleet never rests");
-                for device in devices.iter_mut() {
-                    if let Some((local, _)) = &mut device.process {
-                        let _ = Pin::new(local).poll(context);
-                    }
+        let _: Option<()> = self.rounds.polled().run(std::future::poll_fn(|context| {
+            polls += 1;
+            assert!(polls < POLLS, "the fleet never rests");
+            for device in devices.iter_mut() {
+                if let Some((local, _)) = &mut device.process {
+                    let _ = Pin::new(local).poll(context);
                 }
-                std::task::Poll::Pending
-            }));
+            }
+            std::task::Poll::Pending
+        }));
     }
 
     /// Adds `by` to the server's head from outside the block's session; false when the head
@@ -617,8 +620,7 @@ impl Process {
             Told::Seal => self.replicas.seal_later(self.block, false),
             Told::Claim => self.replicas.claim(self.block),
             Told::Head if self.line.is_some() => {
-                let (peer, block, news) =
-                    (Arc::clone(&self.peer), self.block, self.news.0.clone());
+                let (peer, block, news) = (Arc::clone(&self.peer), self.block, self.news.0.clone());
                 tokio::task::spawn_local(async move {
                     let _ = news.send(News::Head(peer.remote_head(block).await.ok().flatten()));
                 });
