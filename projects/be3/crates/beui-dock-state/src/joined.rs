@@ -60,13 +60,18 @@ struct Copied {
 }
 
 impl DockState {
-    /// The focused tab or, while the focused pane is an empty one inside a joined group, the tab
-    /// that group joins in place of: what has the focus, for a pane with no tab of its own.
+    /// The focused tab or, while the focused pane shows a joined group or is an empty one inside
+    /// one, the tab that group joins in place of: what has the focus, for a pane with no tab of its
+    /// own.
     pub fn focused_or_host(&self) -> Option<TabId> {
         if let Some(tab) = self.focused_tab() {
             return Some(tab);
         }
         let mut leaf = self.focused_leaf()?;
+        let shown = self.active_entry(leaf).and_then(Entry::group);
+        if let Some(host) = shown.and_then(|group| joined_host(self.group_key(group)?)) {
+            return Some(host);
+        }
         while let Some(Tree::Group(group)) = self.tree_of(leaf) {
             if let Some(host) = self.group_key(group).and_then(joined_host) {
                 return Some(host);

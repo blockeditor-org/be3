@@ -14,9 +14,12 @@ use super::{DockState, Entry, LeafId, State, TabId};
 
 impl State {
     pub(super) fn chrome_pressed(&self, leaf: LeafId, pos: Option<Pos2>) {
-        let (active, tab) = self
-            .state
-            .with_untracked(|state| (state.active_index(leaf), state.active_tab(leaf)));
+        let shown = |state: &DockState, entry: Entry| super::entry_shown_tab(state, entry);
+        let (active, tab) = self.state.with_untracked(|state| {
+            let entry = state.active_entry(leaf);
+            let tab = entry.and_then(|entry| shown(state, entry));
+            (state.active_index(leaf), tab)
+        });
         let switching_to = pos.and_then(|pos| {
             self.tab_rects(leaf)
                 .iter()
@@ -36,7 +39,7 @@ impl State {
         let joined = self.state.with_untracked(|state| {
             let entry = state.entries(leaf).get(index).copied()?;
             entry.group()?;
-            super::entry_shown_tab(state, entry)
+            shown(state, entry)
         });
         if let Some(tab) = joined {
             self.give_keyboard(tab);
