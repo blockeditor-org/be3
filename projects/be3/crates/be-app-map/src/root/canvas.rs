@@ -199,7 +199,9 @@ fn ArrivingMarker(
 ) -> DynamicSegment<CanvasItem> {
     let site = use_drop_site(
         Func::new(move |arrival: Arrival| state.takes(&arrival)),
-        Func::new(move |_: Arrival| drag::custom(canvas, move |_, at| Some(state.place_at(at.pos)))),
+        Func::new(move |_: Arrival| {
+            drag::custom(canvas, move |_, at| Some(state.place_at(at.pos)))
+        }),
         Callback::new(move |(arrival, at): (Arrival, MapCoordinate)| {
             state.take_arrival(&arrival, at);
         }),

@@ -17,14 +17,22 @@ fn a_block_dragged_out_of_the_files_goes_back_on_escape_or_once_an_app_stops() {
     assert_eq!(host.count("#infinite-canvas.arriving"), 0);
     host.run(&["up"]);
     host.run(&["settle"]);
-    assert_eq!(host.count("#checklist.add"), 0, "and the release drops nothing");
+    assert_eq!(
+        host.count("#checklist.add"),
+        0,
+        "and the release drops nothing"
+    );
 
     carry_over_canvas(&mut host, row, 0.5);
     host.run(&["move", "-30,300"]);
     host.run(&["up"]);
     glide(&mut host);
     assert_eq!(host.count("#infinite-canvas.arriving"), 0);
-    assert_eq!(host.count("#checklist.add"), 0, "nor does one outside the window");
+    assert_eq!(
+        host.count("#checklist.add"),
+        0,
+        "nor does one outside the window"
+    );
 
     // Running Apps goes beside the canvas, below the row: a finger stops the apps there while the
     // mouse holds what it drags.

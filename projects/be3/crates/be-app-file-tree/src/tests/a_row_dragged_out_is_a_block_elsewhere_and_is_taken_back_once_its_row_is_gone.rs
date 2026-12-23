@@ -17,7 +17,12 @@ fn a_row_dragged_out_is_a_block_elsewhere_and_is_taken_back_once_its_row_is_gone
     };
     assert_eq!(start.label, "Todo");
     let blocks = start.items.iter().find_map(|item| item.decode::<Blocks>());
-    let ids: Vec<Uuid> = blocks.unwrap().blocks.iter().map(|block| block.id).collect();
+    let ids: Vec<Uuid> = blocks
+        .unwrap()
+        .blocks
+        .iter()
+        .map(|block| block.id)
+        .collect();
     assert_eq!(ids, [todo.id]);
     assert!(fixture.row(todo.id).contains(start.rect.center()));
 

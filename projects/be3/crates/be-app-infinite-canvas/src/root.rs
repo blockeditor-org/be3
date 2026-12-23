@@ -14,8 +14,8 @@ use be_sdk_beui::{Creation, Editor};
 use uuid::Uuid;
 
 pub(crate) mod actions;
-pub(crate) mod canvas;
 mod arrival;
+pub(crate) mod canvas;
 pub(crate) mod carry;
 pub(crate) mod components;
 pub(crate) mod entities;
