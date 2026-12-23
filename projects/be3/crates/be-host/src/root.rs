@@ -190,6 +190,12 @@ pub(crate) const SHOWN: &str = "root";
 /// The most times one host frame steps the root (`RootShell::frame`): its frame, then again while
 /// serving it left the root answers to take in, so an app that answers every answer with another
 /// call cannot hold the frame.
+///
+/// As many as the longest chain of answers one input starts, a block made from the add menu's
+/// picker: the picker takes the press; the session starts the block's app; the app connects to its
+/// host and hears what it opens; it makes its block; the session hears of the block and opens its
+/// tab; its store keeps the tab, and those that watch the block hear its name; the files list it;
+/// and the stores take what the files and the session wrote for that.
 const ROOT_PASSES: usize = 8;
 
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
@@ -1210,13 +1216,7 @@ impl RootShell {
                                 root.instances_owe()
                             })
                     });
-                // Under `sim`, how long a pass took on the wall clock decides nothing.
-                let again = match self.sim {
-                    Some(_) => served && passes < ROOT_PASSES,
-                    None => {
-                        another_root_pass(served, passes, (Instant::now(), longest_work), deadline)
-                    }
-                };
+                let again = self.passes_again(served, passes, longest_work, deadline);
                 // What the root edits now opened the on-screen keyboard or closed it: this frame
                 // shows its windows in the room that leaves, so it is drawn again in it, apps
                 // and all, as if the frame had begun with it. Once: a field that lets go of the
@@ -1376,6 +1376,22 @@ impl RootShell {
         }]
     }
 
+    /// Whether this frame steps the root again after `passes` passes (`another_root_pass`). Under
+    /// `sim`, how long a pass took on the wall clock decides nothing.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn passes_again(
+        &self,
+        served: bool,
+        passes: usize,
+        longest_work: Duration,
+        deadline: Instant,
+    ) -> bool {
+        match self.sim {
+            Some(_) => served && passes < ROOT_PASSES,
+            None => another_root_pass(served, passes, (Instant::now(), longest_work), deadline),
+        }
+    }
+
     /// The windows the root's frame is drawn in while it is shown in the host's, the host's own
     /// first, each with the room the on-screen keyboard leaves of it.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1391,7 +1407,10 @@ impl RootShell {
                 beui::Pos2::ZERO,
                 beui::vec2(shown.size.width, shown.size.height),
             );
-            let window = shown.window.map_or(WindowId::MAIN, WindowId::from_raw);
+            // The keyboard is in the document's windows, whose ids are not the root's.
+            let Some(window) = self.surfaces.alone_in(shown.window) else {
+                continue;
+            };
             let room = context
                 .software_keyboard()
                 .room(&self.document, window, whole);

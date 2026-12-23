@@ -12,7 +12,8 @@
 //! - short-lived: what a heavy frame drew is drawn over again within `SOON`, a state that
 //!   should not have been shown at all;
 //! - for a pen stroke, how many frames and milliseconds pass before ink covers each sample, and
-//!   late ink: a sample no frame of its own inked.
+//!   late ink: a sample its own frame did not ink, or none did. A pen that only
+//!   lightens what it touches is an eraser, whose samples over nothing are no problem.
 //!
 //! Frames of one moment were recorded under a stopped clock (`drive clock stop`), where what a
 //! frame waited for took no time. It may take any, so such a frame counts as come once the panel
@@ -57,6 +58,8 @@ pub struct Report {
     pub text: String,
     /// How many problems it lists.
     pub problems: usize,
+    /// How many frames after the first changed what shows.
+    pub changes: usize,
 }
 
 /// Reads the recording in `dir`, writing a picture of each problem beside it when `strips`.
@@ -105,6 +108,15 @@ impl Mask {
                 .zip(&after.pixels)
                 .map(|(a, b)| a != b)
                 .collect(),
+        }
+    }
+
+    /// The cell at `x`, `y` alone, in a picture as large as `of`.
+    fn at(of: &Grey, x: usize, y: usize) -> Self {
+        let at = y.min(of.height - 1) * of.width + x.min(of.width - 1);
+        Self {
+            width: of.width,
+            cells: (0..of.pixels.len()).map(|cell| cell == at).collect(),
         }
     }
 
@@ -157,6 +169,13 @@ impl Mask {
     }
 }
 
+/// A pen sample its own frame did not ink: where, and the frames that show it, before the stroke,
+/// as the sample came and once it was inked, or the last.
+struct Missed {
+    mask: Mask,
+    frames: Vec<usize>,
+}
+
 struct Update {
     ms: f64,
     mask: Mask,
@@ -192,6 +211,7 @@ impl Recording {
             return Ok(Report {
                 text: out,
                 problems: 0,
+                changes: 0,
             });
         }
         let masks: Vec<Option<Mask>> = (0..self.frames.len())
@@ -200,7 +220,7 @@ impl Recording {
             })
             .collect();
         let (updates, fast) = self.pace(&masks);
-        let (latency, late) = self.latency();
+        let (latency, late, never) = self.latency();
         out.push_str(&latency);
         let heavy = self.frames.len() - 1 - fast.len();
         let settles = updates
@@ -227,12 +247,24 @@ impl Recording {
         }
         out.push_str("\nProblems:\n");
         let mut problems = 0;
-        if late > 0 {
+        let late_ink = [
+            (late, "are inked only in a later frame than theirs"),
+            (never, "are never inked"),
+        ];
+        for (missed, what) in late_ink {
+            let Some(first) = missed.first() else {
+                continue;
+            };
             problems += 1;
             let _ = writeln!(
                 out,
-                "  #{problems} late ink: {late} samples are inked only in a later frame than theirs"
+                "  #{problems} late ink: {} samples {what}, the first at {}",
+                missed.len(),
+                first.mask.describe()
             );
+            if let Some(dir) = strips {
+                self.strip(dir, problems, &first.mask, &first.frames)?;
+            }
         }
         let name = |update: &Update| {
             update
@@ -325,6 +357,7 @@ impl Recording {
         Ok(Report {
             text: out,
             problems,
+            changes: self.frames.len() - 1,
         })
     }
 
@@ -406,20 +439,25 @@ impl Recording {
     }
 
     /// For each pen sample, how many frames until the pixels under it differ from the last
-    /// frame before the stroke, and how many samples a frame after their own inked.
-    fn latency(&self) -> (String, usize) {
+    /// frame before the stroke, with the samples a frame after their own inked and, of a pen that
+    /// inks, those none did.
+    fn latency(&self) -> (String, Vec<Missed>, Vec<Missed>) {
         let Some(first) = self.ticks.iter().position(|tick| !tick.pen.is_empty()) else {
-            return (String::new(), 0);
+            return (String::new(), Vec::new(), Vec::new());
         };
         let Some(before) = self.ticks[..first].iter().rev().find_map(|tick| tick.frame) else {
-            return (String::new(), 0);
+            return (String::new(), Vec::new(), Vec::new());
         };
         let base = &self.frames[before];
         let mut frames: BTreeMap<usize, usize> = BTreeMap::new();
         let mut waits = Vec::new();
-        let mut never = 0;
+        let mut late = Vec::new();
+        let mut never = Vec::new();
         let mut samples = 0;
+        let mut darkened = false;
+        let mut shown = before;
         for (index, tick) in self.ticks.iter().enumerate().skip(first) {
+            shown = tick.frame.unwrap_or(shown);
             for &(x, y) in &tick.pen {
                 samples += 1;
                 let (cx, cy) = ((x.max(0.0) as usize) / CELL, (y.max(0.0) as usize) / CELL);
@@ -432,8 +470,19 @@ impl Recording {
                     Some((after, later)) => {
                         *frames.entry(after).or_default() += 1;
                         waits.push(later.ms - tick.ms);
+                        let inked = later.frame.unwrap_or(shown);
+                        darkened |= darker_near(base, &self.frames[inked], cx, cy);
+                        if after > 0 {
+                            late.push(Missed {
+                                mask: Mask::at(base, cx, cy),
+                                frames: vec![before, shown, inked],
+                            });
+                        }
                     }
-                    None => never += 1,
+                    None => never.push(Missed {
+                        mask: Mask::at(base, cx, cy),
+                        frames: vec![before, shown, self.frames.len() - 1],
+                    }),
                 }
             }
         }
@@ -442,14 +491,18 @@ impl Recording {
             .iter()
             .map(|(after, count)| format!("{count} after {after}"))
             .collect();
-        let late = waits.len() - frames.get(&0).copied().unwrap_or_default();
         let text = format!(
-            "Pen: {samples} samples; frames until inked: {}; median {:.0} ms, longest {:.0} ms; never inked: {never}\n\n",
+            "Pen: {samples} samples; frames until inked: {}; median {:.0} ms, longest {:.0} ms; never inked: {}\n\n",
             counts.join(", "),
             waits.get(waits.len() / 2).copied().unwrap_or_default(),
             waits.last().copied().unwrap_or_default(),
+            never.len(),
         );
-        (text, late)
+        // An eraser: everything it changed where it touched got lighter.
+        if !waits.is_empty() && !darkened {
+            never.clear();
+        }
+        (text, late, never)
     }
 
     fn strip(
@@ -496,9 +549,27 @@ impl Recording {
 }
 
 fn differs_near(base: &Grey, frame: &Grey, cx: usize, cy: usize) -> bool {
-    (cy.saturating_sub(1)..(cy + 2).min(frame.height)).any(|y| {
-        (cx.saturating_sub(1)..(cx + 2).min(frame.width))
-            .any(|x| base.pixels[y * base.width + x] != frame.pixels[y * frame.width + x])
+    near(base, frame, cx, cy).any(|(before, after)| before != after)
+}
+
+fn darker_near(base: &Grey, frame: &Grey, cx: usize, cy: usize) -> bool {
+    near(base, frame, cx, cy).any(|(before, after)| after < before)
+}
+
+/// The cells around `cx`, `cy`, in `base` and in `frame`.
+fn near<'a>(
+    base: &'a Grey,
+    frame: &'a Grey,
+    cx: usize,
+    cy: usize,
+) -> impl Iterator<Item = (u8, u8)> + 'a {
+    (cy.saturating_sub(1)..(cy + 2).min(frame.height)).flat_map(move |y| {
+        (cx.saturating_sub(1)..(cx + 2).min(frame.width)).map(move |x| {
+            (
+                base.pixels[y * base.width + x],
+                frame.pixels[y * frame.width + x],
+            )
+        })
     })
 }
 

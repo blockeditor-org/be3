@@ -419,6 +419,19 @@ impl Surfaces {
         })
     }
 
+    /// The document's window that shows only the root's window `window` (the host's own as none),
+    /// which `frame-request.windows` names by the root's id: none for an overlay, which shows in
+    /// the host's own with what else does.
+    pub(super) fn alone_in(&self, window: Option<u64>) -> Option<WindowId> {
+        let Some(root) = window.map(WindowId::from_raw) else {
+            return Some(WindowId::MAIN);
+        };
+        let mut hosted = self.hosted().into_iter();
+        hosted
+            .find(|(window, _)| *window == root)
+            .map(|(_, shown)| shown)
+    }
+
     /// The document's window showing the root's window `window`: one of its own, or the host's
     /// own, which overlays show in too.
     pub(super) fn showing(&self, window: WindowId) -> WindowId {

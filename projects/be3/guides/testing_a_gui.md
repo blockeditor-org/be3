@@ -137,7 +137,8 @@ says `impl Wraps for Fixture {}` to be one too.
 
 `HostTest::settles_at_once(GESTURE, |host| …)` does a gesture under a stopped clock and `step on`,
 and fails on anything `drive epaper` reports of it (projects/be3/guides/running/drive.md): a place
-drawn twice, a state drawn and replaced, ink behind the pen. It runs on the e-paper tablet
+drawn twice, a state drawn and replaced, ink behind the pen or missing; and on a gesture that
+changes nothing. It runs on the e-paper tablet
 (`Options::epaper` and `Options::gpu`; `epaper(seed)` in projects/be3/crates/be-host-tests), which
 animates nothing: elsewhere every frame of an animation is a report. The failure names the gesture,
 the frames and the areas, and `stress NAME --repeat 1 --apart` keeps a picture of each under

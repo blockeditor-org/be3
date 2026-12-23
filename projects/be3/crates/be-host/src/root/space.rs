@@ -35,7 +35,7 @@ use beui::CursorIcon;
 use beui_renderer_wgpu::mips::{Copier, Mips, level, levels};
 
 use super::{
-    ROOT_PASSES, Requests, RootShell, RootWindow, Taken, platform,
+    Requests, RootShell, RootWindow, Taken, platform,
     window::{self, Shown, ShownLayers},
 };
 
@@ -479,7 +479,8 @@ impl RootShell {
 
     /// Steps the compositor as far as it goes without waiting on its apps, and answers what its
     /// last whole frame asks of its windows, if it drew one. The next is begun as one is done,
-    /// so apps that draw at every frame of the host's do.
+    /// so apps that draw at every frame of the host's do; and again for what serving it sent, as
+    /// long as the host's frame has room for another (`passes_again`).
     pub(super) fn step_compositor(
         &mut self,
         context: &beui::native::Context,
@@ -488,7 +489,10 @@ impl RootShell {
         deadline: Instant,
     ) -> Option<RootWindow> {
         let mut shown = None;
-        for pass in 0..ROOT_PASSES {
+        let mut passes = 0;
+        let mut longest_work = Duration::ZERO;
+        loop {
+            let started = Instant::now();
             if let Some(Err(why)) = self.sim.as_ref().map(super::Sim::run_rounds) {
                 self.stopped(&why);
                 return None;
@@ -514,16 +518,18 @@ impl RootShell {
                 Polled::Drawn(Ok(done)) => {
                     let left = self.root.as_ref()?.host_sent();
                     shown = Some(self.served(context, time, done)?);
-                    if !begun && self.root.as_ref()?.host_sent() <= left {
+                    passes += 1;
+                    longest_work = longest_work.max(started.elapsed());
+                    let served = self.root.as_ref()?.host_sent() > left;
+                    if !begun && !self.passes_again(served, passes, longest_work, deadline) {
+                        if served {
+                            context.request_repaint();
+                        }
                         return shown;
                     }
                 }
             }
-            if pass + 1 == ROOT_PASSES {
-                context.request_repaint();
-            }
         }
-        shown
     }
 
     /// Asks the root over the compositor for its frame, shows the last it drew, and hands the

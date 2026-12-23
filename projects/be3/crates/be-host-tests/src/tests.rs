@@ -239,7 +239,7 @@ mod quick_opens_a_text_by_a_word_inside_it;
 mod quitting_right_after_closing_a_tab_waits_for_its_last_edits;
 mod quitting_while_an_app_is_closing_an_editor_can_be_cancelled_or_not_wait;
 mod reopening_a_block_keeps_the_view_the_person_moved;
-mod resizing_the_window_draws_the_workspace_and_its_files_at_the_new_size_in_the_same_frame;
+mod resizing_the_window_draws_the_workspace_at_the_new_size_in_the_same_frame;
 mod revision_history_previews_and_restores_a_text_file;
 mod rises_the_host_menu_as_a_sheet_on_a_phone;
 mod says_a_child_app_stopped_in_its_running_apps_and_a_toast;
@@ -283,6 +283,7 @@ mod the_inspector_opens_in_the_focused_app_over_its_view_and_keeps_its_children;
 mod the_more_blocks_card_opens_at_its_size;
 mod the_more_card_from_the_files_reaches_over_the_block_beside_them;
 mod the_more_card_hangs_on_its_tab_and_leaves_the_files_usable;
+mod the_on_screen_keyboard_takes_its_room_from_the_display_typed_on;
 mod the_rename_card_from_the_files_reaches_past_them;
 mod the_rename_card_takes_the_keyboard_with_its_name_selected;
 mod the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations;
@@ -725,14 +726,10 @@ fn work_on_a_canvas(host: &mut HostTest) {
     let at = |across: f32, down: f32| format!("{:.0},{:.0}", x + width * across, y + height * down);
     let tool = |name: &str| format!("#infinite-canvas.dock.tool.{name}");
     host.settles_at_once("the pen taken", |host| tap(host, &tool("Pen")));
-    host.settles_at_once("the pen hovering", |host| {
+    host.settles_at_once("a stroke", |host| {
         host.run(&["pen", "move", &at(0.3, 0.3)]);
         host.run(&["pen", "move", &at(0.5, 0.35)]);
-    });
-    host.settles_at_once("a stroke", |host| {
         host.run(&["pen", "draw", &at(0.2, 0.4), &at(0.7, 0.5), "12"]);
-    });
-    host.settles_at_once("the pen leaving", |host| {
         host.run(&["pen", "leave"]);
     });
     host.settles_at_once("the eraser taken", |host| tap(host, &tool("Eraser")));

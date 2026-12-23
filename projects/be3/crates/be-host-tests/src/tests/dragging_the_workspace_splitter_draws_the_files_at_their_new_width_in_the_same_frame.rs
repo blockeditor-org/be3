@@ -14,6 +14,9 @@ fn dragging_the_workspace_splitter_draws_the_files_at_their_new_width_in_the_sam
     host.wait(SPLITTER);
     host.wait(ROW);
     host.run(&["settle"]);
+    host.run(&["hurry", "off"]);
+    host.run(&["clock", "stop"]);
+    host.run(&["step", "on"]);
 
     let (x, y, width, height) = host.place(SPLITTER);
     let middle = (x + width / 2.0, y + height / 2.0);

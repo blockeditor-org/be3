@@ -30,7 +30,9 @@ fn pen_latency_counts_the_frames_until_ink_covers_each_sample() {
         "{report}"
     );
     assert!(
-        report.contains("#1 late ink: 1 samples are inked only in a later frame than theirs"),
+        report.contains(
+            "#1 late ink: 1 samples are inked only in a later frame than theirs, the first at"
+        ),
         "{report}"
     );
 }
