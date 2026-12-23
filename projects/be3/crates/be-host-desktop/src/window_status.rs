@@ -1,4 +1,4 @@
-use be_sdk_api::{MenuAsk, Picture, WindowEdge, WindowRequests};
+use be_sdk_api::{Picture, WindowEdge, WindowRequests};
 
 use crate::known_window::KnownWindow;
 use beui::Vec2;
@@ -16,7 +16,7 @@ pub struct WindowStatus {
     pub minimized: u64,
     pub fullscreen: bool,
     pub notice: Option<String>,
-    pub menu: Option<MenuAsk>,
+    pub menu: Option<(u64, Vec2)>,
     pub grab: Option<(u64, Option<WindowEdge>)>,
     pub size: Vec2,
     pub asks: WindowRequests,

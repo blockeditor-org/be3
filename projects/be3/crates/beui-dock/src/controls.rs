@@ -23,6 +23,8 @@ pub trait DockTabDriver {
     fn window_size(&self, tab: TabId) -> Option<Vec2>;
     fn resize_window(&self, tab: TabId, size: Vec2);
     fn carry_window(&self, tab: TabId, edge: Option<WindowEdge>);
+    fn open_menu(&self, tab: TabId, at: Pos2);
+    fn hide_window(&self, tab: TabId);
     fn brought_forward(&self, tab: TabId) -> Option<u64>;
     fn keyboard(&self, tab: TabId) -> Option<u64>;
 }
@@ -196,6 +198,21 @@ impl DockTabControl {
     pub fn carry_window(&self, edge: Option<WindowEdge>) {
         if let Some(driver) = self.driver() {
             driver.carry_window(self.tab, edge);
+        }
+    }
+
+    /// Opens the tab's menu at `at`, in the points of the dock's window, while its tab shows.
+    pub fn open_menu(&self, at: Pos2) {
+        if let Some(driver) = self.driver() {
+            driver.open_menu(self.tab, at);
+        }
+    }
+
+    /// Hides the floating window showing this tab, which showing the tab brings back. A docked tab
+    /// ignores it.
+    pub fn hide_window(&self) {
+        if let Some(driver) = self.driver() {
+            driver.hide_window(self.tab);
         }
     }
 

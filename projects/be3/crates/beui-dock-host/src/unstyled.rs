@@ -1,5 +1,5 @@
 use beui_components_unstyled::LayerPolicy;
-use beui_components_unstyled::{Action, Chord, MenuNode, tidy_menu};
+use beui_components_unstyled::{Action, Chord, ContextMenuApi, MenuNode, tidy_menu};
 use beui_view::types::icons::Glyph;
 mod bars;
 mod compact;
@@ -135,6 +135,25 @@ pub enum DockDragged {
 struct DockCarry {
     dock: u64,
     dragged: DockDragged,
+}
+
+#[derive(Clone, Copy)]
+struct TabView {
+    node: NodeRef,
+    /// Whether it is that of the group the tab is in.
+    grouped: bool,
+    /// Its menu, where it has one.
+    menu: ComponentRef<ContextMenuApi>,
+}
+
+impl TabView {
+    fn of(node: NodeRef) -> Self {
+        Self {
+            node,
+            grouped: false,
+            menu: ComponentRef::new(),
+        }
+    }
 }
 
 /// A splitter carried on the board, named with its dock (`State::id`).
@@ -304,7 +323,8 @@ struct State {
     /// content holds outside itself is a dock joined into this one, which a pane showing another
     /// tab, or building its view again, must not make it let go.
     shown: Memo<bool>,
-    handles: Signal<HashMap<TabId, (NodeRef, bool)>>,
+    /// The view of each tab in a bar, or of the group it is in there.
+    handles: Signal<HashMap<TabId, TabView>>,
     owner: Stored<Option<ScopeContext>>,
     tab: RenderFn<DockTabHandle, NodeId>,
     content: RenderFn<TabId, NodeId>,
@@ -387,7 +407,7 @@ impl DockTabDriver for State {
         loop {
             let held = self
                 .handles
-                .with(|handles| handles.get(&tab).and_then(|(node, _)| node.try_get()));
+                .with(|handles| handles.get(&tab)?.node.try_get());
             if let Some(node) = held {
                 return Some(node);
             }
@@ -518,6 +538,29 @@ impl DockTabDriver for State {
         if floats {
             self.handed.set(Some((tab, edge)));
         }
+    }
+
+    fn open_menu(&self, tab: TabId, at: Pos2) {
+        if !self.panels.is_alive() {
+            return;
+        }
+        let menu = self
+            .handles
+            .with_untracked(|handles| handles.get(&tab)?.menu.try_get());
+        if let Some(menu) = menu {
+            menu.open_at(at);
+        }
+    }
+
+    fn hide_window(&self, tab: TabId) {
+        if !self.panels.is_alive() {
+            return;
+        }
+        self.edit(|state| {
+            if let Some(found) = state.find(tab) {
+                state.hide_window(found.surface);
+            }
+        });
     }
 
     fn brought_forward(&self, tab: TabId) -> Option<u64> {
@@ -3076,7 +3119,7 @@ fn DockTabBar(dock: State, leaf: LeafId, vertical: bool) -> NodeId {
                 let tab = state.with_untracked(|state| state.entry_tabs(entry).first().copied());
                 let node = handles.with_untracked(|handles| {
                     tab.and_then(|tab| handles.get(&tab))
-                        .and_then(|(handle, _)| handle.try_get())
+                        .and_then(|held| held.node.try_get())
                 });
                 node.inspect(|node| node.reveal()).is_some()
             };
@@ -3290,30 +3333,35 @@ fn DockTabView(
     };
     let handle = NodeRef::new();
     let grouped_entry = matches!(entry, Entry::Group(_));
+    let view = TabView {
+        grouped: grouped_entry,
+        ..TabView::of(handle)
+    };
     let handles = dock.handles;
     create_effect(move || {
         let shown = tabs.get();
         handles.update(|handles| {
-            handles.retain(|tab, (held, _)| *held != handle || shown.contains(tab));
+            handles.retain(|tab, held| held.node != handle || shown.contains(tab));
             for tab in shown {
                 let own = handles
                     .get(&tab)
-                    .is_some_and(|(held, group)| *held != handle && !group);
+                    .is_some_and(|held| held.node != handle && !held.grouped);
                 if !(grouped_entry && own) {
-                    handles.insert(tab, (handle, grouped_entry));
+                    handles.insert(tab, view);
                 }
             }
         });
     });
     on_cleanup(move || {
         if handles.is_alive() {
-            handles.update(|handles| handles.retain(|_, (held, _)| *held != handle));
+            handles.update(|handles| handles.retain(|_, held| held.node != handle));
         }
     });
     view! {
         <TabMenu
             @node_ref=&handle
             @test_id={tab_test_id}
+            api={view.menu}
             menu
             grouped
             floating
@@ -3336,6 +3384,7 @@ fn DockTabView(
 
 #[component]
 fn TabMenu(
+    api: ComponentRef<ContextMenuApi>,
     menu: RenderFn<PopupHandle, NodeId>,
     grouped: bool,
     floating: bool,
@@ -3374,6 +3423,7 @@ fn TabMenu(
     });
     view! {
         <ContextMenu
+            api
             items={view! {
                 <MenuItem
                     label="Pop out into a window"

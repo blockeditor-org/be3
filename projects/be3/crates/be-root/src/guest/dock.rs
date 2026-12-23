@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_lib_layers::{Layer, Surface};
-use be_lib_ui_types::{ScreenInputState, WatchedScreen, WindowEdge};
+use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
 use be_sdk_api::shell_types::ActionOf;
@@ -25,7 +25,9 @@ use be_sdk_beui_dock::{
     stacked, tab_menu,
 };
 use be_sdk_beui_root::{Canvas, CanvasPart};
-use be_sdk_root::{Hosted, Interceptor, OUTERMOST, Piece, RootBody, outermost_in};
+use be_sdk_root::{
+    DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk, outermost_in,
+};
 use beui::WindowId;
 use beui::dock::{
     DockHostSlot, DockPaneControl, DockTabControl, dock_menu, use_dock_pane, use_dock_tab,
@@ -348,12 +350,14 @@ impl RootDock {
         (traps, traps && !trapped)
     }
 
-    /// The press that comes next on the window showing `body` moves it, or resizes it by `edge`.
-    fn carry(&mut self, body: ChildId, edge: Option<WindowEdge>) {
+    /// Does with the window showing `body` what `act` does with its tab.
+    fn with_tab(&mut self, body: ChildId, act: impl FnOnce(DockTabControl)) {
         let bodies = self.held.bodies.borrow();
-        let tab = bodies.iter().find(|held| held.id == body);
-        if let Some(tab) = tab.and_then(|held| held.tab) {
-            self.surface.enter(|| tab.carry_window(edge));
+        let held = bodies.iter().find(|held| held.id == body);
+        let tab = held.and_then(|held| held.tab);
+        drop(bodies);
+        if let Some(tab) = tab {
+            self.surface.enter(|| act(tab));
         }
     }
 
@@ -547,9 +551,10 @@ impl Root {
         dock.as_ref().is_some_and(|dock| dock.held.carries.get())
     }
 
-    /// Has the root's dock move or resize the program windows in its bodies that asked, by the
-    /// press each holds, which it goes on with. Answers what the root hears of it.
-    pub(super) fn carry_windows(
+    /// Has the root's dock do what the program windows in its bodies asked: move or resize them
+    /// by the press each holds, which it goes on with, open their tabs' menus, and hide them.
+    /// Answers what the root hears of it.
+    pub(super) fn serve_windows(
         &self,
         children: &mut be_sdk_root::Children,
         embedding: &mut be_sdk_root::Embedding,
@@ -558,11 +563,21 @@ impl Root {
         let Some(dock) = &mut *dock else {
             return Vec::new();
         };
-        let grabs = children.take_dock_grabs().into_iter();
-        let handed = grabs.flat_map(|grab| {
-            embedding.hand_over(grab.layer, DOCK_LAYER, || dock.carry(grab.body, grab.edge))
-        });
-        handed.collect()
+        let mut told = Vec::new();
+        for DockAsk { layer, body, ask } in children.take_dock_asks() {
+            match ask {
+                WindowAsk::Carry(edge) => {
+                    let carry = || dock.with_tab(body, |tab| tab.carry_window(edge));
+                    told.extend(embedding.hand_over(layer, DOCK_LAYER, carry));
+                }
+                WindowAsk::Menu(at) => {
+                    let at = at - dock.at.to_vec2();
+                    dock.with_tab(body, |tab| tab.open_menu(at));
+                }
+                WindowAsk::Hide => dock.with_tab(body, |tab| tab.hide_window()),
+            }
+        }
+        told
     }
 
     /// Hands the root's dock what the docks have for it, made once the session's editor declares
