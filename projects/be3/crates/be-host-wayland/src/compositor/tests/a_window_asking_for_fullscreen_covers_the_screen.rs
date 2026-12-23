@@ -4,7 +4,7 @@ use super::*;
 fn a_window_asking_for_fullscreen_covers_the_screen() {
     let mut harness = Harness::new();
     let (window, id) = harness.open();
-    harness.click("test.input");
+    harness.click_ui();
     assert!(!harness.client.received.activated);
 
     window.toplevel.as_ref().unwrap().set_fullscreen(None);

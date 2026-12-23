@@ -9,7 +9,7 @@ fn a_stale_or_foreign_token_does_not_take_the_focus() {
     let (first, first_id) = harness.open();
     let (second, _) = harness.open();
 
-    harness.click(&format!("wayland.window.{}", first_id.0));
+    harness.click(first_id);
     let serial = harness.client.received.serial;
     harness.client.request_token(serial, Some(&first.surface));
     harness.settle();
@@ -24,7 +24,7 @@ fn a_stale_or_foreign_token_does_not_take_the_focus() {
         "a token that has run out does not move the focus"
     );
 
-    harness.click("test.input");
+    harness.click_ui();
     assert_eq!(harness.compositor().windows().focused(), None);
     harness.client.request_token(serial, Some(&first.surface));
     harness.settle();

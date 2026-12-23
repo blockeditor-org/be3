@@ -7,20 +7,20 @@ use std::time::{Duration, Instant};
 use be_lib_ui_types::KeyboardConfig;
 use be_lib_window_system::app::Waker;
 use beui::native::Context;
-use beui::reactive::*;
+use beui::reactive::Get as _;
 use beui::{
-    CursorIcon, Event, Forwarded, ForwardedInput, ImeEvent, NodeId, PointerButton, PointerId,
-    PointerPhase, Pos2, Rect, Vec2,
+    CursorIcon, Event, Forwarded, ForwardedInput, ImeEvent, PointerButton, PointerId, PointerPhase,
+    Pos2, Rect, Vec2,
 };
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
 use smithay::wayland::compositor::with_states;
 
 use crate::presentation::{Place, Presented};
-use crate::render::{Gpu, Textures, WindowDraw, WindowPicture};
+use crate::render::{Gpu, Textures, WindowPicture};
 use crate::server::{Server, Watch};
-use crate::state::{ServerEvent, WindowId};
-use crate::windows::{Command, Drawn, Launch, Popups, WindowInfo, Windows};
+use crate::state::{ServerEvent, State, WindowId};
+use crate::windows::{Command, Launch, WindowInfo, Windows};
 
 /// The desktop's name in `XDG_CURRENT_DESKTOP`, as the login session's entry
 /// names it, given to programs when be-host started without one; under it
@@ -406,7 +406,7 @@ impl Compositor {
                 ServerEvent::Titled(..) | ServerEvent::Changed(_) => changed = true,
                 ServerEvent::Fullscreen(id, on) => fullscreen.push((id, on)),
                 ServerEvent::Activated(id) => activated = Some(id),
-                ServerEvent::Grabbed(id, grab) => windows.grab(id, grab),
+                ServerEvent::Grabbed(id, grab) => windows.ask_grab(id, grab),
                 ServerEvent::Menu(id, at) => windows.ask_menu(id, at),
                 ServerEvent::Minimized(id) => windows.minimize(id),
                 ServerEvent::Rang(id) => windows.ring(id),
@@ -544,17 +544,10 @@ impl Compositor {
     }
 
     fn redraw(&mut self, windows: Vec<WindowId>) {
-        let drawings: Vec<_> = windows
-            .into_iter()
-            .map(|id| (id, self.drawing(id)))
-            .collect();
-        for (id, _) in &drawings {
-            let callbacks = self.server.state.take_feedback(*id);
-            self.server.state.presentation.drawn(*id, callbacks);
-        }
-        let store = self.windows;
-        for (id, drawn) in drawings {
-            store.draw(id, drawn);
+        for id in windows {
+            let callbacks = self.server.state.take_feedback(id);
+            self.server.state.presentation.drawn(id, callbacks);
+            self.windows.draw(id, self.picture(id));
         }
     }
 
@@ -605,77 +598,21 @@ impl Compositor {
         })
     }
 
-    /// What `id` shows: its drawing, its popups' drawing, and the whole of it (its own surfaces
-    /// and then its popups', where each is in the window) for a host that composites it itself.
-    fn drawing(&self, id: WindowId) -> Drawn {
+    /// What `id` shows, its own surfaces and then its popups', while the host shows it.
+    fn picture(&self, id: WindowId) -> Option<Rc<WindowPicture>> {
+        self.windows.placed(id)?;
         let textures = self.textures.borrow();
-        let (Some(gpu), Some(signals)) = (textures.gpu(), self.windows.signals(id)) else {
-            return Drawn::default();
-        };
-        let layers: Vec<_> = self
+        let (gpu, painted) = (textures.gpu()?, self.windows.painted(id)?);
+        let mut layers: Vec<_> = self
             .server
             .state
             .layers(id)
             .into_iter()
             .filter_map(|layer| Some((textures.get(&layer.surface)?, layer)))
             .collect();
-        let picture = |layers| {
-            Rc::new(WindowPicture::new(
-                gpu.clone(),
-                layers,
-                signals.painted.clone(),
-                self.waker.clone(),
-            ))
-        };
-        let whole = self.windows.composited(id).then(|| {
-            picture(
-                layers
-                    .iter()
-                    .filter(|(_, layer)| !layer.popup)
-                    .chain(layers.iter().filter(|(_, layer)| layer.popup))
-                    .cloned()
-                    .collect(),
-            )
-        });
-        let (popups, own): (Vec<_>, Vec<_>) =
-            layers.into_iter().partition(|(_, layer)| layer.popup);
-        let drawing = WindowDraw::drawing(picture(own));
-        let bounds = popups
-            .iter()
-            .map(|(_, layer)| layer.rect)
-            .reduce(|bounds, rect| bounds.merge(rect));
-        let popups = bounds.map(|bounds| {
-            let areas = popups
-                .iter()
-                .map(|(_, layer)| {
-                    let at = layer.rect.loc - bounds.loc;
-                    Rect::from_min_size(
-                        Pos2::new(at.x as f32, at.y as f32),
-                        Vec2::new(layer.rect.size.w as f32, layer.rect.size.h as f32),
-                    )
-                })
-                .collect();
-            let layers = popups
-                .into_iter()
-                .map(|(texture, mut layer)| {
-                    layer.rect.loc -= bounds.loc;
-                    (texture, layer)
-                })
-                .collect();
-            Popups {
-                areas,
-                rect: Rect::from_min_size(
-                    Pos2::new(bounds.loc.x as f32, bounds.loc.y as f32),
-                    Vec2::new(bounds.size.w as f32, bounds.size.h as f32),
-                ),
-                drawing: WindowDraw::drawing(picture(layers)),
-            }
-        });
-        Drawn {
-            drawing: Some(drawing),
-            popups,
-            picture: whole,
-        }
+        layers.sort_by_key(|(_, layer)| layer.popup);
+        let waker = self.waker.clone();
+        Some(Rc::new(WindowPicture::new(gpu, layers, painted, waker)))
     }
 
     fn input(&mut self, now: Instant) {
@@ -731,8 +668,7 @@ impl Compositor {
     }
 
     /// Hands `id` its `input`. A drag the program began goes over the window the pointer is
-    /// over: by the catcher under it (`Over`), or the window a host that composites them itself
-    /// said it is over (`over`), the positions in that window's pixels.
+    /// over, as the host said (`over`).
     fn deliver(
         &mut self,
         id: WindowId,
@@ -744,26 +680,22 @@ impl Compositor {
         let state = &mut self.server.state;
         let dragging = state.dragging();
         let windows = &self.windows;
-        let shift = windows
-            .rect(id)
-            .map_or(beui::Vec2::ZERO, |desktop| desktop.min - input.rect.min);
-        let composited = windows.composited(id);
-        let at = |node: Option<NodeId>, pos: Pos2| {
-            let (id, local) = match dragging {
-                true => match node {
-                    Some(node) => windows
-                        .caught_at(node)
-                        .map(|(target, rect)| (target, pos + shift - rect.min)),
-                    // A window a host composites itself is over no other window but itself.
-                    None => over
-                        .or(composited.then_some(id))
-                        .map(|target| (target, pos - input.rect.min)),
+        let at = |pos: Pos2| {
+            let mut local = Pos2::ZERO + (pos - input.rect.min);
+            let mut target = id;
+            if dragging {
+                if let Some(over) = over {
+                    let in_host = windows.placed(id)?.to_host.apply(local);
+                    local = windows.placed(over)?.to_host.inverse()?.apply(in_host);
+                    target = over;
                 }
-                .filter(|(target, _)| windows.blocked_by(*target).is_none())?,
-                false => (id, pos - input.rect.min),
-            };
-            Some((id, (f64::from(local.x), f64::from(local.y)).into()))
+                windows.blocked_by(target).is_none().then_some(())?;
+            }
+            Some((target, (f64::from(local.x), f64::from(local.y)).into()))
         };
+        // A key's release comes for the window its press went to, which may have given another the
+        // keyboard since.
+        let hears = |state: &State, pressed: bool| !pressed || state.keyboard_window() == Some(id);
         let mut touched = false;
         for forwarded in &input.events {
             match forwarded {
@@ -771,7 +703,7 @@ impl Compositor {
                     press,
                     evdev: Some(code),
                     ..
-                }) if !press.repeat && state.keyboard_window() == Some(id) => {
+                }) if !press.repeat && hears(state, press.pressed) => {
                     if press.pressed {
                         state.ping(id, now);
                     }
@@ -781,7 +713,7 @@ impl Compositor {
                     press,
                     evdev: None,
                     text,
-                }) if !press.repeat && state.keyboard_window() == Some(id) => {
+                }) if !press.repeat && hears(state, press.pressed) => {
                     if press.pressed {
                         state.ping(id, now);
                     }
@@ -806,13 +738,12 @@ impl Compositor {
                 {
                     state.text_inputs.commit_text(text);
                 }
-                Forwarded::Pointer { event, over } if event.pointer == PointerId::Mouse => {
-                    let over = over.map(|over| over.node);
+                Forwarded::Pointer { event, .. } if event.pointer == PointerId::Mouse => {
                     match event.phase {
-                        PointerPhase::Move => state.pointer_motion(at(over, event.pos)),
+                        PointerPhase::Move => state.pointer_motion(at(event.pos)),
                         PointerPhase::Down(button) | PointerPhase::Up(button) => {
                             let pressed = matches!(event.phase, PointerPhase::Down(_));
-                            let target = at(over, event.pos);
+                            let target = at(event.pos);
                             if pressed {
                                 state.pressed_on(target.map(|(target, _)| target));
                             }
@@ -827,14 +758,14 @@ impl Compositor {
                         }
                         PointerPhase::Scroll { delta, notches } => {
                             if state.pointer_window() != Some(id) {
-                                state.pointer_motion(at(over, event.pos));
+                                state.pointer_motion(at(event.pos));
                             }
                             let flip = |v: beui::Vec2| (-f64::from(v.x), -f64::from(v.y));
                             state.pointer_axis(flip(delta), notches.map(flip));
                         }
                         PointerPhase::ScrollStarted => {
                             if state.pointer_window() != Some(id) {
-                                state.pointer_motion(at(over, event.pos));
+                                state.pointer_motion(at(event.pos));
                             }
                             state.pointer_fingers_scrolling(true);
                         }
@@ -851,17 +782,16 @@ impl Compositor {
                         }
                         PointerPhase::Touchpad(gesture) => {
                             if !gesture.ends() && state.pointer_window() != Some(id) {
-                                state.pointer_motion(at(over, event.pos));
+                                state.pointer_motion(at(event.pos));
                             }
                             state.touchpad(gesture);
                         }
                         _ => {}
                     }
                 }
-                Forwarded::Pointer { event, over } if event.pointer == PointerId::Pen => {
-                    let over = over.map(|over| over.node);
+                Forwarded::Pointer { event, .. } if event.pointer == PointerId::Pen => {
                     let pen = event.pen.unwrap_or_default();
-                    let target = at(over, event.pos);
+                    let target = at(event.pos);
                     state.pen_motion(
                         target,
                         f64::from(pen.pressure),
@@ -886,11 +816,11 @@ impl Compositor {
                         _ => {}
                     }
                 }
-                Forwarded::Pointer { event, over } => {
+                Forwarded::Pointer { event, .. } => {
                     let PointerId::Touch(finger) = event.pointer else {
                         continue;
                     };
-                    let target = at(over.map(|over| over.node), event.pos);
+                    let target = at(event.pos);
                     touched = true;
                     match event.phase {
                         PointerPhase::Down(_) => {
@@ -947,13 +877,13 @@ impl Compositor {
                     self.server.state.set_hidden(id, hidden);
                     // Its place carried into the compositor's space, the host window's area's
                     // corner at its origin.
-                    if let Some(to_host) = self.windows.to_host(id) {
+                    if let Some(placed) = self.windows.placed(id) {
                         let area = be_lib_layers::Affine::from_axes(
                             beui::vec2(1.0, 0.0),
                             beui::vec2(0.0, 1.0),
                             beui::Pos2::ZERO - self.area.min.to_vec2(),
                         );
-                        self.server.state.place(id, to_host.then(&area));
+                        self.server.state.place(id, placed.to_host.then(&area));
                     }
                     let size = self
                         .windows
@@ -1080,8 +1010,7 @@ impl Compositor {
         self.server.state.presentation.flipped(screen, presented);
     }
 
-    /// Why the desktop is not settled, if it is not: a program window shown (placed, by its
-    /// view or a host that composites it) has yet to draw what it was last configured to, so
+    /// Why the desktop is not settled, if it is not: a program window shown has yet to draw what it was last configured to, so
     /// what shows of it is still arriving. One that stopped responding is not waited for.
     pub fn busy(&self) -> Option<String> {
         let state = &self.server.state;
@@ -1168,10 +1097,10 @@ impl Compositor {
         self.show_painted(context);
         self.receive(context);
         self.watch_idle(context);
-        // A window a host composites itself from now on, which drew before it was: its picture,
-        // which it would otherwise have only once it draws again.
+        // A window shown from now on, which drew before it was: its picture, which it would
+        // otherwise have only once it draws again.
         let unpictured: Vec<_> = (self.server.state.windows().into_iter())
-            .filter(|id| self.windows.composited(*id) && self.windows.picture(*id).is_none())
+            .filter(|id| self.unpictured(*id))
             .collect();
         if !unpictured.is_empty() {
             self.redraw(unpictured);
@@ -1229,6 +1158,13 @@ impl Compositor {
         }
     }
 
+    /// Whether the host shows `id` with no picture of it yet.
+    fn unpictured(&self, id: WindowId) -> bool {
+        self.gpu().is_some()
+            && self.windows.placed(id).is_some()
+            && self.windows.picture(id).is_none()
+    }
+
     fn shown(&self, id: WindowId) -> bool {
         self.windows.rect(id).is_some_and(|rect| {
             let visible = rect.intersect(self.area);
@@ -1248,11 +1184,10 @@ impl Compositor {
         if !self.server.state.events.is_empty() {
             context.request_repaint();
         }
-        let typing = self
-            .server
-            .state
+        let state = &self.server.state;
+        let typing = state
             .keyboard_window()
-            .zip(self.server.state.text_inputs.asks());
+            .and_then(|_| state.text_inputs.asks());
         self.windows.set_typing(typing);
         self.server.flush();
         self.ping_unowned(context);
@@ -1260,11 +1195,8 @@ impl Compositor {
         if std::mem::take(&mut self.forced) || self.windows.revision() != self.listed {
             context.request_repaint();
         }
-        // A window a host just began compositing itself is pictured in the next frame's
-        // `before`.
-        if (self.server.state.windows().into_iter())
-            .any(|id| self.windows.composited(id) && self.windows.picture(id).is_none())
-        {
+        // A window just placed is pictured in the next frame's `before`.
+        if (self.server.state.windows().into_iter()).any(|id| self.unpictured(id)) {
             context.request_repaint();
         }
         let awaits = (self.server.state.presentation).awaits_frame(|id| self.shown(id));

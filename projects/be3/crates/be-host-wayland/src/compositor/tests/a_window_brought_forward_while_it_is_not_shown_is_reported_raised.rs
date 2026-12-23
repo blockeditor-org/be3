@@ -2,12 +2,9 @@ use super::*;
 
 #[test]
 fn a_window_brought_forward_while_it_is_not_shown_is_reported_raised() {
-    let mut harness = Harness::showing(None, |_| {
-        view! {
-            <Frame />
-        }
-    });
+    let mut harness = Harness::new();
     let (_window, id) = harness.open();
+    harness.place(id, None);
     let windows = harness.compositor().windows();
     assert_eq!(windows.raised(id), 0);
     let revision = windows.revision();

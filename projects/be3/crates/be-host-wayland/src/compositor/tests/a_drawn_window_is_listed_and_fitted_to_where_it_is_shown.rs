@@ -13,7 +13,7 @@ fn a_drawn_window_is_listed_and_fitted_to_where_it_is_shown() {
         Vec2::new(300.0, 200.0),
         "it is listed at the size it drew"
     );
-    let shown = harness.rect(&format!("wayland.window.{}", id.0));
+    let shown = harness.window(id);
     assert_eq!(shown.size(), SHOWN);
     assert_eq!(
         harness.client.received.size,

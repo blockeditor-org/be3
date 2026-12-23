@@ -6,11 +6,7 @@ use crate::state::Grab;
 
 #[test]
 fn a_move_asked_from_a_finger_held_on_the_window_begins_one() {
-    let mut harness = Harness::showing(None, |windows| {
-        view! {
-            <Carried windows />
-        }
-    });
+    let mut harness = Harness::new();
     harness.attach_touchscreen(true);
     let _touch = harness.client.touch();
     let _pointer = harness.client.pointer();
@@ -18,6 +14,7 @@ fn a_move_asked_from_a_finger_held_on_the_window_begins_one() {
     let toplevel = window.toplevel.clone().expect("the window is a toplevel");
     let seat = harness.client.seat.clone().expect("the client has a seat");
     let at = harness.window(id).min + Vec2::new(40.0, 10.0);
+    let asked = |harness: &mut Harness| harness.compositor().windows().grab(id);
 
     harness.frame(vec![finger(0, TouchPhase::Start, at)]);
     harness.settle();
@@ -29,21 +26,22 @@ fn a_move_asked_from_a_finger_held_on_the_window_begins_one() {
     toplevel._move(&seat, serial);
     harness.settle();
     assert_eq!(
-        begun(),
-        [Grab::Move],
+        asked(&mut harness),
+        Some((1, Grab::Move)),
         "a move asked with the serial of a finger still held begins one"
     );
     toplevel.resize(&seat, serial, ResizeEdge::BottomLeft);
     harness.settle();
     assert_eq!(
-        begun(),
-        [Grab::Resize(WindowEdge::BottomLeft)],
+        asked(&mut harness),
+        Some((2, Grab::Resize(WindowEdge::BottomLeft))),
         "so does a resize"
     );
     toplevel._move(&seat, serial.wrapping_add(1000));
     harness.settle();
-    assert!(
-        begun().is_empty(),
+    assert_eq!(
+        asked(&mut harness).map(|(asks, _)| asks),
+        Some(2),
         "a move asked with a serial no held finger or button has carries nothing"
     );
 
@@ -51,8 +49,9 @@ fn a_move_asked_from_a_finger_held_on_the_window_begins_one() {
     harness.settle();
     toplevel._move(&seat, serial);
     harness.settle();
-    assert!(
-        begun().is_empty(),
+    assert_eq!(
+        asked(&mut harness).map(|(asks, _)| asks),
+        Some(2),
         "a move asked after the finger was lifted carries nothing"
     );
 }

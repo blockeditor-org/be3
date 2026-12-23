@@ -6,16 +6,13 @@ use crate::state::Grab;
 
 #[test]
 fn a_programs_move_resize_menu_and_minimize_requests_reach_the_shell() {
-    let mut harness = Harness::showing(None, |windows| {
-        view! {
-            <Carried windows />
-        }
-    });
+    let mut harness = Harness::new();
     let _pointer = harness.client.pointer();
     let (window, id) = harness.open();
     let toplevel = window.toplevel.clone().expect("the window is a toplevel");
     let seat = harness.client.seat.clone().expect("the client has a seat");
     let at = harness.window(id).min + Vec2::new(40.0, 10.0);
+    let asked = |harness: &mut Harness| harness.compositor().windows().grab(id);
 
     harness.frame(vec![
         Input::PointerMoved(at),
@@ -26,10 +23,6 @@ fn a_programs_move_resize_menu_and_minimize_requests_reach_the_shell() {
         },
     ]);
     harness.settle();
-    assert!(
-        STEERED.with(|steered| *steered.borrow()) > 0,
-        "the window's input passes through the shell that carries it"
-    );
     let serial = harness
         .client
         .received
@@ -38,15 +31,15 @@ fn a_programs_move_resize_menu_and_minimize_requests_reach_the_shell() {
     toplevel._move(&seat, serial);
     harness.settle();
     assert_eq!(
-        begun(),
-        [Grab::Move],
+        asked(&mut harness),
+        Some((1, Grab::Move)),
         "a move asked while the button is held begins one"
     );
     toplevel.resize(&seat, serial, ResizeEdge::Right);
     harness.settle();
     assert_eq!(
-        begun(),
-        [Grab::Resize(WindowEdge::Right)],
+        asked(&mut harness),
+        Some((2, Grab::Resize(WindowEdge::Right))),
         "a resize from the right edge begins one there"
     );
 
@@ -58,8 +51,9 @@ fn a_programs_move_resize_menu_and_minimize_requests_reach_the_shell() {
     harness.settle();
     toplevel._move(&seat, serial);
     harness.settle();
-    assert!(
-        begun().is_empty(),
+    assert_eq!(
+        asked(&mut harness).map(|(asks, _)| asks),
+        Some(2),
         "a move asked after the press was let go carries nothing"
     );
 

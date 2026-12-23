@@ -21,11 +21,11 @@ fn a_key_held_while_the_keyboard_moves_to_another_window_is_released_there() {
     let _pointer = harness.client.pointer();
     let (_first, first) = harness.open();
     let (_second, second) = harness.open();
-    harness.click(&format!("wayland.window.{}", first.0));
+    harness.click(first);
     harness.client.received.keyboard.clear();
 
     harness.frame(control(true));
-    harness.click(&format!("wayland.window.{}", second.0));
+    harness.click(second);
     assert_eq!(
         harness.compositor().server().state.keyboard_window(),
         Some(second)
