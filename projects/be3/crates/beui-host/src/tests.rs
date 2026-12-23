@@ -610,6 +610,7 @@ mod a_stopped_clock_lets_an_animating_program_settle_and_pause_moves_it;
 mod a_style_provider_sizes_and_colours_the_text_inside_it;
 mod a_styled_scroll_fades_its_content_only_toward_an_edge_with_more_beyond_it;
 mod a_styled_scroll_lays_its_scrollbar_over_the_edge_of_its_content;
+mod a_styled_scroll_reaches_the_edges_of_the_surface_it_is_in_with_its_content_clear_of_them;
 mod a_submenu_escapes_as_a_layer_nested_in_its_menu;
 mod a_submenu_holding_the_chosen_radio_reads_as_chosen;
 mod a_switcher_card_offers_its_tabs_menu_and_closes_when_an_item_runs;
@@ -2243,7 +2244,8 @@ pub(crate) fn stacked_panels() -> StackedPanels {
 }
 
 pub(crate) fn scrollbar_of(harness: &Harness, scroll: NodeId) -> NodeId {
-    let over = harness.document().children(scroll)[1];
+    let face = harness.document().children(scroll)[0];
+    let over = harness.document().children(face)[1];
     harness.document().children(over)[0]
 }
 

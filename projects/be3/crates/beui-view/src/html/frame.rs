@@ -15,6 +15,7 @@ use beui_core_html::document::{
     append, create, create_reaching, set_attribute, set_insets, set_slot_style, set_style,
 };
 use beui_core_html::insets::Role;
+use beui_types::insets::FrameInsets;
 
 use super::bind;
 
@@ -109,12 +110,14 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         set_style(frame, "aspect-ratio", ratio.map(css::number));
     });
     create_binding(move || {
-        let role = Role::Frame {
+        let insets = FrameInsets {
             padding: padding.get(),
             takes: takes_insets.get(),
             surface,
+            width: width.get(),
+            height: height.get(),
         };
-        set_insets(frame, role);
+        set_insets(frame, Role::Frame(insets));
     });
     bind(padding, move |padding| {
         set_style(

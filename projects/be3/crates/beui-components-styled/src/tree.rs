@@ -6,7 +6,7 @@ use crate::button::{Button, ButtonVariant};
 use crate::context_menu::MenuFace;
 use crate::list::List;
 use crate::list::Spacer;
-use crate::scroll::{Bleed, Scroll};
+use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
@@ -91,7 +91,6 @@ pub fn Tree<K>(
     ancestors: Option<Func<K, Vec<K>>>,
     #[prop(default = Space::None)] spacing: Prop<Space>,
     #[prop(default = Space::None)] padding: Prop<Space>,
-    #[prop(default = Bleed::NONE)] bleed: Bleed,
     row_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
     menu: Option<Func<K, Option<ItemMenu>>>,
@@ -124,7 +123,7 @@ where
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <Scroll @node_ref={&viewport} bleed>
+                <Scroll @node_ref={&viewport}>
                     <Frame padding=padding>
                         <unstyled::Tree
                             api

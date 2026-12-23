@@ -3,7 +3,7 @@ use std::hash::Hash;
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::scroll::{Bleed, Scroll};
+use crate::scroll::Scroll;
 use crate::tokens::{Movement, Padding, Space, Stroke};
 use crate::tree::background;
 use beui_components_unstyled as unstyled;
@@ -18,10 +18,10 @@ const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 /// Tiles that wrap into rows, a file manager's icons: the tree's sibling, with its props for
 /// the same things (unstyled `TileGrid` has the keys). Each tile draws its key's `content` on a
 /// highlight that follows `selected` and the pointer, in a focus ring. It owns its `Scroll`,
-/// with `padding` inside (by default enough for the rings of the tiles at its edges) and the
-/// tree's `bleed`. `spacing`, between the tiles, is fixed when it is built. As the tree's
-/// rows, `drag` gives what a tile lifts and `drops` what lands into a tile, which is outlined,
-/// or among the tiles, which part for it.
+/// with `padding` inside (by default enough for the rings of the tiles at its edges). `spacing`,
+/// between the tiles, is fixed when it is built. As the tree's rows, `drag` gives what a tile
+/// lifts and `drops` what lands into a tile, which is outlined, or among the tiles, which part
+/// for it.
 #[component]
 pub fn TileGrid<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::TileGridApi<K>>,
@@ -30,7 +30,6 @@ pub fn TileGrid<K>(
     selected: Prop<Option<K>>,
     #[prop(default = Space::Sm)] spacing: Space,
     #[prop(default = Space::Xs)] padding: Prop<Space>,
-    #[prop(default = Bleed::NONE)] bleed: Bleed,
     tile_test_id: Option<Func<K, String>>,
     menu: Option<Func<K, Option<ItemMenu>>>,
     drag: Option<unstyled::RowDrag<K>>,
@@ -49,7 +48,7 @@ where
     let spacing = spacing.px();
     unstyled::provide_settle(Movement::Settle.spring());
     view! {
-        <Scroll bleed>
+        <Scroll>
             <Frame padding={padding.map(Padding::all)}>
                 <unstyled::TileGrid
                     api

@@ -1,14 +1,11 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
-use crate::card;
-use crate::dialog;
 use crate::list::List;
 use crate::overscroll::RubberBand;
-use crate::popover::PANEL_PADDING;
 use crate::scrollbar::Scrollbar;
 use crate::text::{Icon, Text};
 use crate::theme::{SCROLL_FADE, SCROLLBAR_WIDTH, use_theme};
-use crate::tokens::{Padding, Size, Space, Stroke};
+use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ScrollHandle;
 use beui_view::escape::beui_html::elements as html;
@@ -20,82 +17,16 @@ use beui_view::types::Color;
 use beui_view::types::Justify;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{ICON_MOVE_HORIZONTAL, ICON_MOVE_VERTICAL};
-use beui_view::types::{Align, Direction, ScrollPosition, Sides};
+use beui_view::types::{Align, Direction, InsetSides, ScrollPosition, Sides};
 use beui_view::{CORE, Core};
 
 const FOCUS_RING_OFFSET: Stroke = Stroke::Custom(-1.0);
 const MARKER_SIZE: Size = Size::Custom(28.0);
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Bleed {
-    reach: Sides,
-}
-
-impl Bleed {
-    pub const NONE: Bleed = Bleed::new(0.0, 0.0);
-    pub const POPOVER: Bleed = Bleed::padded(Padding::all(PANEL_PADDING));
-    pub const CARD: Bleed = Bleed::padded(Padding::all(card::PADDING));
-    pub const DIALOG: Bleed = Bleed::padded(dialog::PADDING);
-
-    pub(crate) const fn dialog(below_title: bool, above_actions: bool) -> Self {
-        let reach = Bleed::DIALOG.reach;
-        let reach = if below_title {
-            reach.top(dialog::SPACING.px())
-        } else {
-            reach
-        };
-        let reach = if above_actions {
-            reach.bottom(dialog::SPACING.px())
-        } else {
-            reach
-        };
-        Self { reach }
-    }
-
-    const fn new(horizontal: f32, vertical: f32) -> Self {
-        Self {
-            reach: Sides::symmetric(inside_border(horizontal), inside_border(vertical)),
-        }
-    }
-
-    const fn padded(padding: Padding) -> Self {
-        let sides = padding.px();
-        Self::new(sides.left, sides.top)
-    }
-
-    pub const fn left(self, on: bool) -> Self {
-        Self {
-            reach: self.reach.left(if on { self.reach.left } else { 0.0 }),
-        }
-    }
-
-    pub const fn top(self, on: bool) -> Self {
-        Self {
-            reach: self.reach.top(if on { self.reach.top } else { 0.0 }),
-        }
-    }
-
-    pub const fn right(self, on: bool) -> Self {
-        Self {
-            reach: self.reach.right(if on { self.reach.right } else { 0.0 }),
-        }
-    }
-
-    pub const fn bottom(self, on: bool) -> Self {
-        Self {
-            reach: self.reach.bottom(if on { self.reach.bottom } else { 0.0 }),
-        }
-    }
-}
-
-const fn inside_border(padding: f32) -> f32 {
-    if padding > Stroke::Hairline.px() {
-        padding - Stroke::Hairline.px()
-    } else {
-        0.0
-    }
-}
-
+/// What it is told to scroll, along `direction`. In a padded surface it reaches out to the edges
+/// the padding was cut from, wherever it lies along them, and keeps what it scrolls clear of them,
+/// so nothing it holds is cut off short of the surface's edge
+/// (projects/be3/guides/beui/core.md, Insets).
 #[component]
 pub fn Scroll(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::ScrollApi>,
@@ -104,21 +35,10 @@ pub fn Scroll(
     #[prop(default = false)] fit: bool,
     #[prop(default = None)] max_length: Prop<Option<Size>>,
     #[prop(default = false)] follow_end: Prop<bool>,
-    #[prop(default = Bleed::NONE)] bleed: Prop<Bleed>,
     on_change: Callback<ScrollPosition>,
     children: Children<ListItem>,
 ) -> NodeId {
     let bounded = !matches!(max_length, Prop::Static(None));
-    let bleeds = !matches!(bleed, Prop::Static(Bleed::NONE));
-    let rows = view! {
-        <List direction spacing=Space::None>{children}</List>
-    };
-    let content = match bleeds {
-        true => view! {
-            <primitives::Frame padding={bleed.map(|bleed| bleed.reach)}>{rows}</primitives::Frame>
-        },
-        false => rows,
-    };
     let scroll = view! {
         <unstyled::Scroll
             api
@@ -128,16 +48,10 @@ pub fn Scroll(
             follow_end
             on_change
         >|scroll: ScrollHandle|
-            <ScrollFace scroll>{content}</ScrollFace>
+            <ScrollFace scroll>
+                <List direction spacing=Space::None>{children}</List>
+            </ScrollFace>
         </unstyled::Scroll>
-    };
-    let scroll = match bleeds {
-        true => view! {
-            <primitives::Frame padding={bleed.map(|bleed| -bleed.reach)}>
-                {scroll}
-            </primitives::Frame>
-        },
-        false => scroll,
     };
     if !bounded {
         return scroll;
@@ -152,7 +66,7 @@ pub fn Scroll(
 
 /// The parts of an `unstyled::Scroll` around what it scrolls: its viewport, on a rubber band past
 /// its ends and fading toward an edge with more past it, its focus ring, its bar over its far
-/// edge and its autoscroll marker.
+/// edge and its autoscroll marker. All of it takes the insets it is offered but what it scrolls.
 #[component]
 fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
     let ScrollHandle {
@@ -161,12 +75,15 @@ fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
         focused,
     } = scroll;
     let edges = create_memo(move || fade_edges(direction.get(), position.get()));
+    let taken = create_signal(Sides::ZERO);
     let face = view! {
         <Layers>
             <Frame focus={focused} focus_offset=FOCUS_RING_OFFSET>
                 <Frame fade_edges={edges}>
                     <unstyled::ScrollViewport>
-                        <RubberBand scroll>{children}</RubberBand>
+                        <RubberBand scroll>
+                            <primitives::Frame padding={taken}>{children}</primitives::Frame>
+                        </RubberBand>
                     </unstyled::ScrollViewport>
                 </Frame>
             </Frame>
@@ -174,11 +91,16 @@ fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
             <AutoscrollMarker direction />
         </Layers>
     };
-    match CORE {
+    let face = match CORE {
         Core::Html => view! {
             <BrowserBarColors>{face}</BrowserBarColors>
         },
         Core::Native => face,
+    };
+    view! {
+        <primitives::Frame takes_insets={InsetSides::ALL} on_insets={taken}>
+            {face}
+        </primitives::Frame>
     }
 }
 

@@ -354,6 +354,11 @@ impl Extent {
         }
     }
 
+    /// Whether it is as long as its place, or as what it holds: no length of its own.
+    pub fn fills(self) -> bool {
+        self.exact.is_none() && self.fraction.is_none_or(|fraction| fraction >= 1.0)
+    }
+
     pub fn scales_with(self, available: f32) -> bool {
         self.exact.is_none() && self.fraction.is_some() && available.is_finite()
     }
