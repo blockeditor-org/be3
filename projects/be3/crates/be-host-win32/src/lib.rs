@@ -32,8 +32,9 @@ pub use programs::{Program, Shortcut};
 pub use scope::{Hook, Scope};
 #[cfg(windows)]
 pub use win32::{
-    Watcher, Win32Desktop, bring_forward, close_window, exec, launch, power_availability,
-    program_icon, request_power, resize_window, set_maximized, start_menu_programs,
+    Watcher, Win32Desktop, bring_forward, close_window, end_process, exec, launch,
+    power_availability, program_icon, request_power, resize_window, set_maximized,
+    start_menu_programs,
 };
 
 use std::path::PathBuf;

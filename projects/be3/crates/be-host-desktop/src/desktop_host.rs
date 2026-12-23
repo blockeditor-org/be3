@@ -185,8 +185,8 @@ pub trait DesktopHost {
     /// to (`deliver`); those dropped together come together.
     fn drag_files(_drag: be_lib_window_system::event::FileDrag) {}
 
-    /// The cursor the program showing `window` asks for while the pointer is over it, which a
-    /// host that composites it itself (`place_windows`) shows there: a shape, and the image a
+    /// The cursor the program showing `window` asks for while the pointer is over it, which
+    /// be-host shows there: a shape, and the image a
     /// program drew for it, if it drew one.
     fn cursor(_window: HostWindowId) -> (beui::CursorIcon, Option<beui::CursorImage>) {
         (beui::CursorIcon::Default, None)

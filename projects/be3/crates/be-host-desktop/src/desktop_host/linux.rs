@@ -45,7 +45,7 @@ thread_local! {
     /// (`LinuxPrograms::adopted`): what a window not launched from one is named and drawn by.
     static ENTRIES: Cell<Option<Signal<Arc<Entries>>>> = const { Cell::new(None) };
     static ICONS: RefCell<NamedIcons> = RefCell::new(NamedIcons::default());
-    /// The windows a host that composites them itself showed last (`place_windows`).
+    /// The windows shown last (`place_windows`).
     static PLACED: RefCell<Vec<HostWindowId>> = const { RefCell::new(Vec::new()) };
 }
 
