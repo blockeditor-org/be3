@@ -1689,13 +1689,32 @@ impl Children {
             .collect();
         let mut wanted = Vec::new();
         let mut asking: HashMap<EditorInstanceId, (u64, ChildId)> = HashMap::default();
-        let mut docked = docked_children(&placed);
         self.bodies.clear();
         self.stacking.clear();
         self.unresolved_bodies.clear();
         self.unshown.clear();
         self.panels.clear();
         self.windows.clear();
+        let mut docked = docked_children(&placed);
+        let taking = self.framing_in(parent, &placed, &self.requests);
+        for editor in &editors {
+            match on_screen {
+                true => {
+                    let children = docked.remove(editor).unwrap_or_default();
+                    let framed = taking.iter().find(|framed| framed.0 == *editor).map(
+                        |(_, view, child, block)| DockedChild {
+                            child: *child,
+                            tab: view.0,
+                            block: Uuid::from_bytes(*block),
+                        },
+                    );
+                    settling.docks.placed(*editor, &children, framed);
+                }
+                false => settling.docks.offscreen(*editor),
+            }
+        }
+        // Heard with the placements it came with, so a body its dock shows is asked for at once.
+        settling.docks.heard(&app, parent.take_docks_of(&editors));
         for placements in &placed {
             let placer = self.requests.iter().find(|screen| {
                 (screen.instance, screen.view) == (placements.instance, placements.view)
@@ -1853,23 +1872,6 @@ impl Children {
             }
         }
         self.hear_asks(asking);
-        let taking = self.framing_in(parent, &placed, &self.requests);
-        for editor in &editors {
-            match on_screen {
-                true => {
-                    let children = docked.remove(editor).unwrap_or_default();
-                    let framed = taking.iter().find(|framed| framed.0 == *editor).map(
-                        |(_, view, child, block)| DockedChild {
-                            child: *child,
-                            tab: view.0,
-                            block: Uuid::from_bytes(*block),
-                        },
-                    );
-                    settling.docks.placed(*editor, &children, framed);
-                }
-                false => settling.docks.offscreen(*editor),
-            }
-        }
         let Reconciled {
             mut kept,
             opened,

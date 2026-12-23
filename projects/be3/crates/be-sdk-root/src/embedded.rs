@@ -1098,6 +1098,23 @@ impl Embedded {
         std::mem::take(&mut self.state.borrow_mut().docks)
     }
 
+    /// Those of `take_docks` that `editors` said.
+    pub fn take_docks_of(&self, editors: &[EditorInstanceId]) -> Vec<DockMessage> {
+        let mut state = self.state.borrow_mut();
+        let docks = std::mem::take(&mut state.docks);
+        let (said, others) = docks.into_iter().partition(|message| {
+            let editor = match message {
+                DockMessage::Declare(declare) => declare.view.instance,
+                DockMessage::Request(request) => request.view.instance,
+                DockMessage::Host(host) => host.child.instance,
+                DockMessage::Close(close) => close.child.instance,
+            };
+            editors.contains(&editor)
+        });
+        state.docks = others;
+        said
+    }
+
     /// What its editors began to drag out of themselves since the last call, or took back.
     pub(crate) fn take_drags(&self) -> Vec<(EditorInstanceId, Option<DragStart>)> {
         std::mem::take(&mut self.state.borrow_mut().drags)
