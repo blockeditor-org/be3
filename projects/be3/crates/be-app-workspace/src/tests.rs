@@ -29,6 +29,7 @@ mod a_block_tab_shows_what_is_unread_in_its_block;
 mod a_block_tab_unlocked_from_its_grip_moves_into_the_sidebar;
 mod a_block_tabs_menu_mutes_its_notifications;
 mod a_block_tabs_menu_previews_its_access_and_comes_back;
+mod a_block_that_has_yet_to_open_has_its_menu;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
 mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
 mod a_failed_creation_is_shown_and_dismissing_it_cancels_the_pick;
@@ -135,6 +136,8 @@ struct Fixture<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor = WorkspaceUiRo
     windows: Vec<TestWindow>,
     reported: HashMap<ChildId, TestWindow>,
     opened: HashSet<ChildId>,
+    /// Whether the blocks it places open.
+    opens: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -192,13 +195,14 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
             windows: Vec::new(),
             reported: HashMap::new(),
             opened: HashSet::new(),
+            opens: true,
         }
     }
 
     fn settle(&mut self) {
         self.test.run();
         for _ in 0..4 {
-            if !self.report_windows() && !self.open_blocks() {
+            if !self.report_windows() && !(self.opens && self.open_blocks()) {
                 break;
             }
             self.test.run();

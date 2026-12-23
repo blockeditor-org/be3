@@ -1584,7 +1584,8 @@ impl EditorHost {
             | ToEditor::LogRead { .. }
             | ToEditor::Lacking { .. }
             | ToEditor::Failed(_)) => {
-                if block.is_none() {
+                let arrived = matches!(content, ToEditor::Snapshot(_) | ToEditor::Failed(_));
+                if block.is_none() && arrived {
                     self.heard_content.set(true);
                 }
                 if self.followed.borrow().contains_key(&block) {

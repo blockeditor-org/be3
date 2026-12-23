@@ -506,9 +506,11 @@ impl EditorSession {
         commit.windows.extend(self.windows());
         commit.children.extend(self.children());
         commit.window_requests.append(&mut self.asks);
-        commit
-            .docks
-            .extend(self.host.take_dock_messages(self.instance));
+        if !self.opening() {
+            commit
+                .docks
+                .extend(self.host.take_dock_messages(self.instance));
+        }
         self.retain_child_statuses();
     }
 
