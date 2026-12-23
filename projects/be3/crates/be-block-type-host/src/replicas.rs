@@ -1930,9 +1930,13 @@ pub struct Replicas<H: Host> {
     /// What the next write ahead of a submission fails as, if it does.
     #[cfg(test)]
     pub(crate) failing_keep: Option<ClientError>,
-    /// What every join, first or again, fails as while it is set.
+    /// What every join, first or again, fails as while it is set, once the connection is in the
+    /// block's session: as one whose journal does not open does.
     #[cfg(test)]
     pub(crate) failing_joins: Option<fn() -> ClientError>,
+    /// How many times the connection was asked to leave a block's session.
+    #[cfg(test)]
+    pub(crate) sessions_left: usize,
     /// Each opening of a replica, as `(block, kept_restart, through of each kept submission)`.
     #[cfg(test)]
     pub(crate) openings: Vec<(Uuid, u64, Vec<u64>)>,
@@ -2057,6 +2061,8 @@ impl<H: Host> Replicas<H> {
             failing_keep: None,
             #[cfg(test)]
             failing_joins: None,
+            #[cfg(test)]
+            sessions_left: 0,
             #[cfg(test)]
             openings: Vec::new(),
             restart_limits: RestartLimits::default(),
@@ -2197,6 +2203,10 @@ impl<H: Host> Replicas<H> {
     fn leave(&mut self, shared: &Arc<Mutex<H>>, peer: &Peer<H::Store>, block: Uuid) {
         let left = peer.connection().leave_session(block);
         self.left += 1;
+        #[cfg(test)]
+        {
+            self.sessions_left += 1;
+        }
         *self.left_blocks.entry(block).or_insert(0) += 1;
         H::leaving(shared, true);
         let io = self.io.clone();
@@ -2918,10 +2928,7 @@ impl<H: Host> Replicas<H> {
                     reset::<H>(peer, block, &kind).await?;
                 }
                 let tag = tag.ok_or(ClientError::Unexpected)?;
-                let (client, session, journal) = peer.join_session(block, tag).await?;
-                // Reading the head lists the block, so `changes` tells its next ones.
-                let head = peer.remote_head(block).await?;
-                let journal = opened(peer, block, journal).await?;
+                let (client, session, head, journal) = entered(peer, block, tag, false).await?;
                 Ok::<_, ClientError>((client, session, head, false, journal))
             }
             .await
@@ -3630,12 +3637,13 @@ impl<H: Host> Replicas<H> {
         let Some(open) = self.open.get_mut(&replica) else {
             return;
         };
+        let block = open.block;
+        let entered = joined.is_ok();
         #[cfg(test)]
         let joined = match self.failing_joins {
             Some(failing) => Err(failing()),
             None => joined,
         };
-        let block = open.block;
         let edited = open.replay.iter().any(Replayed::local_edit);
         let joined = joined.and_then(|(client, session, head, ahead, journal)| {
             let from = match edited || ahead.is_some() {
@@ -3666,6 +3674,9 @@ impl<H: Host> Replicas<H> {
                     "its join failed: a made-up session".to_owned()
                 });
                 self.make_up_session(replica);
+                if entered {
+                    self.leave(shared, peer, block);
+                }
                 if !locked {
                     self.join_failed(peer, replica, refused);
                 }
@@ -6759,22 +6770,13 @@ impl<H: Host> Replicas<H> {
         open.early.clear();
         open.parked.clear();
         let block = open.block;
+        let stays = !open.made_up;
         let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
         let peer = Arc::clone(peer);
         let io = self.io.clone();
         H::spawn(async move {
             let joined = async {
-                let (client, session, journal) = peer.join_session(block, tag).await?;
-                let head = peer.remote_head(block).await?;
-                // The head may be a seal of the journal (`journal_for`), which needs the commit.
-                if let Some(head) = head {
-                    fetched_for_join(&peer, head).await?;
-                }
-                let journal = match journal {
-                    Some(journal) => Some(journal),
-                    None => started_from_mirror(&peer, block, tag, client, &session, head).await,
-                };
-                let journal = opened(&peer, block, journal).await?;
+                let (client, session, head, journal) = entered(&peer, block, tag, stays).await?;
                 Ok::<_, ClientError>((client, session, head, kept_commits(&peer, block), journal))
             }
             .await;
@@ -6798,7 +6800,7 @@ impl<H: Host> Replicas<H> {
         joined: Rejoined,
     ) {
         let Some(open) = self.open.get_mut(&replica) else {
-            if joined.is_ok() && rejoin == self.rejoins && !self.held_open(block) {
+            if joined.is_ok() && !self.held_open(block) {
                 self.leaving.push(block);
             }
             return;
@@ -6886,6 +6888,7 @@ impl<H: Host> Replicas<H> {
             self.close_if_asked(replica);
             return;
         }
+        let entered = joined.is_ok() && open.made_up;
         #[cfg(test)]
         let joined = match self.failing_joins {
             Some(failing) => Err(failing()),
@@ -6948,6 +6951,9 @@ impl<H: Host> Replicas<H> {
                 if lost {
                     let rejoin = self.rejoins;
                     return self.rejoin(peer, replica, rejoin);
+                }
+                if entered {
+                    self.leave(shared, peer, block);
                 }
                 if !locked {
                     self.join_failed(peer, replica, refused);
@@ -8787,26 +8793,54 @@ fn joining<S: be_block_store::ObjectStore + 'static>(
         peer.ensure_type(block, content_type, BlockParent::Detached)
             .await?;
         let tag = tag.ok_or(ClientError::Unexpected)?;
-        let (client, session, journal) = peer.join_session(block, tag).await?;
+        let (client, session, head, journal) = entered(&peer, block, tag, false).await?;
+        Ok((client, session, head, ahead(&peer, block), journal))
+    })
+}
+
+/// Joins `block`'s session and reads what a replica opens on in it: its head, which its listing
+/// tells the next changes of from here on, and its journal, opened. If those cannot be read, no
+/// replica takes part, and the connection leaves again: held on, it would keep the session's
+/// lease. Not if one took part already (`stays`).
+async fn entered<S: be_block_store::ObjectStore + 'static>(
+    peer: &Peer<S>,
+    block: Uuid,
+    tag: be_lib_parts::Hash,
+    stays: bool,
+) -> Result<
+    (
+        ClientId,
+        SessionState,
+        Option<CommitId>,
+        Option<ServerJournal>,
+    ),
+    ClientError,
+> {
+    // The one that joins: a reconnect's own join is on another.
+    let connection = peer.connection();
+    let (client, session, journal) = peer.join_session(block, tag).await?;
+    let read = async {
         let head = peer.remote_head(block).await?;
         // The head may be a seal of the journal (`journal_for`), which needs the commit here.
         if let Some(head) = head {
-            fetched_for_join(&peer, head).await?;
+            fetched_for_join(peer, head).await?;
         }
         let journal = match journal {
             Some(journal) => Some(journal),
-            None => started_from_mirror(&peer, block, tag, client, &session, head).await,
+            None => started_from_mirror(peer, block, tag, client, &session, head).await,
         };
-        let journal = match opened(&peer, block, journal).await {
-            Ok(journal) => journal,
-            // No replica takes part yet: held on, it would keep the session's lease.
-            Err(error) => {
-                let _ = peer.connection().leave_session(block).await;
-                return Err(error);
+        Ok((head, opened(peer, block, journal).await?))
+    }
+    .await;
+    match read {
+        Ok((head, journal)) => Ok((client, session, head, journal)),
+        Err(error) => {
+            if !stays {
+                let _ = connection.leave_session(block).await;
             }
-        };
-        Ok((client, session, head, ahead(&peer, block), journal))
-    })
+            Err(error)
+        }
+    }
 }
 
 /// The commits of `heads`, each once, in their order: a replica is told of each.
