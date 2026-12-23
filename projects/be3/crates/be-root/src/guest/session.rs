@@ -36,7 +36,7 @@ pub(super) fn session_screen(editor: EditorInstanceId) -> ScreenId {
 }
 
 /// The surface the session's editor's app, and those of the children it places, draw to: drawn
-/// only when the root's own surfaces are (`BeuiRoot::draws`), since a host that gave the root no
+/// only when the root's own surfaces are (`Root::draws`), since a host that gave the root no
 /// device has none for its apps either, and shows only what they paint.
 fn session_surface(draws: bool) -> SurfaceSpec {
     SurfaceSpec {
@@ -447,6 +447,7 @@ impl Root {
         if apps.is_empty() || self.load_fonts().await.is_err() {
             return;
         }
+        self.asked_draws().await;
         let spawning = self.spawning();
         let mut embedding = self.embedding.borrow_mut();
         for app in apps {
