@@ -195,24 +195,19 @@ fn describe(shape: &beui::native::Shape) -> String {
 /// Whether `shape` and `other`, which `same_look` tells apart, look the same all the same.
 /// Images and drawings are told apart by identity: an image's id is unique in the process and a
 /// drawing is the one it shares, so the second run's are new ones. Two images look the same with
-/// the same pixels; two drawings, drawn by the same seed, at the same place and revision.
+/// the same pixels; two drawings, drawn by the same seed, at the same place.
 fn same_across_runs(shape: &beui::native::Shape, other: &beui::native::Shape) -> bool {
     use beui::native::Shape;
     if let (
-        Shape::Drawing {
-            rect,
-            drawing,
-            clip,
-        },
+        Shape::Drawing { rect, clip, .. },
         Shape::Drawing {
             rect: other_rect,
-            drawing: other_drawing,
             clip: other_clip,
+            ..
         },
     ) = (shape, other)
     {
-        return (rect, clip, drawing.revision())
-            == (other_rect, other_clip, other_drawing.revision());
+        return (rect, clip) == (other_rect, other_clip);
     }
     let image = |shape: &Shape| match shape {
         Shape::Image {

@@ -40,6 +40,6 @@ at all meanwhile.
 - A drag layer the root owns at the top. The feedback is the app's (a dock's ghost has the dock's
   look), so the app would still paint it on a screen of its own. That screen is an anchored view,
   which lies over everything the session shows, other apps' windows and the dock's floating
-  windows included, and costs a window-sized root texture natively for as long as it shows.
+  windows included.
 - Children declaring which of their parts are chrome, so the placer could draw over the rest. It
   covers only the chrome of a child that takes the frame, not the drag feedback.

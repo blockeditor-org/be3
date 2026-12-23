@@ -1,6 +1,6 @@
 [package]
 name = "be-lib-layers"
-description = "The layer list: each OS window's surfaces in z-order with their transforms, clips, opacity and input areas, its hit test and its damage"
+description = "The layer list: each OS window's surfaces in z-order with their transforms, clips, opacity and input areas, and its hit test"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
