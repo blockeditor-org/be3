@@ -23,7 +23,7 @@ mod reveal;
 mod tree;
 
 use drops::DropRows;
-pub use drops::{RowDrag, RowDrop, RowDrops};
+pub use drops::{RowDrag, RowDrop, RowDrops, RowPlaces};
 pub use entry::{
     CollectionEntry, CollectionEntryArea, CollectionEntryHandle, CollectionEntryMenuButton,
     CollectionEntryRename,

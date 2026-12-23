@@ -150,9 +150,10 @@ pub fn ListView(data: Data) -> NodeId {
     view! {
         <Frame fill=ColorRole::Background>
             <Container>|viewport: ReadSignal<Vec2>| {
+                let opened = create_memo(move || data.selected_row());
                 create_effect(move || {
                     viewport.track();
-                    if let Some(row) = data.selected_row() {
+                    if let Some(row) = opened.get() {
                         untrack(|| collection.get().reveal(&Line::Row(row)));
                     }
                 });

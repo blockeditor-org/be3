@@ -19,7 +19,7 @@ samples in beui-demo) needs:
   it comes back;
 - glides for only the rows a move shifts;
 - a sorted (`fixed`) list that takes items only where it sorts them;
-- Alt and an arrow to step a row, announced for a screen reader.
+- a step of a row by a menu or Ctrl+Shift and an arrow, announced for a screen reader.
 
 Each caller would rebuild these, about as long as `Reorder` itself for the kanban alone.
 

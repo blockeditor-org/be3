@@ -98,6 +98,7 @@ pub use collection::{
     CollectionEntryHandle, CollectionEntryMenuButton, CollectionEntryRename, CollectionGrid,
     CollectionItem, CollectionList, CollectionOpen, CollectionReveal, CollectionRevealHandle,
     CollectionTree, CollectionTreeToggle, CollectionTreeToggleHandle, RowDrag, RowDrop, RowDrops,
+    RowPlaces,
 };
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
 pub use color_picker::{

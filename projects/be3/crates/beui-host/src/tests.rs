@@ -754,8 +754,6 @@ mod accessibility_exposes_and_operates_a_button;
 mod accessibility_reports_and_steps_a_slider;
 mod accessibility_updates_leave_the_tree_a_fresh_build_would_make;
 mod activation_requires_a_matching_release_and_escape_cancels_it;
-mod alt_and_an_arrow_move_the_focused_dock_tab_along_its_bar;
-mod alt_and_an_arrow_move_the_focused_row_and_say_where_it_went;
 mod alt_arrows_walk_the_simulated_screen_reader_through_the_document;
 mod alt_dragging_a_tab_floats_it_in_a_window_over_the_pane_it_left;
 mod an_action_bar_keeps_the_pins_it_has_room_for_and_offers_the_rest;
@@ -889,6 +887,8 @@ mod ctrl_a_selects_everything_so_typing_replaces_the_value;
 mod ctrl_f_opens_the_find_bar_over_a_text_area;
 mod ctrl_home_and_ctrl_end_go_to_the_ends_of_a_text_area_and_shift_extends;
 mod ctrl_scrolling_a_pan_zoom_zooms_around_the_pointer;
+mod ctrl_shift_and_an_arrow_move_the_focused_dock_tab_along_its_bar;
+mod ctrl_shift_and_an_arrow_move_the_focused_row_and_say_where_it_went;
 mod ctrl_shift_f_moves_focus_between_the_inspector_and_the_document;
 mod ctrl_shift_i_opens_and_closes_the_inspector;
 mod ctrl_shift_m_toggles_responsive_design_mode;
@@ -2586,6 +2586,23 @@ pub(crate) fn dock_of(tabs: usize) -> (Document, NodeId) {
         }
     });
     (document, dock.get())
+}
+
+/// Moves the focus with Tab to the dock's tab whose test id is `tab`.
+pub(crate) fn focus_dock_tab(harness: &mut Harness, tab: &str) {
+    for _ in 0..8 {
+        let within = harness.document().focus_ancestry();
+        let mut next = Some(harness.find(tab));
+        while let Some(node) = next {
+            if within.first() == Some(&node) {
+                return;
+            }
+            next = harness.document().arena.parent(node);
+        }
+        harness.key(Key::Tab, Modifiers::NONE);
+        harness.frame(Vec::new());
+    }
+    panic!("Tab reaches {tab}");
 }
 
 /// Whether the dock's action `id`, as the palette finds it from the focus, is enabled.
