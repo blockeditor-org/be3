@@ -73,7 +73,9 @@ pub const USAGE: &str = "Session:
                             runs only its own frames; or run the frames the program asks for
   frames                    how many frames ran since the last frames, and how long the longest one
                             took: the window's in wall time, and those the program ran elsewhere,
-                            such as be-host's apps' steps, each in the CPU time of its thread
+                            such as be-host's apps' steps, each in the CPU time of its thread; and
+                            how long after input what shows first and last changed, in frames after
+                            its own and in wall time
   record start DIR / record stop   draw every frame and keep each that changes what shows in DIR,
                             with frames.tsv saying when, whether it animated, whether input was
                             held and where the pen touched; `drive epaper DIR` says what an
@@ -1010,11 +1012,7 @@ impl Session {
     ) {
         let took = frame.started.elapsed();
         self.frames.add(took);
-        let changed = output
-            .windows
-            .iter()
-            .any(|window| window.damaged().is_some());
-        self.answers.framed(changed);
+        self.answers.framed(output.shows_anew());
         if let Some(recording) = &mut self.recording {
             recording.framed(view.now, run.animating, view.pixels_per_point);
         }

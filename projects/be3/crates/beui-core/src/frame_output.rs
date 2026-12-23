@@ -136,6 +136,14 @@ impl FrameOutput {
         self.windows.iter().find(|window| window.id == id)
     }
 
+    /// Whether what the window shows changed in this frame: what it draws, or what its
+    /// accessibility tree says, which is all a frame changes of an app's screen that a window
+    /// without a GPU holds no picture of.
+    pub fn shows_anew(&self) -> bool {
+        self.accessibility.iter().any(|said| !said.nodes.is_empty())
+            || self.windows.iter().any(|window| window.damaged().is_some())
+    }
+
     pub fn pixels_per_point(&self) -> f32 {
         self.pixels_per_point
     }
