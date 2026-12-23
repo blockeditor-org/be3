@@ -2923,7 +2923,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .now();
     let expired = expire_unsent(peer, now);
     let counts = peer.pending();
-    let outbox = peer.outbox();
+    let outbox = peer.outbox_front(crate::seen::WAITING_NAMED);
     let not_appended = peer.not_appended();
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.discarded.extend(expired.iter().copied());

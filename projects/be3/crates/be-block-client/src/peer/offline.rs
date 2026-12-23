@@ -25,24 +25,20 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.outbox_visited()
     }
 
-    /// What waits in the outbox, in the order the drain sends it: each operation's kind and
-    /// block, for a host to name what keeps it from being in step.
-    pub fn outbox(&self) -> Vec<(&'static str, Uuid)> {
-        self.refs
-            .outbox()
-            .into_iter()
-            .map(|(_, op)| {
-                let kind = match op {
-                    Op::Create(_) => "create",
-                    Op::Publish(_) => "publish",
-                    Op::Move(_) => "move",
-                    Op::Define(_) => "define",
-                    Op::Hold(_) => "hold",
-                    Op::Append(_) | Op::Unsealed(_) => "append",
-                };
-                (kind, op.block())
-            })
-            .collect()
+    /// The first `most` operations waiting in the outbox, in the order the drain sends them: each
+    /// one's kind and block, for a host to name what keeps it from being in step.
+    pub fn outbox_front(&self, most: usize) -> Vec<(&'static str, Uuid)> {
+        self.refs.outbox_front(most, |op| {
+            let kind = match op {
+                Op::Create(_) => "create",
+                Op::Publish(_) => "publish",
+                Op::Move(_) => "move",
+                Op::Define(_) => "define",
+                Op::Hold(_) => "hold",
+                Op::Append(_) | Op::Unsealed(_) => "append",
+            };
+            (kind, op.block())
+        })
     }
 
     pub fn has_pending(&self, block: Uuid) -> bool {
@@ -1487,17 +1483,12 @@ impl<S: ObjectStore> Peer<S> {
             self.move_to_unsent(block, None)?;
             return Ok(Drained::Unsent { block });
         }
-        match self
-            .refs
-            .outbox()
-            .into_iter()
-            .find(|(held, _)| *held == sequence)
-        {
-            Some((_, Op::Create(_))) => {
+        match self.refs.op(sequence) {
+            Some(Op::Create(_)) => {
                 self.refs.remove(&[sequence])?;
                 Ok(Drained::Created { block })
             }
-            Some((_, Op::Hold(_) | Op::Append(_) | Op::Unsealed(_))) => {
+            Some(Op::Hold(_) | Op::Append(_) | Op::Unsealed(_)) => {
                 self.refs.remove(&[sequence])?;
                 Ok(Drained::Refused {
                     block,
@@ -1505,7 +1496,7 @@ impl<S: ObjectStore> Peer<S> {
                     restored: false,
                 })
             }
-            Some((_, Op::Move(_) | Op::Define(_))) => {
+            Some(Op::Move(_) | Op::Define(_)) => {
                 self.refs.remove(&[sequence])?;
                 self.unchanged(block).await;
                 Ok(Drained::Refused {
@@ -1514,7 +1505,7 @@ impl<S: ObjectStore> Peer<S> {
                     restored: true,
                 })
             }
-            Some((_, Op::Publish(_))) | None => Err(ClientError::Refused(
+            Some(Op::Publish(_)) | None => Err(ClientError::Refused(
                 code,
                 format!("block {block} refused a change this account may otherwise make"),
             )),
