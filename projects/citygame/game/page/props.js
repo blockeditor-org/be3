@@ -51,7 +51,7 @@ function drawLift() {
     }
   });
 }
-const linkWord = (b, f) => { const d = f === b.g ? [] : (b.doors[f] || []).filter(o => !o.join || o.sky); return d.some(o => o.to === 'Trains') ? ', trains' : d.some(o => o.deck) ? ', ' + d.find(o => o.deck).to : d.some(o => o.to !== 'Terrace') ? ', to ' + chipsOf(joinsOf(b, f).T, b.dist, true).map(q => q[0].slice(2)).join(', ') : d.length ? ', terrace' : ''; };
+const linkWord = (b, f) => { const d = f === b.g ? [] : (b.doors[f] || []).filter(o => !o.join || o.sky); return d.some(o => o.to === 'Trains') || joinsOf(b, f).decks.includes('Station') ? ', station' : d.some(o => o.deck) ? ', ' + d.find(o => o.deck).to : d.some(o => o.to !== 'Terrace') ? ', to ' + chipsOf(joinsOf(b, f).T, b.dist, true).map(q => q[0].slice(2)).join(', ') : d.length ? ', terrace' : ''; };
 // ---------- station and train displays
 function drawBoards() {
   hangFloors(); boardsBelow();

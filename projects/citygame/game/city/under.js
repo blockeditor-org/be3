@@ -23,8 +23,8 @@ const UNDER = [
     locks: [{ room: 'suits', u0: 81, z0: -7, u1: 84.2, z1: -4, y: -3.6, hatch: [82.7, -5.5], down: 1, suits: [74.25, -5.5, 1], panel: [81, -4.35, 1], name: 'Rim lock' }, { u0: 23.9, z0: -1.6, u1: 27.6, z1: 1.6, y: -14.4, hatch: [27.6, 0], suits: [20.8, -2.9, 0], panel: [23.9, 1.2, 1], name: 'Hall lock' }],
     // the way outside: where the middle of the body goes [u, y, z], and where the handrail is from there
     rail: [[82.7, -1.98, -5.5, 0, 0, .55], [82.7, -5.5, -5.5, 0, .3, .5], [81.4, -5.6, -5.5, 0, .75, 0], ['edge', -5.6, -5.5, 0, .75, 0], ['edge', -6.6, -5.5, -.6, .1, 0], ['edge', -11.1, -5.5, -.5, .5, 0], ['edge-', -11.4, -5, 0, .75, 0], [31.4, -11.4, 1, 0, .75, 0], [30.2, -11.9, 1.1, -.55, .3, 0], [30.1, -12.7, 1, -.6, 0, .1], [29.6, -12.78, 0, 0, 0, .95], [26.4, -12.78, 0, 0, 0, .95]],
-    nodes: { gate: [32.3, -4.5, 0], foot: [25.6, -4.5], foyer: [23, -4.3], mid: [26, -2.1], turn: [30, -2.1], west: [19.6, -4.5], gallery: [10, -4.5], pass: [38.4, -2.1], pump: [43.4, -3.4], out: [48.6, -6.6], shop: [60.6, -6.6], bench: [64, -3.6], end: [67.4, -1.3], suits: [76.6, -1.9], hang: [77, -6], neck: [76.6, -9.4], foot2: [76.6, -14], gate2: [83.2, -14, 0], top: [9.9, -8.2], floor: [-9.9, -8.2, -14.4], aisle: [-9.2, -1.2, -14.4], desk: [-9, 4.6, -14.4], plant: [0, -1.2, -14.4], east: [9, -1.2, -14.4], low: [20.8, 0, -14.4] },
-    ways: ['gate foot *stairs0', 'foot foyer', 'foyer west', 'west gallery', 'foyer mid', 'mid turn', 'turn pass', 'pass pump', 'pump out', 'out shop', 'shop bench', 'bench end', 'end suits', 'suits hang', 'hang neck', 'neck foot2', 'foot2 gate2 *stairs1', 'gallery top', 'top floor *hall', 'floor aisle', 'aisle desk', 'aisle plant', 'plant east', 'east low'],
+    nodes: { gate: [32.3, -4.5, 0], foot: [25.6, -4.5], foyer: [23, -4.3], mid: [26, -2.1], turn: [30, -2.1], west: [19.6, -4.5], gallery: [10, -4.5], pass: [38.4, -2.1], pump: [43.4, -4.15], round: [48.25, -4.9], out: [48.5, -6.6], shop: [60.6, -6.6], bench: [64, -3.6], end: [67.4, -1.3], suits: [76.6, -1.9], hang: [77, -6], neck: [76.6, -9.4], foot2: [76.6, -14], gate2: [83.2, -14, 0], top: [9.9, -8.2], floor: [-9.9, -8.2, -14.4], aisle: [-9.2, -1.2, -14.4], desk: [-9, 4.6, -14.4], plant: [0, -1.2, -14.4], east: [9, -1.2, -14.4], low: [20.8, 0, -14.4] },
+    ways: ['gate foot *stairs0', 'foot foyer', 'foyer west', 'west gallery', 'foyer mid', 'mid turn', 'turn pass', 'pass pump', 'pump round', 'round out', 'out shop', 'shop bench', 'bench end', 'end suits', 'suits hang', 'hang neck', 'neck foot2', 'foot2 gate2 *stairs1', 'gallery top', 'top floor *hall', 'floor aisle', 'aisle desk', 'aisle plant', 'plant east', 'east low'],
   },
   {
     p: 1, name: 'the drum', round: { r: 13, y0: -17.6, y1: -1 },
@@ -61,7 +61,12 @@ function underHoles(p, h) {
   return { top: d.air.filter(a => a[7]?.includes('up')).map(a => R(a[1], a[2], a[3], a[4])), low: [H ? R(H.u0, H.z0, H.u1, H.z1) : Array.from({ length: 36 }, (_, i) => underW(d, Math.sin(i / 18 * Math.PI) * q.r, Math.cos(i / 18 * Math.PI) * q.r)), ...d.locks.filter(l => l.down).map(l => R(l.hatch[0] - .6, l.hatch[1] - .6, l.hatch[0] + .6, l.hatch[1] + .6))] };
 }
 /** The deck slab of a region, with those openings in it. */
-function slabUnder(p, g, holes, c, m, side) { const U9 = underHoles(p, g.h), clear9 = holes.filter(h => !U9.low.some(l => h.every(q => inPoly(l, ...q)))); polySlab(g.pts, -4, g.h, c, m, [...holes, ...U9.top], 5, side); polySlab(g.pts, -4, g.h, c, m, [...clear9, ...U9.low], 2); }
+function slabUnder(p, g, holes, c, m, side) { const U9 = underHoles(p, g.h); polySlab(g.pts, -4, g.h, c, m, holes, 5, side, U9.top); polySlab(g.pts, -4, g.h, c, m, holes, 2, null, U9.low); }
+/** What comes up into the street, stairs and lift housings, as rectangles in the world, and where one steps off. */
+function mouthsOf(p) {
+  const d = underOf(p); if (!d) return { taken: [], off: [] }; const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]], H = d.hoists.filter(h => h.y[1] === 0), rect = (u0, z0, u1, z1) => { const a = underW(d, u0, z0), b = underW(d, u1, z1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
+  return { taken: [...d.stairs.map(q => rect(q.u - .2, q.z - .95, q.u + RUN9 * STEPS9 - .1, q.z + .95)), ...H.map(h => rect(h.u - .85, h.z - .85, h.u + .85, h.z + .85))], off: [...d.stairs.map(q => underW(d, q.u + RUN9 * STEPS9 + 1, q.z)), ...H.map(h => underW(d, h.u + sides[h.side][0] * 1.7, h.z + sides[h.side][1] * 1.7))] };
+}
 /** The first step of Lantern's hull and the rest of it, as outlines from the top down: [outline, y1, y0]. */
 const hullSteps = d => d.hull ??= (() => {
   const cx = PLAT[d.p].cx, o = [[RIM[d.p].map(([x, z], j) => { const k = .86 * (1 + .03 * Math.sin(j * 2.3)); return [cx + (x - cx) * k, z * k]; }), -4, -10]]; let k = 1;

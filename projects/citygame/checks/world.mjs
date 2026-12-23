@@ -49,16 +49,16 @@ class Display { draw() {} mesh() { return new THREE.Object3D(); } }
 const disp = {}, $ = () => ({ style: {} });
 `;
 const alone = names.filter((name) => !scripts.some((s) => s.startsWith(name))).map((name) => ({ days: "let HOME = null, clk = 0;", player: "let camera = null;" })[name]).join("\n");
-const started = performance.now();
+const started = performance.now(), text = readFileSync(script, "utf8"), sees = /\bMESHES\b/.test(text);
 new Function(
     [
         page,
         alone,
         ...scripts.map(read),
-        "{ const none = new THREE.BufferGeometry(); for (const _ of raise(() => new THREE.Mesh(none))); C = []; }",
+        sees ? `const MESHES = []; for (const _ of raise((g, material = "main") => { const m = new THREE.Mesh(g); MESHES.push([m, material]); return m; })); C = [];\n${readFileSync(new URL("surfaces.js", import.meta.url), "utf8")}` : "{ const none = new THREE.BufferGeometry(); for (const _ of raise(() => new THREE.Mesh(none))); C = []; }",
         ...(layer === "player" ? [readFileSync(new URL("walking.js", import.meta.url), "utf8")] : []),
         `console.log("city built in " + ((performance.now() - ${started}) / 1000).toFixed(1) + " s");`,
-        `{\n${readFileSync(script, "utf8")}\n}`,
+        `{\n${text}\n}`,
     ].join("\n"),
 )();
 console.log(`${failed ? `${failed} failed` : "all passed"} in ${((performance.now() - started) / 1000).toFixed(0)} s, ${(process.resourceUsage().maxRSS / 1024) | 0} MB`);

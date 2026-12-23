@@ -148,8 +148,12 @@ float k=clamp(.03/fw-.05,0.,1.);if(k>0.){float e=max(fw*.5,.002),b=max(fw,.006),
     vec3 sp; vec3 D=lamps(vW,n,V,gl,sp); float vs=v.vis*lampK(); L+=I+D*vs; spc+=sp*vs;
   } else {
     vec4 A=texelFetch(uRooms,ivec2(0,vR),0),B=texelFetch(uRooms,ivec2(1,vR),0),C=texelFetch(uRooms,ivec2(2,vR),0);
-    float on=.05+.95*C.a; A.w*=on; if(m==6)em*=on;
-    if(B.w>.5){
+#if !defined(NPC)&&!defined(INST)
+    // see chainRooms(): each point of a storey's walls takes the light of the room it looks into
+    vec3 at=p+ln*.12;if(abs(B.w)>1.5&&!((B.w<0.||fract(B.w)>.1)&&all(greaterThan(at,A.xyz))&&all(lessThan(at,B.xyz)))){int id0=int(abs(B.w)-.5),id=id0;for(int i=0;i<40;i++){vec4 a1=texelFetch(uRooms,ivec2(0,id),0),b1=texelFetch(uRooms,ivec2(1,id),0);if(all(greaterThan(at,a1.xyz))&&all(lessThan(at,b1.xyz))){A=a1;B=vec4(b1.xyz,1.);C=texelFetch(uRooms,ivec2(2,id),0);break;}id=int(-b1.w-.5);if(id<=0||id==id0)break;}}
+#endif
+    float on=.05+.95*C.a; A.w*=on; if(m==6)em*=C.a;
+    if(abs(B.w)>.5){
       vec3 d0=max(p-A.xyz,0.),d1=max(B.xyz-p,0.),k=1.-a; vec3 K=C.rgb*A.w; float dir=0.;
 #if defined(NPC)||defined(INST)
       d0=d1=vec3(1.5); dir=.35+.55*max(n.y,0.)+.12*n.x;

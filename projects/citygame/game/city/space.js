@@ -38,7 +38,7 @@ const ifFree = (fn, eps) => { if (clash(tryOn(fn), eps)) return false; fn(); ret
 // ---------- things that wait until the walls, roofs and bridges stand
 let WAIT = null;
 /** Each entry is a list of versions of the same thing, best first; the first that fits is built. */
-function later(...fns) { if (!WAIT) { for (const f of fns) if (ifFree(f, .06)) return; return; } const [x, z] = toW(FR, T.x, T.z), c = FR.c * T.c - FR.s * T.s, s = FR.s * T.c + FR.c * T.s; WAIT.push([{ r: T.r + FR.a / HPI, c, s, x, y: T.y, z }, fns, TAG]); }
+function later(...fns) { if (!WAIT) { for (const f of fns) if (ifFree(f, .035)) return; return; } const [x, z] = toW(FR, T.x, T.z), c = FR.c * T.c - FR.s * T.s, s = FR.s * T.c + FR.c * T.s; WAIT.push([{ r: T.r + FR.a / HPI, c, s, x, y: T.y, z }, fns, TAG]); }
 /** Build what waited, in one mesh per sector of a platform. Returns [mesh, x, z] for each. */
 function lateOnes(p, make) {
   const sec = t => (Math.atan2(t.x - PLAT[p].cx, t.z) / Math.PI * 3 + 6 | 0) % 6 + (Math.hypot(t.x - PLAT[p].cx, t.z) > 48 ? 6 : 0), L = WAIT; WAIT = null; game.lateN ??= PLAT.map(() => 0); for (let k = 0; k < 12; k++) { DETAIL.reset(); G = DETAIL; let x = 0, z = 0, n = 0; L.forEach(([t, fns], i) => { if (platAt(t.x) !== p || sec(t) !== k) return; FR = F_WORLD; T = t; R = 0; RN = rng(7 + i * 31); const ok = fns.some(f => ifFree(f, .06)); game.lateN[ok ? 0 : 1]++; x += t.x; z += t.z; n++; }); T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; if (n) make(x / n, z / n); } WAIT = L;
@@ -54,7 +54,7 @@ function setDown(space, ok = null) {
     const [x, z] = a, H = home(wx(x, z), wz(x, z), T.y + .5), slide = k in SLIDE, u = slide ? (a[2] || 0) * HPI : 0, tries = slide ? SHIFTS.map(s => [Math.cos(u) * s, -Math.sin(u) * s]) : RINGS;
     for (const [dx, dz] of tries) {
       let X = x + dx, Z = z + dz; const go = () => fn(X, Z, ...a.slice(2)); if (k === 'art') { const n = [Math.sin(u), Math.cos(u)]; let d = -.04, w = 0; for (; d < .34; d += .02) { const b = tryOn(() => fn(X - n[0] * d, Z - n[1] * d, ...a.slice(2)))[0]; if (space.hit(b, .012, -1)) { w = 1; break; } if (space.hit(b, .02, 1)) break; } if (!w || d < -.03) continue; d -= .008; X -= n[0] * d; Z -= n[1] * d; }
-      const q = tryOn(go); if (q.some(b => space.hit(b, k === 'art' ? .03 : .035)) || ok && !q.every(ok)) continue; const [cx, cz] = toL(FR, ...((b => [b[0], b[2]])(q[0]))); if (H && !(cx > H[0] - .12 && cx < H[3] + .12 && cz > H[2] - .12 && cz < H[5] + .12) || !q.every(inRoom)) continue;
+      const q = tryOn(go); if (q.some(b => space.hit(b, k === 'art' ? .03 : .015)) || ok && !q.every(ok)) continue; const [cx, cz] = toL(FR, ...((b => [b[0], b[2]])(q[0]))); if (H && !(cx > H[0] - .12 && cx < H[3] + .12 && cz > H[2] - .12 && cz < H[5] + .12) || !q.every(inRoom)) continue;
       if (q[0][1] - q[0][4] < T.y + 1 && (dn.some(d => !d.lift ? Math.abs(d.y - T.y) < 1 && q.some(b => Math.hypot(b[0] - d.x, b[2] - d.z) < .8 + Math.min(b[3], b[5])) : Math.abs(d.y - T.y) < 1 && Math.hypot(q[0][0] - d.x, q[0][2] - d.z) < 1.5) || sl.some(s => s.pose !== 2 && Math.abs(s.y - T.y) < .6 && q.some(b => b[1] - b[4] < s.y + 1.5 && Math.hypot(b[0] - s.x, b[2] - s.z) < .26 + Math.min(b[3], b[5]))))) continue;
       go(); break;
     }

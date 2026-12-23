@@ -65,12 +65,12 @@ function box(x0, y0, z0, x1, y1, z1, c, m = 0, col = 0, mask = 63, alt = null) {
 /** Box by base centre and size. */
 const bx = (x, y, z, w, h, d, c, m = 0, col = 0) => box(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, c, m, col);
 /** Eight arbitrary corners, same order as the box corner bits. */
-function hex(P, c, m = 0, mask = 63) {
+function hex(P, c, m = 0, mask = 63, lining = false) {
   noteHex(P);
   if (G.dry) return;
-  G.room(24, 36);
+  G.room(24, 36); const e = k => P[k].map((v, j) => v - P[0][j]), [X, Y, Z] = [e(1), e(2), e(4)], left = X[0] * (Y[1] * Z[2] - Y[2] * Z[1]) - X[1] * (Y[0] * Z[2] - Y[2] * Z[0]) + X[2] * (Y[0] * Z[1] - Y[1] * Z[0]) < 0 !== lining; // the faces look outwards, however the corners are given; those of a lining look inwards
   for (let f = 0; f < 6; f++) if (mask >> f & 1) {
-    const F = FACES[f].map(i => [wx(P[i][0], P[i][2]), T.y + P[i][1], wz(P[i][0], P[i][2])]), [a, b, d, e] = F;
+    const F = FACES[f].map(i => [wx(P[i][0], P[i][2]), T.y + P[i][1], wz(P[i][0], P[i][2])]); if (left) F.reverse(); const [a, b, d, e] = F;
     const u = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], v = [e[0] - b[0], e[1] - b[1], e[2] - b[2]];
     let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; n = n.map(q => q / l);
     const k = G.nv; for (const p of F) G.v(...p, ...n, c, m, R); G.q(k, k + 1, k + 2, k + 3);
@@ -112,7 +112,21 @@ let roomsDirty = true; const roomRows = [];
 function newRoom(x0, y0, z0, x1, y1, z1, col = 0xfff0dc, inten = 1, closed = 1) {
   const a = wx(x0, z0), b = wz(x0, z0), c = wx(x1, z1), d = wz(x1, z1); if (RBS) RBS.push([Math.min(a, c), T.y + y0, Math.min(b, d), Math.max(a, c), T.y + y1, Math.max(b, d)]); if (G && G.dry) return 0; const id = freeRooms.pop() || 0, o = id * 12, f = v => Math.pow(v / 255, 2.2);
   roomData.set([Math.min(a, c), T.y + y0, Math.min(b, d), inten, Math.max(a, c), T.y + y1, Math.max(b, d), closed, f(col >> 16), f((col >> 8 & 255) * .8 + 51), f((col & 255) * .7 + 76), 1], o);
-  if (roomRows.length < 200) roomRows.push(id); else roomsDirty = true; if (CH) CH.rooms.push(id); return id;
+  if (roomRows.length < 200) roomRows.push(id); else roomsDirty = true; if (CH) { CH.rooms.push(id); (CH.unit ??= {})[id] = UN; } return id;
+}
+/** The rooms of a storey that is drawn, as a ring, smallest first. A wall is painted as part of the storey, of the stairwell or
+ * the corridor, or of the flat on one side of it, and each point of it finds the room it looks into along the ring; where it
+ * looks into none it keeps its own light. The storey, the stairwell and the corridor carry 1 + the first of the ring, the
+ * stairwell .25 more, as whatever it holds is its own; those of the ring carry -(1 + the next), and what they hold is their
+ * own too. The fragment shader and lightAt() follow it. */
+function chainRooms(storey, stairs, hall, rooms) {
+  const D = roomData, size = id => (D[id * 12 + 4] - D[id * 12]) * (D[id * 12 + 6] - D[id * 12 + 2]), heads = [storey, stairs, hall], L = rooms.filter(id => id && !heads.includes(id)).sort((a, b) => size(a) - size(b)), set = (id, v) => { if (id) { D[id * 12 + 7] = v; roomRows.push(id); } };
+  L.forEach((id, i) => set(id, -1 - L[(i + 1) % L.length])); heads.forEach((id, i) => set(id, 1 + (L[0] || 0) + (L.length && i === 1 ? .25 : 0)));
+}
+/** The room whose light a point has that is painted as part of room id: what the fragment shader does. */
+function lightAt(id, x, y, z) {
+  const D = roomData, holds = r => { const o = r * 12; return x > D[o] && y > D[o + 1] && z > D[o + 2] && x < D[o + 4] && y < D[o + 5] && z < D[o + 6]; }, w = D[id * 12 + 7]; if (!id || Math.abs(w) < 1.5 || (w < 0 || w % 1) && holds(id)) return id;
+  const first = Math.floor(Math.abs(w) - .5); let r = first; do { if (holds(r)) return r; r = Math.floor(-D[r * 12 + 7] - .5); } while (r > 0 && r !== first); return id;
 }
 const newRoomBox = (x0, y0, z0, x1, y1, z1) => { const a = wx(x0, z0), b = wz(x0, z0), c = wx(x1, z1), d = wz(x1, z1); RBS.push([Math.min(a, c), T.y + y0, Math.min(b, d), Math.max(a, c), T.y + y1, Math.max(b, d)]); };
 // ---- signs
@@ -146,11 +160,16 @@ function railing(x0, x1, z, c = 0xe9e6de) {
 }
 const railZ = (z0, z1, x, c) => at(x, 0, 0, 1, () => rail(-z1, -z0, 0, c)); // r=1 maps local x to world -z
 
-/** Flat polygon prism with holes. pts: [x,z]. mask: 1 top, 2 bottom, 4 sides. */
-function polySlab(pts, y0, y1, c, m, holes = [], mask = 7, side = null) {
+/** What is left of a convex outline when convex ones are cut out of it, as convex pieces. They may overlap in any way. */
+function cutOut(P, holes) {
+  const part = (Q, a, b, k) => { const s = q => ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) * k, o = []; Q.forEach((p, i) => { const q = Q[(i + 1) % Q.length], u = s(p), v = s(q); if (u >= 0) o.push(p); if (u > 0 && v < 0 || u < 0 && v > 0) { const t = u / (u - v); o.push(p.map((w, j) => lerp(w, q[j], t))); } }); return o; }, area = Q => Q.reduce((s, p, i) => { const q = Q[(i + 1) % Q.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+  let L = [P]; for (const H of holes) { const k = Math.sign(area(H)); L = L.flatMap(Q => { const out = []; let rest = Q; for (let i = 0; i < H.length && rest.length > 2; i++) { const a = H[i], b = H[(i + 1) % H.length], o = part(rest, a, b, -k); if (o.length > 2 && Math.abs(area(o)) > 1e-6) out.push(o); rest = part(rest, a, b, k); } return rest.length > 2 && Math.abs(area(rest)) > 1e-6 ? out : [Q]; }); } return L;
+}
+/** Flat polygon prism with holes. pts: [x,z]. mask: 1 top, 2 bottom, 4 sides. `cut` are convex outlines taken out of the top and bottom, wherever they lie. */
+function polySlab(pts, y0, y1, c, m, holes = [], mask = 7, side = null, cut = []) {
   const V = a => a.map(p => new THREE.Vector2(p[0], p[1])), all = [pts, ...holes].flat();
-  if (mask & 3) { const tri = THREE.ShapeUtils.triangulateShape(V(pts), holes.map(V)); for (const up of [1, 0]) if (mask & (up ? 1 : 2)) { G.room(all.length, tri.length * 3); const k = G.nv, y = T.y + (up ? y1 : y0); for (const p of all) G.v(wx(p[0], p[1]), y, wz(p[0], p[1]), 0, up ? 1 : -1, 0, c, m, R); for (const [a, b, d] of tri) { const A = all[a], B = all[b], D = all[d], cr = (B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]), f = cr < 0 === !!up; G.i[G.ni++] = k + a; G.i[G.ni++] = k + (f ? b : d); G.i[G.ni++] = k + (f ? d : b); } } }
-  if (mask & 8) for (const H of holes) H.forEach((p, i) => { const q = H[(i + 1) % H.length]; wallQuad(p, q, y0, y1, 0x999999, 1); wallQuad(q, p, y0, y1, 0x999999, 1); });
+  if (mask & 3) { const tri = THREE.ShapeUtils.triangulateShape(V(pts), holes.map(V)); for (const up of [1, 0]) if (mask & (up ? 1 : 2)) { if (cut.length) { const y = T.y + (up ? y1 : y0); for (const t of tri) for (const Q of cutOut(t.map(i => all[i]), cut)) { const A = Q[0], cr = Q.reduce((s, p, i) => { const q = Q[(i + 1) % Q.length]; return s + (p[0] - A[0]) * (q[1] - A[1]) - (q[0] - A[0]) * (p[1] - A[1]); }, 0), f = cr < 0 === !!up; G.room(Q.length, Q.length * 3); const k = G.nv; for (const p of Q) G.v(wx(p[0], p[1]), y, wz(p[0], p[1]), 0, up ? 1 : -1, 0, c, m, R); for (let i = 1; i < Q.length - 1; i++) { G.i[G.ni++] = k; G.i[G.ni++] = k + (f ? i : i + 1); G.i[G.ni++] = k + (f ? i + 1 : i); } } continue; } G.room(all.length, tri.length * 3); const k = G.nv, y = T.y + (up ? y1 : y0); for (const p of all) G.v(wx(p[0], p[1]), y, wz(p[0], p[1]), 0, up ? 1 : -1, 0, c, m, R); for (const [a, b, d] of tri) { const A = all[a], B = all[b], D = all[d], cr = (B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]), f = cr < 0 === !!up; G.i[G.ni++] = k + a; G.i[G.ni++] = k + (f ? b : d); G.i[G.ni++] = k + (f ? d : b); } } }
+  if (mask & 8) for (const H of holes) { const ar = H.reduce((s, p, i) => { const q = H[(i + 1) % H.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0); H.forEach((p, i) => { const q = H[(i + 1) % H.length]; wallQuad(ar > 0 ? p : q, ar > 0 ? q : p, y0, y1, 0x999999, 1); }); }
   if (mask & 4) { const [sc, sm] = side || [c, m]; let ar = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; ar += p[0] * q[1] - q[0] * p[1]; }); pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; wallQuad(ar > 0 ? q : p, ar > 0 ? p : q, y0, y1, sc, sm); }); }
 }
 /** Vertical quad from p to q, facing left of travel seen from above in x,z (outside of a clockwise polygon). */
