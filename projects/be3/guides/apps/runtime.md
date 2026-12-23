@@ -679,15 +679,15 @@ new place; `pacing::held_behind` breaks a cycle of two apps placing each other. 
 routes always brings a request: whatever the app answers with a frame (input, an action, a
 change it shows) goes through `Run::send_for_frame`, which asks for one if it sends anything,
 and the rest through `Run::queue`; both hold it until the session runs. Input, an action
-(`run-action`, `node-action`) and what its placer did with an editor (`editor.hear`) come with
-a frame however a host sends them: `Run::queue` asks for one for them too
-(`Outbound::comes_with_frame`). So an app asks for no frame of its own for them (be-sdk's
-`Delivery::comes_with_frame`, in `Runtime::step`): its `frame-needed` would often reach the
-host after the host had sent the frame's `Draw`, while that frame is in flight, and the host
-would ask for another after it (`Pacing::need`), an empty frame what comes next then waits
-behind. For all else it is told (a watch's answer, `commit-creation`, `render-clip`, what the
-block stack sends, which the root relays asking for nothing) the app asks for its own. Exactly
-one of the two asks for each.
+(`run-action`, `node-action`) and an editor's event (`editor.hear`) come with a frame however a
+host sends them: `Run::queue` asks for one for them too (`Outbound::comes_with_frame`), so an
+app asks for none of its own for them (be-sdk's `Delivery::comes_with_frame`, in
+`Runtime::step`). A root asks for one with whatever its host relays an app, so what the server
+says shows in the frame it comes in, but for calls that are done and answer nothing. For the
+rest it is told (a watch's answer, `commit-creation`, `render-clip`) the app asks
+(`frame-needed`), as it may for what a root asked for already: one the root hears before the
+app has laid out the frame in flight was said before the app began that frame, which meets it
+(`Pacing::app_needs`), so no empty frame follows.
 
 An app asks in the step that took the news in: waking an editor within a step marks it, and the
 step sees to every mark as it ends (`Screens::end_step`), so only what is marked between steps

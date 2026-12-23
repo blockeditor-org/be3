@@ -2822,7 +2822,7 @@ impl State {
                     commit.input_waiting,
                 );
             }
-            Heard::FrameNeeded => self.run.pacing.need(),
+            Heard::FrameNeeded => self.run.pacing.app_needs(),
             Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
             Heard::Paintings(painted) => {
                 self.painted_answer = Some(painted);
@@ -3192,12 +3192,17 @@ impl State {
             self.opening.extend(frames);
             return;
         }
-        if let Err(failure) = self.wire.relay_forwarded(frames) {
-            self.fail(failure);
-            return;
-        }
-        // The app asks for a frame itself if what it hears changes what it shows, but for what
-        // comes with one (`Outbound::comes_with_frame`), which the root sends it itself.
+        let told = match self.wire.relay_forwarded(frames) {
+            Ok(told) => told,
+            Err(failure) => {
+                self.fail(failure);
+                return;
+            }
+        };
+        // What the host sent may change what the app draws (a screen asked anew, an answer it
+        // shows), so the root owes the frame that shows it: a host waiting for its root to
+        // settle waits for that frame, not only for the app to ask for it on its own.
+        self.run.pacing.need_if(told);
         self.flush();
         self.wake();
     }

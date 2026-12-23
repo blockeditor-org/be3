@@ -119,22 +119,12 @@ impl Outbound {
     }
 
     /// Whether the app answers it with a frame that the host asks for (`Run::queue`), so the
-    /// app asks none of its own: input, an action, and what its placer did with an editor. be-sdk's
+    /// app asks none of its own: input, an action, and what happened around an editor. be-sdk's
     /// `Delivery::comes_with_frame` is the app's side of the same rule.
     pub fn comes_with_frame(&self) -> bool {
         // No wildcard: a message added to the protocol says here whether it comes with one.
         match self {
-            Self::Event(_, event) => match event {
-                EditorEvent::Dismiss
-                | EditorEvent::StopPresenting
-                | EditorEvent::ChildDetails(_)
-                | EditorEvent::ChildFocused(_)
-                | EditorEvent::Drag(_)
-                | EditorEvent::ShowDialog(_)
-                | EditorEvent::Reveal(_) => true,
-                // What the server says, which the block stack passes on with no frame.
-                EditorEvent::Member(_) | EditorEvent::Channel(_) => false,
-            },
+            Self::Event(..) => true,
             Self::Open(_) | Self::Close(_) | Self::Editor(..) => false,
             Self::App(call) => match call {
                 AppCall::Input(_) | AppCall::RunAction { .. } | AppCall::NodeAction { .. } => true,
