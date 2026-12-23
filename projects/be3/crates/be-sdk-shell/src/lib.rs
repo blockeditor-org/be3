@@ -18,7 +18,7 @@ pub use menu::{BlockAction, Permissions, apply, permissions};
 pub use panel::{Deleted, Refs, TabInfo, Watched, read_info};
 pub use program::{
     ProgramRecord, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog, dialog_tab,
-    open_filling, picture_image,
+    open_filling,
 };
 pub use saved::{ClosedViews, SavedLayout, SavedProgram, saved_programs};
 pub use tab::TabItem;

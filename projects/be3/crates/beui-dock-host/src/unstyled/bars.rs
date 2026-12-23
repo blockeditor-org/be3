@@ -253,7 +253,10 @@ impl State {
             DockRequest::PlaceBar(bar, None) => self.pop_out_bar(bar),
             DockRequest::MoveBar(bar, moved) => self.carry_bar(bar, moved),
             DockRequest::HideBar(bar, hidden) => self.hide_bar(bar, hidden),
-            DockRequest::Show(_) | DockRequest::Restore(_) | DockRequest::Fullscreen(_) => {}
+            DockRequest::Show(_)
+            | DockRequest::Restore(_)
+            | DockRequest::Fullscreen(_)
+            | DockRequest::PlaceWindow(..) => {}
         }
     }
 

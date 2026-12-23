@@ -96,6 +96,9 @@ fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored: 0,
+            area: None,
+            windows: Vec::new(),
+            called: None,
         }),
     })]);
     kept_dock(&joined, display);

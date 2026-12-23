@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use beui_dock::{
     DockBodies, DockDeclaration, DockDeclaredDialog, DockDeclaredTab, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockJoin, DockRequest,
+    DockHostSlot, DockHosted, DockJoin, DockRequest, DockSnap, DockWindowPlace,
 };
 use beui_dock_state::{
     DockAlign, DockEdge, DockFullscreen, DockMode, DockSpec, DockSpecNode, DockState, GroupId,
@@ -29,7 +29,6 @@ use super::{
 };
 use beui_components_unstyled::PopupHandle;
 pub use manager::{DockArea, DockWindowActions, holding_area};
-pub use snap::DockSnap;
 use snap::Snapped;
 
 #[derive(PartialEq)]
@@ -130,6 +129,7 @@ pub struct DockHostLayout {
     state: Signal<DockState>,
     mode: Signal<DockMode>,
     covers: Signal<BarCovers>,
+    attention: Signal<(u64, Option<TabId>)>,
     floats: Signal<BarFloats>,
     covered: Signal<bool>,
     reveal: super::reveal::BandReveal,
@@ -193,6 +193,7 @@ impl DockHostLayout {
             state: create_signal(DockState::default()),
             mode: create_signal(DockMode::Tiled),
             covers: create_signal(BarCovers::default()),
+            attention: create_signal((0, None)),
             floats: create_signal(BarFloats::default()),
             covered: create_signal(false),
             reveal: super::reveal::BandReveal::new(),
@@ -352,7 +353,10 @@ impl DockHostLayout {
             DockRequest::PlaceBar(bar, _)
             | DockRequest::MoveBar(bar, _)
             | DockRequest::HideBar(bar, _) => Some(*bar),
-            DockRequest::Show(_) | DockRequest::Restore(_) | DockRequest::Fullscreen(_) => None,
+            DockRequest::Show(_)
+            | DockRequest::Restore(_)
+            | DockRequest::Fullscreen(_)
+            | DockRequest::PlaceWindow(..) => None,
         };
         if let Some(bar) = bar {
             let own = self.state.with_untracked(|state| state.is_dock_bar(bar));
@@ -382,6 +386,7 @@ impl DockHostLayout {
             DockRequest::HideBar(bar, hidden) => {
                 self.edit(|state| state.set_bar_hidden(bar, hidden));
             }
+            DockRequest::PlaceWindow(tab, place) => self.put_window(tab, place),
             DockRequest::PlaceBar(_, None) | DockRequest::MoveBar(..) => {}
         }
     }
@@ -419,6 +424,8 @@ impl DockHostLayout {
         let mode = self.mode.get();
         let covers = self.covers.get();
         let above = self.inner().bars_hosted.get();
+        let windows = self.window_places();
+        let (calls, called) = self.attention.get();
         self.state.with(|state| {
             let mut shared = state.clone();
             if let Some(above) = &above {
@@ -448,6 +455,9 @@ impl DockHostLayout {
                     .iter()
                     .map(|((tab, ..), rect)| (*tab, *rect))
                     .collect(),
+                area: Some(self.area.get()),
+                windows,
+                called: called.map(|tab| (tab, calls)),
                 state: shared,
             }
         })
@@ -678,6 +688,16 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.picture.clone())?);
     let unread =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.unread).unwrap_or(0));
+    let notice =
+        Func::new(
+            move |tab: TabId| match layout.declared_tab(tab, |tab| tab.notice.clone()) {
+                Some(notice) => notice,
+                None => declared.with(|declared| declared.as_ref()?.dialog(tab)?.notice.clone()),
+            },
+        );
+    let may_fullscreen = Func::new(move |tab: TabId| {
+        layout.declared_tab(tab, |tab| tab.may_fullscreen) == Some(true)
+    });
     let closable =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
     let back_closes =
@@ -815,6 +835,8 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 icon,
                 picture,
                 unread,
+                notice,
+                may_fullscreen,
                 closable,
                 back_closes,
                 menu,
@@ -854,6 +876,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 bar_margin,
                 bar_band,
                 covers: layout.covers,
+                attention: layout.attention,
                 floats: layout.floats,
                 covered: layout.covered,
                 reveal: layout.reveal,

@@ -1,16 +1,6 @@
 use super::*;
-use crate::dock::{DockPane, DockTab, DockingLayout, use_dock_tab};
+use crate::dock::{DockPane, DockTab, DockingLayout};
 use crate::reactive::*;
-
-#[component]
-fn Offered() -> NodeId {
-    if let Some(tab) = use_dock_tab() {
-        tab.offer_fullscreen();
-    }
-    view! {
-        <Frame @test_id="offered" />
-    }
-}
 
 fn right_click(harness: &mut Harness, dock: NodeId, title: &str) {
     let pos = harness.center(dock_tab(harness.document(), dock, title));
@@ -43,8 +33,8 @@ fn a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pane
                 <dock_host::styled::DockHost @node_ref=&dock>
                     <dock::Docking layout>
                         <DockPane id="tabs">
-                            <DockTab id=1u64 title="Offered">
-                                <Offered />
+                            <DockTab id=1u64 title="Offered" may_fullscreen=true>
+                                <Frame @test_id="offered" />
                             </DockTab>
                             <DockTab id=2u64 title="Plain">
                                 <Frame @test_id="plain" />

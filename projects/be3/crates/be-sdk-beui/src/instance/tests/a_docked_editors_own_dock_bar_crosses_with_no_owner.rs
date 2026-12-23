@@ -60,6 +60,9 @@ fn hosted(bar: u64) -> DockUpdate {
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored: 0,
+            area: None,
+            windows: Vec::new(),
+            called: None,
         }),
     })
 }

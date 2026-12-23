@@ -223,6 +223,10 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
         closable: true,
         back_closes: true,
         unread: 0,
+        group: None,
+        notice: None,
+        picture: None,
+        may_fullscreen: false,
         view: ViewState::default(),
     }
 }

@@ -1,3 +1,4 @@
+pub use be_sdk_beui_dock::picture_image;
 pub use beui;
 pub use beui::{FileFilter, PickedFile};
 #[cfg(test)]

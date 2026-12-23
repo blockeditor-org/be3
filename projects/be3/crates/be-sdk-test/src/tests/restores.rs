@@ -143,6 +143,9 @@ pub(super) fn hosted(
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored,
+            area: None,
+            windows: Vec::new(),
+            called: None,
         }),
     })
 }

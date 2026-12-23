@@ -66,7 +66,7 @@ use dialog::{DialogParts, DockDialogs};
 pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
 use fullscreen::DockAway;
 pub use fullscreen::DockAwayHandle;
-pub use hosting::{DockArea, DockHost, DockHostLayout, DockSnap, DockWindowActions, holding_area};
+pub use hosting::{DockArea, DockHost, DockHostLayout, DockWindowActions, holding_area};
 use modifier_drag::{Resized, modifier_resize};
 pub use reveal::HiddenBand;
 pub use switch::DockSwitchHandle;
@@ -232,10 +232,7 @@ pub struct DockSwitcherCardHandle {
     pub close: Callback<()>,
 }
 
-type DockNotices = HashMap<TabId, (u64, Memo<Option<String>>)>;
-
 thread_local! {
-    static NEXT_NOTICE: Cell<u64> = const { Cell::new(1) };
     static NEXT_DOCK: Cell<u64> = const { Cell::new(1) };
 }
 
@@ -272,8 +269,8 @@ struct State {
     menu: RenderFn<PopupHandle, NodeId>,
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
-    notices: Signal<DockNotices>,
-    offers: Signal<HashMap<TabId, u64>>,
+    notice: Func<TabId, Option<String>>,
+    may_fullscreen: Func<TabId, bool>,
     thickness: f32,
     reach: f32,
     group_inset: f32,
@@ -413,24 +410,6 @@ impl DockTabDriver for State {
         }
     }
 
-    fn offer_fullscreen(&self, tab: TabId) {
-        if !self.panels.is_alive() || untrack(|| self.is_dialog(tab)) {
-            return;
-        }
-        let key = NEXT_NOTICE.with(|next| next.replace(next.get() + 1));
-        let offers = self.offers;
-        offers.update(|offers| {
-            offers.insert(tab, key);
-        });
-        on_cleanup(move || {
-            offers.update(|offers| {
-                if offers.get(&tab) == Some(&key) {
-                    offers.remove(&tab);
-                }
-            });
-        });
-    }
-
     fn focused(&self, tab: TabId) -> bool {
         let focused_tab = || self.state.with(|state| state.focused_tab() == Some(tab));
         if !self.panels.is_alive() {
@@ -485,24 +464,6 @@ impl DockTabDriver for State {
         }
         self.content_keyboard.set(Some(tab));
         DockTabDriver::show(self, tab);
-    }
-
-    fn show_notice(&self, tab: TabId, notice: Memo<Option<String>>) {
-        if !self.panels.is_alive() {
-            return;
-        }
-        let key = NEXT_NOTICE.with(|next| next.replace(next.get() + 1));
-        let notices = self.notices;
-        notices.update(|notices| {
-            notices.insert(tab, (key, notice));
-        });
-        on_cleanup(move || {
-            notices.update(|notices| {
-                if notices.get(&tab).is_some_and(|(held, _)| *held == key) {
-                    notices.remove(&tab);
-                }
-            });
-        });
     }
 
     fn window_size(&self, tab: TabId) -> Option<Vec2> {
@@ -639,10 +600,7 @@ impl State {
     }
 
     pub(crate) fn notice(&self, tab: TabId) -> Option<String> {
-        self.notices
-            .with(|notices| notices.get(&tab).map(|(_, notice)| *notice))
-            .filter(|notice| notice.is_alive())
-            .and_then(|notice| notice.get())
+        self.notice.call(tab)
     }
 
     /// The tabs of `entry`: a tab's own, whatever the state is, and a group's as it changes.
@@ -1569,6 +1527,8 @@ pub(crate) struct DockConfig {
     pub(crate) icon: Func<TabId, Option<Glyph>>,
     pub(crate) picture: Func<TabId, Option<Image>>,
     pub(crate) unread: Func<TabId, u32>,
+    pub(crate) notice: Func<TabId, Option<String>>,
+    pub(crate) may_fullscreen: Func<TabId, bool>,
     pub(crate) closable: Func<TabId, bool>,
     pub(crate) back_closes: Func<TabId, bool>,
     pub(crate) menu: RenderFn<PopupHandle, NodeId>,
@@ -1607,6 +1567,7 @@ pub(crate) struct DockConfig {
     pub(crate) window_border: f32,
     pub(crate) bar_margin: f32,
     pub(crate) covers: Signal<BarCovers>,
+    pub(crate) attention: Signal<(u64, Option<TabId>)>,
     pub(crate) floats: Signal<BarFloats>,
     pub(crate) covered: Signal<bool>,
     pub(crate) reveal: reveal::BandReveal,
@@ -1630,6 +1591,8 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         hosts,
         icon,
         picture,
+        notice,
+        may_fullscreen,
         unread,
         closable,
         back_closes,
@@ -1669,6 +1632,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         window_border,
         bar_margin,
         bar_band,
+        attention,
         covers,
         floats,
         covered,
@@ -1700,12 +1664,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     create_effect(move || published.set(mode.get()));
     let dialog_focus = create_signal(None);
     let handed = create_signal(None);
-    let attention = create_signal((0, None));
     let given = create_signal((0, None));
     let forward = create_signal((0, None));
     let menus = create_signal(DockMenus::default());
-    let notices = create_signal(DockNotices::default());
-    let offers = create_signal(HashMap::default());
     let id = NEXT_DOCK.with(|next| next.replace(next.get() + 1));
     let carried_bar = create_memo(move || {
         carrying::<DockCarry>()
@@ -1747,8 +1708,8 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         menu,
         drag_modifier: create_memo(move || drag_modifier.get()),
         menus,
-        notices,
-        offers,
+        notice,
+        may_fullscreen,
         stack,
         switcher,
         switch,

@@ -3,8 +3,9 @@ use be_lib_stable_hash::HashSet;
 use crate::{
     ChildId, DecodeError, DockBar, DockBarPlacement, DockCompact, DockDeclaration, DockGroup,
     DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockOutside,
-    DockOutsidePlace, DockPane, DockPlace, DockPlacedBar, DockRequest, DockSplit, DockSplitSize,
-    DockTab, DockTabPath, DockTree, DockUpdate, DockWindow, Rect, collection, nesting, string,
+    DockOutsidePlace, DockPane, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSplit,
+    DockSplitSize, DockTab, DockTabPath, DockTree, DockUpdate, DockWindow, DockWindowPlace, Rect,
+    collection, nesting, string,
 };
 
 mod children;
@@ -406,6 +407,12 @@ impl DockDeclaration {
             string(&tab.key)?;
             string(&tab.title)?;
             string(&tab.glyph)?;
+            for said in [&tab.group, &tab.notice].into_iter().flatten() {
+                string(said)?;
+            }
+            if !tab.picture.as_ref().is_none_or(crate::Picture::whole) {
+                return Err(DecodeError::MalformedPayload);
+            }
         }
         let declared: HashSet<&DockTabPath> = self.tabs.iter().map(|tab| &tab.tab).collect();
         let keys: HashSet<&str> = self.tabs.iter().map(|tab| tab.key.as_str()).collect();
@@ -428,6 +435,9 @@ impl DockDeclaration {
             dialog.tab.validate()?;
             dialog.parent.validate()?;
             string(&dialog.title)?;
+            if let Some(notice) = &dialog.notice {
+                string(notice)?;
+            }
             string(&dialog.glyph)?;
             let size = [dialog.size.x, dialog.size.y];
             if !size.iter().all(|side| side.is_finite() && *side >= 0.0) {
@@ -605,6 +615,24 @@ impl DockPlace {
     }
 }
 
+impl crate::Picture {
+    /// Whether it has pixels, and as many as it says.
+    pub fn whole(&self) -> bool {
+        let pixels = u64::from(self.width) * u64::from(self.height);
+        pixels > 0 && pixels.checked_mul(4) == Some(self.rgba.len() as u64)
+    }
+}
+
+impl DockPlacedWindow {
+    fn validate(&self) -> Result<(), DecodeError> {
+        self.tab.validate()?;
+        match &self.place {
+            DockWindowPlace::Hidden | DockWindowPlace::Snapped(_) => Ok(()),
+            DockWindowPlace::At(at) => finite(at.rect),
+        }
+    }
+}
+
 impl DockHosted {
     pub fn validate(&self) -> Result<(), DecodeError> {
         self.layout.validate()?;
@@ -616,6 +644,14 @@ impl DockHosted {
         for cover in &self.covers {
             cover.tab.validate()?;
             finite(cover.rect)?;
+        }
+        self.area.map_or(Ok(()), finite)?;
+        collection(self.windows.len())?;
+        self.windows
+            .iter()
+            .try_for_each(DockPlacedWindow::validate)?;
+        if let Some(called) = &self.called {
+            called.tab.validate()?;
         }
         [&self.focused, &self.shown, &self.fullscreen]
             .into_iter()
@@ -642,6 +678,7 @@ impl DockRequest {
                     .map_or(Ok(()), DockBarPlacement::validate)
             }
             Self::HideBar(hide) => hide.bar.validate(),
+            Self::PlaceWindow(window) => window.validate(),
             Self::MoveBar(moved) => {
                 moved.bar.validate()?;
                 match moved.at.x.is_finite() && moved.at.y.is_finite() {
