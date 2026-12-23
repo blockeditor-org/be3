@@ -11,9 +11,7 @@ pub use beui_view::escape;
 pub use beui_view::layers;
 pub use beui_view::primitives;
 pub use beui_view::types::*;
-pub use beui_view::window::{
-    WindowHandle, opens_windows, set_work_area, use_window, window_origin,
-};
+pub use beui_view::window::{WindowHandle, opens_windows, use_window, window_origin};
 pub use beui_view::{CORE, Core, child_type, value_child_type};
 
 pub mod reactive {

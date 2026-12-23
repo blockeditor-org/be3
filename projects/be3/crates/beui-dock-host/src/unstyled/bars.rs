@@ -1482,30 +1482,6 @@ fn DockBarOverlay(dock: State, edge: DockEdge, align: DockAlign, ends: Signal<[f
     let open = create_memo(move || {
         (!bars.with(Vec::is_empty) || lifted_here.get()) && area.get().is_positive()
     });
-    let floats = dock.floats;
-    let float = move |shown: Option<Rect>| {
-        if !floats.is_alive()
-            || floats.with_untracked(|floats| floats.get(&(edge, align)).copied()) == shown
-        {
-            return;
-        }
-        floats.update(|floats| match shown {
-            Some(rect) => {
-                floats.insert((edge, align), rect);
-            }
-            None => {
-                floats.remove(&(edge, align));
-            }
-        });
-    };
-    create_effect(move || {
-        let shown = open
-            .get()
-            .then(|| Rect::from_min_size(at.get(), size.get()))
-            .filter(Rect::is_positive);
-        untrack(|| float(shown));
-    });
-    on_cleanup(move || float(None));
     let level = create_memo(move || dock.bar_level());
     let layer = NodeRef::new();
     let view = view! {
@@ -1890,5 +1866,3 @@ fn DockBarPanel(dock: State, bar: Prop<Option<TabId>>) -> NodeId {
 }
 
 pub(crate) type BarCovers = HashMap<(TabId, DockEdge, DockAlign), Rect>;
-
-pub(crate) type BarFloats = HashMap<(DockEdge, DockAlign), Rect>;

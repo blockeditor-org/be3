@@ -11,6 +11,7 @@ fn a_granted_instance_hears_what_is_published_and_its_calls_are_taken() {
     if !cfg!(target_os = "linux") {
         return;
     }
+    naming_the_shell();
     let power = be_sdk_app_host::published::watching(be_sdk_api::PowerWatch::OPEN).unwrap();
     be_host_base::watches::publish_encoded(power.open, vec![1]);
     let mut ends = Ends::granted("be3:desktop");

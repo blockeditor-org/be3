@@ -72,7 +72,7 @@ fn what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back() {
         "a declaration sent again shows the same image, not one to upload anew"
     );
 
-    let tab = TabId::new(1);
+    let tab = TabId::new(5);
     let rect = Rect::from_min_size(pos2(4.0, 8.0), vec2(300.0, 200.0));
     for place in [
         DockWindowPlace::Hidden,

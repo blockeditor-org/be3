@@ -411,7 +411,6 @@ struct State {
     spring: floating::Sprung,
     /// Where each screen keeps the windows opened from it, as its last layout's frame report
     /// said (`frame-report.work-area`).
-    work_areas: HashMap<ScreenId, Insets>,
     /// Where the pointer last was, in the root's points
     /// (`Embedded::note_pointer`): where one of them opened at the pointer opens.
     pointer: Pos2,
@@ -616,7 +615,6 @@ impl Embedded {
             spring: floating::Sprung::default(),
             idle: false,
             pointer: Pos2::ZERO,
-            work_areas: HashMap::default(),
             failure: None,
             waiting: Vec::new(),
             stop: Rc::clone(&stop),
@@ -855,12 +853,6 @@ impl Embedded {
     /// Whether its editor `editor` is presented, itself or within an editor that is.
     pub(crate) fn in_presentation(&self, editor: EditorInstanceId) -> bool {
         self.state.borrow().shown(editor).presenting
-    }
-
-    /// What its last layout keeps of `screen` from the windows opened over it, such as a desktop's
-    /// bars (`frame-report.work-area`).
-    pub fn work_area(&self, screen: ScreenId) -> Option<Insets> {
-        self.state.borrow().work_areas.get(&screen).copied()
     }
 
     /// Keeps the windows it opened where the root now has them (`Embedding::set_window_room`).
@@ -2904,10 +2896,6 @@ impl State {
                     if report.anchored.is_none() && report.backdrop.is_some() {
                         self.last_backdrop.clone_from(&report.backdrop);
                     }
-                    match report.work_area {
-                        Some(area) => self.work_areas.insert(report.screen, area),
-                        None => self.work_areas.remove(&report.screen),
-                    };
                     if let Some((tree, kept)) =
                         report.description.as_ref().and_then(|description| {
                             let tree = description.tree.clone()?;

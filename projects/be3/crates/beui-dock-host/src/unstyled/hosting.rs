@@ -11,8 +11,8 @@ use beui_dock::{
     DockHostSlot, DockHosted, DockJoin, DockRequest, DockSnap, DockWindowPlace,
 };
 use beui_dock_state::{
-    DockAlign, DockEdge, DockMode, DockSpec, DockSpecNode, DockState, GroupId, LeafId, TabId,
-    joined_host, joined_key,
+    DockEdge, DockMode, DockSpec, DockSpecNode, DockState, GroupId, LeafId, TabId, joined_host,
+    joined_key,
 };
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::*;
@@ -22,10 +22,9 @@ use beui_view::types::{Color, Modifiers, Pos2, Rect};
 
 use super::dialog::{DialogParts, DockDialogHandle, DockDialogSheetHandle};
 use super::{
-    BarCovers, BarFloats, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle,
-    DockChromeHandle, DockConfig, DockCurves, DockGripHandle, DockPreviewHandle,
-    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
-    DockTabHandle, DockTabKeys,
+    BarCovers, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle,
+    DockConfig, DockCurves, DockGripHandle, DockPreviewHandle, DockSplitterHandle, DockStackHandle,
+    DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle, DockTabKeys,
 };
 use beui_components_unstyled::PopupHandle;
 pub use manager::{DockArea, DockWindowActions, holding_area};
@@ -136,7 +135,6 @@ pub struct DockHostLayout {
     mode: Signal<DockMode>,
     covers: Signal<BarCovers>,
     attention: Signal<(u64, Option<TabId>)>,
-    floats: Signal<BarFloats>,
     covered: Signal<bool>,
     reveal: super::reveal::BandReveal,
     area: Signal<Rect>,
@@ -200,7 +198,6 @@ impl DockHostLayout {
             mode: create_signal(DockMode::Tiled),
             covers: create_signal(BarCovers::default()),
             attention: create_signal((0, None)),
-            floats: create_signal(BarFloats::default()),
             covered: create_signal(false),
             reveal: super::reveal::BandReveal::new(),
             area: create_signal(Rect::ZERO),
@@ -257,13 +254,6 @@ impl DockHostLayout {
     /// How far the hidden band along `edge` is out, tracked.
     pub fn revealed(&self, edge: DockEdge) -> f32 {
         self.reveal.amount(edge)
-    }
-
-    /// Where the dock bars floating over this place are, in the dock's coordinates, so the owner can keep
-    /// toasts and the like clear of them.
-    pub fn over_bars_rect(&self, edge: DockEdge, align: DockAlign) -> Option<Rect> {
-        self.floats
-            .with(|floats| floats.get(&(edge, align)).copied())
     }
 
     pub fn window_rect(&self, tab: TabId) -> Option<Rect> {
@@ -885,7 +875,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 bar_band,
                 covers: layout.covers,
                 attention: layout.attention,
-                floats: layout.floats,
                 covered: layout.covered,
                 reveal: layout.reveal,
                 area: layout.area,

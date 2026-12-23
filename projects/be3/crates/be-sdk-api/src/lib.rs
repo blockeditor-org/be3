@@ -759,13 +759,6 @@ pub mod types {
         /// The view closes when the app's layout no longer lists its
         /// screen.
         pub anchored: Option<AnchoredPlacement>,
-        /// Where the windows the app opens from this view are kept, as
-        /// insets from the view's edges: the view less the bars it keeps
-        /// along them. The host keeps each window it shows for the app
-        /// wholly inside the work area of the display the window is on,
-        /// on the edges where that area is inset. `none` when the view
-        /// keeps no such area.
-        pub work_area: Option<Insets>,
         /// The opaque color the view is cleared to, when it is opaque: the
         /// host fills the view's rect with it under the view's children, so
         /// space the view leaves for a child shows it, never what is behind
