@@ -116,6 +116,7 @@ impl be_block_type_host::Host for Shared {
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         held.blocks.remove(&block);
         held.replica_heads.remove(&block);
+        held.holding.remove(&block);
         held.described.remove(&block);
         held.graph.forget_derived(block);
         held.graph.forget_reported_head(block);
@@ -132,13 +133,15 @@ impl be_block_type_host::Host for Shared {
     fn status(shared: &Arc<Mutex<Self>>, block: Uuid, status: &Status) {
         let locked = {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            let before = match held.replica_heads.get(&block) {
-                Some(head) => *head,
+            let said = held.replica_heads.get(&block).copied();
+            let before = match said {
+                Some((head, _)) => head,
                 // It opens on what the graph knows, and saved nothing yet.
                 None => held.graph.get(block).and_then(|node| node.head),
             };
             if status.undo.is_some() {
-                held.replica_heads.insert(block, status.head);
+                held.replica_heads
+                    .insert(block, (status.head, status.clean));
             }
             match status.holder {
                 true => held.holding.insert(block),
@@ -150,14 +153,17 @@ impl be_block_type_host::Host for Shared {
                     held.search.sealed(block);
                 }
                 held.touch(block);
-                // A replica that opens on nothing saved has saved nothing: what it said stands.
-                if status.head.is_some()
-                    && let Some((from, message)) = held.module_error.take()
-                {
-                    match from == block && held.error.as_ref() == Some(&message) {
-                        true => held.error = None,
-                        false => held.module_error = Some((from, message)),
-                    }
+            }
+            // A replica that opens on nothing saved has saved nothing: what it said stands. One
+            // whose edits are in its head after all, undone, saves nothing either, but nothing
+            // of them is refused any more.
+            let undone = status.clean && said.is_some_and(|(_, clean)| !clean);
+            if (undone || before != status.head && status.head.is_some())
+                && let Some((from, message)) = held.module_error.take()
+            {
+                match from == block && held.error.as_ref() == Some(&message) {
+                    true => held.error = None,
+                    false => held.module_error = Some((from, message)),
                 }
             }
             // Read first: a write through `Part` copies what a `Seen` handed over shares, and

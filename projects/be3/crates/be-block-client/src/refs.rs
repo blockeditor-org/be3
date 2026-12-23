@@ -2456,6 +2456,16 @@ impl Refs {
             .unwrap_or_default()
     }
 
+    /// The blocks with entries `not_appended` keeps, each with why the first was refused.
+    pub fn blocks_not_appended(&self) -> Vec<(Uuid, String)> {
+        let state = self.state.lock().unwrap();
+        let first = state.not_appended.iter().filter_map(|(block, held)| {
+            let (_, refused) = held.first_key_value()?;
+            Some((*block, refused.why.clone()))
+        });
+        first.collect()
+    }
+
     /// Lets go of the refused entry `id` of `block`.
     pub fn let_go_refused(&self, block: Uuid, id: Uuid) -> Result<(), StoreError> {
         let mut rows = Vec::new();
@@ -4317,22 +4327,6 @@ impl Refs {
                     .unsent
                     .get(&block)
                     .is_some_and(|unsent| unsent.commits().contains(&commit)))
-    }
-
-    /// The commits taken back (`withdraw_numbered`) that the server refused with a code it gives
-    /// the same content every time.
-    pub fn never_taken(&self) -> Vec<(CommitId, ErrorCode)> {
-        let state = self.state.lock().unwrap();
-        state
-            .withdrawn
-            .iter()
-            .filter_map(|(commit, why)| match why {
-                Aside::Refused(code @ (ErrorCode::InvalidRequest | ErrorCode::ObjectTooLarge)) => {
-                    Some((*commit, *code))
-                }
-                _ => None,
-            })
-            .collect()
     }
 
     /// Whether the entries of `block`'s log wait: the server does not have it, or this account
