@@ -18,8 +18,8 @@ use be_sdk_beui::beui::{NodeId, Rect};
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, DisplaysWatch, Editor,
     EditorHost, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
-    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, ShareLink,
-    ShellDialog, WindowsWatch,
+    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
+    ShareLink, ShellDialog, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -1586,7 +1586,7 @@ pub fn PanelStatus(state: ReadSignal<ChildState>, loading: String) -> NodeId {
                 <Show
                     value={error}
                     fallback={move || view! {
-                        <LoadingState label={loading} />
+                        <LoadingPane label={loading} />
                     }}
                 >|error: ReadSignal<String>|
                     <EmptyState title={error} />

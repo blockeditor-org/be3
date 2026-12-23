@@ -11,7 +11,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, CursorIcon, Key, KeyPress, NodeId, Vec2};
-use be_sdk_beui::{ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor};
+use be_sdk_beui::{ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, LoadingPane};
 use uuid::Uuid;
 
 use super::slides::{Notes, Slides};
@@ -242,7 +242,7 @@ fn SlideStatus(state: ReadSignal<ChildState>) -> NodeId {
                 <Show
                     value={problem}
                     fallback={|| view! {
-                        <LoadingState label="Loading this slide" />
+                        <LoadingPane label="Loading this slide" />
                     }}
                 >|problem: ReadSignal<String>|
                     <EmptyState title={problem} />
