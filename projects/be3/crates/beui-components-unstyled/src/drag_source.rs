@@ -628,7 +628,8 @@ fn carrying(
                 }) as Keys,
             ),
             // Focused within, it moves one place with Ctrl+Shift and an arrow once the
-            // focused node has turned the key down.
+            // focused node has turned the key down. With nothing focused every listener hears a
+            // key, and none of them is the one to move.
             false => {
                 beui_view::reactive::on_key(
                     KeyAt::Node(source),
@@ -637,6 +638,7 @@ fn carrying(
                     move |event| {
                         event
                             .press()
+                            .filter(|_| event.target.node.is_some())
                             .is_some_and(|press| step_keys(press, drag, at, &keyboard_lift))
                     },
                 );

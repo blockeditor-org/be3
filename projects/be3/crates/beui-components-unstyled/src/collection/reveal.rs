@@ -39,7 +39,7 @@ where
         let arrangement = arranged.get()?;
         arrangement.roving.keys().track();
         measure(arrangement.list.try_get()?).track();
-        arrangement.roving.node_of(key)
+        arrangement.entry(key)
     };
     let astray = create_memo(move || {
         let shown = arranged.get()?.shown.get()?;

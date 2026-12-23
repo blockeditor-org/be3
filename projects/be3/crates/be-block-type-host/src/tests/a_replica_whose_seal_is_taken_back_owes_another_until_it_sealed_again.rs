@@ -29,7 +29,7 @@ fn a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again() {
         );
         assert_eq!(peer.local_head(block), on);
         replicas.hold_rejoins(true);
-        let commits = crate::replicas::refused_commits(&peer, block);
+        let commits = crate::replicas::unsent_commits(&peer, block);
         replicas.drained((&peer, &shared), block, true, commits);
         assert_eq!(
             replicas.counts().0.len(),

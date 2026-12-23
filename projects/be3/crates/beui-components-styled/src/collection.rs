@@ -7,33 +7,39 @@ use crate::context_menu::MenuFace;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::state_shade::StateShade;
-use crate::text::TextSize;
+use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
+use crate::theme::{Density, use_density};
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
+use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CollectionEntryHandle, CollectionItem, ItemMenu, PopupHandle, TextInputHandle, TextRowHandle,
+    ButtonHandle, CollectionEntryHandle, CollectionItem, ItemMenu, PopupHandle, PopupTriggerHandle,
+    TextInputHandle, TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, Direction};
+use beui_view::types::icons::ICON_ELLIPSIS;
+use beui_view::types::{Align, Direction, TextAlign};
 
 mod grid;
+mod groups;
 mod list;
 mod tree;
 
 pub use grid::CollectionGrid;
+pub use groups::CollectionGroups;
 pub use list::CollectionList;
 pub use tree::CollectionTree;
 
 const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 
-/// Items addressed by their keys, which a [`CollectionTree`], a [`CollectionGrid`] or a
-/// [`CollectionList`] in it shows:
-/// unstyled's `Collection`, which says how they are selected in and opened, with menus, and
-/// entries that glide aside for what is carried over them. A name is edited in the entry, and an
-/// entry that what is carried would drop into is outlined.
+/// Items addressed by their keys, which a [`CollectionTree`], a [`CollectionGrid`], a
+/// [`CollectionList`] or [`CollectionGroups`] in it shows: unstyled's `Collection`, which says how
+/// they are selected in and opened, with menus, and entries that glide aside for what is carried
+/// over them. A name is edited in the entry, and an entry that what is carried would drop into is
+/// outlined.
 #[component]
 pub fn Collection<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::CollectionApi<K>>,
@@ -143,6 +149,61 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
             .then_some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
     });
     (fill, border)
+}
+
+/// The button for the menu of the entry whose content it is placed in, which has one: a tree's
+/// rows place it at their end themselves. Under `Density::Comfortable` it is large enough to tap.
+#[component]
+pub fn CollectionEntryMenuButton() -> NodeId {
+    view! {
+        <unstyled::CollectionEntryMenuButton>|handle: PopupTriggerHandle|
+            <MenuButtonFace handle />
+        </unstyled::CollectionEntryMenuButton>
+    }
+}
+
+#[component]
+fn MenuButtonFace(handle: PopupTriggerHandle) -> NodeId {
+    let PopupTriggerHandle {
+        open,
+        button:
+            ButtonHandle {
+                hovered,
+                active,
+                focused,
+                tooltip,
+                ..
+            },
+    } = handle;
+    let fill = create_memo(move || match (active.get() || open.get(), hovered.get()) {
+        (true, _) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::State(StateShade::Hover),
+        (false, false) => ColorRole::None,
+    });
+    let color = create_memo(move || match hovered.get() || active.get() || open.get() {
+        true => TextColor::Default,
+        false => TextColor::Muted,
+    });
+    let density = use_density();
+    let (extent, glyph) = (
+        create_memo(move || match density.get() {
+            Density::Compact => Size::Sm,
+            Density::Comfortable => Size::Xl,
+        }),
+        create_memo(move || match density.get() {
+            Density::Compact => TextSize::Xs,
+            Density::Comfortable => TextSize::Lg,
+        }),
+    );
+    view! {
+        <Tooltip label={tooltip}>
+            <Frame width={extent} height={extent} fill={fill} focus={focused} radius=Radius::Sm>
+                <Text size={glyph} color={color} align=TextAlign::Center>
+                    <Icon glyph=ICON_ELLIPSIS />
+                </Text>
+            </Frame>
+        </Tooltip>
+    }
 }
 
 /// The test id of a part of the entry `named`, if it is named.

@@ -15,15 +15,13 @@ use crate::drag_board::drag_board;
 use crate::drop_site::{slots_in, use_drop_site};
 use accesskit::{Live, Node, Role};
 use beui_view::components::overlay::Overlay;
-use beui_view::drag::{
-    After, Carry, DragPoint, DragSpec, closest, fixed, floating, into, move_after,
-};
+use beui_view::drag::{After, Carry, DragPoint, DragSpec, closest, floating, move_after};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
-use beui_view::reactive::{KeyAt, NodeId, OverlayAnchor};
+use beui_view::reactive::{NodeId, OverlayAnchor};
 use beui_view::types::{
-    CursorIcon, Direction, FingerClaim, Key, KeyPhase, LayerLevel, Placement, PointerPress, Pos2,
-    Rect, input::PointerId,
+    CursorIcon, Direction, FingerClaim, LayerLevel, Placement, PointerPress, Pos2, Rect,
+    input::PointerId,
 };
 
 use crate::glide::{GlideApi, GlideHold};
@@ -57,8 +55,6 @@ struct State<K: 'static, P: 'static> {
     direction: Prop<Direction>,
     payload: Func<K, Option<P>>,
     disabled: Prop<bool>,
-    fixed: Prop<bool>,
-    slot: Option<Func<P, Option<usize>>>,
     lifts_on_long_press: bool,
     text: Callback<K, String>,
     on_move: Callback<ReorderMove<K, P>>,
@@ -206,8 +202,7 @@ where
 }
 
 /// The places a carried `payload` can land in this list: its own row's among the rows,
-/// or, from elsewhere, one at each gap; a `fixed` list offers only where it sorts the item
-/// (its own row's home, or the place `slot` names).
+/// or, from elsewhere, one at each gap.
 fn spec<K, P>(stored: Stored<State<K, P>>, payload: P) -> DragSpec<After<K>>
 where
     K: Clone + Eq + Hash + 'static,
@@ -215,7 +210,6 @@ where
 {
     stored.with(|state| {
         let own = state.carried.get_untracked();
-        let keys = state.keys.get_untracked();
         let slots = slots_in(
             state.area,
             state.parting.rows,
@@ -229,43 +223,15 @@ where
             true => None,
             false => Some(floating()),
         };
-        let reach = move |spec: DragSpec<After<K>>| match far.clone() {
-            Some(far) => spec.when_far(far),
-            None => spec,
-        };
-        if !state.fixed.get_untracked() {
-            // Sticky by the spacing between rows: a row trades places with its neighbour once
-            // its leading edge passes the neighbour's middle, having covered half of it,
-            // whatever their lengths.
-            return reach(
-                closest(slots)
-                    .with_distance(state.parting.spacing())
-                    .following(direction),
-            );
-        }
-        // A fixed list sorts its rows itself: its own row floats at once, its slot kept
-        // open, and let go over this list it lands home.
-        if let Some(own) = &own {
-            let home = keys.iter().position(|key| key == own).unwrap_or(0);
-            return into(
-                state.area,
-                After(home.checked_sub(1).map(|at| keys[at].clone())),
-            );
-        }
-        let index = match &own {
-            Some(_) => None,
-            None => state
-                .slot
-                .and_then(|slot| slot.call(payload))
-                .map(|index| index.min(keys.len())),
-        };
-        let after = index.map(|index| After(index.checked_sub(1).map(|at| keys[at].clone())));
-        match slots
-            .into_iter()
-            .find(|slot| Some(&slot.drop) == after.as_ref())
-        {
-            Some(slot) => reach(fixed(slot).following(direction)),
-            None => floating(),
+        // Sticky by the spacing between rows: a row trades places with its neighbour once its
+        // leading edge passes the neighbour's middle, having covered half of it, whatever their
+        // lengths.
+        let near = closest(slots)
+            .with_distance(state.parting.spacing())
+            .following(direction);
+        match far {
+            Some(far) => near.when_far(far),
+            None => near,
         }
     })
 }
@@ -340,10 +306,7 @@ where
     P: Clone + PartialEq + 'static,
 {
     let moved = stored.with(|state| {
-        if !can_drag(state, &key)
-            || state.fixed.get_untracked()
-            || state.carried.with_untracked(Option::is_some)
-        {
+        if !can_drag(state, &key) || state.carried.with_untracked(Option::is_some) {
             return None;
         }
         let keys = state.keys.get_untracked();
@@ -409,8 +372,6 @@ pub fn Reorder<K, P>(
     payload: Func<K, Option<P>>,
     accepts: Option<Func<P, bool>>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = false)] fixed: Prop<bool>,
-    slot: Option<Func<P, Option<usize>>>,
     /// Whether a finger's long press lifts a row; off, the long press is the row's menu, and
     /// a finger lifts a row by dragging it across the list.
     #[prop(default = false)]
@@ -484,8 +445,6 @@ where
         direction,
         payload,
         disabled,
-        fixed,
-        slot,
         lifts_on_long_press,
         text,
         on_move,
@@ -629,7 +588,7 @@ fn ReorderStatus(announcement: ReadSignal<String>) -> NodeId {
     }
 }
 
-/// One row of a `Reorder`, which a pointer or the keyboard (Alt and an arrow) carries: a
+/// One row of a `Reorder`, which a pointer or the keyboard (Ctrl+Shift and an arrow) carries: a
 /// `PartingEntry` of the list's parting, so it parts and glides as the list's rows do.
 #[component]
 pub fn ReorderEntry<K, P>(
@@ -651,11 +610,8 @@ where
     let own = state.with(|state| state.own);
     let mine =
         create_memo(move || carried.with(|carried| key.with(|key| carried.as_ref() == Some(key))));
-    let fixed = state.with(|state| state.fixed);
-    // Carried and on a place in this list: shown there, following the pointer along it; a
-    // fixed list keeps the row's slot open instead, empty, while its preview floats.
+    // Carried and on a place in this list: shown there, following the pointer along it.
     let lifted = create_memo(move || mine.get() && over_here.get());
-    let held = create_memo(move || lifted.get() && !fixed.get());
     // Carried off this list (floating, or over another): the row folds away, and comes back
     // from where it was let go if it is not taken.
     let away = create_memo(move || mine.get() && !over_here.get());
@@ -698,7 +654,7 @@ where
     // to its slot.
     let holding = Cell::new(false);
     create_effect(move || {
-        let frame = held
+        let frame = lifted
             .get()
             .then(|| own.with(|own| own.as_ref().and_then(|own| drag_board().frame_of(own))))
             .flatten();
@@ -712,18 +668,7 @@ where
             api.get().hold(at.map(|at| GlideHold { at, along }))
         });
     });
-    // A fixed list keeps its own row's slot open, empty, while the row's preview floats.
-    let hidden = create_memo(move || lifted.get() && fixed.get());
-    // The preview, at the list's root, is the row a screen reader finds then: the empty slot
-    // leaves the accessibility tree, unless the keyboard carries the row or the focus is
-    // within it, which a screen reader keeps reading where it is.
     let row = NodeRef::new();
-    let focus_within = holds_focus(row);
-    let unread = create_memo(move || {
-        hidden.get()
-            && !focus_within.get()
-            && !untrack(|| drag_board().carried_by(PointerId::Keyboard))
-    });
     // Where the carry was last drawn while the row was away, to glide back in from.
     let last = Rc::new(Cell::new(None::<Pos2>));
     {
@@ -772,66 +717,42 @@ where
         }
         on_click.call(());
     };
-    let drag = Func::new(move |_: PointerPress| lift(state, key.get_untracked()));
+    let source = NodeRef::new();
+    let drag = Func::new(move |press: PointerPress| {
+        let carry = lift(state, key.get_untracked())?;
+        if press.pointer != PointerId::Keyboard {
+            return Some(carry);
+        }
+        // The keyboard steps from the row's place, though it may still be gliding there.
+        let item = Rect::from_min_size(Pos2::ZERO - press.size / 2.0, press.size);
+        let gliding = api.get().displacement();
+        Some(carry.lifted_from(source.get(), item.translate(-gliding)))
+    });
     let lifts_on_long_press = state.with(|state| state.lifts_on_long_press);
     let press = crate::Press::new().on_click_at(clicked);
     let drag_source = crate::DragSource::new(drag)
+        .node(source)
         .drag(crate::Drag::new().press(press))
         .lifts_on_long_press(lifts_on_long_press)
         .build();
     let shown = view! {
-        <Frame
-            opacity={move || match hidden.get() {
-                true => 0.0,
-                false => 1.0,
-            }}
-            accessibility_hidden={unread}
+        <Interactive
+            @node_ref={&source}
+            presses={drag_source.presses()}
+            every_sample={drag_source.every_sample()}
+            on_pointer={drag_source.on_pointer()}
+            takes={drag_source.takes(move || match draggable.get() {
+                true => FingerClaim::along(direction.get().across()),
+                false => FingerClaim::none(),
+            })}
+            cursor
         >
-            <Interactive
-                @node_ref={&drag_source.node()}
-                presses={drag_source.presses()}
-                every_sample={drag_source.every_sample()}
-                on_pointer={drag_source.on_pointer()}
-                takes={drag_source.takes(move || match draggable.get() {
-                    true => FingerClaim::along(match direction.get() {
-                        Direction::Horizontal => Direction::Vertical,
-                        Direction::Vertical => Direction::Horizontal,
-                    }),
-                    false => FingerClaim::none(),
-                })}
-                cursor
-            >
-                <CarryFace carried={drag_source.clone()}>{face}</CarryFace>
-            </Interactive>
-        </Frame>
+            <CarryFace carried={drag_source.clone()}>{face}</CarryFace>
+        </Interactive>
     };
-    let glide = view! {
-        <PartingEntry parting item={key} api from={from} raised={raised}>{shown}</PartingEntry>
-    };
-    row.fill(glide);
-    on_key(
-        KeyAt::Node(row),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let Some(press) = event.press() else {
-                return false;
-            };
-            if !press.pressed
-                || !press.modifiers.alt
-                || press.modifiers.ctrl
-                || press.modifiers.shift
-            {
-                return false;
-            }
-            let by = match (direction.get_untracked(), press.key) {
-                (Direction::Vertical, Key::ArrowUp) | (Direction::Horizontal, Key::ArrowLeft) => -1,
-                (Direction::Vertical, Key::ArrowDown)
-                | (Direction::Horizontal, Key::ArrowRight) => 1,
-                _ => return false,
-            };
-            step(state, key.get_untracked(), by)
-        },
-    );
-    glide
+    view! {
+        <PartingEntry @node_ref={&row} parting item={key} api from={from} raised={raised}>
+            {shown}
+        </PartingEntry>
+    }
 }

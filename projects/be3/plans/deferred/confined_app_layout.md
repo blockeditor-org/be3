@@ -1,11 +1,11 @@
 # Confined apps: a layout service that wraps an app
 
-Depends on: projects/be3/plans/a_shared_layout_tree.md, and projects/be3/plans/a_smaller_app_protocol.md step 5 (the
-grant to show anything outside an app's rectangle).
+Depends on: projects/be3/plans/a_shared_layout_tree.md, and projects/be3/plans/a_smaller_app_protocol.md step 5
+(grants as interfaces a manifest names).
 
 Deferred: plugins are trusted for now (projects/be3/decisions/plugins_are_trusted_for_now.md), so every app
-holds the grant to show anything outside its rectangle. This is the design for when an app does
-not.
+may show anything outside its rectangle, and no grant says so: one every app held would check
+nothing. This plan adds that grant, and is the design for an app that does not hold it.
 
 ## The design
 

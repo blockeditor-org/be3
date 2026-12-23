@@ -1,26 +1,33 @@
 use std::hash::Hash;
 
+use super::groups::Header;
 use super::{RenameField, highlight, part_id};
+use crate::Length;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
 use crate::row::{RowLabel, RowSize};
 use crate::text::TextColor;
-use crate::tokens::{Size, Space};
+use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{CollectionEntriesHandle, CollectionEntryHandle};
+use beui_view::primitives::VirtualList;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
 
-/// The [`Collection`](super::Collection) it is placed in as rows down a column: the face of
-/// unstyled's `CollectionList`, which says how they are walked. A row is `size` large and shows its
-/// `leading`, boxed as large as a row's icon, and its `content`, or without one its item's label
-/// over its description. It has no `Scroll` of its own: it goes among other things in one.
+/// The [`Collection`](super::Collection) it is placed in as rows along `direction`, down a column
+/// or side by side: the face of unstyled's `CollectionList`, which says how they are walked. A row
+/// is `size` large and shows its `leading`, boxed as large as a row's icon, and its `content`, or
+/// without one its item's label over its description. It has no `Scroll` of its own: it goes among
+/// other things in one. Given an `item_size`, about how long a row is along `direction`, it builds
+/// only the rows in view, for a list too long to build whole.
 #[component]
 pub fn CollectionList<K>(
     keys: Prop<Vec<K>>,
+    #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
     #[prop(default = RowSize::Compact)] size: RowSize,
     #[prop(default = Space::None)] spacing: Prop<Space>,
+    item_size: Option<f32>,
     entry_test_id: Option<Func<K, String>>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     #[prop(children)] content: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
@@ -29,37 +36,132 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
+    let direction = create_memo(move || direction.get());
+    let spacing = create_memo(move || spacing.get());
+    // A row of a `VirtualList` has the space after it as its own.
+    let margin = item_size.map(|_| {
+        create_memo(move || match direction.get() {
+            Direction::Vertical => Padding::ZERO.bottom(spacing.get()),
+            Direction::Horizontal => Padding::ZERO.right(spacing.get()),
+        })
+    });
     view! {
-        <unstyled::CollectionList keys>|rows: CollectionEntriesHandle<K>|
-            <List spacing>
-                <ForEach value={rows.keys} handle={rows.entries}>|key: K|
-                    <Row key={key} entry_test_id size leading content />
-                </ForEach>
+        <unstyled::CollectionList keys direction={direction}>|rows: CollectionEntriesHandle<K>| {
+            let row = RenderFn::new(move |key: Prop<K>| view! {
+                <Row key entry_test_id size margin leading content />
+            });
+            view! {
+                <Rows rows direction={direction} spacing item_size row />
+            }
+        }</unstyled::CollectionList>
+    }
+}
+
+/// The rows of an arrangement along `direction`, `row` for each: all of them, `spacing` apart, or
+/// with an `item_size`, which is about how long one is, those in view.
+#[component]
+pub(super) fn Rows<K>(
+    rows: CollectionEntriesHandle<K>,
+    #[prop(default = create_memo(|| Direction::Vertical))] direction: Memo<Direction>,
+    spacing: Prop<Space>,
+    item_size: Option<f32>,
+    row: RenderFn<Prop<K>, NodeId>,
+) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let CollectionEntriesHandle {
+        keys,
+        entries,
+        virtual_list,
+        room,
+    } = rows;
+    // Rows of a column are as wide as it, and those beside each other as tall as each is.
+    let align = create_memo(move || match direction.get() {
+        Direction::Vertical => Align::Stretch,
+        Direction::Horizontal => Align::Start,
+    });
+    let shown = match item_size {
+        None => view! {
+            <List direction={direction} align={align} spacing>
+                <ForEach value={keys} handle={entries}>|key: K| {
+                    row.call(Prop::Static(key))
+                }</ForEach>
             </List>
-        </unstyled::CollectionList>
+        },
+        Some(item_size) => view! {
+            <VirtualList
+                direction={direction}
+                @node_ref=&virtual_list
+                value={keys}
+                handle={entries}
+                item_size
+                overscan=item_size
+            >|key: ReadSignal<K>| {
+                row.call(key.into_prop())
+            }</VirtualList>
+        },
+    };
+    view! {
+        <List direction={direction} spacing=Space::None>
+            <Show value={room}>|room: ReadSignal<f32>| {
+                let along = move |way| match direction.get() == way {
+                    true => Length::Size(Size::Custom(room.get())),
+                    false => Length::INTRINSIC,
+                };
+                view! {
+                    <Frame
+                        width={move || along(Direction::Horizontal)}
+                        height={move || along(Direction::Vertical)}
+                    />
+                }
+            }</Show>
+            {shown}
+        </List>
     }
 }
 
 #[component]
-fn Row<K>(
-    key: K,
+pub(super) fn Row<K>(
+    key: Prop<K>,
     entry_test_id: Func<K, String>,
     size: RowSize,
+    /// The space after the row that is its own, if any.
+    #[prop(default = None)]
+    margin: Option<Memo<Padding>>,
+    /// What an expandable item is drawn as.
+    header: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let named = entry_test_id.call(key.clone());
-    let renaming = part_id(&named, "rename");
+    let named = key.clone().map(move |key| entry_test_id.call(key));
     view! {
         <unstyled::CollectionEntry
             entry_key={key}
             @test_id={named}
-        >|handle: CollectionEntryHandle<K>|
-            <EntryFace handle renaming size leading content />
-        </unstyled::CollectionEntry>
+        >|handle: CollectionEntryHandle<K>| {
+            if let Some(header) = header
+                && handle.item.with_untracked(|item| item.expandable)
+            {
+                return view! {
+                    <Header handle header />
+                };
+            }
+            let named = entry_test_id.call(handle.key.clone());
+            let renaming = part_id(&named, "rename");
+            let face = view! {
+                <EntryFace handle renaming size leading content />
+            };
+            match margin {
+                None => face,
+                Some(margin) => view! {
+                    <Frame padding={margin}>{face}</Frame>
+                },
+            }
+        }</unstyled::CollectionEntry>
     }
 }
 

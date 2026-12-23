@@ -447,16 +447,26 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
   tile of the row above or below as they wrapped (measured, so tiles of any width), a list box to
   assistive technology. `container` is the item whose children the tiles are, for what is dropped
   among them. The styled one takes a `TileSize`, which also sizes the picture its `leading` shows.
-- `CollectionList`: rows down a column, none beneath another. Styled's rows are a `RowSize` tall and
-  show the item's label over its description unless given `content`; it has no `Scroll`, so lists
-  under headings go in one scroll, each a `Collection` with the same `current` (the demo's
-  catalogue).
+- `CollectionList`: rows along a `direction`, down a column or side by side (a strip of slides, which
+  Left and Right walk), none beneath another. Styled's rows are a `RowSize` tall and show the
+  item's label over its description unless given `content`, and a button for its menu; it has no
+  `Scroll`, so lists under headings go in one scroll, each a `Collection` with the same `current` (the demo's
+  catalogue). Given an `item_size`, about how tall a row is, it builds only the rows in view (a
+  board's columns).
+- Styled's `CollectionGroups`: another face of `CollectionTree`, rows under headers. Its expandable
+  items are headers, drawn by `header` over the whole width, and the rest rows as `CollectionList`
+  shows them; it builds only the rows in view (the database's list).
 
 In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, and an entry's face
 places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a
 `CollectionTreeToggle`, a `CollectionEntryRename` while its handle reads `editing`, and a
-`CollectionEntryMenuButton`. `CollectionReveal` goes after a tree. Styled's arrangements are given
-`leading` and `content` for an entry, each called with its `CollectionEntryHandle`.
+`CollectionEntryMenuButton`. An arrangement too long to build whole is laid out in a `VirtualList`
+given its handle's `entries` and, as its `node_ref`, `virtual_list`: a `CollectionEntry` builds its
+face anew for each key its row is handed, and the focus sent to a row not built, or
+`CollectionApi::reveal`, scrolls to it. `CollectionReveal` goes after a tree. Styled's arrangements are given
+`leading` and `content` for an entry, each called with its `CollectionEntryHandle`. A tree's rows
+end in a button for the entry's menu; elsewhere `content` places a `CollectionEntryMenuButton`
+where it wants one (the filmstrip's, on the slide's name line).
 
 A collection behaves one way, whatever its arrangement:
 
@@ -496,7 +506,7 @@ itself, neither of which is a list of keys that wraps.
 
 A collection drags on the board (projects/be3/guides/beui/components.md, "Drag and drop"). `drag` gives
 what the items of some keys lift, a `Carry`, floating as the entry pressed: all that is selected
-when the drag begins on a selected entry, else that entry alone, which is then what is selected. `drops` lists what lands in it, a
+when the drag begins on a selected entry, else that entry alone, which is then what is selected where several can be. `drops` lists what lands in it, a
 `RowDrops::new(allows, commit)` for each type of payload: an item goes into a row
 (`RowDrop::Into`) over its middle, which outlines it, or beside it (`RowDrop::Among { parent,
 after }`, the shape of be-block-model's `Anchor`; `parent` is a grid's `container`) near its start and end, or up to its middle where the row takes
@@ -504,7 +514,15 @@ no drop into it. The entries part where it would go among them, and `commit` mov
 once, so the gap closes with it in it. `allows` is given
 what is carried once, as it is lifted, and answers what turns down a place that would change
 nothing, which it asks of each place the pointer comes to: work out there what is the same for
-every place.
+every place. All of the collection takes what is carried over it, and nothing beside it does: past
+the last entry is the last place, and an empty one has a first place, which its face holds `room`
+open for. One that may sort its entries gives `RowDrops::placed(places, commit)`, which says as an
+item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `new` is) or to the one
+place the sort has for it, wherever over the collection it is (`RowPlaces::sorted`). Entries that
+change under a carry give it its place anew. `CollectionApi::visited` is whether what is
+carried has a place there (a board outlines that column). A finger lifts an entry by holding it,
+or where that opens its `menu`, by dragging it across the way the entries scroll; along it, the
+finger scrolls.
 
 ## Claiming presses
 

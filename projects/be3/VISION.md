@@ -203,7 +203,7 @@ simple whatever that costs in application code. Each layer has a picture of what
   (`projects/be3/decisions/beui_styled_api_is_semantic.md`, `projects/be3/plans/beui_styled_semantic.md`).
 - **Collections** are one model shown in interchangeable arrangements: a folder as a tree or as
   icons keeps its selection, a rename in progress and a drag when the view changes, and a column
-  view or a treemap is another arrangement, not another component (`projects/be3/plans/beui_collections.md`).
+  view or a treemap is another arrangement, not another component (`projects/be3/plans/deferred/beui_collections.md`).
 - **The platforms** are a window library, like SDL or GLFW, that knows nothing of beui: windows,
   every event, pacing, the clipboard, files, the input method and accessibility, on every
   platform beui runs on. beui's runner is one program on them, and be-host's native shell
@@ -239,7 +239,7 @@ view a canvas, not part of it. `projects/be3/plans/deferred/canvas.md` has the p
 
 Where you find and organize everything. The file tree is today's only entry
 point (see Extension). A folder shows as a tree or as icons of either size, one collection
-in different arrangements, with columns to come (`projects/be3/plans/beui_collections.md`). Search, history, trash and export (`projects/be3/plans/deferred/daily_driver.md`, phase 7) come next.
+in different arrangements, with columns to come (`projects/be3/plans/deferred/beui_collections.md`). Search, history, trash and export (`projects/be3/plans/deferred/daily_driver.md`, phase 7) come next.
 `be sync` keeps a folder and a directory on disk in step both ways
 (`projects/be3/guides/sync.md`), so that be-host can one day hold its own source code while
 buck2, editors, CI and agents still read real files.

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use accesskit::Role;
 
 use super::drops::DraggedRow;
-use super::{CollectionItem, CollectionRoot, commanded};
+use super::{Arrangement, CollectionItem, CollectionRoot, commanded};
 use crate::menu_popup::{Menu, MenuPopup};
 use crate::menu_trigger::MenuTrigger;
 use crate::parting::PartingEntry;
@@ -75,10 +75,13 @@ enum Finish {
 /// One item of the arrangement it is placed in, by its key: one Tab stop among them all, at the
 /// focused entry (the current one, else the first). A press selects only where its face places a
 /// [`CollectionEntryArea`]; elsewhere it moves the focus alone.
+///
+/// A `VirtualList` hands its row one key after another: `face` is built anew for each, so nothing of
+/// one item is left in the next.
 #[component]
 pub fn CollectionEntry<K>(
-    entry_key: K,
-    #[prop(children)] face: Render<CollectionEntryHandle<K>, NodeId>,
+    entry_key: Prop<K>,
+    #[prop(children)] face: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
@@ -88,6 +91,37 @@ where
         .arranged
         .get_untracked()
         .expect("a `CollectionEntry` is placed in an arrangement of its `Collection`");
+    let shown = match entry_key.clone() {
+        Prop::Static(entry_key) => view! {
+            <KeyedEntry root arrangement entry_key face />
+        },
+        entry_key => view! {
+            <List spacing=0.0>
+                <Dynamic value={entry_key}>|entry_key: K|
+                    <KeyedEntry root arrangement entry_key face />
+                </Dynamic>
+            </List>
+        },
+    };
+    match arrangement.parting {
+        None => shown,
+        Some(parting) => view! {
+            <PartingEntry parting item={entry_key}>{shown}</PartingEntry>
+        },
+    }
+}
+
+/// The entry of one key.
+#[component]
+fn KeyedEntry<K>(
+    root: CollectionRoot<K>,
+    arrangement: Arrangement<K>,
+    entry_key: K,
+    face: RenderFn<CollectionEntryHandle<K>, NodeId>,
+) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
     let key = store(entry_key.clone());
     let item = create_memo(move || root.item.call(key.with(K::clone)));
     let selected = root.chosen.memo(entry_key.clone());
@@ -134,9 +168,8 @@ where
     let tree = arrangement.on_expand.is_some();
     let roving = arrangement.roving;
     let handle_key = entry_key.clone();
-    let parting_key = entry_key.clone();
-    let shown = view! {
-        <DraggedRow lift dragged>
+    view! {
+        <DraggedRow lift has_menu across={arrangement.across} dragged>
             <CompositeEntry
                 roving
                 item_key={entry_key.clone()}
@@ -214,12 +247,6 @@ where
                 }
             }</CompositeEntry>
         </DraggedRow>
-    };
-    match arrangement.parting {
-        None => shown,
-        Some(parting) => view! {
-            <PartingEntry parting item={parting_key}>{shown}</PartingEntry>
-        },
     }
 }
 
@@ -266,7 +293,7 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
     }
 }
 
-/// A button opening the menu of the [`CollectionEntry`] it is placed in, for one that has a menu.
+/// A button opening the menu of the [`CollectionEntry`] it is placed in, which has one.
 #[component]
 pub fn CollectionEntryMenuButton(
     #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,

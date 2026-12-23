@@ -84,6 +84,7 @@ mod a_collapsed_frame_in_a_list_takes_no_space_or_spacing;
 mod a_collapsed_frame_in_a_wrapping_list_neither_breaks_a_line_nor_spaces_one;
 mod a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away;
 mod a_collection_nobody_hears_the_selection_of_picks_one_item;
+mod a_collection_side_by_side_is_walked_along_and_parts_sideways;
 mod a_colon_in_a_text_area_offers_emoji_that_enter_inserts;
 mod a_color_input_opens_its_picker_from_the_swatch;
 mod a_color_input_reports_the_hex_it_was_typed;
@@ -170,6 +171,7 @@ mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
 mod a_docked_pane_lays_its_content_edge_to_edge;
 mod a_document_that_hands_tab_on_says_which_end_tab_went_past;
 mod a_double_tap_on_the_simulated_trackpad_locks_the_left_button_until_the_next_tap;
+mod a_drag_in_a_collection_that_picks_one_leaves_it_picked;
 mod a_drag_in_a_text_area_selects_and_reaches_nothing_around_it;
 mod a_drag_whose_moves_share_a_frame_with_its_press_and_release_keeps_both_ends;
 mod a_drawing_given_less_room_than_its_size_keeps_to_that_room;
@@ -228,8 +230,6 @@ mod a_fitted_sheet_taller_than_half_the_screen_stops_at_the_middle_and_scrolls;
 mod a_fitted_window_of_its_own_asks_its_host_for_the_size_it_measured;
 mod a_fixed_child_that_shrinks_gives_way_inside_a_shrinking_row;
 mod a_fixed_half_of_a_dock_keeps_its_width_when_the_dock_resizes;
-mod a_fixed_lists_carried_row_holding_the_focus_stays_read_in_its_slot;
-mod a_fixed_lists_carried_row_is_read_once_as_its_preview;
 mod a_floating_bar_grabbed_stays_floating_until_pulled_into_its_edge;
 mod a_floating_child_pins_itself_over_the_scroll_it_names;
 mod a_floating_overlay_follows_an_anchor_that_only_moves;
@@ -276,6 +276,7 @@ mod a_fullscreen_tabs_content_taking_the_keyboard_counts;
 mod a_fuzzy_command_palette_filters_as_it_is_typed_and_chooses_with_enter;
 mod a_gap_before_one_child_replaces_the_rows_spacing;
 mod a_gap_in_rich_text_takes_room_but_no_bytes;
+mod a_gap_opening_over_the_first_row_in_view_pushes_it_down;
 mod a_gap_shares_the_width_its_text_wraps_at;
 mod a_gathered_pane_folds_to_its_tabs_and_unfolds_for_a_tab;
 mod a_glide_armed_by_a_reorder_paints_where_it_was_and_springs_to_its_new_place;
@@ -294,6 +295,7 @@ mod a_grip_touch_cancelled_by_a_second_finger_lets_the_sheet_go;
 mod a_growing_child_stops_at_its_max_and_hands_the_rest_on;
 mod a_half_typed_date_field_goes_back_to_its_value_when_the_focus_leaves;
 mod a_headless_window_fills_its_screen_when_the_program_goes_fullscreen;
+mod a_held_finger_lifts_a_row_of_a_collection_that_has_no_menu;
 mod a_hidden_show_gives_its_share_of_the_space_to_its_visible_siblings;
 mod a_hidden_tabs_content_taking_the_keyboard_late_leaves_the_tab_shown_in_its_place;
 mod a_horizontal_scroll_lays_its_items_out_in_a_row;
@@ -353,6 +355,7 @@ mod a_locked_dock_tab_over_a_pane_outside_its_area_draws_no_drop_marker;
 mod a_locked_tab_over_a_pane_it_cannot_enter_is_offered_no_drop_there_and_goes_home;
 mod a_lone_child_fills_a_children_prop_as_a_run_of_one;
 mod a_long_change_is_cut_short_unless_asked_for_in_full;
+mod a_long_collection_builds_the_rows_in_view_and_the_keyboard_reaches_the_rest;
 mod a_long_press_in_a_text_area_selects_the_word_and_its_toolbar_steps_aside_while_a_handle_moves;
 mod a_long_press_in_a_zoomed_text_area_selects_the_word_and_its_handles_and_toolbar_follow_the_zoom;
 mod a_long_press_lifts_a_row_a_finger_then_moves;
@@ -499,6 +502,7 @@ mod a_reused_or_resumed_rich_layout_breaks_lines_as_a_fresh_one_would;
 mod a_roving_focus_keeps_one_tab_stop_that_follows_the_focus;
 mod a_row_added_to_a_for_each_keeps_the_sizes_the_rows_beside_it_chose;
 mod a_row_another_list_declines_glides_back_and_is_said_nowhere;
+mod a_row_arriving_above_a_carry_leaves_it_on_the_row_under_the_pointer;
 mod a_row_carried_into_another_list_opens_a_gap_and_drops_into_it;
 mod a_row_flicked_out_of_its_list_leaves_at_once_and_drops_where_it_is_let_go;
 mod a_row_let_go_away_from_every_list_glides_home_without_the_list_jumping;
@@ -755,8 +759,6 @@ mod accessibility_exposes_and_operates_a_button;
 mod accessibility_reports_and_steps_a_slider;
 mod accessibility_updates_leave_the_tree_a_fresh_build_would_make;
 mod activation_requires_a_matching_release_and_escape_cancels_it;
-mod alt_and_an_arrow_move_the_focused_dock_tab_along_its_bar;
-mod alt_and_an_arrow_move_the_focused_row_and_say_where_it_went;
 mod alt_arrows_walk_the_simulated_screen_reader_through_the_document;
 mod alt_dragging_a_tab_floats_it_in_a_window_over_the_pane_it_left;
 mod an_action_bar_keeps_the_pins_it_has_room_for_and_offers_the_rest;
@@ -781,6 +783,7 @@ mod an_embed_reports_its_placement_when_it_moves;
 mod an_embed_reports_the_rect_and_the_clip_it_was_laid_out_in;
 mod an_embed_taken_out_of_the_tree_forgets_where_it_was;
 mod an_embed_that_appears_in_a_rastered_window_is_placed_at_its_raster;
+mod an_empty_collection_parts_for_what_is_carried_over_it_and_takes_it;
 mod an_empty_field_shows_its_placeholder_until_something_is_typed;
 mod an_empty_view_builds_a_children_prop_with_nothing_in_it;
 mod an_error_toast_stays_until_it_is_dismissed;
@@ -889,6 +892,8 @@ mod ctrl_a_selects_everything_so_typing_replaces_the_value;
 mod ctrl_f_opens_the_find_bar_over_a_text_area;
 mod ctrl_home_and_ctrl_end_go_to_the_ends_of_a_text_area_and_shift_extends;
 mod ctrl_scrolling_a_pan_zoom_zooms_around_the_pointer;
+mod ctrl_shift_and_an_arrow_move_the_focused_dock_tab_along_its_bar;
+mod ctrl_shift_and_an_arrow_move_the_focused_row_and_say_where_it_went;
 mod ctrl_shift_f_moves_focus_between_the_inspector_and_the_document;
 mod ctrl_shift_i_opens_and_closes_the_inspector;
 mod ctrl_shift_m_toggles_responsive_design_mode;
@@ -2097,6 +2102,67 @@ pub(crate) fn PlainScroll(
     }
 }
 
+/// Two collections side by side, each too long to build whole, whose rows are carried within and
+/// between them: `drops` lists each row dropped, the collection and the row it went after.
+pub(crate) struct LongCollections {
+    pub(crate) harness: Harness,
+    pub(crate) drops: Signal<Vec<(usize, usize, Option<usize>)>>,
+}
+
+impl LongCollections {
+    pub(crate) fn new(rows: [usize; 2]) -> Self {
+        let drops = create_signal(Vec::new());
+        let document = build_node(move || {
+            let column = move |column: usize| {
+                let commit = move |row: usize, drop: RowDrop<usize>| {
+                    if let RowDrop::Among { after, .. } = drop {
+                        drops.update(|drops| drops.push((row, column, after)));
+                    }
+                };
+                view! {
+                    <Frame width=200.0 height=300.0 @test_id={format!("column.{column}")}>
+                        <Collection
+                            item={|key: usize| CollectionItem {
+                                label: format!("row {key}"),
+                                ..CollectionItem::default()
+                            }}
+                            drag={|keys: Vec<usize>| Some(crate::drag::Carry::new(keys[0]))}
+                            drops={vec![RowDrops::new(|_: &usize| |_: &RowDrop<usize>| true, commit)]}
+                        >||
+                            <Scroll @test_id={format!("scroll.{column}")}>
+                                <CollectionList
+                                    keys={(0..rows[column]).map(|row| column * 1000 + row).collect::<Vec<_>>()}
+                                    item_size=26.0
+                                    entry_test_id={|key: usize| format!("row.{key}")}
+                                />
+                            </Scroll>
+                        </Collection>
+                    </Frame>
+                }
+            };
+            view! {
+                <List direction=Direction::Horizontal spacing=8.0>{column(0)}{column(1)}</List>
+            }
+        });
+        let mut harness = Harness::new(document);
+        harness.settle();
+        Self { harness, drops }
+    }
+
+    pub(crate) fn built(&self, row: usize) -> Option<Rect> {
+        let node = self
+            .harness
+            .document()
+            .find_test_id(&format!("row.{row}"))?;
+        Some(self.harness.rect(node))
+    }
+
+    /// The middle of a row, as a pointer over it.
+    pub(crate) fn at(&self, row: usize) -> Pos2 {
+        self.built(row).expect("the row is built").center()
+    }
+}
+
 /// A collection of six rows, and what it says of them.
 pub(crate) struct CollectionRows {
     pub(crate) harness: Harness,
@@ -2526,6 +2592,23 @@ pub(crate) fn dock_of(tabs: usize) -> (Document, NodeId) {
         }
     });
     (document, dock.get())
+}
+
+/// Moves the focus with Tab to the dock's tab whose test id is `tab`.
+pub(crate) fn focus_dock_tab(harness: &mut Harness, tab: &str) {
+    for _ in 0..8 {
+        let within = harness.document().focus_ancestry();
+        let mut next = Some(harness.find(tab));
+        while let Some(node) = next {
+            if within.first() == Some(&node) {
+                return;
+            }
+            next = harness.document().arena.parent(node);
+        }
+        harness.key(Key::Tab, Modifiers::NONE);
+        harness.frame(Vec::new());
+    }
+    panic!("Tab reaches {tab}");
 }
 
 /// Whether the dock's action `id`, as the palette finds it from the focus, is enabled.

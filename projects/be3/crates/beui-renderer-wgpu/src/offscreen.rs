@@ -76,7 +76,7 @@ impl Renderer for OffscreenSurface {
     }
 
     fn provide(&self, setup: &mut Setup) {
-        setup.provide(self.setup());
+        self.gpu.provide(setup);
     }
 
     fn lose_device(&mut self) -> bool {
@@ -84,10 +84,7 @@ impl Renderer for OffscreenSurface {
         if self.shown.is_some() {
             return false;
         }
-        self.gpu.device.destroy();
-        // Its lost callback marks it stale (`watch_loss`), and is run by the poll that finds the
-        // device's last submission done: a poll that does not wait may find it still drawing.
-        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        self.gpu.lose();
         true
     }
 

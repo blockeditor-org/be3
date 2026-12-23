@@ -51,13 +51,22 @@ where
     root.arrange(
         Layout {
             roving,
-            along: Direction::Vertical,
+            along: create_memo(|| Direction::Vertical),
+            wraps: false,
             parts: create_memo(move || group.get()),
             ends: Func::new(move |keys: Vec<K>| ends(item, &keys)),
             gap: Func::new(move |drop| {
                 let (siblings, before) = keys.with(|keys| gap_before(item, keys, &drop))?;
                 group.set(siblings);
                 Some(before)
+            }),
+            last: Func::new(move |keys: Vec<K>| {
+                let top = keys.iter().rev();
+                let mut top = top.filter(|key| item.call((*key).clone()).depth == 0);
+                RowDrop::Among {
+                    parent: None,
+                    after: top.next().cloned(),
+                }
             }),
             shown,
             key_press: Func::new(move |(key, press): (K, KeyPress)| {

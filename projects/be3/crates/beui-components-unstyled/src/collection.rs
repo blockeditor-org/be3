@@ -12,7 +12,7 @@ use crate::parting::Parting;
 use crate::roving::{ItemMenus, Roving};
 use beui_view::drag::Carry;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, KeyPress, Modifiers};
+use beui_view::types::{Direction, KeyPress, Modifiers, Pos2, Rect};
 
 mod drops;
 mod entry;
@@ -23,7 +23,7 @@ mod reveal;
 mod tree;
 
 use drops::DropRows;
-pub use drops::{RowDrag, RowDrop, RowDrops};
+pub use drops::{RowDrag, RowDrop, RowDrops, RowPlaces};
 pub use entry::{
     CollectionEntry, CollectionEntryArea, CollectionEntryHandle, CollectionEntryMenuButton,
     CollectionEntryRename,
@@ -44,11 +44,16 @@ pub struct CollectionItem {
     pub expanded: bool,
 }
 
-/// What an arrangement gives its face, which lays its entries out in a base `List`: a `ForEach`
-/// over `keys` with `entries` as its `handle`, each a [`CollectionEntry`].
+/// What an arrangement gives its face, which lays its entries out in a base `List` with a `ForEach`,
+/// or in a `VirtualList`, over `keys` with `entries` as its `handle`, each a [`CollectionEntry`].
 pub struct CollectionEntriesHandle<K: 'static> {
     pub keys: Memo<Vec<K>>,
-    pub entries: Option<ForEachRef<K, NodeId>>,
+    pub entries: ForEachRef<K, NodeId>,
+    /// Put this on the `VirtualList` that shows them, if one does, as its `node_ref`.
+    pub virtual_list: NodeRef,
+    /// While there are no entries to part for what is carried here, how long it is, for the face to
+    /// hold that much open.
+    pub room: Memo<Option<f32>>,
 }
 
 /// An item asked to be opened.
@@ -94,6 +99,8 @@ pub(crate) struct CollectionRoot<K: 'static> {
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
     arranged: Signal<Option<Arrangement<K>>>,
+    /// What the collection is built as, all of which takes what is carried.
+    area: NodeRef,
 }
 
 impl<K> Clone for CollectionRoot<K> {
@@ -109,13 +116,17 @@ struct Layout<K: 'static> {
     roving: Roving<K>,
     /// The way an entry is split into the places beside it and the one into it: down a row,
     /// across a tile.
-    along: Direction,
+    along: Memo<Direction>,
+    /// Whether the entries are tiles that wrap, not one after the other.
+    wraps: bool,
     /// The entries that part for a drop among them.
     parts: Memo<Vec<K>>,
     /// The places at the start and end of each of the keys.
     ends: Func<Vec<K>, Vec<(RowDrop<K>, RowDrop<K>)>>,
     /// The entry a place among them is before, or none for a place into one.
     gap: Func<RowDrop<K>, Option<Option<K>>>,
+    /// The last place among the keys that is beneath none of them.
+    last: Func<Vec<K>, RowDrop<K>>,
     shown: Memo<Option<K>>,
     key_press: Func<(K, KeyPress), bool>,
     on_expand: Option<Callback<(K, bool)>>,
@@ -123,7 +134,13 @@ struct Layout<K: 'static> {
 
 /// What the arrangement shown gives the root and its entries.
 struct Arrangement<K: 'static> {
+    along: Memo<Direction>,
+    /// Across the way the entries scroll.
+    across: Memo<Direction>,
     list: NodeRef,
+    /// The `VirtualList` that shows the entries, if one does.
+    virtual_list: NodeRef,
+    rows: ForEachRef<K, NodeId>,
     roving: Roving<K>,
     /// The entry that stands for the current item: its own, or the nearest shown above it.
     shown: Memo<Option<K>>,
@@ -131,6 +148,8 @@ struct Arrangement<K: 'static> {
     buried: Selector<Option<K>>,
     /// The entry what is carried would be put into.
     landing: Selector<Option<K>>,
+    /// Whether what is carried has a place here.
+    visited: Memo<bool>,
     parting: Option<Parting<K>>,
     key_press: Func<(K, KeyPress), bool>,
     /// Expands and collapses entries, in a tree.
@@ -172,30 +191,43 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         let Layout {
             roving,
             along,
+            wraps,
             parts,
             ends,
             gap,
+            last,
             shown,
             key_press,
             on_expand,
         } = layout;
-        let list = NodeRef::new();
+        let (list, virtual_list) = (NodeRef::new(), NodeRef::new());
         let drops = self.drops.with(Vec::clone);
-        let parting = (!drops.is_empty()).then(|| Parting::new(parts, None, Prop::Static(along)));
+        let parting = (!drops.is_empty()).then(|| Parting::new(parts, None, along.into_prop()));
+        let rows = parting.map_or_else(ForEachRef::new, |parting| parting.rows);
         let over = parting.map(|parting| {
             DropRows {
+                area: self.area,
                 list,
                 keys: roving.keys(),
                 parting,
                 along,
+                wraps,
                 ends,
                 gap,
+                last,
                 label: Func::new(move |key| item.call(key).label),
             }
             .take(drops)
         });
         let arrangement = Arrangement {
+            along,
+            across: create_memo(move || match wraps {
+                true => Direction::Horizontal,
+                false => along.get().across(),
+            }),
             list,
+            virtual_list,
+            rows,
             roving,
             shown,
             buried: create_selector(move || {
@@ -207,6 +239,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
                 Some(RowDrop::Into(key)) => Some(key),
                 _ => None,
             }),
+            visited: create_memo(move || over.is_some_and(|over| over.with(Option::is_some))),
             parting,
             key_press,
             on_expand,
@@ -236,9 +269,22 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         }));
         let built = face.call(CollectionEntriesHandle {
             keys: roving.keys(),
-            entries: parting.map(|parting| parting.rows),
+            entries: rows,
+            virtual_list,
+            room: create_memo(move || {
+                let gap = parting?.gap.get()?;
+                roving.keys().with(Vec::is_empty).then_some(gap.size)
+            }),
         });
         list.fill(built);
+        // The focus sent to an entry a `VirtualList` has not built scrolls there, which builds it.
+        create_effect(move || {
+            if let Some(key) = roving.focused()
+                && untrack(|| arrangement.entry(&key)).is_none()
+            {
+                arrangement.reveal(&key);
+            }
+        });
         built
     }
 
@@ -371,8 +417,49 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             return drag.call(self.picked.get_untracked());
         }
         let carry = drag.call(vec![key.clone()])?;
-        self.select_only(key);
+        if self.many {
+            self.select_only(key);
+        }
         Some(carry)
+    }
+}
+
+impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
+    /// The node of the entry of `key`, while it is shown: a `VirtualList` keeps rows that it no
+    /// longer shows, to show others in.
+    fn entry(&self, key: &K) -> Option<NodeId> {
+        let shown = !self.rows.nodes_of(key).is_empty();
+        shown.then(|| self.roving.node_of(key)).flatten()
+    }
+
+    fn reveal(&self, key: &K) {
+        if let Some(entry) = self.entry(key) {
+            return entry.reveal();
+        }
+        let Some(list) = self.virtual_list.try_get() else {
+            return;
+        };
+        let along = self.along.get_untracked();
+        let length = measure(list).get_untracked();
+        let length = length.map(|laid| along.main(laid.rect.size()));
+        let (Some(length), Some(start)) =
+            (length.filter(|length| *length > 0.0), list.row_offset(key))
+        else {
+            return;
+        };
+        // Up to the row after it, or the end.
+        let next = self.roving.keys().with_untracked(|keys| {
+            let at = keys.iter().position(|shown| shown == key)?;
+            keys.get(at + 1).cloned()
+        });
+        let end = next
+            .and_then(|next| list.row_offset(&next))
+            .unwrap_or(length);
+        let (start, end) = (start / length, end / length);
+        list.reveal_part(match along {
+            Direction::Vertical => Rect::from_min_max(Pos2::new(0.0, start), Pos2::new(1.0, end)),
+            Direction::Horizontal => Rect::from_min_max(Pos2::new(start, 0.0), Pos2::new(end, 1.0)),
+        });
     }
 }
 
@@ -403,7 +490,7 @@ fn commanded(held: Modifiers) -> bool {
 /// names for the focused item and reports a paste as `on_paste` with its key. Given `drag`, a
 /// press that travels a few pixels lifts what it gives for the items carried, a carry on the drag
 /// board, and drops its click: all that is selected where the item pressed is, else that item,
-/// which is then what is selected. What `drops` names lands into an item from its middle, or among the
+/// which is then what is selected where several can be. What `drops` names lands into an item from its middle, or among the
 /// items, which part for it.
 #[component]
 pub fn Collection<K>(
@@ -479,10 +566,13 @@ where
         on_rename,
         on_cancel_edit,
         arranged,
+        area: NodeRef::new(),
     };
     api.fill(CollectionApi(root));
     provide_context(root);
-    content.call()
+    let built = content.call();
+    root.area.fill(built);
+    built
 }
 
 pub struct CollectionApi<K: 'static>(CollectionRoot<K>);
@@ -496,9 +586,23 @@ impl<K> Clone for CollectionApi<K> {
 impl<K> Copy for CollectionApi<K> {}
 
 impl<K: Clone + Eq + Hash + 'static> CollectionApi<K> {
+    /// Brings the entry of `key` into view in the scrolls around it, one that a `VirtualList` has not
+    /// built too. Does nothing while the arrangement does not show it.
+    pub fn reveal(&self, key: &K) {
+        if let Some(arranged) = self.0.arranged.get_untracked() {
+            arranged.reveal(key);
+        }
+    }
+
     /// The node of the entry of `key`, while the arrangement shows it.
     pub fn entry_node(&self, key: &K) -> Option<NodeId> {
-        self.0.arranged.get_untracked()?.roving.node_of(key)
+        self.0.arranged.get_untracked()?.entry(key)
+    }
+
+    /// Whether what is carried has a place in the arrangement, read tracked.
+    pub fn visited(&self) -> bool {
+        let arranged = self.0.arranged.get();
+        arranged.is_some_and(|arranged| arranged.visited.get())
     }
 
     pub fn focused(&self) -> Option<K> {

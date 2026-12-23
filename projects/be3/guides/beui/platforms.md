@@ -319,7 +319,9 @@ displays. `Renderer::capture` reads the presented frame back for a screenshot.
 A lost GPU: whoever opens a device takes its one lost callback with `beui_renderer_wgpu::watch_loss`, and hands the
 `Lost` to `Resources::new` and to layers through `GpuSetup::lost`; install no second callback,
 and ignore uncaptured errors once it is set (a lost device's calls all fail). While it is set a
-renderer skips Vello, whose buffer uploads panic on a lost device. Then a window, Android and
+renderer skips Vello, whose buffer uploads panic on a lost device, and being set it wakes the
+window (`Lost::wakes`, which a renderer's `provide` asks for), as an idle one draws no frame to
+find it in. Then a window, Android and
 headless reopen the device (`Renderer::recover`) and set every layer up again on it, and the
 program too (`Program::renderer_replaced`: be-host starts its root again on the new device,
 which starts its instances again); the DRM session ends; the web canvas and apps stop drawing

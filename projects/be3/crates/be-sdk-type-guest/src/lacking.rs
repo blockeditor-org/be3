@@ -325,17 +325,25 @@ impl Lacking {
         self.changed |= self.entries.len() != before;
     }
 
-    /// The kept commits up to those named reached the server, or it refused them: those edits
-    /// then show as failed rather than sending for ever.
+    /// The kept commits up to those named reached the server, or it refused those named: the
+    /// edits in them then show as failed rather than sending for ever.
     pub(crate) fn drained(&mut self, refused: bool, commits: &[CommitId]) {
         if !refused {
             return self.forget_kept(commits);
         }
+        // An earlier replica may have kept one without a word of what is in it: edits carried
+        // from it may be, and nothing else would ever settle them.
+        let unknown = commits
+            .iter()
+            .any(|commit| !self.refused.contains(commit) && !self.kept.contains(commit));
         self.refused.extend(commits.iter().copied());
-        // Edits carried from an earlier replica may be among the refused commits, and
-        // nothing else would ever settle them.
         for entry in &mut self.entries {
-            if matches!(entry.until, Until::Kept(_) | Until::Carried) && !entry.failed {
+            let refused = match entry.until {
+                Until::Kept(Some(commit)) => commits.contains(&commit),
+                Until::Kept(None) | Until::Carried => unknown,
+                _ => false,
+            };
+            if refused && !entry.failed {
                 entry.until = Until::Kept(None);
                 entry.failed = true;
                 self.changed = true;

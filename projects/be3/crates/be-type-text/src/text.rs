@@ -189,7 +189,7 @@ impl Root for TextBlock {
     fn name(&self) -> Option<String> {
         let line = self.body.split(|byte| *byte == b'\n').next()?;
         let line = String::from_utf8_lossy(line);
-        let name = be_block_content::metadata::clip_name(line.trim());
+        let name = line.trim();
         (!name.is_empty()).then(|| name.to_owned())
     }
 

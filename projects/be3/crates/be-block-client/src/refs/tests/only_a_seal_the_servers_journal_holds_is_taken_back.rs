@@ -44,7 +44,7 @@ fn only_a_seal_the_servers_journal_holds_is_taken_back() {
         })
         .unwrap();
     };
-    let waiting = |block| refs.pending_for(block).len();
+    let waiting = |block| refs.pending_for(block, |ops| ops.count());
     let why = Aside::Refused(ErrorCode::InvalidRequest);
 
     let sealed = Uuid::new_v4();

@@ -788,6 +788,10 @@ struct DockPane
   9 bare
   10 hide_empty_bar
 
+struct DockPicture
+  1 name
+  2 pixels
+
 enum DockPlace
   1 Area
   2 Group

@@ -2,47 +2,6 @@ use super::*;
 
 use be_sdk_api::VersionCommand;
 
-/// Sets the organization to keep every commit of a day, so the server's retention thins away
-/// none of the other device's saves, which all land in one minute: the walk reaches them all.
-async fn keep_every_commit(harness: &Harness) {
-    use be_block::{OrganizationPolicies, OrganizationPoliciesContent, Settings, SettingsContent};
-    use be_block_content::Root;
-
-    let peer = harness.outside_peer().await;
-    let settings = peer.organization_settings();
-    let policies = peer
-        .create_with_id::<OrganizationPoliciesContent>(
-            Uuid::now_v7(),
-            be_block_graph::BlockParent::Block(settings),
-        )
-        .await
-        .expect("the policies are made");
-    let mut content = OrganizationPoliciesContent::default();
-    content.apply(&OrganizationPolicies::set_history_days(Some(1)));
-    peer.save(policies, &content, None)
-        .await
-        .expect("the policies are saved");
-    let head = peer
-        .summary(settings)
-        .await
-        .expect("the settings are read")
-        .head;
-    let mut held = peer
-        .open::<SettingsContent>(settings)
-        .await
-        .expect("the settings open")
-        .unwrap_or_default();
-    held.apply(&Settings::set_policy(
-        OrganizationPolicies::CONTENT_TYPE,
-        policies,
-    ));
-    peer.save(settings, &held, head)
-        .await
-        .expect("the settings are saved")
-        .published()
-        .expect("the settings are published");
-}
-
 /// A write of a block that moved walks only `MERGE_BASE_DEPTH` levels of its history to find
 /// the base of the merge; past that it merges over the head the command read, which edits made
 /// meanwhile were made on.
@@ -51,7 +10,10 @@ fn edits_deeper_than_the_merge_base_walk_are_merged_over_the_head_the_command_re
     let harness = Harness::start();
     harness.connect();
     let runtime = runtime();
-    runtime.block_on(keep_every_commit(&harness));
+    runtime.block_on(with_policy(
+        &harness,
+        &be_block::OrganizationPolicies::set_history_days(Some(1)),
+    ));
     let versioned = start_versioning("hello\n");
     show_version(
         versioned.checkout,

@@ -976,13 +976,6 @@ fn centre_reach(pane: Rect, rect: Rect, edge: DockEdge) -> f32 {
     (reach(pane, rect, edge) + reach_far(pane, rect, edge)) / 2.0
 }
 
-fn across(edge: DockEdge) -> Direction {
-    match edge.direction() {
-        Direction::Horizontal => Direction::Vertical,
-        Direction::Vertical => Direction::Horizontal,
-    }
-}
-
 fn float_align(edge: DockEdge, align: DockAlign) -> Align2 {
     let along = match align {
         DockAlign::Start => Align::Start,
@@ -1162,7 +1155,7 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge) -> NodeId {
         placement.is_beside() && placement.edge() == edge
     });
     view! {
-        <List direction={across(edge)} spacing=0.0>
+        <List direction={edge.direction().across()} spacing=0.0>
             <Show value={move || !bars.with(Vec::is_empty)}>|| {
                 let dock = dock;
                 let ends = create_signal([0.0_f32; 2]);
@@ -1330,7 +1323,7 @@ fn DockBarFloat(
             dock
             bars
             placement={DockBarPlacement::Over(edge, align)}
-            direction={across(edge)}
+            direction={edge.direction().across()}
             margin
             ends
             held
@@ -1407,7 +1400,7 @@ fn DockBarOverlay(dock: State, edge: DockEdge, align: DockAlign, ends: Signal<[f
     );
     let margin = dock.bar_margin;
     let line = view! {
-        <List direction={across(edge)} spacing={margin}>
+        <List direction={edge.direction().across()} spacing={margin}>
             <ForEach value={bars}>|bar: TabId| {
                 let dock = dock;
                 let placement = DockBarPlacement::Over(edge, align);

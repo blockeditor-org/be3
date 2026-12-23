@@ -93,7 +93,7 @@ pub use beui_components_unstyled::{
     ChoiceItem, CollectionApi, CollectionEntryHandle, CollectionItem, CollectionOpen, Container,
     DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuThen, PointerLock,
     PointerLockHandle, PointerOver, Prose, ProseLine, RemoteTextCursor, RowDrag, RowDrop, RowDrops,
-    ScrollAnchor, SliderScale, TextAreaState, TextWidget, container_size, narrower_than,
+    RowPlaces, ScrollAnchor, SliderScale, TextAreaState, TextWidget, container_size, narrower_than,
 };
 pub use beui_components_unstyled::{CommandPaletteItem, CommandPaletteItems};
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
@@ -118,7 +118,10 @@ pub use calendar::Calendar;
 pub use card::{BEAK, Card};
 pub use checkbox::Checkbox;
 pub use chip::Chip;
-pub use collection::{Collection, CollectionGrid, CollectionList, CollectionTree};
+pub use collection::{
+    Collection, CollectionEntryMenuButton, CollectionGrid, CollectionGroups, CollectionList,
+    CollectionTree,
+};
 pub use color_input::ColorInput;
 pub use color_picker::{ColorPicker, DEFAULT_SWATCHES};
 pub use color_wheel::{ColorWheel, WHEEL_SIZE, WheelModel};

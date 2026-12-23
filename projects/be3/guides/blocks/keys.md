@@ -630,8 +630,8 @@ names the organization's head in its signed record (`EscrowKey::head`).
   and the organization's (`KeyBook::logs_to_read`, `Roots::through`, at most `keys::MAX_PATH` deep,
   longer counting as outdated), as it last checked them (key work, sealing, a
   contact's seal or a rotation reads them; one it never read since starting,
-  it reads first, each once per key in a run, one that failed asked for again
-  at the next seal). A lowering this device appended
+  it reads first, each until it answers once per key in a run, so nothing is
+  judged by what was kept while a read of it is on its way). A lowering this device appended
   itself (a revocation, a downgrade, a closing, a sign-out: `Peer::appended`,
   `KeyBook::appended`) outdates the epochs before it here at once: until a log
   checked here holds it, every epoch that log judges is outdated, the log is

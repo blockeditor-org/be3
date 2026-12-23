@@ -6,15 +6,16 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
 
-/// The [`Collection`](super::Collection) it is placed in as rows down a column, none beneath
-/// another.
+/// The [`Collection`](super::Collection) it is placed in as rows along `direction`: down a
+/// column, or side by side, none beneath another.
 ///
-/// Up and Down move a row, Home and End to the first and last, PageUp and PageDown a scroll's
-/// height of rows, stopping at the ends. Typing jumps as in a
-/// [`CollectionTree`](super::CollectionTree).
+/// Up and Down move a row in a column, Left and Right in a line, Home and End to the first and
+/// last, PageUp and PageDown a scroll's height of rows, stopping at the ends. Typing jumps as in
+/// a [`CollectionTree`](super::CollectionTree).
 #[component]
 pub fn CollectionList<K>(
     keys: Prop<Vec<K>>,
+    #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
     #[prop(children)] face: Render<CollectionEntriesHandle<K>, NodeId>,
 ) -> NodeId
 where
@@ -23,8 +24,10 @@ where
     CollectionRoot::<K>::of("CollectionList").arrange_flat(
         create_memo(move || keys.get()),
         create_memo(|| None),
-        Direction::Vertical,
-        RovingLayout::Column,
+        create_memo(move || match direction.get() {
+            Direction::Vertical => RovingLayout::Column,
+            Direction::Horizontal => RovingLayout::Row,
+        }),
         face,
     )
 }

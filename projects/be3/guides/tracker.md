@@ -102,7 +102,7 @@ rows.
   key (`DatabaseRow::links`) so concurrent additions both stay; an inverse column is computed
   (`inverses`), not stored.
 - **Order.** Rows keep a manual order, the order of `Database::rows`: dragging a card or a list
-  row (or Alt with an arrow key) moves it there with `ViewData::move_row`, and into another
+  row (or Ctrl+Shift with an arrow key) moves it there with `ViewData::move_row`, and into another
   group sets its group value, in one edit. A sort decides the order instead, so a sorted list
   does not drag and a sorted board only carries cards between columns, opening the gap where
   the sort will put the card (`ViewData::slot_in`). Schema fields reorder the same way.

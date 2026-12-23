@@ -537,16 +537,18 @@ pub struct Holding {
     pub lasting: bool,
 }
 
-/// An entry for a block's signed log made here that the server refused, kept until let go
+/// An entry for a block's signed log made here that is never sent, as the server refused it or
+/// the key to seal it with stayed out of reach (`peer::WITHHELD_DRAINS`), kept until let go
 /// (`Peer::refused_entries`), so what the app shows of it outlives the editor and the device
 /// starting again.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct RefusedEntry {
     pub id: Uuid,
-    /// Sealed under the block's key.
+    /// Sealed under the block's key, or as it would be sealed when that key never came
+    /// (`Unsealed`).
     pub payload: Vec<u8>,
-    /// Why the server refused it.
+    /// Why it was not sent.
     pub why: String,
 }
 
@@ -766,6 +768,8 @@ pub struct KnownSigner {
 struct Outbox {
     ops: BTreeMap<u64, Op>,
     by_block: HashMap<Uuid, BTreeSet<u64>>,
+    /// Those of a block that publish a merge (`Pending::brings_in`).
+    merges: HashMap<Uuid, BTreeSet<u64>>,
     /// The operations read so far, for tests that bound the work a read costs: those read by
     /// block (`of`) and every one a whole-outbox read (`values`, `iter`) passes.
     #[cfg(test)]
@@ -775,10 +779,14 @@ struct Outbox {
 impl Outbox {
     fn insert(&mut self, sequence: u64, op: Op) {
         let block = op.block();
+        let merges = matches!(&op, Op::Publish(pending) if pending.brings_in().next().is_some());
         if let Some(old) = self.ops.insert(sequence, op) {
             self.unindex(sequence, old.block());
         }
         self.by_block.entry(block).or_default().insert(sequence);
+        if merges {
+            self.merges.entry(block).or_default().insert(sequence);
+        }
     }
 
     fn remove(&mut self, sequence: &u64) -> Option<Op> {
@@ -788,10 +796,12 @@ impl Outbox {
     }
 
     fn unindex(&mut self, sequence: u64, block: Uuid) {
-        if let Some(held) = self.by_block.get_mut(&block) {
-            held.remove(&sequence);
-            if held.is_empty() {
-                self.by_block.remove(&block);
+        for index in [&mut self.by_block, &mut self.merges] {
+            if let Some(held) = index.get_mut(&block) {
+                held.remove(&sequence);
+                if held.is_empty() {
+                    index.remove(&block);
+                }
             }
         }
     }
@@ -828,6 +838,19 @@ impl Outbox {
             .into_iter()
             .flatten()
             .filter_map(|sequence| self.ops.get_key_value(sequence))
+            .inspect(|_| self.visit())
+    }
+
+    /// `block`'s waiting merges, in order.
+    fn merges_of(&self, block: Uuid) -> impl Iterator<Item = &Pending> {
+        self.merges
+            .get(&block)
+            .into_iter()
+            .flatten()
+            .filter_map(|sequence| match self.ops.get(sequence) {
+                Some(Op::Publish(pending)) => Some(pending),
+                _ => None,
+            })
             .inspect(|_| self.visit())
     }
 
@@ -2433,6 +2456,16 @@ impl Refs {
             .unwrap_or_default()
     }
 
+    /// The blocks with entries `not_appended` keeps, each with why the first was refused.
+    pub fn blocks_not_appended(&self) -> Vec<(Uuid, String)> {
+        let state = self.state.lock().unwrap();
+        let first = state.not_appended.iter().filter_map(|(block, held)| {
+            let (_, refused) = held.first_key_value()?;
+            Some((*block, refused.why.clone()))
+        });
+        first.collect()
+    }
+
     /// Lets go of the refused entry `id` of `block`.
     pub fn let_go_refused(&self, block: Uuid, id: Uuid) -> Result<(), StoreError> {
         let mut rows = Vec::new();
@@ -3730,12 +3763,28 @@ impl Refs {
             .collect()
     }
 
-    pub fn pending_for(&self, block: Uuid) -> Vec<(u64, Op)> {
+    /// What `read` makes of the operations of `block` that wait, lent to it in order: it copies
+    /// what it needs and stops where it may, as a block may have thousands. The refs are locked
+    /// meanwhile.
+    pub fn pending_for<T>(
+        &self,
+        block: Uuid,
+        read: impl FnOnce(&mut dyn Iterator<Item = (u64, &Op)>) -> T,
+    ) -> T {
         let state = self.state.lock().unwrap();
-        state
+        let mut ops = state.outbox.of(block).map(|(sequence, op)| (*sequence, op));
+        read(&mut ops)
+    }
+
+    /// Where each waiting operation is in the outbox, in order (`op`).
+    pub fn outbox_sequences(&self) -> Vec<u64> {
+        self.state
+            .lock()
+            .unwrap()
             .outbox
-            .of(block)
-            .map(|(sequence, op)| (*sequence, op.clone()))
+            .ops
+            .keys()
+            .copied()
             .collect()
     }
 
@@ -4176,20 +4225,19 @@ impl Refs {
             .filter(|_| pending.goes_on(&unsent.commits()))
     }
 
-    /// Whether `commit`, waiting in `block`'s outbox, is brought in by a merge waiting there
-    /// too: the server takes it with the merge, and is not sent it by itself.
-    pub fn merged_by_waiting(&self, block: Uuid, commit: CommitId) -> bool {
+    /// The commits waiting in `block`'s outbox that a merge waiting there too brings in: the
+    /// server takes each with its merge, and is not sent it by itself.
+    pub fn merged_by_waiting(&self, block: Uuid) -> HashSet<CommitId> {
         let state = self.state.lock().unwrap();
         let brought: HashSet<CommitId> = state
             .outbox
-            .of(block)
-            .filter_map(|(_, op)| match op {
-                Op::Publish(pending) => Some(pending.brings_in()),
-                _ => None,
-            })
-            .flatten()
+            .merges_of(block)
+            .flat_map(Pending::brings_in)
             .collect();
-        !brought.is_empty() && state.waiting_below(block, brought).contains(&commit)
+        match brought.is_empty() {
+            true => brought,
+            false => state.waiting_below(block, brought),
+        }
     }
 
     /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it

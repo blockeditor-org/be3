@@ -16,7 +16,7 @@ fn a_card_carried_over_a_sorted_column_opens_its_gap_where_the_sort_puts_it() {
     })));
     fixture.harness.settle();
     let [d, b, f] = [0, 1, 2].map(|index| fixture.row(index));
-    let card = |row: ObjectId| format!("database-view.card.{}", row.as_uuid());
+    let card = |row: ObjectId| format!("database-view.card.{}.lines", row.as_uuid());
     let top = |fixture: &Fixture, row: ObjectId| fixture.harness.rect_of(&card(row)).top();
     let (b_rest, f_rest) = (top(&fixture, b), top(&fixture, f));
     let pitch = f_rest - b_rest;

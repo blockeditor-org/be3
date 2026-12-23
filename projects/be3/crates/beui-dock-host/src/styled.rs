@@ -1051,10 +1051,7 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
 fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     let DockBarBandHandle { edge, body } = handle;
     let along = edge.direction();
-    let across = match along {
-        Direction::Horizontal => Direction::Vertical,
-        Direction::Vertical => Direction::Horizontal,
-    };
+    let across = along.across();
     let held = view! {
         <Frame>{body}</Frame>
     };
