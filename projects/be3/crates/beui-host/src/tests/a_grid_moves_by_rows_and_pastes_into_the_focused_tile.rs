@@ -10,18 +10,15 @@ use crate::styled::*;
 /// to the nearest tile of the row above or below as the tiles wrapped, Enter opens, and a
 /// paste reaches the grid with the key of the tile the focus is on.
 #[test]
-fn a_tile_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
+fn a_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
     let _root = crate::reactive::RootScope::new();
     let opened = create_signal::<Vec<usize>>(Vec::new());
     let pasted = create_signal::<Vec<(usize, String)>>(Vec::new());
     let document = build_node(move || {
         view! {
             <Frame width={Size::Custom(300.0)} height={Size::Custom(400.0)}>
-                <TileGrid
-                    keys={(0usize..7).collect::<Vec<_>>()}
-                    item={|key: usize| TileItem { label: format!("tile {key}"), description: String::new() }}
-                    selected=None
-                    tile_test_id={|key: usize| format!("tile.{key}")}
+                <Collection
+                    item={|key: usize| CollectionItem { label: format!("tile {key}"), ..CollectionItem::default() }}
                     pastes={|key: usize| match key % 2 {
                         0 => vec![formats::TEXT.to_owned()],
                         _ => Vec::new(),
@@ -29,12 +26,17 @@ fn a_tile_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
                     on_paste={move |(key, clip): (usize, ClipItem)| {
                         pasted.update(|pasted| pasted.push((key, clip.as_text().unwrap_or_default())))
                     }}
-                    on_open={move |key: usize| opened.update(|opened| opened.push(key))}
-                >|key: usize|
-                    <Frame width={Size::Custom(80.0)} height={Size::Custom(60.0)}>
-                        <Text>{format!("tile {}", key)}</Text>
-                    </Frame>
-                </TileGrid>
+                    on_open={move |(key, _): (usize, u32)| opened.update(|opened| opened.push(key))}
+                >||
+                    <CollectionGrid
+                        keys={(0usize..7).collect::<Vec<_>>()}
+                        entry_test_id={|key: usize| format!("tile.{key}")}
+                        size=TileSize::Small
+                        leading={|_| Children::default()}
+                    >|tile: CollectionEntryHandle<usize>|
+                        <Text>{format!("tile {}", tile.key)}</Text>
+                    </CollectionGrid>
+                </Collection>
             </Frame>
         }
     });
@@ -43,7 +45,7 @@ fn a_tile_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
     let tile = |harness: &Harness, key: usize| {
         let tile = harness
             .document()
-            .find_test_id(&format!("tile.{key}"))
+            .find_test_id(&format!("tile.{key}.row"))
             .expect("the tile");
         harness.center(tile)
     };

@@ -10,6 +10,7 @@ pub mod calendar;
 pub mod card;
 pub mod checkbox;
 pub mod chip;
+pub mod collection;
 pub mod color_input;
 pub mod color_picker;
 pub mod color_wheel;
@@ -60,12 +61,10 @@ pub mod text_area;
 pub mod text_input;
 pub mod theme;
 pub mod tile_button;
-pub mod tile_grid;
 pub mod toast;
 pub mod tokens;
 pub mod tool_pill;
 pub mod tooltip;
-pub mod tree;
 pub mod treemap;
 
 pub use action_bar::{ActionBar, ActionLabels};
@@ -91,10 +90,10 @@ pub use beui_components_unstyled::{
     PopupHandle, Press, SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures,
 };
 pub use beui_components_unstyled::{
-    ChoiceItem, CollectionApi, CollectionItem, Container, DragPoint, Edge, Floating, MenuCaption,
-    MenuGrid, MenuItem, MenuNodes, MenuThen, PointerLock, PointerLockHandle, PointerOver, Prose,
-    ProseLine, RemoteTextCursor, RowDrag, RowDrop, RowDrops, ScrollAnchor, SliderScale,
-    TextAreaState, TextWidget, container_size, narrower_than,
+    ChoiceItem, CollectionApi, CollectionEntryHandle, CollectionItem, Container, DragPoint, Edge,
+    Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuThen, PointerLock, PointerLockHandle,
+    PointerOver, Prose, ProseLine, RemoteTextCursor, RowDrag, RowDrop, RowDrops, ScrollAnchor,
+    SliderScale, TextAreaState, TextWidget, container_size, narrower_than,
 };
 pub use beui_components_unstyled::{CommandPaletteItem, CommandPaletteItems};
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
@@ -119,6 +118,7 @@ pub use calendar::Calendar;
 pub use card::{BEAK, Card};
 pub use checkbox::Checkbox;
 pub use chip::Chip;
+pub use collection::{Collection, CollectionGrid, CollectionTree};
 pub use color_input::ColorInput;
 pub use color_picker::{ColorPicker, DEFAULT_SWATCHES};
 pub use color_wheel::{ColorWheel, WHEEL_SIZE, WheelModel};
@@ -177,12 +177,10 @@ pub use theme::{
     ThemedDefinitions, define_themed_colors, provide_density, use_density, use_theme,
 };
 pub use tile_button::TileButton;
-pub use tile_grid::TileGrid;
 pub use toast::Toasts;
-pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke};
+pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke, TileSize};
 pub use tool_pill::ToolPill;
 pub use tooltip::{TOOLTIP_PLACEMENT, Tooltip};
-pub use tree::{Tree, TreeRow};
 pub use treemap::Treemap;
 
 pub mod choice;
@@ -192,8 +190,7 @@ pub use beui_components_unstyled::SelectableState;
 pub use beui_components_unstyled::{
     ButtonApi, ChoiceApi, ColorAreaApi, ColorWheelApi, CommandPaletteApi, ContextMenuApi,
     DateTimeParts, DisclosureApi, InputKind, ItemMenu, MenuContentApi, PopoverApi, ScrollApi,
-    SelectApi, SliderApi, TOAST_DURATION, TextAreaApi, TextInputApi, TileGridApi, TileItem, Toast,
-    ToastAction, ToggleApi,
+    SelectApi, SliderApi, TOAST_DURATION, TextAreaApi, TextInputApi, Toast, ToastAction, ToggleApi,
 };
 pub use radio_group::RadioGroup;
 pub use toggle_button::ToggleButton;

@@ -13,10 +13,8 @@ fn the_more_card_hangs_on_its_tab_and_leaves_the_files_usable() {
 
     host.click("TreeItem \"Canvas\"");
     host.gone("#picker.search");
-    assert!(
-        host.shown("TreeItem \"Canvas\" selected"),
-        "the files take a press beside the card, which closes it"
-    );
+    // The files take a press beside the card, which closes it.
+    host.wait("TreeItem \"Canvas\" selected");
     host.click("#infinite-canvas.dock.block");
     host.click("#picker.more");
     host.wait("#picker.search");

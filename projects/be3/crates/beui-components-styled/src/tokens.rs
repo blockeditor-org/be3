@@ -1,3 +1,4 @@
+use crate::text::TextSize;
 use be_lib_motion::Spring;
 use beui_view::reactive::Easing;
 use beui_view::reactive::into_prop_via;
@@ -220,6 +221,46 @@ impl Size {
             Size::Popover => "popover",
             Size::Dialog => "dialog",
             Size::Custom(_) => "custom",
+        }
+    }
+}
+
+/// How large a `CollectionGrid`'s tiles are, and the picture on each.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TileSize {
+    /// An icon over a name.
+    Small,
+    /// A preview, over a name and a line beneath it.
+    Large,
+}
+
+impl TileSize {
+    pub const fn width(self) -> Size {
+        match self {
+            TileSize::Small => Size::Custom(76.0),
+            TileSize::Large => Size::Custom(124.0),
+        }
+    }
+
+    pub const fn height(self) -> Size {
+        match self {
+            TileSize::Small => Size::Custom(68.0),
+            TileSize::Large => Size::Custom(128.0),
+        }
+    }
+
+    pub const fn picture(self) -> Size {
+        match self {
+            TileSize::Small => Size::Lg,
+            TileSize::Large => Size::Custom(76.0),
+        }
+    }
+
+    /// The size of an icon that is the picture.
+    pub const fn icon(self) -> TextSize {
+        match self {
+            TileSize::Small => TextSize::Xl2,
+            TileSize::Large => TextSize::Xl4,
         }
     }
 }

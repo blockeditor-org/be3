@@ -9,7 +9,7 @@ use crate::styled::*;
 /// nothing. Past the last tile it goes after it, and Ctrl+Shift and an arrow move the focused
 /// tile without a pointer.
 #[test]
-fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
+fn a_tile_carried_over_a_grid_parts_the_tiles_or_drops_into_one() {
     let _root = crate::reactive::RootScope::new();
     let selected = create_signal::<Vec<usize>>(Vec::new());
     let keys = create_signal((0usize..5).collect::<Vec<_>>());
@@ -35,19 +35,21 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
     let document = build_node(move || {
         view! {
             <Frame width={Size::Custom(400.0)} height={Size::Custom(400.0)}>
-                <TileGrid
-                    keys={keys}
-                    item={|key: usize| TileItem { label: format!("tile {key}"), description: String::new() }}
-                    selected=None
+                <Collection
+                    item={|key: usize| CollectionItem { label: format!("tile {key}"), ..CollectionItem::default() }}
                     drag={|key: usize| Some(crate::drag::Carry::new(key))}
                     drops={vec![drops.clone()]}
-                    tile_test_id={|key: usize| format!("tile.{key}")}
-                    on_select={move |key: usize| selected.update(|selected| selected.push(key))}
-                >|key: usize|
-                    <Frame width={Size::Custom(80.0)} height={Size::Custom(60.0)}>
-                        <Text>{format!("tile {}", key)}</Text>
-                    </Frame>
-                </TileGrid>
+                    on_open={move |(key, _): (usize, u32)| selected.update(|selected| selected.push(key))}
+                >||
+                    <CollectionGrid
+                        keys={keys}
+                        entry_test_id={|key: usize| format!("tile.{key}")}
+                        size=TileSize::Small
+                        leading={|_| Children::default()}
+                    >|tile: CollectionEntryHandle<usize>|
+                        <Text>{format!("tile {}", tile.key)}</Text>
+                    </CollectionGrid>
+                </Collection>
             </Frame>
         }
     });
@@ -56,7 +58,7 @@ fn a_tile_carried_over_a_tile_grid_parts_the_tiles_or_drops_into_one() {
     let tile = |harness: &Harness, key: usize| {
         let tile = harness
             .document()
-            .find_test_id(&format!("tile.{key}"))
+            .find_test_id(&format!("tile.{key}.row"))
             .expect("the tile");
         harness.rect(tile)
     };

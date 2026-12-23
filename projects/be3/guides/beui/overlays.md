@@ -11,7 +11,7 @@ the shared enums (`InertBelow`, `LayerLevel`, `Placement`, `OverlayAnchor`,
 `Overlay` (`layer_stack.rs`) puts the layer policy, presence and
 `OverlaysWithin` (`presence.rs`) over it; every component that floats uses it, and
 `styled::Overlay` is it. Components built on it (`Modal`,
-`Dialog`, `Toasts`, `BackSlide`, `Floating`, `Tree`, menus, popovers) are in
+`Dialog`, `Toasts`, `BackSlide`, `Floating`, `Collection`, menus, popovers) are in
 beui-components-unstyled with faces in beui-components-styled. Tests are in
 `projects/be3/crates/beui-host/src/tests/`.
 
@@ -428,55 +428,56 @@ looks primary. A toast its owner changes as its time runs out comes back; one a 
 does not.
 
 `unstyled::Floating` pins a child
-to the top or bottom edge of another node, taking no space (`styled::Tree`'s
+to the top or bottom edge of another node, taking no space (`styled::CollectionTree`'s
 reveal button).
 
-## Trees
+## Collections
 
-`unstyled::Collection` is what a tree is of its items: it holds, by key, the selection, renaming,
-menus, pastes, dragging and opening, and lays out nothing. In it go an arrangement,
-`CollectionTree`, with its `keys`, their layout and the arrow keys, whose face lays out a
-`CollectionEntry` for each key, and after it a `CollectionReveal`, the button that shows a current
-item scrolled away or collapsed. An entry's face places its parts, which find it through context: a
-`CollectionEntryArea` where a press selects, a `CollectionTreeToggle`, a `CollectionEntryRename`
-while its handle reads `editing`, and a `CollectionEntryMenuButton`. `styled::Tree` is the face
-program code uses.
+`Collection` (unstyled and styled) is items named by keys: it holds the selection, renaming,
+menus, pastes, dragging and opening, and lays out nothing. In it goes an arrangement, which says
+which keys are shown, how they are laid out and what the arrow keys do. Everything else is the
+collection's, so a program that changes the arrangement (the files pane's tree and icons, the demo's)
+puts one `Collection` around a `Dynamic` and keeps what was selected.
 
-A collection behaves one way. A click, Space and Enter select an item and open it (`on_open`), and the
-arrows move the focus alone. `on_open` is given how many clicks it was, two for a double click
-and for Enter: the link picker selects on one and takes the item on two. `current` is the item that is open, which is not the selection: it is what gets selected
-when it changes, and a row that is current and not selected shows it apart. Choosing a row never
-expands, collapses or scrolls anything; given `ancestors`, the tree offers the reveal button and
-reports `on_reveal` for the caller to expand. The file tree and the beui inspector are the full
-examples (row menus, renaming through `editing`, `CollectionApi`).
+- `CollectionTree`: rows indented by their `depth`, Up and Down along them, Left and Right to
+  collapse and expand (`on_expand`). Choosing a row never expands, collapses or scrolls anything;
+  given `ancestors`, it offers a button that shows a current item scrolled away or collapsed, and
+  reports `on_reveal` for the caller to expand.
+- `CollectionGrid`: tiles in rows that wrap, Left and Right along them, Up and Down to the nearest
+  tile of the row above or below as they wrapped (measured, so tiles of any width), a list box to
+  assistive technology. `container` is the item whose children the tiles are, for what is dropped
+  among them. The styled one takes a `TileSize`, which also sizes the picture its `leading` shows.
+
+In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, and an entry's face
+places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a
+`CollectionTreeToggle`, a `CollectionEntryRename` while its handle reads `editing`, and a
+`CollectionEntryMenuButton`. `CollectionReveal` goes after a tree. Styled's arrangements are given
+`leading` and `content` for an entry, each called with its `CollectionEntryHandle`.
+
+A collection behaves one way. A click, Space and Enter select an item and open it (`on_open`), and
+the arrows move the focus alone. `on_open` is given how many clicks it was, two for a double click
+and for Enter: the link picker selects on one and takes the item on two. `current` is the item that
+is open, which is not the selection: it is what gets selected when it changes, and an entry that is
+current and not selected shows it apart. F2 asks to rename (`on_edit`), leaving the field keeps the
+name and Escape does not. The file tree and the beui inspector are the full examples.
 
 The collection takes the clipboard formats `pastes` names for the focused item's key and
 reports a paste as `on_paste` with that key: one paste listener on it, which a
 paste reaches along the focus path (projects/be3/guides/beui/platforms.md, Clipboard and paste).
-A row menu's Paste calls `CollectionApi::focus` on its row before `request_paste`, as
+A menu's Paste calls `CollectionApi::focus` on its item before `request_paste`, as
 the file tree's does.
 
-`TileGrid` (unstyled and styled) is the tree's sibling for tiles that wrap into
-rows, a file manager's icons, with the tree's props for the same things (`keys`,
-`item`, `selected`, `menu`, `pastes` and `on_paste`, `on_select`, `on_open`,
-`on_edit`): one Tab stop, Left and Right along the tiles, Up and Down to the
-nearest tile of the row above or below as they wrapped (measured, so tiles of any
-width), PageUp and PageDown a window's height of rows, typing to jump, a list box with an
-option per tile for accessibility. The two share their keyed focus
-(`beui-components-unstyled`'s `Roving`): the Tab stop, typing, each item's node and menu,
-the one paste listener, and, when the focused item is taken away, the keyboard handed to
-the item now in its place. The
-calendar and the treemap keep their own arrows: a calendar steps through dates
+A collection's focus is a `Roving` (projects/be3/guides/beui/components.md, "Composites"). The calendar
+and the treemap keep their own arrows: a calendar steps through dates
 (paging months), and a treemap moves to the nearest of the rectangles it lays out
 itself, neither of which is a list of keys that wraps.
 
-Both drag on the board (projects/be3/guides/beui/components.md, "Drag and drop"). `drag` gives
-what a row lifts, a `Carry`, floating as the row itself. `drops` lists what lands in it, a
+A collection drags on the board (projects/be3/guides/beui/components.md, "Drag and drop"). `drag` gives
+what an item lifts, a `Carry`, floating as its entry. `drops` lists what lands in it, a
 `RowDrops::new(allows, commit)` for each type of payload: an item goes into a row
 (`RowDrop::Into`) over its middle, which outlines it, or beside it (`RowDrop::Among { parent,
-after }`, the shape of be-block-model's `Anchor`; `parent` is always `None` in a grid, which
-shows one container's children) near its start and end, or up to its middle where the row takes
-no drop into it. The rows part where it would go among them, and `commit` moves it there at
+after }`, the shape of be-block-model's `Anchor`; `parent` is a grid's `container`) near its start and end, or up to its middle where the row takes
+no drop into it. The entries part where it would go among them, and `commit` moves it there at
 once, so the gap closes with it in it. `allows` is given
 what is carried once, as it is lifted, and answers what turns down a place that would change
 nothing, which it asks of each place the pointer comes to: work out there what is the same for

@@ -1,24 +1,13 @@
 # beui collections: one model, interchangeable arrangements
 
 Depends on: none at the plan level; see each step. It is written as parts
-(projects/be3/decisions/beui_unstyled_is_styled_by_composing_parts.md) and replaces the trees, tile grids and
+(projects/be3/decisions/beui_unstyled_is_styled_by_composing_parts.md) and replaces the
 list boxes projects/be3/plans/beui_unstyled_parts.md leaves out.
 
-The files pane switches between a tree and small or large icons (`Display` in
-`projects/be3/crates/be-app-file-tree/src/root/arrange.rs`), as a file manager switches between list and icon
-views of one folder. In beui those are two components, the `CollectionTree` arrangement of
-`unstyled::Collection` and `unstyled::TileGrid`, each with its own state, and the app glues them
-together.
-
-## Where they differ
-
-`TileGrid` repeats the collection's props (`TileItem`, `selected`, `on_select` for opening, `menu`,
-`pastes`, `drag`, `drops`) and lacks renaming. What the app writes to cover it:
-- **Rename in the grid.** `be-app-file-tree/src/root/icons.rs` builds its own rename field for
-  tiles: Escape cancels, Enter submits, leaving finishes, select all on focus.
-- **The grid's container.** `row_drops` in `be-app-file-tree/src/root/ui.rs` adds the zoomed-in
-  container as the parent of a place among the tiles.
-- **Tile sizes** are pixel consts in the app (`Shape` in `icons.rs`).
+A collection's selection, renaming, menus, pastes and dragging are `Collection`'s, whichever
+arrangement is in it, as projects/be3/guides/beui/overlays.md ("Collections") describes: the tree and the grid
+are done, and the files pane switches between them on one collection. What is left is flat lists,
+which each still select in their own way, and selecting several items.
 
 ## The shape
 
@@ -35,7 +24,7 @@ together.
     expanded);
   - selection: a set of keys it holds itself, apart from `current`, the item that is open. When
     `current` changes, it is what is selected;
-  - rename, with its field, as `Tree` does today;
+  - rename, with its field;
   - pastes and row menus;
   - typeahead and opening;
   - scrolling to and revealing the current item;
@@ -65,28 +54,20 @@ together.
 
 ## Done means
 
-- `unstyled::TileGrid` is gone. Styled has an icon face, with tile sizes from tokens, and a row face, and beui-demo has a page switching one collection between
-  tree and icons, with paintings.
-- The files pane uses one `Collection` with its display choosing the arrangement. Its own rename
-  field (`icons.rs`) is deleted.
 - Multiple selection works in every arrangement: shift and control (command) clicks, shift with
   the arrows, and dragging several items.
 - The files pane's host tests and the drop tests keep passing; the large-icon tiles' thumbnails
   (projects/be3/guides/blocks/host.md, "Thumbnails") build on the icon face.
-- `projects/be3/guides/beui/components.md` describes collections in place of trees and tile grids.
+- Lists with a selection are collections, with one row face.
 
 ## Steps
 
-2. **`CollectionGrid` and the files pane.** The grid arrangement and styled's icon face, tile
-   sizes from tokens; `TileGrid` is deleted. The files pane switches arrangement on one
-   `Collection`, deleting its rename field, `row_drops`' `container` and `Shape`'s pixel consts. The
-   demo page switching arrangements, with paintings.
 3. **`CollectionList`.** The flat arrangement and a row face, for the rows that are a list with a
    selection: they move to it. Rows that stand alone and act as buttons (Wi-Fi's "Other network…",
    calendar events, notifications) don't belong in a collection; they get `Item` from
    projects/be3/plans/beui_styled_semantic.md step 5, which deletes `unstyled::ListRow`.
 4. **Multiple selection** in the root, for every arrangement: the gestures above, and the files pane
-   acting on all that is selected. Depends on: steps 2 and 3.
+   acting on all that is selected. Depends on: step 3.
 
 ## Later
 

@@ -1,6 +1,6 @@
-//! What a `CollectionTree`'s rows and a `TileGrid`'s tiles share of dragging: each lifts a carry onto the
-//! drag board, and the whole collection is a drop site where an item lands into a row or among
-//! the rows, which part for it.
+//! Dragging in a `Collection`, however it is arranged: each entry, a row here, lifts a carry onto
+//! the drag board, and all of them together are a drop site where an item lands into a row or
+//! among the rows, which part for it.
 
 use std::hash::Hash;
 use std::rc::Rc;
@@ -22,8 +22,8 @@ use crate::parting::{Parting, PartingGap};
 const EDGE_BAND: f32 = 0.25;
 
 /// Where an item carried over rows would go: into a row, or among the children of `parent`
-/// after `after` (first with `None`). `parent` is `None` at the top level, as it always is in a
-/// `TileGrid`, which shows one container's children.
+/// after `after` (first with `None`). `parent` is `None` at the top level of a tree; in a grid it is
+/// always the grid's `container`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RowDrop<K> {
     Into(K),
@@ -41,7 +41,7 @@ struct Site<K: 'static> {
     settling: StoredCell<bool>,
 }
 
-/// The items of one type a `Collection` or a `TileGrid` takes: `allows` says of an item, as it is
+/// The items of one type a `Collection` takes: `allows` says of an item, as it is
 /// lifted and as the rows change under it, where it may go, which is asked of each place the
 /// pointer comes to; `commit` puts one there. A place that leaves everything as it is is no
 /// place, so `allows` turns it down: once a place among the rows is committed, the gap parted
@@ -92,7 +92,7 @@ struct Laid<K> {
     ends: Vec<(RowDrop<K>, RowDrop<K>)>,
 }
 
-/// The rows of a `CollectionTree` or a `TileGrid`, as a drop reads them.
+/// The rows of an arrangement, as a drop reads them.
 pub(crate) struct DropRows<K: 'static> {
     pub(crate) list: NodeRef,
     pub(crate) keys: Memo<Vec<K>>,

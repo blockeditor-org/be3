@@ -30,21 +30,15 @@ pub(crate) struct RowTools {
     pub(crate) inspected_from: NodeRef,
     pub(crate) zoom: Zoom,
     pub(crate) renaming: Renaming,
-    pub(crate) tree_api: ComponentRef<CollectionApi<RowKey>>,
+    pub(crate) collection: ComponentRef<CollectionApi<RowKey>>,
     pub(crate) arrangements: Arrangements,
-    /// The icons, while the files show them in place of the tree.
-    pub(crate) grid_api: ComponentRef<TileGridApi<RowKey>>,
 }
 
 impl RowTools {
-    /// Moves the keyboard focus to `key` in whichever of the tree and the icons is shown,
-    /// so a menu can aim a paste at it.
+    /// Moves the keyboard focus to `key`, so a menu can aim a paste at it.
     pub(crate) fn focus_row(&self, key: RowKey) {
-        // Only the one shown is built, and a ref holds its api only while it is.
-        if let Some(api) = self.grid_api.try_get() {
-            api.focus(key);
-        } else if let Some(api) = self.tree_api.try_get() {
-            api.focus(key);
+        if let Some(collection) = self.collection.try_get() {
+            collection.focus(key);
         }
     }
 }

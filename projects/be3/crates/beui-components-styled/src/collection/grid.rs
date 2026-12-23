@@ -1,0 +1,109 @@
+use std::hash::Hash;
+
+use super::{OUTLINE_WIDTH, RenameField, highlight, part_id};
+use crate::focus_ring::FocusRing;
+use crate::frame::{Frame, Radius};
+use crate::list::List;
+use crate::scroll::Scroll;
+use crate::tokens::{Length, Padding, Size, Space, TileSize};
+use beui_components_unstyled as unstyled;
+use beui_components_unstyled::{CollectionEntriesHandle, CollectionEntryHandle};
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::types::{Align, Align2, Direction, Justify};
+
+const TILE_PADDING: Space = Space::Xs;
+const RENAME_HEIGHT: Size = Size::Custom(Size::Row.px() - 2.0 * OUTLINE_WIDTH.px());
+
+/// The [`Collection`](super::Collection) it is placed in as tiles in rows that wrap, a file
+/// manager's icons: the face of unstyled's `CollectionGrid`, which says how they are walked. A tile
+/// is `size` large and shows its `leading` as a picture, with its `content` beneath, on a highlight.
+/// It owns its `Scroll`, with `padding` inside (by default enough for the focus rings of the tiles
+/// at its edges).
+#[component]
+pub fn CollectionGrid<K>(
+    keys: Prop<Vec<K>>,
+    #[prop(default = None)] container: Prop<Option<K>>,
+    size: Prop<TileSize>,
+    #[prop(default = Space::Sm)] spacing: Prop<Space>,
+    #[prop(default = Space::Xs)] padding: Prop<Space>,
+    entry_test_id: Option<Func<K, String>>,
+    leading: RenderFn<CollectionEntryHandle<K>, Children<ListItem>>,
+    #[prop(children)] content: RenderFn<CollectionEntryHandle<K>, NodeId>,
+) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
+    let size = create_memo(move || size.get());
+    view! {
+        <Scroll>
+            <Frame padding={padding.map(Padding::all)}>
+                <unstyled::CollectionGrid keys container>|tiles: CollectionEntriesHandle<K>|
+                    <List direction=Direction::Horizontal wrap=true spacing>
+                        <ForEach value={tiles.keys} handle={tiles.entries}>|key: K|
+                            <unstyled::CollectionEntry
+                                entry_key={key}
+                            >|handle: CollectionEntryHandle<K>| {
+                                let named = entry_test_id.call(handle.key.clone());
+                                view! {
+                                    <Tile handle named size leading content />
+                                }
+                            }</unstyled::CollectionEntry>
+                        </ForEach>
+                    </List>
+                </unstyled::CollectionGrid>
+            </Frame>
+        </Scroll>
+    }
+}
+
+#[component]
+fn Tile<K>(
+    handle: CollectionEntryHandle<K>,
+    named: String,
+    size: Memo<TileSize>,
+    leading: RenderFn<CollectionEntryHandle<K>, Children<ListItem>>,
+    content: RenderFn<CollectionEntryHandle<K>, NodeId>,
+) -> NodeId
+where
+    K: Clone + 'static,
+{
+    let (focused, editing) = (handle.focused, handle.editing);
+    let (fill, border) = highlight(&handle);
+    let width = create_memo(move || Length::Size(size.get().width()));
+    let height = create_memo(move || Length::Size(size.get().height()));
+    let picture = create_memo(move || Length::Size(size.get().picture()));
+    let renaming = store(part_id(&named, "rename"));
+    let leading = leading.call(handle.clone());
+    view! {
+        <FocusRing focused={focused} radius=Radius::Md>
+            <unstyled::CollectionEntryArea>
+                <Frame
+                    @test_id={part_id(&named, "row")}
+                    padding={Padding::all(TILE_PADDING)}
+                    radius=Radius::Md
+                    fill={fill}
+                    border={border}
+                >
+                    <Frame width height>
+                        <List align=Align::Center justify=Justify::Center spacing=Space::Xs>
+                            <Frame width={picture} height={picture} align=Align2::CENTER>
+                                <List spacing=Space::None>{leading}</List>
+                            </Frame>
+                            <Show value={editing} fallback={move || content.call(handle.clone())}>
+                                <Frame width=Length::FILL>
+                                    <RenameField
+                                        @test_id={renaming.with(String::clone)}
+                                        height=RENAME_HEIGHT
+                                        padding=Space::Xs
+                                    />
+                                </Frame>
+                            </Show>
+                        </List>
+                    </Frame>
+                </Frame>
+            </unstyled::CollectionEntryArea>
+        </FocusRing>
+    }
+}

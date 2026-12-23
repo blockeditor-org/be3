@@ -4,13 +4,13 @@ use std::rc::Rc;
 
 use accesskit::Role;
 
+use super::drops::DraggedRow;
 use super::{CollectionItem, CollectionRoot};
 use crate::menu_popup::{Menu, MenuPopup};
 use crate::menu_trigger::MenuTrigger;
 use crate::parting::PartingEntry;
 use crate::popup_trigger::PopupTriggerHandle;
 use crate::roving::{CompositeEntry, CompositeEntryHandle, ItemContextMenu, WithMenu, menu_of};
-use crate::row_drops::DraggedRow;
 use crate::text_input::{TextInput, TextInputHandle};
 use crate::{TextAreaGeometry, TextRowHandle};
 use beui_view::primitives::*;
@@ -21,6 +21,7 @@ use beui_view::types::KeyPhase;
 use beui_view::types::{CursorIcon, Key, KeyPress, PointerPress};
 
 /// What an entry's face is drawn from, in every arrangement.
+#[derive(Clone)]
 pub struct CollectionEntryHandle<K> {
     pub key: K,
     pub item: Memo<CollectionItem>,

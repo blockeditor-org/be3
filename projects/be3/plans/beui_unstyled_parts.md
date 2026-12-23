@@ -34,7 +34,7 @@ colour area's or a wheel's `thumb` and `ring_width`.
   unstyled parts alone, for Button, TextInput, Menu, Select, Dialog, SegmentedControl and a `Collection`,
   with a painting.
 
-Trees, tile grids and list boxes are not converted here: projects/be3/plans/beui_collections.md replaces them
+List boxes are not converted here: projects/be3/plans/beui_collections.md replaces them
 with one collection model built from parts.
 
 ## Steps

@@ -1,14 +1,11 @@
 use std::hash::Hash;
 
-use accesskit::{Node, Role};
 use be_lib_stable_hash::HashMap;
 
 use super::entry::CollectionEntryRoot;
-use super::{Arrangement, CollectionEntriesHandle, CollectionItem, CollectionRoot};
+use super::{CollectionEntriesHandle, CollectionItem, CollectionRoot, Layout, RowDrop};
 use crate::button::{Button, ButtonHandle};
-use crate::parting::Parting;
 use crate::roving::{Navigation, Roving, RovingLayout, RovingOptions};
-use crate::row_drops::{DropRows, RowDrop};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -48,62 +45,28 @@ where
                 .find(|key| keys.contains(key))
         })
     });
-    let buried = create_selector(move || {
-        shown
-            .get()
-            .filter(|key| current.with(|current| current.as_ref() != Some(key)))
-    });
     let roving = Roving::new(keys, current, RovingOptions::default());
-    let list = NodeRef::new();
     // The rows part among the siblings of a drop: the group its gap is in.
     let group = create_signal(Vec::new());
-    let drops = root.drops.with(Vec::clone);
-    let parting = (!drops.is_empty()).then(|| {
-        Parting::new(
-            create_memo(move || group.get()),
-            None,
-            Prop::Static(Direction::Vertical),
-        )
-    });
-    let over = parting.map(|parting| {
-        DropRows {
-            list,
-            keys,
-            parting,
+    root.arrange(
+        Layout {
+            roving,
             along: Direction::Vertical,
+            parts: create_memo(move || group.get()),
             ends: Func::new(move |keys: Vec<K>| ends(item, &keys)),
             gap: Func::new(move |drop| {
                 let (siblings, before) = keys.with(|keys| gap_before(item, keys, &drop))?;
                 group.set(siblings);
                 Some(before)
             }),
-            label: Func::new(move |key| item.call(key).label),
-        }
-        .take(drops)
-    });
-    let landing = create_selector(move || match over.and_then(|over| over.get()) {
-        Some(RowDrop::Into(row)) => Some(row),
-        _ => None,
-    });
-    root.arrange(Arrangement {
-        list,
-        roving,
-        shown,
-        buried,
-        landing,
-        parting,
-        key_press: Func::new(move |(key, press): (K, KeyPress)| {
-            key_press(item, roving, on_expand, &key, press)
-        }),
-        on_expand: Some(on_expand),
-    });
-    component_accessibility(Node::new(Role::Tree));
-    let built = face.call(CollectionEntriesHandle {
-        keys,
-        entries: parting.map(|parting| parting.rows),
-    });
-    list.fill(built);
-    built
+            shown,
+            key_press: Func::new(move |(key, press): (K, KeyPress)| {
+                key_press(item, roving, on_expand, &key, press)
+            }),
+            on_expand: Some(on_expand),
+        },
+        face,
+    )
 }
 
 pub struct CollectionTreeToggleHandle {

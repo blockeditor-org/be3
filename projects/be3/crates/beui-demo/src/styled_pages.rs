@@ -3800,13 +3800,16 @@ pub(crate) fn TreePage() -> NodeId {
                 <ProjectTree />
             </Sample>
             <Sample
+                title="A collection, as a tree or as icons"
+                code={vec![DiskFiles::SOURCE, disk_rows::SOURCE, disk_depth::SOURCE]}
+            >
+                <DiskFiles />
+            </Sample>
+            <Sample
                 title="Treemap"
                 code={vec![DiskTreemap::SOURCE, disk_level::SOURCE, disk_size::SOURCE]}
             >
                 <DiskTreemap />
-            </Sample>
-            <Sample title="Tile grid" code={vec![DiskTiles::SOURCE]}>
-                <DiskTiles />
             </Sample>
             <Sample title="Bar chart" code={vec![FrameTimes::SOURCE, frame_time::SOURCE]}>
                 <FrameTimes />
@@ -3837,56 +3840,133 @@ const DISK: [(&str, Option<usize>, u64, bool); 16] = [
 ];
 
 const TREEMAP_HEIGHT: f32 = 280.0;
-const TILE_WIDTH: Size = Size::Custom(96.0);
-const TILE_GRID_HEIGHT: f32 = 240.0;
+const DISK_HEIGHT: f32 = 240.0;
 
-/// The disk's top level as tiles: arrows, Home and End move between them, typing jumps to a
-/// name, and text pasted on a tile (Ctrl+V) reaches the grid with the tile's key.
+/// The disk as a tree of all of it, or its top level as icons: one collection, whose arrangement
+/// the control picks. What is selected stays, text pasted on an item (Ctrl+V) reaches the collection
+/// with its key, and F2 edits a name in either.
 #[sample]
 #[component]
-fn DiskTiles() -> NodeId {
-    let selected = create_signal(None::<usize>);
-    let pasted = create_signal(String::from("Nothing pasted yet"));
-    let keys: Vec<usize> = (0..DISK.len()).filter(|at| DISK[*at].1.is_none()).collect();
+fn DiskFiles() -> NodeId {
+    let shown = create_signal(None::<TileSize>);
+    let names = create_signal(DISK.map(|(name, ..)| name.to_owned()).to_vec());
+    let editing = create_signal(None::<usize>);
+    let expanded = create_signal(vec![0usize]);
+    let status = create_signal(String::from("Nothing pasted yet"));
+    let rows = create_memo(move || expanded.with(|expanded| disk_rows(None, expanded)));
+    let glyph = |at: usize| match DISK[at].3 {
+        true => ICON_FOLDER,
+        false => ICON_FILE,
+    };
+    let name = move |at: usize| create_memo(move || names.with(|names| names[at].clone()));
     view! {
         <List spacing=SECTION_SPACING>
-            <Text style=TextStyle::CAPTION @test_id={"demo.tiles.pasted"}>{pasted}</Text>
-            <ListItem length=TILE_GRID_HEIGHT>
-                <TileGrid
-                    keys={keys}
-                    item={|at: usize| TileItem {
-                        label: DISK[at].0.to_owned(),
+            <SegmentedControl
+                selected={shown}
+                options={view! {
+                    <ChoiceItem value=None label="Tree" @test_id="demo.disk.tree" />
+                    <ChoiceItem
+                        value={Some(TileSize::Small)}
+                        label="Small icons"
+                        @test_id="demo.disk.small"
+                    />
+                    <ChoiceItem
+                        value={Some(TileSize::Large)}
+                        label="Large icons"
+                        @test_id="demo.disk.large"
+                    />
+                }}
+            />
+            <Text style=TextStyle::CAPTION @test_id="demo.disk.status">{status}</Text>
+            <ListItem length=DISK_HEIGHT>
+                <Collection
+                    item={move |at: usize| CollectionItem {
+                        label: names.with(|names| names[at].clone()),
                         description: disk_size(DISK[at].2),
+                        depth: disk_depth(at),
+                        expandable: DISK[at].3,
+                        expanded: expanded.with(|expanded| expanded.contains(&at)),
                     }}
-                    selected={selected}
-                    tile_test_id={|at: usize| format!("demo.tiles.{at}")}
+                    editing
                     pastes={|_: usize| vec![beui::clipboard::formats::TEXT.to_owned()]}
                     on_paste={move |(at, clip): (usize, beui::ClipItem)| {
                         let text = clip.as_text().unwrap_or_default();
-                        pasted.set(format!("Pasted \u{201c}{text}\u{201d} on {}", DISK[at].0));
+                        status.set(format!("Pasted \u{201c}{text}\u{201d} on {}", DISK[at].0));
                     }}
-                    on_select={move |at: usize| selected.set(Some(at))}
-                >|at: usize|
-                    <Frame width=TILE_WIDTH>
-                        <List align=Align::Center spacing=Space::Xs>
-                            <Text size=TextSize::Xl2 color=TextColor::Muted align=TextAlign::Center>
-                                <Icon
-                                    glyph={match DISK[at].3 {
-                                        true => ICON_FOLDER,
-                                        false => ICON_FILE,
+                    on_edit={move |at: usize| editing.set(Some(at))}
+                    on_rename={move |(at, renamed): (usize, String)| {
+                        names.update(|names| names[at] = renamed);
+                        editing.set(None);
+                    }}
+                    on_cancel_edit={move |_: usize| editing.set(None)}
+                >||
+                    <Dynamic value={shown}>|size: Option<TileSize>| {
+                        match size {
+                            None => view! {
+                                <CollectionTree
+                                    keys={rows}
+                                    entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                    on_expand={move |(at, open): (usize, bool)| {
+                                        expanded.update(|expanded| match open {
+                                            true => expanded.push(at),
+                                            false => expanded.retain(|shown| *shown != at),
+                                        });
                                     }}
-                                />
-                            </Text>
-                            <Text align=TextAlign::Center>{DISK[at].0}</Text>
-                            <Text style=TextStyle::CAPTION align=TextAlign::Center>
-                                {disk_size(DISK[at].2)}
-                            </Text>
-                        </List>
-                    </Frame>
-                </TileGrid>
+                                    leading={move |row: CollectionEntryHandle<usize>| {
+                                        Children::from([into_segment(view! {
+                                            <Text color=TextColor::Muted>
+                                                <Icon glyph={glyph(row.key)} />
+                                            </Text>
+                                        })])
+                                    }}
+                                >|row: CollectionEntryHandle<usize>|
+                                    <Text>{name(row.key)}</Text>
+                                </CollectionTree>
+                            },
+                            Some(size) => view! {
+                                <CollectionGrid
+                                    keys={disk_rows(None, &[])}
+                                    size
+                                    entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                    leading={move |tile: CollectionEntryHandle<usize>| {
+                                        Children::from([into_segment(view! {
+                                            <Text
+                                                size={size.icon()}
+                                                color=TextColor::Muted
+                                                align=TextAlign::Center
+                                            >
+                                                <Icon glyph={glyph(tile.key)} />
+                                            </Text>
+                                        })])
+                                    }}
+                                >|tile: CollectionEntryHandle<usize>|
+                                    <Text align=TextAlign::Center>{name(tile.key)}</Text>
+                                </CollectionGrid>
+                            },
+                        }
+                    }</Dynamic>
+                </Collection>
             </ListItem>
         </List>
     }
+}
+
+/// What is in `parent`, each folder of `expanded` followed by what is in it.
+#[sample]
+fn disk_rows(parent: Option<usize>, expanded: &[usize]) -> Vec<usize> {
+    let mut rows = Vec::new();
+    for at in (0..DISK.len()).filter(|at| DISK[*at].1 == parent) {
+        rows.push(at);
+        if expanded.contains(&at) {
+            rows.extend(disk_rows(Some(at), expanded));
+        }
+    }
+    rows
+}
+
+#[sample]
+fn disk_depth(at: usize) -> usize {
+    DISK[at].1.map_or(0, |parent| 1 + disk_depth(parent))
 }
 
 /// The series a frame's time stacks, each in the chart colour of its place.
@@ -4045,15 +4125,12 @@ fn ProjectTree() -> NodeId {
                 on={comfortable}
             />
             <ListItem length=TREE_HEIGHT>
-                <Tree
-                    keys
+                <Collection
                     item={move |row: usize| nodes.with(|nodes| tree_item(nodes, row, &name(row), &collapsed.get()))}
                     current={open}
                     editing
                     drag={|row: usize| Some(beui::drag::Carry::new(row))}
                     drops={vec![drops.clone()]}
-                    ancestors={move |row: usize| nodes.with(|nodes| tree_ancestors(nodes, row))}
-                    row_test_id={|row: usize| format!("demo.tree.{row}")}
                     menu={move |row: usize| Some(ItemMenu {
                         items: view! {
                             <MenuItem
@@ -4080,12 +4157,6 @@ fn ProjectTree() -> NodeId {
                         chosen.set(Some(format!("Kept {}", name(row))));
                         editing.set(None);
                     }}
-                    on_reveal={move |row: usize| {
-                        collapsed.update(|collapsed| {
-                            let ancestors = nodes.with(|nodes| tree_ancestors(nodes, row));
-                            collapsed.retain(|candidate| !ancestors.contains(candidate));
-                        });
-                    }}
                     on_open={move |(row, _): (usize, u32)| {
                         // A folder is selected and nothing more: what is open stays so.
                         chosen.set(None);
@@ -4093,28 +4164,40 @@ fn ProjectTree() -> NodeId {
                             open.set(Some(row));
                         }
                     }}
-                    leading={move |row: TreeRow<usize>| {
-                        let glyph = match nodes.with_untracked(|nodes| has_children(nodes, row.key)) {
-                            true => ICON_FOLDER,
-                            false => ICON_FILE,
-                        };
-                        Children::from([into_segment(view! {
-                            <Text color=TextColor::Muted>
-                                <Icon glyph=glyph />
-                            </Text>
-                        })])
-                    }}
-                    on_expand={move |(row, expanded): (usize, bool)| {
-                        collapsed.update(|collapsed| {
-                            collapsed.retain(|candidate| *candidate != row);
-                            if !expanded {
-                                collapsed.push(row);
-                            }
-                        });
-                    }}
-                >|row: TreeRow<usize>|
-                    <Text>{create_memo(move || name(row.key))}</Text>
-                </Tree>
+                >||
+                    <CollectionTree
+                        keys
+                        ancestors={move |row: usize| nodes.with(|nodes| tree_ancestors(nodes, row))}
+                        entry_test_id={|row: usize| format!("demo.tree.{row}")}
+                        on_reveal={move |row: usize| {
+                            collapsed.update(|collapsed| {
+                                let ancestors = nodes.with(|nodes| tree_ancestors(nodes, row));
+                                collapsed.retain(|candidate| !ancestors.contains(candidate));
+                            });
+                        }}
+                        leading={move |row: CollectionEntryHandle<usize>| {
+                            let glyph = match nodes.with_untracked(|nodes| has_children(nodes, row.key)) {
+                                true => ICON_FOLDER,
+                                false => ICON_FILE,
+                            };
+                            Children::from([into_segment(view! {
+                                <Text color=TextColor::Muted>
+                                    <Icon glyph=glyph />
+                                </Text>
+                            })])
+                        }}
+                        on_expand={move |(row, expanded): (usize, bool)| {
+                            collapsed.update(|collapsed| {
+                                collapsed.retain(|candidate| *candidate != row);
+                                if !expanded {
+                                    collapsed.push(row);
+                                }
+                            });
+                        }}
+                    >|row: CollectionEntryHandle<usize>|
+                        <Text>{create_memo(move || name(row.key))}</Text>
+                    </CollectionTree>
+                </Collection>
             </ListItem>
             <Text style=TextStyle::CAPTION>{status_text}</Text>
         </List>

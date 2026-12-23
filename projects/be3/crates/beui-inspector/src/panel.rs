@@ -362,30 +362,33 @@ fn TreePanel(
             <ListItem grow=1.0>
                 <List spacing=Space::None>
                     <ListItem grow={1.0 - PROPERTIES_SHARE}>
-                        <Tree
+                        <Collection
                             api=tree
-                            keys
                             item={move |key: Key| item(&entries, key)}
                             current={selected}
-                            ancestors={move |key: Key| ancestors(selection.read_only(), key)}
-                            padding=BODY_PADDING
-                            row_test_id={move |key: Key| key.test_id()}
-                            reveal_test_id={"inspector.reveal".to_owned()}
                             on_open={move |(key, _): (Key, u32)| state.value().select_row(key)}
-                            on_expand={move |(key, expanded): (Key, bool)| {
-                                state.value().set_expanded(key, expanded);
-                            }}
-                            on_reveal={move |key: Key| {
-                                state.value().expand_ancestors(&ancestors(selection.read_only(), key));
-                            }}
-                        >|row: TreeRow<Key>| {
-                            create_effect(move || {
-                                state.value().hover(row.key.node(), row.hovered.get());
-                            });
-                            view! {
-                                <TreeCells row_key={row.key} entries={entries} />
-                            }
-                        }</Tree>
+                        >||
+                            <CollectionTree
+                                keys
+                                ancestors={move |key: Key| ancestors(selection.read_only(), key)}
+                                padding=BODY_PADDING
+                                entry_test_id={move |key: Key| key.test_id()}
+                                reveal_test_id={"inspector.reveal".to_owned()}
+                                on_expand={move |(key, expanded): (Key, bool)| {
+                                    state.value().set_expanded(key, expanded);
+                                }}
+                                on_reveal={move |key: Key| {
+                                    state.value().expand_ancestors(&ancestors(selection.read_only(), key));
+                                }}
+                            >|row: CollectionEntryHandle<Key>| {
+                                create_effect(move || {
+                                    state.value().hover(row.key.node(), row.hovered.get());
+                                });
+                                view! {
+                                    <TreeCells row_key={row.key} entries={entries} />
+                                }
+                            }</CollectionTree>
+                        </Collection>
                     </ListItem>
                     <Show value={move || properties.with(|properties| !properties.is_empty())}>
                         <ListItem grow=PROPERTIES_SHARE>

@@ -23,16 +23,19 @@ fn arrow_keys_walk_a_tree_after_its_chevron_is_clicked_and_enter_selects() {
             ..CollectionItem::default()
         };
         view! {
-            <Tree
+            <Collection
                 api=tree
-                keys
                 item
-                row_test_id={|key: usize| format!("tree.{key}")}
                 on_open={move |(key, _): (usize, u32)| chosen.update(|chosen| chosen.push(key))}
-                on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
-            >|row: TreeRow<usize>|
-                <Text>{format!("row {}", row.key)}</Text>
-            </Tree>
+            >||
+                <CollectionTree
+                    keys
+                    entry_test_id={|key: usize| format!("tree.{key}")}
+                    on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
+                >|row: CollectionEntryHandle<usize>|
+                    <Text>{format!("row {}", row.key)}</Text>
+                </CollectionTree>
+            </Collection>
         }
     });
     let mut harness = Harness::new(document);

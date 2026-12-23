@@ -17,7 +17,7 @@ control's exact keys are in its code and tests. The patterns that span them:
 
 - Buttons and everything pressable activate on the release of Space or Enter;
   Escape or losing focus cancels, and key repeats do not activate again.
-- A group (tabs, radio group, segmented control, tree, tile grid, treemap,
+- A group (tabs, radio group, segmented control, collection, treemap,
   calendar grid, time list, dock tab bar) is one Tab stop, at the selected item,
   with arrows inside it; the composites among them build their items as
   `CompositeEntry`s on one `unstyled::Roving` (projects/be3/guides/beui/components.md,
@@ -65,7 +65,7 @@ control's exact keys are in its code and tests. The patterns that span them:
   (`DragSource::lifts_by_keys(false)`): its own keys step it.
 - The context menu opens on Shift+F10 or the Menu key with the focus in its
   `ContextMenu` or on the control it is part of; Escape closes one level.
-- Typing letters in a tree, a tile grid or a menu (each submenu on its own)
+- Typing letters in a collection or a menu (each submenu on its own)
   moves to the next enabled item whose label starts with them, through the one
   `unstyled::typeahead::Typeahead` (`Roving::typeahead` for a composite): letters typed within a second add to the
   search, and one letter typed again steps through the items it starts.
