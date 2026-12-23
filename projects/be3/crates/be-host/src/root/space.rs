@@ -11,9 +11,10 @@
 //! host frame shows does not depend on how fast the machine is. As that root stops, be-root's
 //! windows show in the host's as ever (`RootShell::leave_space`).
 //!
-//! A picture is emptied as it is withdrawn, and as the session locks all are (`Over::conceal`):
-//! a root that goes on drawing one it was given draws nothing, and is given no other until
-//! be-root draws its lock screen. What a root copied out of a picture into a texture of its own
+//! A picture withdrawn is emptied once that root drew without it, so a window drawn at another
+//! size never shows blank, and as the session locks all are (`Over::conceal`): a root that goes on
+//! drawing one it was given draws nothing, and is given no other until be-root draws its lock
+//! screen. What a root copied out of a picture into a texture of its own
 //! is out of the host's reach: the host forgets the surfaces it showed until then, but not what
 //! the root presents next.
 
@@ -246,24 +247,22 @@ impl Over {
                 self.gpu.as_ref(),
                 &mut self.images,
             );
-            if let Some((old, new)) = offered {
+            if let (Some((old, (new, texture))), Some(space)) = (offered, &self.space) {
                 if let Some(old) = old {
-                    withdraw(&old, self.gpu.as_ref(), self.space.as_ref());
+                    space.offer(old, None);
                 }
-                if let Some(space) = &self.space {
-                    space.offer(new.0, Some(new.1));
-                }
+                space.offer(new, Some(texture));
             }
         }
         self.show();
     }
 
     fn retain(&mut self, keeps: impl Fn(WindowId, &[ShownWindow]) -> bool) {
-        let (asked_for, gpu, space) = (&self.asked_for, self.gpu.as_ref(), self.space.as_ref());
+        let (asked_for, space) = (&self.asked_for, self.space.as_ref());
         self.pictures.retain(|window, pictured| {
             let kept = keeps(*window, asked_for);
-            if let (false, Some(image)) = (kept, &pictured.image) {
-                withdraw(image, gpu, space);
+            if let (false, Some(image), Some(space)) = (kept, &pictured.image, space) {
+                space.offer(image.id, None);
             }
             kept
         });
@@ -298,26 +297,27 @@ impl Over {
 
     /// Takes every picture away, and any frame drawn from them that is not shown yet.
     fn conceal(&mut self) {
-        self.retain(|_, _| false);
+        self.pictures.clear();
         if let Some(space) = &self.space {
+            self.empty(&space.images());
             space.conceal();
         }
         self.show();
     }
-}
 
-/// Stops offering `image`, emptied: the root may have imported it, and what it kept of it is all
-/// the host can take back.
-fn withdraw(image: &Image, gpu: Option<&Gpu>, space: Option<&Space>) {
-    if let Some(gpu) = gpu {
+    /// Empties `images`, which the root is no longer to show: it may have imported one, and what
+    /// it kept of it is all the host can take back.
+    fn empty(&self, images: &[wgpu::Texture]) {
+        let (Some(gpu), false) = (&self.gpu, images.is_empty()) else {
+            return;
+        };
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        for index in 0..image.texture.mip_level_count() {
-            clear(&mut encoder, &level(&image.texture, index));
+        for image in images {
+            for index in 0..image.mip_level_count() {
+                clear(&mut encoder, &level(image, index));
+            }
         }
         gpu.queue.submit([encoder.finish()]);
-    }
-    if let Some(space) = space {
-        space.offer(image.id, None);
     }
 }
 
@@ -351,8 +351,8 @@ fn clear<'a>(
     })
 }
 
-/// An image to stop offering, if any, and one to offer in its place.
-type Offered = (Option<Image>, (u64, wgpu::Texture));
+/// The image to stop offering, if any, and the one to offer in its place.
+type Offered = (Option<u64>, (u64, wgpu::Texture));
 
 impl Pictured {
     /// Shows `layers` in the picture, `size` pixels, drawing it again only if they changed.
@@ -381,7 +381,8 @@ impl Pictured {
             *images += 1;
             old = self
                 .image
-                .replace(Image::new(gpu, *images, size, &self.drawn));
+                .replace(Image::new(gpu, *images, size, &self.drawn))
+                .map(|old| old.id);
         }
         let image = self.image.as_ref()?;
         image.draw(gpu, pixels_per_point);
@@ -566,6 +567,7 @@ impl RootShell {
                 return self.leave_space(context, &why);
             }
         };
+        over.empty(&taken.withdrawn);
         for file in taken.let_go {
             if let Some(file) = self.dropped.remove(&file) {
                 super::let_go(&file);
@@ -576,7 +578,7 @@ impl RootShell {
             self.surfaces.painted(&over.app, painted);
         }
         if let Some(reached) = taken.hit {
-            self.hitting = false;
+            self.hitting = None;
             let layer = reached.map(be_lib_layers::LayerId);
             self.hit = Some(super::reached_by_press(&self.layers, layer));
         }
@@ -623,6 +625,8 @@ impl RootShell {
             "be-host: {}, which showed the windows of {}, stopped: {why}",
             over.app, self.app
         );
+        // It answers no hit any more: the compositor does.
+        self.hit_at = self.hit_at.or(self.hitting.take());
         let closed = over.opened.iter().copied().map(WindowReport::Closed);
         self.window_reports.extend(closed);
         context.request_repaint();

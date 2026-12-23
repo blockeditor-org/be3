@@ -11,6 +11,7 @@ use be_wasm_root_api::{ShownWindow, WindowSize};
 use super::*;
 
 mod a_frame_begun_before_its_pictures_were_taken_away_shows_nothing_of_them;
+mod a_picture_drawn_at_another_size_takes_the_place_of_the_last_with_no_blank_between;
 mod a_root_that_traps_says_so_to_a_host_that_goes_on;
 mod a_root_whose_host_never_comes_back_draws_on_at_its_own_pace;
 mod showing_a_root_the_pictures_it_has_owes_no_frame;
@@ -54,6 +55,7 @@ impl Host {
             .expect("lavapipe gives a device");
         let space = Space::start(Start {
             app: be_space_testing::ENTRY.to_owned(),
+            device: Device::default(),
             display: Display::ready(device.clone(), queue.clone()),
             clock: Clock::default(),
             pacer: None,
@@ -113,6 +115,13 @@ impl Host {
 
     /// Shows the root a picture filled with red, which `clear` empties.
     fn show(&self) -> wgpu::Texture {
+        let picture = self.offer(IMAGE);
+        self.space.show(vec![shown(Some(IMAGE))], Vec::new());
+        picture
+    }
+
+    /// Offers the root the image `image`, filled with red.
+    fn offer(&self, image: u64) -> wgpu::Texture {
         let picture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("a picture"),
             size: wgpu::Extent3d {
@@ -128,8 +137,7 @@ impl Host {
             view_formats: &[],
         });
         self.fill(&picture, wgpu::Color::RED);
-        self.space.offer(IMAGE, Some(picture.clone()));
-        self.space.show(vec![shown(Some(IMAGE))], Vec::new());
+        self.space.offer(image, Some(picture.clone()));
         picture
     }
 
@@ -162,18 +170,36 @@ impl Host {
 
     /// Whether `drawn` shows any red.
     fn red(&self, drawn: &Drawn) -> bool {
-        drawn.surfaces.values().any(|surface| {
-            be_lib_texture_readback::read(
-                &self.device,
-                &self.queue,
-                &surface.texture,
-                Alpha::Opaque,
-            )
-            .expect("its surface is read back")
-            .rgba
-            .chunks_exact(4)
-            .any(|pixel| pixel[0] > 0)
-        })
+        let mut surfaces = drawn.surfaces.values();
+        surfaces.any(|surface| self.reds(surface).contains(&true))
+    }
+
+    /// Whether the half of `drawn` where the root draws the last picture it was given is red.
+    fn shows_the_last(&self, drawn: &Drawn) -> bool {
+        let layers = drawn
+            .layers
+            .windows
+            .iter()
+            .flat_map(|window| &window.layers);
+        let last = layers.filter_map(|layer| match layer.surface {
+            be_lib_layers::Surface::Root(surface) if layer.id.0 == 1 => Some(surface),
+            _ => None,
+        });
+        last.filter_map(|surface| drawn.surfaces.get(&surface))
+            .any(|surface| !self.reds(surface).contains(&false))
+    }
+
+    /// Which pixels of `surface` are red.
+    fn reds(&self, surface: &PresentedTexture) -> Vec<bool> {
+        let read = be_lib_texture_readback::read(
+            &self.device,
+            &self.queue,
+            &surface.texture,
+            Alpha::Opaque,
+        );
+        let read = read.expect("its surface is read back");
+        let pixels = read.rgba.chunks_exact(4);
+        pixels.map(|pixel| pixel[0] > 0).collect()
     }
 }
 
