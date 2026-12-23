@@ -26,7 +26,7 @@ class Sheet {
       for (const w of WALLS[p]) { x.strokeStyle = '#8a745a66'; x.lineWidth = 1.1; path(w.pts); x.stroke(); }
       x.fillStyle = MAPC.house; x.strokeStyle = MAPC.house; for (const h of HOUSES) if (h.p === p && !h.host) { path(h.fp, 1); x.fill(); }
       const g = GRIDS.find(g => g.p === p && !g.u); x.strokeStyle = MAPC.street; x.fillStyle = MAPC.street; if (!o.wide) for (const [a, b, r] of streetDiscs(p)) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); } x.lineWidth = o.wide ? 1.3 : 1.5; for (const Q of g.paths) { path(Q); x.stroke(); } x.lineWidth = o.wide ? 3.4 : 2.8; for (const Q of mainWays(p)) { path(Q); x.stroke(); }
-      x.strokeStyle = '#8a6a48'; for (const q of STAIRS[p]) for (let i = 0; i < 5; i++) { x.lineWidth = .55; path([toW(q.F, -1.5, .6 + i * 1.4), toW(q.F, 1.5, .6 + i * 1.4)]); x.stroke(); } x.restore();
+      x.strokeStyle = '#8a6a48'; for (const q of STAIRS[p]) for (let i = 0; i < 5; i++) { x.lineWidth = .55; path([toW(q.F, -1.5, .6 + i * 1.4), toW(q.F, 1.5, .6 + i * 1.4)]); x.stroke(); } for (const c of CLIMBS) if (c.p === p) for (let z = .3; z < c.n * STEPM; z += 1.1) { x.lineWidth = .5; path([toW(c.F, -c.w, z), toW(c.F, c.w, z)]); x.stroke(); } x.restore();
       x.strokeStyle = '#9aa9a6'; x.lineWidth = .7; path(RIM[p], 1); x.stroke();
       x.fillStyle = MAPC.station; x.beginPath(); x.roundRect(Math.min(P.cx + P.s * 20.7, P.cx + P.s * 78.3), -12.3, 57.6, 24.6, 3); x.fill();
       // towers: a little smaller than they are and with round corners, which is how you remember them

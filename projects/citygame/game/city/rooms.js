@@ -78,6 +78,7 @@ const PRIVATE = {
   clinic: ['Clinic', 'ward', [0xe9f1ee], 0xcfe0da, 5, 0xfbfaf2],
   school: ['School', 'class', [0xf3e3b5, 0xd5e4d2], 0xc79a68, 3, 0xfff0d6],
   studio: ['Studios', 'studio', [0xf4efe4, 0xe3c7b8], 0x9a9184, 2, 0xffeccf],
+  shops: ['Shops', 'shop', [0xe8d3c2, 0xd8e2d6, 0xeadfb8, 0xd6e0e4, 0xe3c7b8], 0xc79a68, 3, 0xffd9a0],
   store: ['Stores and plant', 'bay', [0xb9bcb8, 0xaeb7b5], 0x6d7478, 11, 0xffe4bd],
 };
 /** Furnish a rectangular unit: x0..x1 along the corridor, z0 (corridor) .. z1 (window). dx = door x. */
@@ -94,8 +95,16 @@ function smallFlat(u) {
   const bw = w > 3.9 && d > 3.4 ? 1.5 : 1; put(bw / 2 + .07, 1.1, 1.04, .45, (x, z, r) => F.bed(x, z, r, bw)); if (w * d > 9.5) put(1, .32, .33, .75, (x, z, r) => F.kitchen(x, z, r, 2)); if (w * d > 12) put(.8, .47, .44, .5, (x, z, r) => F.sofa(x, z, r, 1.5, pick(CLOTH)));
   put(.78, .38, .95, .1, (x, z, r) => F.desk(x, z, r, .2)); put(.5, .3, .32, .5, (x, z, r) => F.wardrobe(x, z, r, 1)); if (w * d > 9) put(.22, .22, .22, .1, (x, z) => F.lamp(x, z)); put(.34, .34, .34, 0, (x, z) => F.plant(x, z, .95));
 }
+/** A shop behind the counter and before it. The counter stands far enough back for a few people to wait. */
+function shopRoom(u) {
+  const { x0, x1, z0, z1, dx, trade } = u, w = x1 - x0, d = z1 - z0, W = Math.min(2.2, w - 1), z = Math.min(z1 - 1.75, z0 + 4), x = clamp(dx, x0 + W / 2 + .1, x1 - W / 2 - .85), c = WARES[trade];
+  F.counter(x, z, 0, W, pick(CLOTH)); at(x, 0, z, 2, () => { spot(0, 0, .65, 2, 'staff'); }); slot(x, 0, z - .75, 0, 0, 'buy');
+  if (c) for (let i = 0; i < 12; i++) good(x - .3 + (i % 6) * .12, 1.09, z - .08 + (i / 6 | 0) * .14, 'show', c[1]); else { for (let i = 0; i < 6; i++) good(x + [-.36, -.13, .1][i % 3] * W, 1.09, z + [-.12, .18][i / 3 | 0], 'thing', i); for (let i = 0; i < 2; i++) good(x + .34 * W, 1.09, z + [-.12, .18][i], 'worn', i); }
+  F.shelf(x, z1 - .3, 2, Math.min(2.4, w - .6), 2); for (const [X, r] of [[x0 + .3, 1], [x1 - .3, 3]]) if (Math.abs(X - dx) > 1.5) F.shelf(X, z0 + 2, r, 2, 2); if (w > 3.6) { F.rug(dx, z0 + 1.7, 1.6, 1.4); F.crate(x1 - .5, z0 + .5); } if (d > 7) { F.crate(x0 + .6, z1 - .8); F.lamp(x1 - .5, z1 - .6); }
+}
 function furnish(type, u) {
   const { x0, x1, z0, z1, dx } = u, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, wall = u.wall;
+  if (type === 'shops') return shopRoom(u);
   if (u.poly && (type === 'flat' || type === 'hotel') && (w < 5 || d < 5)) return smallFlat(u);
   if (w < 3.2) { // slim tower rooms
     if (type === 'flat' || type === 'hotel') { F.bed(x0 + .85, z1 - 1.4, 2, 1.1); F.desk(x1 - .5, cz - .4, 3, .2); } else if (type === 'store') { F.shelf(x0 + .3, cz, 1, 2.6); F.crate(x1 - .5, z1 - .6); } else F.desk(x0 + .5, cz + .6, 1, .5);
@@ -116,11 +125,11 @@ function furnish(type, u) {
     if (d > 7 && x1 - 2.5 - 1 > (big && z0 + 3.4 > z1 - 4.4 ? lx : x0 + bw)) { F.table(x1 - 2.5, z0 + 2.6, .9, 1.5); for (const s of [-1, 1]) { F.chair(x1 - 2.5 + s * .7, z0 + 2.3, s > 0 ? 3 : 1, pick(CLOTH), .25); F.chair(x1 - 2.5 + s * .7, z0 + 2.95, s > 0 ? 3 : 1, pick(CLOTH), .1); } cyl(x1 - 2.5, 1.9, z0 + 2.6, .3, .08, .22, 0xffd9a0, 6, 12); cyl(x1 - 2.5, 2.1, z0 + 2.6, .01, .01, 1.46, 0x333333, 0, 4); }
     F.rug(mx + .3, sz + .3, 2.6, 2); F.sofa(lx + .75, sz + .3, 1, Math.min(2.2, d * .3), pick(CLOTH)); F.tv(x1 - .3, Math.min(z1 - .95, Math.max(sz + .3, z0 + .35 + kl + .95)), 3, 1.4); F.round(mx + .3, sz + .3, .4, 0xf4efe4, .4); F.lamp(lx + .5, sz - 1.2); F.plant(x1 - .5, z1 - .5, 1.3); F.art(x1 - .01, z0 + 4.6, 3, 1, .8); if (chance(.4)) F.books(x1 - .2, sz - 1.8, 3, 1.4, 1.6); return;
   }
-  const zz = z0 + 1.5; F.art(x0 + .01, z0 + 1, 1, .9, .7); F.plant(x1 - .5, z1 - .5, 1.4);
-  if (type === 'office') { if (chance(.35) && w > 5) { const tw = Math.min(w - 3, 4.5); F.table(cx, cz + .4, tw, 1.2); for (let x = cx - tw / 2 + .5; x < cx + tw / 2; x += .8) { F.chair(x, cz - .55, 0, 0x2f7f7c, .45); F.chair(x, cz + 1.35, 2, 0x2f7f7c, .45); } F.tv(x0 + .4, cz + .4, 1, 1.8); } else grid(x0 + .3, x1 - .3, zz + .4, z1 - .4, 2.2, 2.6, (x, z) => F.desk(x, z - .2, 0)); F.books(x1 - .25, z0 + 1.4, 3, 1.8); }
-  else if (type === 'lab') { grid(x0 + .3, x1 - .3, zz + .3, z1 - .3, 3.5, 2.5, (x, z) => F.bench(x, z, 0, Math.min(2.8, w - 1.6))); F.shelf(x1 - .35, z0 + 1.3, 3, 1.8); }
+  const zz = z0 + 1.5, near = x1 - dx < 1.2, wx1 = d => near ? x0 + d : x1 - d, wr = near ? 1 : 3; /* what lines a side wall stands away from the door */ F.art(near ? x1 - .01 : x0 + .01, z0 + 1, near ? 3 : 1, .9, .7); F.plant(x1 - .5, z1 - .5, 1.4);
+  if (type === 'office') { if (chance(.35) && w > 5) { const tw = Math.min(w - 3, 4.5); F.table(cx, cz + .4, tw, 1.2); for (let x = cx - tw / 2 + .5; x < cx + tw / 2; x += .8) { F.chair(x, cz - .55, 0, 0x2f7f7c, .45); F.chair(x, cz + 1.35, 2, 0x2f7f7c, .45); } F.tv(x0 + .4, cz + .4, 1, 1.8); } else grid(x0 + .3, x1 - .3, zz + .4, z1 - .4, 2.2, 2.6, (x, z) => F.desk(x, z - .2, 0)); F.books(wx1(.25), z0 + 1.4, wr, 1.8); }
+  else if (type === 'lab') { grid(x0 + .3, x1 - .3, zz + .3, z1 - .3, 3.5, 2.5, (x, z) => F.bench(x, z, 0, Math.min(2.8, w - 1.6))); F.shelf(wx1(.35), z0 + 1.3, wr, 1.8); }
   else if (type === 'clinic') { grid(x0 + .3, x1 - .3, zz + 1, z1 - .1, 2.6, 2.6, (x, z) => { F.bed(x - .3, z, 2, 1, 0x9cc4c0); bx(x + .75, 0, z + .7, .5, .7, .45, 0xffffff, 0, 1); bx(x + .75, 1.2, z + .75, .4, .3, .06, 0x222222); box(x + .57, 1.23, z + .705, x + .93, 1.47, z + .73, 0x4fc3c9, 9, 0, 32); cyl(x + .75, .7, z + .75, .02, .02, .5, 0xcccccc, 11, 5); box(x + 1.15, .3, z - .6, x + 1.18, 2.1, z + 1.3, 0xbfe0da, 4, 1); for (const q of [-.6, 1.3]) bx(x + 1.165, 0, z + q, .04, 2.14, .04, 0xdfe3e4, 11); slot(x + .55, 0, z - .1, 3, 0, 'nurse'); }); F.basin(x1 - .5, z0 + .3, 0); }
   else if (type === 'school') { box(x0 + .02, .9, cz - 1.5, x0 + .06, 2.2, cz + 1.5, 0x2d4f42, 0); at(x0 + 1.2, 0, cz, 0, () => { F.table(0, 0, .7, 1.5); spot(.0, 0, -1.1, 1, 'teach'); }); grid(x0 + 1.95, x1 - .2, zz + .6, z1 - .3, 1.36, 1.15, (x, z) => { F.table(x, z, .6, .9, 0xc79a68, .66); F.chair(x + .6, z, 3, pick(CLOTH), .55); }); F.books(x1 - .2, z0 + .95, 3, 1.4, 1.4); }
-  else if (type === 'studio') { grid(x0 + .4, x1 - .4, zz + .4, z1 - .4, 3.1, 3, (x, z) => { const k = RN(); if (k < .35) { F.table(x, z, 2, 1); bx(x, .74, z, .5, .3, .4, pick(CLOTH)); spot(x, 0, z + .85, 2, 'make'); } else if (k < .7) { for (const s of [-1, 1]) bx(x + s * .4, 0, z, .05, 1.9, .05, 0xa9764a, 3); F.art(x, z + .03, 0, 1.1, .9, .8); spotIf(.6, x, 0, z + 1, 2, 'make'); solid(x - .5, 0, z - .1, x + .5, 1.9, z + .1); } else F.model(x, z); }); F.shelf(x1 - .3, z0 + 1.6, 3, 2); }
+  else if (type === 'studio') { grid(x0 + .4, x1 - .4, zz + .4, z1 - .4, 3.1, 3, (x, z) => { const k = RN(); if (k < .35) { F.table(x, z, 2, 1); bx(x, .74, z, .5, .3, .4, pick(CLOTH)); spot(x, 0, z + .85, 2, 'make'); } else if (k < .7) { for (const s of [-1, 1]) bx(x + s * .4, 0, z, .05, 1.9, .05, 0xa9764a, 3); F.art(x, z + .03, 0, 1.1, .9, .8); spotIf(.6, x, 0, z + 1, 2, 'make'); solid(x - .5, 0, z - .1, x + .5, 1.9, z + .1); } else F.model(x, z); }); F.shelf(wx1(.3), z0 + 1.6, wr, 2); }
   else { grid(x0 + .2, x1 - .2, zz + .2, z1 - .1, 2.6, 1.9, (x, z) => { slot(x + .1, 0, z + .8, 2, 0, 'stock'); if (chance(.55)) F.shelf(x, z, 0, 2); else if (chance(.5)) { F.crate(x - .5, z, .9); F.crate(x + .5, z + .1, .7); } else if (chance(.5)) F.rack(x, z, 0); else { cyl(x, 0, z, .7, .7, 2.2, 0xdfe3e4, 11, 14, 1); cyl(x, 2.2, z, .7, .2, .4, 0xe0b04c, 11, 14); cyl(x + .9, 0, z, .1, .1, 3.5, 0xe07a50, 11, 8); } }); }
 }

@@ -3,7 +3,7 @@
 let atDoor = null; // the locked door in front of the player
 /** The lock on a door right now, or null. Shops lock up when nobody is behind the counter. */
 function lockNow(h, d) {
-  if (d.lock) return d.lock; if (!d.till) { if (d.till === undefined) { const g = h.house, pl = g?.pl; d.till = g && g.shop && !d.lift && pl && OUTS.find(o => o.pl === pl) || null; } if (!d.till) return null; }
+  if (d.lock) return d.lock; if (!d.till) { if (d.till === undefined) { const g = h.house, pl = g?.pl; d.till = d.shop !== undefined ? OUTS.find(o => o.staff.pl.b?.id === h.b.id && o.staff.pl.f === h.f && o.staff.u === d.shop) || null : g && g.shop && !d.lift && pl && OUTS.find(o => o.pl === pl) || null; } if (!d.till) return null; }
   if (!(d.look > game.time)) { d.look = game.time + 1.5; d.shut = !isOpen(d.till, clk); } return d.shut ? d.shutLock ??= { who: d.till.shop, level: 'closed', side: -1 } : null;
 }
 /** Which way the player stands to a door: true on the inside. */

@@ -28,6 +28,7 @@
     {"name": "jobs", "file": "player/jobs.js"},
     {"name": "train", "file": "player/train.js"},
     {"name": "seats", "file": "player/seats.js"},
+    {"name": "streets", "file": "player/streets.js"},
     {"name": "track", "file": "city/track.js"},
     {"name": "panel", "file": "page/panel.mjs"}
 ]

@@ -1,5 +1,6 @@
 // Tower shells (always drawn), floor interiors (built when near), station, decks, bridges, train.
 const M = 2.74, FH = 4, HALF = 87;
+const STEPM = 3 * M, FLIGHT = 6; // a storey of a stair street: metres along it, and how many of them are steps; the rest is a landing
 const HX0 = -2.75, HX1 = 4.0, HZ0 = 1.15, HZ1 = 4.05, CW = 1.5 * M;
 const SIZES = [M * 9, M * 7, M * 5];
 const partX = (x0, x1, z, holes, col, h = 3.56) => part(x0, x1, holes, (a, b, y0, y1) => box(a, y0, z - .05, b, y1, z + .05, col, 0, 1, y0 ? 63 : 51), h, (c, w) => door(c, z, 0, w));
@@ -41,7 +42,7 @@ function units(b, f) {
   if (b.poly) return polyUnits(b, f); const E = ext(b, f), n = Math.round((E[2] - E[0]) / M), out = [], h = hsh(b.id, f >> 1, 3);
   const add = (r, i0, i1, ax) => { const s = side(E, r), mx0 = s.x0 + i0 * M, mx1 = s.x0 + i1 * M, x0 = Math.max(mx0 + .05, s.x0 + .3), x1 = Math.min(mx1 - .05, s.x1 - .3), w = x1 - x0; out.push({ r, i0, i1, n: i1 - i0, mx0, x0, x1, z0: 1.15, z1: s.h - .3, dx: w < 3.2 ? (x0 + x1) / 2 : x0 + 3.3, annex: ax, letter: 'ABCDEF'[out.length] }); };
   let i = 0; if (!oneSided(E)) for (const s of FLATS[n] || (h < .5 ? [3, 4] : [4, 3])) { add(2, i, i + s); i += s; }
-  const l = Math.round((-CW - E[0]) / M); if (l) add(0, 0, l, 0); add(0, l + 3, n, 1); return out;
+  const l = Math.round((-CW - E[0]) / M); if (l) add(0, 0, l, 0); const shops = b.prog?.[f] === 'shops'; let e = shops && n - l > 7 ? l + 6 : n; add(0, l + 3, e, 1); while (e < n) { const m = n - e > 4 ? e + 2 : n; add(0, e, m, 0); e = m; } return out;
 }
 /** The largest useful rectangles in front of, beside and behind the core of a round tower. */
 function polyZones(b, f) {
@@ -53,6 +54,13 @@ function polyZones(b, f) {
 function polyUnits(b, f) {
   const k = b.id * 64 + f; let o = polyUnits.memo.get(k); if (o) return o; o = []; polyZones(b, f).forEach((z, i) => { if (!z || z[1] - z[0] < 2.2 || z[3] - z[2] < 2.4) return; const r = i & 1 ? 0 : 2, [x0, x1] = r ? [-z[1], -z[0]] : [z[0], z[1]], [z0, z1] = r ? [-z[3], -z[2]] : [z[2], z[3]], w = x1 - x0; o.push({ r, n: 2, i0: 0, i1: 1, mx0: x0, x0: x0 + .05, x1: x1 - .05, z0: z0 + .05, z1, dx: w < 3.3 ? (x0 + x1) / 2 : x0 + 3.25 < x1 - .6 ? x0 + 3.25 : x1 - .7, letter: 'ABCD'[o.length], poly: 1 }); }); polyUnits.memo.set(k, o); return o;
 } polyUnits.memo = new Map();
+/** The front of a shop on a corridor: a door that stands open to everybody, and a window to one side of it or to both. */
+function shopFront(b, f, u, ui) {
+  const a = u.x0 - .05, c = u.x1 + .05, z = 1.1, col = CLOTH[(b.id * 3 + f + ui) % CLOTH.length], holes = [{ c: u.dx, w: 1 }], sash = (x0, x1) => { if (x1 - x0 > .8) holes.push({ c: (x0 + x1) / 2, w: x1 - x0, h: 2.4, open: 1, sill: 1 }); };
+  sash(Math.max(a + .2, u.dx - 3.1), u.dx - .75); sash(u.dx + .75, Math.min(c - .2, u.dx + 3.1)); holes.sort((p, q) => p.c - q.c); partX(a, c, z, holes, u.wall); const d = CH.doors[CH.doors.length - 1]; d.shop = ui; d.c = col;
+  for (const h of holes) if (h.sill) { const x0 = h.c - h.w / 2, x1 = h.c + h.w / 2; box(x0, 0, z - .05, x1, .72, z + .05, col, 3); box(x0 - .04, .72, z - .16, x1 + .04, .78, z + .3, 0xf4efe4, 3); for (const x of [x0, h.c, x1]) box(x - .03, .78, z - .03, x + .03, 2.4, z + .03, col, 3); box(x0, 1.95, z - .03, x1, 2, z + .03, col, 3); solid(x0, 0, z - .05, x1, 2.4, z + .3); for (let x = x0 + .2; x < x1 - .1; x += .3) { const k = RN(); if (k < .5) blob(x, .87, z + .12, .08, pick(CLOTH), 0); else bx(x, .78, z + .12, .16, .12 + k * .2, .14, pick(CLOTH), 0); } }
+  at(u.dx, 0, z - .06, 2, () => { box(-1.1, 2.5, 0, 1.1, 2.9, .07, col, 3); sign(u.trade, 0, 2.7, .08, .3, { bg: '#5b3f2c', fg: '#ffe2b0', em: 1.4 }); });
+}
 const hasBalcony = (b0, f) => { const b = view(b0, f); const t = floorType(b, f); if (b.poly || t[0] !== 'priv' || f <= b.g || !['flat', 'hotel'].includes(t[1])) return false; return b.balc && setbacks(b, f).every(d => !d); };
 /** Is there air for a balcony outside this flat? */
 function roomOut(b, f, u) { const s = u.r === 2 ? -1 : 1, w = side(ext(b, f), u.r), x = s * (w.x0 + (u.i1 - .5) * M), mid = toW(b.F, x, s * (w.h + .9)); if (UPS.some(q => q.p === b.p && Math.abs(q.f - f) < 1 && hullD(q, ...mid) < 1.6) || STEPS.some(s => s.p === b.p && rectD(s, ...mid, 1.95, -3, 3) < 1.6 && f * FH < s.y1 + 2) || (f - b.g) * FH < 7 && passNear(b.p, ...mid) < 1) return false; const z = s * (w.h + 1.7), P = [[x - 1.4, z], [x + 1.4, z]].map(q => toW(b.F, ...q)); return P.every(q => B.every(o => o.id === b.id || o.p !== b.p || Math.hypot(o.x - q[0], o.z - q[1]) > o.rad + 2 || f >= o.hi + 2 || sdPoly(o.mp, ...q) > .25) && BRIDGES.every(o => o.p !== b.p || Math.abs(o.A.f - f) > 1 && Math.abs(o.Z.f - f) > 1 || sdSeg(o.a, o.b, ...q) > 2)); }
@@ -219,9 +227,9 @@ function buildChunk(b, f, dry = 0) {
       at(0, 0, 4.16, 0, () => { F.art(-2, 0, 0, 1.8, 1.2, 1.1); F.art(1.6, 0, 0, 1.8, 1.2, 1.1); }); if (hz > 7) { F.plant(-3.6, 4.6, 1.3); F.plant(3.6, 4.6, 1.3); }
     } else {
       const [, word, walls, fc, fm, li] = PRIVATE[ty[1]], ax = E[0] + .3, hx = E[2] - .3, wall = walls[(b.id + f) % walls.length];
-      finish(ax, oneSided(E) ? E[1] + .3 : -1.05, hx, 1.05, b.p ? 0x7f8f92 : 0x9c5a48, 4, 0xffe9cf, .85); const cr = R;
+      const shops = ty[1] === 'shops'; finish(ax, oneSided(E) ? E[1] + .3 : -1.05, hx, 1.05, shops ? 0xb59a7c : b.p ? 0x7f8f92 : 0x9c5a48, shops ? 19 : 4, shops ? 0xffd6a0 : 0xffe9cf, .85); const cr = R; if (shops) for (let x = ax + 1.2; x < hx - .3; x += 2.4) { box(x - .09, 3.18, oneSided(E) ? E[1] + .3 : -1.05, x + .09, 3.5, 1.05, 0x5b3f2c, 3); bx(x, 2.86, -.02, .2, .3, .2, 0xffc98a, 6); }
       for (const [ui, u] of units(b, f).entries()) at(0, 0, 0, u.r, () => {
-        UN = ui;         u.wall = wall; R = cr; partX(u.x0 - (u.r ? .05 : 0), u.x1 + (u.r ? .05 : 0), 1.1, [{ c: u.dx, w: 1 }], wall); lockLast(b, f, ui, .85); at(u.dx + .85, 1.6, 1.04, 2, () => sign(typeof HOME !== 'undefined' && HOME && isHomeUnit(b, f, ui) ? HOME.sign : flo(f, b) + u.letter, 0, 0, 0, .2, { bg: '#0d5456' }));
+        UN = ui; u.wall = wall; R = cr; if (shops) { u.trade = tradeAt(b, f, ui); shopFront(b, f, u, ui); } else partX(u.x0 - (u.r ? .05 : 0), u.x1 + (u.r ? .05 : 0), 1.1, [{ c: u.dx, w: 1 }], wall), lockLast(b, f, ui, .85), at(u.dx + .85, 1.6, 1.04, 2, () => sign(typeof HOME !== 'undefined' && HOME && isHomeUnit(b, f, ui) ? HOME.sign : flo(f, b) + u.letter, 0, 0, 0, .2, { bg: '#0d5456' }));
         finish(u.x0, u.z0, u.x1, u.z1, fc, fm, li, .95); if (u.r === 2 && u.i0 > 0) partZ(1.1, u.z1, u.mx0, [], wall); if (u.r === 0 && !u.annex) partZ(4.15, u.z1, -CW, [], wall); const rr = R;
         if (u.annex) { const c = Math.min(5.1, (4.2 + u.z1) / 2); partZ(4.15, u.z1, CW, [{ c, w: .9 }], wall); finish(-CW + .05, 4.15, CW - .05, u.z1, fc, fm, li, .9); const zz = u.z1; NEST = 0; if (ty[1] === 'store') { F.rack(-2.5, zz - 1, 0); F.rack(-1.5, zz - 1, 0); F.shelf(1, zz - .5, 2, 2); } else { F.books(-1.6, 4.4, 0, 2.2); F.art(1.5, 4.16, 0, 1.4, .9); if (zz > 7) { F.sofa(-1.5, zz - 1.6, 2, 2.2, pick(CLOTH)); F.desk(-3.2, zz - .8, 1, .4); F.rug(-1, zz - 2.8, 3, 1.8); } F.plant(3.4, zz - .5, 1.3); F.seatBench(1.2, zz - .5, 2, 1.8, 0xa9764a, .3); } R = rr; }
         NEST = 1; furnish(ty[1], u); NEST = 0; UN = -1;
@@ -275,12 +283,28 @@ function lampPost2(x, z, c = 0xffd9a0, p = 0) { if (p) { cyl(x, 0, z, .1, .07, 4
 const flag = (t, y, o, s = 1) => { const k = S; S = signSink(); const [w, h] = sign(t[0], 0, y, 0, .32, o); S = k; for (const q of [-.09, .09]) box(s > 0 ? -.075 : -.16, y + q - .02, -.075, s > 0 ? .16 : .075, y + q + .02, .075, 0x23282e, 11); at(s * (w / 2 + .15), 0, 0, 0, () => plate(t, y, o)); };
 const plate = (t, y, o) => { const [w, h] = sign(t[0], 0, y, .035, .32, o); at(0, 0, 0, 2, () => sign(t[1], 0, y, .035, .32, o)); box(-w / 2 - .03, y - h / 2 - .03, -.02, w / 2 + .03, y + h / 2 + .03, .02, 0xf4efe4, 11); };
 const mapBoard = (x, z, r) => at(x, 0, z, r, () => { box(-1.75, .55, -.05, 1.75, 2.45, .05, 0x23282e, 11, 1); for (const s of [-1, 1]) box(s * 1.6 - .05, 0, -.04, s * 1.6 + .05, .56, .04, 0x3a4a52, 11); putScreen('map', 0, 1.5, .075, 3.3, 1.774); at(0, 0, 0, 2, () => putScreen('books', 0, 1.5, .075, 3.3, 1.774)); });
+/** A stair street. The first storey stands on the ground; above it the steps span from house to house, with a vault below that is open at the far end. */
+function stairs3(c) {
+  const w = c.w - .02, H = c.n * FH, up = UPS.find(u => u.p === c.p && u.f === c.f0 + c.n)?.name; at(c.F.x, c.y0, c.F.z, c.F.a / HPI, () => {
+    for (let k = 0; k < c.n; k++) { const y = k * FH, z0 = k * STEPM, z1 = k === c.n - 1 ? c.len : z0 + STEPM; for (let i = 0; i < 20; i++) { const z = z0 + i * FLIGHT / 20, t = y + (i + 1) * .2; box(-w, k ? t - .45 : 0, z, w, t, z + FLIGHT / 20 + .02, i & 1 ? 0xcbb595 : 0xc0a988, 19, 1); box(-w, t - .03, z - .02, w, t + .004, z + .06, 0xe0cfae, 0); }
+      const L = z0 + FLIGHT; box(-w, k ? y + FH - .3 : 0, L, w, y + FH, z1, 0xb59a7c, 19, 1); box(-w, y + FH, L, w, y + FH + .005, L + .12, 0xe0cfae, 0, 0, 4); if (k) for (const z of [L + .15, z1 - .15]) box(-w, y + FH - .62, z - .14, w, y + FH - .3, z + .14, 0x8a745a, 19);
+      // handrails, and a lamp on a bracket where a landing begins
+      for (const s of [-1, 1]) { const x = s * (w - .09); beam([x, y + 1.05, z0 + .1], [x, y + FH + .95, L], .06, .06, 0x2a2e33, 11); for (const t of [.05, .35, .65, .95]) beam([x, y + t * FH + .95, z0 + t * FLIGHT], [s * w, y + t * FH + .95, z0 + t * FLIGHT], .04, .04, 0x2a2e33, 11); }
+      for (const [s, z, h] of [[k & 1 ? 1 : -1, L - .1, y + FH + 2.75], [k & 1 ? -1 : 1, z0 + 2.4, y + 4.4]]) { beam([s * w, h + .3, z], [s * (w - .42), h + .3, z], .05, .05, 0x2a2e33, 11); bx(s * (w - .42), h - .16, z, .24, .4, .24, 0xffc98a, 14); glow(s * (w - .42), z, 7, '255,180,100', h); } }
+    at(0, H, 0, 0, () => rail(-w, w, c.len - .08, 0x3a4a52)); for (const z of [c.len - 1.2, c.len - 6]) { bx(0, H - 1.05, z, .3, .3, .3, 0xffc98a, 14); beam([0, H - .75, z], [0, H - .3, z], .03, .03, 0x2a2e33, 11); LIGHTS[c.p].push([...toW(c.F, 0, z), 7, '255,170,90', c.y0 + 2.6]); }
+    // arches lean the two houses against each other, high above
+    for (const [z, y] of [[STEPM * .5, FH * 3.1], [STEPM * 1.6, FH * 4.1], [STEPM * 2.7, FH * 5.1]]) { const n = 8, P = i => [-Math.cos(i / n * Math.PI) * w, y + Math.sin(i / n * Math.PI) * .9, z]; for (let i = 0; i < n; i++) { const a = P(i), b = P(i + 1); hex([[a[0], a[1], z - .22], [b[0], b[1], z - .22], [a[0], y + 1.3, z - .22], [b[0], y + 1.3, z - .22], [a[0], a[1], z + .22], [b[0], b[1], z + .22], [a[0], y + 1.3, z + .22], [b[0], y + 1.3, z + .22]], 0xa88e70, 19); } }
+    // the name over the way in
+    at(0, 0, -.06, 2, () => { box(-w, 3.02, -.1, w, 3.62, .06, 0x5b3f2c, 3); sign(c.name, 0, 3.4, .07, .3, { bg: '#5b3f2c', fg: '#ffe2b0', em: 1.4 }); if (up) sign('↑ ' + up, 0, 3.14, .07, .2, { bg: '#2f6f63' }); });
+  });
+}
 /** Ground, terraces, stairs, rim, street furniture. World coordinates. */
 function deck(p) {
   const P = PLAT[p], rn = RN = rng(500 + p), L = !p, pave = L ? 0xb59a7c : 0xc2cacd, acc = P.acc[0]; SPOTS = P.spots = []; R = 0;
   for (const g of REG[p]) { const holes = B.filter(b => b.p === p && b.g * FH === g.h).map(b => footAt(b, b.g)); polySlab(g.pts, -4, g.h, pave, L ? 19 : 18, holes, 7, L ? [0x9c8468, 19] : [0xf4f6f6, 0]); }
   for (const w of WALLS[p]) for (let i = 0; i < w.pts.length - 1; i++) { const a = w.pts[i], b = w.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), s = Math.sign(w.up) * Math.sign(b[0] - a[0]) || 1; at(a[0], 0, a[1], -Math.atan2(b[1] - a[1], b[0] - a[0]) / HPI, () => { solid(-.1, w.lo - .3, w.up > 0 ? 0 : -1, l + .1, w.hi, w.up > 0 ? 1 : 0); let x = 0; const gaps = STAIRS[p].filter(q => WALLS[p][q.w] === w && q.i === i).map(q => q.t * l).sort((u, v) => u - v); const run = (u, v) => { if (v - u > .3) { const z = w.up * .3; box(u, w.hi, z - .16, v, w.hi + .85, z + .16, 0xa88e70, 19, 1); box(u, w.hi + .85, z - .22, v, w.hi + .95, z + .22, 0xe0cfae, 0); for (let q = u + 2; q < v - 1; q += 4.5) if (rn() < .6) for (let k = 0; k < 4; k++) blob(q + k * .5, w.hi - .1 - k % 2 * .5, -w.up * .12, .3 + rn() * .25, pick(LEAF)); } }; for (const g of gaps) { run(x, g - 1.8); x = g + 1.8; } run(x, l); }); }
   for (const q of STAIRS[p]) at(q.x, q.lo, q.z, q.F.a / HPI, () => { for (let i = 0; i < 20; i++) { const y = 4 - i * .2, z = i * .35; box(-1.75, 0, z, 1.75, y - .2 + .2 * (i === 0 ? 1 : 1), z + .36, i & 1 ? 0xcbb595 : 0xc0a988, 0, 1); } for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const y = 4 - i * 4 / 7, a = s * 1.92; hex([[a - .17, 0, i], [a + .17, 0, i], [a - .17, y + .9, i], [a + .17, y + .9, i], [a - .17, 0, i + 1], [a + .17, 0, i + 1], [a - .17, y + .33, i + 1], [a + .17, y + .33, i + 1]], 0xa88e70, 19); solid(a - .17, 0, i, a + .17, y + .9, i + 1); } });
+  for (const c of CLIMBS) if (c.p === p) piece('stair street', () => stairs3(c));
   // rim: parapet in Lantern, glass rail and light line on Mast
   for (const g of REG[p]) g.pts.forEach((a, i) => { const b = g.pts[(i + 1) % g.pts.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (sdPoly(RIM[p], ...m) < -.5) return; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l], s = inPoly(RIM[p], m[0] + n[0], m[1] + n[1]) ? 1 : -1, off = (q, k) => [q[0] + n[0] * s * k, q[1] + n[1] * s * k]; const A = off(a, .3), Z = off(b, .3);
     at(0, g.h, 0, 0, () => { railTo(A, Z, L ? 0x3a4a52 : 0xf4f6f6); if (L) beam([A[0], .12, A[1]], [Z[0], .12, Z[1]], .4, .24, 0xe0cfae, 0); }); beam([a[0], L ? -1.6 : -1.2, a[1]], [b[0], L ? -1.6 : -1.2, b[1]], .3, .5, L ? 0xb5452c : 0xffe2b8, L ? 15 : 14); if (!L) beam([a[0], -3.2, a[1]], [b[0], -3.2, b[1]], .5, .8, 0x2b5a9c, 0); });
