@@ -131,7 +131,9 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `frames` gives the frame count and the longest frame since it was last asked, with each app's
   steps on a line of its own. The window's and `root passes` are wall time, for benchmarks
   (projects/be3/guides/performance.md). An app's step is the CPU time of the thread that ran it
-  (wall time on Windows and the web), so a test can compare steps on a busy machine.
+  (wall time on Windows and the web), so a test can compare steps on a busy machine. The `input`
+  line says how many frames after input, and how long, what shows first changed, at the most, and
+  how long after the last input it last did.
 - `record start DIR` draws every frame, live clock and all, until `record stop`, keeping each
   one that changes what shows as a grey PGM, and a line per frame in `frames.tsv`: when, whether
   it animated, whether input was held or let go, and the pen's samples (projects/be3/crates/beui-layer-drive's
