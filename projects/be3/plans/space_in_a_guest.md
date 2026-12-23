@@ -22,7 +22,7 @@ About 11k lines (18k with tests): beui-layer-space and beui-layer-xr. Space is a
 `beui_runner::Layer` between the platform and the program, serving `WindowHosting::Any`. It
 depends on beui-core, beui-view, beui-components-styled, beui-runner, beui-draw,
 beui-renderer-wgpu and wgpu; beui-keyboard and beui-host are only its tests' dependencies.
-beui-host-window stacks it (`Stacked::Space`), and be-host-wayland's tests use it.
+beui-host-window stacks it (`Stacked::Space`).
 
 | Part | Where it is | Where it goes |
 |---|---|---|
@@ -126,5 +126,5 @@ changed area first. Space's own frame took 0.6 ms of CPU at one to three panels.
 5. **Remove the old layer.** beui-layer-space and the space half of beui-host-window go, among it
    `RunOptions::shows_space`, which keeps the layer out where be-host runs the guest, and
    `asked_for_space`, by which be-host reads `BEUI_LAYERS` (be-host then reads it itself), with
-   beui-demo's and be-host-wayland's tests that use it moved to the guest or dropped;
+   beui-demo's tests that use it moved to the guest or dropped;
    projects/be3/guides/beui/space.md is rewritten for the guest. Depends on: step 4.

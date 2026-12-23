@@ -256,24 +256,10 @@ Each step lands on its own.
    goes from its dependencies, and what it still uses (its compositing pass, say) stays. be-host
    and the be-host-* crates do not depend on beui's components or on the facade that holds them
    (`COMPONENT_USERS`, projects/be3/buck/layers.bzl), so no UI is built in the host again. Left:
-   - be-host-desktop and be-host-wayland do, for the UI no one shows any more (step 40), and go
-     from `COMPONENT_USERS` once it is gone.
-   - be-host links the components still through beui-host and beui-host-window. Once step 30 and
-     projects/be3/plans/beui_platforms_stand_alone.md are done, hold the rule at any depth
-     (`LAYER_DENY_REACHING`).
+   be-host links the components still through beui-host and beui-host-window. Once step 30 and
+   projects/be3/plans/beui_platforms_stand_alone.md are done, hold the rule at any depth
+   (`LAYER_DENY_REACHING`).
 
    31c. **Space's decisions and guides.** Depends on step 30. Rewrite
    projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's
    panels) and update projects/be3/guides/beui/space.md.
-
-40. **Program windows on Windows through `picture`, and the native UI no one shows.** Nothing calls
-    be-host-desktop's `PlacedWindow` since the root shows program windows by the host's `picture`
-    and hands their input to `deliver`. Linux's `DesktopHost` has both. Windows' (`Win32`) has
-    neither, nor `place_windows`, so under the root a captured program's window is not drawn there.
-    - Give `Win32` `picture`, `place_windows` and `deliver`, from what `WindowSurface`,
-      `EntryOverlay` and `CapturedContent` do.
-    - Then delete the UI: `PlacedWindow`, `WindowSurface`, `WindowBody` and `NotResponding`
-      (`WindowStatus` stays), `HostItem` and `HostItemFace`, `carrier.rs`, Linux's
-      `WindowActions`, and be-host-wayland's `WindowView`, whose tests then read the compositor's
-      pictures instead. Update projects/be3/guides/desktop.md (Drawing) and
-      projects/be3/guides/desktop/windows.md, which describe it.
