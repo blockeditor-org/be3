@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use be_block_protocol::{Organization, OrganizationRole};
-use be_host_base::{host, notices, platform};
+use be_host_base::{host, platform};
 use be_host_stack::accounts::{self, AccountError, Session};
 use be_host_stack::accounts::{AccountStore, SavedAccount, ServerLocation};
 use be_host_stack::invite_link::InviteLink;
@@ -584,7 +584,7 @@ impl StackState {
     }
 
     pub fn publish_role(&self) {
-        be_host_base::watches::publish_stack::<be_sdk_api::RoleWatch>(
+        be_host_base::watches::publish::<be_sdk_api::RoleWatch>(
             &self.organization.as_ref().map(|_| self.role()),
         );
     }
@@ -648,7 +648,7 @@ impl StackState {
                             // sees them too; while one is open, its stack follows changes.
                             if let Ok(listed) = accounts::account_notices(url.clone(), token).await
                             {
-                                notices::account_notices(listed);
+                                accounts::notices::show(listed);
                             }
                             Ok(OrganizationResult::Loaded(
                                 organizations,
@@ -1161,7 +1161,7 @@ impl StackState {
             true => String::new(),
             false => accounts::link_base(&self.server_url),
         };
-        be_host_base::watches::publish_stack::<be_sdk_api::LinkBaseWatch>(&link_base);
+        be_host_base::watches::publish::<be_sdk_api::LinkBaseWatch>(&link_base);
         self.publish_role();
     }
 
@@ -1359,7 +1359,7 @@ fn publish_storage(changed: bool) {
         pending: usage.pending,
         quota: usage.quota,
     });
-    be_host_base::watches::publish_stack::<be_sdk_api::StorageUsageWatch>(&usage);
+    be_host_base::watches::publish::<be_sdk_api::StorageUsageWatch>(&usage);
 }
 
 /// Publishes the account's mutes, which the block stack read anew.
@@ -1373,5 +1373,5 @@ fn publish_mutes() {
             })
             .collect::<Vec<_>>()
     });
-    be_host_base::watches::publish_stack::<be_sdk_api::MutesWatch>(&mutes);
+    be_host_base::watches::publish::<be_sdk_api::MutesWatch>(&mutes);
 }

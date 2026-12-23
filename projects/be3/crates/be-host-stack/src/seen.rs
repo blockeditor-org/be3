@@ -531,7 +531,7 @@ pub(crate) enum Notice {
     Report(String),
     /// Why something the person asked for was not done (`be_host_base::notices::refuse`).
     Refused(String),
-    /// The account's notices, by id (`notices::account_notices`).
+    /// The account's notices, by id (`accounts::notices::show`).
     Account(Vec<(u64, String)>),
 }
 
@@ -539,8 +539,10 @@ impl Notice {
     pub(crate) fn show(self) {
         match self {
             Notice::Report(message) => be_host_base::notices::report(message),
-            Notice::Refused(message) => be_host_base::notices::refuse(message),
-            Notice::Account(listed) => be_host_base::notices::account_notices(listed),
+            Notice::Refused(message) => {
+                be_host_base::notices::refuse(message);
+            }
+            Notice::Account(listed) => crate::accounts::notices::show(listed),
         }
     }
 }

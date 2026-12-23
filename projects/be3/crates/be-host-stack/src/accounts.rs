@@ -58,6 +58,11 @@ impl std::fmt::Display for AccountError {
 
 pub use be_block_client::socket_url;
 
+/// The server this build offers a new account (`be_lib_build_id::DefaultServer`), if any.
+pub fn default_server() -> Option<be_lib_build_id::DefaultServer> {
+    be_lib_build_id::metadata().ok()?.default_server.clone()
+}
+
 pub fn link_base(server_url: &str) -> String {
     match server_url.split_once("://") {
         Some(("ws", rest)) => format!("http://{rest}"),
@@ -238,7 +243,7 @@ where
 }
 
 /// The server's notices in a mailbox, by message id, oldest first.
-pub fn notices(mailbox: Vec<be_block_protocol::Message>) -> Vec<(u64, String)> {
+pub fn notices_in(mailbox: Vec<be_block_protocol::Message>) -> Vec<(u64, String)> {
     mailbox
         .into_iter()
         .filter_map(|message| match (message.from, message.letter) {
@@ -258,12 +263,12 @@ pub async fn account_notices(
         be_block_client::contacts::mailbox(&link.connection).await
     })
     .await?;
-    Ok(notices(mailbox))
+    Ok(notices_in(mailbox))
 }
 
 /// Deletes an account notice from the mailbox for the account's every device. The server
 /// refuses it in its first week, when only this device hides it
-/// (`be_host_base::notices::dismiss`).
+/// (`notices::dismiss`).
 pub async fn dismiss_account_notice(
     server_url: String,
     token: String,
@@ -653,6 +658,7 @@ pub fn authorize(saved: &[SavedAccount]) {
 }
 
 mod book;
+pub mod notices;
 mod store;
 
 pub use book::{Answered, Book, Request, SigningIn, account_key};

@@ -470,7 +470,7 @@ impl<H: ServingHost> ServedApp<H> {
 /// What the editors a process serves for a root (`ServedApp`, by the root's instance each runs
 /// in) watch and call of the published interfaces that reach their host rather than the
 /// platform's grant (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md): those the
-/// process's own block stack publishes (`watches::STACK_OWNED`, an account's storage), which it
+/// process's own block stack publishes (an account's storage), which it
 /// reads beside its own runtimes' through a granted part of its own.
 #[derive(Default)]
 pub struct ServedWatching {

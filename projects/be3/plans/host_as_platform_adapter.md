@@ -266,13 +266,6 @@ Each step lands on its own.
    projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's
    panels) and update projects/be3/guides/beui/space.md.
 
-39. **The block stack's half of be-host-base.** What only the stack's instance uses moves to the
-    stack's crates (be-host-core, be-host-stack): the notices of an account (`notices`'
-    `account`, `account_notices` and what the server keeps dismissed), what the stack publishes of
-    its watches (`watches`' `STACK_OWNED` and `publish_stack`) and the server a new account is
-    offered (`platform::default_account_server`). `STACK_OWNED` first: whether the host needs to
-    know who owns a watch at all.
-
 40. **Program windows on Windows through `picture`, and the native UI no one shows.** Nothing calls
     be-host-desktop's `PlacedWindow` since the root shows program windows by the host's `picture`
     and hands their input to `deliver`. Linux's `DesktopHost` has both. Windows' (`Win32`) has
