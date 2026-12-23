@@ -73,6 +73,10 @@ pub(crate) const MAX_TEXT: usize = 1 << 20;
 
 /// Texts kept for snippets, by document and head, before they are all let go.
 const TEXTS: usize = 256;
+/// How many queued blocks a round of indexing looks at, and how many at once the mirror is asked
+/// to place: it lets go of those once they are indexed, so all of a long queue would be asked for
+/// again a block at a time.
+const LOOKED_AT: usize = 64;
 
 /// A search an owner shows: words, `"quoted phrases"`, the last word a prefix
 /// (`be_lib_search::Query::parse`), within a block's tree or everything the account views.
@@ -302,6 +306,12 @@ pub struct Searching {
     /// Blocks queued that the mirror cannot place, with the first block on their way up it
     /// does not hold, which `Owner::Search` asks it for: queued again once it is listed.
     unplaced: BTreeMap<Uuid, Uuid>,
+    /// Blocks of `dirty` the mirror was asked for so they can be placed (`unplaced`) and lists
+    /// now: it is asked for them until they are indexed.
+    placed: BTreeSet<Uuid>,
+    /// How many times the mirror was asked to place a queued block.
+    #[cfg(test)]
+    pub(crate) asked_to_place: usize,
     /// The connection is not attached, for an account with a server: `unplaced` waits for the
     /// mirror, which cannot list anything until it is, so the blocks in it leave a search
     /// complete meanwhile.
@@ -681,6 +691,10 @@ impl Searching {
     /// Holds `block` until the mirror lists `missing`, the first block on its way up it lacks.
     pub(crate) fn wait_to_place(&mut self, block: Uuid, missing: Uuid) {
         self.unplaced.insert(block, missing);
+        #[cfg(test)]
+        {
+            self.asked_to_place += 1;
+        }
     }
 
     /// Whether the connection is attached (`offline`).
@@ -702,6 +716,7 @@ impl Searching {
         self.unplaced.retain(|block, missing| {
             if held(*missing) {
                 self.dirty.insert(*block);
+                self.placed.insert(*block);
                 return false;
             }
             if listed(*missing) {
@@ -725,7 +740,35 @@ impl Searching {
     /// whole way up, as the mirror lets go of what nothing asks for, and asked for one block of
     /// it at a time would let go of the one below.
     fn unplaced_wanted(&self) -> impl Iterator<Item = GraphQuery> + '_ {
-        self.unplaced.keys().copied().map(GraphQuery::Parents)
+        let placed = self.placed.intersection(&self.dirty);
+        self.unplaced
+            .keys()
+            .chain(placed)
+            .copied()
+            .map(GraphQuery::Parents)
+    }
+
+    /// Takes the queued blocks a round looks at, those the mirror was asked for first.
+    fn look(&mut self) -> Vec<Uuid> {
+        self.placed.retain(|block| self.dirty.contains(block));
+        let others = self.dirty.difference(&self.placed);
+        let looked: Vec<Uuid> = self
+            .placed
+            .iter()
+            .chain(others)
+            .copied()
+            .take(LOOKED_AT)
+            .collect();
+        for block in &looked {
+            self.dirty.remove(block);
+        }
+        looked
+    }
+
+    /// Whether the mirror can be asked for one more block now. Offline it answers nothing, so
+    /// what it cannot place leaves the queue to those it can.
+    fn may_wait_to_place(&self) -> bool {
+        self.offline || self.unplaced.len() + self.placed.len() < LOOKED_AT
     }
 
     /// Takes the queued blocks (a test's way to see what `index` would look at).
@@ -1263,7 +1306,7 @@ async fn index(
     tasks: &Tasks,
     clock: &be_block_client::Clock,
 ) -> bool {
-    let (batches, roots) = {
+    let (batches, roots, more) = {
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         if held.search.off {
             return false;
@@ -1313,10 +1356,11 @@ async fn index(
             settle_indexes(peer, shared, tasks, settles, clock);
             return false;
         }
-        let dirty = std::mem::take(&mut held.search.dirty);
+        let looked = held.search.look();
+        let taken = looked.len();
         let mut batches: BTreeMap<Uuid, Vec<Uuid>> = BTreeMap::new();
         let mut kept = BTreeSet::new();
-        for block in dirty {
+        for block in looked {
             let placed = match (held.graph.get(block), held.search.caught.get(&block)) {
                 (None, Some(caught)) => Place::Root(caught.root),
                 _ => place(&held.graph, block),
@@ -1326,7 +1370,12 @@ async fn index(
                 // and the block waits for it rather than leaving the index for good.
                 Place::Unknown => {
                     match missing_above(&held.graph, block) {
-                        Some(missing) => held.search.wait_to_place(block, missing),
+                        Some(missing) if held.search.may_wait_to_place() => {
+                            held.search.wait_to_place(block, missing);
+                        }
+                        Some(_) => {
+                            kept.insert(block);
+                        }
                         None if held.graph.fetching() => {
                             kept.insert(block);
                         }
@@ -1377,15 +1426,17 @@ async fn index(
             (index, blocks)
         });
         kept.extend(batches.flat_map(|(_, blocks)| blocks));
-        held.search.dirty = kept;
+        // Blocks that left the queue make room to look at more of it.
+        let more = kept.len() < taken && !held.search.dirty.is_empty();
+        held.search.dirty.extend(kept);
         held.search
             .writing
             .extend(first.iter().map(|(index, _)| *index));
-        (first, roots)
+        (first, roots, more)
     };
     make_indexes(peer, shared, tasks, roots);
     // The batch's task wakes the loop for the next block when it finishes.
-    let moved = batches.is_some();
+    let moved = batches.is_some() || more;
     if let Some((index, blocks)) = batches {
         let mut batch = Batch::default();
         let mut put_blocks = Vec::new();
