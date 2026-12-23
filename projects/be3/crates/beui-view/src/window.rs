@@ -5,7 +5,7 @@
 
 use crate::reactive::{Get, Memo, create_memo, provide_context, use_context};
 use crate::types::window::{WindowEdge, WindowId, WindowPlacement, WindowRequest};
-use crate::types::{Color32, Pos2, Rect, Vec2};
+use crate::types::{Color32, Pos2, Vec2};
 
 /// The window something is built in: its id, its size, whether it is a window of its own a host
 /// opened (else an overlay in the window it was built in), and the real window it shows in.
@@ -130,8 +130,4 @@ pub fn window_origin(window: WindowId) -> Option<Pos2> {
 /// (`Document::forget_window`): whoever made the id says so as the window goes.
 pub fn forget_window(window: WindowId) {
     crate::core::forget_window(window);
-}
-
-pub fn set_work_area(window: WindowId, area: Option<Rect>) {
-    crate::core::window::set_work_area(window, area);
 }

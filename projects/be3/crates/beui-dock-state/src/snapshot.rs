@@ -141,7 +141,8 @@ impl DockState {
             let Some(place) = state.place_of_spec(&home.place) else {
                 continue;
             };
-            if state.contains(home.tab) {
+            // A tab hosting a joined dock keeps its home while the dock's tabs stand in its place.
+            if state.contains(home.tab) || state.hosted_by(home.tab).is_some() {
                 state.homes.push(Home {
                     tab: home.tab,
                     place,

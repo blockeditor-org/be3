@@ -290,22 +290,6 @@ impl DockState {
             .collect()
     }
 
-    /// The edges whose band of the dock's own bars takes room from the body: not auto-hidden.
-    pub fn dock_band_edges(&self) -> Vec<DockEdge> {
-        DockEdge::ALL
-            .into_iter()
-            .filter(|edge| !self.auto_hidden.contains(edge))
-            .filter(|edge| {
-                self.bars.iter().any(|held| {
-                    held.owner.is_none()
-                        && !held.hidden
-                        && held.placement.is_beside()
-                        && held.placement.edge() == *edge
-                })
-            })
-            .collect()
-    }
-
     pub fn bar_tab(&self, bar: TabId) -> Option<TabId> {
         self.bar_pane(self.bar(bar)?).map(|(tab, _)| tab)
     }

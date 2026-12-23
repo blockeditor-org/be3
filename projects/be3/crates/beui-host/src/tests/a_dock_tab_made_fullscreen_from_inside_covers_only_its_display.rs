@@ -1,14 +1,16 @@
 use super::*;
 use crate::dock::{DockPane, DockTab, DockTabControl, DockingLayout, use_dock_tab};
+use crate::dock_host::styled::{DockArea, DockHostLayout};
 use crate::primitives::*;
 use crate::reactive::*;
 
 #[test]
-fn a_dock_tab_made_fullscreen_from_inside_covers_only_the_area_it_names() {
+fn a_dock_tab_made_fullscreen_from_inside_covers_only_its_display() {
     let _root = crate::reactive::RootScope::new();
     let hovered = create_signal(false);
     let control = create_signal::<Option<DockTabControl>>(None);
     let layout = DockingLayout::<u64>::new();
+    let host = DockHostLayout::new();
     let document = {
         build_node(move || {
             view! {
@@ -17,7 +19,7 @@ fn a_dock_tab_made_fullscreen_from_inside_covers_only_the_area_it_names() {
                         <Interactive @test_id="bar" on_hover_change={hovered} />
                     </Frame>
                     <ListItem grow=1.0>
-                        <dock_host::styled::DockHost>
+                        <dock_host::styled::DockHost layout=host>
                             <dock::Docking layout>
                                 <DockPane id="tabs">
                                     <DockTab
@@ -50,14 +52,15 @@ fn a_dock_tab_made_fullscreen_from_inside_covers_only_the_area_it_names() {
     );
     let bar = harness.rect(harness.find("bar"));
 
-    control.enter_fullscreen(Some(left));
+    host.set_areas(vec![DockArea::whole(left)]);
+    control.enter_fullscreen();
     harness.settle();
     assert!(control.fullscreen());
     assert_eq!(layout.fullscreen(), Some(1));
     assert_eq!(
         harness.rect(harness.find("content")),
         left,
-        "the tab covers the area it asked for"
+        "the tab covers the display"
     );
 
     harness.frame(vec![Input::PointerMoved(pos2(
@@ -66,7 +69,7 @@ fn a_dock_tab_made_fullscreen_from_inside_covers_only_the_area_it_names() {
     ))]);
     assert!(
         hovered.get_untracked(),
-        "outside that area the document still hears the pointer"
+        "outside that display the document still hears the pointer"
     );
     harness.frame(vec![Input::PointerMoved(pos2(10.0, bar.center().y))]);
     assert!(

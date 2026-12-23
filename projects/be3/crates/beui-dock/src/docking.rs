@@ -19,7 +19,7 @@ use crate::declare::{DialogParts, DockEntry, DockId, DockKey, DockNode, EntryKin
 use crate::link::{
     DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup,
     DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink, DockHostSlot, DockHosted,
-    DockJoin, DockKeeper, DockKept, DockRequest, Joined, Registry, use_dock_join,
+    DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined, Registry, use_dock_join,
 };
 use crate::styled::DockPanel;
 use beui_components_unstyled::DialogLayout;
@@ -285,9 +285,35 @@ impl<K: DockKey> DockingLayout<K> {
         self.key_of(self.any.fullscreen_tab()?)
     }
 
-    pub fn enter_fullscreen(&self, key: &K, area: Option<Rect>) {
+    /// Covers the display its window is on, or the whole dock where it has but one.
+    pub fn enter_fullscreen(&self, key: &K) {
         if let Some(tab) = self.tab_of(key) {
-            self.any.ask(DockRequest::Fullscreen(Some((tab, area))));
+            self.any.ask(DockRequest::Fullscreen(Some(tab)));
+        }
+    }
+
+    /// Whether the tab's body shows: it is its pane's front tab, and its window is not hidden.
+    pub fn is_shown(&self, key: &K) -> bool {
+        self.tab_of(key).is_some_and(|tab| {
+            self.any.hosted(|hosted| hosted.visible.contains(&tab)) == Some(true)
+        })
+    }
+
+    /// Where the floating window holding the tab is; `None` for a tab docked in the frame.
+    pub fn window_place(&self, key: &K) -> Option<DockWindowPlace> {
+        let tab = self.tab_of(key)?;
+        self.any.hosted(|hosted| {
+            let mut windows = hosted.windows.iter();
+            windows
+                .find(|(held, _)| *held == tab)
+                .map(|(_, place)| *place)
+        })?
+    }
+
+    /// Puts the floating window holding the tab at `place`, and shows it unless that is `Hidden`.
+    pub fn place_window(&self, key: &K, place: DockWindowPlace) {
+        if let Some(tab) = self.tab_of(key) {
+            self.any.ask(DockRequest::PlaceWindow(tab, place));
         }
     }
 }
@@ -522,6 +548,11 @@ impl AnyDockingLayout {
         tab
     }
 
+    /// What the docked bars leave of the dock; `None` until it is laid out.
+    pub fn area(&self) -> Option<Rect> {
+        self.hosted(|hosted| hosted.area)?.filter(Rect::is_positive)
+    }
+
     pub fn is_edge_auto_hidden(&self, edge: DockEdge) -> bool {
         self.state.with(|state| state.is_edge_auto_hidden(edge))
     }
@@ -529,7 +560,7 @@ impl AnyDockingLayout {
     fn fullscreen_tab(&self) -> Option<TabId> {
         match self.hosted(|hosted| hosted.fullscreen) {
             Some(fullscreen) => fullscreen,
-            None => Some(self.state.with(DockState::fullscreen)?.tab),
+            None => self.state.with(DockState::fullscreen),
         }
     }
 

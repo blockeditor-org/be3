@@ -540,23 +540,11 @@ impl Workspace {
             let layout = self.layout();
             let shown = layout.fullscreen() == Some(tab);
             match (shown, next.fullscreen) {
-                (false, true) => layout.enter_fullscreen(&tab, self.screen_of(tab)),
+                (false, true) => layout.enter_fullscreen(&tab),
                 (true, false) => layout.leave_fullscreen(),
                 _ => {}
             }
         }
-    }
-
-    fn screen_of(&self, tab: TabId) -> Option<Rect> {
-        let screens = self.screens.get_untracked();
-        let first = screens.first()?.min;
-        let screens: Vec<Rect> = screens
-            .iter()
-            .map(|screen| screen.translate(Pos2::ZERO - first))
-            .collect();
-        let held = self.on_dock_host(tab, |host, tab| host.window_rect(tab))??;
-        let at = be_sdk_beui::beui::dock_host::styled::holding_area(held, &screens)?;
-        screens.get(at).copied()
     }
 
     fn is_dialog(&self, tab: TabId) -> bool {

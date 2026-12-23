@@ -16,10 +16,10 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Rect};
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, DisplaysWatch, Editor,
-    EditorHost, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
-    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
-    ShareLink, ShellDialog, WindowsWatch,
+    AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
+    Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId, LoadingPane,
+    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, ShareLink,
+    ShellDialog, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -103,7 +103,6 @@ pub struct Workspace {
     pub(crate) ending: Signal<bool>,
     pub(crate) catalog: Memo<Vec<HostProgram>>,
     pub(crate) launchable: Memo<bool>,
-    pub(crate) screens: Memo<Vec<Rect>>,
     unreadable: Signal<Option<String>>,
     panels: Signal<Vec<HostPanel>>,
     history_request: Signal<Option<be_sdk_beui::HistoryRequest>>,
@@ -167,10 +166,6 @@ impl Workspace {
         let windows = create_memo(move || entries.with(|entries| listed_windows(entries)));
         let listing = editor.watch::<ProgramsWatch>();
         let catalog = create_memo(move || listing.with(|listing| listing.programs.clone()));
-        let displays = editor.watch::<DisplaysWatch>();
-        let screens = create_memo(move || {
-            displays.with(|displays| displays.iter().map(|display| display.rect).collect())
-        });
         let default_editors = editor.effective_settings::<EditorSettings>();
         let workspace = Self {
             state: store(State {
@@ -225,7 +220,6 @@ impl Workspace {
             ending: create_signal(false),
             catalog,
             launchable: editor.offered::<ProgramsWatch>(),
-            screens,
             unreadable: create_signal(None),
             panels,
             history_request: create_signal(None),

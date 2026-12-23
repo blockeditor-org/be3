@@ -379,6 +379,9 @@ pub mod types {
         /// hands Tab on at its ends rather than wrapping (beui's
         /// `DocumentInput::set_tab_hands_on`): its host moves the keyboard on.
         pub tabbed_past: Option<TabEnd>,
+        /// The chords pressed this frame that nothing in the document took, for its host
+        /// to hand on.
+        pub unheard_keys: Vec<KeyChord>,
     }
 
     /// An end of a document's Tab order.
@@ -586,6 +589,82 @@ pub mod types {
         pub config: Vec<u8>,
     }
 
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum ScreenSide {
+        Top,
+        Bottom,
+        Left,
+        Right,
+    }
+
+    /// A stretch of `side` of `display`, from `start` to `end` along it, all in desktop points,
+    /// that relative pointer motion cannot cross, whether the desktop ends there or another
+    /// display begins. Absolute pointers (tablets) and a locked pointer pass it.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ScreenWall {
+        pub id: u32,
+        pub display: be_lib_geometry::Rect,
+        pub side: ScreenSide,
+        pub start: f32,
+        pub end: f32,
+    }
+
+    /// A rect of the desktop, in desktop points, where a desktop's shell hears the pointer and
+    /// fingers. With `captures-touch`, a finger landing in it is the shell's until it lifts and
+    /// never reaches what is under it.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ScreenRegion {
+        pub id: u32,
+        pub rect: be_lib_geometry::Rect,
+        pub captures_touch: bool,
+    }
+
+    /// Everything a desktop's shell watches the pointer and fingers at, set as one.
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WatchedScreen {
+        pub walls: Vec<ScreenWall>,
+        pub regions: Vec<ScreenRegion>,
+    }
+
+    /// `against`: the pointer rests against the wall. `pushed`: how far relative motion that
+    /// began with the pointer against it has run on past it, in all, in points; it only grows, so
+    /// a reader that misses changes still sees all of it.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ScreenWallState {
+        pub id: u32,
+        pub against: bool,
+        pub pushed: f32,
+    }
+
+    /// `pointer`: the pointer is in the region. `touch-downs` counts fingers that landed in it.
+    /// `touch` is where the finger it captured is, while one is down; when that finger lifts,
+    /// `lifts` counts one more and `lifted` is where it lifted (nothing when it was cancelled).
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ScreenRegionState {
+        pub id: u32,
+        pub pointer: bool,
+        pub touch_downs: u32,
+        pub touch: Option<be_lib_geometry::Pos2>,
+        pub lifts: u32,
+        pub lifted: Option<be_lib_geometry::Pos2>,
+    }
+
+    /// Each wall and region as it stands, and `touch-downs`, every finger that landed on a
+    /// display. A wall or region keeps its counts while its `id` stays.
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ScreenInputState {
+        pub walls: Vec<ScreenWallState>,
+        pub regions: Vec<ScreenRegionState>,
+        pub touch_downs: u32,
+    }
+
     /// How the platform reads its input devices.
     #[derive(Clone, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -653,7 +732,10 @@ pub use input::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Key, KeyChord, KeyPress, Keyboard,
     Keystroke, Modifiers, Pen, PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase,
 };
-pub use types::{FontFace, FontRole, Fonts};
+pub use types::{
+    FontFace, FontRole, Fonts, ScreenInputState, ScreenRegion, ScreenRegionState, ScreenSide,
+    ScreenWall, ScreenWallState, WatchedScreen,
+};
 pub use window::{
     HostPlacement, ImeArea, WindowEdge, WindowId, WindowLevel, WindowPlacement, WindowReport,
     WindowRequest, WindowRequests, WindowRole,

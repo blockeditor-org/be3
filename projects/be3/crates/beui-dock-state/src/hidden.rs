@@ -27,7 +27,7 @@ impl DockState {
         let tabs = self.surface_tabs(surface);
         if self
             .fullscreen()
-            .is_some_and(|fullscreen| tabs.contains(&fullscreen.tab))
+            .is_some_and(|fullscreen| tabs.contains(&fullscreen))
         {
             self.set_fullscreen(None);
         }

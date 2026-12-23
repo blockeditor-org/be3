@@ -31,6 +31,7 @@ pub(crate) fn set_space(
             scale: space.to_host.scale / ratio,
         },
         bounds: space.bounds,
+        covered: false,
     });
     if context.windows().layer_space(window) != space {
         context.windows().set_layer_space(window, space);

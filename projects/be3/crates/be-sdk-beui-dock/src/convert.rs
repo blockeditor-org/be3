@@ -741,10 +741,10 @@ pub fn request_to_api(request: &DockRequest, names: &dyn Names) -> Option<api::D
             api::DockRequest::Restore(spec_to_layout(&state.spec(), names))
         }
         DockRequest::Fullscreen(None) => api::DockRequest::Fullscreen(None),
-        DockRequest::Fullscreen(Some((tab, area))) => {
+        DockRequest::Fullscreen(Some(tab)) => {
             api::DockRequest::Fullscreen(Some(api::DockFullscreen {
                 tab: names.path(*tab)?,
-                area: *area,
+                area: None,
             }))
         }
         DockRequest::PlaceBar(bar, placement) => api::DockRequest::PlaceBar(api::DockBarPlace {
@@ -786,7 +786,7 @@ pub(crate) fn request_from_api(
         }
         api::DockRequest::Fullscreen(None) => DockRequest::Fullscreen(None),
         api::DockRequest::Fullscreen(Some(fullscreen)) => {
-            DockRequest::Fullscreen(Some((paths.tab(&fullscreen.tab), fullscreen.area)))
+            DockRequest::Fullscreen(Some(paths.tab(&fullscreen.tab)))
         }
         api::DockRequest::PlaceBar(place) => DockRequest::PlaceBar(
             paths.tab(&place.bar),

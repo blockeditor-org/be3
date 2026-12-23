@@ -127,7 +127,7 @@ impl State {
                 let area = dock.rect.get_untracked();
                 let origin = pos - area.min.to_vec2() - GRAB_OFFSET;
                 let origin =
-                    dock.clamped_origin(Rect::from_min_size(origin, FLOATING_SIZE), area.size());
+                    untrack(|| dock.clamped_origin(Rect::from_min_size(origin, FLOATING_SIZE)));
                 let state = dock.state.get_untracked();
                 dock.place(&state, dragged, DockDrop::Window { pos: origin }, None)
             })

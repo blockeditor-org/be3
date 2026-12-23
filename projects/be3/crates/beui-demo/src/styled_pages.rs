@@ -422,7 +422,7 @@ fn FullscreenTab() -> NodeId {
                         };
                         match shown.get_untracked() {
                             true => control.leave_fullscreen(),
-                            false => control.enter_fullscreen(None),
+                            false => control.enter_fullscreen(),
                         }
                     }}
                 />

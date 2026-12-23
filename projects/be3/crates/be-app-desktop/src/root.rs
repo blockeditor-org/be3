@@ -213,12 +213,12 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
         false => layout.bar_placement(&bars.status),
     });
     let corner = create_memo(move || bar::toast_corner(status.get()));
-    let toasts = create_memo(move || bar::clear_of_status(host, status.get(), area.get()));
     let osd = media::Osd::new(editor);
     let layouts = layouts::Layouts::new(editor);
     let several_layouts = layouts.several;
     let shell = Shell::new(workspace, notifications, programs_panel, windows, layouts);
     publish(editor.block_id(), Desktop { shell, osd });
+    let toasts = create_memo(move || shell.clear_of_status(status.get(), area.get()));
     view! {
         <Frame @node_ref={&surface}>
             <List spacing=Space::None>

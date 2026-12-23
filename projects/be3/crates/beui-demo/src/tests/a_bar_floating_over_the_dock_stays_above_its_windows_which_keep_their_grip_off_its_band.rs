@@ -3,7 +3,7 @@ use beui::PointerButton;
 use beui_host::native::testing::Target;
 
 #[test]
-fn a_bar_floating_over_the_dock_stays_above_its_windows_which_keep_off_its_band() {
+fn a_bar_floating_over_the_dock_stays_above_its_windows_which_keep_their_grip_off_its_band() {
     let mut test = alone(WIDE, Page::DockBars);
     test.frame(Vec::new());
     test.settle();
@@ -31,12 +31,12 @@ fn a_bar_floating_over_the_dock_stays_above_its_windows_which_keep_off_its_band(
     let note = test.rect_of("bars.note");
     let pages = test.rect_of("bars.pages");
     assert!(
-        note.bottom() <= band.top() + 0.5,
-        "a window dragged past the band stops above it, whole: {note:?} over {band:?}"
+        note.top() - 18.0 < band.top() && note.bottom() > band.bottom(),
+        "a window dragged past the band hangs beneath it, its grip above: {note:?} over {band:?}"
     );
     assert!(
-        note.intersects(pages),
-        "the window reaches over the floating bar: {note:?}, {pages:?}"
+        note.expand(18.0).intersects(pages),
+        "the window's bar reaches over the floating bar: {note:?}, {pages:?}"
     );
     let layer = |id: &str| {
         let document = test.document();

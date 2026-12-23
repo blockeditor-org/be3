@@ -7,8 +7,8 @@ use beui_view::reactive::*;
 use beui_view::types::Dismiss;
 use beui_view::types::Key;
 use beui_view::types::KeyPhase;
+use beui_view::types::LayerLevel;
 use beui_view::types::Placement;
-use beui_view::types::Pos2;
 use beui_view::types::icons::Glyph;
 
 use super::{DockState, State, TabId};
@@ -81,12 +81,19 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
             true
         },
     );
+    // Over windows raised since it last showed.
+    create_effect(move || {
+        if open.get() {
+            untrack(|| dock.raise_window(overlay));
+        }
+    });
     view! {
         <beui_components_unstyled::Overlay
             @node_ref=&overlay
-            anchor={OverlayAnchor::Point(Pos2::ZERO)}
-            placement=Placement::Center
+            anchor={move || OverlayAnchor::Rect(dock.rect.get())}
+            placement=Placement::CenterOn
             policy=LayerPolicy::Pass
+            level=LayerLevel::Raised
             contains_focus=false
             open
             on_dismiss={move |_: Dismiss| dock.edit(DockState::cancel_switch)}

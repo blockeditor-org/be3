@@ -11,12 +11,11 @@ use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{
     DockAlign, DockBarPlacement, DockEdge, DockingLayout, DockingSnapshot, TabId, use_dock_bar,
 };
-use be_sdk_beui::beui::dock_host::styled::DockHostLayout;
 use be_sdk_beui::beui::icons::{ICON_KEYBOARD, ICON_REFRESH_CW};
 use be_sdk_beui::beui::reactive::toggle_keyboard;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Rect};
+use be_sdk_beui::beui::{NodeId, Rect, Vec2};
 use be_sdk_beui::{
     DisplaysWatch, Editor, EpaperWatch, MediaWatch, PowerWatch, SavedDockLayout, WifiWatch,
     utc_offset,
@@ -51,6 +50,8 @@ impl ViewStateKind for SavedBars {
 }
 
 const STATUS_SPACING: Space = Space::Xs2;
+/// What a bar floating at an edge keeps from it.
+const OVER_GAP: Space = Space::Md;
 const SECONDS_PER_MINUTE: u64 = 60;
 
 pub(crate) fn local_minutes(unix: Duration) -> u32 {
@@ -289,30 +290,6 @@ pub(crate) fn toast_corner(placement: Option<DockBarPlacement>) -> Edge {
     }
 }
 
-pub(crate) fn clear_of_status(
-    layout: DockHostLayout,
-    status: Option<DockBarPlacement>,
-    area: Rect,
-) -> Rect {
-    let Some(DockBarPlacement::Over(edge, align)) = status else {
-        return area;
-    };
-    let Some(over) = layout.over_bars_rect(edge, align) else {
-        return area;
-    };
-    let mut clear = area;
-    match edge {
-        DockEdge::Top => clear.min.y = clear.min.y.max(over.bottom()),
-        DockEdge::Bottom => clear.max.y = clear.max.y.min(over.top()),
-        DockEdge::Left => clear.min.x = clear.min.x.max(over.right()),
-        DockEdge::Right => clear.max.x = clear.max.x.min(over.left()),
-    }
-    match clear.is_positive() {
-        true => clear,
-        false => area,
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct Shell {
     pub(crate) workspace: Workspace,
@@ -322,6 +299,8 @@ pub(crate) struct Shell {
     pub(crate) clock: ReadSignal<String>,
     pub(crate) layouts: Layouts,
     pub(crate) edges: super::edges::HiddenEdges,
+    /// How large the first display's status bar is.
+    status: Signal<Vec2>,
 }
 
 impl Shell {
@@ -340,6 +319,27 @@ impl Shell {
             clock: wall_clock(),
             layouts,
             edges: super::edges::HiddenEdges::new(workspace.editor()),
+            status: create_signal(Vec2::ZERO),
+        }
+    }
+
+    /// `area`, clear of the first display's status bar where it is at `placement`, floating over
+    /// it: a docked one is off it already.
+    pub(crate) fn clear_of_status(&self, placement: Option<DockBarPlacement>, area: Rect) -> Rect {
+        let Some(DockBarPlacement::Over(edge, _)) = placement else {
+            return area;
+        };
+        let over = self.status.get() + Vec2::splat(OVER_GAP.px());
+        let mut clear = area;
+        match edge {
+            DockEdge::Top => clear.min.y += over.y,
+            DockEdge::Bottom => clear.max.y -= over.y,
+            DockEdge::Left => clear.min.x += over.x,
+            DockEdge::Right => clear.max.x -= over.x,
+        }
+        match clear.is_positive() {
+            true => clear,
+            false => area,
         }
     }
 }
@@ -376,12 +376,21 @@ pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
 #[component]
 pub(crate) fn StatusBar(shell: Shell, display: u32) -> NodeId {
     provide_context(PopupArea(bar_bounds()));
-    view! {
+    let bar = view! {
         <DockBarSurface @test_id={"desktop.bar.status"}>
             <DockBarGrip />
             <StatusItems shell display />
         </DockBarSurface>
+    };
+    if display == 0 {
+        let measured = measure(bar);
+        create_effect(move || {
+            if let Some(measured) = measured.get() {
+                shell.status.set(measured.rect.size());
+            }
+        });
     }
+    bar
 }
 
 #[component]
