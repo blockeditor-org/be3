@@ -783,13 +783,14 @@ impl<S: ObjectStore> Peer<S> {
             // A log's entries wait only behind the block's creation, not behind its content:
             // a diverged or refused publish holds back none of them.
             if let Op::Append(_) | Op::Unsealed(_) = op {
-                if skip(block) || self.refs.creating(block) || self.refs.holds_log_back(block) {
-                    continue;
-                }
                 // All of a block's that wait go at once.
-                if !logs.insert(block) {
+                if skip(block) || logs.contains(&block) {
                     continue;
                 }
+                if self.refs.creating(block) || self.refs.holds_log_back(block) {
+                    continue;
+                }
+                logs.insert(block);
                 match self.send_appends(block).await {
                     Ok(drained) => outcomes.extend(drained),
                     Err(error) if self.out_of_reach(&error) && outcomes.is_empty() => {
