@@ -18,10 +18,10 @@ use beui_view::components::overlay::Overlay;
 use beui_view::drag::{After, Carry, DragPoint, DragSpec, closest, floating, move_after};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
-use beui_view::reactive::{KeyAt, NodeId, OverlayAnchor};
+use beui_view::reactive::{NodeId, OverlayAnchor};
 use beui_view::types::{
-    CursorIcon, Direction, FingerClaim, Key, KeyPhase, LayerLevel, Placement, PointerPress, Pos2,
-    Rect, input::PointerId,
+    CursorIcon, Direction, FingerClaim, LayerLevel, Placement, PointerPress, Pos2, Rect,
+    input::PointerId,
 };
 
 use crate::glide::{GlideApi, GlideHold};
@@ -588,7 +588,7 @@ fn ReorderStatus(announcement: ReadSignal<String>) -> NodeId {
     }
 }
 
-/// One row of a `Reorder`, which a pointer or the keyboard (Alt and an arrow) carries: a
+/// One row of a `Reorder`, which a pointer or the keyboard (Ctrl+Shift and an arrow) carries: a
 /// `PartingEntry` of the list's parting, so it parts and glides as the list's rows do.
 #[component]
 pub fn ReorderEntry<K, P>(
@@ -717,16 +717,27 @@ where
         }
         on_click.call(());
     };
-    let drag = Func::new(move |_: PointerPress| lift(state, key.get_untracked()));
+    let source = NodeRef::new();
+    let drag = Func::new(move |press: PointerPress| {
+        let carry = lift(state, key.get_untracked())?;
+        if press.pointer != PointerId::Keyboard {
+            return Some(carry);
+        }
+        // The keyboard steps from the row's place, though it may still be gliding there.
+        let item = Rect::from_min_size(Pos2::ZERO - press.size / 2.0, press.size);
+        let gliding = api.get().displacement();
+        Some(carry.lifted_from(source.get(), item.translate(-gliding)))
+    });
     let lifts_on_long_press = state.with(|state| state.lifts_on_long_press);
     let press = crate::Press::new().on_click_at(clicked);
     let drag_source = crate::DragSource::new(drag)
+        .node(source)
         .drag(crate::Drag::new().press(press))
         .lifts_on_long_press(lifts_on_long_press)
         .build();
     let shown = view! {
         <Interactive
-            @node_ref={&drag_source.node()}
+            @node_ref={&source}
             presses={drag_source.presses()}
             every_sample={drag_source.every_sample()}
             on_pointer={drag_source.on_pointer()}
@@ -742,33 +753,9 @@ where
             <CarryFace carried={drag_source.clone()}>{face}</CarryFace>
         </Interactive>
     };
-    let glide = view! {
-        <PartingEntry parting item={key} api from={from} raised={raised}>{shown}</PartingEntry>
-    };
-    row.fill(glide);
-    on_key(
-        KeyAt::Node(row),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let Some(press) = event.press() else {
-                return false;
-            };
-            if !press.pressed
-                || !press.modifiers.alt
-                || press.modifiers.ctrl
-                || press.modifiers.shift
-            {
-                return false;
-            }
-            let by = match (direction.get_untracked(), press.key) {
-                (Direction::Vertical, Key::ArrowUp) | (Direction::Horizontal, Key::ArrowLeft) => -1,
-                (Direction::Vertical, Key::ArrowDown)
-                | (Direction::Horizontal, Key::ArrowRight) => 1,
-                _ => return false,
-            };
-            step(state, key.get_untracked(), by)
-        },
-    );
-    glide
+    view! {
+        <PartingEntry @node_ref={&row} parting item={key} api from={from} raised={raised}>
+            {shown}
+        </PartingEntry>
+    }
 }

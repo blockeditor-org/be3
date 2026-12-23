@@ -513,8 +513,10 @@ what is carried once, as it is lifted, and answers what turns down a place that 
 nothing, which it asks of each place the pointer comes to: work out there what is the same for
 every place. All of the collection takes what is carried over it, and nothing beside it does: past
 the last entry is the last place, and an empty one has a first place, which its face holds `room`
-open for. A list that sorts its entries gives `RowDrops::sorted(place, commit)`: an item has the one
-place `place` names, wherever over the collection it is. `CollectionApi::visited` is whether what is
+open for. One that may sort its entries gives `RowDrops::placed(places, commit)`, which says as an
+item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `new` is) or to the one
+place the sort has for it, wherever over the collection it is (`RowPlaces::sorted`). Entries that
+change under a carry give it its place anew. `CollectionApi::visited` is whether what is
 carried has a place there (a board outlines that column). A finger lifts an entry by holding it,
 unless the collection has a `menu`, which a held finger opens.
 

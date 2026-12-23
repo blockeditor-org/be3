@@ -180,39 +180,35 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
     };
     let column_id = format!("database-view.kanban.column.{test_key}");
     let add_id = format!("database-view.kanban.add.{test_key}");
-    let is_sorted = move || data.sort.with_untracked(Option::is_some);
-    let commit = move |Carried(row): Carried, drop| {
-        if let RowDrop::Among { after, .. } = drop {
-            data.move_row(row, key, after);
-        }
-    };
     let among = |after: Option<ObjectId>| RowDrop::Among {
         parent: None,
         after,
     };
-    let unsorted = RowDrops::new(
-        move |Carried(row): &Carried| {
-            let row = *row;
-            move |drop: &RowDrop<ObjectId>| match drop {
-                RowDrop::Among { after, .. } if !is_sorted() => data.moves(row, key, *after),
-                _ => false,
+    // A sorted column puts a card where the sort has it, and does nothing with one of its own.
+    let sorted_place = move |row: ObjectId| {
+        keys.with_untracked(|keys| {
+            if keys.contains(&row) {
+                return None;
+            }
+            let slot = data.slot_in(row, key)?.min(keys.len());
+            Some(among(slot.checked_sub(1).map(|at| keys[at])))
+        })
+    };
+    let drops = RowDrops::placed(
+        move |Carried(row): Carried| match data.sort.with_untracked(Option::is_some) {
+            true => RowPlaces::sorted(move || sorted_place(row)),
+            false => RowPlaces::pointed(move || {
+                move |drop: &RowDrop<ObjectId>| match drop {
+                    RowDrop::Among { after, .. } => data.moves(row, key, *after),
+                    RowDrop::Into(_) => false,
+                }
+            }),
+        },
+        move |Carried(row): Carried, drop| {
+            if let RowDrop::Among { after, .. } = drop {
+                data.move_row(row, key, after);
             }
         },
-        commit,
-    );
-    // A sorted column puts a card where the sort has it, and does nothing with one of its own.
-    let sorted = RowDrops::sorted(
-        move |Carried(row): &Carried| {
-            let row = Some(*row).filter(|_| is_sorted())?;
-            keys.with_untracked(|keys| {
-                if keys.contains(&row) {
-                    return None;
-                }
-                let slot = data.slot_in(row, key)?.min(keys.len());
-                Some(among(slot.checked_sub(1).map(|at| keys[at])))
-            })
-        },
-        commit,
     );
     let drag = move |rows: Vec<ObjectId>| {
         let row = *rows.first()?;
@@ -237,9 +233,9 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                 label: row_name(data, row),
                 ..CollectionItem::default()
             }}
-            current={move || data.selected_row().filter(|row| keys.with(|keys| keys.contains(row)))}
+            current={move || data.selected_row()}
             drag={drag}
-            drops={vec![unsorted, sorted]}
+            drops={vec![drops]}
             on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<ObjectId>| {
                 if let Some(index) = data.index_of(row) {
                     data.select(index, None);
