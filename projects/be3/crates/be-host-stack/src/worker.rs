@@ -2618,6 +2618,7 @@ async fn drain_outbox(
                             | be_block_client::Drained::Published { .. }
                             | be_block_client::Drained::Moved { .. }
                             | be_block_client::Drained::Defined { .. }
+                            | be_block_client::Drained::Appended { .. }
                     )
                 })
                 .map(|outcome| format!("{outcome:?}"))
