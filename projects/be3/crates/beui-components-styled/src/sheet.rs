@@ -110,7 +110,8 @@ fn SheetFace(sheet: SheetHandle, children: Child) -> NodeId {
         ..
     } = scroll;
     // The grip sticks at the top, so only the bottom fades.
-    let edges = create_memo(move || fade_edges(direction.get(), position.get()).top(0.0));
+    let faded = fade_edges(direction, position);
+    let edges = create_memo(move || faded.get().top(0.0));
     view! {
         <Frame fade_edges={edges}>
             <Layers>

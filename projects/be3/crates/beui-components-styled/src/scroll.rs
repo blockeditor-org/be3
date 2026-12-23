@@ -4,7 +4,7 @@ use crate::list::List;
 use crate::overscroll::RubberBand;
 use crate::scrollbar::Scrollbar;
 use crate::text::{Icon, Text};
-use crate::theme::{SCROLL_FADE, SCROLLBAR_WIDTH, use_theme};
+use crate::theme::{SCROLL_FADE, SCROLLBAR_WIDTH, ThemeKind, use_theme};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ScrollHandle;
@@ -74,7 +74,7 @@ fn ScrollFace(scroll: ScrollHandle, children: Child) -> NodeId {
         direction,
         focused,
     } = scroll;
-    let edges = create_memo(move || fade_edges(direction.get(), position.get()));
+    let edges = fade_edges(direction, position);
     let taken = create_signal(Sides::ZERO);
     let face = view! {
         <Layers>
@@ -120,8 +120,20 @@ pub(crate) fn ScrollbarLane(direction: Prop<Direction>) -> NodeId {
     }
 }
 
-/// How far a scroll fades at each edge it has more past.
-pub(crate) fn fade_edges(direction: Direction, position: ScrollPosition) -> Sides {
+/// How far a scroll fades at each edge it has more past: not at all on e-paper, whose few greys
+/// make a faded line read as the ghost of one that was there.
+pub(crate) fn fade_edges(
+    direction: Prop<Direction>,
+    position: Memo<ScrollPosition>,
+) -> Memo<Sides> {
+    let theme = use_theme().kind;
+    create_memo(move || match theme.get() {
+        ThemeKind::EPaper => Sides::ZERO,
+        _ => faded(direction.get(), position.get()),
+    })
+}
+
+fn faded(direction: Direction, position: ScrollPosition) -> Sides {
     let reach = SCROLL_FADE.min(position.viewport / 2.0);
     let before = position.offset.clamp(0.0, reach);
     let after = (position.max_offset() - position.offset).clamp(0.0, reach);
