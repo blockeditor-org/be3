@@ -55,17 +55,22 @@ fn overlap(left: Rect, right: Rect) -> f32 {
     shared.width().max(0.0) * shared.height().max(0.0)
 }
 
+/// The area most of `window` is on, or the nearest where it is on none (let go over the bars, say).
 pub fn holding_area(window: Rect, areas: &[Rect]) -> Option<usize> {
-    let mut best = None;
-    let mut most = 0.0;
+    let away = |area: Rect| {
+        let gap = |low: f32, high: f32| low.max(high).max(0.0);
+        let x = gap(area.left() - window.right(), window.left() - area.right());
+        let y = gap(area.top() - window.bottom(), window.top() - area.bottom());
+        x.hypot(y)
+    };
+    let mut best = None::<(usize, (f32, f32))>;
     for (at, area) in areas.iter().enumerate() {
-        let shared = overlap(window, *area);
-        if shared > most {
-            best = Some(at);
-            most = shared;
+        let held = (overlap(window, *area), -away(*area));
+        if best.is_none_or(|(_, most)| held > most) {
+            best = Some((at, held));
         }
     }
-    best.or_else(|| (!areas.is_empty()).then_some(0))
+    best.map(|(at, _)| at)
 }
 
 fn moved_onto(window: Rect, from: Rect, to: Rect) -> Pos2 {

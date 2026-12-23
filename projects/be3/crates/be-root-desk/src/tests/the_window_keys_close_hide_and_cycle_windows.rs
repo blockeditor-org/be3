@@ -10,6 +10,17 @@ fn the_window_keys_close_hide_and_cycle_windows() {
         "Alt+F4 asks the window with the keyboard to close"
     );
 
+    fixture.asking.set(Some(3));
+    fixture.test.settle();
+    assert!(fixture.press(Modifiers::ALT, Key::F4));
+    assert_eq!(
+        fixture.closed.get_untracked(),
+        [3, DIALOG],
+        "over its dialog it asks the dialog instead"
+    );
+    fixture.asking.set(None);
+    fixture.test.settle();
+
     assert!(fixture.press(Modifiers::LOGO, Key::Backtick));
     assert_eq!(
         fixture.layout.focused(),

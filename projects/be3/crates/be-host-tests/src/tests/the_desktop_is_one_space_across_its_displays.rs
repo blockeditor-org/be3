@@ -120,6 +120,20 @@ fn the_desktop_is_one_space_across_its_displays() {
     assert!(holds(back, (-100.0, 300.0)), "back on the first: {back:?}");
     host.paint_window(&second);
     host.snapshot("the_desktop_is_one_space_across_its_displays");
+
+    // The menu of its chip sends it to the other display.
+    let tree = host.tree();
+    let chip = tree
+        .split_whitespace()
+        .find(|word| word.starts_with("#desktop.windows.block."))
+        .expect("the window has a chip")
+        .to_owned();
+    host.run(&["click", &chip, "right"]);
+    host.run(&["settle"]);
+    host.click(&format!("{chip}.display.1"));
+    host.run(&["settle"]);
+    let sent = host.place(&grip);
+    assert!(sent.0 >= 0.0, "on the second display again: {sent:?}");
     host.close();
     let _ = std::fs::remove_dir_all(&folder);
 }

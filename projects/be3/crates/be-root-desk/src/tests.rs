@@ -3,8 +3,8 @@ use be_sdk_test::DocumentTest;
 use be_sdk_test::prelude::*;
 use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::dock::{
-    DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, DockWindow, Docking,
-    DockingLayout,
+    DockAlign, DockBar, DockBarPlacement, DockDialog, DockEdge, DockPane, DockTab, DockWindow,
+    Docking, DockingLayout,
 };
 use beui::{Input, Key, KeyChord, PointerButton, Vec2, pos2, vec2};
 use beui_host::native::build;
@@ -32,6 +32,7 @@ const BESIDE: Rect = Rect::from_min_max(Pos2::new(800.0, 100.0), Pos2::new(1500.
 const WINDOW: Vec2 = Vec2::new(360.0, 240.0);
 /// The tab of each display's bar.
 const BARS: u64 = 100;
+const DIALOG: u64 = 50;
 
 /// A desk with a bar along the foot of each display and a window for each of `windows`.
 struct Fixture {
@@ -43,6 +44,8 @@ struct Fixture {
     /// What the panel opened from the first display's bar is bound to.
     panel: Signal<bool>,
     closed: Signal<Vec<u64>>,
+    /// The window that has a dialog.
+    asking: Signal<Option<u64>>,
     watched: Signal<WatchedScreen>,
 }
 
@@ -52,6 +55,7 @@ struct Shell {
     windows: Signal<Vec<u64>>,
     panel: Signal<bool>,
     closed: Signal<Vec<u64>>,
+    asking: Signal<Option<u64>>,
 }
 
 #[component]
@@ -64,12 +68,24 @@ fn ShellDock(shell: Shell, display: u32) -> NodeId {
         0 => shell.windows.get(),
         _ => Vec::new(),
     });
+    let asking = move || shell.asking.get().filter(|_| display == 0);
     let foot = DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center);
     view! {
         <Docking layout>
             <DockPane id={"desk".to_owned()} bare=true></DockPane>
             <ForEach value={windows}>|window: u64|
                 <ShellWindow shell window />
+            </ForEach>
+            <ForEach value={move || asking().into_iter().collect::<Vec<_>>()}>|parent: u64|
+                <DockDialog
+                    id=DIALOG
+                    parent
+                    title="Save changes?"
+                    size={vec2(200.0, 120.0)}
+                    on_close={move || shell.closed.update(|closed| closed.push(DIALOG))}
+                >
+                    <Frame />
+                </DockDialog>
             </ForEach>
             <DockBar id={BARS + u64::from(display)} placement=foot>
                 <DockBarSurface @test_id={format!("bar.{display}")}>
@@ -130,6 +146,7 @@ impl Fixture {
             windows: create_signal(windows.to_vec()),
             panel: create_signal(false),
             closed: create_signal(Vec::new()),
+            asking: create_signal(None),
         };
         let further = (1..displays.len() as u32).collect::<Vec<_>>();
         let document = build(move || {
@@ -159,6 +176,7 @@ impl Fixture {
             layout: shell.layout,
             panel: shell.panel,
             closed: shell.closed,
+            asking: shell.asking,
             watched,
         };
         fixture.test.settle();

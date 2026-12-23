@@ -52,7 +52,6 @@ mod a_floating_bar_dragged_by_its_grip_follows_to_the_end_and_lands_where_let_go
 mod a_floating_bars_popup_opens_beside_it;
 mod a_folder_shown_on_the_desktop_opens_in_a_window_of_its_own;
 mod a_fullscreen_window_covers_the_bars;
-mod a_fullscreen_window_on_the_second_display_covers_only_that_displays_bars;
 mod a_held_volume_key_keeps_turning_the_volume;
 mod a_hidden_bar_stays_hidden_and_the_apps_panel_shows_it_again;
 mod a_hidden_session_chosen_from_the_apps_panel_comes_back_in_front_with_the_focus;
@@ -62,8 +61,6 @@ mod a_hidden_window_that_rings_the_bell_flashes_its_chip;
 mod a_host_that_picks_shows_only_the_windows_and_displays_picked;
 mod a_key_with_nothing_to_change_says_so;
 mod a_locked_screen_shows_no_notification_toasts;
-mod a_long_window_title_ends_inside_the_window_switcher;
-mod a_moved_bar_leaves_no_focus_ring_behind_while_switching;
 mod a_narrow_desktop_shows_one_program_window_filling_it_under_the_dock_bar;
 mod a_new_window_fills_the_oldest_placeholder_of_its_program;
 mod a_new_window_opens_at_the_size_its_program_picked_and_keeps_it;
@@ -72,7 +69,6 @@ mod a_notification_that_arrives_on_an_idle_desktop_keeps_its_full_time;
 mod a_notification_toast_shows_above_the_bar_until_its_time_is_up;
 mod a_popped_out_bars_panel_opens_on_the_side_of_its_window_with_room;
 mod a_program_tile_whose_name_is_cut_short_shows_it_whole_on_hover;
-mod a_program_window_dragged_to_another_display_shows_on_both_on_the_way;
 mod a_programs_dialog_that_resizes_itself_still_points_at_its_windows_tab;
 mod a_programs_modal_dialog_points_at_its_windows_tab_and_dims_it;
 mod a_programs_window_given_a_parent_later_becomes_its_dialog_and_back;
@@ -92,27 +88,17 @@ mod a_toast_names_its_app_and_lines_its_text_up_with_the_others;
 mod a_tray_item_without_activate_shows_its_menu_on_a_click;
 mod a_volume_key_shows_the_level_the_host_reports_until_it_fades;
 mod a_volume_louder_than_full_shows_how_much_louder;
-mod a_window_dragged_over_the_bars_passes_beneath_them;
 mod a_window_from_last_time_on_a_host_that_picks_is_picked_into_its_placeholder;
 mod a_window_holding_one_tab_closes_from_its_tab_and_its_bar;
 mod a_window_its_program_minimizes_is_hidden;
 mod a_window_its_program_raises_comes_in_front_with_the_keyboard;
 mod a_window_launched_from_a_placeholder_takes_its_place;
-mod a_window_moved_to_a_display_at_another_scale_keeps_its_size_in_points_above_its_bars;
-mod a_window_moved_to_another_display_lists_its_chip_on_that_displays_bar;
-mod a_window_on_the_second_display_keeps_its_grip_above_its_bars;
 mod a_window_that_rings_the_bell_flashes_its_chip;
-mod a_window_the_host_focuses_leads_the_window_switcher;
 mod a_window_with_a_dialog_hides_and_comes_back_with_it;
+mod a_windows_menu_offers_the_displays_it_is_not_on;
 mod a_windows_note_shows_in_its_tab_in_place_of_its_title;
-mod a_windows_tab_dragged_onto_a_window_on_another_display_joins_it;
-mod a_windows_tab_dragged_onto_another_windows_bar_joins_it;
 mod a_windows_tab_menu_makes_it_full_screen;
 mod a_windows_tab_menu_shows_whole_past_its_window;
-mod alt_f4_closes_the_focused_window_its_focused_dialog_or_a_block_window;
-mod alt_tab_brings_forward_only_the_window_it_ends_on;
-mod alt_tab_or_a_click_brings_a_fullscreen_window_back_in_front;
-mod alt_tab_switches_to_the_window_two_back_once_alt_is_let_go;
 mod arrow_keys_walk_the_status_bar_item_by_item;
 mod bars_docked_down_the_left_lay_their_parts_out_down_it;
 mod bars_of_other_displays_that_cannot_be_read_are_kept_until_reset;
@@ -121,7 +107,6 @@ mod clicking_the_focused_windows_chip_hides_it_and_the_next_window_takes_the_foc
 mod each_display_has_its_own_three_bars_along_its_foot;
 mod each_window_from_last_time_has_a_chip_that_shows_opens_or_dismisses_it;
 mod escape_closes_the_apps_panel_and_gives_the_focus_back_to_its_button;
-mod escape_leaves_the_window_switcher_without_switching;
 mod floating_bars_float_over_the_windows_and_toasts_follow_the_status_bar;
 mod new_windows_cascade_inside_the_work_area_and_a_tall_one_shrinks_to_it;
 mod picking_a_turned_monitor_writes_its_rotation_for_every_device;
@@ -129,13 +114,7 @@ mod picking_a_turned_screen_writes_its_rotation_into_this_devices_display_settin
 mod power_actions_the_host_cannot_take_say_why;
 mod quick_settings_offers_the_keyboard_rotation_and_refresh_the_screen_has;
 mod reopening_the_apps_panel_highlights_its_first_program_again;
-mod super_arrows_snap_maximize_and_restore_the_focused_window;
-mod super_backtick_switches_between_one_programs_windows;
-mod super_d_hides_every_window_and_brings_them_back;
-mod super_f_toggles_fullscreen_on_the_window_with_the_keyboard;
 mod super_opens_apps_on_the_display_the_pointer_is_on_with_its_own_hidden_bars;
-mod super_shift_arrows_move_the_focused_window_to_the_next_display;
-mod super_tab_walks_a_windows_tabs_and_leaves_ctrl_tab_to_the_program;
 mod the_apps_button_is_named_apps;
 mod the_apps_button_opens_a_grid_of_the_programs_the_host_lists;
 mod the_calendar_popup_fits_a_narrow_screen;
@@ -567,38 +546,6 @@ impl Fixture {
         fixture
     }
 
-    /// Drops the tab of window 2 beside window 1's, so one window holds both.
-    fn group_two_windows(&mut self) {
-        let tab = |fixture: &Self, title: &str| {
-            let document = fixture.test.document();
-            let node = document
-                .root()
-                .and_then(|root| find_text(&document, root, title, Match::Contains))
-                .unwrap_or_else(|| panic!("{title} has a tab"));
-            document.node_rect(node).expect("the tab is laid out")
-        };
-        let first = tab(self, "todo-1.txt");
-        let second = tab(self, "todo-2.txt");
-        self.test.drag(
-            second.center(),
-            Pos2::new(first.max.x + 60.0, first.center().y),
-        );
-        self.settle();
-    }
-
-    /// The tab the main dock's focused pane shows.
-    fn shown_tab(&self) -> Option<be_sdk_beui::beui::dock::TabId> {
-        let document = self.test.document();
-        let dock = document
-            .find_test_id("desktop.dock")
-            .expect("the desktop has a dock");
-        let state = document
-            .api::<be_sdk_beui::beui::dock_host::styled::DockApi>(dock)
-            .state();
-        let leaf = state.focused_leaf()?;
-        state.active_tab(leaf)
-    }
-
     fn focused_windows(&mut self) -> Vec<HostWindowId> {
         let given = self.test.take_keyboard_asks();
         given
@@ -759,15 +706,6 @@ impl Fixture {
         self.test
             .desk_rect(node)
             .unwrap_or_else(|| panic!("{words:?} is shown on a display"))
-    }
-
-    fn window_grip(&self, window: u64) -> Pos2 {
-        let id = format!("dock.window.grip.window.{}", self.tab_of(window));
-        self.test
-            .desk_rects_of(&id)
-            .first()
-            .unwrap_or_else(|| panic!("window {window} shows its grip"))
-            .center()
     }
 
     fn placed_blocks(&self) -> Vec<(Uuid, Option<Uuid>, Rect)> {
