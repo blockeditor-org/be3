@@ -11,6 +11,7 @@ Layout:
   - `page/`: drawing, light, displays, input, sound, menu.
 - `checks/`: what `./scripts/verify` runs. projects/citygame/checks.json lists each check, its file and its arguments; a check with parts is one entry a part. A check's directory is the layer it needs: `page/` checks run the game in Chromium with nothing drawn (checks/page.mjs), all others in Node (checks/world.mjs), which is faster and takes a third of the memory. Use Chromium only for what is on the page. Each reports with `ok(what, passed, seen)`; `H` in checks/walking.js moves the player.
 - `tools/`: what makes tables/busy.js (how long lifts keep people waiting) and tables/flow.js (how many pass each door) by simulating three days. They are built, never checked in.
+  projects/citygame/tools/look.mjs is separate: it takes pictures of any place at any hour, to see what a change looks like.
 
 A change reruns only what its layer reaches: `page/` two checks, `player/` those of the player, `life/` also those of the residents; only `city/` and `days/` simulate the days again, which takes most of a minute. Put new code in the last layer that can hold it.
 
