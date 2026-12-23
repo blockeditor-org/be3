@@ -1269,8 +1269,9 @@ fn keeps_hold(doc: &Document, rects: &Rects, id: NodeId, origin: Pos2) -> bool {
 /// keeps a held finger takes it: the others lose the press, nothing it deferred to its release
 /// (a press outside) happens, and it hears `PointerStage::Held` with the primary button, after
 /// which every movement of the finger is its. With no such owner, the hold is a secondary
-/// press, as a secondary button's is: every owner loses the press, and every node under the
-/// finger that takes secondary presses hears `Held` with the secondary button.
+/// press, as a secondary button's is: every owner loses the press, and the nodes under the
+/// finger that take secondary presses hear `Held` with the secondary button, innermost first
+/// until one answers that it took it.
 fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     let session = &doc.pointers.sessions[index];
     let (origin, pos, window) = (session.origin, session.pos, session.window);

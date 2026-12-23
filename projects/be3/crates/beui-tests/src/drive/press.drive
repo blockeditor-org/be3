@@ -60,3 +60,10 @@ touch up
 wait 'value="Item clicked 0, its button 2"'
 click '#press.item+5,5'
 wait 'value="Item clicked 1, its button 2"'
+# A finger held on the item's link is the item's secondary press, and lifting it follows no link.
+touch down 'Link "Elsewhere"'
+pause 600
+touch up
+pause 600
+wait 'value="Item held 1"'
+wait 'value="Item clicked 1, its button 2"'
