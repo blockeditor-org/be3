@@ -26,7 +26,7 @@ function glance(c, t, wide = .7) { const n = Math.floor(t / 2.7 + c.id * .618), 
 function company(c, x, y, z) {
   const N = crowdNow.last; if (!N || crowdNow.tick < (c.cmpT || 0)) return c.cmp; c.cmpT = crowdNow.tick + 40 + c.id % 23; let best = null, bd = 2.3; for (let i = 0; i < N.length; i += 4) { const o = N[i]; if (o === c || Math.abs(N[i + 2] - y) > .8) continue; const d = Math.hypot(N[i + 1] - x, N[i + 3] - z) - (o.cmp === c ? .5 : 0); if (d < bd && TALKS.test(o.segs[o.i].act) && !o.segs[o.i].a) { bd = d; best = o; } } if (best) { const i = N.indexOf(best); c.cmpX = N[i + 1]; c.cmpZ = N[i + 3]; } return c.cmp = best;
 }
-const TALKS = /chatting|with friends|meeting|drink|lunch|supper|breakfast|air|break/;
+const TALKS = /looking out|chatting|with friends|meeting|drink|lunch|supper|breakfast|air|break/;
 /** Turn the head, and a little of the body, towards a point. */
 function facing(x, z, yaw, tx, tz, k = 1) { let a = Math.atan2(tx - x, tz - z) - yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); const far = clamp(a, -1.5, 1.5) * k; TARGET[16] = clamp(far * .75, -1.05, 1.05); TARGET[13] = clamp(far * .25, -.35, .35); return Math.abs(a); }
 /** Talking with somebody: they take turns. Whoever speaks moves the hands, the other listens. Returns how far the mouth is open. */
@@ -50,6 +50,16 @@ const BUSY_HANDS = {
   farm: (a, b) => { armR(1.05 + .3 * a, .15, .6 + .25 * b, .2); armL(.95 - .25 * a, .15, .7 - .2 * b, .2); TARGET[17] += .1 * a; }, nurse: (a, b) => { armR(.6 + .15 * a, .1, .95, .35); armL(.55 - .1 * b, .1, 1.0, .35); TARGET[17] += .3; TARGET[12] += .1; }, make: (a, b, f) => { armR(1.05 + .2 * a, .12, .75 + .12 * f, .2); armL(.45, .1, 1.35, .5); TARGET[17] += .08; }, tend: (a, b) => { armR(1.15 + .2 * a, .15, .55 + .15 * b, .1); armL(.35, .1, 1.3, .55); TARGET[17] += .05 * b; },
   play: (a, b, f) => { armR(.62 + .06 * f, .08, .95 + .12 * f, .15); armL(.62 - .06 * f, .08, .95, .15); TARGET[17] += .22; TARGET[12] += .06; }, swim: a => { armR(1.25 + .5 * a, .5 - .3 * a, .4, .1); armL(1.25 + .5 * a, .5 - .3 * a, .4, .1); }, teach: (a, b) => { if (b > -.2) armR(1.5 + .2 * a, .35, .35, 0); else armR(.45 + .1 * a, .1, 1.3, .4); armL(.2, .1, .9, .6); }, buy: a => { if (a > 0) armR(.95 * a + .1, .1, .5, .15); TARGET[17] += .16; }, drop: (a, b) => { armR(.6 + .15 * a, .1, .9, .2); armL(.6 - .15 * a, .1, .9, .2); TARGET[17] += .3; },
 }; BUSY_HANDS.load = BUSY_HANDS.drop; BUSY_HANDS.tray = BUSY_HANDS.order = BUSY_HANDS.buy;
+/** On the railing: the forearms lie on it, however tall somebody is; now and then they stand back from it. */
+function leaning(c, t, m, q) {
+  const h = traits(c).h, low = clamp((LEANS + .06 + .25 * h - .93 * h) / (.43 * h), -1, 1), l = Math.min(.62, Math.acos(Math.min(.985, low))), up = h < .86 ? .5 : 0, w = m.still > .5 ? 1 : -1; legsAt(-.16, .02, -.16, .02); if (m.toe > .4) legsAt(w > 0 ? -.2 : .02, w > 0 ? .02 : .5, w > 0 ? .02 : -.2, w > 0 ? .5 : .02); TARGET[12] = l; TARGET[14] = 0; TARGET[17] = m.nod - l * .75 + (m.cheer < .2 ? .22 : 0);
+  if (m.hands < .5) { armR(l + up, .1, 1.45, .75); armL(l + up + .06, .1, 1.42, .72); } else if (m.hands < .8) { armR(l + up, .3, 1.45, .3); armL(l + up, .3, 1.45, .3); } else { armR(l + up + .05, .12, 1.45, .8); armL(l + .1, .2, 2.35, .35); } settleHips(h);
+}
+/** Coming up to somebody they are going to sit or stand with, people raise a hand, and the other one waves back. */
+function greet(c, q, hold) {
+  const left = q.t1 - (c.T ?? q.t0); if (left < .9 || left > 4.6 || !q.b || !TALKS.test(q.act)) return; const o = company(c, q.b.x, q.b.y, q.b.z); if (!o || o.segs[o.i].a) return; if (left > 1.8 && manner(c).cheer > .05) { o.hail = crowdNow.tick; if (!hold) wave(c); }
+}
+const wave = c => { armR(2.35, .4, .75 + .4 * Math.sin(game.time * 10 + c.id), -.2); TARGET[19] = .9; };
 /** What is carried fixes the arms, whatever the rest does. */
 function holding(hold, ph, moving) { if (hold === 'crate' || hold === 'basket') { armR(.25, .1, 1.15, .06); armL(.25, .1, 1.15, .06); TARGET[12] -= .05; } else if (hold === 'plate' || hold === 'dirty') { armR(.2, .08, 1.4, .35); armL(.2, .08, 1.4, .35); } else if (hold === 'bag' || hold === 'thing') armL(moving ? .06 * Math.sin(ph) : 0, .1, .08, 0); }
 /** Sit down: k from 0 to 1. top: how high the seat is above the feet's floor. */
@@ -64,17 +74,17 @@ function seated(c, t, m, k, q, act, kind) {
 /** Work out the pose of one person and leave it in c.pose. amp: metres a second on foot, 0 standing, to -1 sitting down, to -2 lying down. Returns how far the mouth is open. */
 function gesture(c, hold, x, y, z, yaw, ph, amp, dt, far) {
   const t = game.time + c.id * 1.31, m = manner(c), q = c.segs[c.i], act = q.act || '', S = !q.a && q.s; let open = 0; TARGET.fill(0); const near = far ? 9 : Math.hypot(x - camera.position.x, z - camera.position.z);
-  if (amp > 0) { gait(c, ph, amp, m); TARGET[19] = m.cheer * .3; if (!far) { TARGET[16] += glance(c, t, .5); const g = m.hands; if (amp < 1.9 && !hold) { if (g < .1) { armR(-.1, .28, .6, .55); armL(-.1, .28, .6, .55); } else if (g < .16) { armR(-.4, .14, .75, 1.5); armL(-.4, .14, .75, 1.5); } else if (g > .93) armR(.3, .22, 2.2, .3); } } }
+  if (amp > 0) { gait(c, ph, amp, m); TARGET[19] = m.cheer * .3; if (!far) { TARGET[16] += glance(c, t, .5); const g = m.hands; greet(c, q, hold); if (amp < 1.9 && !hold) { if (g < .1) { armR(-.1, .28, .6, .55); armL(-.1, .28, .6, .55); } else if (g < .16) { armR(-.4, .14, .75, 1.5); armL(-.4, .14, .75, 1.5); } else if (g > .93) armR(.3, .22, 2.2, .3); } } }
   else if (amp > -1.05) {
     standing(c, t, m); const k = clamp(-amp, 0, 1), a = Math.sin(t * 1.1), b = Math.sin(t * .73 + 2), f = Math.sin(t * 7); let busy = false;
-    if (k > 0) { seated(c, t, m, k, q, act, S && S.k); busy = !/chatting|friends|meeting|air|drink/.test(act); } else if (S && BUSY_HANDS[S.k] && !/break/.test(act)) { BUSY_HANDS[S.k](a, b, f); TARGET[16] *= .5; busy = true; } else if (act === 'reading') { armR(.36, .06, 1.5, .3); armL(.36, .06, 1.5, .3); TARGET[17] = .42; TARGET[16] = 0; busy = true; } else if (S && S.k === 'look') { TARGET[16] *= .5; TARGET[18] = .08 * Math.sin(t * .2); } else if (q.a && q.tr && c.id & 1 && Math.abs(y - 12) < .3) { armR(2.55, .12, .45, .1); TARGET[14] += .02 * Math.sin(t * 2.1); }
-    if (!far && TALKS.test(act) && !q.a) { const o = company(c, x, y, z); if (o) { const turn = facing(x, z, yaw, c.cmpX, c.cmpZ); if (turn < 2.2) open = converse(c, o, t, !busy && !hold); } }
+    if (k > 0) { seated(c, t, m, k, q, act, S && S.k); busy = !/chatting|friends|meeting|air|drink/.test(act); } else if (S && BUSY_HANDS[S.k] && !/break/.test(act)) { BUSY_HANDS[S.k](a, b, f); TARGET[16] *= .5; busy = true; } else if (act === 'reading') { armR(.36, .06, 1.5, .3); armL(.36, .06, 1.5, .3); TARGET[17] = .42; TARGET[16] = 0; busy = true; } else if (S && S.k === 'rail') { leaning(c, t, m, q); busy = m.hands < .5; } else if (S && S.k === 'look') { TARGET[16] *= .5; TARGET[18] = .08 * Math.sin(t * .2); } else if (q.a && q.tr && c.id & 1 && Math.abs(y - 12) < .3) { armR(2.55, .12, .45, .1); TARGET[14] += .02 * Math.sin(t * 2.1); }
+    if (!far && TALKS.test(act) && !q.a) { const o = company(c, x, y, z); if (o) { const turn = facing(x, z, yaw, c.cmpX, c.cmpZ); if (turn < 2.2) open = converse(c, o, t, !busy && !hold); if (o && crowdNow.tick - (c.hail ?? -99) < 3 && m.cheer > .2 && !hold && !/lunch|supper|breakfast/.test(act)) wave(c); } }
   } else { TARGET[4] = TARGET[8] = 0; }
   if (hold && amp > -1) holding(hold, ph, amp > 0);
   if (talk && talk.c === c && amp > -1.05) { facing(x, z, yaw, P.x, P.z); TARGET[19] = .8; if (talk.t > 5.3 && !hold && amp >= -1) armR(2.5, .35, .7 + .35 * Math.sin(t * 11), -.2); else { const o = converse(c, HOST, t, !hold && amp === 0); open = Math.max(open, talk.t > 3 ? o : 0); } }
   else if (near < 3.2 && amp > -1.05 && m.talk > .45 && started && !/school|pictures|reading/.test(act)) { const a = Math.atan2(P.x - x, P.z - z) - yaw, w = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(w) < 1.3 && hash1(Math.floor(t / 4) + c.id) < .6) { TARGET[16] = clamp(w * .8, -1, 1); TARGET[19] = Math.max(TARGET[19], m.cheer * .9); } }
   // the body follows
-  const p = c.pose, tick2 = crowdNow.tick, fresh = !p || c.poseT < tick2 - 2 || lapse > 5; c.poseT = tick2; if (fresh) { (c.pose ??= new Float32Array(20)).set(TARGET); return open; }
+  const p = c.pose, tick2 = crowdNow.tick, fresh = !p || c.poseT < tick2 - 5 || lapse > 5; c.poseT = tick2; if (fresh) { (c.pose ??= new Float32Array(20)).set(TARGET); return open; }
   const kl = 1 - Math.exp(-dt * (amp > 0 ? 24 : 9)), ka = 1 - Math.exp(-dt * (amp > 0 && !hold ? 14 : 8)), kh = 1 - Math.exp(-dt * 4.5); for (let i = 0; i < 20; i++) p[i] += (TARGET[i] - p[i]) * (i < 4 || i === 15 ? kl : i < 14 ? ka : i === 14 ? kl : kh); return open;
 }
 const HOST = { id: -1 };
