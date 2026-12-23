@@ -26,6 +26,14 @@ impl Session {
             return;
         }
         self.hardware.leave();
+        // What is held now is let go at the other terminal, so no drag goes on without it.
+        if std::mem::take(&mut self.fingers_scrolling) {
+            self.at_pointer(Input::ScrollEnded);
+        }
+        let windows: Vec<_> = self.app.windows().iter().map(|window| window.id).collect();
+        for window in windows {
+            self.send(window, Input::PointersCancelled, 1.0);
+        }
         self.stop_repeat();
         self.stop_filter_timer();
         self.escape = Escape::default();
