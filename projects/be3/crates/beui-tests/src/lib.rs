@@ -1338,22 +1338,27 @@ fn OffsetFixture() -> NodeId {
 }
 
 /// Rows in a frame that is moved in paint alone, as a scroll pulled past its end moves what it
-/// holds, with the first growing above the view.
+/// holds, with the first growing above the view, and a gap opening over them in its padding.
 #[component]
 fn MovedOffsetFixture() -> NodeId {
     let first = create_signal(30.0_f32);
     let moved = create_signal(0.0_f32);
+    let gap = create_signal(0.0_f32);
     let position = create_signal(None::<ScrollPosition>);
     let report = create_memo(move || {
         let offset = position.get().map_or(0.0, |position| position.offset);
-        format!("Offset {offset:.0}, moved {:.0}", moved.get())
+        let (moved, gap) = (moved.get(), gap.get());
+        format!("Offset {offset:.0}, moved {moved:.0}, gap {gap:.0}")
     });
     let grow = move || first.set(first.get_untracked() + 30.0);
     view! {
         <List spacing=12.0>
             <Frame width=160.0 height=100.0>
                 <Offset offset=100.0 on_change={move |now: ScrollPosition| position.set(Some(now))}>
-                    <Frame translate={move || vec2(0.0, moved.get())}>
+                    <Frame
+                        translate={move || vec2(0.0, moved.get())}
+                        padding={move || Sides { top: gap.get(), ..Sides::ZERO }}
+                    >
                         <List spacing=0.0>
                             <Frame height={first} fill={BLUE} />
                             <ForEach value={(1..10).collect::<Vec<u32>>()}>|row: u32|
@@ -1377,6 +1382,7 @@ fn MovedOffsetFixture() -> NodeId {
                     grow();
                 }}
             />
+            <Button id="offset.part" label="Open a gap" on_click={move || gap.set(20.0)} />
         </List>
     }
 }
