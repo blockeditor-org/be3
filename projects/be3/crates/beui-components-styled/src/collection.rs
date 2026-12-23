@@ -7,17 +7,20 @@ use crate::context_menu::MenuFace;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::state_shade::StateShade;
-use crate::text::TextSize;
+use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
+use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CollectionEntryHandle, CollectionItem, ItemMenu, PopupHandle, TextInputHandle, TextRowHandle,
+    ButtonHandle, CollectionEntryHandle, CollectionItem, ItemMenu, PopupHandle, PopupTriggerHandle,
+    TextInputHandle, TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, Direction};
+use beui_view::types::icons::ICON_ELLIPSIS;
+use beui_view::types::{Align, Direction, TextAlign};
 
 mod grid;
 mod groups;
@@ -145,6 +148,41 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
             .then_some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
     });
     (fill, border)
+}
+
+/// The button an entry shows for its menu.
+#[component]
+fn MenuButtonFace(handle: PopupTriggerHandle, extent: Prop<Size>, glyph: Prop<TextSize>) -> NodeId {
+    let PopupTriggerHandle {
+        open,
+        button:
+            ButtonHandle {
+                hovered,
+                active,
+                focused,
+                tooltip,
+                ..
+            },
+    } = handle;
+    let fill = create_memo(move || match (active.get() || open.get(), hovered.get()) {
+        (true, _) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::State(StateShade::Hover),
+        (false, false) => ColorRole::None,
+    });
+    let color = create_memo(move || match hovered.get() || active.get() || open.get() {
+        true => TextColor::Default,
+        false => TextColor::Muted,
+    });
+    let extent = create_memo(move || extent.get());
+    view! {
+        <Tooltip label={tooltip}>
+            <Frame width={extent} height={extent} fill={fill} focus={focused} radius=Radius::Sm>
+                <Text size={glyph} color={color} align=TextAlign::Center>
+                    <Icon glyph=ICON_ELLIPSIS />
+                </Text>
+            </Frame>
+        </Tooltip>
+    }
 }
 
 /// The test id of a part of the entry `named`, if it is named.

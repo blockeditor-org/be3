@@ -116,7 +116,7 @@ struct Layout<K: 'static> {
     roving: Roving<K>,
     /// The way an entry is split into the places beside it and the one into it: down a row,
     /// across a tile.
-    along: Direction,
+    along: Memo<Direction>,
     /// The entries that part for a drop among them.
     parts: Memo<Vec<K>>,
     /// The places at the start and end of each of the keys.
@@ -132,6 +132,7 @@ struct Layout<K: 'static> {
 
 /// What the arrangement shown gives the root and its entries.
 struct Arrangement<K: 'static> {
+    along: Memo<Direction>,
     list: NodeRef,
     /// The `VirtualList` that shows the entries, if one does.
     virtual_list: NodeRef,
@@ -196,7 +197,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         } = layout;
         let (list, virtual_list) = (NodeRef::new(), NodeRef::new());
         let drops = self.drops.with(Vec::clone);
-        let parting = (!drops.is_empty()).then(|| Parting::new(parts, None, Prop::Static(along)));
+        let parting = (!drops.is_empty()).then(|| Parting::new(parts, None, along.into_prop()));
         let rows = parting.map_or_else(ForEachRef::new, |parting| parting.rows);
         let over = parting.map(|parting| {
             DropRows {
@@ -214,6 +215,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             .take(drops)
         });
         let arrangement = Arrangement {
+            along,
             list,
             virtual_list,
             rows,
@@ -426,9 +428,11 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
         let Some(list) = self.virtual_list.try_get() else {
             return;
         };
-        let height = measure(list).get_untracked().map(|laid| laid.rect.height());
-        let (Some(height), Some(top)) =
-            (height.filter(|height| *height > 0.0), list.row_offset(key))
+        let along = self.along.get_untracked();
+        let length = measure(list).get_untracked();
+        let length = length.map(|laid| along.main(laid.rect.size()));
+        let (Some(length), Some(start)) =
+            (length.filter(|length| *length > 0.0), list.row_offset(key))
         else {
             return;
         };
@@ -437,13 +441,14 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
             let at = keys.iter().position(|shown| shown == key)?;
             keys.get(at + 1).cloned()
         });
-        let bottom = next
+        let end = next
             .and_then(|next| list.row_offset(&next))
-            .unwrap_or(height);
-        list.reveal_part(Rect::from_min_max(
-            Pos2::new(0.0, top / height),
-            Pos2::new(1.0, bottom / height),
-        ));
+            .unwrap_or(length);
+        let (start, end) = (start / length, end / length);
+        list.reveal_part(match along {
+            Direction::Vertical => Rect::from_min_max(Pos2::new(0.0, start), Pos2::new(1.0, end)),
+            Direction::Horizontal => Rect::from_min_max(Pos2::new(start, 0.0), Pos2::new(end, 1.0)),
+        });
     }
 }
 
