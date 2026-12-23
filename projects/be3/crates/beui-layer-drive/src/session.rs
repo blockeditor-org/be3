@@ -303,7 +303,7 @@ impl Layer for Drive {
         context
             .drive()
             .set_overflows_wanted(session.reading_overflows(self.tap));
-        session.push_steps(self.tap, incoming);
+        session.push_steps(self.tap, incoming, frame.started);
         if self.bottom()
             && let Some(recording) = &mut session.recording
         {
@@ -618,10 +618,64 @@ struct Session {
     saves: Vec<(u64, FileSaveRequest, FileSaveAnswer)>,
     dialogs: u64,
     frames: FrameTimes,
+    answers: Answers,
     other_frames: BTreeMap<String, FrameTimes>,
     shown: Vec<Option<WindowOutput>>,
     windows: Vec<Window>,
     recording: Option<Recording>,
+}
+
+/// How soon what shows changed after input, since `frames` was last asked.
+#[derive(Default)]
+struct Answers {
+    /// When the input no picture answered yet came, and in how many frames since.
+    waiting: Option<(Instant, usize)>,
+    /// The longest an input waited for the first frame that changed what shows, in frames after
+    /// its own and in wall time.
+    slowest: Option<(usize, Duration)>,
+    /// When the last input came, and how long after it the last changed picture did.
+    last: Option<(Instant, Duration)>,
+}
+
+impl Answers {
+    fn input(&mut self, at: Instant) {
+        self.waiting.get_or_insert((at, 0));
+        self.last = Some((at, Duration::ZERO));
+    }
+
+    fn framed(&mut self, changed: bool) {
+        if !changed {
+            if let Some((_, frames)) = &mut self.waiting {
+                *frames += 1;
+            }
+            return;
+        }
+        if let Some((at, after)) = &mut self.last {
+            *after = at.elapsed();
+        }
+        if let Some((at, frames)) = self.waiting.take() {
+            let (most, longest) = self.slowest.unwrap_or_default();
+            self.slowest = Some((most.max(frames), longest.max(at.elapsed())));
+        }
+    }
+
+    fn describe(&self) -> String {
+        let ms = |time: Duration| time.as_secs_f64() * 1000.0;
+        let mut text = String::new();
+        if let Some((frames, longest)) = self.slowest {
+            text.push_str(&format!(
+                "input: what shows changed at most {frames} frames and {:.3} ms after it",
+                ms(longest)
+            ));
+        }
+        if let (Some((_, after)), Some(_)) = (self.last, self.slowest) {
+            text.push_str(&format!(", last {:.3} ms after the last one\n", ms(after)));
+        }
+        if self.waiting.is_some() {
+            text.push_str("input: nothing that shows changed after the last one\n");
+        }
+        text
+    }
 }
 
 /// A program that closes its window while a `close` it put off waits (`Phase::Closing`) drops
@@ -663,6 +717,7 @@ impl Session {
             saves: Vec::new(),
             dialogs: 0,
             frames: FrameTimes::default(),
+            answers: Answers::default(),
             other_frames: BTreeMap::new(),
             windows: Vec::new(),
             recording: None,
@@ -729,6 +784,7 @@ impl Session {
                     times.longest.as_secs_f64() * 1000.0
                 )
             })
+            .chain([std::mem::take(&mut self.answers).describe()])
             .collect()
     }
 
@@ -868,7 +924,7 @@ impl Session {
         }
     }
 
-    fn push_steps(&mut self, at: usize, incoming: &mut Vec<Incoming>) {
+    fn push_steps(&mut self, at: usize, incoming: &mut Vec<Incoming>, started: Instant) {
         if let Some((_, events)) = self.flush.take_if(|(tap, _)| *tap == at) {
             incoming.extend(events);
         }
@@ -886,6 +942,9 @@ impl Session {
         let Some(step) = steps.pop_front() else {
             return;
         };
+        if !step.is_empty() {
+            self.answers.input(started);
+        }
         for event in step {
             if let Incoming::Input { window, input, .. } = &event {
                 match input {
@@ -951,6 +1010,11 @@ impl Session {
     ) {
         let took = frame.started.elapsed();
         self.frames.add(took);
+        let changed = output
+            .windows
+            .iter()
+            .any(|window| window.damaged().is_some());
+        self.answers.framed(changed);
         if let Some(recording) = &mut self.recording {
             recording.framed(view.now, run.animating, view.pixels_per_point);
         }
