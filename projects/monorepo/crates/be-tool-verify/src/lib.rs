@@ -271,7 +271,9 @@ impl Run {
             .filter(|path| !path.is_empty() && is_executable(Path::new(path)))
             .filter(|path| {
                 // The repository's scripts and each project's are run by name.
-                !Path::new(path).parent().is_some_and(|at| at.ends_with("scripts"))
+                !Path::new(path)
+                    .parent()
+                    .is_some_and(|at| at.ends_with("scripts"))
             })
             .collect();
         if executable.is_empty() {

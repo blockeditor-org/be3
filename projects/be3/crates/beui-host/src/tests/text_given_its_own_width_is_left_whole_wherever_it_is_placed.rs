@@ -11,15 +11,13 @@ fn text_given_its_own_width_is_left_whole_wherever_it_is_placed() {
     let document = build_node(|| {
         view! {
             <List direction=Direction::Horizontal spacing=0.0>
-                <ForEach value={LETTERS.chars().collect::<Vec<_>>()}>|letter: char| {
-                    view! {
-                        <ListItem grow=1.0>
-                            <Frame height=40.0 align=Align2::CENTER>
-                                <Text overflow=Overflow::Ellipsis>{letter.to_string()}</Text>
-                            </Frame>
-                        </ListItem>
-                    }
-                }</ForEach>
+                <ForEach value={LETTERS.chars().collect::<Vec<_>>()}>|letter: char|
+                    <ListItem grow=1.0>
+                        <Frame height=40.0 align=Align2::CENTER>
+                            <Text overflow=Overflow::Ellipsis>{letter.to_string()}</Text>
+                        </Frame>
+                    </ListItem>
+                </ForEach>
             </List>
         }
     });

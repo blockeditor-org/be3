@@ -84,12 +84,7 @@ pub fn Cursor(look: ReadSignal<Look>) -> NodeId {
 #[component]
 fn Badge(at: Pos2, across: f32, glyph: Glyph, size: TextSize) -> CanvasItem {
     view! {
-        <CanvasItem
-            x={at.x - across / 2.0}
-            y={at.y - across / 2.0}
-            width={across}
-            height={across}
-        >
+        <CanvasItem x={at.x - across / 2.0} y={at.y - across / 2.0} width={across} height={across}>
             <Frame
                 fill=ColorRole::Surface
                 border=Border::DEFAULT

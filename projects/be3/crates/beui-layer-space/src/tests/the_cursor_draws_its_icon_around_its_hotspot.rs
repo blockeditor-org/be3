@@ -9,12 +9,11 @@ use crate::sheet::Sheet;
 fn the_cursor_draws_its_icon_around_its_hotspot() {
     let window = WindowId::next();
     let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
-    let mut cursor = Sheet::new(
-        window,
-        &context,
-        Look::Icon(CursorIcon::Text),
-        |look| view! { <Cursor look /> },
-    );
+    let mut cursor = Sheet::new(window, &context, Look::Icon(CursorIcon::Text), |look| {
+        view! {
+            <Cursor look />
+        }
+    });
     assert!(cursor.draw(Look::Icon(CursorIcon::Text), SIZE, 1.0));
     assert!(!cursor.draw(Look::Icon(CursorIcon::Text), SIZE, 1.0));
     let beam = cursor.output();

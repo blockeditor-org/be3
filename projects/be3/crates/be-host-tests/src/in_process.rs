@@ -167,14 +167,7 @@ impl InProcess {
             gpu,
             ..Options::default()
         };
-        Self::open(
-            world,
-            net,
-            Some(link),
-            BE_ROOT,
-            Some(workspace),
-            &options,
-        )
+        Self::open(world, net, Some(link), BE_ROOT, Some(workspace), &options)
     }
 
     fn open(
