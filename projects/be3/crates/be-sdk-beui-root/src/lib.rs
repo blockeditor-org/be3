@@ -977,6 +977,25 @@ fn repaint(
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl DrawnPart {
+    /// Whether it draws all of its part whatever changed, over `background`.
+    fn fresh(&self, background: Color32) -> bool {
+        self.stale || self.look != Some((self.shows.raster, background))
+    }
+
+    /// What of its part `output` changed, `Some(None)` for all of it and none for nothing, which
+    /// it draws nothing for.
+    fn changed(&self, output: &WindowOutput, background: Color32) -> Option<Option<Region>> {
+        if self.fresh(background) {
+            return Some(None);
+        }
+        let damage = output
+            .damaged()
+            .map(|damage| damage.clipped(self.shows.area));
+        damage
+            .is_none_or(|damage| !damage.is_empty())
+            .then_some(damage)
+    }
+
     /// Draws its part of `output` and presents it, if it changed.
     fn draw(
         &mut self,
@@ -985,6 +1004,14 @@ impl DrawnPart {
         output: &WindowOutput,
         background: Color32,
     ) -> Result<(), String> {
+        // Only where this frame and those the texture missed damaged it: a root's own surface
+        // fills the window, and drawing it whole each frame redrew the window for a tab's drag.
+        // What a scroll moved is copied on a texture that holds the frame before, as an app's
+        // screens copy it, and painted again where it landed on an older one.
+        let Some(unmoved) = self.changed(output, background) else {
+            return Ok(());
+        };
+        let fresh = self.fresh(background);
         let CanvasPart {
             area,
             raster: scale,
@@ -995,18 +1022,6 @@ impl DrawnPart {
             queue,
             lost,
         } = gpu;
-        // Only where this frame and those the texture missed damaged it: a root's own surface
-        // fills the window, and drawing it whole each frame redrew the window for a tab's drag.
-        // What a scroll moved is copied on a texture that holds the frame before, as an app's
-        // screens copy it, and painted again where it landed on an older one.
-        let fresh = self.stale || self.look != Some((scale, background));
-        let unmoved = match fresh {
-            true => None,
-            false => output.damaged().map(|damage| damage.clipped(area)),
-        };
-        if unmoved.is_some_and(|damage| damage.is_empty()) {
-            return Ok(());
-        }
         let surface = &self.surface;
         let (width, height) = surface.size();
         let texture = be_wasm_gpu_guest::texture(surface.acquire()?)?;

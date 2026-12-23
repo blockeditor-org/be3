@@ -51,9 +51,17 @@ pub fn press_chord(key: Key, wanted: Modifiers, held: Modifiers, events: &mut Ve
             pressed.push(modifier);
         }
     }
-    let typed = text(key, state.shift).filter(|_| !(state.ctrl || state.alt || state.logo));
-    events.push(stroke(key, true, false, typed));
-    events.push(stroke(key, false, false, None));
+    let mut with_key = state;
+    set_modifier(&mut with_key, key, true);
+    if with_key == state {
+        let typed = text(key, state.shift).filter(|_| !(state.ctrl || state.alt || state.logo));
+        events.push(stroke(key, true, false, typed));
+        events.push(stroke(key, false, false, None));
+    } else {
+        // A modifier pressed on its own.
+        modifier_event(key, true, with_key, events);
+        modifier_event(key, false, state, events);
+    }
     for modifier in pressed.into_iter().rev() {
         set_modifier(&mut state, modifier, false);
         modifier_event(modifier, false, state, events);

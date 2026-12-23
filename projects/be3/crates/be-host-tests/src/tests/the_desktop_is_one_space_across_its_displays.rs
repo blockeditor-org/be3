@@ -42,11 +42,10 @@ fn the_desktop_is_one_space_across_its_displays() {
     let holds = |(x, y, width, height): (f32, f32, f32, f32), at: (f32, f32)| {
         x <= at.0 && at.0 <= x + width && y <= at.1 && at.1 <= y + height
     };
-    // The root's dock is described in the first display's window, with the second display 1100
-    // points to its right.
+    // The root's dock is described in each display's window, in its points.
     let held = host.place(&grip);
     assert!(
-        holds(held, (1400.0, 150.0)),
+        holds(held, (300.0, 150.0)),
         "the window's grip is where the pointer let go of it on the second display: {held:?}"
     );
 
