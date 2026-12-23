@@ -1060,6 +1060,9 @@ pub struct Shared {
     pub(crate) reach_worked_out: u64,
     pub leaving: bool,
     pub module_error: Option<(Uuid, String)>,
+    /// The head each open block's replica reported last, once it loaded: none while nothing of
+    /// the block is saved. The graph's may be ahead of it (`Graph::drained_head`).
+    pub(crate) replica_heads: HashMap<Uuid, Option<CommitId>>,
     /// Whether locked nodes are being read again as keys arrived (`Tasks::relearn_locked`), and
     /// whether more arrived meanwhile.
     pub(crate) relearning: Option<bool>,

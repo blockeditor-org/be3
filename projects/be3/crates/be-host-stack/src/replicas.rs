@@ -115,6 +115,7 @@ impl be_block_type_host::Host for Shared {
     fn released(shared: &Arc<Mutex<Self>>, block: Uuid) {
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         held.blocks.remove(&block);
+        held.replica_heads.remove(&block);
         held.described.remove(&block);
         held.graph.forget_derived(block);
         held.graph.forget_reported_head(block);
@@ -131,7 +132,14 @@ impl be_block_type_host::Host for Shared {
     fn status(shared: &Arc<Mutex<Self>>, block: Uuid, status: &Status) {
         let locked = {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            let before = held.graph.get(block).and_then(|node| node.head);
+            let before = match held.replica_heads.get(&block) {
+                Some(head) => *head,
+                // It opens on what the graph knows, and saved nothing yet.
+                None => held.graph.get(block).and_then(|node| node.head),
+            };
+            if status.undo.is_some() {
+                held.replica_heads.insert(block, status.head);
+            }
             match status.holder {
                 true => held.holding.insert(block),
                 false => held.holding.remove(&block),
