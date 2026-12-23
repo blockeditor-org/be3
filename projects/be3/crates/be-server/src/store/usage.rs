@@ -8,9 +8,7 @@ use std::{
     time::Duration,
 };
 
-use be_block::OrganizationPolicies;
 use be_block_commit::CommitId;
-use be_block_content::Root as _;
 use be_block_graph::{BlockGraph, BlockParent};
 use be_block_protocol::{AccountStorage, ErrorCode};
 use be_block_store::ObjectStore;
@@ -21,7 +19,6 @@ use uuid::Uuid;
 use super::{Identity, MAX_OBJECT_BYTES, ServerStore, parse_uuid};
 use crate::ServerError;
 use crate::blocks::visibility;
-use crate::organization::in_settings;
 
 /// The bytes an account may keep when the server is not told otherwise
 /// (`ServerConfig::account_quota`, `--account-quota`).
@@ -116,9 +113,29 @@ impl ServerStore {
         Ok(holding)
     }
 
+    /// The bytes the caller's organization may store at most, as far as storing more for `block`
+    /// goes: none for the policies in force, which hold that quota, where the caller may change
+    /// them, or nobody could raise it once the organization is full.
+    fn quota_for(
+        &self,
+        graph: &BlockGraph,
+        connection: &Connection,
+        identity: Identity,
+        block: Option<Uuid>,
+    ) -> Result<Option<u64>, ServerError> {
+        let organization = identity.organization;
+        let Some(quota) = self.policies(graph, connection, organization)?.quota() else {
+            return Ok(None);
+        };
+        let raises = block.is_some()
+            && self.policies_in_force(graph, connection, organization)? == block
+            && block.is_some_and(|block| visibility(identity).can_edit(graph, block));
+        Ok((!raises).then_some(quota))
+    }
+
     /// Charges what `holding` added, once its rows are written and before the transaction
     /// commits, and refuses when that takes the payer past its quota or the organization past
-    /// its policy's, which the policies themselves may pass (`sets_quota`). A refusal leaves the
+    /// its policy's (`quota_for`). A refusal leaves the
     /// caller to drop the transaction. Answers the bytes the block grew by, for
     /// `BlockGraph::add_size`.
     pub(crate) fn charge_holding(
@@ -151,9 +168,8 @@ impl ServerStore {
         {
             return Err(over_account_quota(quota, after.total()));
         }
-        if !sets_quota(graph, holding.identity, holding.block)
-            && let Some(quota) = self.policies(graph, connection, organization)?.quota()
-        {
+        let block = Some(holding.block);
+        if let Some(quota) = self.quota_for(graph, connection, holding.identity, block)? {
             let organization_after = organization_bytes(connection, organization)?;
             if organization_after > organization_before && organization_after > quota {
                 return Err(over_organization_quota(quota, organization_after));
@@ -503,10 +519,7 @@ impl ServerStore {
             }
         }
         if new_to_organization > 0
-            && !carried.is_some_and(|block| sets_quota(graph, identity, block))
-            && let Some(quota) = self
-                .policies(graph, &transaction, identity.organization)?
-                .quota()
+            && let Some(quota) = self.quota_for(graph, &transaction, identity, carried)?
         {
             let total =
                 organization_bytes(&transaction, identity.organization)? + new_to_organization;
@@ -1112,16 +1125,6 @@ fn shift_organization(
         )?
         .execute(params![organization.to_string(), signed(bytes, adding)])?;
     Ok(())
-}
-
-/// Whether `block` holds the policies of the caller's organization, its quota among them, and the
-/// caller may change them: a full organization still takes these, or nobody could raise its quota.
-fn sets_quota(graph: &BlockGraph, identity: Identity, block: Uuid) -> bool {
-    graph
-        .get(block)
-        .is_some_and(|node| node.content_type == OrganizationPolicies::CONTENT_TYPE)
-        && in_settings(graph, identity.organization, block)
-        && visibility(identity).can_edit(graph, block)
 }
 
 fn over_account_quota(quota: u64, total: u64) -> ServerError {

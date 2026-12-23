@@ -12,9 +12,18 @@ async fn a_full_organization_still_takes_its_policies_and_lets_go_of_blocks() {
         .create::<TextContent>(BlockParent::Root)
         .await
         .unwrap();
-    // Past its quota from the first: this stores less than the organization holds already.
+    // Past the quota it is lowered to, which is less than the organization holds already.
     let quota = |bytes| [OrganizationPolicies::set_storage_quota(Some(bytes))];
-    let policies = set_policies(&admin, &quota(1)).await;
+    let policies = set_policies(&admin, &quota(1024 * 1024)).await;
+    let settings = BlockParent::Block(admin.organization_settings());
+    let unused = admin
+        .create::<OrganizationPoliciesContent>(settings)
+        .await
+        .unwrap();
+    let mut lowered = OrganizationPoliciesContent::default();
+    lowered.apply(&quota(1)[0]);
+    let head = admin.summary(policies).await.unwrap().head;
+    admin.save(policies, &lowered, head).await.unwrap();
     let full = async |peer: &Peer<MemoryStore>, seed| match super::upload(
         peer,
         vec![pseudorandom(64, seed)],
@@ -32,6 +41,15 @@ async fn a_full_organization_still_takes_its_policies_and_lets_go_of_blocks() {
         .await
         .expect("a full organization would not let go of a block");
     assert!(full(&admin, 2).await, "it stays charged until collected");
+
+    let into_unused = admin.save(unused, &lowered, None).await;
+    assert!(
+        matches!(
+            into_unused,
+            Err(ClientError::Refused(ErrorCode::OverQuota, _))
+        ),
+        "only the policies in force pass the quota: {into_unused:?}"
+    );
 
     let mut raised = OrganizationPoliciesContent::default();
     raised.apply(&quota(1024 * 1024 * 1024)[0]);
