@@ -3832,7 +3832,6 @@ dependencies = [
 name = "be-wasm-host"
 version = "0.1.0"
 dependencies = [
- "be-sdk-api",
  "be-sdk-type-api",
  "be-sim",
  "be-wasm-canonical",

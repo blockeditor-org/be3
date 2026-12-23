@@ -34,7 +34,6 @@ be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-capabilities-testing = { path = "../be-wasm-capabilities-testing" }
 be-wasm-guest-echo = { path = "../be-wasm-guest-echo" }
 be-wasm-guest-webgpu = { path = "../be-wasm-guest-webgpu" }
-be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 uuid = { workspace = true, features = ["default"] }
 wat.workspace = true

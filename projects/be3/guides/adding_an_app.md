@@ -345,8 +345,6 @@ projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_thre
 
 `./scripts/buck run //projects/be3/crates/be-host:native` builds and stages every app;
 `//projects/be3/crates/be-host:apps` is the apps alone, `//projects/be3/crates/be-host:web` builds every
-app as the browser's guest. To drive an app without a GUI:
-`./scripts/buck run //projects/be3/crates/be-wasm-host:example-instantiate -- APP.wasm EDITOR_ID`
-opens an instance, asks for a frame and fails unless it presented; every
-library it links has to lie beside it as `lib-<SHA-256>.wasm`. Staging
-details are in [apps/runtime.md](apps/runtime.md) and projects/monorepo/guides/buck2.md.
+app as the browser's guest. To drive an app without a GUI, run be-host headless with only that
+app staged (`./scripts/buck run -c be3.apps=NAME //projects/be3/crates/be-host:dev`,
+projects/be3/guides/running/drive.md). Staging details are in [apps/runtime.md](apps/runtime.md) and projects/monorepo/guides/buck2.md.
