@@ -12,12 +12,13 @@
 //! A picture is one texture, which the host draws again in place: both threads submit to the
 //! device's one queue, which runs one submit after another, and the host draws a picture and its
 //! mipmaps in one, as Space does its frame. So Space's frame samples each picture as one of the
-//! compositor's frames left it, none is ever handed back, and the host frees it, once it withdrew
-//! it (`Space::offer`) and what was submitted with it is done.
+//! compositor's frames left it, and none is ever handed back to be drawn into. One the host
+//! withdraws (`Space::offer`) it is given back to empty and free (`Taken::withdrawn`) once Space
+//! drew without it: Space hears at once of the pictures that take its place.
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc},
     time::{Duration, Instant},
 };
@@ -100,6 +101,9 @@ pub struct Taken {
     pub painted: Option<Vec<u8>>,
     /// What a press reaches, asked for (`Space::ask_hit`).
     pub hit: Option<Option<u64>>,
+    /// The images withdrawn that it drew without since, for the host to empty: Space may have
+    /// kept one.
+    pub withdrawn: Vec<wgpu::Texture>,
 }
 
 pub struct Space {
@@ -123,6 +127,13 @@ struct State {
     owed: bool,
     /// The compositor's windows, as Space was last shown them.
     pictures: Vec<Picture>,
+    /// What was offered and withdrawn since, which Space hears with the pictures.
+    offers: Vec<(u64, Option<wgpu::Texture>)>,
+    /// How often Space was shown anything.
+    shown: u64,
+    offered: BTreeMap<u64, wgpu::Texture>,
+    /// The images withdrawn, each with the `shown` Space hears it by.
+    withdrawn: Vec<(u64, wgpu::Texture)>,
     ask: Option<(Ask, Instant)>,
     /// How many turns the host asked for, and how many were drawn.
     turns: (u64, u64),
@@ -226,31 +237,63 @@ impl Space {
         self.shared.state().wake = Some(Arc::new(wake));
     }
 
-    /// Offers Space the image `image`, or withdraws it, which the host emptied.
+    /// Offers Space the image `image`, or withdraws it, as it is next shown the windows (`show`).
     pub fn offer(&self, image: u64, texture: Option<wgpu::Texture>) {
-        self.shared
-            .owe(|state| state.new.offers.push((image, texture)));
+        let mut state = self.shared.state();
+        let shown = state.shown + 1;
+        match &texture {
+            Some(texture) => state.offered.insert(image, texture.clone()),
+            None => state.offered.remove(&image),
+        }
+        .into_iter()
+        .for_each(|old| state.withdrawn.push((shown, old)));
+        state.offers.push((image, texture));
+    }
+
+    /// Every image Space may draw: those offered, and those withdrawn the host was not given back.
+    pub fn images(&self) -> Vec<wgpu::Texture> {
+        let state = self.shared.state();
+        let withdrawn = state.withdrawn.iter().map(|(_, image)| image);
+        let given_back = state.taken.withdrawn.iter();
+        let offered = state.offered.values();
+        offered
+            .chain(withdrawn)
+            .chain(given_back)
+            .cloned()
+            .collect()
     }
 
     /// Shows Space the compositor's windows as they are now, and what the compositor asked of
     /// them, if anything.
     pub fn show(&self, pictures: Vec<Picture>, requests: Vec<WindowRequest>) {
         // The compositor's every frame shows them, most of which change none.
-        if requests.is_empty() && self.shared.state().pictures == pictures {
+        let state = self.shared.state();
+        if requests.is_empty() && state.offers.is_empty() && state.pictures == pictures {
             return;
         }
+        drop(state);
         self.shared.owe(|state| {
+            state.shown += 1;
+            state.new.offers.append(&mut state.offers);
             state.pictures.clone_from(&pictures);
             state.new.pictures = Some(pictures);
             state.new.requests.extend(requests);
         });
     }
 
-    /// Lets no frame begun before now be shown: the host emptied the pictures it was drawn from.
+    /// Takes every image away, which the host emptied (`images`), and lets no frame begun before
+    /// now be shown.
     pub fn conceal(&self) {
         self.shared.owe(|state| {
             state.concealed += 1;
             state.taken.drawn = None;
+            state.taken.withdrawn.clear();
+            state.withdrawn.clear();
+            state.pictures.clear();
+            state.new.pictures = Some(Vec::new());
+            state.new.offers.append(&mut state.offers);
+            let offered = std::mem::take(&mut state.offered).into_keys();
+            state.new.offers.extend(offered.map(|image| (image, None)));
         });
     }
 
@@ -305,6 +348,7 @@ impl Space {
             let_go,
             painted,
             hit,
+            withdrawn: _,
         } = &state.taken;
         let taken = drawn.is_none()
             && asked.is_empty()
@@ -367,6 +411,7 @@ struct Frame {
     wall: Option<Duration>,
     turn: u64,
     concealed: u64,
+    shown: u64,
 }
 
 /// Waits until a frame is to be drawn, no sooner than a refresh after the one that began `last`.
@@ -407,6 +452,7 @@ fn next(shared: &Shared, last: Option<Instant>) -> Option<Frame> {
                     wall,
                     turn: state.turns.0,
                     concealed: state.concealed,
+                    shown: state.shown,
                 });
             }
             (Some(left), _) => {
@@ -446,7 +492,7 @@ fn run(
             // The host emptied its window, so what this one shows is news whatever it is.
             shown = None;
         }
-        let (turn, began) = (frame.turn, frame.concealed);
+        let (turn, began, heard) = (frame.turn, frame.concealed, frame.shown);
         let (mut taken, next) = draw(&mut root, frame)?;
         let mut state = shared.state();
         state.next = next;
@@ -470,6 +516,9 @@ fn run(
         state.taken.let_go.append(&mut taken.let_go);
         state.taken.painted = taken.painted.or(state.taken.painted.take());
         state.taken.hit = taken.hit.or(state.taken.hit.take());
+        let without = state.withdrawn.extract_if(.., |(shown, _)| *shown <= heard);
+        let mut without: Vec<_> = without.map(|(_, image)| image).collect();
+        state.taken.withdrawn.append(&mut without);
         shared.changed.notify_all();
         let wake = state.wake.clone().filter(|_| tells);
         drop(state);
@@ -531,6 +580,7 @@ fn draw(root: &mut Root, frame: Frame) -> Result<(Taken, Option<Duration>), Stri
         let_go: root.take_dropped_let_go(),
         painted: root.take_paintings(),
         hit: root.take_hit(),
+        withdrawn: Vec::new(),
     };
     Ok((taken, done.next.map(Duration::from_nanos)))
 }

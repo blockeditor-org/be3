@@ -342,8 +342,8 @@ pub struct RootShell {
     painting: bool,
     /// Where drive asked what a press reaches (`hit`), until the root is asked it.
     hit_at: Option<beui::Pos2>,
-    /// Whether the root was asked a hit it has not answered yet: be-host is busy until it has.
-    hitting: bool,
+    /// The hit the root was asked and has not answered yet: be-host is busy until it has.
+    hitting: Option<beui::Pos2>,
     /// What a press reaches, as drive's `hit` says it, once the root answered.
     hit: Option<String>,
     /// Where the frame clock is held while drive's clock is stopped (`Root::hold_clock`): a
@@ -715,7 +715,7 @@ impl RootShell {
             pastes: Vec::new(),
             painting: false,
             hit_at: None,
-            hitting: false,
+            hitting: None,
             hit: None,
             roots_started: 0,
             file_dialogs: Default::default(),
@@ -1310,7 +1310,7 @@ impl RootShell {
     /// Asks the root the window shows what it painted and what a press reaches, as drive does.
     fn ask_shown(&mut self) -> Result<(), String> {
         let hit = self.hit_at.take();
-        self.hitting |= hit.is_some();
+        self.hitting = hit.or(self.hitting);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(space) = self.over.as_ref().and_then(|over| over.space.as_ref()) {
             if self.painting {
@@ -1590,7 +1590,7 @@ impl RootShell {
             self.surfaces.painted(&self.app, painted);
         }
         if let Some(reached) = root.take_hit() {
-            self.hitting = false;
+            self.hitting = None;
             self.hit = Some(reached_by_press(
                 &self.layers,
                 reached.map(be_lib_layers::LayerId),
@@ -1802,7 +1802,7 @@ impl RootShell {
         if self.painting && self.root.is_some() {
             busy.push(format!("the root {} owes a painting", self.app));
         }
-        if (self.hitting || self.hit_at.is_some()) && self.root.is_some() {
+        if self.hitting.or(self.hit_at).is_some() && self.root.is_some() {
             busy.push(format!("the root {} owes what a press reaches", self.app));
         }
         (busy, behind)

@@ -155,7 +155,7 @@ pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Roo
 #[cfg(not(target_arch = "wasm32"))]
 pub fn start_over(
     app: &str,
-    device: Device,
+    device: be_wasm_root_api::Device,
     display: be_wasm_host::Display,
     clock: be_wasm_host::Clock,
 ) -> Result<be_wasm_root_host::Root, String> {

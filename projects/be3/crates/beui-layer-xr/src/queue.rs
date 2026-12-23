@@ -5,16 +5,17 @@
 //! of its own. The OpenXR calls that may use the queue are made `alone`.
 //!
 //! It is held for one call at a time and never across a wait for a frame or an image
-//! (`xrWaitFrame`, `xrWaitSwapchainImage`), so nothing waits on it longer than one submit. Only
-//! `vkQueueWaitIdle` and `vkDeviceWaitIdle` wait while they hold it, as Vulkan asks of them:
-//! wgpu calls them as a window's swapchain or a queue goes, not in a frame.
+//! (`xrWaitFrame`, `xrWaitSwapchainImage`). `xrBeginFrame` and `xrEndFrame` hold it for as long
+//! as the runtime takes over them, and `vkQueueWaitIdle` and `vkDeviceWaitIdle` as they wait, as
+//! Vulkan asks of them: wgpu calls those as a window's swapchain or a queue goes, not in a frame.
 
 use std::{
+    collections::BTreeMap,
     ffi::{CStr, c_char, c_void},
     mem::transmute,
     ptr::null_mut,
     sync::{
-        Mutex, PoisonError,
+        Mutex, PoisonError, RwLock,
         atomic::{AtomicPtr, Ordering},
     },
 };
@@ -33,25 +34,43 @@ pub(crate) fn alone<R>(call: impl FnOnce() -> R) -> R {
 /// The instance's own `vkGetDeviceProcAddr`.
 static DEVICE_PROC_ADDR: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 
+/// One of the functions that use the queue as each device has it, by its `dispatch`.
+type Real = RwLock<BTreeMap<usize, usize>>;
+
+/// What tells a device from another by any handle of its own: the first word of each points at
+/// the device's functions, which the Vulkan loader puts there for its layers to go by.
+fn dispatch(handle: impl vk::Handle) -> usize {
+    // unsafe(ffi)
+    unsafe { *(handle.as_raw() as *const usize) }
+}
+
+/// `function` as the device `handle` is of has it.
+fn real(function: &Real, handle: impl vk::Handle) -> usize {
+    let real = function.read().unwrap_or_else(PoisonError::into_inner);
+    real[&dispatch(handle)]
+}
+
 /// Declares the functions that use the queue, each calling the device's own `alone`, and
 /// `locked`, which finds one by its name.
 macro_rules! locked {
-    ($($function:ident $real:ident $names:pat, $type:ty, ($($argument:ident: $of:ty),*);)*) => {
+    ($($function:ident $real:ident $names:pat, $type:ty,
+        ($handle:ident: $kind:ty $(, $argument:ident: $of:ty)*);)*) => {
         $(
-            /// The device's own, as last looked up.
-            static $real: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
+            /// Each device's own.
+            static $real: Real = RwLock::new(BTreeMap::new());
 
             // unsafe(ffi)
-            unsafe extern "system" fn $function($($argument: $of),*) -> vk::Result {
-                let real: $type = unsafe { transmute($real.load(Ordering::Acquire)) };
-                alone(|| unsafe { real($($argument),*) })
+            unsafe extern "system" fn $function($handle: $kind $(, $argument: $of)*) -> vk::Result {
+                let real: $type = unsafe { transmute(real(&$real, $handle)) };
+                alone(|| unsafe { real($handle $(, $argument)*) })
             }
         )*
 
-        fn locked(name: &[u8], found: *mut c_void) -> Option<*const c_void> {
+        fn locked(device: usize, name: &[u8], found: *const c_void) -> Option<*const c_void> {
             match name {
                 $($names => {
-                    $real.store(found, Ordering::Release);
+                    let mut real = $real.write().unwrap_or_else(PoisonError::into_inner);
+                    real.insert(device, found as usize);
                     Some($function as $type as *const c_void)
                 })*
                 _ => None,
@@ -82,7 +101,7 @@ pub(crate) unsafe extern "system" fn device_proc_addr(
         unsafe { transmute(DEVICE_PROC_ADDR.load(Ordering::Acquire)) };
     let found = unsafe { real(device, name) }?;
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
-    match locked(name, found as *mut c_void) {
+    match locked(dispatch(device), name, found as *const c_void) {
         Some(locked) => unsafe { transmute::<*const c_void, vk::PFN_vkVoidFunction>(locked) },
         None => Some(found),
     }

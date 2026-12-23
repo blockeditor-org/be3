@@ -59,11 +59,13 @@ as well (be-wasm-root-host's `Root::showing_compositor`). The host's half is
   out of step.
 - A picture is one texture, drawn again in place. Everything is submitted to the device's one
   queue and a picture is drawn in one submit, so Space samples it as one compositor frame left it.
-  The host frees it once it withdrew it and the GPU is done with it.
+  One it withdraws (its window closed, or is another size) leaves with the pictures that take its
+  place, in one step, and the host empties and frees it once Space drew without it
+  (`Taken::withdrawn`).
 - Space trapping, or its thread ending, leaves the session in the host's window
   (`RootShell::leave_space`). The compositor stopping ends be-host, as with no Space.
-- The host enforces the lock on the pictures: an image is emptied as it is withdrawn, and as the
-  session locks every one is, with new ones only of frames drawn with the lock screen. A frame
+- The host enforces the lock on the pictures: as the session locks every image
+  Space may hold is emptied (`Space::images`), with new ones only of frames drawn with the lock screen. A frame
   Space began before then is dropped, and the window shows nothing of the last one. Input waits
   for the first. A root that copied a picture into a texture of its own, or presents an old
   surface of its own again, is not held back.
@@ -235,8 +237,11 @@ Windows; elsewhere the `Link` fails at once and space stays the simulator.
   it, so whatever submits, presents or waits for the queue through wgpu or its device takes it
   with no code of its own. beui-layer-xr alone takes it by hand, around the OpenXR calls that may
   use the queue (`queue::alone`), one call at a time: never across `xrWaitFrame` or a wait for a
-  swapchain's image, nor around anything of wgpu's, which would lock it twice. A device opened
-  without OpenXR has no such lock, and needs none.
+  swapchain's image, nor around anything of wgpu's, which would lock it twice. xrBeginFrame and
+  xrEndFrame may block a little as the runtime likes, and submits wait for them. A device opened
+  without OpenXR has no such lock: wgpu's own is all that uses its queue. Neither lock spans two
+  calls, so a semaphore given to wgpu for "the next submit" goes with any thread's
+  (be-lib-dmabuf's `SyncFiles::submit`).
 - **Losing it.** `headset::Lost`: a lost session reopens on the same device, a
   lost instance starts the search again, and an ended session leaves the
   simulator for the rest of the run.

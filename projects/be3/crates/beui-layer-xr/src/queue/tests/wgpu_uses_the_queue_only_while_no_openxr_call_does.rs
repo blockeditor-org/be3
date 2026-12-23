@@ -40,8 +40,18 @@ fn wgpu_uses_the_queue_only_while_no_openxr_call_does() {
         );
     }
     // As anything else of a device's that wgpu looks up, how it presents.
-    let presents = locked(b"vkQueuePresentKHR", PRESENT.load(Ordering::Acquire));
+    let presents = locked(0, b"vkQueuePresentKHR", std::ptr::null());
     assert_eq!(presents, Some(present as *const c_void));
+
+    // Each device keeps its own: a queue of this one's finds them by what it shares with it.
+    {
+        // unsafe(ffi)
+        let hal = unsafe { gpu.device.as_hal::<wgpu::hal::api::Vulkan>() }.expect("Vulkan");
+        let (device, queue) = (hal.raw_device().handle(), hal.raw_queue());
+        assert_eq!(dispatch(queue), dispatch(device));
+        let submits = SUBMIT.read().expect("no thread panicked with it");
+        assert!(submits.contains_key(&dispatch(device)));
+    }
 
     // A submit made while a call of the runtime's has the queue ends after it.
     let (order, happened) = mpsc::channel();
