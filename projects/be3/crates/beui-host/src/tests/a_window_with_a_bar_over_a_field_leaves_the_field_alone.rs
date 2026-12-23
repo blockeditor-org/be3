@@ -5,7 +5,7 @@ use crate::unstyled::Window;
 use crate::{WindowId, WindowReport};
 
 #[test]
-fn a_window_with_a_bar_over_a_field_focuses_the_field() {
+fn a_window_with_a_bar_over_a_field_leaves_the_field_alone() {
     let _root = crate::reactive::RootScope::new();
     let window = WindowId::next();
     let document = build_node(move || {
@@ -30,6 +30,15 @@ fn a_window_with_a_bar_over_a_field_focuses_the_field() {
         focused: true,
     });
     harness.frame(Vec::new());
-    let body = harness.find("body");
+    assert_eq!(
+        harness.document().input().focused(),
+        None,
+        "a field nobody asked to type in opens no on-screen keyboard"
+    );
+
+    let (bold, body) = (harness.find("bold"), harness.find("body"));
+    harness.key(Key::Tab, Modifiers::NONE);
+    assert!(harness.document().focus_is_within(bold));
+    harness.key(Key::Tab, Modifiers::NONE);
     assert!(harness.document().focus_is_within(body));
 }

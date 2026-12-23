@@ -30,8 +30,9 @@ pub struct DocumentInput {
     pub(crate) focus_dirty: bool,
     pub(crate) focus_wanted: Option<NodeId>,
     /// A root to move the focus into once it has focusables, as of a layout pass, and which of
-    /// them in order (`Document::focus_into_nth`).
-    pub(crate) focus_into: Option<(NodeId, u64, usize)>,
+    /// them in order (`Document::focus_into_nth`), or none for a window's own start
+    /// (`Document::focus_window`).
+    pub(crate) focus_into: Option<(NodeId, u64, Option<usize>)>,
     pub(crate) focus_visible: ::beui_reactive::OwnedSignal<bool>,
     pub(crate) focus_watched: ::beui_reactive::OwnedSignal<Option<NodeId>>,
     pub(crate) tapping: Option<Key>,

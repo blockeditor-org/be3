@@ -1,4 +1,4 @@
-use beui::canvas::Portal;
+use beui::canvas::{Interactive, Portal};
 use beui::reactive::*;
 pub use beui::styled::theme::NARROW_WIDTH;
 use beui::styled::*;
@@ -34,6 +34,9 @@ pub(crate) fn ChromeRoot(#[prop(children)] content: Build<NodeId>) -> NodeId {
     }
 }
 
+/// A band of tools over an editor's content. A press on it leaves the focus where it was (a text
+/// field in it takes it), and a view that starts with it opens with nothing focused, as with a
+/// `ToolPill`.
 #[component]
 pub fn Toolbar(
     #[prop(default = true)] shown: Prop<bool>,
@@ -77,28 +80,30 @@ fn ToolbarFrame(shown: Prop<bool>, fit: Prop<bool>, children: NodeId) -> Dynamic
         <KeepAlive>
             <Show value={shown}>
                 <Kept>
-                    <Frame fill=ColorRole::Surface>
-                        <List spacing=Space::None>
-                            <Show value={narrow} fallback={roomy}>
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::None
-                                >
-                                    <ListItem grow=1.0>
-                                        <Scroll direction=Direction::Horizontal>
-                                            <ListItem grow=1.0>
-                                                <Frame padding=BAND_PADDING>
-                                                    <Portal node={scrolled} />
-                                                </Frame>
-                                            </ListItem>
-                                        </Scroll>
-                                    </ListItem>
-                                </List>
-                            </Show>
-                            <Separator />
-                        </List>
-                    </Frame>
+                    <Interactive press_focus=false>
+                        <Frame fill=ColorRole::Surface>
+                            <List spacing=Space::None>
+                                <Show value={narrow} fallback={roomy}>
+                                    <List
+                                        direction=Direction::Horizontal
+                                        align=Align::Center
+                                        spacing=Space::None
+                                    >
+                                        <ListItem grow=1.0>
+                                            <Scroll direction=Direction::Horizontal>
+                                                <ListItem grow=1.0>
+                                                    <Frame padding=BAND_PADDING>
+                                                        <Portal node={scrolled} />
+                                                    </Frame>
+                                                </ListItem>
+                                            </Scroll>
+                                        </ListItem>
+                                    </List>
+                                </Show>
+                                <Separator />
+                            </List>
+                        </Frame>
+                    </Interactive>
                 </Kept>
             </Show>
         </KeepAlive>

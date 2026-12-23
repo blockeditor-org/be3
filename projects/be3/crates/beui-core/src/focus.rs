@@ -321,8 +321,35 @@ impl Document {
             (None, Some(first)) if !self.needs_layout() => self.update_focus(Some(first)),
             // One with none yet waits a layout all the same: its content may be built by then
             // (a window whose app has yet to lay it out).
-            _ => self.input.focus_into = Some((root, self.layout_pass(), nth)),
+            _ => self.input.focus_into = Some((root, self.layout_pass(), Some(nth))),
         }
+    }
+
+    /// Gives a window that took the keyboard with nothing to give back, `root`, its first
+    /// focusable the focus, unless a press there would leave the focus alone
+    /// (`first_leaves_focus`). One with none yet waits a layout for them, as `focus_into_nth`
+    /// does.
+    pub(crate) fn focus_window(&mut self, root: NodeId) {
+        self.input.focus_into = None;
+        match self.focusables_within(root).first().copied() {
+            Some(_) if self.first_leaves_focus(root) => {}
+            Some(first) => self.update_focus(Some(first)),
+            None => self.input.focus_into = Some((root, self.layout_pass(), None)),
+        }
+    }
+
+    /// Whether the first focusable within `root` is in a node with `press_focus` off (a bar of
+    /// tools, a dock's tabs). A window that starts so has the keyboard and nothing in it the
+    /// focus, rather than what comes after the bar: that may be a text field, or a child that
+    /// takes the keyboard on into one, which nobody asked to type in.
+    fn first_leaves_focus(&self, root: NodeId) -> bool {
+        let first = self.focusables_within(root).first().copied();
+        std::iter::successors(first, |node| self.arena.parent(*node))
+            .take(crate::node::ANCESTOR_LIMIT)
+            .take_while(|node| *node != root)
+            .any(|node| {
+                crate::interact::hit::interactive(self, node).is_some_and(|node| !node.press_focus)
+            })
     }
 
     pub fn focus_pending_within(&self, root: NodeId) -> bool {
@@ -341,7 +368,9 @@ impl Document {
         }
         // Its `nth` once a layout built that many, else, a layout later, its first, if any.
         let focusables = self.focusables_within(root);
-        if let Some(focusable) = focusables.get(nth).copied() {
+        if nth.is_none() && self.first_leaves_focus(root) {
+            self.input.focus_into = None;
+        } else if let Some(focusable) = focusables.get(nth.unwrap_or(0)).copied() {
             self.input.focus_into = None;
             self.update_focus(Some(focusable));
         } else if self.layout_pass() != pass {

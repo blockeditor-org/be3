@@ -600,30 +600,9 @@ impl Document {
             if self.contains(root)
                 && !self.focus_is_within(root)
                 && !self.focus_pending_within(root)
-                && let Some(nth) = self.first_pressed(root)
             {
-                crate::current::run_in(self, |document| document.focus_into_nth(root, nth));
+                crate::current::run_in(self, |document| document.focus_window(root));
             }
-        }
-    }
-
-    /// Which focusable within `root` its window's keyboard goes to when none had it: the first a
-    /// press would focus, so not one in a node with `press_focus` off (a bar of tools). None in a
-    /// window that holds only such a bar: it has the keyboard, and nothing in it the focus. This
-    /// is for windows a host gives the keyboard; the browser gives a page no such report.
-    fn first_pressed(&self, root: NodeId) -> Option<usize> {
-        let focusables = self.focusables_within(root);
-        let leaves = |node: NodeId| {
-            crate::interact::hit::interactive(self, node).is_some_and(|node| !node.press_focus)
-        };
-        match focusables.is_empty() {
-            true => Some(0),
-            false => focusables.iter().position(|first| {
-                !std::iter::successors(Some(*first), |node| self.arena.parent(*node))
-                    .take(ANCESTOR_LIMIT)
-                    .take_while(|node| *node != root)
-                    .any(leaves)
-            }),
         }
     }
 
@@ -631,8 +610,8 @@ impl Document {
     /// remembers it; `true` gives it back if nothing took the focus since. Returns false
     /// when there was nothing to give back: after `on_report` has heard the report (a dock
     /// window then hands the keyboard to its shown tab), the caller focuses the window's
-    /// first focusable a press would focus (`first_pressed`) unless the focus is inside it.
-    /// Where the platform opens only the
+    /// first focusable unless the focus is inside it or a press there would leave it alone
+    /// (`focus_window`). Where the platform opens only the
     /// windows it placed, focusing a window moves the focus into it instead and unfocusing
     /// leaves it where it is, remembered for the window: a dock tab whose window loses the
     /// keyboard before another takes it, and whose node goes as its tab is hidden, still has
