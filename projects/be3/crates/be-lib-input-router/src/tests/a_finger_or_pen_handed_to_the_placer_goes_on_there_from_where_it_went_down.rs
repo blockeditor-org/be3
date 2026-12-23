@@ -30,7 +30,9 @@ fn a_finger_or_pen_handed_to_the_placer_goes_on_there_from_where_it_went_down() 
         router.route(&test, step(0, 250.0));
         router.route(&test, step(1, 260.0));
         let handed = router.hand_over(&test, EDITOR, CANVAS);
-        assert_eq!(inputs_for(&handed, EDITOR), [Input::PointersCancelled]);
+        let heard = inputs_for(&handed, EDITOR);
+        assert_eq!(heard.last(), Some(&Input::PointersCancelled));
+        assert_eq!(router.focused(), Some(EDITOR), "the press was its own");
         assert_eq!(
             inputs_for(&handed, CANVAS),
             [in_canvas(step(0, 150.0)), in_canvas(step(1, 160.0))]

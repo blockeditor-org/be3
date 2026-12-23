@@ -146,6 +146,10 @@ struct Press<T> {
     /// Where it went down, and where its pointer is.
     began: Pos2,
     at: Pos2,
+    /// The focus a finger found as it landed: its surface takes the focus as it lifts, unless
+    /// that moved meanwhile (to a menu a long press opened). None for a press that focused its
+    /// surface at once or is not to.
+    focuses_from: Option<Option<T>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -344,6 +348,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             target,
             began: at,
             at,
+            focuses_from: None,
         });
         target
     }
@@ -771,8 +776,12 @@ impl<T: Copy + Eq + Debug> Router<T> {
         let mut out = Vec::new();
         let handed =
             |press: &Press<T>| press.target == Some(from) && press.button == PointerButton::Primary;
-        if !self.presses.iter().any(handed) {
+        let Some(first) = self.presses.iter().find(|press| handed(press)) else {
             return out;
+        };
+        // The press was `from`'s: it takes the focus, not the surface that goes on with it.
+        if self.focus_owed(first.pointer) == Some(self.focused) {
+            self.press_focus(test, from, &mut out);
         }
         out.push(Routed::Input {
             target: from,
@@ -1035,6 +1044,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     target: None,
                     began: at,
                     at,
+                    focuses_from: None,
                 });
                 return;
             }
@@ -1167,9 +1177,6 @@ impl<T: Copy + Eq + Debug> Router<T> {
                         deliver(test, target, start, press.at, out);
                     }
                 }
-                if earlier.is_empty() {
-                    self.press_focus(test, target, out);
-                }
                 self.presses.retain(|press| press.pointer != finger);
                 self.presses.push(Press {
                     pointer: finger,
@@ -1177,6 +1184,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     target: Some(target),
                     began: at,
                     at,
+                    focuses_from: earlier.is_empty().then_some(self.focused),
                 });
                 deliver(test, target, input, at, out);
             }
@@ -1188,9 +1196,13 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 }
             }
             TouchPhase::End | TouchPhase::Cancel => {
+                let from = self.focus_owed(finger);
                 if self.pressing(finger)
                     && let Some(target) = self.cancel(finger)
                 {
+                    if phase == TouchPhase::End && from == Some(self.focused) {
+                        self.press_focus(test, target, out);
+                    }
                     deliver(test, target, input, at, out);
                 }
             }
@@ -1205,6 +1217,15 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 input: Input::PointerLeft,
             });
         }
+    }
+
+    /// The focus `finger` found as it landed, where its lifting focuses its surface; asked once.
+    fn focus_owed(&mut self, finger: Pointer) -> Option<Option<T>> {
+        let mut presses = self.presses.iter_mut();
+        presses
+            .find(|press| press.pointer == finger)?
+            .focuses_from
+            .take()
     }
 
     fn press_focus<H: HitTest<Target = T>>(
