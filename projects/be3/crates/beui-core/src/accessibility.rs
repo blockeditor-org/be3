@@ -1335,11 +1335,11 @@ impl Document {
                     let offset = match (request.action, request.data, direction) {
                         (Action::ScrollUp, _, Direction::Vertical)
                         | (Action::ScrollLeft, _, Direction::Horizontal) => {
-                            position.offset - position.viewport
+                            position.offset - position.clear()
                         }
                         (Action::ScrollDown, _, Direction::Vertical)
                         | (Action::ScrollRight, _, Direction::Horizontal) => {
-                            position.offset + position.viewport
+                            position.offset + position.clear()
                         }
                         (
                             Action::SetScrollOffset,

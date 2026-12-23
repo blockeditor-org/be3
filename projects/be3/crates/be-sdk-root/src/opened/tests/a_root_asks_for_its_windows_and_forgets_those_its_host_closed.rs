@@ -1,5 +1,5 @@
 use be_lib_geometry::vec2;
-use be_wasm_root_api::ShownWindow;
+use be_wasm_root_api::{ShownWindow, WindowSize};
 
 use super::*;
 
@@ -38,19 +38,20 @@ fn a_root_asks_for_its_windows_and_forgets_those_its_host_closed() {
         [second, third]
     );
     assert!(windows.take_requests().is_empty(), "asked once");
-    assert_eq!(windows.size(second), None, "not shown yet");
+    assert_eq!(windows.shown(second), None, "not shown yet");
 
     let closed = windows
         .heard(&request(
             vec![ShownWindow {
                 window: Some(second.raw()),
                 size: SHOWN,
+                safe_area: Default::default(),
             }],
             &[WindowReport::Closed(third)],
         ))
         .expect("its host's reports read");
     assert_eq!(closed, [third]);
-    assert_eq!(windows.size(second), Some(SHOWN));
+    assert_eq!(windows.shown(second).map(|shown| shown.size), Some(SHOWN));
     assert!(!windows.is_open(third), "the host closed it");
 
     windows.close(second);

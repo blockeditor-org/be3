@@ -108,7 +108,7 @@ impl Held {
 
 /// What the displays `shown` take of the desktop together, and the most pixels a point any has.
 fn span(shown: &[DisplayShown]) -> (Rect, f32) {
-    let areas = shown.iter().map(DisplayShown::area);
+    let areas = shown.iter().map(DisplayShown::clear);
     let whole = areas
         .reduce(|whole, area| whole.union(area))
         .unwrap_or(Rect::ZERO);
@@ -126,7 +126,7 @@ fn pixels(area: Rect, raster: f32) -> (u32, u32) {
 
 /// The areas of `shown` from the corner of `whole`.
 fn within(shown: &[DisplayShown], whole: Rect) -> Vec<Rect> {
-    let areas = shown.iter().map(DisplayShown::area);
+    let areas = shown.iter().map(DisplayShown::clear);
     areas
         .map(|area| area.translate(-whole.min.to_vec2()))
         .collect()
@@ -234,14 +234,16 @@ impl RootDock {
                     Some(tab) => tab.handle().and_then(|tab| document.node_rect(tab)),
                 };
                 let middle = rect.center() + corner;
-                let on = shown.iter().position(|shown| shown.area().contains(middle));
+                let on = shown
+                    .iter()
+                    .position(|shown| shown.clear().contains(middle));
                 let on = on.unwrap_or(0);
                 let display = shown.get(on);
                 // What a bar opens keeps clear of every bar at the display's edges.
                 let work = works.get(on).filter(|_| body.tab.is_none());
                 let bounds = work
                     .map(|work| work.translate(corner))
-                    .or(display.map(DisplayShown::area))
+                    .or(display.map(DisplayShown::clear))
                     .unwrap_or(rect.translate(corner));
                 placed.push(RootBody {
                     placement: ChildPlacement {

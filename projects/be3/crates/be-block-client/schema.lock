@@ -16,6 +16,7 @@ enum Aside
   3 Withheld
   4 Misplaced
   5 Uncombined
+  6 Entries
 
 struct Contact
   1 account
@@ -288,6 +289,7 @@ struct RefusedEntry
   1 id
   2 payload
   3 why
+  4 since
 
 struct Said
   1 salt
@@ -344,11 +346,13 @@ struct UnsentBlock
   2 head
   3 commits
   4 since
-  5 offerable
+  5 retired offerable
   6 refused
   7 kept_edits
   8 name
   9 belongs_to
+  10 access
+  11 entries
 
 struct Waiting
   1 order

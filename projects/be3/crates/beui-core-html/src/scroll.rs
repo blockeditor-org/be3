@@ -3,7 +3,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use beui_tree::reactive::Callback;
-use beui_types::{Direction, Rect, ScrollPosition};
+use beui_types::insets::{CLEAR_LEFT, CLEAR_TOP};
+use beui_types::{Direction, Rect, ScrollPosition, Sides};
 
 use crate::node::NodeId;
 
@@ -19,6 +20,8 @@ pub struct Scroller {
     direction: Cell<Direction>,
     offset: Cell<f32>,
     follows: Cell<bool>,
+    /// How far in from its edges it is clear: where a reveal and a sticky child stop.
+    insets: Cell<Sides>,
     pinned: Cell<bool>,
     to_end: Cell<bool>,
     anchored: Cell<bool>,
@@ -39,6 +42,7 @@ pub fn scroller(node: NodeId, child: NodeId, on_change: Callback<ScrollPosition>
         direction: Cell::new(Direction::Vertical),
         offset: Cell::new(0.0),
         follows: Cell::new(false),
+        insets: Cell::default(),
         pinned: Cell::new(true),
         to_end: Cell::new(false),
         anchored: Cell::new(false),
@@ -106,9 +110,12 @@ pub fn enclosing(node: NodeId) -> Option<ScrollPosition> {
         crate::dom::nodes_above(crate::dom::dom(node))
             .into_iter()
             .filter(|viewer| *viewer != node)
-            .filter_map(find)
-            .find(|scroller| scroller.direction.get() == Direction::Vertical)
-            .and_then(|scroller| scroller.position())
+            .find_map(|viewer| match find(viewer) {
+                Some(scroller) => (scroller.direction.get() == Direction::Vertical)
+                    .then(|| scroller.position())
+                    .flatten(),
+                None => web::browser_position(&crate::dom::element(viewer)?),
+            })
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -237,6 +244,13 @@ impl Scroller {
     pub fn set_follows_end(&self, follows: bool) {
         self.follows.set(follows);
         crate::frame::request_frame();
+    }
+
+    pub fn set_insets(&self, insets: Sides) {
+        self.insets.set(insets);
+        for (property, clear) in [(CLEAR_LEFT, insets.left), (CLEAR_TOP, insets.top)] {
+            crate::document::set_style(self.node, property, Some(crate::css::px(clear)));
+        }
     }
 
     pub fn to_end(&self) {
@@ -455,6 +469,25 @@ mod web {
         held.anchor = None;
     }
 
+    /// The position of a scroll of the browser's own that `element` is, down it.
+    pub(super) fn browser_position(element: &web_sys::Element) -> Option<ScrollPosition> {
+        let style = crate::dom::computed_style(element)?;
+        let read = |property| style.get_property_value(property).unwrap_or_default();
+        if !matches!(read("overflow-y").as_str(), "auto" | "scroll") {
+            return None;
+        }
+        let padding = |property| super::pixels(&read(property));
+        Some(ScrollPosition {
+            offset: element.scroll_top() as f32,
+            content: element.scroll_height() as f32,
+            viewport: element.client_height() as f32,
+            covered: (
+                padding("scroll-padding-top"),
+                padding("scroll-padding-bottom"),
+            ),
+        })
+    }
+
     fn write_scroll(element: &web_sys::Element, horizontal: bool, value: f32) -> f32 {
         match horizontal {
             true => {
@@ -514,7 +547,10 @@ mod web {
             && element.contains(Some(target.as_ref()))
         {
             let (start, end) = axis.part(axis.span(&target), part);
-            if let Some(revealed) = revealed_offset(start, end, scroller.offset.get(), viewport) {
+            let (before, after) = scroller.insets.get().along(direction);
+            let revealed =
+                revealed_offset(start - before, end + after, scroller.offset.get(), viewport);
+            if let Some(revealed) = revealed {
                 scroller.offset.set(revealed);
                 if snapping {
                     scroller.to_end.set(false);
@@ -545,6 +581,7 @@ mod web {
             offset: scroller.offset.get(),
             content,
             viewport,
+            covered: scroller.insets.get().along(direction),
         };
         scroller.settle(position) || moved
     }

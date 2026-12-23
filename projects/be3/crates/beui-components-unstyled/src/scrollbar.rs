@@ -8,7 +8,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::Painter;
 use beui_view::reactive::*;
 use beui_view::types::PointerPress;
-use beui_view::types::{Direction, ScrollPosition, WheelInput};
+use beui_view::types::{Direction, ScrollPosition, Sides, WheelInput};
 use beui_view::types::{Rect, pos2};
 
 use crate::scroll::ScrollRoot;
@@ -171,8 +171,9 @@ impl Reveal {
 }
 
 /// The bar of the [`Scroll`](crate::Scroll) it is placed in, laid where the caller puts it (an
-/// overlay along the scroll's far edge), its [`ScrollbarThumb`] placed in it. It answers the
-/// pointer itself: it drags the thumb and pages by a viewport towards a press on the track.
+/// overlay along the scroll's far edge), clear of what covers the scroll at its ends, its
+/// [`ScrollbarThumb`] placed in it. It answers the pointer itself: it drags the thumb and pages
+/// by the clear part of the viewport towards a press on the track.
 ///
 /// It shows while the scroll moves, while a mouse is near the edge it lies along or on it,
 /// and for `SCROLLBAR_LINGER` after. While hidden, or while the content fits, it turns down
@@ -254,8 +255,8 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
         }
         grab.set(None);
         let page = match at < thumb_start(position) {
-            true => -position.viewport,
-            false => position.viewport,
+            true => -position.clear(),
+            false => position.clear(),
         };
         scroll_to((position.offset + page).clamp(0.0, position.max_offset()));
     });
@@ -276,7 +277,7 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
         .lifts_by_keys(false)
         .node(*&carry.node)
         .build();
-    view! {
+    let bar = view! {
         <Interactive
             @node_ref={&drag_source.node()}
             presses={drag_source.presses()}
@@ -298,6 +299,18 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
             hit_area={create_memo(move || visibility.get() > 0.0 && position.get().max_offset() > 0.0)}
             children={Some(drag_source.face(face))}
         />
+    };
+    // Along what of the scroll is clear, so all of it can be seen and taken hold of.
+    let covered = create_memo(move || root.position.get().covered);
+    let padding = Prop::dynamic(move || {
+        let (start, end) = covered.get();
+        match direction.get() {
+            Direction::Horizontal => Sides::new(start, 0.0, end, 0.0),
+            Direction::Vertical => Sides::new(0.0, start, 0.0, end),
+        }
+    });
+    view! {
+        <Frame padding>{bar}</Frame>
     }
 }
 

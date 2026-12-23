@@ -64,10 +64,8 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
     });
     let asks = create_memo(move || asked.with(Option::is_some));
     let question = create_memo(move || {
-        let name = asked.with(|edit| edit.as_ref().map(edit_name).unwrap_or_default());
-        format!(
-            "Discard the edits to {name}? They are kept only on this device, and cannot be brought back."
-        )
+        let unsent = asked.with(|edit| edit.as_ref().map(discarded).unwrap_or_default());
+        format!("Discard {unsent}? This is kept only on this device, and cannot be brought back.")
     });
     let discard = move || {
         if let Some(edit) = asked.get() {
@@ -132,7 +130,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                                         <Button
                                             label="Restore"
                                             variant=ButtonVariant::Primary
-                                            disabled={move || !edit.get().offerable}
+                                            disabled={move || edit.with(|edit| !restorable(edit))}
                                             @test_id={format!("unsent.{id}.restore")}
                                             on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
                                         />
@@ -1390,12 +1388,39 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
         (Some(SetAside::Uncombined), _) => {
             "It could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again".to_owned()
         }
+        (Some(SetAside::Entries), true) => {
+            "Something written in it could not be sent: open it to send it again".to_owned()
+        }
+        (Some(SetAside::Entries), false) => {
+            "Something written in it could not be sent, and you cannot write in it now".to_owned()
+        }
         (None, true) => "You can edit it again".to_owned(),
         (None, false) => "You cannot edit it now".to_owned(),
     };
-    match edit.kept_edits {
-        0 => why,
-        1 => format!("{why}. 1 unsaved edit"),
-        kept => format!("{why}. {kept} unsaved edits"),
+    let of = |count: u32, one: &str, more: &str| match count {
+        0 => None,
+        1 => Some(format!("1 {one}")),
+        count => Some(format!("{count} {more}")),
+    };
+    let counted = [
+        Some(why),
+        of(edit.kept_edits, "unsaved edit", "unsaved edits"),
+        of(edit.entries, "unsent message", "unsent messages"),
+    ];
+    counted.into_iter().flatten().collect::<Vec<_>>().join(". ")
+}
+
+/// Whether restoring sends `edit` again: what was written in it only its app sends again.
+fn restorable(edit: &UnsentEdit) -> bool {
+    edit.offerable && edit.aside != Some(SetAside::Entries)
+}
+
+/// What discarding `edit` lets go of, in words.
+fn discarded(edit: &UnsentEdit) -> String {
+    let name = edit_name(edit);
+    match (&edit.aside, edit.entries) {
+        (Some(SetAside::Entries), _) => format!("what was written in {name} but not sent"),
+        (_, 0) => format!("the edits to {name}"),
+        _ => format!("the edits to {name}, and what was written in it but not sent"),
     }
 }

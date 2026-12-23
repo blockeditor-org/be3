@@ -205,7 +205,7 @@ fn edge_scroll(state: CanvasState, surface: NodeRef) {
     let edge = board.register_scroller(EdgeScroller {
         id: 0,
         node: surface,
-        movable: Rc::new(move || [[untrack(ours); 2]; 2]),
+        edges: Rc::new(move || [[untrack(ours).then_some(0.0); 2]; 2]),
         scroll: Rc::new(move |depth: Option<Vec2>| {
             let now_speed = depth.map_or(Vec2::ZERO, |depth| depth * EDGE_SPEED);
             speed.set(now_speed);

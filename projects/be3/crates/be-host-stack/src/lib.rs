@@ -232,6 +232,8 @@ pub struct UnsentEdit {
     pub aside: Option<be_block_client::Aside>,
     /// Edits kept on this device that never became a commit (`UnsentBlock::kept_edits`).
     pub kept_edits: usize,
+    /// Entries of its log that were refused (`UnsentBlock::entries`).
+    pub entries: usize,
 }
 
 /// Why the server refused to make a block, in words for the person; its code goes to the log.
@@ -262,6 +264,7 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
         be_block_client::Aside::Uncombined => {
             "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
         }
+        be_block_client::Aside::Entries => "what was said in it could not be sent",
     }
 }
 
@@ -1958,8 +1961,9 @@ pub fn unsent() -> Vec<UnsentEdit> {
             match rows.iter_mut().find(|row| row.block == block) {
                 Some(row) => {
                     row.since = row.since.min(unsent.since);
-                    row.offerable &= unsent.offerable;
+                    row.offerable &= unsent.access.can_edit();
                     row.kept_edits += unsent.kept_edits;
+                    row.entries += unsent.entries;
                     if own {
                         row.name = row.name.take().or_else(|| unsent.name.clone());
                         row.aside = unsent.refused.or(row.aside);
@@ -1974,10 +1978,11 @@ pub fn unsent() -> Vec<UnsentEdit> {
                         .and_then(|node| node.metadata.name())
                         .or_else(|| own.then(|| unsent.name.clone()).flatten()),
                     since: unsent.since,
-                    offerable: unsent.offerable,
+                    offerable: unsent.access.can_edit(),
                     refused: unsent.refused.map(aside),
                     aside: unsent.refused,
                     kept_edits: unsent.kept_edits,
+                    entries: unsent.entries,
                 }),
             }
         }

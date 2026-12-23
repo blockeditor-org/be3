@@ -171,6 +171,7 @@ async fn frame(
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),
+                    safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
                 describe: false,
@@ -345,6 +346,7 @@ async fn a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks() -> Result
                     windows: vec![be_wasm_root_api::ShownWindow {
                         window: None,
                         size: window(),
+                        safe_area: Default::default(),
                     }],
                     reports: Vec::new(),
                     describe: false,

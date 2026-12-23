@@ -158,6 +158,29 @@ impl Host {
         }
     }
 
+    fn stop(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => {
+                Err("a desktop may share its process, so no signal stops it alone".to_owned())
+            }
+            Self::InProcess(host) => host.stop(),
+        }
+    }
+
+    fn type_and_close(&mut self, text: &str) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("nothing says when its next frame is".to_owned()),
+            Self::InProcess(host) => host.type_and_close(text),
+        }
+    }
+
+    fn start_again(&mut self) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a desktop starts again by `restart` alone".to_owned()),
+            Self::InProcess(host) => host.start_again(),
+        }
+    }
+
     fn give_share_sheet(&mut self) -> Result<(), String> {
         match self {
             Self::Process(_) => {
@@ -344,6 +367,40 @@ impl HostTest {
         if let Err(error) = locked {
             self.fail(&format!("the host was not locked: {error}"));
         }
+    }
+
+    /// Has the system stop the host from its next frame on, as a shutdown does, whatever is still
+    /// unsaved: a host run in process only. [`HostTest::start_again`] or [`HostTest::stops_after`]
+    /// waits for its exit.
+    pub fn stop(&mut self) {
+        self.steps.push("# the system stops it".to_owned());
+        let stopped = self.host.as_mut().expect("the host is still open").stop();
+        if let Err(error) = stopped {
+            self.fail(&format!("the host was not stopped: {error}"));
+        }
+    }
+
+    /// Types `text` and asks the window to close before the host's next frame, which hands the
+    /// root what was typed: a host run in process only.
+    pub fn type_and_close(&mut self, text: &str) {
+        self.steps
+            .push("# typed into and closed at once".to_owned());
+        let host = self.host.as_mut().expect("the host is still open");
+        if let Err(error) = host.type_and_close(text) {
+            self.fail(&error);
+        }
+    }
+
+    /// Waits for the host to exit on its own, while its clock stands, and starts it again on the
+    /// data it kept: a host run in process only.
+    pub fn start_again(&mut self) {
+        self.steps.push("# started again".to_owned());
+        let host = self.host.as_mut().expect("the host is still open");
+        if let Err(error) = host.start_again() {
+            self.fail(&format!("the host did not start again: {error}"));
+        }
+        self.wait(FILES);
+        self.run(&["clock", "stop"]);
     }
 
     /// Closes the host and starts it again as [`HostTest::restart`] does, its window now with a

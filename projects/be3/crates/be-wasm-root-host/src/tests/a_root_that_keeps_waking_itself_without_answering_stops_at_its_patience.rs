@@ -13,6 +13,7 @@ fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
             windows: vec![be_wasm_root_api::ShownWindow {
                 window: None,
                 size: window(),
+                safe_area: Default::default(),
             }],
             reports: Vec::new(),
             describe: false,
@@ -38,6 +39,7 @@ fn a_root_that_keeps_waking_itself_without_answering_stops_at_its_patience() {
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: window(),
+                    safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
                 describe: false,

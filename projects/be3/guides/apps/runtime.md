@@ -339,10 +339,14 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   `host.ask-host(host-command)` takes the host's own (the theme, restarting,
   closing, the inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
-  `Root::ask_close`) and stays open; the root reads `saving` of the stack it reaches, asks the
+  `Root::ask_close`) and stays open; the root waits for its apps to take in the input it was handed
+  (`be_sdk_root::input_taken`), reads `saving` of the stack it reaches, asks the
   person to discard what is not saved, if anything is, and closes the host
   (`host-command.close`), as its menu's Close does, or says the person stays
-  (`host-command.stay-open`), which ends what the host closed for, such as a restart. `saving.losing` counts what deleting this
+  (`host-command.stay-open`), which ends what the host closed for, such as a restart. Where the
+  system stops the host (SIGTERM, the end of the Windows session; be-host's `stopping`), nobody is
+  left to answer: the root, told so (`close-asked.stopping`), closes the host once everything is
+  saved, and the host closes by itself after `stopping::WAIT`, whatever is still unsaved. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
   page in the person's browser with the host's own capability, as an app's link
   (`Root::take_pages`); the stack's instance hands the pages it asks to open over through
@@ -376,8 +380,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   platform's own dialogs, which `be3:root` does not carry yet. `frame-request` carries the frame clock's
   time and the host's wall clock (`wall-clock`), the only clocks a root reads, the host's
   time zone (`utc-offset`, seconds east of UTC), and its windows (`windows`: the host's own
-  first, then each the root opened, by its id, with its size in points and its pixels per
-  point), which a root lays its surfaces out in, resizing them as they change.
+  first, then each the root opened, by its id, with its size in points, its pixels per
+  point and its safe area, how far in from each side it is kept clear), which a root lays its
+  surfaces out in, resizing them as they change (projects/be3/guides/beui/core.md, Insets).
   A root opens windows of its own beside the host's (be-sdk-root's `OpenedWindows`): it asks
   with be-lib-ui-types' `WindowRequest`s (`frame-done.window-requests`, in their encoding),
   names each window by the id it chose in its layer list and input, and hears what came of

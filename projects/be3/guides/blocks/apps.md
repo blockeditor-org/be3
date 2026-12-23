@@ -146,7 +146,7 @@ or not, and keeps each until the server holds it (`be-sdk-type-guest/src/lacking
 - in a commit kept in this device's outbox (`publish-outcome.kept`), until the
   host says it `drained`, naming the head a drain published (the outbox
   publishes in order, so every commit kept up to it drained, and one kept after
-  stays sending), or with `refused` that it was set aside or taken back, as the server will
+  stays sending), or with `refused` that it was set aside, as the server will
   not take it: the edit then shows as failed, until the editor lets it go
   (`FromEditor::DismissLacking`, after sending it again or giving it up).
 

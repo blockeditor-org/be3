@@ -179,6 +179,7 @@ impl Hosting {
                         height: 1.0,
                         pixels_per_point: 1.0,
                     },
+                    safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
                 describe: false,

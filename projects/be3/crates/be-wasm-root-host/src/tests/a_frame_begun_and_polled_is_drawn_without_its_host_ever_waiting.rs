@@ -9,6 +9,7 @@ fn request(time: u64) -> FrameRequest {
         windows: vec![be_wasm_root_api::ShownWindow {
             window: None,
             size: window(),
+            safe_area: Default::default(),
         }],
         reports: Vec::new(),
         describe: false,

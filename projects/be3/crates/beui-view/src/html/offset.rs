@@ -12,6 +12,7 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
         direction,
         fit,
         follow_end,
+        insets,
         on_change,
         children,
     } = props;
@@ -41,6 +42,8 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
         set_placed_style(children, fill, fit.then(|| "100%".to_owned()));
         set_placed_style(children, other, None);
     });
+    let held = scroller.clone();
+    bind(insets, move |insets| held.set_insets(insets));
     let held = scroller.clone();
     bind(follow_end, move |follows| held.set_follows_end(follows));
     bind(offset, move |offset| scroller.set_offset(offset));

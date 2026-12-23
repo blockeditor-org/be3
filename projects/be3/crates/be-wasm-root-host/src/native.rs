@@ -408,7 +408,17 @@ impl Root {
     /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
     /// on it, it is stepped for it.
     pub fn ask_close(&mut self) {
-        if self.core.ask_close() {
+        self.closes(false);
+    }
+
+    /// Tells the root the system stops the host (`close-asked.stopping`), as `ask_close` tells it
+    /// the host was asked to close: it closes the host once everything is saved, asking nobody.
+    pub fn stopping(&mut self) {
+        self.closes(true);
+    }
+
+    fn closes(&mut self, stopping: bool) {
+        if self.core.ask_close(stopping) {
             self.bell.ring();
         }
     }

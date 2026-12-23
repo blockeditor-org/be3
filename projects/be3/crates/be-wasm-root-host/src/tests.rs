@@ -152,6 +152,7 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
             windows: vec![be_wasm_root_api::ShownWindow {
                 window: None,
                 size: window(),
+                safe_area: Default::default(),
             }],
             reports: Vec::new(),
             describe: false,

@@ -1,4 +1,4 @@
-use be_lib_geometry::{Rect, Vec2, vec2};
+use be_lib_geometry::{Rect, Vec2, pos2, vec2};
 use beui_tree::reactive::into_prop_via;
 use beui_tree::reactive::{Get, IntoProp, Memo, Prop, ReadSignal, Signal};
 
@@ -293,12 +293,34 @@ impl Sides {
         Self { bottom, ..self }
     }
 
+    /// The one before and the one after along `direction`.
+    pub fn along(self, direction: Direction) -> (f32, f32) {
+        match direction {
+            Direction::Horizontal => (self.left, self.right),
+            Direction::Vertical => (self.top, self.bottom),
+        }
+    }
+
     pub fn start(self) -> Vec2 {
         vec2(self.left, self.top)
     }
 
     pub fn amount(self) -> Vec2 {
         vec2(self.left + self.right, self.top + self.bottom)
+    }
+
+    /// `rect` reaching out by these.
+    pub fn around(self, rect: Rect) -> Rect {
+        Rect::from_min_max(
+            rect.min - self.start(),
+            rect.max + vec2(self.right, self.bottom),
+        )
+    }
+
+    /// What these leave of `rect`, which may be nothing.
+    pub fn inside(self, rect: Rect) -> Rect {
+        let Rect { min, max } = (-self).around(rect);
+        Rect::from_min_max(min, pos2(max.x.max(min.x), max.y.max(min.y)))
     }
 }
 
@@ -404,6 +426,9 @@ pub struct ScrollPosition {
     pub offset: f32,
     pub content: f32,
     pub viewport: f32,
+    /// How much of the viewport something covers at its start and at its end: the insets its
+    /// scroll took along it, so the bars and the keyboard at the window's edges.
+    pub covered: (f32, f32),
 }
 
 impl ScrollPosition {
@@ -411,7 +436,13 @@ impl ScrollPosition {
         offset: 0.0,
         content: 0.0,
         viewport: 0.0,
+        covered: (0.0, 0.0),
     };
+
+    /// How much of the viewport is clear: a page of the scroll.
+    pub fn clear(&self) -> f32 {
+        (self.viewport - self.covered.0 - self.covered.1).max(0.0)
+    }
 
     pub fn max_offset(&self) -> f32 {
         (self.content - self.viewport).max(0.0)

@@ -70,7 +70,7 @@ use std::{
 };
 
 use crate::camera::{CameraSpec, PlacedPanner};
-use be_lib_geometry::{Rect, pos2};
+use be_lib_geometry::{Pos2, Rect, pos2};
 use be_lib_layers::{Affine, Area, Hole, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
@@ -953,6 +953,26 @@ pub async fn closes_answered() -> bool {
         answered &= answer.await;
     }
     answered
+}
+
+/// Answers once every app the root runs took in the input the root was handed until now, that of
+/// the frame it is handed next among it, as a host may be asked to close before it hands over the
+/// keys pressed just before.
+pub async fn input_taken() {
+    crate::next_frame().await;
+    let apps: Vec<_> = POOL.with_borrow(|pool| {
+        let apps = pool.apps.values().map(|pooled| pooled.app.took_in());
+        apps.collect()
+    });
+    for app in apps {
+        app.await;
+    }
+}
+
+/// Whether `input_taken` or `closes_answered` would wait for an app, which owes that itself.
+pub fn waits_for_apps() -> bool {
+    POOL.with_borrow(|pool| pool.apps.values().any(|pooled| pooled.app.takes_in()))
+        || closing_app().is_some()
 }
 
 /// The name in words of the first app `closes_answered` waits for, if any.
@@ -3416,7 +3436,8 @@ impl Children {
             // One that presents shows over the whole window, over everything, not in its place
             // (`Escaping::presented`).
             if app.presents(editor) {
-                if let Some(mut presented) = app.layer(main_screen(editor), pos2(0.0, 0.0)) {
+                let at = WINDOW.get().map_or(Pos2::ZERO, |(_, at)| at);
+                if let Some(mut presented) = app.layer(main_screen(editor), at) {
                     presented.input = LayerInput {
                         hit: Area::Whole,
                         captures: true,
@@ -4303,7 +4324,7 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
     /// The window's metrics, as its root last said (`set_window`): an editor that presents is
     /// asked for its main view at them.
-    static WINDOW: std::cell::Cell<Option<ViewportMetrics>> = const { std::cell::Cell::new(None) };
+    static WINDOW: std::cell::Cell<Option<(ViewportMetrics, Pos2)>> = const { std::cell::Cell::new(None) };
     /// The popups of the program windows placed, as the root's host last said
     /// (`set_host_popups`).
     static HOST_POPUPS: RefCell<Vec<(u64, Rect)>> = const { RefCell::new(Vec::new()) };
@@ -4315,10 +4336,10 @@ pub fn set_host_popups(popups: Vec<(u64, Rect)>) {
     HOST_POPUPS.with(|held| *held.borrow_mut() = popups);
 }
 
-/// Tells the root's children the metrics of the window they show in: an editor that presents
-/// is asked for its main view over the whole of it.
-pub fn set_window(metrics: ViewportMetrics) {
-    WINDOW.with(|window| window.set(Some(metrics)));
+/// Tells the root's children the metrics of the window they show in and where in it they start,
+/// past what covers its edges: an editor that presents is asked for its main view over all of that.
+pub fn set_window(metrics: ViewportMetrics, at: Pos2) {
+    WINDOW.with(|window| window.set(Some((metrics, at))));
 }
 
 /// The layers that escape where they are placed, which the layers made of children
@@ -4339,8 +4360,7 @@ pub struct Escaping {
 /// (`set_window`, the root's main window, window 0, whatever window the editor showed in), its
 /// frame drawn with no top bar, anchoring its views anywhere in the window.
 fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
-    let metrics = WINDOW.with(std::cell::Cell::get)?;
-    let size = (metrics.logical.x, metrics.logical.y);
+    let (metrics, at) = WINDOW.get()?;
     Some(ScreenRequest {
         screen: main_screen(editor),
         instance: editor,
@@ -4361,10 +4381,10 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
         docked: false,
         anchor_space: Some(AnchorSpace {
             to_host: HostTransform {
-                origin: ViewPos2::ZERO,
+                origin: at,
                 scale: ViewVec2 { x: 1.0, y: 1.0 },
             },
-            bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0, size.1)),
+            bounds: Rect::from_min_size(at, metrics.logical),
         }),
         fit: false,
         origin: None,

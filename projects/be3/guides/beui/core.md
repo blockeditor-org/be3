@@ -304,7 +304,8 @@ callback the caller fills with a signal of its own, since a `Frame`'s children a
 What reaches a frame depends on where it sits:
 
 - A `List` offers the insets across it to every child, the one at its start to the first shown and
-  the one at its end to the last. A wrapping list offers none. Order along the list decides, not
+  the one at its end to the last. A child that shows nothing in its place is neither (an overlay,
+  a dialog: `Element::shows`). A wrapping list offers none. Order along the list decides, not
   position: in a card taller than its list, the last child still reaches down by the card's bottom
   padding, short of its edge.
 - A `Grid` offers each side's to the cells at that side, `Layers` all of them to every child, an
@@ -318,6 +319,18 @@ What reaches a frame depends on where it sits:
   should still reach the edge of the surface it is in, give its `ListItem` a `length` or a `max`:
   the scroll reaches past those.
 - Everything else (an `Offset`, so any scroll, a `Canvas`, a `Portal`, an overlay) offers none.
+
+A document's root is offered what its window keeps clear beside it (`Windows::set_safe_area`: the
+system's bars, a cutout, a soft keyboard). The document is laid out clear of all that, and what
+takes insets at the window's edge reaches under it: a page's scroll, whose content rests clear of
+the bars and scrolls beneath them, and a backdrop. Its popups and dialogs stay clear, while a
+dialog's scrim covers the whole window. The HTML core's root offers none, as the browser keeps the
+page clear itself.
+
+A scroll that took insets tells its `Offset` (`insets`), and its `ScrollPosition` says how much of
+its viewport they cover (`covered`). What is left is what counts as shown (`clear()`): what a
+reveal, a sticky child, a page of the keyboard or of the scrollbar's track, a drag's edge band and
+the scrollbar itself keep to.
 
 A frame that takes insets measures as what is left of it without them, so its parent lays out as
 if it reached nowhere; its own `width`, a fraction of its parent and its `measure` are of all of

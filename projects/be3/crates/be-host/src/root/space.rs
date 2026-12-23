@@ -29,7 +29,7 @@ use std::{
 use be_host_space::{Ask, Handed, Pace, Space, Start};
 use be_lib_layers::{Affine, Layer, LayerList, Surface};
 use be_lib_ui_types::window::{WindowId, WindowReport, WindowRequest};
-use be_wasm_root_api::{AskedOfWindow, FrameRequest, Picture, PlacedWindow, ShownWindow};
+use be_wasm_root_api::{AskedOfWindow, FrameRequest, Picture, PlacedWindow, SafeArea, ShownWindow};
 use be_wasm_root_host::{Asked, Polled, Root};
 use beui::CursorIcon;
 use beui_renderer_wgpu::mips::{Copier, Mips, level, levels};
@@ -207,6 +207,7 @@ impl Over {
             .map(|placed| ShownWindow {
                 window: placed.window,
                 size: placed.size,
+                safe_area: SafeArea::default(),
             })
             .partition(|window| window.window.is_none());
         self.asked_for = std::iter::once(first.first().copied().unwrap_or(main))
@@ -235,7 +236,7 @@ impl Over {
             let mut windows = over.iter();
             windows.any(|shown| window_of(shown.window) == window)
         });
-        for ShownWindow { window, size } in self.asked_for.clone() {
+        for ShownWindow { window, size, .. } in self.asked_for.clone() {
             let layers = shown.remove(&window_of(window)).unwrap_or_default();
             let pictured = self.pictures.entry(window_of(window)).or_default();
             pictured.asked = asked.iter().find(|asked| asked.window == window).cloned();

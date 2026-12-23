@@ -6,7 +6,9 @@ use std::cell::{Cell, RefCell};
 
 use beui_types::geometry::Region;
 use beui_types::layer::{HostTransform, LayerSpace};
-use beui_types::{CursorIcon, HostPlacement, Pos2, Vec2, WindowId, WindowReport, WindowRequest};
+use beui_types::{
+    CursorIcon, HostPlacement, Pos2, Rect, Sides, Vec2, WindowId, WindowReport, WindowRequest,
+};
 
 use crate::display::Layer;
 use crate::frame_output::{EscapedOutput, Moved};
@@ -53,6 +55,10 @@ pub(crate) struct WindowsState {
     pub(crate) escaped: RefCell<Vec<EscapedOutput>>,
     pub(crate) escaped_targets: RefCell<Vec<(u64, WindowId, HostTransform)>>,
     pub(crate) keyboard_in_a_window: Cell<bool>,
+    /// How far in from each side the program's own window is kept clear, and the window and what
+    /// is clear of it as its document was last shown there (`Windows::show_in`).
+    pub(crate) safe_area: Cell<Sides>,
+    pub(crate) cleared: Cell<(Rect, Rect)>,
     pub(crate) fullscreen: Cell<Option<bool>>,
     pub(crate) fullscreen_shown: Cell<bool>,
     pub(crate) close_requested: Cell<bool>,
@@ -119,6 +125,8 @@ impl WindowsState {
             escaped: RefCell::new(Vec::new()),
             escaped_targets: RefCell::new(Vec::new()),
             keyboard_in_a_window: Cell::new(false),
+            safe_area: Cell::default(),
+            cleared: Cell::new((Rect::NOTHING, Rect::NOTHING)),
             fullscreen: Cell::new(None),
             fullscreen_shown: Cell::new(false),
             close_requested: Cell::new(false),

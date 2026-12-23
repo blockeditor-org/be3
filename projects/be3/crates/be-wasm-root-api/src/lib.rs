@@ -256,6 +256,17 @@ pub mod host {
         OpenInspector,
     }
 
+    /// How a host was asked to close (`close-asked`).
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct CloseAsked {
+        /// How many times it was: never 0 once asked.
+        pub times: u64,
+        /// Whether the system stops it, so nobody can answer: the root asks nothing, and closes
+        /// it once everything is saved.
+        pub stopping: bool,
+    }
+
     /// Display settings that just changed, which the person keeps or reverts:
     /// the platform's, so a capability of its own.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -555,13 +566,12 @@ pub mod host {
         /// The person chose `action` on the lock screen, which the host does if
         /// the session is locked and offers it.
         async fn lock_power(action: PowerAction);
-        /// How many times the host was asked to close (its window's close, a
-        /// login session's log out), once it differs from `seen`: the root
+        /// How the host was asked to close (its window's close, a login
+        /// session's log out), once its times differ from `seen`: the root
         /// asks the person to discard the changes not saved yet, if any
-        /// (`saving`), and closes it (`host-command.close`). Never 0 once
-        /// asked.
+        /// (`saving`), and closes it (`host-command.close`).
         #[standing]
-        async fn close_asked(seen: u64) -> u64;
+        async fn close_asked(seen: u64) -> CloseAsked;
         /// Whether the host asks the person to keep display settings, once it
         /// differs from the generation `seen`, as `notices` answers: at once for
         /// any other generation, such as 0.
@@ -994,6 +1004,18 @@ pub mod frames {
         pub pixels_per_point: f32,
     }
 
+    /// How far in from each side of a window its edges are covered (a notch, the system's bars,
+    /// the soft keyboard), in points: what is there still shows wherever nothing covers it, but
+    /// nothing a person reads or presses should lie there.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SafeArea {
+        pub left: f32,
+        pub top: f32,
+        pub right: f32,
+        pub bottom: f32,
+    }
+
     /// A window as a frame is drawn in it (`frame-request.windows`).
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -1002,6 +1024,7 @@ pub mod frames {
         /// own.
         pub window: Option<u64>,
         pub size: WindowSize,
+        pub safe_area: SafeArea,
     }
 
     /// A drawn frame.
@@ -1218,8 +1241,8 @@ pub fn executor<G: frames::exports::Guest + input::exports::Guest + paintings::e
 
 pub use compositor::{Fit, Picture, Pictures, PlacedWindow};
 pub use frames::{
-    AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, ShownWindow,
-    WindowSize,
+    AskedOfWindow, Display, FrameDone, FrameRequest, HostInput, HostPopup, ImeShown, SafeArea,
+    ShownWindow, WindowSize,
 };
 
 impl AskedOfWindow {

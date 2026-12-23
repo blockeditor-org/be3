@@ -2101,7 +2101,10 @@ impl Client {
                         holding: Box::new(move || registry.holding(place, client)),
                     }
                 });
-                connection.store.put_objects(identity, objects).await?;
+                connection
+                    .store
+                    .put_objects(identity, block, objects)
+                    .await?;
                 let outcome = connection
                     .store
                     .publish(

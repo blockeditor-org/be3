@@ -339,7 +339,7 @@ impl ListNode {
             };
             let child_rect = match item.sticky && !self.wrap {
                 true => {
-                    let visible = *visible.get_or_insert_with(|| painter.clip_rect());
+                    let visible = *visible.get_or_insert_with(|| visible_of(doc, painter));
                     self.stuck(child_rect, rect, visible)
                 }
                 false => child_rect,
@@ -390,6 +390,16 @@ impl ListNode {
             },
         };
         (offset, length)
+    }
+}
+
+/// What shows of the list being laid out, clear of what covers the scrolls around it.
+fn visible_of(doc: &Document, painter: &Painter) -> Rect {
+    let list = doc.laying_out().expect("a list is laid out as itself");
+    let shown = painter.clip_rect();
+    match doc.clear_around(list) {
+        Some(clear) => shown.intersect(painter.to_local(clear)),
+        None => shown,
     }
 }
 
@@ -558,12 +568,16 @@ impl Element for ListNode {
         crate::child_list::remove_hosted(self, child);
     }
 
+    fn shows(&self, doc: &Document) -> bool {
+        doc.any_shows(self.items.iter().map(|item| item.child))
+    }
+
     /// A wrapping list passes none: which child is at an edge changes with its width.
     fn pass_insets(&self, doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
         if self.wrap {
             return;
         }
-        let shown = |item: &ListEntry| (item.child, !doc.arena.get(item.child).collapsed());
+        let shown = |item: &ListEntry| (item.child, doc.any_shows([item.child]));
         pass_along(self.direction, offered, self.items.iter().map(shown), offer);
     }
 

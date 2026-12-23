@@ -11,6 +11,7 @@ pub(super) fn late(root: &mut Root, time: u64, started: Instant) -> FrameDone {
             windows: vec![be_wasm_root_api::ShownWindow {
                 window: None,
                 size: window(),
+                safe_area: Default::default(),
             }],
             reports: Vec::new(),
             describe: false,

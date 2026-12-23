@@ -62,7 +62,7 @@ use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
-use beui_types::{ActionInfo, Color32, Modifiers, Preferences, Rect, Vec2, WindowId, vec2};
+use beui_types::{ActionInfo, Color32, Modifiers, Preferences, Rect, Sides, Vec2, WindowId, vec2};
 
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
@@ -251,6 +251,8 @@ pub struct BeuiSurface {
     runner: Runner,
     drawn: Rc<Drawn>,
     raster: f32,
+    /// How far in from each side its window is kept clear, in points (`set_safe_area`).
+    safe_area: Sides,
     /// Set by the document's waker: it wants a frame now.
     woken: Arc<AtomicBool>,
     /// Wakes the root, and so its host, for a frame of the document.
@@ -453,6 +455,7 @@ impl BeuiSurface {
             runner,
             drawn,
             raster,
+            safe_area: Sides::ZERO,
             woken,
             wake,
             due: Some(Duration::ZERO),
@@ -545,6 +548,14 @@ impl BeuiSurface {
         self.due = Some(Duration::ZERO);
     }
 
+    /// Keeps the document clear of `area` at each side, in points, of the window it fills
+    /// (`frame-request.windows`' safe area): what takes it reaches into it, as a scroll does.
+    pub fn set_safe_area(&mut self, area: Sides) {
+        if std::mem::replace(&mut self.safe_area, area) != area {
+            self.due = Some(Duration::ZERO);
+        }
+    }
+
     /// Hands the document what the root's router delivered to this surface, ignoring what is
     /// for any other: each input in the surface's pixels, as the router answers it, becomes
     /// the document's in its points. Its next frame is due at once.
@@ -591,7 +602,13 @@ impl BeuiSurface {
             paste_shortcut: self.root.0.paste_shortcut.get(),
             share_sheet: self.root.0.share_sheet.get(),
         };
-        let frame = self.runner.frame(&mut window, SafeArea::default());
+        let safe_area = SafeArea {
+            left: self.safe_area.left * self.raster,
+            top: self.safe_area.top * self.raster,
+            right: self.safe_area.right * self.raster,
+            bottom: self.safe_area.bottom * self.raster,
+        };
+        let frame = self.runner.frame(&mut window, safe_area);
         self.runner.present();
         if let Some(past) = self.requests().tabbed_past {
             self.tabbed_past = Some(past);

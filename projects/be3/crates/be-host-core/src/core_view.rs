@@ -58,6 +58,7 @@ impl StackState {
                     offerable: unsent.offerable,
                     aside: unsent.aside.map(set_aside),
                     kept_edits: u32::try_from(unsent.kept_edits).unwrap_or(u32::MAX),
+                    entries: u32::try_from(unsent.entries).unwrap_or(u32::MAX),
                 })
                 .collect(),
             waits_for,
@@ -295,5 +296,6 @@ fn set_aside(aside: be_block_client::Aside) -> SetAside {
         be_block_client::Aside::Withheld => SetAside::Withheld,
         be_block_client::Aside::Misplaced => SetAside::Misplaced,
         be_block_client::Aside::Uncombined => SetAside::Uncombined,
+        be_block_client::Aside::Entries => SetAside::Entries,
     }
 }

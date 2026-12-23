@@ -326,6 +326,10 @@ pub struct RootShell {
     origin: Option<Instant>,
     /// When the root wants its next frame, in its time, as its last frame said.
     next: Option<Duration>,
+    /// Once the system stops it, when on the frame clock it closes whatever is still unsaved
+    /// (`stopped_by_the_system`).
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    closes_by: Option<Duration>,
     /// What the root owes now, as its last frame said (`frame-done.owes`): be-host is busy
     /// while it names something.
     owes: Vec<String>,
@@ -713,6 +717,8 @@ impl RootShell {
             time_origin: None,
             origin: None,
             next: None,
+            #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+            closes_by: None,
             owes: Vec::new(),
             clock_held: None,
             held: None,
@@ -1071,6 +1077,11 @@ impl RootShell {
                 None => {}
             }
         }
+        #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+        if self.core.stopping && self.stopped_by_the_system(context, time) {
+            context.windows().close();
+            return;
+        }
         let Some(root) = &mut self.root else {
             return;
         };
@@ -1373,6 +1384,7 @@ impl RootShell {
                 height: area.height(),
                 pixels_per_point: context.pixels_per_point(),
             },
+            safe_area: safe_area(context.windows().safe_area()),
         }]
     }
 
@@ -1411,10 +1423,18 @@ impl RootShell {
             let Some(window) = self.surfaces.alone_in(shown.window) else {
                 continue;
             };
+            // It shows in what the platform keeps clear of the host's window.
+            let clear = match shown.window {
+                None => context.windows().safe_area().inside(whole),
+                Some(_) => whole,
+            };
             let room = context
                 .software_keyboard()
-                .room(&self.document, window, whole);
-            shown.size.height = room.height();
+                .room(&self.document, window, clear);
+            if room != clear {
+                shown.size.height = room.bottom();
+                shown.safe_area.bottom = 0.0;
+            }
         }
         windows
     }
@@ -1798,6 +1818,21 @@ impl RootShell {
     }
 }
 
+fn safe_area(sides: beui::Sides) -> be_wasm_root_api::SafeArea {
+    let beui::Sides {
+        left,
+        top,
+        right,
+        bottom,
+    } = sides;
+    be_wasm_root_api::SafeArea {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
 /// What a root's frame asks of the window (`frame-done`'s `ime` and `layers`), shown after its
 /// host frame's last pass.
 struct RootWindow {
@@ -1817,9 +1852,32 @@ impl RootShell {
     fn unsaved_here(&self) -> bool {
         self.in_step.as_ref().is_some_and(|said| said.unsaved)
     }
+
+    /// Whether what a person just did may not have reached what the root runs yet, so nothing says
+    /// it is unsaved: input the root's next frame takes, or what the root or its apps have left to
+    /// do or wait for, a paste's read among it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn in_flight(&mut self) -> bool {
+        !self.window_input().is_empty() || !beui::native::Program::busy(self).is_empty()
+    }
 }
 
 impl RootShell {
+    /// Whether the window closes at `time`, as the system stops be-host: the root, told so once,
+    /// closes it once everything is saved (`host-command.close`), and has `stopping::WAIT` to.
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    fn stopped_by_the_system(&mut self, context: &beui::native::Context, time: Duration) -> bool {
+        let Some(root) = &mut self.root else {
+            return true;
+        };
+        let by = *self.closes_by.get_or_insert_with(|| {
+            root.stopping();
+            time + crate::stopping::WAIT
+        });
+        context.request_repaint_after(by.saturating_sub(time));
+        time >= by
+    }
+
     /// What `busy` names, in two parts: the rest, and what the root said and the ops awaited
     /// between its guests name, which may all wait behind a server (`InStep::on_server`).
     fn busy_parts(&self) -> (Vec<String>, Vec<String>) {
@@ -2238,12 +2296,18 @@ impl beui::native::Program for RootShell {
         None
     }
 
-    /// While what the root runs has changes not saved yet (`unsaved_here`), the root asks the
+    /// While what the root runs has changes not saved yet (`unsaved_here`), or something a person
+    /// did may still be on its way to make some (`in_flight`), the root asks the
     /// person about them, and closes the host once they answer (`host.close-asked`,
     /// `host-command.close`). Else the platform decides (`Platform::close_requested`), as with no
-    /// root running, so the page, whose tab's close must answer at once, answers then.
+    /// root running. The page, whose tab's close must answer at once, answers by what is unsaved
+    /// alone.
     fn close_requested(&mut self) -> bool {
-        let asks = self.unsaved_here() && !self.core.leaving();
+        #[cfg(not(target_arch = "wasm32"))]
+        let asks = self.unsaved_here() || self.in_flight();
+        #[cfg(target_arch = "wasm32")]
+        let asks = self.unsaved_here();
+        let asks = asks && !self.core.leaving();
         match &mut self.root {
             Some(root) if asks => {
                 eprintln!("be-host: closing asks the root, which counts what is unsaved");

@@ -252,7 +252,7 @@ impl Root {
                     let shown = displays_of(hosted, &self.windows.borrow());
                     let views = views(hosted, &shown);
                     // An editor that presents is asked for its main view at the window's metrics.
-                    be_sdk_root::set_window(views[0].metrics);
+                    be_sdk_root::set_window(views[0].metrics, shown[0].clear().min);
                     // The windows its apps open are kept on the displays of a desktop the session
                     // shows (its editor hosts windows), else in the host's window.
                     embedding.set_window_room(match hosted.hosts_windows {
@@ -610,7 +610,7 @@ impl Root {
             return Vec::new();
         }
         // The host panels its children place, which the root draws itself.
-        children.show_panels(&self.settle_panels(children.panels()));
+        children.show_panels(&self.settle_panels(children.panels(), &children.docked_screens()));
         let mut layers = Vec::new();
         // What escapes where it is placed (program windows' popups, presentations), drawn
         // over every window.
@@ -882,7 +882,7 @@ impl Root {
     /// The display `shown` is on as the windows its apps open are kept on it: clear of the bars of
     /// the root's dock there.
     fn room_of(&self, shown: &DisplayShown) -> DisplayRoom {
-        let area = shown.area();
+        let area = shown.clear();
         let dock = self.dock.borrow();
         let work = dock.as_ref().and_then(|dock| dock.work(shown.display));
         DisplayRoom {
@@ -928,12 +928,13 @@ fn views(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<ScreenRequest> {
         .collect()
 }
 
-/// The screen the session's editor `editor` is asked for in `shown`: the whole window, at its
+/// The screen the session's editor `editor` is asked for in `shown`: what is clear of it, at its
 /// pixels per point, with the windows it opens floated by the root where the host shows them as
 /// its own (`windows`).
 fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> ScreenRequest {
     let window = shown.size;
-    let (pixel_width, pixel_height) = window.whole();
+    let clear = shown.clear();
+    let (pixel_width, pixel_height) = window.pixels(clear.width(), clear.height());
     let (view, placement) = match shown.display {
         0 => (ViewId::MAIN, ViewPlacement::Parent(ParentView::Main)),
         display => (
@@ -949,8 +950,8 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         frame: None,
         metrics: ViewportMetrics {
             logical: ViewVec2 {
-                x: window.width,
-                y: window.height,
+                x: clear.width(),
+                y: clear.height(),
             },
             visible: ViewPos2::ZERO,
             pixel_width,
@@ -965,16 +966,16 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         // The session's views anchor theirs anywhere in the window, in the desktop's points.
         anchor_space: Some(AnchorSpace {
             to_host: HostTransform {
-                origin: shown.at,
+                origin: clear.min,
                 scale: ViewVec2 { x: 1.0, y: 1.0 },
             },
-            bounds: shown.area(),
+            bounds: clear,
         }),
         fit: false,
         // A session that hosts windows is told where its view is among them, as be-host tells
         // the desktop's: the windows it opens are told theirs (`Floating::request`), so it carries
         // what a window drags out of it to where it lands (a tab docked on the desktop).
-        origin: windows.then_some(shown.at),
+        origin: windows.then_some(clear.min),
         shown: be_sdk_api::EditorShown::default(),
     }
 }

@@ -383,7 +383,11 @@ the connection a stopping stack closed.
   which in the same step drops its kept edits, its journal and the commits it
   sealed still in the outbox, and puts its local head back on the server's;
   the unsent list shows how many kept edits it holds,
-  `UnsentBlock::kept_edits`). Its open replica closes
+  `UnsentBlock::kept_edits`). The list has the blocks with log entries that were
+  not sent too (`UnsentBlock::entries`): their app sends them again while the
+  account may write there, restoring does not, and discarding lets go of them. A company's
+  Delete setting discards them too, its grace after, once the account may not read the block
+  (`Peer::expire_unsent`). Its open replica closes
   (`Replicas::stop_keeping`), and one opened next starts under a fresh origin.
   Until the discard no replica that joined shows the edits set aside, though the
   local head stays on them: one that lost edit access follows the server's

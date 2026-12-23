@@ -209,6 +209,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             id: Uuid::new_v4(),
             payload: vec![1, 2],
             why: "over quota".into(),
+            since: 4,
         });
         reads_back(&3u64);
         reads_back(&(

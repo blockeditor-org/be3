@@ -26,7 +26,8 @@ pub(super) fn Onboarding(
     let organizations = create_memo(move || waits.get() == Some(Wait::Organization));
     let sessions = create_memo(move || waits.get() == Some(Wait::Session));
     view! {
-        <Frame width=Length::FILL height=Length::FILL fill=ColorRole::Background>
+        <Layers>
+            <Frame takes_insets={InsetSides::ALL} fill=ColorRole::Background />
             <List spacing=Space::None>
                 <Show value={accounts}>
                     <ListItem grow=1.0>
@@ -59,7 +60,7 @@ pub(super) fn Onboarding(
                     </ListItem>
                 </Show>
             </List>
-        </Frame>
+        </Layers>
     }
 }
 
@@ -869,16 +870,14 @@ pub(super) fn AccountsCard(core: Signal<RootView>, want: Callback<Asking>) -> No
         }
     };
     view! {
-        <Frame width=Length::FILL height=Length::FILL fill=ColorRole::Background>
-            <be_root_accounts_ui::AccountsScreen
-                accounts
-                error
-                on_add={move || want.call(Asking::AddAccount { resumed: false })}
-                on_open={|key: String| ask_core(CoreCommand::OpenAccount(key))}
-                on_choose_organization={|key: String| ask_core(CoreCommand::ChooseOrganization(key))}
-                on_log_out={forget}
-            />
-        </Frame>
+        <be_root_accounts_ui::AccountsScreen
+            accounts
+            error
+            on_add={move || want.call(Asking::AddAccount { resumed: false })}
+            on_open={|key: String| ask_core(CoreCommand::OpenAccount(key))}
+            on_choose_organization={|key: String| ask_core(CoreCommand::ChooseOrganization(key))}
+            on_log_out={forget}
+        />
     }
 }
 

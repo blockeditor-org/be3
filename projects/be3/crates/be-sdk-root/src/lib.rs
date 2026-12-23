@@ -84,9 +84,10 @@ mod windows;
 pub use children::{
     ALREADY_OPEN_ABOVE, Around, Children, DockGrab, Escaping, KeyboardMove, NOT_SHOWN_YET,
     OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, apps_in_use, child_screen,
-    closes_answered, closing_app, display_screen, embed_pooled, framing_screen, let_go_of_apps,
-    main_screen, outermost_in, preview_screen, preview_screen_of, release_pooled, set_host_popups,
-    set_memory_pressure, set_window, settle_pictures, stop_idle_apps, warm_app,
+    closes_answered, closing_app, display_screen, embed_pooled, framing_screen, input_taken,
+    let_go_of_apps, main_screen, outermost_in, preview_screen, preview_screen_of, release_pooled,
+    set_host_popups, set_memory_pressure, set_window, settle_pictures, stop_idle_apps,
+    waits_for_apps, warm_app,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants, describing,
@@ -1597,10 +1598,12 @@ impl Embedding {
     /// layers drawn last show them, or the previous while `back`, wrapping, as F6 and
     /// Shift+F6 move it between the views of be-host's apps (beui's `forward::cycle_focus`):
     /// from another surface of the root's own, or from none, to the first or the last. Only
-    /// screens and `dock`, the layer of the root's dock standing in for its session's view, count: a view anchored to one (a popup, a menu, a sheet: `Surface::Anchored`) is
-    /// skipped, as is a layer hidden, one that never takes the keyboard or one no pointer
-    /// lands on (`Layer::reached`). Over a layer that captures presses (a modal dialog, a menu), only the screens
-    /// from it up take part, as beui cycles only the views of its topmost focus-trapping layer.
+    /// screens and `dock`, the layer of the root's dock standing in for its session's view, count:
+    /// a view anchored to one (a popup, a menu, a sheet: `Surface::Anchored`) is skipped, as is a
+    /// layer hidden, one that never takes the keyboard or one no pointer lands on
+    /// (`Layer::reached`). Over a layer that captures presses (a modal dialog, a menu), only the
+    /// screens from it up take part, as beui cycles only the views of its topmost focus-trapping
+    /// layer.
     /// Nothing moves while no screen takes the keyboard.
     pub fn cycle_focus(&mut self, window: Option<u64>, dock: LayerId, back: bool) -> Vec<Delivery> {
         let layers = self.windows.layers(window);

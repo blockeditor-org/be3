@@ -1065,7 +1065,8 @@ pub struct Shared {
     /// block's lease: it seals again, and tells what the server says of that (`report`).
     pub(crate) refused_seals: BTreeMap<Uuid, RefusedSeal>,
     /// The head each open block's replica reported last, once it loaded: none while nothing of
-    /// the block is saved; and whether a seal held every edit then. The graph's may be ahead of it (`Graph::drained_head`).
+    /// the block is saved; and whether a seal held every edit then. The graph's may be ahead of it
+    /// (`Graph::drained_head`).
     pub(crate) replica_heads: HashMap<Uuid, (Option<CommitId>, bool)>,
     /// Whether locked nodes are being read again as keys arrived (`Tasks::relearn_locked`), and
     /// whether more arrived meanwhile.
@@ -2873,10 +2874,11 @@ pub(super) fn expired_unsent(
         return Vec::new();
     }
     let grace = i64::try_from(choice.grace.as_millis()).unwrap_or(i64::MAX);
-    // What the server refused is not what losing access does: it is never deleted on a timer.
+    // What the server refused of a block this account may still read is not what losing access
+    // does: it is never deleted on a timer.
     unsent
         .iter()
-        .filter(|unsent| unsent.refused.is_none())
+        .filter(|unsent| unsent.refused.is_none() || !unsent.access.can_view())
         .filter(|unsent| now.saturating_sub(unsent.since) >= grace)
         .map(|unsent| unsent.block)
         .collect()
@@ -2893,14 +2895,14 @@ pub(crate) fn reach_may_change(shared: &Arc<Mutex<Shared>>, block: Uuid) {
         .insert(block);
 }
 
-/// Lets go of the unsent edits too old to keep, and their blocks' cached content: answers the
-/// blocks let go of (`Shared::reach_dirty`).
+/// Lets go of what was not sent and is too old to keep (`Peer::expire_unsent`), and of its
+/// blocks' cached content: answers the blocks let go of (`Shared::reach_dirty`).
 pub(super) fn expire_unsent(peer: &Peer<Store>, now: i64) -> Vec<Uuid> {
     let company = peer.kind() == be_block_protocol::OrganizationKind::Company;
     let choice = crate::offline_choice::choice(Uuid::nil());
     let expired = expired_unsent(&peer.unsent(), company, &choice, now);
     for block in &expired {
-        let _ = peer.discard_unsent(*block);
+        let _ = peer.expire_unsent(*block);
         let _ = peer.forget_cached(*block);
     }
     expired
@@ -2951,10 +2953,11 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .next()
         .map(|refused| refused.told.clone())
         .or_else(|| {
-            let (block, why) = not_appended?;
+            let (block, kept) = not_appended?;
+            let why = kept.why;
             let named = named_block(peer, block);
             Some(format!(
-                "Something written in {named} was not sent: {why}. Open it to send it again or let it go."
+                "Something written in {named} was not sent: {why}. Open it to send it again, or discard it among the unsent edits."
             ))
         });
     held.refused_seals = refused;
@@ -2963,7 +2966,10 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     let in_step = held.connected
         && !held.draining
         && held.waiting + held.unsealed() == 0
-        && held.unsent.is_empty();
+        && held
+            .unsent
+            .iter()
+            .all(|unsent| unsent.refused == Some(be_block_client::Aside::Entries));
     if (in_step || held.sync_error.is_none()) && held.sync_error != stands {
         held.sync_error = stands;
         changed = true;
@@ -4470,12 +4476,14 @@ async fn apply(
                     let lost = peer
                         .unsent()
                         .iter()
-                        .any(|unsent| unsent.block == block && unsent.refused.is_none());
+                        .filter(|unsent| unsent.block == block)
+                        .any(|unsent| unsent.refused.is_none() || !unsent.access.can_view());
                     let discarded = peer.discard_unsent(block);
                     if lost && discarded.is_ok() {
                         replicas.stop_keeping(block);
                         let _ = peer.forget_cached(block);
                     }
+                    replicas.not_appended((peer, shared), block);
                     set_marked(shared, block, peer.discarded(block));
                     (discarded, Vec::new())
                 }

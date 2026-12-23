@@ -211,6 +211,7 @@ mod a_driver_types_into_a_field_found_by_its_test_id;
 mod a_driver_types_key_by_key_and_sends_what_no_key_makes_as_text;
 mod a_dropped_document_leaves_its_context_no_actions_and_the_runtime_no_zone;
 mod a_dynamic_child_can_fill_its_available_height;
+mod a_field_covered_by_the_keyboard_is_scrolled_clear_of_it;
 mod a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it;
 mod a_finger_beside_the_bar_between_two_panes_drags_it;
 mod a_finger_drag_from_a_capturing_button_scrolls_the_list_around_it;
@@ -411,6 +412,7 @@ mod a_number_input_reports_what_was_typed_within_its_range;
 mod a_number_input_shows_its_value_to_the_decimals_asked;
 mod a_paced_host_goes_on_while_its_window_is_minimised;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
+mod a_page_scrolls_under_what_covers_its_windows_edges;
 mod a_pager_wheels_and_keys_back_between_its_stops;
 mod a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring;
 mod a_pan_zoom_follows_the_view_its_caller_sets;
@@ -536,6 +538,7 @@ mod a_scroll_takes_one_part_to_show_overscroll;
 mod a_scroll_that_holds_the_focus_lays_out_only_the_rows_near_the_view;
 mod a_scroll_that_shifts_to_keep_its_anchor_reports_once_from_where_it_ends;
 mod a_scroll_thrown_back_in_through_its_end_coasts_on;
+mod a_scroll_under_the_bars_pages_sticks_and_shows_its_bar_clear_of_them;
 mod a_scroll_with_a_button_atop_its_text_is_scrolled_from_the_button;
 mod a_scroll_with_nothing_to_scroll_is_not_a_tab_stop;
 mod a_scroll_with_nothing_to_show_overscroll_stops_at_its_end;
@@ -702,6 +705,7 @@ mod a_value_wrapped_in_a_list_item_takes_its_sizing;
 mod a_vertical_separator_rules_down_the_row_it_sits_in;
 mod a_vertical_wheel_scrolls_a_horizontal_scroll_unless_something_around_it_scrolls_vertically;
 mod a_virtual_list_builds_its_overscan_beyond_the_window;
+mod a_virtual_list_builds_the_rows_that_show_under_the_bars;
 mod a_virtual_list_estimates_unmeasured_rows_from_the_ones_it_measured;
 mod a_virtual_list_handle_knows_repeats_and_empties_when_the_list_goes;
 mod a_virtual_list_handle_places_every_key_and_holds_only_built_rows;
@@ -2448,7 +2452,7 @@ pub(crate) fn scrollbar_of(harness: &Harness, scroll: NodeId) -> NodeId {
 
 pub(crate) fn track_within(harness: &Harness, bar: NodeId) -> Rect {
     let document = harness.document();
-    let interactive = document.children(bar)[0];
+    let interactive = document.children(document.children(bar)[0])[0];
     // The bar's `Interactive` lifts its thumb, so its content sits in the carried face: a
     // raised frame, its layers, and last the frame that moves it.
     let face = document.children(document.children(interactive)[0])[0];

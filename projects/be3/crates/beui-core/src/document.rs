@@ -33,7 +33,7 @@ use crate::screen_simulation::{self, Placement};
 use crate::sight::Sight;
 use beui_types::NodeId;
 use beui_types::PixelGrid;
-use beui_types::layout::Direction;
+use beui_types::layout::{Direction, Sides};
 
 mod arena;
 mod frame;
@@ -869,8 +869,10 @@ impl Document {
         }
     }
 
+    /// Shows the document in its window `rect`: clear of what the window keeps clear
+    /// (`Windows::set_safe_area`), which its root is offered as insets.
     pub fn show(&mut self, ctx: &Context, rect: Rect) {
-        self.show_with_tools(ctx, rect);
+        self.show_with_tools(ctx, ctx.windows().show_in(rect));
         if let Some(appearance) = &self.appearance {
             ctx.set_appearance(appearance);
         }
@@ -958,9 +960,15 @@ impl Document {
         let placement = ctx.simulation().screen().and_then(|simulation| {
             simulation.place(rect, self.input.screen_pointer, ctx.pixels_per_point())
         });
+        // A window simulated inside this one keeps nothing clear.
+        self.offer_insets(match placement {
+            Some(_) => Sides::ZERO,
+            None => ctx.windows().insets_beside(rect),
+        });
+        let reach = self.with_insets(rect);
         let previous = self.placement.replace((rect, placement));
         if previous != Some((rect, placement)) {
-            ctx.report_damage(rect);
+            ctx.report_damage(reach);
         }
         if previous.and_then(|(_, previous)| previous) != placement {
             ctx.request_repaint();

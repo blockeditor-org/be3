@@ -14,6 +14,10 @@ struct AskedOfWindow
   9 accessibility
   10 background
 
+struct CloseAsked
+  1 times
+  2 stopping
+
 struct CompositorDeliverArgs
   1 window
   2 scale
@@ -472,6 +476,12 @@ enum PushSync
   3 Subscribe
   4 Unsubscribe
 
+struct SafeArea
+  1 left
+  2 top
+  3 right
+  4 bottom
+
 struct ScreenInput
   1 generation
   2 state
@@ -484,6 +494,7 @@ struct ShownNotification
 struct ShownWindow
   1 window
   2 size
+  3 safe_area
 
 struct StatisticRow
   1 heading

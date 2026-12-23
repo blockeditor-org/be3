@@ -28,11 +28,12 @@ use beui_view::types::Claim;
 use beui_view::types::KeyPhase;
 use beui_view::types::Placement;
 use beui_view::types::Pos2;
+use beui_view::types::insets::{CLEAR_LEFT, CLEAR_TOP};
 use beui_view::types::{
     AutoscrollGesture, CursorIcon, DragGesture, Key, KeyPress, PointerPress, ScrollGesture, Vec2,
     WheelInput,
 };
-use beui_view::types::{Direction, FingerClaim, ScrollPosition};
+use beui_view::types::{Direction, FingerClaim, ScrollPosition, Sides};
 use beui_view::{CORE, Core};
 
 /// How a scroll settles on a stop: near critical, at the speed a gesture let it go at. It moves
@@ -423,16 +424,17 @@ fn edge_scroll(
     let edge = board.register_scroller(EdgeScroller {
         id: 0,
         node,
-        movable: Rc::new(move || {
-            let along = position().map_or([false; 2], |position| {
+        edges: Rc::new(move || {
+            let along = position().map_or([None; 2], |position| {
+                let (start, end) = position.covered;
                 [
-                    position.offset > 0.0,
-                    position.offset < position.max_offset(),
+                    (position.offset > 0.0).then_some(start),
+                    (position.offset < position.max_offset()).then_some(end),
                 ]
             });
             match direction.get_untracked() {
-                Direction::Horizontal => [along, [false; 2]],
-                Direction::Vertical => [[false; 2], along],
+                Direction::Horizontal => [along, [None; 2]],
+                Direction::Vertical => [[None; 2], along],
             }
         }),
         scroll: Rc::new(move |depth: Option<Vec2>| {
@@ -903,9 +905,9 @@ impl Motion {
             key if key == forwards => position.offset + STEP,
             key if key == backwards => position.offset - STEP,
             Key::PageDown | Key::Space if vertical && !press.modifiers.shift => {
-                position.offset + position.viewport
+                position.offset + position.clear()
             }
-            Key::PageUp | Key::Space if vertical => position.offset - position.viewport,
+            Key::PageUp | Key::Space if vertical => position.offset - position.clear(),
             Key::Home => 0.0,
             Key::End => position.max_offset(),
             _ => return false,
@@ -1122,19 +1124,26 @@ pub fn Scroll(
 }
 
 /// What of a [`Scroll`] moves: it shows its child at the scroll's offset, and takes the
-/// pointer, the wheel and the keys that scroll it.
+/// pointer, the wheel and the keys that scroll it. Given the `insets` a frame around it took, its
+/// child rests clear of them, and so does what a reveal brings into view.
 #[component]
-pub fn ScrollViewport(children: Child) -> NodeId {
+pub fn ScrollViewport(
+    #[prop(default = Sides::ZERO)] insets: Prop<Sides>,
+    children: Child,
+) -> NodeId {
     let root = ScrollRoot::of("ScrollViewport");
     component_accessibility(create_memo(move || {
         scroll_view(root.reported.get(), root.direction.get())
     }));
+    let children = view! {
+        <Frame padding={insets.clone()}>{children}</Frame>
+    };
     match root.browser {
         true => view! {
-            <BrowserScroll root>{children}</BrowserScroll>
+            <BrowserScroll root insets>{children}</BrowserScroll>
         },
         false => view! {
-            <Scrolling root>{children}</Scrolling>
+            <Scrolling root insets>{children}</Scrolling>
         },
     }
 }
@@ -1215,7 +1224,7 @@ pub fn ScrollMarker(#[prop(children)] content: BuildFn<NodeId>) -> NodeId {
 }
 
 #[component]
-fn Scrolling(root: ScrollRoot, children: Child) -> NodeId {
+fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
     let ScrollRoot {
         motion,
         reported,
@@ -1239,6 +1248,7 @@ fn Scrolling(root: ScrollRoot, children: Child) -> NodeId {
             direction={direction}
             fit
             follow_end
+            insets
             on_change={move |position: ScrollPosition| {
                 if motion.value().settle(position) {
                     return;
@@ -1385,8 +1395,18 @@ fn Scrolling(root: ScrollRoot, children: Child) -> NodeId {
     }
 }
 
+fn scroll_padding(insets: Sides) -> Option<String> {
+    let Sides {
+        left,
+        top,
+        right,
+        bottom,
+    } = insets;
+    (insets != Sides::ZERO).then(|| format!("{top}px {right}px {bottom}px {left}px"))
+}
+
 #[component]
-fn BrowserScroll(root: ScrollRoot, children: Child) -> NodeId {
+fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
     let ScrollRoot {
         motion,
         reported,
@@ -1399,6 +1419,7 @@ fn BrowserScroll(root: ScrollRoot, children: Child) -> NodeId {
         bar,
         ..
     } = root;
+    let insets = create_memo(move || insets.get());
     let content = children;
     let scroller = store(RefCell::new(None::<HtmlNode>));
     let pinned = StoredCell::new(true);
@@ -1424,6 +1445,7 @@ fn BrowserScroll(root: ScrollRoot, children: Child) -> NodeId {
                 offset: element.number(offset_name)? as f32,
                 content: element.number(content_name)? as f32,
                 viewport: element.number(viewport_name)? as f32,
+                covered: insets.get_untracked().along(direction.get_untracked()),
             })
         });
         let Some(position) = position else {
@@ -1457,6 +1479,19 @@ fn BrowserScroll(root: ScrollRoot, children: Child) -> NodeId {
                 )
             }),
         );
+        escape.style(
+            "scroll-padding",
+            Prop::dynamic(move || scroll_padding(insets.get())),
+        );
+        for (property, clear) in [
+            (CLEAR_LEFT, create_memo(move || insets.get().left)),
+            (CLEAR_TOP, create_memo(move || insets.get().top)),
+        ] {
+            escape.style(
+                property,
+                Prop::dynamic(move || Some(format!("{}px", clear.get()))),
+            );
+        }
         escape.style("display", "grid".to_owned());
         let track = "minmax(100%, max-content)";
         for (property, vertical, sideways) in [

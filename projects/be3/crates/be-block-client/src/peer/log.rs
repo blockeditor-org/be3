@@ -348,6 +348,7 @@ impl<S: ObjectStore> Peer<S> {
                     id: appending.id,
                     payload: appending.payload,
                     why: "you may no longer write to this".to_owned(),
+                    since: be_block_commit::now_milliseconds(),
                 };
                 self.refs.refuse_appends(block, &[sequence], vec![entry])?;
                 outcomes.push(Drained::NotAppended {
@@ -364,11 +365,11 @@ impl<S: ObjectStore> Peer<S> {
                 Ok(key) => key,
                 Err(error) if error.is_unreachable() => return Err(error),
                 Err(error) => {
-                    // With no key here yet, one is on its way. With one, it is outdated, and
-                    // the log that says so stays short.
-                    let holds =
-                        !error.is_for_now() && matches!(self.holds_key(block).await, Ok(true));
-                    if holds && self.withheld_again(unsealed.id) {
+                    // Else a key is on its way: the first, or a new one from who may make it.
+                    if !error.is_for_now()
+                        && self.withholding(block)
+                        && self.withheld_again(unsealed.id)
+                    {
                         self.withheld_drains.lock().unwrap().remove(&unsealed.id);
                         outcomes.extend(self.refuse_unsealed(block)?);
                     }
@@ -427,6 +428,7 @@ impl<S: ObjectStore> Peer<S> {
                 payload: [&[SAID][..], &unsealed.salt, &unsealed.bytes].concat(),
                 why: "the server did not show who may see this now, so it could not be locked"
                     .to_owned(),
+                since: be_block_commit::now_milliseconds(),
             });
         }
         self.refs.refuse_appends(block, &sequences, refused)?;
@@ -635,6 +637,7 @@ impl<S: ObjectStore> Peer<S> {
                             id: appending.id,
                             payload: appending.payload.clone(),
                             why: why.clone(),
+                            since: be_block_commit::now_milliseconds(),
                         })
                         .collect();
                     self.refs.refuse_appends(block, &sequences, refused)?;
@@ -1016,8 +1019,8 @@ impl<S: ObjectStore> Peer<S> {
             .collect()
     }
 
-    /// The blocks with entries `refused_entries` keeps, each with why the first was refused.
-    pub fn not_appended(&self) -> Vec<(Uuid, String)> {
+    /// The blocks with entries `refused_entries` keeps.
+    pub fn not_appended(&self) -> Vec<(Uuid, crate::refs::NotAppended)> {
         self.refs.blocks_not_appended()
     }
 

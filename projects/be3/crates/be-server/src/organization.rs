@@ -368,19 +368,9 @@ impl ServerStore {
             return Ok(OrganizationPolicies::default());
         }
         let settings = settings_of(organization);
-        if !graph.contains(settings) {
-            return Ok(OrganizationPolicies::default());
-        }
         let head = graph.head(settings);
         let held = self.held_policies(organization);
-        let block = match &held {
-            Some(held) if held.settings == head => held.policies.map(|(block, _)| block),
-            _ => self
-                .server_key()
-                .read::<SettingsContent>(connection, self.objects(), graph, organization, settings)?
-                .and_then(|content| content.root().policy(OrganizationPolicies::CONTENT_TYPE))
-                .filter(|block| *block != settings && in_settings(graph, organization, *block)),
-        };
+        let block = self.policies_in_force(graph, connection, organization)?;
         let policies = block.map(|block| (block, graph.head(block)));
         if let Some(held) = &held
             && held.settings == head
@@ -411,6 +401,30 @@ impl ServerStore {
             },
         );
         Ok(value)
+    }
+
+    /// The block that holds the policies in force of the company `organization`, if its settings
+    /// name one.
+    pub(crate) fn policies_in_force(
+        &self,
+        graph: &BlockGraph,
+        connection: &Connection,
+        organization: Uuid,
+    ) -> Result<Option<Uuid>, ServerError> {
+        let settings = settings_of(organization);
+        if !graph.contains(settings) {
+            return Ok(None);
+        }
+        if let Some(held) = self.held_policies(organization)
+            && held.settings == graph.head(settings)
+        {
+            return Ok(held.policies.map(|(block, _)| block));
+        }
+        Ok(self
+            .server_key()
+            .read::<SettingsContent>(connection, self.objects(), graph, organization, settings)?
+            .and_then(|content| content.root().policy(OrganizationPolicies::CONTENT_TYPE))
+            .filter(|block| *block != settings && in_settings(graph, organization, *block)))
     }
 
     fn held_policies(&self, organization: Uuid) -> Option<HeldPolicies> {

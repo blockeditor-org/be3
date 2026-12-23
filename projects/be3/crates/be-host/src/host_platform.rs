@@ -45,6 +45,12 @@ pub(crate) struct Platform {
     pub(crate) data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) _handoffs: Option<host::Mailbox>,
+    #[cfg(not(target_arch = "wasm32"))]
+    _stops: Option<host::Mailbox>,
+    /// Whether the system stops be-host (`stopping`), which closes it whatever the person or the
+    /// login session's power would say.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) stopping: bool,
     /// Where the page hears of the changes to the host's files its worker could not keep
     /// (`unkept`).
     #[cfg(target_arch = "wasm32")]
@@ -97,6 +103,10 @@ impl Platform {
             data_dir: PathBuf::new(),
             #[cfg(not(target_arch = "wasm32"))]
             _handoffs: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            _stops: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            stopping: false,
             #[cfg(target_arch = "wasm32")]
             _unkept: None,
             error: None,
@@ -348,6 +358,21 @@ impl Platform {
         host::request_repaint();
     }
 
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    pub(crate) fn hear_stop(&mut self) {
+        let (mailbox, post) = desk().mailbox(Self::stopped);
+        self._stops = Some(mailbox);
+        crate::stopping::listen(move || post.send(()));
+    }
+
+    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+    pub(crate) fn stopped(&mut self, (): ()) {
+        self.stopping = true;
+        #[cfg(target_os = "linux")]
+        self.power.stop();
+        host::request_repaint();
+    }
+
     #[cfg(target_os = "linux")]
     fn logind_heard(&mut self, event: login_session::LogindEvent) {
         if let (Some(login_session), Some(lock)) = (&mut self.login_session, &mut self.screen_lock)
@@ -561,6 +586,10 @@ impl Platform {
     /// session's power says: in a login session its log out (or close) closes the session's
     /// programs first, and asks to close the window once they did.
     pub(crate) fn close_requested(&mut self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.stopping {
+            return true;
+        }
         #[cfg(target_os = "linux")]
         if !self
             .power
@@ -636,6 +665,8 @@ impl Platform {
         fresh.desktop = self.desktop;
         fresh.login_session_mode = self.login_session_mode;
         fresh._handoffs = self._handoffs.take();
+        fresh._stops = self._stops.take();
+        fresh.stopping = self.stopping;
         #[cfg(target_os = "linux")]
         {
             fresh.login_session = self.login_session.take();

@@ -5,8 +5,8 @@
 //! (`stack.show-panel`).
 
 use be_lib_layers::Layer;
-use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ViewId};
-use be_sdk_root::{PanelPlace, PanelReport};
+use be_sdk_api::{ChildId, EditorInstanceId, HostPanel, ScreenId, ViewId};
+use be_sdk_root::{Embedded, PanelPlace, PanelReport};
 use beui::Vec2;
 
 use super::stack_panel::{BlockStackPanel, StackShown};
@@ -81,17 +81,27 @@ fn screen_line(instance: usize, shown: &be_sdk_root::ScreenShown) -> String {
 }
 
 /// What a Running Apps panel lists of `embedding` and the host's staged apps: each app the root
-/// runs once, with how many instances run it.
-fn apps_listed(embedding: &be_sdk_root::Embedding) -> AppsListed {
+/// runs once, with how many instances run it. The bodies `docked` of the root's own dock are parts
+/// of the session's view, which is listed.
+fn apps_listed(
+    embedding: &be_sdk_root::Embedding,
+    docked: &[(Embedded, ScreenId, LayerId)],
+) -> AppsListed {
     let mut running: Vec<(RunningApp, usize)> = Vec::new();
     let headless = be_sdk_root::headless::apps();
     for embedded in embedding.apps().iter().chain(&headless) {
         let id = embedded.app();
         let app = running.iter().find(|(app, _)| app.id == id);
         let instance = app.map_or(0, |(_, instances)| *instances) + 1;
+        let body = |shown: &&be_sdk_root::ScreenShown| {
+            docked.iter().any(|(app, screen, _)| {
+                (app.instance(), *screen) == (embedded.instance(), shown.screen)
+            })
+        };
         let screens: Vec<String> = embedded
             .screens_shown()
             .iter()
+            .filter(|shown| !body(shown))
             .map(|shown| screen_line(instance, shown))
             .collect();
         if let Some((app, instances)) = running.iter_mut().find(|(app, _)| app.id == id) {
@@ -342,6 +352,7 @@ impl Root {
     pub(super) fn settle_panels(
         &self,
         places: Vec<PanelPlace>,
+        docked: &[(Embedded, ScreenId, LayerId)],
     ) -> Vec<(PanelKey, Layer, PanelReport)> {
         let gone: Vec<PanelSurface> = {
             let mut panels = self.panels.borrow_mut();
@@ -373,7 +384,7 @@ impl Root {
                     continue;
                 }
             }
-            if let Some(panel) = self.open_panel(place, size, pixels) {
+            if let Some(panel) = self.open_panel(place, docked, size, pixels) {
                 self.panels.borrow_mut().push(panel);
             }
         }
@@ -404,7 +415,8 @@ impl Root {
             return;
         }
         self.tell_stopped();
-        let listed = apps_listed(&self.embedding.borrow());
+        let docked = self.with_children(|children| children.docked_screens());
+        let listed = apps_listed(&self.embedding.borrow(), &docked.unwrap_or_default());
         for held in self.panels.borrow_mut().iter_mut() {
             if let Some(apps) = held.apps.get() {
                 let listed = listed.clone();
@@ -499,6 +511,7 @@ impl Root {
     fn open_panel(
         &self,
         place: &PanelPlace,
+        docked: &[(Embedded, ScreenId, LayerId)],
         size: (f32, f32),
         pixels: (u32, u32),
     ) -> Option<PanelSurface> {
@@ -510,7 +523,7 @@ impl Root {
         let shown = Rc::clone(&statistics);
         let apps: Rc<Cell<Option<Signal<AppsListed>>>> = Rc::default();
         let listed = Rc::clone(&apps);
-        let first_apps = apps_listed(&self.embedding.borrow());
+        let first_apps = apps_listed(&self.embedding.borrow(), docked);
         let stack: Rc<Cell<Option<Signal<StackShown>>>> = Rc::default();
         let stack_shown = Rc::clone(&stack);
         let first_stack = StackShown {

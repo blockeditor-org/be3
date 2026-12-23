@@ -23,6 +23,9 @@ pub struct Run<A> {
     pub holds: Holds<A>,
     pub shown: Shown,
     pub pacing: Pacing,
+    /// The frames asked of the app as it was last sent something it answers with one
+    /// (`send_for_frame`), once it was.
+    sent_at: Option<u64>,
     /// The screens last sent (`AppCall::Screens`).
     pub screens: Vec<ScreenRequest>,
     /// The app's screens as the host lays them out: its last layout, with the anchored views it
@@ -70,6 +73,7 @@ impl<A> Run<A> {
             holds: Holds::default(),
             shown: Shown::default(),
             pacing: Pacing::default(),
+            sent_at: None,
             screens: Vec::new(),
             layout: ScreenLayout::default(),
             told: Told::new(preferences),
@@ -118,8 +122,22 @@ impl<A> Run<A> {
     /// asks it for one if there are any (`Pacing::need_if`). Answers what to send now
     /// (`queue`).
     pub fn send_for_frame(&mut self, messages: Vec<AppCall>) -> Vec<AppCall> {
-        self.pacing.need_if(!messages.is_empty());
+        if !messages.is_empty() {
+            self.pacing.need();
+            self.sent_at = Some(self.pacing.answered().0);
+        }
         self.queue(messages)
+    }
+
+    /// What it was last sent for a frame (`send_for_frame`), once it was, for `took_in`.
+    pub fn last_sent(&self) -> Option<u64> {
+        self.sent_at
+    }
+
+    /// Whether the app drew a frame that took in what it was sent up to `sent` (`last_sent`): what
+    /// a key pressed before changed is with whatever serves its editors by then.
+    pub fn took_in(&self, sent: Option<u64>) -> bool {
+        sent.is_none_or(|sent| self.pacing.answered().1 > sent)
     }
 
     /// Queues `messages` for the app, asking it for a frame if any comes with one

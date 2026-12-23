@@ -843,7 +843,8 @@ sends it. `Peer::write` does both.
 - **The unsent area.** A block whose access is refused (on a publish, a create,
   `summary`, or a drain refused `PermissionDenied`/`BlockNotFound` after
   re-reading the summary) moves its entries to `Peer::unsent`;
-  `restore_unsent` brings them back, `discard_unsent` deletes them, and
+  `restore_unsent` brings them back, `discard_unsent` deletes them (with the
+  refused entries of its log, which `expire_unsent`, on a company's timer, keeps), and
   `UnsentBlock::offerable` says the summary allows editing again.
   `UnsentBlock::belongs_to` names the block one its parent holds by metadata (a
   search index, a thumbnail, settings, an edit kind) belongs to: be-host-stack's
