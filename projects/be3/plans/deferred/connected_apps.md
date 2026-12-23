@@ -1,7 +1,8 @@
 # Connected apps
 
-Depends on: a versioned server protocol, which no plan covers yet. Unfiled
-has landed (projects/be3/guides/blocks/workspaces.md).
+Depends on: projects/be3/plans/a_smaller_server_protocol.md, all of it (step 1 designs the app
+records this needs); and a versioned server protocol, which no plan covers yet. Unfiled has
+landed (projects/be3/guides/blocks/workspaces.md).
 
 A third party's own product (its own website, login and servers) that connects
 to a person's be3 account and reads and edits their blocks. Until block apps
@@ -19,7 +20,7 @@ up with it. This plan is what to build once that changes.
   always supported.
 - No registration and no involvement from us: anyone can publish an app. The
   permission boundaries carry the safety.
-- A third party never holds an account's identity secret or its scope keys.
+- A third party never holds an account's identity secret or its spaces' keys.
 - Blocks an app makes, or blocks of its types the person makes anywhere, are
   reachable wherever they are in the tree; no app depends on where a file sits,
   except the account's `Settings` block.
@@ -76,11 +77,11 @@ either:
   A new app owns no existing types, so by default it reaches only what its own
   software made, which is what keeps open publishing safe. The app's own
   settings kinds are owned types too.
-- **an app grant on the block or above it names the publisher.** An app grant
-  is a share whose recipient is a publisher instead of a person: made by
-  someone with Manage, inherited down the tree like any grant
-  (`projects/be3/decisions/block_access_is_the_highest_grant_on_the_path_up.md`), at most
-  Edit. A website builder needs every block under a site's folder: Ben grants
+- **an app grant on the block's space, or one including it, names the
+  publisher.** An app grant is a share whose recipient is a publisher instead
+  of a person: a record in the space's access log, signed by someone with
+  Manage and inherited by the spaces inside like any grant, at most Edit.
+  Granting on a folder makes it a space of its own, as sharing it does. A website builder needs every block under a site's folder: Ben grants
   it on the folder, shares the workspace with Cara, and Cara's Website builder
   edits the site with no setup. This draws the line sharing already draws:
   whoever manages a folder decides who reaches what's in it, including what
@@ -92,8 +93,24 @@ shared with Ben stays closed to Ben's Canvas Pro until Ada grants it; a
 "Ben wants to open this with Canvas Pro" request makes that one step. A company
 can grant an app on a workspace or the organization.
 
-The server enforces this: it knows every block's type and the grants. The
-connection's token can't share, manage contacts, invite, change membership or
+**The person's devices decide what a connection reaches**, since the server
+knows no types. A device that sees a block the rules above cover sends
+`Reach`, naming the item, its data key wrapped for the connection, and why:
+its own type, or the space whose log grants the app. It checks the type in the
+sealed header, which the server can't make up, and an app grant on the signed
+log. The server serves a connection only the items reached for it and those it
+made, at most at the person's own role, and drops a `Reach` at once when what
+it rests on ends: the person's access, the app grant, or a manager blocking
+connected apps in the space. So removing a grant needs nobody else online.
+
+- A block waits for one of the person's devices to be online, as it had to for
+  its key; one the app made itself is reached from the start.
+- Connecting an app has a device read the header of every block the person can
+  view, once, to find those of its types.
+- A modified client can reach any block its person can read for an app. They
+  could copy it out by hand, so the server does not try to stop it.
+
+A connection's token can't share, manage contacts, invite, change membership or
 organizations, pair, or set a recovery phrase. Sharing from inside an app is a
 link to be-host.
 
@@ -104,23 +121,22 @@ link to be-host.
   key, and keeps it itself (`RecoverySecret::seal_own`). The connection's record
   (app key, publisher, G) is sealed the same way, so devices ignore one the
   server made up or widened.
-- **Owned types.** Each data key of a block the connection reaches by type is
-  also wrapped under G. A device wraps at creation when a connection covers the
-  type, and otherwise through key work: `GetKeyWork` lists reachable blocks
-  with no wrap under G, and `Peer::tend` wraps them, as it seals `unsealed`
-  scope keys today. A block someone else made becomes readable once one of the
-  person's devices has been online. `PutKeys` must accept these wraps on blocks
-  the person may only view.
-- **App grants.** The person's own devices already hold the granted folder's
-  scope key, so they seal it to their own G; nobody else has to be online.
-  Devices trust the server about grants and roles today, so a forged app grant
-  would hand keys to an app the person connected; signing app grants with the
-  granter's identity key, checked against verified contacts, closes that.
-- **Rotation.** A device moving a block to a new key epoch wraps it under every
-  G that reaches it.
+- **Reached blocks.** Each `Reach` carries the block's data key wrapped under
+  G, for owned types and app grants alike, so an app never holds a space's key.
+  A device sends it as it makes a block a connection covers, and otherwise as
+  it follows the headers of the person's spaces (`Source::Items`). It needs
+  only Read on the block, since the row is the connection's, not the item's.
+- **App grants** are signed records checked back to the space's root, so the
+  server can't forge one.
+- **Rotation.** After a rotation each person's devices send `Reach` again with
+  the new key for their own connections, so an app may wait for one to be
+  online. Until then it reads what it could and its writes are refused.
 - **Ending access.** Disconnecting, removing a grant or blocking an app drops
-  the G wraps and the app's sessions, and records rotations for the blocks it
-  reached. Rotation is lazy (content isn't resealed), but costs one per block.
+  the `Reach` rows and the app's live data at once, and the spaces it reached
+  rotate, as for a member removed.
+- **What an app can't write.** Backlinks lie in the space's own item, which no
+  connection reaches. A person's device brings them up to date from the app's
+  saves.
 
 ## Connecting
 
@@ -148,27 +164,29 @@ or any other origin at runtime.
 An app creates a block of its type in the account's Unfiled
 (`block-location::unfiled`), never learning the root's id, and finds its blocks by id or
 by listing its types. The person files them later with a normal move (rekeying
-into the destination scope).
+into the destination space).
 
-- **Keys.** The app can't wrap under Unfiled's scope key, so it wraps the new
-  data key under G only; the person's devices open G and rewrap under the scope
-  key through key work.
+- **Keys.** The app can't wrap under Unfiled's space key, so it wraps the new
+  data key under G only; the person's devices open G and rewrap under the space's
+  key as they see the block.
 
 ## Listing
 
-A new listing answers the blocks of given types the account can view, across
-the graph. A connection sees names (sealed with keys it holds) but not folder
+`Source::Reached` answers and follows everything a connection reaches, with its
+keys, across spaces. A connection sees names (sealed with keys it holds) but not folder
 names, so an app shows a flat or recent list.
 
 ## In be-host
 
 - **The share menu** lists who outside the person's devices can read a block:
-  people, connected apps, and in-host apps with network access, such as
-  "Logicgame, through you" or "Website builder, through Ben". Revoking opens a
+  people, connected apps (from the block's `Reach` rows, whoever's connection
+  they are), and in-host apps with network access, such as "Logicgame, through
+  you" or "Website builder, through Ben". Revoking opens a
   modal explaining the access:
-  - through type ownership: block connected apps on this block (Manage; the
-    server enforces it and the block rotates, so even the app that made it can
-    no longer open it), or disconnect the app from the account;
+  - through type ownership: block connected apps on this block (Manage; the block
+    gets a space of its own, whose log says so and whose keys rotate, and the
+    server enforces it, so even the app that made it can no longer open it), or
+    disconnect the app from the account;
   - through an app grant: remove the grant, rotating what it covered.
 - **Settings** lists connections, with Disconnect.
 - **Organizations** can turn connected apps off, or allow only some, as a
@@ -192,6 +210,8 @@ names, so an app shows a flat or recent list.
   are.
 - **A connection reaching everything the person can view**: the people who
   shared those blocks never agreed to that app.
+- **The server matching a readable type or publisher on each block**: see
+  projects/be3/plans/a_smaller_server_protocol.md, "Rejected".
 - **Publishers endorsing other publishers' editors** for their types: it lets a
   publisher pass on access its users gave it. Use an app grant instead.
 
@@ -199,5 +219,6 @@ names, so an app shows a flat or recent list.
 
 - Whether type ids derived from a publisher key fit the frozen formats that
   name types, and how first-party types are listed as be3's.
-- Signing app grants (Keys, above).
+- Whom the server tells of another person's `Reach` rows, for the share menu,
+  and through which `Source`.
 - How an in-host app declares network access, decided with wasm app safety.
