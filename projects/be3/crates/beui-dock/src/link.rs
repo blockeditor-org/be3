@@ -232,18 +232,19 @@ pub struct DockKept {
     pub restore: Callback<DockState>,
 }
 
-/// Saves the layout of the dock a `DockHost` hosts below it, as it would a joined one: the first
-/// locally hosted `Docking` claims it (a dock nested in that one joins it and claims none).
-/// be-sdk-beui provides one in every editor's frame; an owner that saves its dock itself provides
-/// `DockKeeper::none()` above it.
+/// Saves the layout of the first `Docking` below it that joins no other dock, which claims it. It
+/// is handed what that dock's `DockHost` holds, or `None` where the platform hosts the dock
+/// elsewhere (`DockHostSlot::new`), whose layout the platform knows. be-sdk-beui provides one in
+/// every editor's frame; an owner that saves its dock itself provides `DockKeeper::none()` above
+/// it.
 #[derive(Clone)]
 pub struct DockKeeper {
-    keep: Option<Rc<dyn Fn(DockKept)>>,
+    keep: Option<Rc<dyn Fn(Option<DockKept>)>>,
     claimed: Rc<Cell<bool>>,
 }
 
 impl DockKeeper {
-    pub fn new(keep: impl Fn(DockKept) + 'static) -> Self {
+    pub fn new(keep: impl Fn(Option<DockKept>) + 'static) -> Self {
         Self {
             keep: Some(Rc::new(keep)),
             claimed: Rc::default(),
@@ -257,7 +258,7 @@ impl DockKeeper {
         }
     }
 
-    pub(crate) fn claim(&self) -> Option<Rc<dyn Fn(DockKept)>> {
+    pub(crate) fn claim(&self) -> Option<Rc<dyn Fn(Option<DockKept>)>> {
         if self.claimed.replace(true) {
             return None;
         }
