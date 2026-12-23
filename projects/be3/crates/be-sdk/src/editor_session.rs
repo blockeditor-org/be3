@@ -530,8 +530,17 @@ impl EditorSession {
         self.stopped_presenting || self.sent.as_ref() != Some(&*self.host.said())
     }
 
+    /// Whether it has yet to say its first word, which waits for its content: its placer shows
+    /// what it says of itself (its menu, its docks) with the editor itself, not ahead of it.
+    fn opening(&self) -> bool {
+        self.sent.is_none() && self.host.awaits_content()
+    }
+
     /// Whether it says something of itself or of a view that it has yet to send.
     pub(crate) fn owes_report(&mut self) -> bool {
+        if self.opening() {
+            return false;
+        }
         self.restated |= self.host.take_menus_changed();
         self.restated || self.restate()
     }
@@ -539,6 +548,9 @@ impl EditorSession {
     /// Adds to `commit` what it says of itself and of its views, where it differs from what it
     /// last sent.
     pub fn report_states(&mut self, commit: &mut be_sdk_api::LayoutCommit) {
+        if self.opening() {
+            return;
+        }
         let instance = self.instance;
         if self.restate() {
             let state = self.host.said().clone();

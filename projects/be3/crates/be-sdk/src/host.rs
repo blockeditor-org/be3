@@ -660,6 +660,8 @@ pub struct EditorHost {
     editable: Rc<Cell<bool>>,
     block_type: Rc<Cell<Option<Uuid>>>,
     client_id: Rc<Cell<Uuid>>,
+    /// Whether the instance's own content was heard of: it arrived, or why it does not.
+    heard_content: Rc<Cell<bool>>,
     /// What the account's settings on this device are read from (`opening.settings`).
     settings_blocks: Rc<RefCell<Rc<[(Uuid, Uuid)]>>>,
     view_block: Rc<Cell<Option<Uuid>>>,
@@ -1573,6 +1575,9 @@ impl EditorHost {
             | ToEditor::LogRead { .. }
             | ToEditor::Lacking { .. }
             | ToEditor::Failed(_)) => {
+                if block.is_none() {
+                    self.heard_content.set(true);
+                }
                 if self.followed.borrow().contains_key(&block) {
                     self.update_content(block, content);
                 }
@@ -1761,6 +1766,11 @@ impl EditorHost {
     #[cfg(test)]
     pub(crate) fn take_content_resend_requests(&self) -> Vec<Option<Uuid>> {
         std::mem::take(&mut self.resend_requests.borrow_mut())
+    }
+
+    /// Whether an editor of the instance reads its own content, which has yet to arrive.
+    pub(crate) fn awaits_content(&self) -> bool {
+        !self.heard_content.get() && self.followed.borrow().contains_key(&None)
     }
 
     pub fn watch_content(&self, block: Uuid, content_type: Uuid) {

@@ -158,7 +158,7 @@ impl<H: ServingHost + Default> ServedApp<H> {
         self.serving.report(instance, state);
     }
 
-    /// What the editor `instance` last said of itself, while it is open.
+    /// What the editor `instance` last said of itself, while it is open and once it said anything.
     pub fn said(&self, instance: EditorInstanceId) -> Option<&EditorState> {
         self.serving.said(instance)
     }

@@ -1029,6 +1029,12 @@ pub mod frames {
         /// nothing the lock hides shows after a lock request or a resume, and counts them as the
         /// lock drawn, which a suspend waits for.
         pub locked: bool,
+        /// Whether an editor the root shows has its content as of this frame, having shown nothing
+        /// before. What follows from it is still under way: its placer's header and docks take it
+        /// in, and it draws its views in the room they leave. A host that can wait on the root's
+        /// instances steps the root again in the same frame until they are done with that, so the
+        /// editor shows whole at once and not piece by piece.
+        pub opening: bool,
     }
 
     /// What the root asks of one window in a frame (`frame-done.windows`).

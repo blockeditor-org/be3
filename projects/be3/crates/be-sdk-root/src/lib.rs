@@ -601,6 +601,12 @@ impl Embedding {
         std::mem::take(&mut self.given_up)
     }
 
+    /// Whether an editor shown as an editor, not a preview, said its first word since this was last
+    /// asked (`frame-done.opening`): it does once its content is in.
+    pub fn take_opening(&self) -> bool {
+        (self.apps.iter()).fold(false, |opening, app| app.take_opening() || opening)
+    }
+
     /// The apps embedded, in the order they were.
     pub fn apps(&self) -> &[Embedded] {
         &self.apps

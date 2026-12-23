@@ -86,7 +86,7 @@ impl Serving {
             return;
         };
         blocks.state.opened = false;
-        blocks.state.said = Default::default();
+        blocks.state.said = None;
         blocks.state.context = None;
         blocks.state.published.forget_reported();
         blocks.forget_run(host, &self.app_id, instance);

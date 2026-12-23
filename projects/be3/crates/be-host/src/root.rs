@@ -198,6 +198,12 @@ pub(crate) const SHOWN: &str = "root";
 /// and the stores take what the files and the session wrote for that.
 const ROOT_PASSES: usize = 8;
 
+/// How long the frame an editor opens in waits past its deadline for what follows from it
+/// (`frame-done.opening`): the window keeps its last picture meanwhile, so a slow app gives the
+/// frame up and shows in the ones after.
+#[cfg(not(target_arch = "wasm32"))]
+const OPENING_PATIENCE: Duration = Duration::from_millis(500);
+
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
 /// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before
 /// the frame's `deadline`, at `now` plus the longest pass so far without its wait on apps
@@ -1148,6 +1154,8 @@ impl RootShell {
             let mut until = deadline;
             let mut longest_work = Duration::ZERO;
             let mut made_room = false;
+            // Until when the frame goes on for an editor that opens in it.
+            let mut opening: Option<Instant> = None;
             let window = loop {
                 let pass_started = Instant::now();
                 let Some(root) = &mut self.root else {
@@ -1164,6 +1172,8 @@ impl RootShell {
                     }
                 } else if request.clock_stopped {
                     root.finish_app_steps(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);
+                } else if let Some(patience) = opening {
+                    root.finish_opening(patience);
                 }
                 let done = match root.frame(request.clone(), until) {
                     Ok(done) => done,
@@ -1175,6 +1185,9 @@ impl RootShell {
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
                 let waited = root.waited();
+                if done.opening && !request.presents_late {
+                    opening.get_or_insert_with(|| Instant::now() + OPENING_PATIENCE);
+                }
                 let Some(window) = self.served(context, time, done) else {
                     return;
                 };
@@ -1205,17 +1218,21 @@ impl RootShell {
                 let served = !request.presents_late
                     && self.root.as_mut().is_some_and(|root| {
                         root.host_sent() > left
-                            || (request.clock_stopped && {
+                            || ((request.clock_stopped || opening.is_some()) && {
                                 // Once they finished their steps, so whether they owe the root
                                 // does not depend on how fast their threads ran.
-                                if self.sim.is_none() {
+                                if self.sim.is_some() {
+                                } else if request.clock_stopped {
                                     root.finish_app_steps(
                                         be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET,
                                     );
+                                } else if let Some(patience) = opening {
+                                    root.finish_opening(patience);
                                 }
                                 root.instances_owe()
                             })
                     });
+                let deadline = opening.unwrap_or(deadline);
                 let again = self.passes_again(served, passes, longest_work, deadline);
                 // What the root edits now opened the on-screen keyboard or closed it: this frame
                 // shows its windows in the room that leaves, so it is drawn again in it, apps
