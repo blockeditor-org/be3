@@ -1976,6 +1976,10 @@ pub struct Replicas<H: Host> {
     /// Blocks opened here while their creation waited in the outbox, or that this account may not
     /// view: they join their session once it is sent, or the account may (`created`).
     uncreated: HashSet<Uuid>,
+    /// Blocks this device holds nothing of to open, whose join failed for now while it was
+    /// connected: the host opens each again when due (`take_openings_due`), until it opens, fails
+    /// for good or closes.
+    unopened: HashMap<Uuid, be_sdk_type_guest::Retry>,
     /// Blocks whose replica opens beside the host's commands while its join is out (`open`).
     opening: HashMap<Uuid, EarlyOpening>,
     /// How many early opens (`Io::EarlyOpened`) were sent and not yet taken: the host is not
@@ -2088,6 +2092,7 @@ impl<H: Host> Replicas<H> {
             #[cfg(test)]
             held_calls: Vec::new(),
             uncreated: HashSet::new(),
+            unopened: HashMap::new(),
             opening: HashMap::new(),
             early_sent: Arc::default(),
             holding: HashSet::new(),
@@ -2687,6 +2692,30 @@ impl<H: Host> Replicas<H> {
             .is_some_and(|opening| !opening.closing)
     }
 
+    /// When the next of the blocks whose join failed for now is to be opened again.
+    pub fn opens_at(&self) -> Option<std::time::Duration> {
+        let soonest = self.unopened.values().filter_map(|retry| retry.at()).min();
+        soonest.map(std::time::Duration::from_millis)
+    }
+
+    /// The blocks whose join failed for now that are due to be opened again (`open_beside`).
+    pub fn take_openings_due(&mut self) -> Vec<Uuid> {
+        let now = self.modules.clock().now().as_millis() as u64;
+        self.unopened
+            .iter_mut()
+            .filter_map(|(block, retry)| retry.take_due(now).then_some(*block))
+            .collect()
+    }
+
+    /// Has the host open `block` again after a while (`opens_at`). Not while disconnected:
+    /// reconnecting opens what the host wants.
+    fn open_later(&mut self, peer: &Peer<H::Store>, block: Uuid) {
+        if peer.is_attached() {
+            let now = self.modules.clock().now().as_millis() as u64;
+            self.unopened.entry(block).or_default().failed(now);
+        }
+    }
+
     pub fn open_blocks(&self) -> Vec<Uuid> {
         self.blocks.keys().copied().collect()
     }
@@ -2839,8 +2868,11 @@ impl<H: Host> Replicas<H> {
                 ClientError::Locked(_) => match peer.holds_key(block).await {
                     Ok(holds) => holds,
                     // Whether the key is here cannot be told: neither locked nor opened, so
-                    // the kept edits stay as they are. It opens once the host reconnects.
-                    Err(error) if error.is_unreachable() => return Ok(()),
+                    // the kept edits stay as they are.
+                    Err(error) if error.is_unreachable() => {
+                        self.open_later(peer, block);
+                        return Ok(());
+                    }
                     Err(_) => false,
                 },
                 _ => true,
@@ -3087,8 +3119,18 @@ impl<H: Host> Replicas<H> {
             ClientError,
         >,
     ) -> Result<(), String> {
+        #[cfg(test)]
+        let joined = match self.failing_joins {
+            Some(failing) if joined.as_ref().is_ok_and(|(.., offline, _)| !offline) => {
+                Err(failing())
+            }
+            _ => joined,
+        };
         let joined = match joined {
-            Err(error) if unreachable(&error) && peer.known_summary(block).is_some() => {
+            Err(error) if error.is_for_now() && peer.known_summary(block).is_some() => {
+                if !unreachable(&error) {
+                    H::record_sync(shared, error);
+                }
                 let client = unjoined_client();
                 Ok((client, session_of(client), None, true, None))
             }
@@ -3101,8 +3143,11 @@ impl<H: Host> Replicas<H> {
                 }
                 let head = known_head_of(peer, block);
                 if head.is_some() && peer.held_head(block).is_none() {
-                    // Nothing to read: the block opens once the host reconnects, and meanwhile
+                    // Nothing to read: the block opens once its join succeeds, and meanwhile
                     // takes no edits it could never journal or publish.
+                    if !joins_later {
+                        self.open_later(peer, block);
+                    }
                     return Ok(());
                 }
                 (client, session_of(client), head, true, None)
@@ -3119,13 +3164,15 @@ impl<H: Host> Replicas<H> {
                 return Box::pin(self.open_beside((peer, shared), block, content_type, reader))
                     .await;
             }
-            // Out of reach with nothing kept here to open from: it opens once the host
-            // reconnects, and is loading till then.
-            Err(error) if unreachable(&error) => {
-                H::record(shared, error);
+            // Nothing is kept here to open from: it opens once its join succeeds, and is loading
+            // till then.
+            Err(error) if error.is_for_now() => {
+                H::record_sync(shared, error);
+                self.open_later(peer, block);
                 return Ok(());
             }
             Err(error) => {
+                self.unopened.remove(&block);
                 let reason = error.to_string();
                 H::record(shared, error);
                 return Err(reason);
@@ -3253,6 +3300,7 @@ impl<H: Host> Replicas<H> {
         if self.kept_stop_opening.remove(&block) {
             return None;
         }
+        self.unopened.remove(&block);
         self.next += 1;
         let replica = self.next;
         let organization = peer.organization();
@@ -4260,6 +4308,7 @@ impl<H: Host> Replicas<H> {
     }
 
     pub fn close(&mut self, block: Uuid) {
+        self.unopened.remove(&block);
         self.not_yet.remove(&block);
         self.retried.remove(&block);
         self.gone.remove(&block);
@@ -6494,6 +6543,7 @@ impl<H: Host> Replicas<H> {
     }
 
     pub fn disconnected(&mut self) {
+        self.unopened.clear();
         let replicas: Vec<ReplicaId> = self.open.keys().copied().collect();
         for replica in replicas {
             let Some(open) = self.open.get_mut(&replica) else {

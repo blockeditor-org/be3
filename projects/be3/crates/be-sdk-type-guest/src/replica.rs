@@ -37,20 +37,25 @@ pub(crate) const RETRY_CEILING: u64 = 60_000;
 
 /// When what failed is tried again, and how often it failed since it last went through.
 #[derive(Clone, Copy, Default)]
-struct Retry {
+pub struct Retry {
     at: Option<u64>,
     failures: u8,
 }
 
 impl Retry {
-    fn failed(&mut self, now: u64) {
+    /// When it is tried again, on the clock `failed` is told the time of.
+    pub fn at(&self) -> Option<u64> {
+        self.at
+    }
+
+    pub fn failed(&mut self, now: u64) {
         let wait = (RETRY_INTERVAL << self.failures.min(4)).min(RETRY_CEILING);
         self.failures = self.failures.saturating_add(1);
         self.at = Some(now + wait);
     }
 
     /// Whether its time has come, which it then waits for no more.
-    fn take_due(&mut self, now: u64) -> bool {
+    pub fn take_due(&mut self, now: u64) -> bool {
         self.at.take_if(|at| now >= *at).is_some()
     }
 

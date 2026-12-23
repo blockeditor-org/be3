@@ -518,7 +518,9 @@ the connection a stopping stack closed.
   comes to make it. One refused because this account lost the block goes on in
   a made-up session and is made again once this device hears that the account
   may view it (`created`), and one that lacks a key once keys arrive
-  (`unlocked`).
+  (`unlocked`). A block this device holds nothing of has no replica to ask:
+  the worker opens it again on the same waits (`Replicas::take_openings_due`),
+  its editors loading meanwhile.
 - **Stopping**: `be_host_stack::stop`, `stop_and_wait`. Tests stop as a crash
   would with `crash`: the worker ends without keeping the open blocks, so only
   what the device had written survives.

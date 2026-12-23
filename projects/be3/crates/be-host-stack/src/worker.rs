@@ -1786,6 +1786,7 @@ impl Session<'_> {
             }
             let wake_at = [
                 self.replicas.modules.wake_at(),
+                self.replicas.opens_at(),
                 self.retry_at(),
                 self.versions_due,
                 shared
@@ -2076,6 +2077,20 @@ impl Session<'_> {
                 self.drained_at = self.config.clock.now();
                 self.tasks.0.sync(peer, shared);
                 moved = true;
+            }
+            for block in self.replicas.take_openings_due() {
+                if let Some(content_type) = self.wanted.content_type(block) {
+                    open_wanted(
+                        peer,
+                        shared,
+                        &self.wanted,
+                        self.replicas,
+                        block,
+                        content_type,
+                        true,
+                    )
+                    .await;
+                }
             }
             moved |= pumped;
             step(shared, Some("the open blocks"));
