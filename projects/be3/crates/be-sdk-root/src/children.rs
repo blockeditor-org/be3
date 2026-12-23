@@ -4440,7 +4440,7 @@ pub(crate) mod thumbnails;
 
 pub use pictures::settle_pictures;
 use root_dock::RootDock;
-pub use root_dock::{OUTERMOST, RootBody};
+pub use root_dock::{OUTERMOST, RootBody, outermost_in};
 mod windows;
 
 #[cfg(test)]

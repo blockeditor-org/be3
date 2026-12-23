@@ -8,8 +8,9 @@
 use super::*;
 use be_sdk_api::{DockMessage, Occluder};
 
-/// The child the session's editor is to the root's dock.
-pub use be_sdk_app_host::docks::OUTERMOST;
+/// The child the session's editor is to the root's dock, and its view of a further display to the
+/// one there.
+pub use be_sdk_app_host::docks::{OUTERMOST, outermost_in};
 
 /// A body the root's dock shows: the view of its tab, dialog or bar
 /// (`ChildContent::DockTab`).
