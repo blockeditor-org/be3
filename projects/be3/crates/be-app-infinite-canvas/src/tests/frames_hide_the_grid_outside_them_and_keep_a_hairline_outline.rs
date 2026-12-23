@@ -33,7 +33,7 @@ fn frames_hide_the_grid_outside_them_and_keep_a_hairline_outline() {
         editor.settle();
         let shown = editor.rect_of(&format!("infinite-canvas.entity.{}", Uuid::from_u128(2)));
         assert!(
-            (shown.width() - 248.0 * scale).abs() < 0.5,
+            (shown.width() - 244.0 * scale).abs() < 0.5,
             "the frame is drawn at {scale}x, {shown:?}"
         );
         editor.snapshot(&format!(

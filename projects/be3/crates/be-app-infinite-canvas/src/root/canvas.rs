@@ -19,11 +19,11 @@ use crate::geometry::*;
 use super::grid::{GridLook, GridTile, GridTileItem};
 use super::menu::CanvasMenu;
 use super::overlay::{Badge, FrameBackdrop, Hint, Live, Overlay, PathGrips};
-use super::paint::{EntityPaint, Palette, arrowhead_size, resolve_color};
+use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color};
 use super::raster::{RasterGuideDrawing, raster_image, rastering};
-use super::sketch::{Sketch, SketchKey, rough_reach};
+use super::sketch::{Sketch, SketchKey};
 use super::state::{CanvasState, Gesture, Tool};
-use super::text::{EntityText, path_label_reach, text_region, writes};
+use super::text::{EntityText, text_region, writes};
 use crate::freehand::LiveStroke;
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
@@ -773,22 +773,7 @@ fn reference_of(entity: &CanvasEntity) -> Option<Uuid> {
     entity.block.filter(|_| entity.shape.embeds_block())
 }
 
+/// The box an entity is painted in: what it draws, with room for its softened edges.
 pub(crate) fn item_bounds(entity: &CanvasEntity) -> Rect {
-    let bounds = entity_bounds(entity);
-    let stroke = entity.style.stroke_width.max(0.0);
-    let margin = ITEM_MARGIN
-        + match entity.shape {
-            CanvasShape::Freehand => stroke * MOST_PRESSED_WIDTH,
-            CanvasShape::Path => stroke.max(arrowhead_size(stroke) * 0.5),
-            _ => stroke,
-        }
-        + rough_reach(entity);
-    let bounds = match entity.text.is_empty() || !entity.shape.has_points() {
-        true => bounds,
-        false => bounds.union(path_label_reach(entity)),
-    };
-    Rect::from_min_max(
-        pos2(bounds.min.x - margin, bounds.min.y - margin),
-        pos2(bounds.max.x + margin, bounds.max.y + margin),
-    )
+    drawn_bounds(entity).expanded(ITEM_MARGIN).rect()
 }

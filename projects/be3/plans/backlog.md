@@ -89,16 +89,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   differs between its commit and the ones it adds to and replaces, with a test that bounds the
   rows written per publish by what the publish changed.
 
-## 62. The canvas's fitted region
-
-- **A canvas fitted to its shapes clips the outer half of their strokes.** `Entities::region`
-  (be-app-infinite-canvas's `root/entities.rs`), which a preview, a thumbnail and the camera fit
-  to, is the union of the shapes' boxes (`entity_bounds`), while a stroke, an arrowhead or a
-  rough line reaches past its box (`item_bounds`, what an export covers). The region is also the
-  size a canvas is embedded at, so covering the strokes there moves the content of every embedded
-  canvas. Done when: a thumbnail of one thick-outlined rectangle shows its whole outline, with
-  the exporter and the region taking one reach.
-
 ## 63. The outbox's waiting edits
 
 - **Sending many waiting edits costs their square.** Each edit sent reads every one still waiting

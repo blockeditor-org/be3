@@ -24,14 +24,14 @@ use be_type_workspace::{FileContent, FileHeader};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-use crate::geometry::{TEXT_INSET, entity_bounds, point};
+use crate::geometry::{TEXT_INSET, WorldRect, entity_bounds, point};
 use be_sdk_beui::beui::CanvasView;
 
 use super::entities::Entities;
-use super::paint::{EntityPaint, Palette, resolve_color, with_opacity};
+use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color, with_opacity};
 use super::sketch::{Ink, Mark, Sketch};
 use super::text::{
-    font_px, prose, rich_state, text_box, text_region, text_style, text_turn, writes,
+    font_px, prose, rich_state, text_region, text_style, text_turn, writes,
 };
 use crate::raster::nearest_upscaled;
 use be_sdk_beui::{BlockInfo, BlockQuery, ContentProjection};
@@ -122,10 +122,10 @@ impl Scene {
             .collect();
         let (entities, area, clipped, background, name) = match selected.as_slice() {
             [frame] if frame.is_frame() => {
-                let area = world_rect(entity_bounds(frame));
+                let area = entity_bounds(frame).rect();
                 let inside = all
                     .into_iter()
-                    .filter(|entity| !entity.is_frame() && reach(entity).intersects(area))
+                    .filter(|entity| !entity.is_frame() && drawn_bounds(entity).rect().intersects(area))
                     .collect();
                 let background = frame.style.filled().map_or(theme.background, |fill| {
                     resolve_color(fill, theme.background)
@@ -149,7 +149,7 @@ impl Scene {
                     .into_iter()
                     .filter(|entity| !entity.is_frame())
                     .collect();
-                let Some(area) = chosen.iter().map(reach).reduce(|all, next| all.union(next))
+                let Some(area) = chosen.iter().map(drawn_bounds).reduce(WorldRect::union)
                 else {
                     return Err(Pending::Failed("There is nothing to export.".to_owned()));
                 };
@@ -160,7 +160,7 @@ impl Scene {
                     .and_then(|info| info.name())
                     .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| "Canvas".to_owned());
-                (chosen, area.expand(PADDING), false, theme.background, name)
+                (chosen, area.expanded(PADDING).rect(), false, theme.background, name)
             }
         };
         if entities.is_empty() {
@@ -236,20 +236,6 @@ impl Scene {
             })
             .collect();
         format!("{stem}.{extension}")
-    }
-}
-
-fn world_rect(bounds: crate::geometry::WorldRect) -> Rect {
-    Rect::from_min_max(
-        pos2(bounds.min.x, bounds.min.y),
-        pos2(bounds.max.x, bounds.max.y),
-    )
-}
-
-fn reach(entity: &CanvasEntity) -> Rect {
-    match entity.shape {
-        CanvasShape::Text => text_box(entity),
-        _ => super::canvas::item_bounds(entity),
     }
 }
 
