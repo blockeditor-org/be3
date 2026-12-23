@@ -311,8 +311,8 @@ struct State {
     /// (`Embedded::placed`).
     placed: Vec<ChildPlacements>,
     /// Whether an editor it shows as one said its first word since the root last asked
-    /// (`Embedded::take_opening`).
-    opening: bool,
+    /// (`Embedded::take_unsettled`).
+    unsettled: bool,
     /// Whether what its views placed changed since the root last read it (`Embedded::placed`):
     /// the root owes its host the frame that shows that.
     placing: bool,
@@ -580,7 +580,7 @@ impl Embedded {
             windows: HashMap::default(),
             window_changes: 0,
             placed: Vec::new(),
-            opening: false,
+            unsettled: false,
             placing: false,
             docks: Vec::new(),
             told: Vec::new(),
@@ -1569,9 +1569,10 @@ impl Embedded {
         Some((painted.width, painted.height))
     }
 
-    /// Whether an editor it shows as an editor said its first word since this was last asked.
-    pub(crate) fn take_opening(&self) -> bool {
-        std::mem::take(&mut self.state.borrow_mut().opening)
+    /// Whether an editor it shows as an editor said its first word, or a view sized by its content
+    /// took another size, since this was last asked.
+    pub(crate) fn take_unsettled(&self) -> bool {
+        std::mem::take(&mut self.state.borrow_mut().unsettled)
     }
 
     /// Whether its screen `screen` was last painted while its view still waited for something
@@ -3174,7 +3175,7 @@ impl State {
             }
             // The stack opened it again as another kind, which forgot what it said there too.
             if opened {
-                self.opening |= self.asked.iter().any(|screen| {
+                self.unsettled |= self.asked.iter().any(|screen| {
                     screen.instance == instance
                         && screen.placement == ViewPlacement::Parent(be_sdk_api::ParentView::Main)
                 });
@@ -3381,6 +3382,7 @@ impl State {
         }
         // A Running Apps panel lists the room each screen used.
         if changed {
+            self.unsettled = true;
             apps_changed();
         }
     }

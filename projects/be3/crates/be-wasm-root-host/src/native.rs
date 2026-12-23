@@ -211,9 +211,9 @@ impl Root {
     }
 
     /// Waits until the apps the root spawned finished the steps they are in, as `finish_app_steps`
-    /// does, but for no compile, and no longer than `until`: for a frame that shows an editor
-    /// opening (`frame-done.opening`).
-    pub fn finish_opening(&mut self, until: Instant) {
+    /// does, but for no compile, and no longer than `until`: for a frame that shows something
+    /// its placer has yet to make room for (`frame-done.unsettled`).
+    pub fn settle(&mut self, until: Instant) {
         self.wait_on_steps(be_wasm_guest_host::Deadline::at(until));
     }
 

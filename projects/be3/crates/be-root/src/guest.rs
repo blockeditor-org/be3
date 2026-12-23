@@ -2535,7 +2535,7 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
         apps_in_use: None,
         window_requests: Vec::new(),
         locked: false,
-        opening: false,
+        unsettled: false,
     }
 }
 
@@ -2962,7 +2962,7 @@ impl frames::exports::Guest for Root {
                 apps_in_use,
                 window_requests: root.displays.borrow_mut().take_requests(),
                 locked: root.lock.borrow().is_some(),
-                opening: embedding.take_opening(),
+                unsettled: embedding.take_unsettled(),
             }
         })
     }
