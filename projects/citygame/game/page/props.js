@@ -16,7 +16,7 @@ function initProps() {
   disp.tag = new Display(640, 440, .9); disp.map = new Display(1600, 860, .85); disp.lift = new Display(1088, 1088, 1); disp.clock = new Display(512, 256, 1.1); disp.board = PLAT.map(() => new Display(1024, 256, 1.1)); disp.train = [0, 1].map(() => new Display(768, 160, 1.1));
   for (const s of SCREENS) { if (s.k === 'slab') continue; const d = s.k === 'map' || s.k === 'plan' ? drawBoardMap(s) : s.k === 'clock' ? disp.clock : s.k === 'books' ? disp.books ??= new Display(1600, 860, .85) : disp.board[s.k], m = d.mesh(s.w, s.h); m.position.set(s.x, s.y, s.z); m.rotation.y = s.r * Math.PI / 2; scene.add(m); }
   for (const t of trains) for (const s of [-1, 1]) { const m = disp.train[t.k].mesh(2.0, .42); m.position.set(s * 23.42, 2.2, 0); m.rotation.y = -s * Math.PI / 2; t.g.add(m); }
-  const pm = disp.liftMesh = disp.lift.mesh(1.36, 1.36); pm.position.set(-1.062, 1.42, -.42); pm.rotation.y = Math.PI / 2; carMesh.add(pm);
+  disp.lift.mat.defines = { RIGID: 1 }; const pm = disp.liftMesh = disp.lift.mesh(1.36, 1.36); pm.position.set(-1.062, 1.42, -.42); pm.rotation.y = Math.PI / 2; carMesh.add(pm);
   // hands: parcel with an electronic address tag, or the folded-out map
   handScene = new THREE.Scene(); handCam = new THREE.PerspectiveCamera(70, 1, .03, 4); hand = new THREE.Group(); hand.matrixAutoUpdate = false; handScene.add(hand);
   const mk = fn => { const m = G = new Mesher(900); C = []; R = 0; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; fn(); const o = new THREE.Mesh(m.geo(), MAT.main); o.frustumCulled = false; return o; };
