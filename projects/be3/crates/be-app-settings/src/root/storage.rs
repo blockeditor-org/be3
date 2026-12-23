@@ -1,12 +1,8 @@
-use std::cell::RefCell;
-
 use be_sdk_beui::be_sdk_ui::bytes_label;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{
-    AccountStorage, BlockInfo, BlockQuery, BlockSize, BlockSizes, Editor, StorageUsageWatch,
-};
+use be_sdk_beui::{AccountStorage, BlockQuery, Editor, StorageUsageWatch};
 
 use uuid::Uuid;
 
@@ -102,43 +98,43 @@ fn Usage(usage: Memo<Option<AccountStorage>>) -> NodeId {
 fn BlocksBySize(editor: Editor) -> NodeId {
     let path = create_signal(Vec::<TreemapItem<Uuid>>::new());
     let level = create_memo(move || path.with(|path| path.last().map(|item| item.key)));
-    let listing = create_signal(None::<Listed>);
-    let kept: Stored<RefCell<Option<Scope>>> = store(RefCell::new(None));
-    let home = owner_scope().expect("the storage page is built inside a scope");
-    create_binding(move || {
-        let query = match level.get() {
-            None => BlockQuery::Roots,
-            Some(block) => BlockQuery::Children(block),
-        };
-        let scope = home.run(Scope::detached);
-        let watched = untrack(|| {
-            scope.run(|| Listed {
-                blocks: editor.watch_blocks(query),
-                sizes: editor.blocks().watch_sizes(query),
-                own: level
-                    .get()
-                    .map(|block| editor.blocks().watch_sizes(BlockQuery::Block(block))),
-            })
-        });
-        let previous = kept.value().borrow_mut().replace(scope);
-        listing.set(Some(watched));
-        drop(previous);
+    let query = create_memo(move || match level.get() {
+        None => BlockQuery::Roots,
+        Some(block) => BlockQuery::Children(block),
+    });
+    let blocks = create_memo(move || editor.watch_blocks(query.get()));
+    let sizes = create_memo(move || editor.blocks().watch_sizes(query.get()));
+    let own = create_memo(move || {
+        let block = level.get()?;
+        let sizes = editor.blocks().watch_sizes(BlockQuery::Block(block));
+        Some((block, sizes))
     });
     let items = create_memo(move || {
-        let Some(listed) = listing.get() else {
-            return Vec::new();
-        };
-        let mut items = tiles(&listed.blocks.get().unwrap_or_default(), |block| {
-            listed.sizes.of(block)
-        });
-        if let Some((block, own)) = level.get().zip(listed.own) {
-            let holder = editor.blocks().info(block);
-            items.extend(
-                holder
-                    .zip(own.of(block))
-                    .map(|(holder, size)| itself(&holder, size)),
-            );
-        }
+        let (listed, sizes) = (blocks.get().get().unwrap_or_default(), sizes.get());
+        let seen = listed
+            .iter()
+            .filter(|info| info.access.can_view() && !info.deleted);
+        let mut items: Vec<TreemapItem<Uuid>> = seen
+            .filter_map(|info| {
+                let size = sizes.of(info.id).ok()??;
+                Some(TreemapItem {
+                    key: info.id,
+                    label: info.file_name().unwrap_or_else(|| "Untitled".to_owned()),
+                    size: size.tree,
+                    opens: size.tree > size.own,
+                })
+            })
+            .collect();
+        items.extend(own.get().and_then(|(block, sizes)| {
+            let name = editor.blocks().info(block)?.file_name();
+            let name = name.unwrap_or_else(|| "This block".to_owned());
+            Some(TreemapItem {
+                key: block,
+                label: format!("{name} itself"),
+                size: sizes.of(block).ok()??.own,
+                opens: false,
+            })
+        }));
         items
     });
     view! {
@@ -150,45 +146,5 @@ fn BlocksBySize(editor: Editor) -> NodeId {
             tile_test_id="settings.storage.block"
             up_test_id="settings.storage.up"
         />
-    }
-}
-
-/// What one level lists and what each takes, and at a block what it takes itself.
-#[derive(Clone, PartialEq)]
-struct Listed {
-    blocks: Memo<Ready<Vec<BlockInfo>>>,
-    sizes: BlockSizes,
-    own: Option<BlockSizes>,
-}
-
-/// Each block listed as a tile of its tree size, once the host said it.
-fn tiles(listed: &[BlockInfo], size: impl Fn(Uuid) -> Option<BlockSize>) -> Vec<TreemapItem<Uuid>> {
-    listed
-        .iter()
-        .filter(|info| info.access.can_view() && !info.deleted)
-        .filter_map(|info| {
-            let size = size(info.id)?;
-            Some(TreemapItem {
-                key: info.id,
-                label: info.file_name().unwrap_or_else(|| "Untitled".to_owned()),
-                size: size.tree,
-                opens: size.tree > size.own,
-            })
-        })
-        .collect()
-}
-
-/// The tile of a block's own bytes, inside it beside its children.
-fn itself(holder: &BlockInfo, size: BlockSize) -> TreemapItem<Uuid> {
-    TreemapItem {
-        key: holder.id,
-        label: format!(
-            "{} itself",
-            holder
-                .file_name()
-                .unwrap_or_else(|| "This block".to_owned())
-        ),
-        size: size.own,
-        opens: false,
     }
 }

@@ -209,9 +209,9 @@ struct Followed {
 }
 
 impl BlockSizes {
-    /// The size of listed block `id`, None until the host answers: a reader runs again only
-    /// when that block's size changes.
-    pub fn of(&self, id: Uuid) -> Option<BlockSize> {
+    /// The size of block `id`: loading until the host answers, and none of a block the query does
+    /// not list or one whose size the host cannot say. A reader runs again only when it changes.
+    pub fn of(&self, id: Uuid) -> Ready<Option<BlockSize>> {
         let Followed { changes, watch } = &*self.0;
         let changed = changes
             .borrow_mut()
@@ -224,7 +224,7 @@ impl BlockSizes {
             .1
             .handle();
         changed.track();
-        watch.of(id)
+        ready(watch.of(id))
     }
 }
 

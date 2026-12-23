@@ -168,6 +168,10 @@ impl BlockStore for Linked<'_> {
     fn watch_opened(&mut self, _: EditorInstanceId, _: OpId, subject: Subject) -> bool {
         if let Some((_, value)) = self.link.values.iter().find(|(set, _)| *set == subject) {
             self.link.held.offer(subject, value);
+        } else if let Subject::History(_) = subject {
+            // The host answers for any block, one with nothing to undo too.
+            let nothing = BlockValue::History(history(Default::default()));
+            self.link.held.offer(subject, &nothing);
         }
         true
     }

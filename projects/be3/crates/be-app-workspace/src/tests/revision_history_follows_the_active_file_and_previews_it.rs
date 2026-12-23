@@ -33,8 +33,25 @@ fn revision_history_follows_the_active_file_and_previews_it() {
             .any(|call| matches!(call, HostCall::ListRevisions { .. })),
         "nothing is listed while the History tab is behind another: {asked:?}"
     );
+    fixture.test.set_histories([(
+        opened,
+        be_sdk_beui::BlockHistory {
+            head: Some([2; 32]),
+            ..Default::default()
+        },
+    )]);
     fixture.show_history();
-    let request = listing(&mut fixture, opened);
+    let mut asked: Vec<_> = fixture
+        .test
+        .take_requests()
+        .into_iter()
+        .filter_map(|call| match call {
+            HostCall::ListRevisions { reply, .. } => Some(reply),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked.len(), 1, "showing the tab lists the history once");
+    let request = asked.remove(0);
     fixture.test.answer(
         request,
         Ok(whole(vec![

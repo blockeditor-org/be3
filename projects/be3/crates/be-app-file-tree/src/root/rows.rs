@@ -14,12 +14,13 @@ use be_sdk_beui::be_block::{HomeContent, SettingsContent, my_files};
 use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
 use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStateKind};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
-use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_BOXES, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK,
     ICON_USERS, named,
 };
+use be_sdk_beui::beui::input::{PointerInput, PointerStage};
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::{PointerId, Thumbhash};
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
@@ -425,7 +426,7 @@ impl Container {
     fn watch(
         editor: Editor,
         arrangements: Arrangements,
-        pointed: ReadSignal<bool>,
+        pointed: Memo<bool>,
         query: BlockQuery,
     ) -> Self {
         let client = editor.blocks();
@@ -448,23 +449,32 @@ impl Container {
             })
         });
         let listing = Listing::watch(&client, query, move |info| {
-            let size = || {
-                let sizes = sizes.get();
-                sizes.map_or(0, |sizes| sizes.placing(info.id, pointed))
+            let size = match sizes.get() {
+                Some(sizes) => sizes.placing(info.id, pointed),
+                None => Ok(0),
             };
-            let key = sort.get().key(&info, editor.block_types().as_ref(), size);
+            let types = editor.block_types();
+            let key = size.map(|size| sort.get().key(&info, types.as_ref(), size));
             let shown = query != BlockQuery::Shared || !is_system(info.block_type);
-            shown.then(|| (key, Child::listed_in(block, &info)))
+            shown.then(|| key.map(|key| (key, Child::listed_in(block, &info))))
         });
         let holder = create_memo(move || {
             let info = block.and_then(|id| client.info(id));
             info.map(|info| Holder::of(editor.block_types().as_ref(), &info))
         });
+        let last = RefCell::new(None::<Vec<Child>>);
         Self {
             children: Patient::new(move || {
-                let mut listed = listing.read()?;
+                let listed: Ready<Vec<_>> = listing.read()?.into_iter().collect();
+                // Until the sizes to sort by come, it stays as it was.
+                if let (Err(Pending::Loading), Some(last)) = (&listed, &*last.borrow()) {
+                    return Ok(last.clone());
+                }
+                let mut listed = listed?;
                 listed.sort_by(|(left, _), (right, _)| left.cmp(right));
-                Ok(listed.into_iter().map(|(_, child)| child).collect())
+                let children: Vec<Child> = listed.into_iter().map(|(_, child)| child).collect();
+                last.replace(Some(children.clone()));
+                Ok(children)
             }),
             holder,
             sizes,
@@ -486,23 +496,24 @@ impl PartialEq for Sizes {
 }
 
 impl Sizes {
-    fn of(&self, id: Uuid) -> Option<u64> {
-        self.now.of(id).map(|size| size.tree)
+    /// What `id` and all below it take, loading until the host answers.
+    fn of(&self, id: Uuid) -> Ready<Option<u64>> {
+        Ok(self.now.of(id)?.map(|size| size.tree))
     }
 
-    /// The size `id` is placed by: the one it has, but while the pointer is over the files the
-    /// one it had, so that no row moves from under it as someone types.
-    fn placing(&self, id: Uuid, pointed: ReadSignal<bool>) -> u64 {
-        let now = self.of(id);
+    /// The size `id` is placed by: the one it has, but while `pointed` the
+    /// one it had, so that no row moves from under the pointer as someone types.
+    fn placing(&self, id: Uuid, pointed: Memo<bool>) -> Ready<u64> {
+        let now = self.of(id)?;
         let mut placed = self.placed.borrow_mut();
-        match (pointed.get(), placed.get(&id), now) {
+        Ok(match (pointed.get(), placed.get(&id), now) {
             (true, Some(was), _) => *was,
             (_, _, Some(now)) => {
                 placed.insert(id, now);
                 now
             }
             (_, _, None) => 0,
-        }
+        })
     }
 }
 
@@ -558,8 +569,10 @@ pub(crate) struct Tree {
     expanded: Signal<HashSet<Uuid>>,
     collapsed: Signal<HashSet<Uuid>>,
     entered: Signal<Option<RowKey>>,
-    /// Whether the pointer is over the files.
-    pointed: Signal<bool>,
+    /// Whether the mouse is over the files.
+    hovered: Signal<bool>,
+    /// The pointers, fingers too, pressing since they came down on the files.
+    pressing: Signal<Vec<PointerId>>,
 }
 
 impl Tree {
@@ -568,7 +581,13 @@ impl Tree {
         let collapsed = create_signal(HashSet::<Uuid>::new());
         let folded = create_signal(Folded::default());
         let entered = create_signal(None::<RowKey>);
-        let pointed = create_signal(false);
+        let hovered = create_signal(false);
+        let pressing = create_signal(Vec::<PointerId>::new());
+        let drag = editor.drag();
+        // Whether a row could be under a pointer, which it must not move from.
+        let pointed = create_memo(move || {
+            hovered.get() || pressing.with(|held| !held.is_empty()) || drag.with(Option::is_some)
+        });
         editor.view_state::<Opened>().keep(
             move |opened| {
                 if let Some(opened) = opened {
@@ -605,7 +624,7 @@ impl Tree {
         );
         let host = editor.host();
         let containers: Containers = Rc::new(KeyedItems::new(move |query| {
-            Container::watch(editor, arrangements, pointed.read_only(), query)
+            Container::watch(editor, arrangements, pointed, query)
         }));
         let client = editor.blocks();
         let pins = KeyedItems::new(move |section| {
@@ -646,7 +665,8 @@ impl Tree {
             expanded,
             collapsed,
             entered,
-            pointed,
+            hovered,
+            pressing,
         };
         create_binding(move || {
             let guest = role.get() == Some(AccountRole::Guest);
@@ -803,8 +823,21 @@ impl Tree {
         self.entered
     }
 
-    pub(crate) fn pointed(&self) -> Signal<bool> {
-        self.pointed
+    pub(crate) fn hovered(&self) -> Signal<bool> {
+        self.hovered
+    }
+
+    /// Hears each press over the files, which stays its owner's.
+    pub(crate) fn hear(&self, input: PointerInput) -> bool {
+        match input.stage {
+            PointerStage::Down => self.pressing.update(|held| held.push(input.pointer)),
+            PointerStage::Up | PointerStage::Cancel => {
+                self.pressing
+                    .update(|held| held.retain(|pointer| *pointer != input.pointer));
+            }
+            PointerStage::Move | PointerStage::Held => {}
+        }
+        false
     }
 
     /// Where each row is, in order, which changes only when the rows are placed anew, not for a
@@ -1107,7 +1140,7 @@ fn watch_row(
         let mut row = describe(editor.block_types().as_ref(), &place, &info, holder);
         row.size = container
             .and_then(|container| container.sizes.get())
-            .and_then(|sizes| sizes.of(id));
+            .and_then(|sizes| sizes.of(id).ok()?);
         // Neither a workspace nor an offer says its block's tags: the menus of both set none.
         let tagged = !row.section && !matches!(place.key, RowKey::Offer(_));
         let held = tagged.then(|| tags_of(&info.metadata));

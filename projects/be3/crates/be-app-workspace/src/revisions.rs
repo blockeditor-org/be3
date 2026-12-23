@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 
 use be_sdk_beui::beui::datetime::DateTime;
 use be_sdk_beui::beui::{NodeId, dock::TabId, reactive::*, styled::*};
-use be_sdk_beui::{ChildTarget, Editor, Pushed, answer};
+use be_sdk_beui::{ChildTarget, Editor, answer};
 use be_sdk_beui::{Revision, RevisionPreview, RevisionsPage};
 use uuid::Uuid;
 
@@ -78,20 +78,14 @@ impl RevisionHistory {
             let shown = workspace.on_dock_host(REVISIONS, |host, tab| host.is_shown(tab));
             target.get().filter(|_| shown == Some(true))
         });
-        let watch = RefCell::new(None);
-        create_binding(move || {
-            let watched = listed
-                .get()
-                .map(|item| editor.host().watch_history(item.id));
-            watch.replace(watched);
+        let history = create_memo(move || {
+            let item = listed.get()?;
+            Some((item.id, editor.history(item.id)))
         });
-        let changed = editor.pushed(Pushed::Histories);
-        let host = editor.host();
+        // None until the host answers, so that what it lists is what the head names.
         let head = create_memo(move || {
-            changed.track();
-            listed
-                .get()
-                .map(|item| (item.id, host.history(item.id).head))
+            let (block, history) = history.get()?;
+            Some((block, history.get()?.head))
         });
         let host = editor.host();
         let state = store(Requests::default());
@@ -180,7 +174,11 @@ impl RevisionHistory {
             let Some((block, commit)) = history.wanted.get() else {
                 return;
             };
-            let found = (shown.get() == Some(block)).then(|| {
+            // The rows of a listing before may lack it.
+            let listed = head.get().is_some_and(|(listed, _)| listed == block)
+                && !listing.pending()
+                && shown.get() == Some(block);
+            let found = listed.then(|| {
                 order.track();
                 rows.try_get(&commit).map(|row| row.get_untracked())
             });

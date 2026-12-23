@@ -9,8 +9,9 @@ use std::{
 
 use crate::asked::{Asked, Task, asking};
 use crate::graph::BlockParent;
+use crate::link::Subject;
 use crate::network::{Request, Response};
-use crate::state::Subscription;
+use crate::state::{Counted, Subscription};
 use be_lib_geometry::{Pos2, Rect, Vec2};
 use be_sdk_api::OfferedClipItem;
 use be_sdk_api::TopBar;
@@ -194,18 +195,6 @@ pub struct BlockHistory {
     pub restarted_at: Option<[u8; 32]>,
     /// Edits made with another build of the block's type were lost when it opened.
     pub lost_edits: bool,
-}
-
-/// Follows a block's undo history until dropped (`EditorHost::watch_history`).
-pub struct HistoryWatch {
-    host: EditorHost,
-    block: Uuid,
-}
-
-impl Drop for HistoryWatch {
-    fn drop(&mut self) {
-        self.host.unwatch_history(self.block);
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -660,16 +649,11 @@ pub struct EditorHost {
     artifacts: Rc<RefCell<HashMap<Uuid, ArtifactState>>>,
     watched_artifacts: Rc<RefCell<Vec<Uuid>>>,
     histories: Rc<RefCell<HashMap<Uuid, BlockHistory>>>,
-    /// How many `HistoryWatch`es follow each block.
-    watched_history: Rc<RefCell<std::collections::BTreeMap<Uuid, usize>>>,
     heads: Rc<RefCell<HashMap<Uuid, HeadRead>>>,
-    watched_heads: Rc<RefCell<Vec<Uuid>>>,
-    /// A watch of history, heads, artifacts or version changed since `take_block_subjects`.
+    /// A watch of artifacts, version or members changed since `take_block_subjects`.
     subjects_changed: Rc<Cell<bool>>,
     searches: Rc<RefCell<HashMap<crate::Search, crate::SearchResults>>>,
-    /// Each search watched, with how many watch it.
-    watched_searches: Rc<RefCell<std::collections::BTreeMap<crate::Search, usize>>>,
-    reported_searches: Rc<RefCell<Option<Vec<crate::Search>>>>,
+    watched_searches: Rc<Counted<crate::Search>>,
     simulated_access: Rc<RefCell<Vec<(Uuid, AccessLevel)>>>,
     version_status: Rc<RefCell<Option<be_sdk_api::VersionStatus>>>,
     version_watched: Rc<Cell<bool>>,
@@ -963,7 +947,7 @@ impl EditorHost {
         std::mem::take(&mut self.history_requests.borrow_mut())
     }
 
-    pub(crate) fn history_requested(&self, request: HistoryRequest) {
+    pub fn history_requested(&self, request: HistoryRequest) {
         self.history_requests.borrow_mut().push(request);
         self.push(Pushed::Shows);
     }
@@ -1196,43 +1180,13 @@ impl EditorHost {
 
     /// Follows a block's undo history, for `history` to say, until dropped: its head changes
     /// with every edit saved.
-    pub fn watch_history(&self, block: Uuid) -> HistoryWatch {
-        let mut watched = self.watched_history.borrow_mut();
-        let count = watched.entry(block).or_default();
-        *count += 1;
-        if *count == 1 {
-            self.subjects_changed.set(true);
-        }
-        HistoryWatch {
-            host: self.clone(),
-            block,
-        }
+    pub fn watch_history(&self, block: Uuid) -> Subscription {
+        self.graph.watches.hold(Subject::History(block))
     }
 
-    fn unwatch_history(&self, block: Uuid) {
-        let mut watched = self.watched_history.borrow_mut();
-        let Some(count) = watched.get_mut(&block) else {
-            return;
-        };
-        *count -= 1;
-        if *count == 0 {
-            watched.remove(&block);
-            self.histories.borrow_mut().remove(&block);
-            self.subjects_changed.set(true);
-        }
-    }
-
-    pub fn history(&self, block_id: Uuid) -> BlockHistory {
-        self.histories
-            .borrow()
-            .get(&block_id)
-            .copied()
-            .unwrap_or_default()
-    }
-
-    pub fn set_histories(&self, states: impl IntoIterator<Item = (Uuid, BlockHistory)>) {
-        *self.histories.borrow_mut() = states.into_iter().collect();
-        self.push(Pushed::Histories);
+    /// The undo history of a block watched, None until the host answers.
+    pub fn history(&self, block_id: Uuid) -> Option<BlockHistory> {
+        self.histories.borrow().get(&block_id).copied()
     }
 
     pub fn set_history(&self, block_id: Uuid, history: BlockHistory) {
@@ -1240,13 +1194,9 @@ impl EditorHost {
         self.push(Pushed::Histories);
     }
 
-    pub fn watch_head(&self, block: Uuid) {
-        let mut watched = self.watched_heads.borrow_mut();
-        if !watched.contains(&block) {
-            watched.push(block);
-            watched.sort();
-            self.subjects_changed.set(true);
-        }
+    /// Follows the head stored for a block, for `head` to say, until dropped.
+    pub fn watch_head(&self, block: Uuid) -> Subscription {
+        self.graph.watches.hold(Subject::Head(block))
     }
 
     pub fn head(&self, block: Uuid) -> Option<HeadRead> {
@@ -1258,24 +1208,9 @@ impl EditorHost {
         self.push(Pushed::Heads);
     }
 
-    /// Asks for a search's results (`search`), until as many `unwatch_search` calls let go.
-    pub fn watch_search(&self, search: crate::Search) {
-        *self
-            .watched_searches
-            .borrow_mut()
-            .entry(search)
-            .or_default() += 1;
-    }
-
-    pub fn unwatch_search(&self, search: &crate::Search) {
-        let mut watched = self.watched_searches.borrow_mut();
-        if let Some(count) = watched.get_mut(search) {
-            *count -= 1;
-            if *count == 0 {
-                watched.remove(search);
-                self.searches.borrow_mut().remove(search);
-            }
-        }
+    /// Follows a search's results, for `search` to say, until dropped.
+    pub fn watch_search(&self, search: crate::Search) -> Subscription {
+        self.watched_searches.hold(search)
     }
 
     /// A watched search's latest results; none until the host answers.
@@ -1284,20 +1219,18 @@ impl EditorHost {
     }
 
     pub(crate) fn take_search_watch(&self) -> Option<Vec<crate::Search>> {
-        let searches: Vec<crate::Search> = self.watched_searches.borrow().keys().cloned().collect();
-        let mut reported = self.reported_searches.borrow_mut();
-        if reported
-            .as_ref()
-            .map_or(searches.is_empty(), |reported| *reported == searches)
-        {
+        if !self.watched_searches.take_changed() {
             return None;
         }
-        *reported = Some(searches.clone());
-        Some(searches)
+        let watched = |search: &crate::Search| self.watched_searches.holds(search);
+        self.searches
+            .borrow_mut()
+            .retain(|search, _| watched(search));
+        Some(self.watched_searches.keys())
     }
 
     pub fn set_search(&self, search: crate::Search, results: crate::SearchResults) {
-        if !self.watched_searches.borrow().contains_key(&search) {
+        if !self.watched_searches.holds(&search) {
             return;
         }
         self.searches.borrow_mut().insert(search, results);
@@ -1508,35 +1441,21 @@ impl EditorHost {
 
     /// Everything the editor watches through `block-watch`, once it changed since the last
     /// call.
-    pub(crate) fn take_block_subjects(
-        &self,
-    ) -> Option<std::collections::BTreeSet<crate::link::Subject>> {
-        use crate::link::Subject;
-        let graph = self.graph.take_watch_changed();
-        if !(self.subjects_changed.replace(false) || graph) {
+    pub(crate) fn take_block_subjects(&self) -> Option<std::collections::BTreeSet<Subject>> {
+        let watched = self.graph.watches.take_changed();
+        if !(self.subjects_changed.replace(false) || watched) {
             return None;
         }
-        let mut subjects: std::collections::BTreeSet<Subject> = self
-            .graph
-            .watched()
-            .into_iter()
-            .map(Subject::Blocks)
-            .collect();
-        subjects.extend(self.graph.sized().into_iter().map(Subject::Sizes));
-        subjects.extend(
-            self.watched_history
-                .borrow()
-                .keys()
-                .copied()
-                .map(Subject::History),
-        );
-        subjects.extend(
-            self.watched_heads
-                .borrow()
-                .iter()
-                .copied()
-                .map(Subject::Head),
-        );
+        let holds = |subject: Subject| self.graph.watches.holds(&subject);
+        self.graph.let_go();
+        self.histories
+            .borrow_mut()
+            .retain(|block, _| holds(Subject::History(*block)));
+        self.heads
+            .borrow_mut()
+            .retain(|block, _| holds(Subject::Head(*block)));
+        let mut subjects: std::collections::BTreeSet<Subject> =
+            self.graph.watches.keys().into_iter().collect();
         subjects.extend(
             self.watched_artifacts
                 .borrow()
@@ -2890,11 +2809,21 @@ impl EditorHost {
 
     /// The queries whose blocks' sizes it follows.
     pub fn watched_sizes(&self) -> Vec<crate::BlockQuery> {
-        self.graph.sized()
+        let subjects = self.graph.watches.keys().into_iter();
+        let sizes = subjects.filter_map(|subject| match subject {
+            Subject::Sizes(query) => Some(query),
+            _ => None,
+        });
+        sizes.collect()
     }
 
     pub fn watched_blocks(&self) -> Vec<crate::BlockQuery> {
-        self.graph.watched()
+        let subjects = self.graph.watches.keys().into_iter();
+        let blocks = subjects.filter_map(|subject| match subject {
+            Subject::Blocks(query) => Some(query),
+            _ => None,
+        });
+        blocks.collect()
     }
 
     pub fn take_graph_commands(&self) -> Vec<crate::GraphCommand> {

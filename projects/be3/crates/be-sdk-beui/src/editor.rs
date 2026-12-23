@@ -592,8 +592,9 @@ impl Editor {
     /// The head stored for `block`, loading until the host answers.
     pub fn stored_head(&self, block: Uuid) -> Memo<Ready<crate::HeadRead>> {
         let host = self.host();
-        host.watch_head(block);
+        let watch = host.watch_head(block);
         answered(self.pushed(Pushed::Heads), move || {
+            let _held = &watch;
             host.head(block).ok_or(Pending::Loading)
         })
     }
@@ -612,9 +613,7 @@ impl Editor {
             let Some(asked) = search.get() else {
                 return;
             };
-            let host = watching.clone();
-            host.watch_search(asked.clone());
-            on_cleanup(move || host.unwatch_search(&asked));
+            crate::content::keep(watching.watch_search(asked));
         });
         create_memo(move || {
             changed.track();
@@ -678,7 +677,8 @@ impl Editor {
         (waker, woken)
     }
 
-    pub fn history(&self, block: Uuid) -> Memo<BlockHistory> {
+    /// The undo history of `block`, None until the host answers.
+    pub fn history(&self, block: Uuid) -> Memo<Option<BlockHistory>> {
         let host = self.host();
         let watch = host.watch_history(block);
         let changed = self.pushed(Pushed::Histories);
