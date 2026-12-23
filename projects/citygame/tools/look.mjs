@@ -7,7 +7,8 @@
 //   lookIn(TOWER, [x, y, z], [x, y, z]) the same within a tower, by its name; y from its ground floor
 //   hour(h)                            the time of day (13 to begin with)
 // --game is a built game or, to skip the build, a directory that links to game/'s layers, its page/index.html and
-// some built tables. --light traces the bounced light too, which takes minutes without a graphics card.
+// some built tables. --light traces the bounced light too, which takes minutes without a graphics card; without it the shade
+// is lit evenly from all sides.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -63,6 +64,14 @@ await page.evaluate(() => {
     };
     hour(13);
 });
+if (!process.argv.includes("--light"))
+    await page.evaluate(() => {
+        const even = (...c) => Object.assign(new THREE.DataTexture(new Float32Array(c), 1, 1, THREE.RGBAFormat, THREE.FloatType), { needsUpdate: true });
+        U.uVA.value = even(0.09, 0.09, 0.09, 1);
+        U.uWA.value = even(0, 0.5, 0, 0.3);
+        U.uVB.value = even(0.02, 0.015, 0.01, 1);
+        U.uWB.value = even(0, 0.5, 0, 0);
+    });
 for (const v of views) {
     const cut = v.indexOf("::"), name = v.slice(0, cut);
     const wrong = await page.evaluate((code) => { try { (0, eval)(code); settle(); return ""; } catch (e) { return e.stack; } }, v.slice(cut + 2));
