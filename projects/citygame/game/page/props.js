@@ -13,7 +13,7 @@ function say(t, s = 5) { note = t; noteT = s; $('#sr').textContent = t; }
 
 
 function initProps() {
-  disp.tag = new Display(640, 440, .9); disp.map = new Display(1600, 860, .85); disp.lift = new Display(1088, 1088, 1); disp.clock = new Display(512, 256, 1.1); disp.board = [0, 1].map(() => new Display(1024, 256, 1.1)); disp.train = [0, 1].map(() => new Display(768, 160, 1.1));
+  disp.tag = new Display(640, 440, .9); disp.map = new Display(1600, 860, .85); disp.lift = new Display(1088, 1088, 1); disp.clock = new Display(512, 256, 1.1); disp.board = PLAT.map(() => new Display(1024, 256, 1.1)); disp.train = [0, 1].map(() => new Display(768, 160, 1.1));
   for (const s of SCREENS) { const d = s.k === 'map' || s.k === 'plan' ? drawBoardMap(s) : s.k === 'clock' ? disp.clock : s.k === 'books' ? disp.books ??= new Display(1600, 860, .85) : disp.board[s.k], m = d.mesh(s.w, s.h); m.position.set(s.x, s.y, s.z); m.rotation.y = s.r * Math.PI / 2; scene.add(m); }
   for (const t of trains) for (const s of [-1, 1]) { const m = disp.train[t.k].mesh(2.0, .42); m.position.set(s * 23.42, 2.2, 0); m.rotation.y = -s * Math.PI / 2; t.g.add(m); }
   const pm = disp.liftMesh = disp.lift.mesh(1.36, 1.36); pm.position.set(-1.062, 1.42, -.42); pm.rotation.y = Math.PI / 2; carMesh.add(pm);
@@ -56,7 +56,7 @@ const linkWord = (b, f) => { const d = f === b.g ? [] : (b.doors[f] || []).filte
 function drawBoards() {
   hangFloors();
   disp.clock.draw(clockText(), (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffb35a'; font(x, 700, 190); x.textAlign = 'center'; x.fillText(clockText(), w / 2, 192); });
-  for (const p of [0, 1]) { const o = PLAT[1 - p].name, rows = trains.map(t => { const s = t.s, here = s.at === p, v = here ? s.left : s.to === p ? s.left : s.left + (s.at !== undefined ? RUN : DWELL + RUN); return [`Track ${t.k + 1}`, o, here ? s.left > 2 ? 'Boarding' : 'Closing' : Math.ceil(v) + ' s', here]; });
+  for (const p of PS) { const rows = trains.map(t => { const s = t.s, here = s.at === p; let i = s.i, v = s.left; while (!here && CALLS[i % CALLS.length] !== p || !here && i === s.i) { v += i === s.i ? s.at !== undefined ? TRAIN.run : 0 : LEG; i++; } const o = PLAT[CALLS[(i + 1) % CALLS.length]].name; return [`Track ${t.k + 1}`, o, here ? s.left > 2 ? 'Boarding' : 'Closing' : Math.ceil(v) + ' s', here]; });
     disp.board[p].draw(rows.join('|'), (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); rows.forEach((r, i) => { const y = i * 128; if (i) { x.fillStyle = '#39424c'; x.fillRect(24, y - 1, w - 48, 3); } x.fillStyle = '#9fb0b6'; font(x, 500, 48); x.fillText(r[0], 32, y + 82); x.fillStyle = PAPER; font(x, 600, 74); x.fillText(r[1], 250, y + 90); x.fillStyle = '#ffb35a'; x.textAlign = 'right'; x.fillText(r[2], w - 32, y + 90); x.textAlign = 'left'; }); }); }
   for (const t of trains) { const s = t.s, a = s.at !== undefined ? PLAT[s.at].name + ' Central' : 'Next stop ' + PLAT[s.to].name, q = s.at !== undefined ? s.left > 1.4 ? 'Doors close in ' + Math.ceil(s.left - 1.4) + ' s' : 'Doors closing' : Math.ceil(s.left) + ' s'; disp.train[t.k].draw(a + q, (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); x.fillStyle = PAPER; font(x, 600, 60); x.fillText(a, 28, 68); x.fillStyle = '#ffb35a'; font(x, 500, 52); x.fillText(q, 28, 134); }); }
 }
