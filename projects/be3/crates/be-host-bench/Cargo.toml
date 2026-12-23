@@ -16,7 +16,12 @@ be-server = { path = "../be-server" }
 be-tool-bench = { path = "../be-tool-bench" }
 beui-layer-drive = { path = "../beui-layer-drive" }
 be-lib-build-id = { path = "../be-lib-build-id" }
+be-type-chat = { path = "../be-type-chat" }
+be-type-database = { path = "../be-type-database" }
 be-type-infinite-canvas = { path = "../be-type-infinite-canvas" }
+be-type-text = { path = "../be-type-text" }
+be-type-workspace = { path = "../be-type-workspace" }
+uuid = { workspace = true, features = ["v7"] }
 libc.workspace = true
 beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
