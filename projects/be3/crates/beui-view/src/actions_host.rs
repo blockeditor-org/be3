@@ -20,9 +20,10 @@ pub fn focus_ancestry() -> Vec<NodeId> {
     Active::focus_ancestry()
 }
 
-/// The window that has the keyboard, if any.
-pub fn key_window() -> Option<WindowId> {
-    Active::key_window()
+/// Whether `window` is of the view that has the keyboard: an editor's page and its tool bars,
+/// each a window of its own, are one.
+pub fn in_key_view(window: WindowId) -> bool {
+    Active::in_key_view(window)
 }
 
 /// Which window hosts which, as (hosted, host) pairs.

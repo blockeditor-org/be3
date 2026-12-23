@@ -256,6 +256,11 @@ impl Action {
         self.0.window.get()
     }
 
+    fn in_key_view(&self) -> bool {
+        self.window()
+            .is_none_or(beui_view::actions_host::in_key_view)
+    }
+
     fn belongs(&self, window: Option<WindowId>, host: &dyn Fn(WindowId) -> WindowId) -> bool {
         match (self.window(), window) {
             (Some(own), Some(window)) => host(own) == window,
@@ -537,9 +542,6 @@ impl Registry {
 
     fn root_key(&self, event: KeyEvent) -> bool {
         let path = beui_view::actions_host::focus_ancestry();
-        let window = beui_view::actions_host::key_window();
-        let hosts = beui_view::actions_host::window_hosts();
-        let host = |own: WindowId| host_of(&hosts, own);
         let scopes = self.scopes();
         let scoped = path
             .iter()
@@ -553,20 +555,17 @@ impl Registry {
         run_matching(
             actions
                 .iter()
-                .filter(|action| action.rooted(event.phase) && action.belongs(window, &host)),
+                .filter(|action| action.rooted(event.phase) && action.in_key_view()),
             event,
         )
     }
 
     fn outer_key(&self, at: &KeyAt, event: KeyEvent) -> bool {
         let actions = self.all();
-        let window = beui_view::actions_host::key_window();
-        let hosts = beui_view::actions_host::window_hosts();
-        let host = |own: WindowId| host_of(&hosts, own);
         run_matching(
             actions
                 .iter()
-                .filter(|action| action.listens(at, event.phase) && action.belongs(window, &host)),
+                .filter(|action| action.listens(at, event.phase) && action.in_key_view()),
             event,
         )
     }

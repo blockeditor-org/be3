@@ -491,8 +491,9 @@ Across windows:
   window and `true` gives it back; with nothing to give back, a dock window hands it to its shown
   tab (`window_focused` in `beui-dock-host/src/unstyled.rs`), else the document focuses the first
   focusable. Under `Placed` hosting, `Focused` moves the focus between windows instead.
-- Key listeners at `KeyAt::Window` and actions belong to the hosted window they are registered in
-  (`Document::host_window_of`), so two app views each keep their own Escape and shortcuts.
+- Key listeners at `KeyAt::Window` and actions are heard in the view of the window they are
+  registered in (`Document::window_in_key_view`), so two app views each keep their own Escape and
+  shortcuts, while an editor's page and tool bars, each a window of its own, share theirs.
 - Damage, scroll copies and raster scale are per window; every window is laid out at the
   context's scale.
 - Pointer input carries its window. A press held across into another window keeps dragging, its
