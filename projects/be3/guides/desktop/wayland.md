@@ -154,11 +154,11 @@ Buttons beyond beui's five are `PointerButton::Other` with their evdev code
 - **Shortcuts inhibitor** (`shortcuts_inhibit.rs`): while its window has the keyboard,
   `WindowInfo::inhibits_shortcuts` says so.
 - **Window drags** (`wl_data_device.start_drag`) go to the window the root's router says the
-  held pointer is over (`host-input.over`).
-  Only a shown window takes a drop, and the drag icon is not drawn (BE3-296). Files dragged in from
-  the platform (`drive grab FILE`, `drive drop`) become the compositor's own drag
-  (`selection/files.rs`) offering `text/uri-list`; the root takes them all for itself for now
-  (projects/be3/plans/backlog.md item 68).
+  held pointer, pen or finger is over (`host-input.over`). Only a shown window takes a drop, and
+  the drag icon is not drawn (BE3-296). Files dragged in from the platform (`drive grab FILE`,
+  `drive drop`) become the compositor's own drag (`selection/files.rs`) offering `text/uri-list`:
+  the root hands on those over a program's window (be-sdk-root's `Embedding::over_program`, then
+  `DesktopHost::drag_files`) and keeps the rest.
 
 ## Keyboard layouts
 

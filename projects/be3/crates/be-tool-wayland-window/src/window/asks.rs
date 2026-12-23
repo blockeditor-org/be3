@@ -2,8 +2,9 @@
 //! keyboard, and what it hears of it: a pointer lock, the desktop's shortcuts, a text field, the
 //! clipboard, and to be moved or resized by a press on it.
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 
+use wayland_client::protocol::wl_data_device_manager::DndAction;
 use wayland_client::protocol::{
     wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source, wl_pointer, wl_registry,
     wl_seat, wl_surface,
@@ -44,6 +45,11 @@ const KEY_G: u32 = 34;
 /// The evdev code of R, which has the next press resize it from its bottom right corner.
 const KEY_R: u32 = 19;
 
+/// The evdev code of F, which takes files dropped on the window.
+const KEY_F: u32 = 33;
+
+const FILES: &str = "text/uri-list";
+
 /// The evdev code of C, which copies a text.
 const KEY_C: u32 = 46;
 
@@ -63,6 +69,8 @@ pub(super) struct Asks {
     /// The key that said what the next press on the window does (G or R), and the serial of that
     /// press once it came.
     grab: Option<(u32, Option<u32>)>,
+    /// What is dragged over the window.
+    dragged: Option<wl_data_offer::WlDataOffer>,
     /// The keys pressed since it last asked.
     pressed: Vec<u32>,
 }
@@ -90,7 +98,7 @@ impl Asks {
                 self.texts = Some(registry.bind(name, 1, handle, ()));
             }
             "wl_data_device_manager" => {
-                self.copies = Some(registry.bind(name, 1, handle, ()));
+                self.copies = Some(registry.bind(name, 3, handle, ()));
             }
             _ => {}
         }
@@ -98,7 +106,7 @@ impl Asks {
 
     /// Whether `key` asks for something, which `ask` then does.
     pub(super) fn pressed(&mut self, key: u32) -> bool {
-        let asks = matches!(key, KEY_L | KEY_O | KEY_K | KEY_T | KEY_C);
+        let asks = matches!(key, KEY_L | KEY_O | KEY_K | KEY_T | KEY_C | KEY_F);
         if matches!(key, KEY_G | KEY_R) {
             self.grab = Some((key, None));
         }
@@ -170,6 +178,11 @@ impl Asks {
                 KEY_K => {
                     if let (Some(shortcuts), Some(seat)) = (&self.shortcuts, &self.seat) {
                         shortcuts.inhibit_shortcuts(surface, seat, handle, ());
+                    }
+                }
+                KEY_F => {
+                    if let (Some(copies), Some(seat)) = (&self.copies, &self.seat) {
+                        copies.get_data_device(seat, handle, ());
                     }
                 }
                 KEY_C => {
@@ -297,18 +310,54 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for State {
 
 impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         _: &wl_data_device::WlDataDevice,
-        _: wl_data_device::Event,
+        event: wl_data_device::Event,
         _: &(),
-        _: &Connection,
+        connection: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        match event {
+            wl_data_device::Event::Enter { serial, id, .. } => {
+                if let Some(offer) = &id {
+                    offer.accept(serial, Some(FILES.to_owned()));
+                    offer.set_actions(DndAction::Copy, DndAction::Copy);
+                    state.hear(Heard::Over);
+                }
+                state.asks.dragged = id;
+            }
+            wl_data_device::Event::Leave if state.asks.dragged.take().is_some() => {
+                state.hear(Heard::Out);
+            }
+            wl_data_device::Event::Drop => {
+                if let Some(offer) = state.asks.dragged.take()
+                    && dropped(&offer, connection).is_ok_and(|opened| opened)
+                {
+                    state.hear(Heard::Dropped);
+                }
+            }
+            _ => {}
+        }
     }
 
     wayland_client::event_created_child!(State, wl_data_device::WlDataDevice, [
         wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, ()),
     ]);
+}
+
+/// Whether every file `offer` dropped is where it says.
+fn dropped(offer: &wl_data_offer::WlDataOffer, connection: &Connection) -> std::io::Result<bool> {
+    let (mut read, write) = std::io::pipe()?;
+    offer.receive(FILES.to_owned(), std::os::fd::AsFd::as_fd(&write));
+    drop(write);
+    connection.flush().map_err(std::io::Error::other)?;
+    let mut files = String::new();
+    read.read_to_string(&mut files)?;
+    offer.finish();
+    Ok(!files.is_empty()
+        && (files.lines()).all(|file| {
+            (file.strip_prefix("file://")).is_some_and(|path| std::path::Path::new(path).exists())
+        }))
 }
 
 delegate_noop!(State: ignore wl_data_offer::WlDataOffer);

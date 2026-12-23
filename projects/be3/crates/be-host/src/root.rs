@@ -767,7 +767,7 @@ impl RootShell {
                     let picked = picked.and_then(|picked| {
                         picked
                             .map(|file| match dropped_size(&file) {
-                                Some(size) => Ok(keep_file(
+                                size @ Some(_) => Ok(keep_file(
                                     &mut self.dropped,
                                     &mut self.last_dropped,
                                     file,
@@ -1480,6 +1480,11 @@ impl RootShell {
                     input,
                     delivered.over.map(HostWindowId),
                 );
+                if let Some(drag) = &delivered.files {
+                    for drag in given(&mut self.dropped, drag) {
+                        Host::drag_files(drag);
+                    }
+                }
             }
         }
         // What the frame asks of each window. The platform shows the cursor and pointer lock of the
@@ -2053,24 +2058,20 @@ impl beui::native::Program for RootShell {
         let drag = match drag {
             be_lib_window_system::event::FileDrag::Hovered => FileDrag::Hovered,
             be_lib_window_system::event::FileDrag::Cancelled => FileDrag::Cancelled,
-            // One that cannot be read (a folder, or one it may not read) is left out, but the
-            // drop is handed on all the same, so the root ends the drag.
             be_lib_window_system::event::FileDrag::Dropped(file) => {
-                let dropped = dropped_size(file).map(|size| {
-                    keep_file(
-                        &mut self.dropped,
-                        &mut self.last_dropped,
-                        file.clone(),
-                        size,
-                    )
-                });
+                let dropped = keep_file(
+                    &mut self.dropped,
+                    &mut self.last_dropped,
+                    file.clone(),
+                    dropped_size(file),
+                );
                 if let Some(Taken::Files(_, FileDrag::Dropped(held))) =
                     self.window_input().last_mut()
                 {
-                    held.extend(dropped);
+                    held.push(dropped);
                     return true;
                 }
-                FileDrag::Dropped(dropped.into_iter().collect())
+                FileDrag::Dropped(vec![dropped])
             }
         };
         self.window_input().push(Taken::Files(window, drag));
@@ -2318,7 +2319,7 @@ fn keep_file(
     files: &mut std::collections::HashMap<u64, beui::DroppedFile>,
     last: &mut u64,
     file: beui::DroppedFile,
-    size: u64,
+    size: Option<u64>,
 ) -> be_wasm_root_api::input::DroppedFile {
     *last += 1;
     let name = Some(file.name.clone())
@@ -2329,6 +2330,24 @@ fn keep_file(
         id: *last,
         name,
         size,
+    }
+}
+
+/// What the files the root gave a program by id (`host-input.files`) do over it, as the platform
+/// said: one is let go of here, the program's own from now on.
+fn given(
+    files: &mut std::collections::HashMap<u64, beui::DroppedFile>,
+    drag: &be_wasm_root_api::input::FileDrag,
+) -> Vec<be_lib_window_system::event::FileDrag> {
+    use be_lib_window_system::event::FileDrag as Said;
+    use be_wasm_root_api::input::FileDrag;
+    match drag {
+        FileDrag::Hovered => vec![Said::Hovered],
+        FileDrag::Cancelled => vec![Said::Cancelled],
+        FileDrag::Dropped(dropped) => (dropped.iter())
+            .filter_map(|file| files.remove(&file.id))
+            .map(Said::Dropped)
+            .collect(),
     }
 }
 

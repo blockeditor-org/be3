@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Instant;
 
+use be_lib_window_system::event::FileDrag;
 use beui::reactive::*;
 use beui::{CursorIcon, CursorImage, ForwardedInput, Image, Input, Rect, Vec2};
 
@@ -97,6 +98,7 @@ impl Placed {
 struct Inner {
     windows: RefCell<HashMap<WindowId, Window>>,
     commands: RefCell<Vec<Command>>,
+    files: RefCell<Vec<FileDrag>>,
     input: RefCell<Vec<(WindowId, ForwardedInput, Option<WindowId>)>>,
     fullscreen_requests: RefCell<Vec<(WindowId, bool)>>,
     activate: Cell<Option<WindowId>>,
@@ -121,6 +123,7 @@ impl Windows {
         Self(store(Inner {
             windows: RefCell::new(HashMap::new()),
             commands: RefCell::new(Vec::new()),
+            files: RefCell::new(Vec::new()),
             input: RefCell::new(Vec::new()),
             fullscreen_requests: RefCell::new(Vec::new()),
             activate: Cell::new(None),
@@ -411,6 +414,16 @@ impl Windows {
         if !input.events.is_empty() {
             inner.input.borrow_mut().push((id, input, over));
         }
+    }
+
+    /// What files dragged from outside the host do over the window the pointer was last
+    /// delivered to.
+    pub fn drag_files(&self, drag: FileDrag) {
+        self.0.value().files.borrow_mut().push(drag);
+    }
+
+    pub(crate) fn take_files(&self) -> Vec<FileDrag> {
+        std::mem::take(&mut *self.0.value().files.borrow_mut())
     }
 
     pub(crate) fn painted(&self, id: WindowId) -> Option<Rc<Cell<bool>>> {
