@@ -1783,9 +1783,15 @@ impl Embedding {
     /// while the root's own surface has the focus, or the focused app edits no text.
     pub fn ime(&self, window: Option<u64>) -> Option<ImeArea> {
         let layer = self.windows.focused(window)?;
-        let (instance, surface) = app_surface(layer.surface)?;
-        let app = self.apps.iter().find(|app| app.instance() == instance)?;
-        let (area, raster) = app.ime(surface)?;
+        // A program window's points are its layer's.
+        let (area, raster) = match layer.surface {
+            Surface::Host(_) => (asks(&self.apps, layer.surface)?.ime?, 1.0),
+            surface => {
+                let (instance, surface) = app_surface(surface)?;
+                let app = self.apps.iter().find(|app| app.instance() == instance)?;
+                app.ime(surface)?
+            }
+        };
         Some(ime_in_window(area, raster, layer))
     }
 
@@ -1811,13 +1817,7 @@ impl Embedding {
     /// a screen it shows asks for them. Over the root's own surfaces the cursor is the default
     /// one: a root that draws its own controls sets its own.
     pub fn requests(&self, window: Option<u64>) -> Requests {
-        let mut requests = requests(&self.windows, window, |surface| {
-            let Some((instance, surface)) = app_surface(*surface) else {
-                return None;
-            };
-            let app = self.apps.iter().find(|app| app.instance() == instance)?;
-            app.window(surface)
-        });
+        let mut requests = requests(&self.windows, window, |surface| asks(&self.apps, *surface));
         // Something carried over an editor that takes it shows that it would land there.
         let accepted = self.carried.as_ref().is_some_and(|carried| {
             carried.over.as_ref().is_some_and(|(over, _)| {
@@ -1881,15 +1881,10 @@ impl Embedding {
         }
         self.follow_interceptor();
         let apps = &self.apps;
-        told.extend(self.windows.lock(|layer| {
-            let Some((instance, surface)) = app_surface(layer.surface) else {
-                return false;
-            };
-            apps.iter()
-                .find(|app| app.instance() == instance)
-                .and_then(|app| app.window(surface))
-                .is_some_and(|window| window.pointer_locked)
-        }));
+        told.extend(
+            self.windows
+                .lock(|layer| asks(apps, layer.surface).is_some_and(|asks| asks.pointer_locked)),
+        );
         Drawn {
             layers,
             own: self.forward(told).own,
@@ -2093,6 +2088,18 @@ fn anchored_chains(mut views: Vec<AnchoredView>) -> Vec<Chain> {
         }
     }
     chains
+}
+
+/// What `surface` asks of its window: a screen of one of `apps`, as its last layout applied
+/// said, or a program window, as its host last told. The root's own ask nothing here.
+pub(crate) fn asks(apps: &[Embedded], surface: Surface) -> Option<WindowRequests> {
+    if let Surface::Host(window) = surface {
+        return children::windows::asks(window);
+    }
+    let (instance, surface) = app_surface(surface)?;
+    apps.iter()
+        .find(|app| app.instance() == instance)?
+        .window(surface)
 }
 
 /// The app instance and its surface a layer showing `surface` shows: one of its screens, or a

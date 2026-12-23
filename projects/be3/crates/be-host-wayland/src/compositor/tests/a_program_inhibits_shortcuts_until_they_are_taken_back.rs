@@ -14,7 +14,8 @@ fn a_program_inhibits_shortcuts_until_they_are_taken_back() {
     };
     assert_eq!(inhibits(&mut harness), (Some(true), true));
 
-    harness.compositor().windows().restore_shortcuts();
+    // The host took Super+Escape.
+    harness.take_key(id, Key::Escape);
     harness.settle();
     assert_eq!(inhibits(&mut harness), (Some(false), false));
 }

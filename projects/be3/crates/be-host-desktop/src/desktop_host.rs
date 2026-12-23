@@ -139,6 +139,9 @@ pub trait DesktopHost {
 
     fn set_locked(_locked: bool) {}
 
+    /// The host has the platform's keyboard again: something outside it may have copied since.
+    fn refocused() {}
+
     /// The program windows listed, tracking what they are read from, so an effect over them
     /// (`publish_windows`) runs again when they change.
     fn listed() -> Vec<HostWindow> {

@@ -724,6 +724,12 @@ impl Compositor {
                 }
                 Forwarded::KeyTaken if state.keyboard_window() == Some(id) => {
                     state.interrupt_keys();
+                    // One that inhibits shortcuts has a key taken only as they are taken back.
+                    state.restore_shortcuts(id);
+                }
+                // The lock was taken back, rather than ending as the window lost the keyboard.
+                Forwarded::Input(Event::PointerUnlocked) if state.keyboard_window() == Some(id) => {
+                    state.release_pointer(id);
                 }
                 Forwarded::Input(Event::PointerMotion(delta))
                     if state.keyboard_window() == Some(id) =>
@@ -925,11 +931,6 @@ impl Compositor {
                     self.server.state.ping(id, now);
                 }
                 Command::Close(id) => self.force_close(id),
-                Command::RestoreShortcuts(id) => {
-                    self.server.state.restore_shortcuts(id);
-                    self.server.state.release_pointer(id);
-                    self.forced = true;
-                }
                 Command::Launch(launch) => self.launch(&launch, now),
             }
         }
@@ -1192,7 +1193,7 @@ impl Compositor {
         let state = &self.server.state;
         let typing = state
             .keyboard_window()
-            .and_then(|_| state.text_inputs.asks());
+            .and_then(|id| Some((id, state.text_inputs.asks()?)));
         self.windows.set_typing(typing);
         self.server.flush();
         self.ping_unowned(context);

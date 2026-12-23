@@ -62,7 +62,7 @@ impl Compositor {
         clipboard
             .asked
             .extend(state.take_asked_for_host_clipboard());
-        let refocused = context.input(|input| input.events.contains(&Event::Focus(true)));
+        let refocused = self.windows.take_refocused();
         clipboard.answer_asked();
         clipboard.check_host(context, refocused, state);
         for format in clipboard

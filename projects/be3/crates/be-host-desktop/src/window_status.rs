@@ -1,4 +1,4 @@
-use be_sdk_api::{MenuAsk, Picture};
+use be_sdk_api::{MenuAsk, Picture, WindowRequests};
 
 use crate::known_window::KnownWindow;
 use beui::Vec2;
@@ -18,6 +18,7 @@ pub struct WindowStatus {
     pub notice: Option<String>,
     pub menu: Option<MenuAsk>,
     pub size: Vec2,
+    pub asks: WindowRequests,
 }
 
 impl WindowStatus {
@@ -40,6 +41,7 @@ impl WindowStatus {
                 .or_else(|| (!window.responding).then(|| "Not responding".to_owned())),
             menu: window.menu,
             size: window.size,
+            asks: window.asks.clone(),
         }
     }
 

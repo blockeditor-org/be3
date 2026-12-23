@@ -37,7 +37,6 @@ pub struct WindowInfo {
 pub(crate) enum Command {
     Configure(WindowId),
     Close(WindowId),
-    RestoreShortcuts(WindowId),
     Launch(Launch),
 }
 
@@ -102,7 +101,8 @@ struct Inner {
     fullscreen_requests: RefCell<Vec<(WindowId, bool)>>,
     activate: Cell<Option<WindowId>>,
     focused: Cell<Option<WindowId>>,
-    typing: Cell<Option<u64>>,
+    typing: Cell<Option<(WindowId, u64)>>,
+    refocused: Cell<bool>,
     list: Signal<Vec<WindowInfo>>,
     revision: Signal<u64>,
     cursor: Signal<CursorIcon>,
@@ -126,6 +126,7 @@ impl Windows {
             activate: Cell::new(None),
             focused: Cell::new(None),
             typing: Cell::new(None),
+            refocused: Cell::new(false),
             list,
             revision,
             cursor,
@@ -267,12 +268,6 @@ impl Windows {
         self.push(Command::Close(id));
     }
 
-    pub fn restore_shortcuts(&self) {
-        if let Some(id) = self.focused() {
-            self.push(Command::RestoreShortcuts(id));
-        }
-    }
-
     pub fn run(&self, launch: Launch) {
         self.push(Command::Launch(launch));
     }
@@ -288,14 +283,26 @@ impl Windows {
         inner.windows.borrow_mut().insert(id, Window::default());
     }
 
-    pub(crate) fn set_typing(&self, typing: Option<u64>) {
-        self.0.value().typing.set(typing);
+    /// The host has the platform's keyboard again, so what is copied outside it may have changed.
+    pub fn refocused(&self) {
+        self.0.value().refocused.set(true);
     }
 
-    /// How many times programs asked for the on-screen keyboard, while the window with the
-    /// keyboard has a text field that takes what it types.
-    pub fn typing(&self) -> Option<u64> {
-        self.0.value().typing.get()
+    pub(crate) fn take_refocused(&self) -> bool {
+        self.0.value().refocused.take()
+    }
+
+    pub(crate) fn set_typing(&self, typing: Option<(WindowId, u64)>) {
+        if self.0.value().typing.replace(typing) != typing {
+            self.changed();
+        }
+    }
+
+    /// How many times programs asked for the on-screen keyboard, while `id` has the keyboard
+    /// and a text field that takes what it types.
+    pub fn typing(&self, id: WindowId) -> Option<u64> {
+        let (typing, asks) = self.0.value().typing.get()?;
+        (typing == id).then_some(asks)
     }
 
     pub(crate) fn forget(&self, id: WindowId) {

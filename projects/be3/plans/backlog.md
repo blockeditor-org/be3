@@ -134,18 +134,12 @@ Each fails a whole `./scripts/verify` when it flakes.
 
 ## 68. What a program's window lost to the root
 
-- **The root heeds none of what a program asks of the desktop beside its picture.** The compositor
-  still answers and tests each (be-host-wayland's `Windows` and `WindowInfo`), but nothing carries
-  it to the root: a pointer lock does not hold the platform's cursor (`pointer`), so a game's camera
-  stops at the screen's edge; a program that inhibits shortcuts still loses them to the desktop's
-  chords (`inhibits_shortcuts`), and Super+Escape takes nothing back (`restore_shortcuts`); a field
-  tapped does not open the on-screen keyboard (`typing`); a program's own title bar neither moves
-  nor resizes it (`grab`). Done when: each works under the root, with a host test of each.
-- **Files dropped on a program's window, and text copied outside.** `RootShell` takes the platform's
-  file drags and its focus for the root, so the compositor hears of neither
-  (`compositor/clipboard.rs`): a file dropped onto a program does nothing, and text copied outside a
-  desktop in a window never replaces what a program copied. Done when: a program under the root takes
-  both.
+- **A program's own title bar neither moves nor resizes it.** The compositor counts what it asks
+  (be-host-wayland's `Windows::grab`), but nothing carries it to the root. Done when: it does under
+  the root, with a host test.
+- **Files dropped on a program's window.** `RootShell` takes the platform's file drags for the root,
+  so the compositor hears of none (`compositor/clipboard.rs`, `carry_files`), and a file dropped
+  onto a program does nothing. Done when: a program under the root takes it.
 
 ## 69. A tab two docks deep, and its host's menu
 

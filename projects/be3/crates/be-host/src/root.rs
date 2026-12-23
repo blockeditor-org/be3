@@ -2023,6 +2023,10 @@ impl beui::native::Program for RootShell {
         time: Option<Instant>,
     ) -> bool {
         self.active |= activity(input);
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.core.desktop && matches!(input, Input::Focus(true)) {
+            Host::refocused();
+        }
         // Natively the root's own windows show in the document too: what lands in one is that
         // window's, in its pixels.
         #[cfg(not(target_arch = "wasm32"))]

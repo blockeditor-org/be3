@@ -13,7 +13,9 @@ fn taking_back_a_locked_pointer_lasts_until_its_window_is_clicked() {
     let _locked = harness.client.lock_pointer(&window.surface, &pointer);
     harness.settle();
 
-    harness.compositor().windows().restore_shortcuts();
+    let unlocked = (Input::PointerUnlocked, Instant::now());
+    let windows = harness.compositor().windows();
+    windows.deliver(id, [unlocked], None);
     harness.settle();
     harness.frame(vec![Input::PointerMotion(vec2(5.0, 0.0))]);
     harness.settle();

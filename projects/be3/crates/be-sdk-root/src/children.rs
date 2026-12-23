@@ -4328,7 +4328,7 @@ mod pictures;
 pub(crate) mod thumbnails;
 
 pub use pictures::settle_pictures;
-mod windows;
+pub(crate) mod windows;
 
 #[cfg(test)]
 mod tests;

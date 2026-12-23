@@ -614,5 +614,6 @@ fn window_state(
             width: size.x,
             height: size.y,
         }),
+        asks: status.asks,
     }
 }

@@ -191,7 +191,8 @@ own shortcuts included; a key the program should keep is a window capture
 `KeyEvent::target.program` says so (be-host's Ctrl+Shift+P opens its palette over app
 views but leaves it to a focused Wayland window). With
 `inhibits_shortcuts` (a remote desktop, a VM) only `.at(KeyAt::Host).capture()`
-actions answer: be-host's Super+L lock and be-host-wayland's Super+Escape
+actions answer. Under the root, a program window or an app's screen asks for the same with
+`WindowRequests::every_key`, which leaves the root its Super+L and Super+Escape
 (projects/be3/guides/desktop/wayland.md, Input).
 
 A document inside a host - an app's - intercepts the same way: the chords of
@@ -228,16 +229,16 @@ shows, and each frame offers only its own editor's commands.
 
 ## One input path
 
-Every embedded editor - an app's view, and each Wayland program's window in
-`be-host --desktop` - is a forwarding catcher: an `Interactive` with
+An app's view embedded in a document is a forwarding catcher: an `Interactive` with
 `on_forward` (and `hit_area` for the points it takes), handed a
 `ForwardedInput` of what beui routed to it: pointer events (with `over`, the
 catcher under the event, which a drag between Wayland windows needs), `Left`,
 `Focus`, `KeyTaken` (a press an action took while it had the focus), and keys,
 text, IME and drops. The host keeps no capture, hover or
-focus of its own (`be_host_wayland::Compositor` for a window), so capture, claims, overlays,
-focus, interception and the lock apply to both by one set of rules. Those rules
-are `be-lib-input-router`'s `Router`, which beui-core keeps one of per document
+focus of its own. A program window's input comes from the root's router, which
+`beui::Catch` turns into the same `ForwardedInput` for the compositor
+(`be_host_wayland::Windows::deliver`), so capture, claims, overlays, focus,
+interception and the lock apply to both by one set of rules. Those rules are `be-lib-input-router`'s `Router`, which beui-core keeps one of per document
 (`interact::forward`): a press holds its catcher per pointer and button until it
 lifts (a middle press that pans a camera holds none), a held scroll or touchpad
 gesture stays with the catcher it began on, a catcher hears `Left` once the

@@ -1,5 +1,6 @@
 use be_sdk_api::{
     HostWindow, HostWindowId, MenuAsk, Picture, Rect, Vec2, WindowKind, WindowOrigin,
+    WindowRequests,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +24,8 @@ pub struct KnownWindow {
     pub origin: WindowOrigin,
     pub note: Option<String>,
     pub menu: Option<MenuAsk>,
+    /// What it asks of the window that shows it.
+    pub asks: WindowRequests,
 }
 
 impl Default for KnownWindow {
@@ -44,6 +47,7 @@ impl Default for KnownWindow {
             raised: 0,
             rung: 0,
             minimized: 0,
+            asks: WindowRequests::default(),
             origin: WindowOrigin::default(),
             note: None,
             menu: None,
