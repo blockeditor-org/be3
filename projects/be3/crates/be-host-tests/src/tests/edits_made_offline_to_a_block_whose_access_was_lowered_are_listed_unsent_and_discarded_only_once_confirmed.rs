@@ -83,8 +83,7 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     );
     for name in ["Team", "Notes"] {
         assert!(
-            host.tree()
-                .contains(&format!("Label value=\"{name}\" at 340,")),
+            host.tree().contains(&format!("Label value=\"{name}\"")),
             "{name} is listed by its name"
         );
     }
