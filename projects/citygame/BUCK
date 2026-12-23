@@ -41,7 +41,9 @@ city_tables(
 # The game as it is served.
 filegroup(
     name = "game",
-    srcs = {"index.html": "game/page/index.html"} | {path.removeprefix("game/"): path for path in _PLAYER + glob(["game/page/*.js"])} | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]},
+    srcs = {"index.html": "game/page/index.html"}
+    | {path.removeprefix("game/"): path for path in _PLAYER + glob(["game/page/*.js"])}
+    | {"tables/" + table: ":tables[" + table + "]" for table in ["busy.js", "flow.js"]},
 )
 
 # One test a check, so that they run side by side and each is cached on its own.

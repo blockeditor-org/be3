@@ -30,7 +30,8 @@ def _city_tables_impl(ctx: AnalysisContext) -> list[Provider]:
     return [DefaultInfo(default_output = out, sub_targets = {name: [DefaultInfo(default_output = out.project(name))] for name in ["busy.js", "flow.js"]})]
 
 _city_tables = rule(
-    attrs = _NODE | {
+    attrs = _NODE
+    | {
         "srcs": attrs.list(attrs.source()),
         "_day": attrs.source(),
         "_make": attrs.source(),
@@ -40,7 +41,7 @@ _city_tables = rule(
 )
 
 def city_tables(name, srcs):
-    _city_tables(name = name, srcs = srcs, _day = "tools/days/day.js", _make = "tools/tables.mjs", _world = "checks/world.mjs")
+    _city_tables(name = name, _day = "tools/days/day.js", _make = "tools/tables.mjs", _world = "checks/world.mjs", srcs = srcs)
 
 # A check of the city (projects/citygame/AGENTS.md), run on a worker with the layers its directory names: checks/page/ in
 # Chromium with checks/page.mjs, the others in Node alone with checks/world.mjs. What it runs is laid out as the checkout
@@ -61,7 +62,8 @@ def _city_check_impl(ctx: AnalysisContext) -> list[Provider]:
     return [DefaultInfo(default_output = directory), RunInfo(args = command)]
 
 _city_check = rule(
-    attrs = _NODE | {
+    attrs = _NODE
+    | {
         "args": attrs.list(attrs.string(), default = []),
         "check": attrs.source(),
         "game": attrs.dep(),
