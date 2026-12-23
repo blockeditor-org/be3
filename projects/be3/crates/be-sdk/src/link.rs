@@ -401,7 +401,16 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
             }
             GraphCommand::Define { id, key, value } => {
                 let key = key.into_bytes();
-                act(instance, id, BlockCommand::Define { key, value });
+                let defined = under(instance, || {
+                    blocks::act(id.into_bytes(), BlockCommand::Define { key, value })
+                });
+                let host = host.clone();
+                spawn(async move {
+                    if defined.await.is_err() {
+                        host.definition_refused(id);
+                        host.waker().wake();
+                    }
+                });
                 continue;
             }
             GraphCommand::Act { id, command } => {
