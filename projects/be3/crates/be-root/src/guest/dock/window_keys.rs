@@ -1,30 +1,29 @@
-use be_sdk_beui::beui::Key;
-use be_sdk_beui::beui::dock_host::styled::DockHostLayout;
-use be_sdk_beui::beui::dock_host::styled::DockTabKeys;
-use be_sdk_beui::beui::dock_host::styled::DockWindowActions;
-use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Editor, ScreenLockedWatch, SuperKeptWatch};
-use beui::KeyAt;
+//! The window manager's keys, which act on the dock's floating windows: with none they do
+//! nothing.
+
+use beui::dock_host::styled::{DockHostLayout, DockTabKeys, DockWindowActions};
+use beui::reactive::*;
+use beui::styled::*;
+use beui::{Key, KeyAt};
 
 #[derive(Clone, Copy)]
-pub(crate) struct WindowKeys {
-    pub(crate) close: Chord,
-    pub(crate) snap_left: Chord,
-    pub(crate) snap_right: Chord,
-    pub(crate) maximize: Chord,
-    pub(crate) down: Chord,
-    pub(crate) show_desktop: Chord,
-    pub(crate) next_display: Chord,
-    pub(crate) previous_display: Chord,
-    pub(crate) next_of_app: Chord,
-    pub(crate) fullscreen: Chord,
-    /// The dock's Next tab and Previous tab, off Ctrl+Tab, which a program keeps.
-    pub(crate) tabs: DockTabKeys,
+struct WindowKeys {
+    close: Chord,
+    snap_left: Chord,
+    snap_right: Chord,
+    maximize: Chord,
+    down: Chord,
+    show_desktop: Chord,
+    next_display: Chord,
+    previous_display: Chord,
+    next_of_app: Chord,
+    fullscreen: Chord,
+    /// The dock's Next tab and Previous tab over programs.
+    tabs: DockTabKeys,
 }
 
 impl WindowKeys {
-    pub(crate) fn of(super_kept: bool) -> Self {
+    fn of(super_kept: bool) -> Self {
         match super_kept {
             false => Self {
                 close: Chord::key(Key::F4).alt(),
@@ -60,19 +59,25 @@ impl WindowKeys {
     }
 }
 
-/// The dock's Next tab and Previous tab on the desktop (`WindowKeys::tabs`).
-pub(super) fn tab_keys(editor: Editor) -> Memo<DockTabKeys> {
-    let super_kept = editor.watch::<SuperKeptWatch>();
-    create_memo(move || WindowKeys::of(super_kept.get()).tabs)
+/// The dock's Next tab and Previous tab: off Ctrl+Tab where the windows of programs show, which
+/// keep it.
+pub(super) fn tab_keys(programs: bool, keeps_super: bool) -> DockTabKeys {
+    match programs {
+        true => WindowKeys::of(keeps_super).tabs,
+        false => DockTabKeys::CTRL,
+    }
 }
 
+/// Binds the keys of `layout`'s windows, which do nothing while the session is `locked`.
 #[component]
-pub(super) fn WindowShortcuts(editor: Editor, host: DockHostLayout) -> DynamicSegment<ListItem> {
-    let super_kept = editor.watch::<SuperKeptWatch>();
-    let locked = editor.watch::<ScreenLockedWatch>();
+pub(super) fn WindowShortcuts(
+    layout: DockHostLayout,
+    keeps_super: Memo<bool>,
+    locked: Memo<bool>,
+) -> NodeId {
     view! {
-        <Dynamic value={super_kept}>|super_kept: bool| {
-            bind(host.window_actions(locked), WindowKeys::of(super_kept));
+        <Dynamic value={keeps_super}>|keeps_super: bool| {
+            bind(layout.window_actions(locked), WindowKeys::of(keeps_super));
             view! {
                 <Frame />
             }

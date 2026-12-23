@@ -35,13 +35,13 @@ fn a_wall_stops_the_pointer_and_says_how_far_it_was_pushed_on() {
         "motion that brings the pointer back to it counts for nothing"
     );
 
-    input.set(
-        vec![Wall {
+    input.set(watched(
+        vec![ScreenWall {
             start: 500.0,
             ..bottom()
         }],
         Vec::new(),
-    );
+    ));
     assert!(
         !wall(&input).against && wall(&input).pushed == 10.0,
         "a wall set again under its id keeps its push, and the pointer is no longer on it"

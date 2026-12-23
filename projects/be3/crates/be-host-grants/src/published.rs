@@ -2,8 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use be_sdk_api::{
-    ContactsWatch, EditorInstanceId, PickableWindowsWatch, ScreenInputWatch, Watched as _,
-    WindowsWatch,
+    ContactsWatch, EditorInstanceId, PickableWindowsWatch, Watched as _, WindowsWatch,
     ops::{MethodId, Started},
 };
 use be_sdk_app_host::published::interface_of;
@@ -84,18 +83,12 @@ pub fn offers(interface: &str, platform: Platform, desktop: bool) -> bool {
     }
 }
 
-/// The shell's screen input walls the pointer and takes touches, so only the shell sets it and
-/// hears it.
 pub(crate) fn shell_only(open: MethodId) -> bool {
-    open == ContactsWatch::OPEN
-        || open == WindowsWatch::OPEN
-        || open == PickableWindowsWatch::OPEN
-        || open == ScreenInputWatch::OPEN
+    open == ContactsWatch::OPEN || open == WindowsWatch::OPEN || open == PickableWindowsWatch::OPEN
 }
 
 pub(crate) fn shell_only_call(started: &Started) -> bool {
     interface_of(started) == Some(WindowsWatch::INTERFACE)
-        || be_sdk_api::requested::set_screen_input(started).is_some()
 }
 
 pub type Published = HashMap<MethodId, Arc<Vec<u8>>>;

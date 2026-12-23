@@ -32,7 +32,7 @@ pub use input::{InputControl, InputFilter, RawInput, SharedFilter};
 pub use problems::Problems;
 pub use rotation::Rotation;
 pub use runner::{Loop, Session};
-pub use screen_input::{Region, RegionState, ScreenInput, ScreenInputState, Side, Wall, WallState};
+pub use screen_input::ScreenInput;
 pub use screenshot::Screenshots;
 
 use be_lib_ui_types::WindowId;

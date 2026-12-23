@@ -247,7 +247,7 @@ impl Root {
                     *state = Showing::Failed(failure);
                 }
                 None => {
-                    let shown = self.windows.borrow().clone();
+                    let shown = displays_of(hosted, &self.windows.borrow());
                     let views = views(hosted, &shown);
                     // An editor that presents is asked for its main view at the window's metrics.
                     be_sdk_root::set_window(views[0].metrics);
@@ -255,7 +255,7 @@ impl Root {
                     // shows (its editor hosts windows), else in the host's window.
                     embedding.set_window_room(match hosted.hosts_windows {
                         true => WindowRoom::Displays(
-                            shown.iter().map(|shown| room_of(hosted, shown)).collect(),
+                            shown.iter().map(|shown| self.room_of(shown)).collect(),
                         ),
                         false => WindowRoom::HostWindow,
                     });
@@ -275,7 +275,7 @@ impl Root {
                             &spawning,
                             time,
                         );
-                        if !self.hear_dock(children, &shown) {
+                        if !self.hear_dock(hosted, children, &shown) {
                             break;
                         }
                     }
@@ -593,7 +593,7 @@ impl Root {
         else {
             return Vec::new();
         };
-        let shown = self.windows.borrow();
+        let shown = displays_of(hosted, &self.windows.borrow());
         let views: Vec<(ScreenRequest, Layer)> = views(hosted, &shown)
             .into_iter()
             .filter_map(|view| {
@@ -694,7 +694,7 @@ impl Root {
         else {
             return Vec::new();
         };
-        let shown = self.windows.borrow();
+        let shown = displays_of(hosted, &self.windows.borrow());
         let views: Vec<(ScreenId, Layer)> = views(hosted, &shown)
             .into_iter()
             .filter_map(|view| {
@@ -862,6 +862,19 @@ impl Root {
         }
     }
 
+    /// The display `shown` is on as the windows its apps open are kept on it: clear of the bars of
+    /// the root's dock there.
+    fn room_of(&self, shown: &DisplayShown) -> DisplayRoom {
+        let area = shown.area();
+        let dock = self.dock.borrow();
+        let work = dock.as_ref().and_then(|dock| dock.work(shown.display));
+        DisplayRoom {
+            area,
+            work: work.unwrap_or(area),
+            pixels_per_point: shown.size.pixels_per_point,
+        }
+    }
+
     /// The session's notice over its editor, while it shows one: taking every press, for its
     /// Reload.
     pub(super) fn session_notice_layer(&self) -> Option<Layer> {
@@ -879,29 +892,23 @@ impl Root {
     }
 }
 
-/// The screens the session's editor `hosted` is asked for in the windows `shown`: its main view
-/// in the host's own, and, while it shows the desktop's windows, its view of each further display
-/// in the window there.
-fn views(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<ScreenRequest> {
+/// Those of `shown` the session `hosted` shows on: the host's own window, and the further
+/// displays while it shows the desktop's windows.
+fn displays_of(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<DisplayShown> {
+    let shown = shown.iter();
     shown
-        .iter()
         .filter(|shown| shown.window.is_none() || hosted.hosts_windows)
-        .map(|shown| screen(hosted.editor, shown, hosted.hosts_windows))
+        .cloned()
         .collect()
 }
 
-/// The display `shown` is on as the windows its apps open are kept on it: clear of what the
-/// session's view there keeps of it.
-fn room_of(hosted: &Hosted, shown: &DisplayShown) -> DisplayRoom {
-    let area = shown.area();
-    let kept = hosted
-        .app
-        .work_area(display_screen(hosted.editor, shown.display));
-    DisplayRoom {
-        area,
-        work: kept.map_or(area, |kept| kept.inside(area)),
-        pixels_per_point: shown.size.pixels_per_point,
-    }
+/// The screens the session's editor `hosted` is asked for on the displays `shown`
+/// (`displays_of`): its main view on the first, its view of each further one there.
+fn views(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<ScreenRequest> {
+    shown
+        .iter()
+        .map(|shown| screen(hosted.editor, shown, hosted.hosts_windows))
+        .collect()
 }
 
 /// The screen the session's editor `editor` is asked for in `shown`: the whole window, at its
@@ -936,8 +943,8 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         },
         windows,
         host_place: None,
-        // The root's dock hosts the one its main view declares.
-        docked: shown.display == 0,
+        // The root's dock hosts the one it declares.
+        docked: true,
         // The session's views anchor theirs anywhere in the window, in the desktop's points.
         anchor_space: Some(AnchorSpace {
             to_host: HostTransform {

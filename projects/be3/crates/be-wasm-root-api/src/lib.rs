@@ -21,7 +21,7 @@ use ops::{
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
-    use be_lib_ui_types::{DisplayConfig, InputConfig};
+    use be_lib_ui_types::{DisplayConfig, InputConfig, ScreenInputState, WatchedScreen};
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PictureSize;
@@ -238,6 +238,9 @@ pub mod host {
         /// anything else runs on the device: it has no browser of theirs to open a page in, so
         /// the root opens no browser sign-in's page and shows its link and code instead.
         pub login_session: bool,
+        /// Whether the system keeps Super's chords for itself, as Windows does, so the root's
+        /// window keys use Ctrl+Alt in their place.
+        pub keeps_super: bool,
     }
 
     /// What the person asked of the host itself (`ask-host`).
@@ -298,6 +301,16 @@ pub mod host {
         pub generation: u64,
         /// The question, while the host asks it.
         pub asking: Option<DisplayQuestion>,
+    }
+
+    /// What happened at what the root watches the pointer and fingers at.
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ScreenInput {
+        /// Which change of it this is, which the next `screen-input` call names
+        /// as `seen`: never 0.
+        pub generation: u64,
+        pub state: ScreenInputState,
     }
 
     /// Whether the host's system is short of memory, as `memory-pressure`
@@ -585,6 +598,14 @@ pub mod host {
         /// answer to a round it does not ask now is dropped. It answers at once;
         /// the change reaches `displays`.
         async fn answer_display(round: u64, keep: bool);
+        /// What happened at the walls and regions of `watch-screen`, once it differs from the
+        /// generation `seen`, as `notices` answers: at once for any other generation, such as 0.
+        /// Never where the host does not move the pointer itself, as a login session's does.
+        #[standing]
+        async fn screen_input(seen: u64) -> ScreenInput;
+        /// Replaces the walls and regions the root watches; a host that does not move the
+        /// pointer itself changes nothing. It answers at once.
+        async fn watch_screen(watched: WatchedScreen);
         /// What the host and its block stack show the person, once it differs
         /// from the generation `seen`, as `notices` answers: at once for any
         /// other generation, such as 0.
@@ -1268,5 +1289,5 @@ pub use host::{
     CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
     HostStatistics, HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure,
     PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
-    ShownNotification, StackStart, StatisticRow, TaskSaid, ViewRect,
+    ScreenInput, ShownNotification, StackStart, StatisticRow, TaskSaid, ViewRect,
 };

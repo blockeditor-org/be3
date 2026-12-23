@@ -6,7 +6,7 @@ fn a_region_hears_whether_the_pointer_is_in_it() {
     let mut input = input(Vec::new(), Vec::new());
     input.placed(pos2(400.0, 580.0));
 
-    input.set(Vec::new(), vec![foot(false)]);
+    input.set(watched(Vec::new(), vec![foot(false)]));
     assert!(
         region(&input).pointer,
         "a region set under the pointer finds it already in"

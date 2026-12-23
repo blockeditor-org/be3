@@ -8,32 +8,30 @@ fn only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls
     if !cfg!(target_os = "linux") {
         return;
     }
-    let screen = be_sdk_app_host::published::watching(be_sdk_api::ScreenInputWatch::OPEN).unwrap();
+    let windows = be_sdk_app_host::published::watching(be_sdk_api::WindowsWatch::OPEN).unwrap();
     naming_the_shell();
     let (shell, other) = (fresh_instance(), fresh_instance());
     let mut ends = Ends::granted_as("be3:desktop", shell);
     let mut others = Ends::granted_as("be3:desktop", other);
 
-    let (refused, _) = others.start(None, screen.open, Vec::new());
+    let (refused, _) = others.start(None, windows.open, Vec::new());
     assert!(
         matches!(others.completed().as_slice(), [(op, Outcome::Err(OpError::Denied))] if *op == refused),
         "an instance not granted the shell is refused them"
     );
 
     grant_shell(shell, true);
-    let (watch, _) = ends.start(None, screen.open, Vec::new());
+    let (watch, _) = ends.start(None, windows.open, Vec::new());
     assert!(
         ends.completed().is_empty(),
         "the shell's instance opens them"
     );
-    assert!(be_host_base::watches::watched::<be_sdk_api::ScreenInputWatch>());
+    assert!(be_host_base::watches::watched::<be_sdk_api::WindowsWatch>());
 
     grant_shell(shell, false);
     assert!(
         matches!(ends.completed().as_slice(), [(op, Outcome::Err(OpError::Denied))] if *op == watch),
         "no longer the shell's, what it held ends"
     );
-    assert!(!be_host_base::watches::watched::<
-        be_sdk_api::ScreenInputWatch,
-    >());
+    assert!(!be_host_base::watches::watched::<be_sdk_api::WindowsWatch>());
 }

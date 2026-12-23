@@ -12,6 +12,7 @@ use std::{
 
 use be_lib_geometry::pos2;
 use be_lib_layers::{Area, LayerId, LayerInput, LayerList, WindowLayers};
+use be_lib_ui_types::ScreenInputState;
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
 use be_sdk_api::Fonts;
@@ -271,6 +272,8 @@ struct Root {
     stack_following: Rc<RefCell<Option<be_sdk_root::stack::Following>>>,
     /// The session's screen lock as the host said last, until a frame shows it.
     lock_state: Rc<RefCell<Option<LockState>>>,
+    /// What the host said last happened at the edges of its displays the root's dock watches.
+    screen_input: Rc<RefCell<Option<ScreenInputState>>>,
     /// Whether the host can lock the session and it is not locked, as the host said last: Super+L
     /// asks it to lock then (`host.lock-session`).
     lockable: Rc<Cell<bool>>,
@@ -579,6 +582,7 @@ impl Root {
             stack_watchers: Rc::default(),
             stack_following: Rc::default(),
             lock_state: Rc::default(),
+            screen_input: Rc::default(),
             lockable: Rc::default(),
             lock: Rc::default(),
             session: Rc::default(),
@@ -801,6 +805,7 @@ impl Root {
         self.clone().hear_saving();
         be_wasm_ops::guest::spawn(self.clone().hear_close());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
+        be_wasm_ops::guest::spawn(self.clone().hear_screen_input());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
         Ok(())
     }
@@ -1249,6 +1254,17 @@ impl Root {
         while let Ok(displays) = host::displays(seen).await {
             seen = displays.generation;
             *self.keep_asking.borrow_mut() = displays.asking;
+            self.waker.wake();
+        }
+    }
+
+    /// Keeps what happens at the edges of the displays as it comes, for the root's dock to bring
+    /// out the bands that hide there, until the host stops answering.
+    async fn hear_screen_input(self) {
+        let mut seen = 0;
+        while let Ok(input) = host::screen_input(seen).await {
+            seen = input.generation;
+            *self.screen_input.borrow_mut() = Some(input.state);
             self.waker.wake();
         }
     }

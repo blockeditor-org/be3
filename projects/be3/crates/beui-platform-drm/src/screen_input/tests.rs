@@ -15,35 +15,39 @@ fn below() -> Rect {
     Rect::from_min_size(pos2(0.0, 600.0), vec2(800.0, 600.0))
 }
 
-fn bottom() -> Wall {
-    Wall {
+fn bottom() -> ScreenWall {
+    ScreenWall {
         id: 7,
         display: display(),
-        side: Side::Bottom,
+        side: ScreenSide::Bottom,
         start: 0.0,
         end: 800.0,
     }
 }
 
 /// A strip along the foot of the display.
-fn foot(captures_touch: bool) -> Region {
-    Region {
+fn foot(captures_touch: bool) -> ScreenRegion {
+    ScreenRegion {
         id: 9,
         rect: Rect::from_min_size(pos2(0.0, 540.0), vec2(800.0, 60.0)),
         captures_touch,
     }
 }
 
-fn input(walls: Vec<Wall>, regions: Vec<Region>) -> Input {
+fn watched(walls: Vec<ScreenWall>, regions: Vec<ScreenRegion>) -> WatchedScreen {
+    WatchedScreen { walls, regions }
+}
+
+fn input(walls: Vec<ScreenWall>, regions: Vec<ScreenRegion>) -> Input {
     let mut input = Input::default();
-    input.set(walls, regions);
+    input.set(watched(walls, regions));
     input
 }
 
-fn wall(input: &Input) -> WallState {
-    input.state().walls[0].clone()
+fn wall(input: &Input) -> ScreenWallState {
+    input.state().walls[0]
 }
 
-fn region(input: &Input) -> RegionState {
-    input.state().regions[0].clone()
+fn region(input: &Input) -> ScreenRegionState {
+    input.state().regions[0]
 }

@@ -52,8 +52,8 @@ fn a_granted_instance_hears_what_is_published_and_its_calls_are_taken() {
         [PowerAction::Lock]
     );
 
-    let screen = be_sdk_app_host::published::watching(be_sdk_api::ScreenInputWatch::OPEN).unwrap();
-    let (refused, _) = ends.start(None, screen.open, Vec::new());
+    let windows = be_sdk_app_host::published::watching(be_sdk_api::WindowsWatch::OPEN).unwrap();
+    let (refused, _) = ends.start(None, windows.open, Vec::new());
     assert!(
         matches!(ends.completed().as_slice(), [(op, Outcome::Err(OpError::Denied))] if *op == refused),
         "the shell's own watch is not its"

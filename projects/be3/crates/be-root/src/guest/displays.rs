@@ -46,9 +46,15 @@ pub(super) struct Displays {
     /// The window asked open on each display but the first, by the display's placement: kept
     /// while the display is there, so one its host closed or would not open is not asked again.
     windows: Vec<(String, WindowId)>,
+    /// Where the first display, which the root's own desktop starts at, is on its host's.
+    origin: Pos2,
 }
 
 impl Displays {
+    pub(super) fn origin(&self) -> beui::Vec2 {
+        self.origin.to_vec2()
+    }
+
     /// Opens a window on each display that has none and closes those of the displays that went,
     /// and answers those `request` shows, the host's own first.
     pub(super) fn follow(&mut self, request: &FrameRequest) -> Vec<DisplayShown> {
@@ -90,6 +96,7 @@ impl Displays {
             .displays
             .first()
             .map_or(Pos2::ZERO, |display| pos2(display.x, display.y));
+        self.origin = origin;
         let shown = (1..).zip(further).filter_map(|(at, display)| {
             let (_, window) = self
                 .windows

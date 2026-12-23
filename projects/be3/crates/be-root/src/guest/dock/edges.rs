@@ -5,25 +5,27 @@
 //! The pointer coming back before it is gone brings it out again.
 //!
 //! The dock hides the band and slides it out as far as asked (`DockHostLayout::hidden_bands`,
-//! `reveal`). The host walls the pointer where asked and says how far it was pushed on past each
-//! wall, whether the pointer is in each region asked about, and hands over the fingers landing in
-//! regions that capture them (`desktop::displays::set_screen_input`, `ScreenInputWatch`). Every
-//! rule about what that means is here.
+//! `reveal`). A host that moves the pointer itself walls it where asked and says how far it was
+//! pushed on past each wall, whether the pointer is in each region asked about, and hands over the
+//! fingers landing in regions that capture them (`host.watch-screen`, `host.screen-input`). Every
+//! rule about what that means is here. Where the host does not, no band hides: nothing could bring
+//! it out.
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use be_sdk_beui::beui::dock::DockEdge;
-use be_sdk_beui::beui::dock_host::styled::{DockHostLayout, HiddenBand};
-use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Pos2, Rect, pos2, vec2};
-use be_sdk_beui::desktop;
-use be_sdk_beui::{
-    DisplaysWatch, Editor, ScreenInput, ScreenInputState, ScreenInputWatch, ScreenRegion,
-    ScreenRegionState, ScreenSide, ScreenWall, ScreenWallState,
+use be_lib_ui_types::{
+    ScreenInputState, ScreenRegion, ScreenRegionState, ScreenSide, ScreenWall, ScreenWallState,
+    WatchedScreen,
 };
+use beui::dock::DockEdge;
+use beui::dock_host::styled::{DockHostLayout, HiddenBand};
+use beui::reactive::*;
+use beui::styled::*;
+use beui::{NodeId, Pos2, Rect, Vec2, pos2, vec2};
+
+use super::{Around, Held};
 
 /// How long the pointer rests against an edge before its pushes count, so a sweep that ends at the
 /// edge never counts, however fast it was.
@@ -50,45 +52,69 @@ struct Asked {
     regions: Vec<ScreenRegion>,
 }
 
-/// The walls and regions of every display's hidden bands, sent to the host as one.
+/// The walls and regions of every display's hidden bands, sent to the host as one, in the
+/// desktop's points where a band's are its document's.
 #[derive(Clone, Copy)]
-pub(crate) struct HiddenEdges {
-    editor: Editor,
+pub(super) struct HiddenEdges {
+    around: Signal<Around>,
+    input: Signal<Option<ScreenInputState>>,
     asked: Signal<BTreeMap<u32, Asked>>,
-    state: Memo<ScreenInputState>,
-    offered: Memo<bool>,
 }
 
 impl HiddenEdges {
-    pub(crate) fn new(editor: Editor) -> Self {
+    pub(super) fn new(
+        held: Rc<Held>,
+        around: Signal<Around>,
+        input: Signal<Option<ScreenInputState>>,
+    ) -> Self {
         let edges = Self {
-            editor,
+            around,
+            input,
             asked: create_signal(BTreeMap::new()),
-            state: editor.watch::<ScreenInputWatch>(),
-            offered: editor.offered::<ScreenInputWatch>(),
         };
-        let sent = store(RefCell::new(None::<ScreenInput>));
         create_effect(move || {
-            if !edges.offered.get() {
-                return;
-            }
-            let input = edges.asked.with(|asked| ScreenInput {
-                walls: asked.values().filter_map(|asked| asked.wall).collect(),
+            let corner = edges.corner();
+            let watched = edges.asked.with(|asked| WatchedScreen {
+                walls: asked
+                    .values()
+                    .filter_map(|asked| asked.wall)
+                    .map(|wall| {
+                        let display = wall.display.translate(corner);
+                        let along = match wall.side {
+                            ScreenSide::Top | ScreenSide::Bottom => corner.x,
+                            ScreenSide::Left | ScreenSide::Right => corner.y,
+                        };
+                        ScreenWall {
+                            display,
+                            start: wall.start + along,
+                            end: wall.end + along,
+                            ..wall
+                        }
+                    })
+                    .collect(),
                 regions: asked
                     .values()
-                    .flat_map(|asked| asked.regions.iter().cloned())
+                    .flat_map(|asked| &asked.regions)
+                    .map(|region| ScreenRegion {
+                        rect: region.rect.translate(corner),
+                        ..*region
+                    })
                     .collect(),
             });
-            untrack(|| {
-                let sent = sent.value();
-                if sent.borrow().as_ref() == Some(&input) {
-                    return;
-                }
-                *sent.borrow_mut() = Some(input.clone());
-                editor.act(move || desktop::displays::guest::set_screen_input(input).detach());
-            });
+            *held.watching.borrow_mut() = watched;
         });
         edges
+    }
+
+    /// Where the document's corner is on the desktop.
+    fn corner(&self) -> Vec2 {
+        self.around.with(|around| around.corner.to_vec2())
+    }
+
+    /// Whether the host says what happens at them.
+    fn heard(&self) -> Memo<bool> {
+        let input = self.input;
+        create_memo(move || input.with(Option::is_some))
     }
 
     fn ask(&self, id: u32, asked: Option<Asked>) {
@@ -110,10 +136,16 @@ impl HiddenEdges {
     }
 }
 
-/// Lets `layout`'s bands hide, and brings out each hidden one on `display`.
+/// Lets `layout`'s bands hide where the host says what happens at the edges of `display`, and
+/// brings out each hidden one.
 #[component]
-pub(crate) fn HiddenBands(edges: HiddenEdges, layout: DockHostLayout, display: u32) -> NodeId {
-    layout.offer_hidden_bands();
+pub(super) fn HiddenBands(edges: HiddenEdges, layout: DockHostLayout, display: u32) -> NodeId {
+    let heard = edges.heard();
+    create_effect(move || {
+        if heard.get() {
+            untrack(|| layout.offer_hidden_bands());
+        }
+    });
     let hidden = create_memo(move || {
         layout
             .hidden_bands()
@@ -208,15 +240,25 @@ fn HiddenBandEdge(
 ) -> NodeId {
     let id = edge_id(display, edge);
     let band = create_memo(move || band_of(layout, edge));
-    let displays = edges.editor.watch::<DisplaysWatch>();
-    let screen = create_memo(move || {
-        displays.with(|displays| displays.get(display as usize).map(|shown| shown.rect))
-    });
+    let around = edges.around;
+    let screen =
+        create_memo(move || around.with(|around| around.displays.get(display as usize).copied()));
     let heard = create_memo(move || {
-        edges.state.with(|state| {
-            let region = |id: u32| state.regions.iter().find(|region| region.id == id).cloned();
+        let corner = edges.corner();
+        edges.input.with(|input| {
+            let Some(state) = input else {
+                return Heard::default();
+            };
+            let region = |id: u32| {
+                let region = state.regions.iter().find(|region| region.id == id)?;
+                Some(ScreenRegionState {
+                    touch: region.touch.map(|at| at - corner),
+                    lifted: region.lifted.map(|at| at - corner),
+                    ..*region
+                })
+            };
             Heard {
-                wall: state.walls.iter().find(|wall| wall.id == id).cloned(),
+                wall: state.walls.iter().find(|wall| wall.id == id).copied(),
                 swipe: region(swipe_id(id)),
                 keep: region(keep_id(id)),
                 touch_downs: state.touch_downs,
@@ -414,7 +456,7 @@ fn HiddenBandEdge(
 
     create_effect(move || {
         let asked = band.get().zip(screen.get()).map(|(band, screen)| {
-            let rect = band.rect.translate(screen.min.to_vec2());
+            let rect = band.rect;
             let (side, start, end) = match edge {
                 DockEdge::Top => (ScreenSide::Top, rect.left(), rect.right()),
                 DockEdge::Bottom => (ScreenSide::Bottom, rect.left(), rect.right()),

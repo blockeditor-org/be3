@@ -15,7 +15,7 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux::apply;
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{epaper, run_epaper, run_screen_input, start, stop, zoom};
+pub(crate) use linux::{epaper, run_epaper, screen_input, start, stop, watch_screen, zoom};
 
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn start(_setup: &be_lib_window_system::app::Setup) {}

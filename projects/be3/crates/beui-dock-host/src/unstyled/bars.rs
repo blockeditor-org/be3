@@ -239,7 +239,7 @@ impl State {
             rect.min - dock.min.to_vec2() + POP_OFFSET
         });
         let size = rect.map_or(WINDOW_SIZE, |rect| rect.size());
-        let origin = self.clamped_origin(Rect::from_min_size(origin, size), dock.size());
+        let origin = untrack(|| self.clamped_origin(Rect::from_min_size(origin, size)));
         let edge = self
             .state
             .with_untracked(|state| state.bar_placement(bar))
@@ -397,7 +397,7 @@ impl State {
             return Some(Rect::from_min_size(min, rect.size()));
         }
         let dock = self.rect.get_untracked();
-        let origin = self.clamped_origin(Rect::from_min_size(origin, rect.size()), dock.size());
+        let origin = untrack(|| self.clamped_origin(Rect::from_min_size(origin, rect.size())));
         Some(Rect::from_min_size(
             dock.min + origin.to_vec2(),
             rect.size(),
@@ -693,7 +693,7 @@ impl State {
         });
         let dock = self.rect.get_untracked();
         let origin = pos - dock.min.to_vec2() - grab;
-        let origin = self.clamped_origin(Rect::from_min_size(origin, size), dock.size());
+        let origin = untrack(|| self.clamped_origin(Rect::from_min_size(origin, size)));
         BarPlace {
             placement: DockBarPlacement::Window { edge, origin },
             slot: 0,
@@ -1618,10 +1618,7 @@ fn DockBarWindow(dock: State, key: String) -> NodeId {
             Some(DockBarPlacement::Window { origin, .. }) => origin,
             _ => pos2(FLOAT_INSET.x, FLOAT_INSET.y),
         };
-        dock.clamped_origin(
-            Rect::from_min_size(origin, size.get()),
-            dock.rect.get().size(),
-        )
+        dock.clamped_origin(Rect::from_min_size(origin, size.get()))
     });
     let at = create_memo(move || dock.rect.get().min + origin.get().to_vec2());
     let parent = dock.watch_home();

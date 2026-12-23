@@ -30,7 +30,7 @@ pub struct DockWindowActions {
     pub switch_cancel: ActionBuilder,
 }
 
-/// One display the dock's floating windows live on, in the dock's coordinates.
+/// One display the dock's floating windows live on, in the points of the dock's window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DockArea {
     /// The whole display, which a fullscreen window covers, bars and all.
@@ -140,7 +140,7 @@ impl DockHostLayout {
         }
     }
 
-    /// The display `display` in the dock's coordinates: whole, for a dock given no areas.
+    /// The display `display` in the points of the dock's window: whole, for a dock given no areas.
     pub(super) fn display(&self, display: u32) -> Option<DockArea> {
         match self.areas.with(Vec::is_empty) {
             true => (display == 0).then(|| DockArea {

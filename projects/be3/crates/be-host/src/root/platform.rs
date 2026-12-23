@@ -2,7 +2,8 @@
 //! What the host keeps), each answering the capability `be3:root` gives it: the session's screen
 //! lock with its password check and power actions (`host.lock`), the displays' keep changes
 //! (`host.displays`), how the root sets the displays and the input devices up
-//! (`host.configure-displays`, `host.configure-input`), and the program windows the desktop host
+//! (`host.configure-displays`, `host.configure-input`), what it watches the pointer and fingers
+//! at (`host.watch-screen`), and the program windows the desktop host
 //! shows (`host.windows`, `host.close-window`). The lock is the login session's
 //! (`login_session::ScreenLock`, PAM), which runs in a login session and under `--desktop`. Its
 //! triggers lock it (logind, a suspend, Quick settings' Lock), and the root (`host.lock-session`,
@@ -248,6 +249,15 @@ fn serve_displays(
     for (round, keep) in root.take_display_answers() {
         core.answer_display(round, keep);
     }
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(watched) = root.take_watched_screen() {
+            crate::display::watch_screen(watched);
+        }
+        if let Some(state) = crate::display::screen_input() {
+            root.show_screen_input(state);
+        }
+    }
     let now = be_host_base::host::now();
     let (asking, revert) = match crate::display::prompt(now) {
         crate::display::Prompt::Asking { round, left } => (
@@ -365,6 +375,7 @@ pub(super) fn host_view(core: &Platform) -> HostView {
         login_session: core.login_session_mode,
         #[cfg(target_arch = "wasm32")]
         login_session: false,
+        keeps_super: cfg!(windows),
     }
 }
 

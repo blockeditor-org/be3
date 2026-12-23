@@ -5,7 +5,7 @@ use be_sdk_beui::beui::styled::popover::{PANEL_MAX_WIDTH, PANEL_PADDING};
 use be_sdk_beui::beui::styled::*;
 use beui::{Direction, Placement};
 
-use super::bar::bar_direction;
+use super::bar::{BarArea, bar_direction};
 
 #[component]
 pub(crate) fn BarPopup(
@@ -18,11 +18,10 @@ pub(crate) fn BarPopup(
     #[prop(children)] content: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let direction = bar_direction();
-    let area = use_context::<PopupArea>();
+    let area = use_context::<BarArea>();
     let max_length = create_memo(move || {
         let inset = 2.0 * (PANEL_PADDING.px() + Border::DEFAULT.width.px());
-        area.and_then(|PopupArea(area)| area.get())
-            .map(|area| Size::Custom((area.height() - inset).max(0.0)))
+        area.map(|BarArea(area)| Size::Custom((area.get().height() - inset).max(0.0)))
     });
     view! {
         <Popover

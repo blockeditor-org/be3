@@ -3,28 +3,40 @@
 //! every display the session shows on, in the desktop's points, drawn over the session's views,
 //! whose dock's bodies show through it where it places them (`Children::place_docked`). It is
 //! there while the editor declares a dock.
+//!
+//! What the editor's main view declares is on the first display, its windows on any of them; what
+//! its view of a further display declares, that display's bars, is hosted there. The dock is the
+//! session's window manager: its keys (`window_keys`), Super+drag and the bands that hide
+//! (`edges`) are the same whatever the session shows.
 
-use std::collections::HashMap;
+mod edges;
+mod window_keys;
+
+use std::collections::{BTreeMap, HashMap};
 
 use be_lib_layers::{Layer, Surface};
+use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use be_sdk_api::ChildDocks;
 use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, DockDeclaration,
     DockHold, DockMessage, DockRequest, DockTabPath, DockUpdate, EditorInstanceId, HostTransform,
-    Occluder, TopBar, Vec2 as ViewVec2,
+    Occluder, TopBar, Vec2 as ViewVec2, ViewId,
 };
 use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
     stacked, tab_menu,
 };
-use be_sdk_root::{Hosted, Interceptor, OUTERMOST, RootBody};
+use be_sdk_root::{Hosted, Interceptor, OUTERMOST, RootBody, outermost_in};
 use beui::WindowId;
 use beui::dock::{
     DockHostSlot, DockPaneControl, DockTabControl, dock_menu, use_dock_pane, use_dock_tab,
 };
-use beui::dock_host::styled::{DockHost, DockHostLayout};
+use beui::dock_host::styled::{DockArea, DockHost, DockHostLayout};
 use beui::native::{Embed, EmbedSlot};
+
+use edges::{HiddenBands, HiddenEdges};
+use window_keys::{WindowShortcuts, tab_keys};
 
 use super::*;
 use crate::DOCK_SURFACE;
@@ -35,10 +47,27 @@ pub(super) struct RootDock {
     held: Rc<Held>,
     /// Fires once `held` heard of the session's dock.
     heard: Trigger,
-    /// The displays it shows on, from its own corner.
-    displays: Signal<Vec<Rect>>,
-    /// Where that corner is on the desktop.
+    around: Signal<Around>,
+    /// What happened at the edges of the displays, where the host says.
+    input: Signal<Option<ScreenInputState>>,
+    /// Where its corner is on the desktop.
     at: Pos2,
+    /// What it last had the host watch the pointer and fingers at.
+    watched: WatchedScreen,
+}
+
+/// What the root's dock goes by of what it runs on.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Around {
+    /// The displays it shows on, from its own corner.
+    displays: Vec<Rect>,
+    /// Where that corner is on the host's desktop.
+    corner: Pos2,
+    /// Whether the session shows the windows of programs, which keep Ctrl+Tab.
+    programs: bool,
+    /// Whether the system keeps Super's chords for itself.
+    keeps_super: bool,
+    locked: bool,
 }
 
 #[derive(Default)]
@@ -51,6 +80,10 @@ struct Held {
     picked: RefCell<Vec<(ActionOf, String)>>,
     /// The body its dock gave the keyboard.
     asked: Cell<Option<ChildId>>,
+    /// What its bars leave of each display.
+    works: RefCell<Vec<Rect>>,
+    /// What it watches the pointer and fingers at.
+    watching: RefCell<WatchedScreen>,
 }
 
 /// A body of the dock, while it is built.
@@ -119,60 +152,47 @@ fn within(shown: &[DisplayShown], whole: Rect) -> Vec<Rect> {
 }
 
 impl RootDock {
-    fn new(
-        beui: &BeuiRoot,
-        shown: &[DisplayShown],
-        wake: impl Fn() + Send + Sync + 'static,
-    ) -> Result<Self, String> {
-        let held = Rc::new(Held::default());
-        let (whole, raster) = span(shown);
-        let displays = within(shown, whole);
-        let made = Rc::new(Cell::new(None));
-        let (making, hosted) = (Rc::clone(&made), Rc::clone(&held));
-        let mut surface = BeuiSurface::new(
-            beui,
-            OwnSurface::new(DOCK_SURFACE, pixels(whole, raster)),
-            raster,
-            wake,
-            move || {
-                let heard = create_trigger();
-                let displays = create_signal(displays);
-                making.set(Some((heard, displays)));
-                view! {
-                    <Root clear_color=ColorRole::None>
-                        <Desk held={hosted} heard displays />
-                    </Root>
-                }
-            },
-        )?;
-        surface.hand_tab_on();
-        let (heard, displays) = made.get().ok_or("the root's dock was not built")?;
-        Ok(Self {
-            surface,
-            held,
-            heard,
-            displays,
-            at: whole.min,
-        })
-    }
-
     pub(super) fn surface(&mut self) -> &mut BeuiSurface {
         &mut self.surface
     }
 
-    /// Lays it out over the displays `shown`.
-    fn show_on(&mut self, shown: &[DisplayShown]) {
+    /// Lays it out over the displays `shown`, going by `around` and `input`.
+    fn show_on(
+        &mut self,
+        shown: &[DisplayShown],
+        around: Around,
+        input: Option<&ScreenInputState>,
+    ) {
         let (whole, raster) = span(shown);
         let size = pixels(whole, raster);
         self.at = whole.min;
         if self.surface.size() != (size, raster) {
             self.surface.resize(size, raster);
         }
-        let areas = within(shown, whole);
-        let displays = self.displays;
-        if displays.with_untracked(|held| *held != areas) {
-            self.surface.enter(|| displays.set(areas));
+        let held = self.around;
+        if held.with_untracked(|held| *held != around) {
+            self.surface.enter(|| held.set(around));
         }
+        let held = self.input;
+        if held.with_untracked(|held| held.as_ref() != input) {
+            self.surface.enter(|| held.set(input.cloned()));
+        }
+    }
+
+    /// Has the host watch what it watches the pointer and fingers at, once that changed.
+    fn watch(&mut self) {
+        let watching = self.held.watching.borrow().clone();
+        if watching != self.watched {
+            self.watched = watching.clone();
+            watch_screen(watching);
+        }
+    }
+
+    /// What its bars leave of the display `display`, on the desktop.
+    pub(super) fn work(&self, display: u32) -> Option<Rect> {
+        let works = self.held.works.borrow();
+        let work = works.get(display as usize)?;
+        Some(work.translate(self.at.to_vec2()))
     }
 
     /// Takes in what the docks have for it.
@@ -333,7 +353,79 @@ impl RootDock {
     }
 }
 
+impl Drop for RootDock {
+    fn drop(&mut self) {
+        let nothing = WatchedScreen::default();
+        if self.watched != nothing {
+            watch_screen(nothing);
+        }
+    }
+}
+
+/// Has the host watch the pointer and fingers at `watched` alone.
+fn watch_screen(watched: WatchedScreen) {
+    be_wasm_ops::guest::spawn(async move {
+        // A host that cannot hear it has stopped, which the root hears from its frames.
+        let _ = host::watch_screen(watched).await;
+    });
+}
+
 impl Root {
+    /// What the root's dock goes by while the session `hosted` shows on `shown`.
+    fn around(&self, hosted: &Hosted, shown: &[DisplayShown]) -> Around {
+        let (whole, _) = span(shown);
+        Around {
+            displays: within(shown, whole),
+            corner: whole.min + self.displays.borrow().origin(),
+            programs: hosted.hosts_windows,
+            keeps_super: self.core.borrow().host.keeps_super,
+            locked: self.lock.borrow().is_some(),
+        }
+    }
+
+    /// Makes the root's dock for the session `hosted`, on `shown`.
+    fn make_dock(
+        &self,
+        beui: &BeuiRoot,
+        hosted: &Hosted,
+        shown: &[DisplayShown],
+    ) -> Result<RootDock, String> {
+        let around = self.around(hosted, shown);
+        let waker = self.waker.clone();
+        let held = Rc::new(Held::default());
+        let (whole, raster) = span(shown);
+        let made = Rc::new(Cell::new(None));
+        let (making, desk) = (Rc::clone(&made), Rc::clone(&held));
+        let mut surface = BeuiSurface::new(
+            beui,
+            OwnSurface::new(DOCK_SURFACE, pixels(whole, raster)),
+            raster,
+            move || waker.wake(),
+            move || {
+                let heard = create_trigger();
+                let around = create_signal(around);
+                let input = create_signal(None);
+                making.set(Some((heard, around, input)));
+                view! {
+                    <Root clear_color=ColorRole::None>
+                        <Desk held={desk} heard around input />
+                    </Root>
+                }
+            },
+        )?;
+        surface.hand_tab_on();
+        let (heard, around, input) = made.get().ok_or("the root's dock was not built")?;
+        Ok(RootDock {
+            surface,
+            held,
+            heard,
+            around,
+            input,
+            at: whole.min,
+            watched: WatchedScreen::default(),
+        })
+    }
+
     /// Runs the root's dock for the session `hosted` shown on `shown`, and has `children` ask its
     /// editor for the views of the bodies the dock places, the screens answered.
     pub(super) fn place_dock(
@@ -346,7 +438,8 @@ impl Root {
         let Some(dock) = &mut *dock else {
             return children.place_docked(hosted, Vec::new(), Vec::new());
         };
-        dock.show_on(shown);
+        let around = self.around(hosted, shown);
+        dock.show_on(shown, around, self.screen_input.borrow().as_ref());
         dock.surface
             .frame()
             .expect("the root draws its dock with beui");
@@ -358,6 +451,7 @@ impl Root {
         if let Some(body) = dock.held.asked.take() {
             children.focus_docked(Some(body));
         }
+        dock.watch();
         children.hear_root_dock(dock.take_messages());
         let (bodies, occluders) = dock.bodies(shown);
         children.place_docked(hosted, bodies, occluders)
@@ -368,6 +462,7 @@ impl Root {
     /// bodies elsewhere.
     pub(super) fn hear_dock(
         &self,
+        hosted: &Hosted,
         children: &mut be_sdk_root::Children,
         shown: &[DisplayShown],
     ) -> bool {
@@ -379,8 +474,7 @@ impl Root {
         if dock.is_none()
             && let Some(beui) = &*self.beui.borrow()
         {
-            let waker = self.waker.clone();
-            let made = RootDock::new(beui, shown, move || waker.wake());
+            let made = self.make_dock(beui, hosted, shown);
             *dock = Some(made.expect("the root draws its dock with beui"));
         }
         if let Some(held) = &mut *dock {
@@ -395,18 +489,132 @@ impl Root {
 
 /// The dock on the displays it shows on.
 #[component]
-fn Desk(held: Rc<Held>, heard: Trigger, displays: Signal<Vec<Rect>>) -> NodeId {
+fn Desk(
+    held: Rc<Held>,
+    heard: Trigger,
+    around: Signal<Around>,
+    input: Signal<Option<ScreenInputState>>,
+) -> NodeId {
     let layout = DockHostLayout::new();
-    let area = create_memo(move || {
-        displays.with(|displays| displays.first().copied().unwrap_or(Rect::ZERO))
+    // What the bars of each further display leave of it.
+    let works = create_signal(BTreeMap::new());
+    let areas = create_memo(move || {
+        let displays = around.with(|around| around.displays.clone());
+        works.with(|works| {
+            let areas = (0..).zip(displays).map(|(at, screen)| {
+                let work = match at {
+                    0 => Some(layout.area()),
+                    _ => works.get(&at).copied(),
+                };
+                let work = work.filter(Rect::is_positive).unwrap_or(screen);
+                DockArea { screen, work }
+            });
+            areas.collect::<Vec<_>>()
+        })
     });
+    let told = Rc::clone(&held);
+    create_effect(move || {
+        let areas = areas.get();
+        *told.works.borrow_mut() = areas.iter().map(|area| area.work).collect();
+        untrack(|| layout.set_areas(areas));
+    });
+    let declaring = Rc::clone(&held);
+    let further = create_memo(move || {
+        heard.track();
+        let shown = around.with(|around| around.displays.len()) as u32;
+        let docks = declaring.docks.borrow();
+        let declares = |display: &u32| docks.declared(child_on(*display)).is_some();
+        (1..shown).filter(declares).collect::<Vec<_>>()
+    });
+    let programs = create_memo(move || around.with(|around| around.programs));
+    let keeps_super = create_memo(move || around.with(|around| around.keeps_super));
+    let locked = create_memo(move || around.with(|around| around.locked));
+    let edges = HiddenEdges::new(Rc::clone(&held), around, input);
+    let hosting = Rc::clone(&held);
     view! {
-        <OnDisplay area>
-            <DockHost layout @test_id={"root.dock"}>
-                <SessionDock held heard />
-            </DockHost>
-        </OnDisplay>
+        <Layers>
+            <ForEach value={further}>|display: u32| {
+                let bars = DockHostLayout::new();
+                cover_under_fullscreen(layout, bars, display);
+                create_effect(move || {
+                    let area = bars.area();
+                    works.update(|works| works.insert(display, area));
+                });
+                on_cleanup(move || {
+                    if works.is_alive() {
+                        works.update(|works| works.remove(&display));
+                    }
+                });
+                let held = Rc::clone(&hosting);
+                view! {
+                    <DeskOn held heard around layout=bars display edges />
+                }
+            }</ForEach>
+            <OnDisplay area={display_area(around, 0)}>
+                <DockHost
+                    layout
+                    drag_modifier={Some(Modifiers::LOGO)}
+                    tab_keys={move || tab_keys(programs.get(), keeps_super.get())}
+                    @test_id={"root.dock"}
+                >
+                    <SessionDock held heard child={child_on(0)} />
+                </DockHost>
+            </OnDisplay>
+            <WindowShortcuts layout keeps_super locked />
+            <HiddenBands edges layout display=0 />
+        </Layers>
     }
+}
+
+/// The dock the session's editor declares on the further display `display`.
+#[component]
+fn DeskOn(
+    held: Rc<Held>,
+    heard: Trigger,
+    around: Signal<Around>,
+    layout: DockHostLayout,
+    display: u32,
+    edges: HiddenEdges,
+) -> NodeId {
+    view! {
+        <Layers>
+            <OnDisplay area={display_area(around, display)}>
+                <DockHost layout @test_id={format!("root.dock.{display}")}>
+                    <SessionDock held heard child={child_on(display)} />
+                </DockHost>
+            </OnDisplay>
+            <HiddenBands edges layout display />
+        </Layers>
+    }
+}
+
+/// The child the session's editor is to the root's dock on `display`.
+fn child_on(display: u32) -> ChildId {
+    match display {
+        0 => OUTERMOST,
+        _ => outermost_in(ViewId::display(display)),
+    }
+}
+
+fn display_area(around: Signal<Around>, display: u32) -> Memo<Rect> {
+    create_memo(move || {
+        let area = around.with(|around| around.displays.get(display as usize).copied());
+        area.unwrap_or(Rect::ZERO)
+    })
+}
+
+/// Covers `bars`, on `display`, while a tab of `windows` fills it.
+fn cover_under_fullscreen(windows: DockHostLayout, bars: DockHostLayout, display: u32) {
+    let covered = create_memo(move || {
+        windows
+            .fullscreen()
+            .and_then(|tab| windows.area_of_window(tab))
+            .is_some_and(|area| area == display as usize)
+    });
+    create_effect(move || {
+        let covered = covered.get();
+        untrack(|| bars.set_covered(covered));
+    });
 }
 
 /// Its children over `area` of the document.
@@ -429,9 +637,9 @@ fn OnDisplay(area: Memo<Rect>, children: Child) -> NodeId {
     }
 }
 
-/// The dock the session's editor declares, in place of a `Docking`.
+/// The dock the session's editor declares as `child`, in place of a `Docking`.
 #[component]
-fn SessionDock(held: Rc<Held>, heard: Trigger) -> NodeId {
+fn SessionDock(held: Rc<Held>, heard: Trigger, child: ChildId) -> NodeId {
     let link = use_context::<DockHostSlot>()
         .and_then(|slot| slot.claim())
         .expect("a DockHost offers its slot");
@@ -467,7 +675,7 @@ fn SessionDock(held: Rc<Held>, heard: Trigger) -> NodeId {
             _ => body,
         }
     });
-    let child = create_signal(Some(OUTERMOST)).read_only();
+    let child = create_signal(Some(child)).read_only();
     host_child(hosting, heard, child, Rc::clone(&link), body);
     link.view().unwrap_or_else(|| {
         view! {

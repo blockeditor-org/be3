@@ -1050,9 +1050,8 @@ impl State {
     }
 
     fn float_origin(&self) -> Pos2 {
-        let dock = self.rect.get_untracked();
         let origin = pos2(FLOAT_INSET.x, FLOAT_INSET.y);
-        self.clamped_origin(Rect::from_min_size(origin, FLOATING_SIZE), dock.size())
+        untrack(|| self.clamped_origin(Rect::from_min_size(origin, FLOATING_SIZE)))
     }
 
     fn drop_outside(&self, dragged: DockDragged) {
@@ -1161,9 +1160,25 @@ impl State {
         }
     }
 
-    fn clamped_origin(&self, rect: Rect, bounds: Vec2) -> Pos2 {
-        let dock = Rect::from_min_size(Pos2::ZERO, bounds);
-        rect.grabbable(rect.size(), &[dock], dock)
+    /// Where its floating windows and bars are kept, in the dock's coordinates: the work area of
+    /// each display (`DockHostLayout::set_areas`), or the dock itself for one given none.
+    fn grounds(&self) -> Vec<Rect> {
+        let dock = self.rect.get();
+        let works = self.areas.with(|areas| {
+            let works = areas.iter();
+            works
+                .map(|area| area.work.translate(-dock.min.to_vec2()))
+                .collect::<Vec<_>>()
+        });
+        match works.is_empty() {
+            true => vec![Rect::from_min_size(Pos2::ZERO, dock.size())],
+            false => works,
+        }
+    }
+
+    fn clamped_origin(&self, rect: Rect) -> Pos2 {
+        let grounds = self.grounds();
+        rect.grabbable(rect.size(), &grounds, ground_of(rect, &grounds))
     }
 
     fn cycle(&self, backwards: bool) {
@@ -3619,7 +3634,19 @@ impl Walls {
     }
 }
 
-fn reachable_origin(rect: Rect, bounds: Vec2, bar: f32, walls: Walls) -> Pos2 {
+/// The one of `grounds` that `rect` is mostly on.
+fn ground_of(rect: Rect, grounds: &[Rect]) -> Rect {
+    let at = holding_area(rect, grounds).unwrap_or(0);
+    grounds.get(at).copied().unwrap_or(rect)
+}
+
+/// Where a window at `rect` goes for its grip to be on one of `grounds`. `walls` hold it back
+/// where the dock is the only one: past the edge a window crosses to another display lies no band.
+fn reachable_origin(rect: Rect, grounds: &[Rect], bar: f32, walls: Walls) -> Pos2 {
+    let walls = match grounds.len() {
+        1 => walls,
+        _ => Walls::default(),
+    };
     let keep_x = match walls.right {
         true => rect.width(),
         false => rect.width().min(WINDOW_KEEP_VISIBLE),
@@ -3628,8 +3655,8 @@ fn reachable_origin(rect: Rect, bounds: Vec2, bar: f32, walls: Walls) -> Pos2 {
         true => rect.height().max(bar),
         false => bar,
     };
-    let dock = Rect::from_min_size(Pos2::ZERO, bounds);
-    rect.grabbable(vec2(keep_x, keep_y), &[dock], dock)
+    let home = ground_of(rect, grounds);
+    rect.grabbable(vec2(keep_x, keep_y), grounds, home)
 }
 
 #[component]
@@ -3757,9 +3784,10 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
         if hosted.get() {
             return rect.get();
         }
-        let bounds = area.get().size();
+        let grounds = dock.grounds();
+        let bounds = ground_of(rect.get(), &grounds).size();
         let rect = Rect::from_min_size(rect.get().min, fitted(rect.get().size(), bounds));
-        let origin = reachable_origin(rect, bounds, reach(), walls.get());
+        let origin = reachable_origin(rect, &grounds, reach(), walls.get());
         Rect::from_min_size(origin, rect.size())
     });
     let outset = vec2(HANDLE_REACH, HANDLE_REACH);
@@ -3775,13 +3803,13 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             let band = band.value();
             let mut band = band.borrow_mut();
             let window = placed.get_untracked();
-            let bounds = area.get_untracked().size();
+            let grounds = untrack(|| dock.grounds());
             let reach = reach();
             let walls = walls.get_untracked();
             let limit = |origin: Pos2| {
                 reachable_origin(
                     Rect::from_min_size(origin, window.size()),
-                    bounds,
+                    &grounds,
                     reach,
                     walls,
                 )
@@ -3989,7 +4017,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     let placed =
                                                         Rect::from_min_size(start.min + (press.pos - from), start.size());
                                                     let bounds = dock.rect.get_untracked().size();
-                                                    let origin = reachable_origin(placed, bounds, reach(), walls.get_untracked());
+                                                    let grounds = untrack(|| dock.grounds());
+                                                    let origin = reachable_origin(placed, &grounds, reach(), walls.get_untracked());
                                                     let banding = motion().animates();
                                                     let band = band.value();
                                                     let mut band = band.borrow_mut();

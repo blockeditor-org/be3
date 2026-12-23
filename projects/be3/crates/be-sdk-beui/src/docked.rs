@@ -129,12 +129,12 @@ impl DockedTabs {
     ) -> NodeId {
         let frame = create_memo(Vec::new);
         let link = self.link(host.clone(), view, editor, frame, docked);
+        // The editor keeps where a display's bars are itself, by its monitor.
+        provide_context(DockKeeper::none());
         if docked {
             provide_context(DockHostSlot::new(link));
             return content();
         }
-        // The editor keeps where a display's bars are itself, by its monitor.
-        provide_context(DockKeeper::none());
         let bars: Rc<dyn DockHostLink> = link;
         let content: Box<dyn FnOnce() -> NodeId> = Box::new(content);
         beui::reactive::view! {
