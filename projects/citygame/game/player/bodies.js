@@ -121,3 +121,10 @@ function sendFolk(player) { folk.each.forEach((e, k) => { const n = folk.n[k]; e
 /** The player, seen only as a shadow. */
 const SELF = { id: LOOKS / 2 - 1, name: 'You', p: 0, age: 30, segs: [{ act: '', s: {} }], i: 0 };
 function myShadow() { const v = P.bob > .02 ? Math.min(3, Math.hypot(P.vx, P.vz)) : 0; TARGET.fill(0); if (v > .2) gait(SELF, game.bt || 0, v, manner(SELF)); else standing(SELF, 0, manner(SELF)); drawFolk(0, P.x + Math.sin(P.yaw) * .12, P.y, P.z + Math.cos(P.yaw) * .12, P.yaw + Math.PI, TARGET, lookNo(SELF), 0, 0, 0, true); }
+// ---------- babies
+const BABE = new Float32Array(20);
+/** A baby is carried in front of its parent, sits on their lap, and lies beside them at night. */
+function carryBaby(c, k, x, y, z, yaw, room, ly) {
+  const h = tall(c), b = tall(c.baby), p = c.pose, sn = Math.sin(yaw), cs = Math.cos(yaw), t = game.time; BABE.fill(0); if (ly > .5) { const s = (c.bed.twin ? -1 : 1) * .37; return drawFolk(k, x + cs * s, y, z - sn * s, yaw, BABE, lookNo(c, true), room, ly, c.bed.col || 0); }
+  BABE[0] = BABE[2] = 1.25; BABE[1] = BABE[3] = 1.5 + .12 * Math.sin(t * 1.7 + c.id); BABE[4] = BABE[8] = 1.05; BABE[5] = BABE[9] = .35; BABE[6] = BABE[10] = .7 + .15 * Math.sin(t * 1.1 + c.id); BABE[12] = .06; BABE[16] = glance(c.baby, t, 1); BABE[17] = -.12; BABE[19] = .5; const f = .2 * h + .02 + Math.sin(p[12]) * .3 * h; drawFolk(k, x + sn * f, y + h * 1.0 - .82 * b - p[15], z + cs * f, yaw + Math.PI, BABE, lookNo(c, true), room, 0, 0);
+}

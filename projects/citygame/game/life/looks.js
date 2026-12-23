@@ -41,7 +41,7 @@ function traits(c) {
   const bald = !fem && age > 30 && r() < (age - 25) / 75; let style;
   if (fem) style = age < 12 ? P(['braids', 'tail', 'bob', 'long', 'fringe']) : age > 62 ? P(['bun', 'bob', 'curls', 'short', 'sweep']) : P(['long', 'tail', 'bun', 'bob', 'curls', 'sweep', 'fringe', 'longf', 'short', 'cloth']); else style = bald ? P(['ring', 'crop', 'ring', 'shaved']) : age < 12 ? P(['fringe', 'short', 'curls', 'sweep']) : P(['short', 'quiff', 'sweep', 'crop', 'fringe', 'curls', 'short', 'quiff', 'tail', 'bun']);
   cut.push(...{ braids: ['cap', 'braids', 'fringe'], tail: ['cap', 'tail'], bob: ['cap', 'bob', r() < .5 ? 'fringe' : 'sweep'], long: ['cap', 'long', 'sweep'], longf: ['cap', 'long', 'fringe'], fringe: ['cap', 'fringe'], bun: ['cap', 'bun'], curls: ['curls'], short: ['cap'], sweep: ['cap', 'sweep'], quiff: ['cap', 'quiff'], crop: ['crop'], ring: ['ring'], shaved: [], cloth: ['cloth'] }[style]);
-  if (!fem && age > 19) { const k = r(); if (k < .2) cut.push('beard'); else if (k < .28) cut.push('tache'); else if (k < .36) cut.push('goatee'); } if (fem && age > 13) cut.push('lashes'); if (r() < (age > 55 ? .6 : age < 13 ? .12 : .24)) cut.push('glasses');
+  if (!fem && age > 19) { const k = r(); if (k < .2) cut.push('beard'); else if (k < .28) cut.push('tache'); else if (k < .36) cut.push('goatee'); } if (fem && age > 13) cut.push('lashes'); if (r() < (age > 55 ? .6 : age < 3 ? 0 : age < 13 ? .12 : .24)) cut.push('glasses');
   c.h = h; return c.traits = { age, fem, w, h, heavy, tone, style, cut, hair, skin: mixCol(SKINS[tone], SKINS[Math.min(9, tone + 1)], r()), eye: P(dark ? EYES.slice(0, 2) : EYES), grown, r2: r() * 1e6 | 0, shoulders: bell(), frame: bell() };
 }
 /** What somebody has on. duty: at the place they work at. */
@@ -57,7 +57,7 @@ function outfit(c, duty) {
   const drop = L => { for (const k of L) { let i; while ((i = W.indexOf(k)) >= 0) W.splice(i, 1); } }; let H = [...t.cut];
   if (duty && D.at) { if (D.at.includes('jacket') || D.at.includes('apron') || D.at.includes('vest')) drop(['jacket', 'tails', 'scarf', 'hood']); W.push(...D.at); } if (W.includes('vest') || W.includes('bib')) drop(['jacket', 'tails', 'scarf', 'hood', 'stripe', 'hem', 'tie', 'pocket']); if (W.includes('neck')) drop(['collar', 'tie', 'scarf']);
   const worn = W.find(k => HEADS.includes(k)); if (!worn && t.style !== 'cloth' && !duty) { if (hat < .07) W.push('beanie'); else if (hat < .1) W.push('visor'); else if (hat < .13) W.push('sunhat'); else if (hat < .16 && t.fem) W.push('band'); }
-  if (!duty) { if (c.role === 'kid' || bag < .1) W.push('pack'); else if (bag < .3) W.push('satchel'); if (t.age > 76 && extra < .6) W.push('cane'); }
+  if (!duty && t.age > 3) { if (c.role === 'kid' || bag < .1) W.push('pack'); else if (bag < .3) W.push('satchel'); if (t.age > 76 && extra < .6) W.push('cane'); }
   const hats = W.filter(k => HEADS.includes(k)); if (hats.length) { H.push(hats[hats.length - 1]); if (hats.some(k => k !== 'band')) H = H.map(k => k === 'curls' ? 'bob' : k).filter(k => !['quiff', 'bun', 'sweep'].includes(k)); if (H.includes('bob') && !H.includes('cap')) H.push('cap'); }
   const coat = W.includes('jacket'), a = maskOf([...new Set(H)], HEADS), b = maskOf([...new Set(W.filter(k => WEAR.includes(k)))], WEAR); if (skirt && !bare) bare = 0;
   return { t, a, b, top, bottom, over, accent, shoe, sleeve: coat ? over : top, forearm: coat ? over : long ? top : t.skin, shin: bare ? t.skin : skirt ? mixCol(bottom, 0x20222a, .75) : bottom, W, H };
@@ -69,7 +69,7 @@ function setLook(i, o) {
   const col = [t.skin, t.hair, o.top, o.bottom, o.over, o.shoe, o.accent, t.eye, o.sleeve, o.forearm, o.shin, lip], f = t.w > .5 ? t.grown : 0, big = Math.max(0, t.heavy), num = [t.h, (1.07 + kid * .32 * (1 - (t.age / 17) * .4)) , 1 + t.heavy * .14 + kid * .06 + t.frame * .03, (1 - f * .1 + (1 - f) * t.grown * .05 - kid * .1) * (1 + t.shoulders * .04), 1 + f * .07 - (1 - f) * .02, big * .075 + (t.age > 45 && t.w < .5 ? .018 : 0), f * (.03 + big * .012), o.a, o.b, 1 + t.heavy * .16 - f * .07 + kid * .08, 0, 0];
   for (let j = 0; j < LOOKN; j++) { const q = at0 + j * 4, v = col[j]; const g = ((v >> 16) * .3 + (v >> 8 & 255) * .59 + (v & 255) * .11) * (j === 0 ? 0 : .22), s = j === 0 ? .97 : .74; lookData[q] = ((v >> 16) * s + g) / 255; lookData[q + 1] = ((v >> 8 & 255) * s + g) / 255; lookData[q + 2] = ((v & 255) * s + g) / 255; /* sunlight is strong: dyes a little softer than on paper */ lookData[q + 3] = num[j]; }
 }
-function dressAll() { for (const c of PEOPLE) { setLook(lookNo(c), outfit(c, false)); setLook(lookNo(c, true), outfit(c, true)); } }
+function dressAll() { for (const c of PEOPLE) { setLook(lookNo(c), outfit(c, false)); setLook(lookNo(c, true), c.baby ? outfit(c.baby, false) : outfit(c, true)); /* whoever is at home with a baby has no work clothes on: that look is the baby's */ } }
 /** How tall somebody is beside a grown person, for what they carry and where they look. */
 const tall = c => traits(c).h;
 /** Are they where they work? Outdoors, and in a house they also live in, that is only the very spot; elsewhere the whole floor. */
