@@ -2,7 +2,7 @@
 let trains = [], drones, doorMesh, npcMesh, carMesh, dropMesh;
 /** Clock and trains; T lets time run faster. */
 function stepTime(dt) { game.time += dt; lapse = started && keys.KeyT && !bench ? Math.min(P.train || lift.riding ? 8 : 60, Math.max(4, lapse * (1 + dt * 1.2))) : 1; clk = mod(clk + dt * lapse); stepTrains(dt); }
-function stepPlayer(dt) { player(dt); stepLift(dt); if (lift.riding && !P.sit) camera.position.y = P.y + 1.62; }
+function stepPlayer(dt) { player(dt); stepLift(dt); stepBelow(dt); if (lift.riding && !P.sit) camera.position.y = P.y + 1.62; }
 function stepAround(dt) { stream(); doorsAndPeople(dt); if (started) atLocker(); }
 /** Things that never move: their matrices are settled once. */
 const FIXED = [], NEAR = 4, FAR = 2, BOTH = 1;
@@ -39,7 +39,7 @@ function doorsAndPeople(dt) {
   for (const h of nearRooms()) for (const d of h.doors) { const qx = P.x - d.x, qy = (P.y - d.y) * 2, qz = P.z - d.z, q = Math.sqrt(qx * qx + qy * qy + qz * qz), npc = h.pl && doorBusy(h.pl, d); const cs = d.lift && carAt(d.lift); let o = q > 14 ? false : d.lift ? q < 2.5 : opensFor(h, d, q, dt); if (cs) o = cs.f === d.f && cs.open > 0; if ((o || npc && !cs) && d.open === 0 && q < 4 && lapse < 9) sound.whoosh(.35); d.open = cs ? o ? cs.open : 0 : clamp(d.open + (o || npc ? 1 : -1) * dt * 4, 0, 1); if (d.lk && q < 14) reader(d, put); if (cs && d.open > 0 && d.lift !== lift.b && cars < 8) { const m = game.cars[cars++], [x, z] = toW(d.lift.F, 2.8, 2.6); m.position.set(x, d.f * FH, z); m.rotation.y = d.lift.a; } const e = d.open * d.open * (3 - 2 * d.open), w = d.w / 2; for (const s of [-1, 1]) { const a = s * (w / 2 + e * (w - .06)); put(d.x + a * (d.cs ??= Math.cos(d.a)), d.y, d.z - a * (d.sn ??= Math.sin(d.a)), d.a, w - .006, d.h, .05, d.c, d.m || 0, d.room); } }
   game.cars.forEach((m, i) => m.visible = i < cars);
   for (const t of trains) for (const d of game.TR.doors) for (const s of [-1, 1]) { const g = t.k ? -1 : 1, a = s * (.4 + t.open * .78); put(t.x + (d + a) * g, 12, t.z + 1.56 * g, 0, .8, 2.2, .05, 0xf7f3ea, 0, 0); }
-  doorMesh.count = n; sendPart(doorMesh.instanceMatrix, 0, n); sendPart(AC, 0, n); sendPart(AR, 0, n); npcMesh.geometry.instanceCount = k; if (started && !P.sit) who(P.x + Math.sin(P.yaw) * .12, P.y, P.z + Math.cos(P.yaw) * .12, P.yaw + Math.PI, P.bob > .02 ? game.bt || 0 : pack(.1, .1), P.bob > .02 ? P.bob * .6 : 0, 4, 0); game.npcs = k; sendPart(iP, 0, k); sendPart(iA, 0, k);
+  doorMesh.count = n; sendPart(doorMesh.instanceMatrix, 0, n); sendPart(AC, 0, n); sendPart(AR, 0, n); npcMesh.geometry.instanceCount = k; if (started && !P.sit && !P.hull) who(P.x + Math.sin(P.yaw) * .12, P.y, P.z + Math.cos(P.yaw) * .12, P.yaw + Math.PI, P.bob > .02 ? game.bt || 0 : pack(.1, .1), P.bob > .02 ? P.bob * .6 : 0, 4, P.air?.room || 0); game.npcs = k; sendPart(iP, 0, k); sendPart(iA, 0, k);
   const m = new THREE.Matrix4(); for (let i = 0; i < 26; i++) { const dir = i % 4 < 2 ? 1 : -1, r = 106 + (i * 7 % 5) * 5, a = dir * (tm * (7 + i % 5) / r + i * 2.4), c = PLAT[i & 1].cx; m.makeRotationY(a + (dir > 0 ? 0 : Math.PI)); m.setPosition(c + Math.sin(a) * r, 14 + (i * 37 % 90) + Math.sin(tm + i) * .4, Math.cos(a) * r); drones.setMatrixAt(i, m); } drones.instanceMatrix.needsUpdate = true;
 }
 // ---------- the meshes of all that moves
@@ -55,6 +55,7 @@ function extras() {
   G = new Mesher(600); const lr = R = newRoom(-1.14, 0, -1.4, 1.14, 2.5, 1.34, 0xfff2dc, 1); box(-1.1, -.08, -1.38, 1.1, .05, 1.3, 0x8a5a38, 3); box(-1.17, 2.5, -1.39, 1.17, 2.6, 1.37, 0xf4efe4); box(-.8, 2.47, -.8, .8, 2.5, .8, 0xfff2dc, 6); box(-1.1, 0, 1.3, 1.1, 2.5, 1.355, 0xc79a68, 3); box(-1.16, 0, -1.38, -1.1, 2.5, 1.36, 0xc79a68, 3); box(1.1, 0, -1.38, 1.16, 2.5, 1.36, 0xc79a68, 3); box(-1.11, .7, -1.14, -1.074, 2.14, .3, 0x3a4048, 11); for (const s of [1]) box(s * 1.06 - .02, .95, -1, s * 1.06 + .02, 1, 1.2, 0xe0b04c, 11);  carMesh = new THREE.Mesh(G.geo(), MAT.main); carMesh.visible = false; scene.add(carMesh);
   G = new Mesher(600); R = 0; bx(0, 0, 0, .56, 1.1, .46, 0xe8553a, 0); bx(0, 1.1, 0, .6, .05, .5, 0xf4efe4, 0); for (const s of [-1, 1]) { box(-.22, .5, s * .24 - .012, .22, .95, s * .24 + .012, 0xf4efe4, 0); box(-.12, .84, s * .255 - .008, .12, .88, s * .255 + .008, 0x23282e, 11); } cyl(0, 1.15, 0, .07, .07, .1, 0xffb35a, 6, 12); blob(0, 1.27, 0, .075, 0xffb35a, 6); dropMesh = new THREE.Mesh(G.geo(), MAT.main); scene.add(dropMesh);
   G = new Mesher(900); bx(0, -.2, 0, 1.6, .5, .9, 0xf4efe4, 0); bx(0, .3, 0, .9, .25, .6, 0xe8553a, 0); bx(0, -.7, 0, .8, .5, .7, 0xc79a68, 1); for (const a of [-1, 1]) for (const b of [-1, 1]) { cyl(a * .95, .1, b * .7, .42, .42, .1, 0x3a4a52, 11, 12); } bx(.8, 0, .2, .06, .12, .12, 0xffffff, 6); bx(-.8, 0, 0, .06, .12, .4, 0xff5a3a, 6); drones = new THREE.InstancedMesh(G.geo(), MAT.main, 26); drones.frustumCulled = false; scene.add(drones);
+  extrasBelow();
   game.cars = [0, 1, 2, 3, 4, 5, 6, 7].map(() => { const m = new THREE.Mesh(carMesh.geometry, MAT.main); m.visible = false; scene.add(m); return m; });
 }
 // ---------- parcels

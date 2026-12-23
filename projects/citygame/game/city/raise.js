@@ -11,5 +11,5 @@ function* raise(add) {
   G = GM.reset(); track(); add(GM.geo()); for (const p of [0, 1]) { G = GM.reset(); const bg = bridges(p); far(add(GM.geo()), PLAT[p].cx, 0); for (const m of ['glassFar', 'glass']) add(bg, m, true); } yield 'walls';
   for (const p of [0, 1]) { G = GM.reset(); GLASS = new Mesher(6000); finishOutside(p, G, (x, z) => far(add(DM.geo()), x, z)); far(add(GM.geo()), PLAT[p].cx, 0); const bg = GLASS.geo(); GLASS = null; for (const m of ['glassFar', 'glass']) add(bg, m, true); yield .83; } WAIT = null; addStatic(C); for (const c of C) STAT.push(c); C = []; yield 'buildings'; yield .84;
   for (const p of [0, 1]) for (const u of [null, ...UPS.filter(u => u.p === p)]) { DETAIL = DM.reset(); fitOut(p, u); far(add(DM.geo()), PLAT[p].cx, 0); yield .85; }
-  for (const p of [0, 1]) { crowd(p); DETAIL = DM.reset(); signposts(p, GRIDS.find(g => g.p === p && !g.u)); far(add(DM.geo()), PLAT[p].cx, 0); } addStatic(C); C = []; yield 'streets'; SP = null; game.TR = trainGeo();
+  for (const p of [0, 1]) { crowd(p); DETAIL = DM.reset(); signposts(p, GRIDS.find(g => g.p === p && !g.u)); far(add(DM.geo()), PLAT[p].cx, 0); } addStatic(C); C = []; yield 'streets'; for (const d of UNDER) { buildUnder(d, add); yield .86; } SP = null; game.TR = trainGeo();
 }

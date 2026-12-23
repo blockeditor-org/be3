@@ -1,0 +1,38 @@
+// Who works below the streets, how they get there, and the air that goes round between them and everybody else.
+/** The ways of the service level, joined to the streets at the stairs. */
+function underNet(p, N) {
+  const d = underOf(p); if (!d) return; const W = (u, z, y = FLOOR9) => { const [x, w] = underW(d, u, z); return [x, y, w]; }, M = d.net = {}; for (const [k, [u, z, y]] of Object.entries(d.nodes)) M[k] = mkNode(N, ...W(u, z, y), 'under');
+  for (const s of d.ways) {
+    const [a, b, how = ''] = s.split(' '), A = M[a], Z = M[b], P = [[A.x, A.y, A.z]], flight = /^\*stairs(\d)/.exec(how); if (flight) { const q = d.stairs[+flight[1]], down = [W(q.u + RUN9 * STEPS9, q.z, 0), W(q.u, q.z)]; P.push(...(A.y > Z.y ? down : down.reverse())); }
+    if (how === '*hall') { let u = 9, y = FLOOR9; for (let f = 0; f < 3; f++) { P.push(W(u, -8.2, y)); u -= 18 * RUN9; y -= 3.6; P.push(W(u, -8.2, y)); u -= 1.56; } }
+    if (how === '*spiral') { const on = (w, y) => W(Math.cos(w) * 12, Math.sin(w) * 12, y); P.push(on(SPIRAL.a0 / 2, FLOOR9)); for (let i = 0; i < SPIRAL.n; i += 3) P.push(on(spiralAt(i), FLOOR9 - i * .2)); P.push(on(spiralAt(SPIRAL.n - 1) - SPIRAL.step, FLOOR9 - SPIRAL.n * .2)); }
+    P.push([Z.x, Z.y, Z.z]); link(A, Z, { pts: P, ...(how ? { w: DETOUR * 3, pen: DETOUR * 3 } : {}) }); // nobody goes down here only to get across
+  }
+  for (const k of ['gate', 'gate2']) if (!join(p, M[k], 3)) console.warn('stairs below', PLAT[p].name, 'do not meet the street at', k);
+}
+/** Does something stand between these two points of a floor below? */
+const clearBelow = (d, a, b, y) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / .15), C9 = d.low9 ??= d.cols.filter(c => c[1] < 0); for (let i = Math.min(n, 6); i <= n; i++) { const x = lerp(a[0], b[0], i / n), z = lerp(a[1], b[1], i / n); for (const c of C9) { if (c[4] < y + .15 || c[1] > y + 1.8) continue; const F = c[6], [u, v] = F && F !== F_WORLD ? toL(F, x, z) : [x, z]; if (u > c[0] - .2 && u < c[3] + .2 && v > c[2] - .2 && v < c[5] + .2) return false; } } return true; };
+/** Tie the places down here to their ways. */
+function tieBelow(pl) { const d = pl.under, N = NET[pl.p]; for (const s of pl.slots) { s.n = -1; const L = Object.values(d.net).filter(n => Math.abs(n.y - s.y) < .3).map(n => [Math.hypot(n.x - s.x, n.z - s.z), n]).sort((a, b) => a[0] - b[0]); for (const [l, n] of L) if (l < 14 && N.on[n.i] && clearBelow(d, [s.x, s.z], [n.x, n.z], s.y)) { s.n = n.i; s.ac = l; break; } } }
+const roomBelow = (x, y, z) => { const a = y < -.05 && underAir(x, y + .1, z); return a && a.room || 0; };
+/** The few trades below: whoever keeps the oxygen plant is there day and night. */
+function jobBelow(s) {
+  if (s.k === 'oxy') return [['oxygen keeper', EARLY], ['oxygen keeper', LATE], ['night oxygen keeper', NIGHT]]; if (s.k !== 'tend') return []; const a = underAir(s.x, s.y + .5, s.z), t = { water: 'water keeper', workshop: 'pipe fitter', filters: 'air technician' }[a && a[0]] || 'air technician'; return [[t, DAYJ], [t, LATE]];
+}
+const nameBelow = s => underAir(s.x, s.y + .5, s.z)?.[0] === 'hall' ? `the oxygen plant on ${PLAT[s.pl.p].name}` : `the service level under ${PLAT[s.pl.p].name}`;
+/** A shift below: a while at one's own post, then off to read a gauge, and back. */
+function roundsBelow(c, until, now, go, stay) {
+  const s = c.job.s, own = s.k === 'oxy', L = s.pl.slots.filter(q => q.k === 'gauge' && q.n >= 0 && (Math.abs(q.y - s.y) < 1 || own)).sort((a, b) => between(s, a) - between(s, b)).slice(0, own ? 9 : 6); let k = c.id; if (!L.length) return stay(until - now(), 'at work');
+  while (until - now() > 160) { stay(30 + c.r() * 40, 'at work'); for (let i = 0; i < 2; i++) { const g = L[k++ % L.length]; if (between(s, g) < 70 && go(g, 9 + c.r() * 9, 'at work')) c.gauges = (c.gauges || 0) + 1; } if (!go(s, 6, 'at work')) break; } if (until > now()) stay(until - now(), 'at work');
+}
+/** The air of a platform is a loop of its own. Everybody breathes in oxygen and breathes out the same oxygen with carbon tied to it; the
+ *  plant takes the carbon off again, most of it by machine and some by leaves while the lamps are on. All in grams of oxygen. */
+const GASP = 17; // what somebody needs for half an hour
+function airDay() {
+  for (const d of UNDER) {
+    const n = new Array(48).fill(0), p = d.p, a = d.airbook = { air: acct('o', 'air', 'in the air'), out: acct('o', 'air', 'breathed out'), tank: acct('o', 'air', 'in the tanks'), n }; const add = (t0, t1) => { for (let k = Math.ceil(t0 / 60); k * 60 < t1; k++) n[(k % 48 + 48) % 48]++; };
+    for (const c of PEOPLE) { let t = c.segs[0].t0; const end = t + DAYS; for (const q of c.segs) { const t1 = Math.min(end, q === c.segs[c.segs.length - 1] ? end : Math.max(t, q.t1)); if (!q.a) { if (q.s.pl.p === p) add(t, t1); } else if (!q.tr) { if (q.a.pl.p === p) add(t, t1); } else { const m = clamp(q.tr.ot, t, t1); if (q.a.pl.p === p) add(t, m); if (q.b.pl.p === p) add(m, t1); } t = t1; } }
+    const all = n.reduce((s, v) => s + v, 0) * GASP, leaves = Math.round(all * .12), day = k => k >= 12 && k < 40; a.all = all; a.leaves = leaves; let l0 = 0, m0 = 0; for (let k = 0; k < 48; k++) { const t = k * 60, l1 = Math.floor(leaves * clamp(k - 11, 0, 28) / 28), m1 = Math.floor((all - leaves) * (k + 1) / 48); handOver(t + 1, a.air, a.out, n[k] * GASP); handOver(t + 2, a.tank, a.air, n[k] * GASP); handOver(t + 30, a.out, a.tank, m1 - m0); if (day(k)) { handOver(t + 31, a.out, a.tank, l1 - l0); l0 = l1; } m0 = m1; }
+    settle(a.air, 900000); settle(a.out, 5000); settle(a.tank, 60000);
+  }
+}
