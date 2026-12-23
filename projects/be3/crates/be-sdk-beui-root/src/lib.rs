@@ -363,6 +363,8 @@ struct Areas {
     /// Where it takes a press while the modifiers are held, ahead of what is placed over it
     /// (`LayerInput::claims`).
     claims: Vec<(Modifiers, Rect)>,
+    /// Where a press leaves the keyboard where it is (`LayerInput::keeps_focus`).
+    keeps_focus: Vec<Rect>,
 }
 
 impl Program for Showing {
@@ -371,6 +373,7 @@ impl Program for Showing {
         *self.areas.borrow_mut() = Areas {
             overlays: self.document.overlay_rects(WindowId::MAIN),
             claims: self.document.press_claims(WindowId::MAIN),
+            keeps_focus: self.document.press_keeps_focus(WindowId::MAIN),
         };
     }
 }
@@ -737,6 +740,8 @@ impl BeuiSurface {
         layer.input.claims = claims
             .map(|(modifiers, rect)| (*modifiers, self.pixels(*rect)))
             .collect();
+        let keeps = areas.keeps_focus.iter();
+        layer.input.keeps_focus = keeps.map(|rect| self.pixels(*rect)).collect();
         layer
     }
 

@@ -253,6 +253,9 @@ pub struct LayerInput {
     pub captures: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
+    /// Where a press leaves the keyboard where it is all the same, in its pixels (a dock's tab
+    /// bars).
+    pub keeps_focus: Vec<Rect>,
     /// The layer whose surface placed it, so a gesture reaches the right camera.
     pub placer: Option<LayerId>,
     /// Where it takes a press while these modifiers are held, in its pixels, ahead of every
@@ -269,6 +272,7 @@ impl Default for LayerInput {
             gestures: Area::Nowhere,
             captures: false,
             focuses: true,
+            keeps_focus: Vec::new(),
             placer: None,
             claims: Vec::new(),
         }
@@ -451,8 +455,13 @@ impl HitTest for WindowLayers {
         })
     }
 
-    fn takes_focus(&self, target: LayerId) -> bool {
-        self.layer(target).is_some_and(|layer| layer.input.focuses)
+    fn takes_focus(&self, target: LayerId, at: Pos2) -> bool {
+        self.layer(target).is_some_and(|layer| {
+            let keeps = &layer.input.keeps_focus;
+            layer.input.focuses
+                && !(layer.local(at))
+                    .is_some_and(|local| keeps.iter().any(|rect| rect.contains(local)))
+        })
     }
 
     /// The layer's surface's pixels a window point covers: a zoomed screen's or program

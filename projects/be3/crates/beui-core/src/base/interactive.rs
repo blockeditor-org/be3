@@ -439,6 +439,10 @@ impl Document {
     pub fn set_interactive_press_focus(&mut self, id: NodeOf<InteractiveNode>, press_focus: bool) {
         if self.arena.get_as::<InteractiveNode>(id).press_focus != press_focus {
             self.arena.touch_mut_as::<InteractiveNode>(id).press_focus = press_focus;
+            match press_focus {
+                true => self.focus_keepers.remove(&id.id()),
+                false => self.focus_keepers.insert(id.id()),
+            };
         }
     }
 
@@ -657,6 +661,16 @@ impl Document {
         for callback in outside {
             callback.call(pos);
         }
+    }
+
+    /// Where a press leaves the focus where it is: the nodes of `window` with `press_focus` off.
+    pub fn press_keeps_focus(&self, window: WindowId) -> Vec<Rect> {
+        self.focus_keepers
+            .iter()
+            .filter(|id| self.arena.contains(**id) && self.window_of(**id) == window)
+            .filter_map(|id| self.rects.visible(id))
+            .filter(Rect::is_positive)
+            .collect()
     }
 
     pub fn press_claims(&self, window: WindowId) -> Vec<(Modifiers, Rect)> {

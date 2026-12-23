@@ -803,11 +803,19 @@ impl Root {
     /// (`Children::keyboard`), with the layers just drawn, `drawn`: what the layers it moved
     /// from and to hear. Beneath a dialog or the lock screen they get it once that goes.
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
-        let focused = self.embedding.borrow().keyed(None);
+        let mut heard = Vec::new();
         let trapped = match &mut *self.dock.borrow_mut() {
-            Some(dock) => dock.traps_keyboard(),
+            Some(dock) => {
+                let mut embedding = self.embedding.borrow_mut();
+                let into = dock.keyboard_for_menus(embedding.keyed(None));
+                if let Some(into) = into.filter(|into| drawn.contains(into)) {
+                    heard = embedding.focus(None, Some(into));
+                }
+                dock.traps_keyboard()
+            }
             None => false,
         };
+        let focused = self.embedding.borrow().keyed(None);
         let moved = self
             .with_session(|hosted, children| {
                 if trapped {
@@ -820,13 +828,15 @@ impl Root {
                 )
             })
             .flatten();
-        match moved {
-            Some(KeyboardMove::Into(layer)) if Some(layer) != focused => {
-                self.embedding.borrow_mut().focus(None, Some(layer))
-            }
-            Some(KeyboardMove::Out) => self.embedding.borrow_mut().focus(None, None),
-            Some(KeyboardMove::Into(_)) | None => Vec::new(),
+        let into = match moved {
+            Some(KeyboardMove::Into(layer)) => Some(layer),
+            Some(KeyboardMove::Out) => None,
+            None => focused,
+        };
+        if into != focused {
+            heard.extend(self.embedding.borrow_mut().focus(None, into));
         }
+        heard
     }
 
     /// Tells the editors placing the child the keyboard went into, each time it goes into one,

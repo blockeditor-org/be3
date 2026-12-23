@@ -47,6 +47,8 @@ pub(super) struct RootDock {
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
     watched: WatchedScreen,
+    /// The layer its menu took the keyboard from.
+    keyboard_from: Option<LayerId>,
 }
 
 #[derive(Default)]
@@ -284,6 +286,20 @@ impl RootDock {
             .read(|document| document.layers().takes_keyboard())
     }
 
+    /// Where the keyboard goes for what the dock opened or closed, while `keyed` has it: into
+    /// the dock for a menu, which a press on its tab bar opens without taking the keyboard, and
+    /// back once that goes, unless it moved on meanwhile.
+    pub(super) fn keyboard_for_menus(&mut self, keyed: Option<LayerId>) -> Option<LayerId> {
+        match self.traps_keyboard() {
+            true if keyed != Some(DOCK_LAYER) => {
+                self.keyboard_from = keyed;
+                Some(DOCK_LAYER)
+            }
+            true => None,
+            false => (self.keyboard_from.take()).filter(|_| keyed == Some(DOCK_LAYER)),
+        }
+    }
+
     /// The press that comes next on the window showing `body` moves it, or resizes it by `edge`.
     fn carry(&mut self, body: ChildId, edge: Option<WindowEdge>) {
         let bodies = self.held.bodies.borrow();
@@ -412,6 +428,7 @@ impl Root {
             input,
             at: whole.min,
             watched: WatchedScreen::default(),
+            keyboard_from: None,
         })
     }
 
