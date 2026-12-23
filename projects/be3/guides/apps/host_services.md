@@ -361,15 +361,14 @@ grants it only where the session's block opens in one of the editors a session
 opens in (be-sdk-root's `session_kind`, `SESSION_EDITORS`), and the host takes
 it as granted; an instance that stops being it has what it held of them ended.
 
-The watches the stack publishes itself (be-host-base's `watches::STACK_OWNED`:
-contacts, role, link base, storage, mutes) are no grant's: whichever process
-serves the editor answers them, and reads what the editors it serves for a root
-watch and call of them (`served_app::ServedWatching`). They are published only
-through `watches::publish_stack`, and `publish` refuses them. The device's push
-state (`PushDeviceWatch`) is the host's: the handler its platform installs
-(`push_device::install`) keeps it, and under a root the host tells it to the
-stack's instance as a lifecycle change (`Lifecycle::PushDevice`, through
-`host.lifecycle`), which publishes it to the editors it serves.
+The watches the stack publishes itself (be-host-core: contacts, role, link base,
+storage, mutes) are no grant's: whichever process serves the editor answers
+them, and reads what the editors it serves for a root watch and call of them
+(`served_app::ServedWatching`). The device's push state (`PushDeviceWatch`) is
+the host's: the handler its platform installs (`push_device::install`) keeps
+it, and under a root the host tells it to the stack's instance as a lifecycle
+change (`Lifecycle::PushDevice`, through `host.lifecycle`), which publishes it
+to the editors it serves.
 
 ## Platform services through the root
 

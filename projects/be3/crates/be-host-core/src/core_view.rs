@@ -170,12 +170,10 @@ impl StackState {
             }),
             escrow_warning: be_host_stack::escrow_warning(),
             clock_ahead: be_host_stack::clock_ahead().and_then(|ahead| u64::try_from(ahead).ok()),
-            default_server: be_host_base::platform::default_account_server().map(|server| {
-                DefaultServer {
-                    name: server.name,
-                    url: server.api_url,
-                    gateway_required: server.gateway_required,
-                }
+            default_server: be_host_stack::accounts::default_server().map(|server| DefaultServer {
+                name: server.name,
+                url: server.api_url,
+                gateway_required: server.gateway_required,
             }),
             choosing_session: self.choosing_session,
             sessions: SessionsArea {

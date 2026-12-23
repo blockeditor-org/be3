@@ -598,9 +598,11 @@ impl Platform {
                 context.windows().close();
             }
             #[cfg(target_arch = "wasm32")]
-            HostCommand::DeleteDeviceData => be_host_base::notices::refuse(
-                "Clear this site's data in the browser to delete what it keeps.".to_owned(),
-            ),
+            HostCommand::DeleteDeviceData => {
+                be_host_base::notices::refuse(
+                    "Clear this site's data in the browser to delete what it keeps.".to_owned(),
+                );
+            }
             #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Exit => std::process::exit(1),
             #[cfg(target_arch = "wasm32")]

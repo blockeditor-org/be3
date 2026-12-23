@@ -133,7 +133,7 @@ impl Book {
             .filter(|header| !header.is_empty());
         be_block_client::authorize(&url, authorization.clone());
         let requested = url.clone();
-        let auth_url = be_host_base::platform::default_account_server()
+        let auth_url = super::default_server()
             .filter(|server| server.api_url == url)
             .map(|server| server.auth_url)
             .unwrap_or_else(|| format!("{}/auth", super::link_base(&url)));

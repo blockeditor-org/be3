@@ -1177,7 +1177,7 @@ impl stack::Guest for Stack {
     fn dismiss_notice(&self, id: u64) -> LocalFuture<()> {
         // With no core to dismiss an account's notice on the server, it goes here alone.
         if self.with_core(|core| core.dismiss_notice(id)).is_none() {
-            be_host_base::notices::dismiss(id);
+            crate::accounts::notices::dismiss(id);
         }
         Box::pin(async {})
     }

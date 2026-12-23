@@ -81,44 +81,9 @@ pub fn serve_editors() {
     SERVING.with(|serving| serving.set(true));
 }
 
-/// Publishes `value` on the watch `W`, which must not be one the block stack publishes itself
-/// (`STACK_OWNED`, through `publish_stack`): one that is is refused, so the host's copy of it
-/// never reaches the stack's instance in place of the instance's own.
+/// Publishes `value` on the watch `W`.
 pub fn publish<W: Watched>(value: &W::Value) {
-    debug_assert!(
-        !STACK_OWNED.contains(&W::OPEN),
-        "{} is the block stack's to publish, through publish_stack",
-        W::INTERFACE
-    );
-    if STACK_OWNED.contains(&W::OPEN) {
-        return;
-    }
     // As the watch's `next` answers it (`be_sdk_api::Watch`).
-    let bytes = be_sdk_api::ops::encode(value);
-    publish_encoded(W::OPEN, bytes);
-}
-
-/// The watches the block stack publishes itself, from the state of the account and organization
-/// open (be-host-core's): wherever the stack runs, it publishes them there, for the editors that
-/// process serves, and they are no platform grant's
-/// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md). Published only through
-/// `publish_stack`, which `publish` refuses them to.
-pub const STACK_OWNED: [MethodId; 5] = [
-    be_sdk_api::ContactsWatch::OPEN,
-    be_sdk_api::RoleWatch::OPEN,
-    be_sdk_api::LinkBaseWatch::OPEN,
-    be_sdk_api::StorageUsageWatch::OPEN,
-    be_sdk_api::MutesWatch::OPEN,
-];
-
-/// Publishes a watch the block stack publishes itself, which must be one of `STACK_OWNED`: the
-/// one way they are published, and the only one each of them is.
-pub fn publish_stack<W: Watched>(value: &W::Value) {
-    debug_assert!(
-        STACK_OWNED.contains(&W::OPEN),
-        "{} is published by the stack, so it belongs in STACK_OWNED",
-        W::INTERFACE
-    );
     let bytes = be_sdk_api::ops::encode(value);
     publish_encoded(W::OPEN, bytes);
 }

@@ -6128,7 +6128,7 @@ impl Tasks {
         );
     }
 
-    /// Reads the account's notices and shows them (`be_host_base::notices::account_notices`):
+    /// Reads the account's notices and shows them (`accounts::notices::show`):
     /// for an account with no email, what it would otherwise be mailed.
     fn account_notices(&self, peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
         let peer = Arc::clone(peer);
@@ -6141,7 +6141,7 @@ impl Tasks {
                     .ok()
             },
             |_, mailbox| {
-                crate::seen::notice(crate::seen::Notice::Account(crate::accounts::notices(
+                crate::seen::notice(crate::seen::Notice::Account(crate::accounts::notices_in(
                     mailbox,
                 )));
             },
