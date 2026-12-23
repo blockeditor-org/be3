@@ -1,0 +1,253 @@
+//! What the window asks of the desktop beside its picture, each on its key while it has the
+//! keyboard, and what it hears of it: a pointer lock, the desktop's shortcuts, a text field, and the
+//! clipboard.
+
+use std::io::Write as _;
+
+use wayland_client::protocol::{
+    wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source, wl_pointer, wl_registry,
+    wl_seat, wl_surface,
+};
+use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
+use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
+    zwp_keyboard_shortcuts_inhibit_manager_v1, zwp_keyboard_shortcuts_inhibitor_v1,
+};
+use wayland_protocols::wp::pointer_constraints::zv1::client::{
+    zwp_locked_pointer_v1, zwp_pointer_constraints_v1,
+};
+use wayland_protocols::wp::relative_pointer::zv1::client::{
+    zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1,
+};
+use wayland_protocols::wp::text_input::zv3::client::{
+    zwp_text_input_manager_v3, zwp_text_input_v3,
+};
+
+use super::{Heard, State};
+
+/// The evdev code of L, which locks the pointer.
+const KEY_L: u32 = 38;
+
+/// The evdev code of K, which inhibits the desktop's shortcuts.
+const KEY_K: u32 = 37;
+
+/// The evdev code of T, which makes the window a text field.
+const KEY_T: u32 = 20;
+
+/// The evdev code of C, which copies a text.
+const KEY_C: u32 = 46;
+
+#[derive(Default)]
+pub(super) struct Asks {
+    /// The serial of the key pressed last, which a copy names.
+    pub(super) serial: u32,
+    copies: Option<wl_data_device_manager::WlDataDeviceManager>,
+    pub(super) seat: Option<wl_seat::WlSeat>,
+    pub(super) pointer: Option<wl_pointer::WlPointer>,
+    constraints: Option<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1>,
+    relative: Option<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1>,
+    shortcuts:
+        Option<zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1>,
+    texts: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
+    text: Option<zwp_text_input_v3::ZwpTextInputV3>,
+    /// The keys pressed since it last asked.
+    pressed: Vec<u32>,
+}
+
+impl Asks {
+    /// Binds `interface` if it is one it asks through.
+    pub(super) fn offered(
+        &mut self,
+        interface: &str,
+        registry: &wl_registry::WlRegistry,
+        name: u32,
+        handle: &QueueHandle<State>,
+    ) {
+        match interface {
+            "zwp_pointer_constraints_v1" => {
+                self.constraints = Some(registry.bind(name, 1, handle, ()));
+            }
+            "zwp_relative_pointer_manager_v1" => {
+                self.relative = Some(registry.bind(name, 1, handle, ()));
+            }
+            "zwp_keyboard_shortcuts_inhibit_manager_v1" => {
+                self.shortcuts = Some(registry.bind(name, 1, handle, ()));
+            }
+            "zwp_text_input_manager_v3" => {
+                self.texts = Some(registry.bind(name, 1, handle, ()));
+            }
+            "wl_data_device_manager" => {
+                self.copies = Some(registry.bind(name, 1, handle, ()));
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether `key` asks for something, which `ask` then does.
+    pub(super) fn pressed(&mut self, key: u32) -> bool {
+        let asks = matches!(key, KEY_L | KEY_K | KEY_T | KEY_C);
+        if asks {
+            self.pressed.push(key);
+        }
+        asks
+    }
+
+    /// Enables its field again, as a tap on it does, if it is one.
+    pub(super) fn tapped(&self) {
+        if let Some(text) = &self.text {
+            text.enable();
+            text.commit();
+        }
+    }
+
+    /// Asks for what the keys pressed since last did, for `surface`.
+    pub(super) fn ask(&mut self, surface: &wl_surface::WlSurface, handle: &QueueHandle<State>) {
+        for key in std::mem::take(&mut self.pressed) {
+            match key {
+                KEY_L => {
+                    if let (Some(constraints), Some(relative), Some(pointer)) =
+                        (&self.constraints, &self.relative, &self.pointer)
+                    {
+                        relative.get_relative_pointer(pointer, handle, ());
+                        constraints.lock_pointer(
+                            surface,
+                            pointer,
+                            None,
+                            zwp_pointer_constraints_v1::Lifetime::Persistent,
+                            handle,
+                            (),
+                        );
+                    }
+                }
+                KEY_K => {
+                    if let (Some(shortcuts), Some(seat)) = (&self.shortcuts, &self.seat) {
+                        shortcuts.inhibit_shortcuts(surface, seat, handle, ());
+                    }
+                }
+                KEY_C => {
+                    if let (Some(copies), Some(seat)) = (&self.copies, &self.seat) {
+                        let source = copies.create_data_source(handle, ());
+                        source.offer("text/plain;charset=utf-8".to_owned());
+                        copies
+                            .get_data_device(seat, handle, ())
+                            .set_selection(Some(&source), self.serial);
+                    }
+                }
+                _ => {
+                    if let (Some(texts), Some(seat)) = (&self.texts, &self.seat) {
+                        self.text = Some(texts.get_text_input(seat, handle, ()));
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &zwp_locked_pointer_v1::ZwpLockedPointerV1,
+        event: zwp_locked_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_locked_pointer_v1::Event::Locked => state.hear(Heard::Locked),
+            zwp_locked_pointer_v1::Event::Unlocked => state.hear(Heard::Unlocked),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &zwp_relative_pointer_v1::ZwpRelativePointerV1,
+        _: zwp_relative_pointer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        state.hear(Heard::Moved);
+    }
+}
+
+impl Dispatch<zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &zwp_keyboard_shortcuts_inhibitor_v1::ZwpKeyboardShortcutsInhibitorV1,
+        event: zwp_keyboard_shortcuts_inhibitor_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_keyboard_shortcuts_inhibitor_v1::Event::Active => state.hear(Heard::Inhibiting),
+            zwp_keyboard_shortcuts_inhibitor_v1::Event::Inactive => state.hear(Heard::Restored),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for State {
+    fn event(
+        _: &mut Self,
+        text: &zwp_text_input_v3::ZwpTextInputV3,
+        event: zwp_text_input_v3::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_text_input_v3::Event::Enter { .. } = event {
+            text.enable();
+            text.commit();
+        }
+    }
+}
+
+impl Dispatch<wl_data_source::WlDataSource, ()> for State {
+    fn event(
+        state: &mut Self,
+        source: &wl_data_source::WlDataSource,
+        event: wl_data_source::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_data_source::Event::Send { fd, .. } => {
+                // A reader that went away wants no text.
+                let _gone = std::fs::File::from(fd).write_all(b"copied in the program");
+                state.hear(Heard::Copied);
+            }
+            wl_data_source::Event::Cancelled => {
+                source.destroy();
+                state.hear(Heard::Replaced);
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
+    fn event(
+        _: &mut Self,
+        _: &wl_data_device::WlDataDevice,
+        _: wl_data_device::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+
+    wayland_client::event_created_child!(State, wl_data_device::WlDataDevice, [
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (wl_data_offer::WlDataOffer, ()),
+    ]);
+}
+
+delegate_noop!(State: ignore wl_data_offer::WlDataOffer);
+delegate_noop!(State: ignore wl_data_device_manager::WlDataDeviceManager);
+delegate_noop!(State: ignore zwp_pointer_constraints_v1::ZwpPointerConstraintsV1);
+delegate_noop!(State: ignore zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1);
+delegate_noop!(State: ignore zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1);
+delegate_noop!(State: ignore zwp_text_input_manager_v3::ZwpTextInputManagerV3);

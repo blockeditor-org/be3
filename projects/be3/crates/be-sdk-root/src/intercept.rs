@@ -6,6 +6,12 @@
 //! each is let go; or, while the focus is on the session's screen itself or a surface of the
 //! root's own (its palette, a dialog), to the focus, as if no one had intercepted them.
 //!
+//! What has the keyboard may ask for every key (`window-requests.every-key`): each chord then
+//! goes to it as if no one had intercepted it, but for the root's own Super chords, and
+//! Super+Escape, which takes its keys and its pointer lock back. A program window hears that a
+//! chord was taken from it (`input.intercepted-key`), so the release of the modifiers it saw
+//! pressed is no lone tap there.
+//!
 //! A tap it intercepts (`key-chord.tap`: a modifier pressed and let go alone, the desktop's
 //! Super) reaches it as `input.intercepted-tap` beside the key's own press and release, which go
 //! where they would, as be-host's `intercept_keys` hears beui's taps; it is a tap as beui counts
@@ -16,7 +22,21 @@ use be_lib_ui_types::KeyChord;
 use be_lib_ui_types::input::{Input, Key, KeyPress, Modifiers};
 use be_sdk_api::ScreenId;
 
-use crate::{Delivery, Embedding, app_surface};
+use crate::{Delivery, Embedding, app_surface, asks};
+
+/// Takes the keys and the pointer lock back from what has the keyboard. Where it holds neither,
+/// the chord is the focus's.
+const TAKE_BACK: KeyChord = KeyChord::new(Key::Escape, Modifiers::LOGO);
+
+/// What has the keyboard, as a key is handed on.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Hearer {
+    pub(crate) at: Option<(LayerId, Surface)>,
+    /// It hears every key (`window-requests.every-key`).
+    pub(crate) every_key: bool,
+    /// It holds the pointer lock.
+    pub(crate) locked: bool,
+}
 
 /// What the root's own layer takes ahead of the focus, and what it hands on.
 #[derive(Debug, Default)]
@@ -41,6 +61,9 @@ pub(crate) struct Intercepting {
     /// The app whose screen intercepts and how many times its windows' requests had changed
     /// when they were last read (`Embedded::window_changes`).
     seen: Option<(u64, u64)>,
+    /// The layer whose keys and pointer lock were taken back in its window (`TAKE_BACK`), while
+    /// it has the keyboard.
+    pub(crate) taken_back: Option<(Option<u64>, LayerId)>,
 }
 
 /// Where the root's layer handed a key on.
@@ -99,6 +122,7 @@ impl Embedding {
     /// screen's.
     pub(crate) fn reintercept(&mut self) {
         let mut chords = self.intercepting.own.clone();
+        chords.push(TAKE_BACK);
         for chord in &self.intercepting.chords {
             if !chords.contains(chord) {
                 chords.push(*chord);
@@ -131,8 +155,43 @@ impl Embedding {
     ) -> Vec<Delivery> {
         let compositor = self.windows.compositor();
         let to = self.hand_to(window);
-        self.intercepting
-            .hand(window, compositor, to, routed, modifiers)
+        if let Some((at, layer)) = self.intercepting.taken_back
+            && at == window
+            && self
+                .windows
+                .focused(window)
+                .is_none_or(|focused| focused.id != layer)
+        {
+            self.intercepting.taken_back = None;
+        }
+        let presses = |delivery: &Delivery| matches!(delivery.input, Input::Key(_));
+        let focus = match routed.iter().any(presses) {
+            true => self.hearer(window),
+            false => Hearer::default(),
+        };
+        let before = self.intercepting.taken_back.take();
+        let mut handed = self
+            .intercepting
+            .hand(window, compositor, to, focus, routed, modifiers);
+        match self.intercepting.taken_back {
+            Some(_) => handed.extend(self.windows.take_lock(window)),
+            None => self.intercepting.taken_back = before,
+        }
+        handed
+    }
+
+    /// What has the keyboard in `window`, and what it asks of the keys and the pointer.
+    fn hearer(&self, window: Option<u64>) -> Hearer {
+        let Some(layer) = self.windows.focused(window) else {
+            return Hearer::default();
+        };
+        let taken_back = self.intercepting.taken_back == Some((window, layer.id));
+        Hearer {
+            at: Some((layer.id, layer.surface)),
+            every_key: !taken_back
+                && asks(&self.apps, layer.surface).is_some_and(|asks| asks.every_key),
+            locked: self.windows.locked(window).is_some(),
+        }
     }
 
     /// Where a chord the intercepting screen takes goes in `window`: to the screen, unless the
@@ -164,13 +223,16 @@ impl Intercepting {
         window: Option<u64>,
         compositor: LayerId,
         to: Option<Handed>,
+        focus: Hearer,
         routed: Vec<Delivery>,
         modifiers: Option<(Modifiers, Option<u64>)>,
     ) -> Vec<Delivery> {
+        let to_focus = focus.at.map(|(id, surface)| Handed::Focus(id, surface));
         let mut out = Vec::with_capacity(routed.len());
         for delivery in routed {
             if let Some(tap) = self.tap(window, &delivery)
                 && let Some(Handed::Screen(target, surface)) = to
+                && !focus.every_key
             {
                 out.push(Delivery {
                     target,
@@ -205,7 +267,34 @@ impl Intercepting {
                     if let Some(at) = held {
                         self.handed.remove(at);
                     }
-                    match to.filter(|_| !own && asked) {
+                    let takes_back = TAKE_BACK.matches(press) && (focus.every_key || focus.locked);
+                    if takes_back {
+                        self.taken_back = focus.at.map(|(layer, _)| (window, layer));
+                    }
+                    let to = match (takes_back, focus.every_key) {
+                        (true, _) => None,
+                        (false, true) if own && delivery.modifiers.logo => None,
+                        (false, true) => to_focus,
+                        (false, false) if own => None,
+                        (false, false) if asked => to,
+                        // Super+Escape with nothing to take back.
+                        (false, false) => to_focus,
+                    };
+                    if !matches!(to, Some(Handed::Focus(..)))
+                        && let Some((target, surface @ Surface::Host(_))) = focus.at
+                    {
+                        out.push(Delivery {
+                            target,
+                            surface,
+                            input: Input::InterceptedKey {
+                                key,
+                                pressed: true,
+                                repeat: false,
+                            },
+                            ..delivery.clone()
+                        });
+                    }
+                    match to {
                         Some(to) => {
                             self.handed.push((window, key, to));
                             to

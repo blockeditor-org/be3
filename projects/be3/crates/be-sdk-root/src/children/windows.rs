@@ -5,6 +5,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use be_lib_stable_hash::HashMap;
+use be_lib_ui_types::WindowRequests;
 use be_wasm_host_types::WindowState;
 use be_wasm_root_api::host::guest as host;
 
@@ -43,4 +44,9 @@ pub(super) fn state(window: u64, wake: &Rc<dyn Fn()>) -> Option<WindowState> {
         });
     }
     WINDOWS.with_borrow(|windows| windows.states.get(&window).cloned())
+}
+
+/// What the program window `window` asks of the window that shows it, as the host last told.
+pub(crate) fn asks(window: u64) -> Option<WindowRequests> {
+    WINDOWS.with_borrow(|windows| Some(windows.states.get(&window)?.asks.clone()))
 }

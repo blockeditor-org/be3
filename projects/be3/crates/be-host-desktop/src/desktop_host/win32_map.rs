@@ -7,7 +7,7 @@ use be_host_win32::{
 };
 use be_sdk_api::{
     HostImage, HostProgram, HostWindow, HostWindowId, PickableWindow, Picture, Vec2, WindowKind,
-    WindowOrigin,
+    WindowOrigin, WindowRequests,
 };
 
 use crate::known_window::KnownWindow;
@@ -302,6 +302,8 @@ pub fn known_window(
     let (width, height) = shaping.own_size(entry);
     let fullscreen = shaping.fullscreen_area(snapshot, entry);
     KnownWindow {
+        // Windows itself keeps its windows' pointer, keys and keyboard.
+        asks: WindowRequests::default(),
         id: window_id(entry.id),
         title: entry.title.clone(),
         program_id: entry.program_id.clone(),

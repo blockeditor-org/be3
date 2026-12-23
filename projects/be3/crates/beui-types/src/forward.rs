@@ -454,6 +454,7 @@ impl Catch {
             Input::Paste(pasted) => Forwarded::Input(Event::Paste(pasted)),
             Input::Ime(ime) => Forwarded::Input(Event::Ime(ime)),
             Input::PointerMotion(delta) => Forwarded::Input(Event::PointerMotion(delta)),
+            Input::PointerUnlocked => Forwarded::Input(Event::PointerUnlocked),
             // A key the host took for itself while this had the keyboard: the catcher hears its
             // press was taken, as beui tells one (`Replay::intercepted` goes the other way).
             Input::InterceptedKey {
@@ -577,8 +578,7 @@ impl Catch {
                 penned
             }
             // What a program window has no use for: a back gesture, an intercepted key's
-            // repeat or release and the taps a host intercepted for itself, a paste in pieces,
-            // the pointer's lock ending.
+            // repeat or release and the taps a host intercepted for itself, a paste in pieces.
             _ => return,
         };
         events.push(event);

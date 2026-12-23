@@ -438,7 +438,19 @@ impl Windows {
         deliveries
     }
 
-    /// The layers `window` was drawn with last, bottom first: none for a window never drawn.
+    /// Takes the pointer lock in `window` back from the layer holding it, which is granted it
+    /// again as one the platform released is (`lock`). Answers what that tells it.
+    pub fn take_lock(&mut self, window: Option<u64>) -> Vec<Delivery> {
+        let at = self.at(window);
+        let routing = &mut self.windows[at];
+        routing.unlocked = routing.router.locked().or(routing.unlocked);
+        let released = routing.router.unlock();
+        let modifiers = routing.router.modifiers();
+        let (released, dragged) = delivered(&routing.layers, released, None, modifiers);
+        self.dragged.extend(dragged);
+        released
+    }
+
     /// The layer a mouse press at `at` in `window` would reach now, as its router would route
     /// it, changing nothing (`Router::reaches`): the one a press already holds, a placer
     /// claiming it with the modifiers held, or the one under it, among the layers drawn last.
@@ -450,6 +462,7 @@ impl Windows {
             .reaches(&routing.layers, be_lib_input_router::Pointer::Mouse, at)
     }
 
+    /// The layers `window` was drawn with last, bottom first: none for a window never drawn.
     pub fn layers(&self, window: Option<u64>) -> &[Layer] {
         self.routing(window)
             .map_or(&[], |routing| &routing.layers.layers)

@@ -364,6 +364,12 @@ pub mod types {
         /// Otherwise a frame hears each pointer's moves coalesced into its
         /// latest (`ui_types::input::enqueue`).
         pub every_sample: bool,
+        /// Whether what has the keyboard here hears every key, as a remote desktop or a nested
+        /// one does: the chords its host and what hosts it would take for themselves reach it
+        /// as keys. Its host keeps its own Super chords (Super+L, which locks the session) and
+        /// Super+Escape, which takes the keys and the pointer lock back until the keyboard
+        /// leaves it. Nothing shows that it does.
+        pub every_key: bool,
         /// The end of the document Tab went past this frame, in a document that
         /// hands Tab on at its ends rather than wrapping (beui's
         /// `DocumentInput::set_tab_hands_on`): its host moves the keyboard on.

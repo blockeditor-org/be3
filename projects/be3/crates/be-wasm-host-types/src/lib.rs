@@ -3,7 +3,7 @@
 //!
 //! Its enums are closed, as both interfaces' are.
 
-use be_lib_ui_types::DisplayConfig;
+use be_lib_ui_types::{DisplayConfig, WindowRequests};
 use be_wasm_schema::Schema;
 
 /// Something a host, or an instance the root runs, tells the person of its own: that something
@@ -111,7 +111,8 @@ pub struct InStep {
 
 /// What a program window says of itself, as its host keeps it: what its placer's status of
 /// it says (the app protocol's `child-status`: title, icon, group, raises, bell, minimizes,
-/// full screen, notice and menu ask), and the size its program asks for.
+/// full screen, notice and menu ask), the size its program asks for, and what it asks of the
+/// window that shows it.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct WindowState {
@@ -127,6 +128,10 @@ pub struct WindowState {
     pub menu_asked: Option<WindowMenuAsk>,
     /// The size its program asks for, in points, once it asked one.
     pub intrinsic: Option<ViewSize>,
+    /// What it asks of the window that shows it, as an app's screen asks of its own (the app
+    /// protocol's `window-requests`), in its own points: its pointer lock, its keys and the field
+    /// it edits. Its cursor is its host's to show.
+    pub asks: WindowRequests,
 }
 
 /// A program window's icon, as RGBA pixels.

@@ -12,7 +12,7 @@ path = "src/main.rs"
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { workspace = true, features = ["fs"] }
 wayland-client.workspace = true
-wayland-protocols = { workspace = true, features = ["client"] }
+wayland-protocols = { workspace = true, features = ["client", "unstable"] }
 
 [lints]
 workspace = true

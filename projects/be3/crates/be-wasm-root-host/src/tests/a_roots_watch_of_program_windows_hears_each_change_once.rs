@@ -20,6 +20,7 @@ fn program_window(id: u64, title: &str) -> ProgramWindow {
             notice: None,
             menu_asked: None,
             intrinsic: None,
+            asks: Default::default(),
         },
     }
 }

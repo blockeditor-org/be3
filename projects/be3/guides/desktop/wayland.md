@@ -124,8 +124,7 @@ Buttons beyond beui's five are `PointerButton::Other` with their evdev code
   touchscreen is attached or a finger has been seen, because GTK, SDL and browsers change their
   interfaces when they see the capability.
 - **Pointer constraints** (`pointer.rs`): a lock or confinement holds only while its surface has
-  the pointer and its window the keyboard. `WindowInfo::pointer` says which; nothing holds the
-  platform's cursor for a lock yet (projects/be3/plans/backlog.md item 68).
+  the pointer and its window the keyboard. `WindowInfo::pointer` says which.
   `zwp_pointer_gestures_v1` carries touchpad gestures.
 - **Held keys**: xkb lets a modifier go only after as many releases as presses, so one lost
   release would hold Ctrl for good. `State::key` drops a press of a key the seat already holds and
@@ -138,14 +137,19 @@ Buttons beyond beui's five are `PointerButton::Other` with their evdev code
   too, since the root's router tells a layer that went nothing. A key still physically held when the
   keyboard comes back to a window is not held there until pressed again: deliberately, since
   guessing which key (Left or Right Ctrl) beui's modifiers mean could itself leave one stuck.
-- **Keys taken from a window**: a press an action takes (Alt+Tab) arrives as
-  `Forwarded::KeyTaken`, and while the window holds keys `State::interrupt_keys` makes its keyboard
+- **What a window asks of the desktop** goes to the root as an app's screen asks it, in
+  `window-state.asks` (be-lib-ui-types' `WindowRequests`, filled in by be-host-desktop's
+  `linux.rs`): a locked pointer, every key while it inhibits shortcuts, and its text field. The
+  root grants the lock and the keys as it does an app's (be-sdk-root's `Windows::lock` and
+  `intercept.rs`), and Super+Escape takes both back.
+- **Keys taken from a window**: a press the root or the session's editor takes (Alt+Tab) reaches
+  the window with the keyboard as `Input::InterceptedKey`, and while the window holds keys `State::interrupt_keys` makes its keyboard
   leave and enter again, as an X11 grab would, so their release is no lone tap (Alt alone shows
   Firefox's menu bar).
 - **Shortcuts inhibitor** (`shortcuts_inhibit.rs`): while its window has the keyboard,
-  `WindowInfo::inhibits_shortcuts` says so, and `Windows::restore_shortcuts` takes the shortcuts back
-  and releases a held pointer until the window is pressed again. The root heeds and offers neither
-  yet (projects/be3/plans/backlog.md item 68).
+  `WindowInfo::inhibits_shortcuts` says so. A key taken from it all the same (Super+Escape, or
+  Super+L) restores the shortcuts until the keyboard leaves it. `Input::PointerUnlocked` while it
+  has the keyboard releases its pointer until it is pressed again.
 - **Window drags** (`wl_data_device.start_drag`) go to the window the root's router says the
   held pointer is over (`host-input.over`).
   Only a shown window takes a drop, and the drag icon is not drawn (BE3-296). Files dragged in from
@@ -173,8 +177,7 @@ window and lays that window out above it.
 
 Programs reach it through `zwp_text_input_v3` (`text_input.rs`; there is no input-method protocol,
 since the keyboard is the compositor's own). While a focused window's text input is enabled,
-`Windows::typing` counts its enables, so re-enabling (GTK, on a tap) asks again; the root does not
-open the keyboard for it yet (projects/be3/plans/backlog.md item 68). Its keys have no physical place, so `layout.rs` types each with the key that makes it in
+`Windows::typing` counts its enables, so re-enabling (GTK, on a tap) asks again. Its keys have no physical place, so `layout.rs` types each with the key that makes it in
 the active layout, at whatever Shift/AltGr/level-5 level, with modifiers just around the press: a
 German y comes from the US z key. Shortcuts with a letter no key makes (Ctrl+C on Russian), and named
 keys, go from their US place. Text no key types (é on US, emoji) is sent as `commit_string`, so a

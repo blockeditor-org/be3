@@ -277,6 +277,12 @@ impl DesktopHost for Linux {
         with(|running| running.off.is_some()).unwrap_or(false)
     }
 
+    fn refocused() {
+        if let Some(windows) = windows() {
+            windows.refocused();
+        }
+    }
+
     fn set_locked(locked: bool) {
         with(|running| running.compositor.set_locked(locked));
     }
@@ -438,7 +444,26 @@ impl DesktopHost for Linux {
     }
 }
 
+/// What the program of the window `info` asks of the window that shows it.
+fn asks(windows: Windows, info: &be_host_wayland::WindowInfo) -> be_sdk_api::WindowRequests {
+    let field = beui::Rect::from_min_size(beui::Pos2::ZERO, info.size);
+    be_sdk_api::WindowRequests {
+        pointer_locked: info.pointer == Some(be_host_wayland::HeldPointer::Locked),
+        every_key: info.inhibits_shortcuts,
+        ime: windows.typing(info.id).map(|asks| beui::ImeArea {
+            rect: field,
+            cursor: field,
+            text: None,
+            keyboard: beui::Keyboard::Shown {
+                asks: u32::try_from(asks).unwrap_or(u32::MAX),
+            },
+        }),
+        ..be_sdk_api::WindowRequests::default()
+    }
+}
+
 fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWindow {
+    let asks = asks(windows, &info);
     let launched = launched(info.launch);
     let known = match launched.program.is_some() {
         true => Known::default(),
@@ -476,6 +501,7 @@ fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWin
             asked,
             at: beui::Pos2::ZERO + at,
         }),
+        asks,
         origin: WindowOrigin {
             command: relaunch_command(&launched.program, info.command),
             program: launched.program,

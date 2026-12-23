@@ -1,7 +1,8 @@
 use super::*;
 
 fn asks(harness: &mut Harness) -> Option<u64> {
-    harness.compositor().windows().typing()
+    let windows = harness.compositor().windows();
+    windows.typing(windows.focused()?)
 }
 
 #[test]

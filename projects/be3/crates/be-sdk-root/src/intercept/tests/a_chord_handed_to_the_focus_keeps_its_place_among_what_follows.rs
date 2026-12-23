@@ -10,6 +10,7 @@ fn a_chord_handed_to_the_focus_keeps_its_place_among_what_follows() {
         None,
         ROOT,
         focus,
+        Hearer::default(),
         vec![
             to(ROOT, Surface::Root(0), tab(true), CTRL),
             to(PALETTE, PALETTE_SURFACE, x.clone(), CTRL),
@@ -26,6 +27,7 @@ fn a_chord_handed_to_the_focus_keeps_its_place_among_what_follows() {
         None,
         ROOT,
         Some(Handed::Screen(SESSION, SESSION_SURFACE)),
+        Hearer::default(),
         vec![to(ROOT, Surface::Root(0), tab(false), CTRL)],
         None,
     );

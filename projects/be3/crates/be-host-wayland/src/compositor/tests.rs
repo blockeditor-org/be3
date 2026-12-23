@@ -219,9 +219,12 @@ impl beui::native::Program for Shell {
         _scale: f32,
         time: Option<Instant>,
     ) -> bool {
+        if matches!(input, Input::Focus(true)) {
+            self.compositor.windows().refocused();
+        }
         self.input
             .push((input.clone(), time.unwrap_or_else(Instant::now)));
-        !matches!(input, Input::Focus(_))
+        true
     }
 }
 
@@ -549,6 +552,17 @@ impl Harness {
             },
         ]);
         self.settle();
+    }
+
+    /// The host took `key` for itself while `id` had the keyboard.
+    fn take_key(&mut self, id: WindowId, key: Key) {
+        let taken = Input::InterceptedKey {
+            key,
+            pressed: true,
+            repeat: false,
+        };
+        let windows = self.compositor().windows();
+        windows.deliver(id, [(taken, Instant::now())], None);
     }
 
     fn key(&mut self, code: u32) {

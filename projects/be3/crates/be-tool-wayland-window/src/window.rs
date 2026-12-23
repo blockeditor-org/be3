@@ -1,5 +1,6 @@
 use std::io::Write as _;
 
+use asks::Asks;
 use wayland_client::protocol::{
     wl_buffer, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool,
     wl_surface,
@@ -11,6 +12,8 @@ use wayland_protocols::wp::idle_inhibit::zv1::client::{
 use wayland_protocols::xdg::shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
+
+mod asks;
 
 /// The size it takes when the compositor lets it choose.
 const CHOSEN: (i32, i32) = (320, 240);
@@ -24,6 +27,10 @@ const KEY_M: u32 = 50;
 
 /// The evdev code of P, which opens its popup.
 const KEY_P: u32 = 25;
+
+/// The evdev codes of the left Alt and the left Super.
+const KEY_LEFTALT: u32 = 56;
+const KEY_LEFTMETA: u32 = 125;
 
 /// Its popup's size, which it opens 10 pixels above its own bottom edge, 20 in from its left:
 /// most of it reaches past the window.
@@ -59,6 +66,18 @@ enum Heard {
     Left,
     /// A pointer pressed its popup.
     Popped,
+    /// Alt or Super was pressed and let go alone, which shows a program's menu bar or launcher.
+    Tapped,
+    /// What it asked for (`asks`) was given, and taken back.
+    Locked,
+    Unlocked,
+    /// The pointer it locked moved.
+    Moved,
+    Inhibiting,
+    Restored,
+    /// The text it copied was read, and then replaced by another.
+    Copied,
+    Replaced,
 }
 
 impl Heard {
@@ -69,6 +88,7 @@ impl Heard {
             Self::Typed => TYPED_COLOR,
             Self::Left => LEFT_COLOR,
             Self::Popped => PRESSED_COLOR,
+            _ => TYPED_COLOR,
         }
     }
 
@@ -79,6 +99,14 @@ impl Heard {
             Self::Typed => format!("{APP_ID}.typed"),
             Self::Left => format!("{APP_ID}.left"),
             Self::Popped => format!("{APP_ID}.popped"),
+            Self::Tapped => format!("{APP_ID}.tapped"),
+            Self::Locked => format!("{APP_ID}.locked"),
+            Self::Unlocked => format!("{APP_ID}.unlocked"),
+            Self::Moved => format!("{APP_ID}.moved"),
+            Self::Inhibiting => format!("{APP_ID}.inhibiting"),
+            Self::Restored => format!("{APP_ID}.restored"),
+            Self::Copied => format!("{APP_ID}.copied"),
+            Self::Replaced => format!("{APP_ID}.replaced"),
         }
     }
 }
@@ -116,7 +144,17 @@ struct State {
     popup_serial: Option<u32>,
     /// The surface the pointer is over.
     pointer_on: Option<wl_surface::WlSurface>,
+    asks: Asks,
+    /// Alt or Super is held and nothing came since it was pressed.
+    modifier_alone: bool,
     closed: bool,
+}
+
+impl State {
+    fn hear(&mut self, heard: Heard) {
+        self.heard = heard;
+        self.changed = true;
+    }
 }
 
 /// Opens the window and serves it until it is closed.
@@ -175,6 +213,7 @@ pub(super) fn run(title: &str) -> Result<(), String> {
                 }
             }
         }
+        state.asks.ask(&surface, &handle);
         if std::mem::take(&mut state.popup_asked)
             && state.popup.is_none()
             && let Some((_, height)) = state.size
@@ -267,7 +306,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
             "wl_seat" => {
                 registry.bind::<wl_seat::WlSeat, _, _>(name, 1, handle, ());
             }
-            _ => {}
+            other => state.asks.offered(other, registry, name, handle),
         }
     }
 }
@@ -344,7 +383,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for State {
 
 impl Dispatch<wl_seat::WlSeat, ()> for State {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         seat: &wl_seat::WlSeat,
         event: wl_seat::Event,
         _: &(),
@@ -356,11 +395,12 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
         } = event
         {
             if capabilities.contains(wl_seat::Capability::Pointer) {
-                seat.get_pointer(handle, ());
+                state.asks.pointer = Some(seat.get_pointer(handle, ()));
             }
             if capabilities.contains(wl_seat::Capability::Keyboard) {
                 seat.get_keyboard(handle, ());
             }
+            state.asks.seat = Some(seat.clone());
         }
     }
 }
@@ -381,6 +421,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for State {
                 state: WEnum::Value(wl_pointer::ButtonState::Pressed),
                 ..
             } => {
+                state.asks.tapped();
                 let on = state.pointer_on.as_ref();
                 let popup = state.popup.take_if(|(_, _, popup)| on == Some(&*popup));
                 state.heard = match popup {
@@ -408,8 +449,32 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let wl_keyboard::Event::Key { serial, .. } = event {
+            state.asks.serial = serial;
+        }
+        if let wl_keyboard::Event::Key {
+            key: KEY_LEFTALT | KEY_LEFTMETA,
+            state: WEnum::Value(pressed),
+            ..
+        } = event
+        {
+            let pressed = pressed == wl_keyboard::KeyState::Pressed;
+            if !pressed && state.modifier_alone {
+                state.hear(Heard::Tapped);
+            }
+            state.modifier_alone = pressed;
+            return;
+        }
+        if !matches!(event, wl_keyboard::Event::Modifiers { .. }) {
+            state.modifier_alone = false;
+        }
         // The keymap's file closes as the event drops: it types nothing, so it needs none.
         match event {
+            wl_keyboard::Event::Key {
+                key,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } if state.asks.pressed(key) => {}
             // M asks to be minimized, which hides it while it has the keyboard.
             wl_keyboard::Event::Key {
                 key: KEY_M,
