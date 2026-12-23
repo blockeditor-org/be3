@@ -13,16 +13,13 @@ fn a_band_opened_another_way_mid_swipe_goes_all_the_way_once_let_go() {
     };
     fixture.screen_input(swiping);
     fixture.wait(16);
-    assert!(
-        fixture.test.shown("desktop.bar.status"),
-        "the band follows the finger"
-    );
+    assert!(fixture.test.shown("bar.0"), "the band follows the finger");
 
-    assert!(fixture.test.host_tap(Key::Logo));
-    fixture.settle();
+    fixture.panel.set(true);
+    fixture.wait(300);
     assert!(
-        fixture.test.shown("desktop.apps.panel"),
-        "Super opens the Apps panel, holding the band out"
+        fixture.test.shown("panel.content"),
+        "a panel opens from its bar, holding the band out"
     );
     // The open band asks for no swipe strip, so the host drops it and the finger it held: the
     // desktop never hears that finger lift.
@@ -35,7 +32,7 @@ fn a_band_opened_another_way_mid_swipe_goes_all_the_way_once_let_go() {
     fixture.test.key(Key::Escape, Modifiers::NONE);
     fixture.wait(500);
     assert!(
-        !fixture.test.shown("desktop.apps.panel") && !fixture.test.shown("desktop.bar.status"),
+        !fixture.test.shown("panel.content") && !fixture.test.shown("bar.0"),
         "once nothing holds it, it goes all the way, not back to where the finger had it"
     );
 }

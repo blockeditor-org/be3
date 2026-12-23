@@ -7,9 +7,9 @@ fn an_auto_hidden_band_stays_out_while_a_menu_from_its_grip_is_open() {
     fixture.rest_on_foot(0.0);
     fixture.screen_input(at_foot(thick * 3.0, true, true));
     fixture.wait(500);
-    assert!(fixture.test.shown("desktop.bar.status"));
+    assert!(fixture.test.shown("bar.0"));
 
-    fixture.bar_menu(STATUS_BAR, &[]);
+    fixture.open_bar_menu();
     assert!(
         fixture.test.shown("grip.dock.bar.auto-hide"),
         "the grip opens its menu"
@@ -17,14 +17,14 @@ fn an_auto_hidden_band_stays_out_while_a_menu_from_its_grip_is_open() {
     fixture.screen_input(at_foot(thick * 3.0, false, false));
     fixture.wait(1000);
     assert!(
-        fixture.test.shown("desktop.bar.status") && fixture.test.shown("grip.dock.bar.auto-hide"),
+        fixture.test.shown("bar.0") && fixture.test.shown("grip.dock.bar.auto-hide"),
         "the pointer leaving the band for the menu over it leaves both out"
     );
 
     fixture.test.key(Key::Escape, Modifiers::NONE);
     fixture.wait(500);
     assert!(
-        !fixture.test.shown("grip.dock.bar.auto-hide") && !fixture.test.shown("desktop.bar.status"),
+        !fixture.test.shown("grip.dock.bar.auto-hide") && !fixture.test.shown("bar.0"),
         "once the menu closes, the band goes with the pointer away"
     );
 }

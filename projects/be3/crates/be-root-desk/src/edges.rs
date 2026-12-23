@@ -12,7 +12,6 @@
 //! it out.
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use be_lib_ui_types::{
@@ -25,7 +24,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{NodeId, Pos2, Rect, Vec2, pos2, vec2};
 
-use super::{Around, Held};
+use super::Around;
 
 /// How long the pointer rests against an edge before its pushes count, so a sweep that ends at the
 /// edge never counts, however fast it was.
@@ -63,9 +62,9 @@ pub(super) struct HiddenEdges {
 
 impl HiddenEdges {
     pub(super) fn new(
-        held: Rc<Held>,
         around: Signal<Around>,
         input: Signal<Option<ScreenInputState>>,
+        on_watch: Callback<WatchedScreen>,
     ) -> Self {
         let edges = Self {
             around,
@@ -101,7 +100,7 @@ impl HiddenEdges {
                     })
                     .collect(),
             });
-            *held.watching.borrow_mut() = watched;
+            untrack(|| on_watch.call(watched));
         });
         edges
     }

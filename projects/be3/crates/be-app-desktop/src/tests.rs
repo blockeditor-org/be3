@@ -6,7 +6,7 @@ use be_sdk_beui::be_block::{
 use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::{Root, VIEW_EDITOR};
 use be_sdk_beui::beui::native::Document;
-use be_sdk_beui::beui::{Key, KeyChord, Modifiers, NodeId, Pos2, Rect, Vec2, pos2};
+use be_sdk_beui::beui::{Key, KeyChord, Modifiers, NodeId, Pos2, Rect, Vec2};
 use be_sdk_beui::{
     AudioOutput, BlockInfo, BlockParent, ChildContent, ChildId, DisplaysWatch, EditorHost,
     EndingAnswer, EpaperWatch, HostDisplay, HostImage, HostProgram, HostWindow, HostWindowId,
@@ -14,9 +14,8 @@ use be_sdk_beui::{
     MediaLevels, MediaRequest, MediaWatch, MenuAsk, NotificationInbox, NotificationRequest,
     NotificationSignal, NotificationsWatch, OwnedEditor, PickableWindow, Picture, PlayerCommand,
     PowerAction, PowerAvailability, PowerWatch, ProgramAction, ProgramCatalog, ProgramsWatch,
-    ScreenInput, ScreenInputState, ScreenInputWatch, ScreenRegion, ScreenRegionState, ScreenSide,
-    ScreenWall, ScreenWallState, SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity,
-    WifiStatus, WifiWatch, WindowKind, WindowOrigin, WindowsWatch,
+    SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch,
+    WindowKind, WindowOrigin, WindowsWatch,
 };
 use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 
@@ -32,9 +31,6 @@ use crate::root::DesktopRoot;
 use crate::root::calendar::KeptCalendar;
 use crate::root::media::{BINDINGS, BRIGHTNESS_STEP, VOLUME_STEP};
 
-mod a_band_opened_another_way_mid_swipe_goes_all_the_way_once_let_go;
-mod a_band_opened_with_the_pointer_already_away_goes_once_the_host_says_so;
-mod a_band_over_a_full_screen_window_comes_out_only_for_a_long_push;
 mod a_bar_menu_and_its_submenu_fit_the_work_area_of_a_short_window;
 mod a_bar_moved_on_one_display_stays_put_on_the_others;
 mod a_bar_panel_opens_just_past_its_bar_on_any_edge;
@@ -51,7 +47,6 @@ mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
 mod a_display_keeps_its_own_bars_when_the_displays_change_places;
 mod a_display_plugged_in_later_starts_from_the_first_displays_bars;
 mod a_dock_bar_of_the_desktops_dock_spans_it_beneath_its_windows;
-mod a_finger_swiping_in_from_a_hidden_bands_edge_brings_it_out;
 mod a_first_desktop_with_no_sessions_offers_a_new_one;
 mod a_floating_bar_dragged_by_its_grip_follows_to_the_end_and_lands_where_let_go;
 mod a_floating_bars_popup_opens_beside_it;
@@ -118,9 +113,6 @@ mod alt_f4_closes_the_focused_window_its_focused_dialog_or_a_block_window;
 mod alt_tab_brings_forward_only_the_window_it_ends_on;
 mod alt_tab_or_a_click_brings_a_fullscreen_window_back_in_front;
 mod alt_tab_switches_to_the_window_two_back_once_alt_is_let_go;
-mod an_auto_hidden_band_comes_out_for_a_long_push_and_goes_as_the_pointer_leaves;
-mod an_auto_hidden_band_stays_out_while_a_menu_from_its_grip_is_open;
-mod an_auto_hidden_band_stays_out_while_a_power_dialog_from_it_is_open;
 mod arrow_keys_walk_the_status_bar_item_by_item;
 mod bars_docked_down_the_left_lay_their_parts_out_down_it;
 mod bars_of_other_displays_that_cannot_be_read_are_kept_until_reset;
@@ -139,7 +131,6 @@ mod quick_settings_offers_the_keyboard_rotation_and_refresh_the_screen_has;
 mod reopening_the_apps_panel_highlights_its_first_program_again;
 mod super_arrows_snap_maximize_and_restore_the_focused_window;
 mod super_backtick_switches_between_one_programs_windows;
-mod super_brings_out_an_auto_hidden_apps_bar_with_its_panel;
 mod super_d_hides_every_window_and_brings_them_back;
 mod super_f_toggles_fullscreen_on_the_window_with_the_keyboard;
 mod super_opens_apps_on_the_display_the_pointer_is_on_with_its_own_hidden_bars;
@@ -175,8 +166,6 @@ mod the_volume_shows_on_every_monitor;
 mod the_volume_slider_reaches_past_full;
 mod the_wifi_list_asks_the_host_to_connect;
 mod the_wifi_tile_lists_the_networks_the_host_reports;
-mod the_window_keys_answer_nothing_while_the_screen_is_locked;
-mod the_window_keys_use_ctrl_alt_where_the_system_keeps_super;
 mod the_windows_bar_shares_its_length_between_many_chips;
 mod the_windows_bar_shows_a_chip_per_window_and_shows_hides_or_closes_it;
 mod typing_in_the_apps_panel_keeps_its_search_field_still;
@@ -186,10 +175,6 @@ mod windows_that_close_as_the_session_ends_are_kept;
 mod windows_that_closed_before_a_cancel_come_back_as_placeholders;
 mod with_instant_motion_the_level_keeps_its_time_and_goes_without_fading;
 
-const SCREEN: Rect = Rect {
-    min: Pos2::new(0.0, 0.0),
-    max: Pos2::new(800.0, 600.0),
-};
 const PROGRAMS_BAR: u64 = 0;
 const WINDOWS_BAR: u64 = 1;
 const STATUS_BAR: u64 = 2;
@@ -819,47 +804,6 @@ impl Fixture {
             .and_then(|kept| kept.0.block())
     }
 
-    /// Offers the screen input watch on one 800 by 600 display and auto-hides the bottom band.
-    fn auto_hidden(&mut self) -> Rect {
-        self.report_screens(vec![monitor("main", SCREEN, 1.0)]);
-        self.screen_input(ScreenInputState {
-            walls: Vec::new(),
-            regions: Vec::new(),
-            touch_downs: 0,
-        });
-        let band = self.test.rect_of("dock.bar.band.bottom");
-        self.bar_menu(STATUS_BAR, &["auto-hide"]);
-        self.screen_input(at_foot(0.0, false, false));
-        band
-    }
-
-    /// Rests the pointer against the foot, having pushed `pushed` in all, long enough for the
-    /// pushes after to count.
-    fn rest_on_foot(&mut self, pushed: f32) {
-        self.screen_input(at_foot(pushed, true, false));
-        self.wait(200);
-    }
-
-    fn screen_input(&mut self, state: ScreenInputState) {
-        self.test.set_watched::<ScreenInputWatch>(&state);
-        self.settle();
-    }
-
-    fn sent_input(&mut self) -> ScreenInput {
-        self.test
-            .take_host_calls(be_sdk_test::requested::set_screen_input)
-            .pop()
-            .expect("the desktop told the host its walls and regions")
-    }
-
-    /// Paints frame after frame for about `millis` of the frame clock, a frame interval each.
-    fn wait(&mut self, millis: u64) {
-        for _ in 0..(millis * 3 / 50).max(1) {
-            self.test.run();
-        }
-        self.settle();
-    }
-
     fn bar_menu(&mut self, bar: u64, rows: &[&str]) {
         self.test
             .click(format!("dock.bar.{}.grip", SHELL_BARS + bar));
@@ -1265,41 +1209,6 @@ fn tray_click(fixture: &Fixture, id: &str) -> be_sdk_beui::TrayClick {
         item: id.to_owned(),
         x: at.x.round() as i32,
         y: at.y.round() as i32,
-    }
-}
-
-/// What the host says of the bottom band of the only display: its wall, pushed `pushed` in all
-/// and with the pointer `against` it, and whether the pointer is `near` the band once it is out.
-fn at_foot(pushed: f32, against: bool, near: bool) -> ScreenInputState {
-    ScreenInputState {
-        walls: vec![ScreenWallState {
-            id: 1,
-            against,
-            pushed,
-        }],
-        regions: vec![
-            foot_region(FOOT_SWIPE),
-            ScreenRegionState {
-                pointer: near,
-                ..foot_region(FOOT_KEEP)
-            },
-        ],
-        touch_downs: 0,
-    }
-}
-
-/// The swipe strip and the band's keep region of the bottom band of the only display.
-const FOOT_SWIPE: u32 = 2;
-const FOOT_KEEP: u32 = 3;
-
-fn foot_region(id: u32) -> ScreenRegionState {
-    ScreenRegionState {
-        id,
-        pointer: false,
-        touch_downs: 0,
-        touch: None,
-        lifts: 0,
-        lifted: None,
     }
 }
 

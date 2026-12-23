@@ -15,14 +15,14 @@ fn a_band_opened_with_the_pointer_already_away_goes_once_the_host_says_so() {
     fixture.screen_input(unasked(at_foot(thick * 3.0, true, false)));
     fixture.wait(500);
     assert!(
-        fixture.test.shown("desktop.bar.status"),
+        fixture.test.shown("bar.0"),
         "a long push brings it out, and it stays until the host says where the pointer is"
     );
 
     fixture.screen_input(at_foot(thick * 3.0, false, false));
     fixture.wait(500);
     assert!(
-        !fixture.test.shown("desktop.bar.status"),
+        !fixture.test.shown("bar.0"),
         "the pointer left before the host heard of the band's region, so it goes when first told"
     );
 }

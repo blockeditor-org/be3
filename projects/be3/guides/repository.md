@@ -41,7 +41,8 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
   harness and host tests.
 - `be-root-*`: the root be-host runs (`be-root`), a guest on the apps'
   platform (projects/be3/guides/apps/runtime.md), and its parts
-  (`be-root-accounts-ui`, the account picker).
+  (`be-root-accounts-ui`, the account picker, and `be-root-desk`, the desk it shows a session's
+  windows and bars on).
 - `be-block-*`: the block stack (projects/be3/guides/the_new_block_stack.md). `be-server-*`: the server and
   its account portal. `be-wasm-*`: running wasm guests.
 - `be-sim`: the deterministic test host's scheduler, which steps guests in rounds

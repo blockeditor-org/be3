@@ -20,28 +20,25 @@ fn a_finger_swiping_in_from_a_hidden_bands_edge_brings_it_out() {
 
     fixture.screen_input(swipe(1, Some(thick * 0.2), 0, 0.0));
     fixture.wait(16);
-    assert!(
-        fixture.test.shown("desktop.bar.status"),
-        "the band follows the finger"
-    );
+    assert!(fixture.test.shown("bar.0"), "the band follows the finger");
     fixture.screen_input(swipe(1, None, 1, thick * 0.2));
     fixture.wait(500);
     assert!(
-        !fixture.test.shown("desktop.bar.status"),
+        !fixture.test.shown("bar.0"),
         "let go short of half, it slides back"
     );
 
     fixture.screen_input(swipe(2, Some(thick * 0.8), 1, thick * 0.2));
     fixture.screen_input(swipe(2, None, 2, thick * 0.8));
     fixture.wait(500);
-    let status = fixture.test.rect_of("desktop.bar.status");
+    let status = fixture.test.rect_of("bar.0");
     assert!(
         (status.bottom() - 600.0).abs() < 1.0,
         "let go past half, it comes all the way out: {status:?}"
     );
     fixture.wait(1000);
     assert!(
-        fixture.test.shown("desktop.bar.status"),
+        fixture.test.shown("bar.0"),
         "with no pointer to go away, it stays"
     );
     let mut tapped_away = swipe(2, None, 2, thick * 0.8);
@@ -49,7 +46,7 @@ fn a_finger_swiping_in_from_a_hidden_bands_edge_brings_it_out() {
     fixture.screen_input(tapped_away);
     fixture.wait(500);
     assert!(
-        !fixture.test.shown("desktop.bar.status"),
+        !fixture.test.shown("bar.0"),
         "until a finger lands elsewhere"
     );
 }
