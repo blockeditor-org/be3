@@ -196,7 +196,7 @@ async fn devices_shown_two_logs_find_the_fork_when_they_compare_heads() {
         "a drain wrote on a forked log"
     );
     assert_eq!(
-        tablet.outbox(),
+        tablet.outbox_front(2),
         vec![("append", chat)],
         "what was appended to a forked log is kept unsent"
     );

@@ -81,7 +81,11 @@ async fn a_prefix_root_whose_proof_does_not_check_is_the_server_misbehaving() {
             .unwrap(),
         crate::Appended::Kept { .. }
     ));
-    assert_eq!(phone.outbox(), vec![("append", chat)], "it waits unsent");
+    assert_eq!(
+        phone.outbox_front(2),
+        vec![("append", chat)],
+        "it waits unsent"
+    );
     assert_eq!(
         be_server::log::head(&harness.database(), laptop.organization(), chat)
             .unwrap()

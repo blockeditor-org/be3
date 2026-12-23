@@ -746,8 +746,6 @@ pub struct PendingCounts {
     /// Entries of held logs (`Peer::log_held`): kept in the outbox, never sent, so nothing
     /// waits on them to be in step.
     pub held: usize,
-    pub commits: usize,
-    pub blocks: usize,
     pub unsent: usize,
     /// Moves on whenever what `Peer::unsent` lists may have changed, not only how many blocks it
     /// lists: more of a block set aside, or its kept edits changing, keep the count.
@@ -3795,6 +3793,12 @@ impl Refs {
             .collect()
     }
 
+    /// The first `most` operations waiting in the outbox, as `read` makes them out.
+    pub fn outbox_front<T>(&self, most: usize, read: impl FnMut(&Op) -> T) -> Vec<T> {
+        let state = self.state.lock().unwrap();
+        state.outbox.values().take(most).map(read).collect()
+    }
+
     /// Where each creation and move waiting in the outbox puts its block, in order.
     pub fn placements(&self) -> Vec<(Uuid, BlockParent)> {
         let state = self.state.lock().unwrap();
@@ -4085,31 +4089,16 @@ impl Refs {
 
     pub fn counts(&self) -> PendingCounts {
         let state = self.state.lock().unwrap();
-        let mut blocks = HashSet::new();
-        let mut commits = 0;
-        let mut held = 0;
-        for op in state.outbox.values() {
-            match op {
-                Op::Publish(pending) => {
-                    commits += 1;
-                    blocks.insert(pending.block);
-                }
-                Op::Append(appending)
-                    if state
-                        .log_forks
-                        .get(&appending.block)
-                        .is_some_and(|fork| fork.holds) =>
-                {
-                    held += 1;
-                }
-                _ => {}
-            }
-        }
+        let held = state
+            .log_forks
+            .iter()
+            .filter(|(_, fork)| fork.holds)
+            .flat_map(|(block, _)| state.outbox.of(*block))
+            .filter(|(_, op)| matches!(op, Op::Append(_)))
+            .count();
         PendingCounts {
             operations: state.outbox.len() - held,
             held,
-            commits,
-            blocks: blocks.len(),
             unsent: state.unsent.len(),
             unsent_revision: state.unsent_revision,
         }
