@@ -50,32 +50,42 @@ vec3 lamps(vec3 w,vec3 n,vec3 V,float gl,out vec3 sp){
   return L;}
 `;
 const VS = GLSL_COMMON + `
-in vec3 anrm; in vec4 acol; in float room;
-#ifdef NPC
+in vec3 anrm; in vec4 acol;
+#ifndef NPC
+in float room;
+#else
+// People: game/player/bodies.js has the parts, game/life/looks.js what each look wears, game/life/gestures.js the angles.
+uniform highp sampler2D uLook;
+in vec4 part,iP,iL,iR,iM,iB,iH,iA;
+vec4 lk(int k){int i=int(iA.x+.5);return texelFetch(uLook,ivec2((i&15)*12+k,i>>4),0);}
 vec2 fwd(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c+q.y*s,q.y*c-q.x*s);}
-in vec4 iP; in vec4 iA; in float part;
+vec2 rot(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c-q.y*s,q.x*s+q.y*c);}
+/** A limb hanging from its joint: bent by b around l below it, then swung forward by a. */
+void limb(inout vec3 q,inout vec3 n,float l,float a,float b){float w=b*smoothstep(.05,-.05,q.y+l);q.y+=l;q.yz=fwd(q.yz,w);n.yz=fwd(n.yz,w);q.y-=l;q.yz=fwd(q.yz,a);n.yz=fwd(n.yz,a);}
 #endif
 out vec3 vW,vP,vN,vC,vL,vV; flat out int vM; flat out int vR;
 void main(){
-  vec3 p=position,n=anrm,c=acol.rgb; float rm=room; vM=int(acol.a*255.+.5);
-#ifdef NPC
-  // iA.y: above 0 walking, 0 standing, to -1 sitting down, to -2 lying down; standing or sitting, iA.x packs how far each arm is raised
-  float hd=step(200.,iA.z),sd=iA.z-200.*hd,wk=max(iA.y,0.),st=clamp(-iA.y,0.,1.),ly=clamp(-iA.y-1.,0.,1.),sg=(part==1.||part==4.)?1.:-1.; st*=1.-ly; float cph=cos(iA.x),sph=sin(iA.x);
-  if(part==1.||part==2.){ vec3 q=p-vec3(0,.88,0); float th=wk>0.?sph*wk*sg:st*1.42,sh=wk>0.?th-max(cph*sg,0.)*wk*1.1:0.;
-    if(q.y<-.41){q.y+=.41;q.yz=fwd(q.yz,sh);n.yz=fwd(n.yz,sh);q.yz+=fwd(vec2(-.41,0.),th);}else{q.yz=fwd(q.yz,th);n.yz=fwd(n.yz,th);}
-    p=q+vec3(0,.88,0);}
-  if(part==3.||part==4.){ vec3 q=p-vec3(0,1.36,0); float ar=ly>.5?0.:wk>0.?.08-sph*wk*sg*.8:part==3.?floor(iA.x)*.01:fract(iA.x)*2.5,el=wk>0.?.25+wk*.4:min(ar*.9,.9); if(hd>.5){ar=.62;el=.75;}
-    if(q.y<-.25){q.y+=.25;q.yz=fwd(q.yz,ar+el);n.yz=fwd(n.yz,ar+el);q.yz+=fwd(vec2(-.25,0.),ar);}else{q.yz=fwd(q.yz,ar);n.yz=fwd(n.yz,ar);}
-    p=q+vec3(0,1.36,0);}
-  p.y+=abs(cph)*wk*.05-.36*(1.-cos(st*1.5708));
-  bool bed=ly>.5&&part<4.5; if(ly>0.){ float a=ly*1.5708; if(bed){p.xz*=vec2(part==3.||part==4.?.8:1.55,.62);if(part==1.||part==2.)p.x*=.66;} vec2 q=fwd(vec2(p.y-.88+.36*(1.-ly)*st,p.z),a); n.yz=fwd(n.yz,a); p.y=q.x+mix(.88,part>4.5?.17:.1,ly); p.z=q.y+.7*ly; }
-  if(sd>=100.) p=part>4.5?vec3(p.x,p.y,p.z)*.76:p*.7;
-  p*=.94+.12*h11(sd*7.3);
-  vec3 top=.5+.42*cos(6.28*(h11(sd*3.1)*vec3(1,.9,.7)+vec3(.0,.25,.45))); top=mix(vec3(dot(top,vec3(.33))),top,.75);
-  vec3 bot=mix(vec3(.12,.14,.2),vec3(.5,.42,.32),h11(sd*5.7));
-  vec3 skin=mix(vec3(.32,.19,.13),vec3(.9,.72,.6),h11(sd*9.1)); vec3 hair=mix(vec3(.07,.05,.05),vec3(.6,.4,.22),pow(h11(sd*2.3),2.));
-  c = part==0.||part==3.||part==4.?top:part<2.5?bot:part==5.?skin:hair; if(acol.r>.9&&part!=0.) c=skin; if(acol.g<.1) c=vec3(.1); if(bed){c=vec3(floor(iA.x/65536.),mod(floor(iA.x/256.),256.),mod(iA.x,256.))/255.;vM=4;}
-  float cy=cos(iP.w),sy=sin(iP.w); p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy)+iP.xyz; n=vec3(n.x*cy+n.z*sy,n.y,-n.x*sy+n.z*cy); rm=iA.w;
+  vec3 p=position,n=anrm,c=acol.rgb; float rm=0.; vM=int(acol.a*255.+.5);
+#ifndef NPC
+  rm=room;
+#else
+  int bone=int(part.x+.5),bit=int(part.y+.5),slot=int(part.z+.5),code=int(part.w+.5); vec4 M7=lk(7),M8=lk(8); int heads=int(M7.a+.5); float ly=iA.z,h=lk(0).a; bool bed=ly>.5&&bone!=5;
+  if(bit>0&&((((bit>24?int(M8.a+.5):heads)>>((bit-1)%24))&1)==0||bed||ly>.5&&(bit>24||bit>15&&bit!=22))){gl_Position=vec4(2.,2.,2.,1.);return;}
+  float y0=p.y,bw=lk(2).a,wide=mix(lk(4).a,lk(3).a,smoothstep(.98,1.28,y0))*bw,li=lk(9).a,ft=smoothstep(-.01,.05,p.z),up=bone==0?smoothstep(.9,1.1,y0):bone==3||bone==4||bone==5?1.:0.;
+  if(bone==0||bone==6){float t=(y0-1.07)/.115,b=(y0-1.255)/.062;p.z*=mix(1.,bw,.7);p.z+=ft*(lk(5).a*exp(-t*t)+lk(6).a*exp(-b*b)*smoothstep(.17,.08,abs(p.x)));p.x*=wide;}
+  if(bone==1||bone==2){float s=bone==1?-.08:.08;p.xz=vec2(s*wide+(p.x-s)*(y0<.12?1.:li),p.z*(y0<.12?1.:li));vec3 q=p-vec3(0,.9,0);vec2 a=bone==1?iL.xy:iL.zw;limb(q,n,.43,a.x,-a.y);p=q+vec3(0,.9,0);}
+  else if(bone==6){float s=smoothstep(-.1,.1,p.x),k=smoothstep(.99,.8,y0);vec2 a=mix(iL.xy,iL.zw,s);vec3 q=p-vec3(0,.9,0);limb(q,n,.43,a.x*k,-a.y*.9);p=q+vec3(0,.9,0);}
+  else if(bone==3||bone==4){float s=bone==3?-1.:1.,X=s*.196;vec4 a=bone==3?iR:iM;vec3 q=vec3((p.x-X)*li,p.y-1.355,p.z*li);float w=smoothstep(.04,-.04,q.y+.262);q.y+=.262;q.yz=fwd(q.yz,a.z*w);n.yz=fwd(n.yz,a.z*w);q.xz=rot(q.xz,s*a.w*w);n.xz=rot(n.xz,s*a.w*w);q.y-=.262;q.xy=rot(q.xy,s*a.y);n.xy=rot(n.xy,s*a.y);q.yz=fwd(q.yz,a.x);n.yz=fwd(n.yz,a.x);p=q+vec3(X*mix(1.,wide,.8),1.355,0);}
+  else if(bone==5){vec3 q=p-vec3(0,1.46,0);bool hat=(heads&(15<<16|1<<20))!=0;if(hat&&bit>0&&bit<13&&q.y>.2)q=vec3(q.xz*.93,min(q.y,.262)).xzy;float hd=lk(1).a;
+    if(code==1){float t=uTime+iA.x*.37,k=fract(t*.23+h11(iA.x)),sh=smoothstep(.0,.012,k)*smoothstep(.034,.022,k);q.y=mix(q.y,.151,sh*.94);if(ly>.5)q.y=mix(q.y,.147,.95);}
+    else if(code==2||code==3||code==5){float u=q.x/.027,o=ly>0.?0.:iA.w*(1.-u*u);q.y+=iH.w*.011*(u*u-.35);if(code==3)q.y-=o*.02;if(code==5&&y0<1.534)q.y-=o*.019;}
+    else if(code==4)q.y+=iH.w*.004;
+    if(q.y>.0){q*=hd;}else q.xz*=mix(1.,hd,.5); q.xy=rot(q.xy,iH.z);n.xy=rot(n.xy,iH.z);q.yz=fwd(q.yz,-iH.y);n.yz=fwd(n.yz,-iH.y);q.xz=rot(q.xz,-iH.x);n.xz=rot(n.xz,-iH.x);p=q+vec3(0,1.46,0);}
+  if(up>0.){vec3 q=p-vec3(0,.95,0);q.xz=rot(q.xz,-iB.y*up);n.xz=rot(n.xz,-iB.y*up);q.xy=rot(q.xy,iB.z*up);n.xy=rot(n.xy,iB.z*up);q.yz=fwd(q.yz,-iB.x*up);n.yz=fwd(n.yz,-iB.x*up);p=q+vec3(0,.95,0);}
+  p*=h; p.y-=iB.w; float hip=.9*h-iB.w;
+  if(ly>0.){float a=ly*1.5708;if(bed){p.xz*=vec2(bone>2?.8:1.55,.62);if(bone==1||bone==2)p.x*=.66;}vec2 q=fwd(vec2(p.y-hip,p.z),a);n.yz=fwd(n.yz,a);p.y=q.x+mix(hip,bone==5?.17:.1,ly);p.z=q.y+.7*ly;}
+  vM=int(acol.a*255.+.5); if(slot!=255)c=lk(slot).rgb*(code==4?.72:1.)*acol.r; if(bed){c=vec3(floor(iA.w/65536.),mod(floor(iA.w/256.),256.),mod(iA.w,256.))/255.;vM=4;}
+  float cy=cos(iP.w),sy=sin(iP.w); p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy)+iP.xyz; n=vec3(n.x*cy+n.z*sy,n.y,-n.x*sy+n.z*cy); rm=iA.y;
 #endif
   vec4 w=vec4(p,1.);
 #ifdef USE_INSTANCING

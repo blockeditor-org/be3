@@ -18,8 +18,8 @@ const label = [basename(script, ".js"), ...args].join(" ");
 const LAYERS = {
     city: ["city/build", "city/space", "city/rooms", "city/layout", "city/upper", "city/skyway", "tables/flow", "city/uses", "city/ways", "city/houses", "city/city", "city/place", "city/raise"],
     days: ["days/people", "tables/busy", "days/lifts", "days/economy", "days/home"],
-    life: ["life/walk", "life/things", "life/access"],
-    player: ["player/player", "player/live"],
+    life: ["life/looks", "life/gestures", "life/walk", "life/things", "life/access"],
+    player: ["player/player", "player/bodies", "player/live"],
 };
 const names = Object.keys(LAYERS);
 if (!names.includes(layer)) throw new Error(`${script}: no layer is called ${layer}`);
