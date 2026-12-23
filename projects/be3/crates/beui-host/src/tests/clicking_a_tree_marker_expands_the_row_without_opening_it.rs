@@ -2,7 +2,7 @@ use super::*;
 use crate::primitives::Text;
 use crate::reactive::*;
 use crate::styled::*;
-use crate::unstyled::TreeItem;
+use crate::unstyled::CollectionItem;
 
 #[test]
 fn clicking_a_tree_marker_expands_the_row_without_opening_it() {
@@ -14,18 +14,18 @@ fn clicking_a_tree_marker_expands_the_row_without_opening_it() {
             true => vec![0usize, 1],
             false => vec![0usize],
         });
-        let item = move |key: usize| TreeItem {
+        let item = move |key: usize| CollectionItem {
             label: format!("row {key}"),
             depth: usize::from(key > 0),
             expandable: key == 0,
             expanded: expanded.get(),
+            ..CollectionItem::default()
         };
         view! {
             <Tree
                 keys
                 item
-                selected=None
-                on_select={move |key: usize| opened.update(|opened| opened.push(key))}
+                on_open={move |(key, _): (usize, u32)| opened.update(|opened| opened.push(key))}
                 on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
             >|row: TreeRow<usize>|
                 <Text @test_id={format!("row.{}", row.key)}>{format!("row {}", row.key)}</Text>

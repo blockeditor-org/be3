@@ -9,7 +9,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::cell::RefCell;
 use std::hash::Hash;
 
-use accesskit::{Node, Role, Toggled};
+use accesskit::{AriaCurrent, Node, Role, Toggled};
 
 use crate::anchored::PopupHandle;
 use crate::context_menu::ContextMenu;
@@ -597,6 +597,9 @@ pub fn CompositeEntry<K>(
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
     #[prop(default = None)] selected: Prop<Option<bool>>,
+    /// Whether the item is the one that is open, among what may be selected apart from it.
+    #[prop(default = false)]
+    current: Prop<bool>,
     #[prop(default = None)] toggled: Prop<Option<bool>>,
     #[prop(default = None)] expanded: Prop<Option<bool>>,
     /// The item's level in a tree, from 1.
@@ -604,7 +607,7 @@ pub fn CompositeEntry<K>(
     level: Prop<Option<usize>>,
     #[prop(default = None)] cursor: Prop<Option<CursorIcon>>,
     /// Whether a press on the item clicks it. A tree row leaves where a press selects to its
-    /// face (`TreeRowArea`), and takes only Space and Enter here.
+    /// face (`CollectionEntryArea`), and takes only Space and Enter here.
     #[prop(default = true)]
     press_clicks: bool,
     on_click: Callback<()>,
@@ -641,6 +644,9 @@ where
         });
         if let Some(selected) = selected.get() {
             node.set_selected(selected);
+        }
+        if current.get() {
+            node.set_aria_current(AriaCurrent::True);
         }
         if let Some(toggled) = toggled.get() {
             node.set_toggled(Toggled::from(toggled));

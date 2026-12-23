@@ -1,7 +1,7 @@
 use super::*;
 use crate::reactive::*;
 use crate::styled::{ItemMenu, Text, Tree, TreeRow};
-use crate::unstyled::TreeItem;
+use crate::unstyled::CollectionItem;
 
 #[test]
 fn a_tree_rows_more_button_opens_its_menu_below_itself_and_a_right_click_opens_it_too() {
@@ -11,11 +11,10 @@ fn a_tree_rows_more_button_opens_its_menu_below_itself_and_a_right_click_opens_i
         view! {
             <Tree
                 keys={vec![0usize, 1]}
-                item={|row: usize| TreeItem {
+                item={|row: usize| CollectionItem {
                     label: format!("Row {row}"),
-                    ..TreeItem::default()
+                    ..CollectionItem::default()
                 }}
-                selected=None
                 row_test_id={|row: usize| format!("tree.{row}")}
                 menu={move |row: usize| Some(ItemMenu {
                     items: view! {

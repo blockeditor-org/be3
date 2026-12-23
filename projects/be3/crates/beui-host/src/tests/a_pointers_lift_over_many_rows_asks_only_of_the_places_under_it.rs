@@ -27,13 +27,10 @@ fn a_pointers_lift_over_many_rows_asks_only_of_the_places_under_it() {
             <Frame width={Size::Custom(300.0)} height={Size::Custom(4000.0)}>
                 <Tree
                     keys={keys}
-                    item={|key: usize| TreeItem {
+                    item={|key: usize| CollectionItem {
                         label: format!("row {key}"),
-                        depth: 0,
-                        expandable: false,
-                        expanded: false,
+                        ..CollectionItem::default()
                     }}
-                    selected=None
                     drag={|key: usize| Some(crate::drag::Carry::new(key))}
                     drops={vec![drops.clone()]}
                     row_test_id={|key: usize| format!("row.{key}")}

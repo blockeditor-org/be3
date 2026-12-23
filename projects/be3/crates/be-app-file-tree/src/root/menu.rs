@@ -30,7 +30,7 @@ pub(crate) struct RowTools {
     pub(crate) inspected_from: NodeRef,
     pub(crate) zoom: Zoom,
     pub(crate) renaming: Renaming,
-    pub(crate) tree_api: ComponentRef<TreeApi<RowKey>>,
+    pub(crate) tree_api: ComponentRef<CollectionApi<RowKey>>,
     pub(crate) arrangements: Arrangements,
     /// The icons, while the files show them in place of the tree.
     pub(crate) grid_api: ComponentRef<TileGridApi<RowKey>>,

@@ -1057,7 +1057,8 @@ impl Inspector {
         let order = self.document.focusables_within(root);
         let rows = self
             .tree_api()
-            .map(|tree| self.document.focusables_within(tree.node()))
+            .and_then(|tree| tree.node())
+            .map(|tree| self.document.focusables_within(tree))
             .unwrap_or_default();
         order
             .iter()
@@ -1066,11 +1067,11 @@ impl Inspector {
             .copied()
     }
 
-    fn tree_api(&self) -> Option<beui_components_styled::TreeApi<Key>> {
+    fn tree_api(&self) -> Option<beui_components_styled::CollectionApi<Key>> {
         self.trees[self.current_tree()?]
             .tree
             .try_get()
-            .filter(|tree| self.document.contains(tree.node()))
+            .filter(|tree| tree.node().is_some_and(|tree| self.document.contains(tree)))
     }
 
     fn release_focus(&mut self, ctx: &Context) {

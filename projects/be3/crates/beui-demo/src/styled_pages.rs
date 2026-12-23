@@ -4003,7 +4003,7 @@ fn ProjectTree() -> NodeId {
             .collect::<Vec<_>>(),
     );
     let collapsed = create_signal(Vec::<usize>::new());
-    let selected = create_signal(None::<usize>);
+    let open = create_signal(None::<usize>);
     let chosen = create_signal(None::<String>);
     let comfortable = create_signal(false);
     let names = create_signal(TREE_NODES.map(|(name, _)| name.to_owned()).to_vec());
@@ -4014,10 +4014,10 @@ fn ProjectTree() -> NodeId {
         false => Density::Compact,
     }));
     let keys = create_memo(move || nodes.with(|nodes| visible_tree_rows(nodes, &collapsed.get())));
-    let status_text = create_memo(move || match (chosen.get(), selected.get()) {
+    let status_text = create_memo(move || match (chosen.get(), open.get()) {
         (Some(chosen), _) => chosen,
-        (None, Some(row)) => format!("{} selected", name(row)),
-        (None, None) => "Nothing selected".to_owned(),
+        (None, Some(row)) => format!("{} is open", name(row)),
+        (None, None) => "Nothing is open".to_owned(),
     });
     // A row lifts its own key, which the tree takes back wherever moving it there changes it.
     let drops = RowDrops::new(
@@ -4037,7 +4037,7 @@ fn ProjectTree() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Arrow keys walk the tree and Enter selects; the left of a row, or an arrow key, opens and closes a folder; a row's menu opens from its button, a right click or a long press; F2 or Rename edits a name in place, Enter or clicking away keeps it and Escape puts it back; drag a row between two others to move it there, or onto the middle of a folder to move it inside; Ctrl+Shift and an arrow, or Move in the palette, move the focused row the same way"
+                "Arrow keys walk the tree; a click or Enter selects a row, and opens a file, which stays marked while a folder is selected; the left of a row, or an arrow key, opens and closes a folder; a row's menu opens from its button, a right click or a long press; F2 or Rename edits a name in place, Enter or clicking away keeps it and Escape puts it back; drag a row between two others to move it there, or onto the middle of a folder to move it inside; Ctrl+Shift and an arrow, or Move in the palette, move the focused row the same way"
             </Text>
             <LabelledSwitch
                 @test_id="demo.tree.comfortable"
@@ -4048,7 +4048,7 @@ fn ProjectTree() -> NodeId {
                 <Tree
                     keys
                     item={move |row: usize| nodes.with(|nodes| tree_item(nodes, row, &name(row), &collapsed.get()))}
-                    selected
+                    current={open}
                     editing
                     drag={|row: usize| Some(beui::drag::Carry::new(row))}
                     drops={vec![drops.clone()]}
@@ -4086,9 +4086,12 @@ fn ProjectTree() -> NodeId {
                             collapsed.retain(|candidate| !ancestors.contains(candidate));
                         });
                     }}
-                    on_select={move |row: usize| {
+                    on_open={move |(row, _): (usize, u32)| {
+                        // A folder is selected and nothing more: what is open stays so.
                         chosen.set(None);
-                        selected.set(Some(row));
+                        if !nodes.with_untracked(|nodes| has_children(nodes, row)) {
+                            open.set(Some(row));
+                        }
                     }}
                     leading={move |row: TreeRow<usize>| {
                         let glyph = match nodes.with_untracked(|nodes| has_children(nodes, row.key)) {
@@ -4119,12 +4122,18 @@ fn ProjectTree() -> NodeId {
 }
 
 #[sample]
-fn tree_item(nodes: &[(usize, usize)], row: usize, name: &str, collapsed: &[usize]) -> TreeItem {
-    TreeItem {
+fn tree_item(
+    nodes: &[(usize, usize)],
+    row: usize,
+    name: &str,
+    collapsed: &[usize],
+) -> CollectionItem {
+    CollectionItem {
         label: name.to_owned(),
         depth: depth_of(nodes, row),
         expandable: has_children(nodes, row),
         expanded: !collapsed.contains(&row),
+        ..CollectionItem::default()
     }
 }
 

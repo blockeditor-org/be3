@@ -75,7 +75,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
 
     let item = move |key: RowKey| {
         let row = tree.find(&key);
-        TreeItem {
+        CollectionItem {
             label: row
                 .as_ref()
                 .map(|row| row.label.clone())
@@ -83,6 +83,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             depth: zoom.depth(row.as_ref().map_or(0, |row| row.depth)),
             expandable: row.as_ref().is_some_and(|row| row.expandable),
             expanded: row.as_ref().is_some_and(|row| row.expanded),
+            ..CollectionItem::default()
         }
     };
 
@@ -242,7 +243,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                     api=tree_ref
                                                     keys={shown_keys}
                                                     item={item}
-                                                    selected={focused}
+                                                    current={focused}
                                                     ancestors={move |key: RowKey| ancestors(&key)}
                                                     spacing=Space::Xs2
                                                     padding=PADDING
@@ -263,7 +264,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                     on_paste={move |(key, pasted): (RowKey, ClipItem)| {
                                                         paste_into(editor, tree.find(&key), pasted)
                                                     }}
-                                                    on_select={open}
+                                                    on_open={move |(key, _): (RowKey, u32)| open(key)}
                                                     on_expand={expand}
                                                     on_reveal={reveal}
                                                     on_edit={move |key: RowKey| renaming.start(key)}
@@ -1020,8 +1021,8 @@ fn land(editor: Editor, tree: FileTree, carried: &Carried, drop: RowDrop<RowKey>
     }
 }
 
-fn row_rect(tree: TreeApi<RowKey>, key: &RowKey) -> Option<Rect> {
-    Some(measure(tree.row_node(key)?).get_untracked()?.rect)
+fn row_rect(tree: CollectionApi<RowKey>, key: &RowKey) -> Option<Rect> {
+    Some(measure(tree.entry_node(key)?).get_untracked()?.rect)
 }
 
 #[derive(Clone, Copy)]
@@ -1033,7 +1034,7 @@ type Picked = std::rc::Rc<dyn Fn(be_sdk_beui::PickedBlock, Uuid)>;
 
 struct PickerInner {
     picked: Picked,
-    tree: ComponentRef<TreeApi<RowKey>>,
+    tree: ComponentRef<CollectionApi<RowKey>>,
 }
 
 impl Picker {
@@ -1065,7 +1066,11 @@ impl Picker {
     }
 }
 
-fn picker(editor: Editor, renaming: Renaming, tree_ref: ComponentRef<TreeApi<RowKey>>) -> Picker {
+fn picker(
+    editor: Editor,
+    renaming: Renaming,
+    tree_ref: ComponentRef<CollectionApi<RowKey>>,
+) -> Picker {
     let host = editor.host();
     // On a phone the block opens in the files' place, so its row cannot be renamed where it
     // shows: a name field left open there would come back with the files and take their first

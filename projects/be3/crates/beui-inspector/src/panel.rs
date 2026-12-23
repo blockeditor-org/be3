@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::profiler::FrameProfiler;
 use crate::screen_reader::Command;
 use beui_components_styled::*;
-use beui_components_unstyled::{ChoiceItem, SliderScale, TreeItem};
+use beui_components_unstyled::{ChoiceItem, CollectionItem, SliderScale};
 use beui_core::base::embed::EmbedSlot;
 use beui_core::current::{enter, with_document};
 use beui_core::document::Document;
@@ -178,7 +178,7 @@ pub struct TreeView {
     pub selection: Signal<Vec<Key>>,
     pub selection_text: Signal<String>,
     pub total: Signal<usize>,
-    pub tree: ComponentRef<beui_components_styled::TreeApi<Key>>,
+    pub tree: ComponentRef<beui_components_styled::CollectionApi<Key>>,
 }
 
 impl TreeView {
@@ -366,24 +366,26 @@ fn TreePanel(
                             api=tree
                             keys
                             item={move |key: Key| item(&entries, key)}
-                            selected={selected}
+                            current={selected}
                             ancestors={move |key: Key| ancestors(selection.read_only(), key)}
                             padding=BODY_PADDING
                             row_test_id={move |key: Key| key.test_id()}
                             reveal_test_id={"inspector.reveal".to_owned()}
-                            on_select={move |key: Key| state.value().select_row(key)}
+                            on_open={move |(key, _): (Key, u32)| state.value().select_row(key)}
                             on_expand={move |(key, expanded): (Key, bool)| {
                                 state.value().set_expanded(key, expanded);
                             }}
                             on_reveal={move |key: Key| {
                                 state.value().expand_ancestors(&ancestors(selection.read_only(), key));
                             }}
-                            on_hover_change={move |(key, hovered): (Key, bool)| {
-                                state.value().hover(key.node(), hovered);
-                            }}
-                        >|row: TreeRow<Key>|
-                            <TreeCells row_key={row.key} entries={entries} />
-                        </Tree>
+                        >|row: TreeRow<Key>| {
+                            create_effect(move || {
+                                state.value().hover(row.key.node(), row.hovered.get());
+                            });
+                            view! {
+                                <TreeCells row_key={row.key} entries={entries} />
+                            }
+                        }</Tree>
                     </ListItem>
                     <Show value={move || properties.with(|properties| !properties.is_empty())}>
                         <ListItem grow=PROPERTIES_SHARE>
@@ -1030,15 +1032,16 @@ fn ancestors(selection: ReadSignal<Vec<Key>>, key: Key) -> Vec<Key> {
     })
 }
 
-fn item(entries: &Entries, key: Key) -> TreeItem {
+fn item(entries: &Entries, key: Key) -> CollectionItem {
     entries.with(|entries| {
         entries
             .get(&key)
-            .map(|entry| TreeItem {
+            .map(|entry| CollectionItem {
                 label: entry_label(entry),
                 depth: entry.depth,
                 expandable: entry.expandable,
                 expanded: entry.expanded,
+                ..CollectionItem::default()
             })
             .unwrap_or_default()
     })

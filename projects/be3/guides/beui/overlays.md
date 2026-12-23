@@ -433,18 +433,27 @@ reveal button).
 
 ## Trees
 
-`unstyled::Tree` gives rows the tree's keyboard and `TreeItem` accessibility
-and nothing more; where a pointer selects is the face's choice, through the
-handle. `styled::Tree` is the face program code uses. Choosing a row never
-expands, collapses or scrolls anything; given `ancestors`, the tree offers a
-reveal button and reports `on_reveal` for the caller to expand. The file tree
-and the beui inspector are the full examples (row menus, renaming through
-`editing`, `TreeApi`).
+`unstyled::Collection` is what a tree is of its items: it holds, by key, the selection, renaming,
+menus, pastes, dragging and opening, and lays out nothing. In it go an arrangement,
+`CollectionTree`, with its `keys`, their layout and the arrow keys, whose face lays out a
+`CollectionEntry` for each key, and after it a `CollectionReveal`, the button that shows a current
+item scrolled away or collapsed. An entry's face places its parts, which find it through context: a
+`CollectionEntryArea` where a press selects, a `CollectionTreeToggle`, a `CollectionEntryRename`
+while its handle reads `editing`, and a `CollectionEntryMenuButton`. `styled::Tree` is the face
+program code uses.
 
-The tree takes the clipboard formats `pastes` names for the focused row's key and
-reports a paste as `on_paste` with that key: one paste listener on the tree, which a
+A collection behaves one way. A click, Space and Enter select an item and open it (`on_open`), and the
+arrows move the focus alone. `on_open` is given how many clicks it was, two for a double click
+and for Enter: the link picker selects on one and takes the item on two. `current` is the item that is open, which is not the selection: it is what gets selected
+when it changes, and a row that is current and not selected shows it apart. Choosing a row never
+expands, collapses or scrolls anything; given `ancestors`, the tree offers the reveal button and
+reports `on_reveal` for the caller to expand. The file tree and the beui inspector are the full
+examples (row menus, renaming through `editing`, `CollectionApi`).
+
+The collection takes the clipboard formats `pastes` names for the focused item's key and
+reports a paste as `on_paste` with that key: one paste listener on it, which a
 paste reaches along the focus path (projects/be3/guides/beui/platforms.md, Clipboard and paste).
-A row menu's Paste calls `TreeApi::focus` on its row before `request_paste`, as
+A row menu's Paste calls `CollectionApi::focus` on its row before `request_paste`, as
 the file tree's does.
 
 `TileGrid` (unstyled and styled) is the tree's sibling for tiles that wrap into
