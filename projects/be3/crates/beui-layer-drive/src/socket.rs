@@ -60,6 +60,7 @@ fn converse(stream: UnixStream, inbox: &Inbox) -> io::Result<()> {
         };
         let (sender, receiver) = mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
+        let drawn = inbox.drawn();
         inbox.send(Request {
             words,
             reply: Box::new(move |reply| {
@@ -71,7 +72,7 @@ fn converse(stream: UnixStream, inbox: &Inbox) -> io::Result<()> {
             Ok(reply) => reply,
             Err(RecvTimeoutError::Timeout) => {
                 cancelled.store(true, Ordering::SeqCst);
-                Reply::Error(crate::timed_out(timeout, inbox))
+                Reply::Error(crate::timed_out(timeout, inbox, drawn))
             }
             Err(RecvTimeoutError::Disconnected) => {
                 Reply::Error("the program stopped before it answered".to_owned())

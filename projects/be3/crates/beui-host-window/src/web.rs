@@ -120,12 +120,14 @@ pub async fn automate(
     use wasm_bindgen::JsCast;
     let timeout_milliseconds = timeout_milliseconds.unwrap_or(AUTOMATE_TIMEOUT_MILLISECONDS);
     let inbox = automation()?.ok_or("the page was not opened with ?automation")?;
+    let drawn = inbox.drawn();
     let answered = drive::ask(&inbox, words);
     let canceller = answered.canceller();
     let late = wasm_bindgen::closure::Closure::once_into_js(move || {
         canceller.cancel(drive::timed_out(
             std::time::Duration::from_millis(u64::try_from(timeout_milliseconds).unwrap_or(0)),
             &inbox,
+            drawn,
         ));
     });
     web_sys::window()

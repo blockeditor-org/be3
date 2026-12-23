@@ -219,7 +219,9 @@ after that the program has answered the painting in (be-host under a root, which
 for what its surfaces painted: `Program::painting_pending`). A root that never answers makes it
 time out, busy naming "owes a painting". With the clock
 stopped and `step on`, a test steps frame by frame with commands (The clock, below). A command gives up after 30 s
-(`--timeout=SECONDS`) and names what kept the program busy.
+(`--timeout=SECONDS`) and names what kept the program busy and how many frames it drew meanwhile:
+none or hardly any is a program nothing woke, or one stuck in a frame, and many is one that
+never came to rest or was slow.
 
 A program has settled once a frame asks for no other and `Program::busy` gives no reason.
 Under the root (be-host's default), what runs as wasm reports itself: be-host is busy while an

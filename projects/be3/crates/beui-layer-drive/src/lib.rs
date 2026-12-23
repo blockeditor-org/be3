@@ -16,6 +16,8 @@ mod session;
 #[cfg(all(unix, not(target_arch = "wasm32")))]
 pub mod socket;
 mod target;
+#[cfg(test)]
+mod tests;
 
 pub use diff::changes;
 pub use plan::plan;
@@ -105,15 +107,19 @@ impl Future for Answered {
     }
 }
 
-pub fn timed_out(timeout: Duration, inbox: &Inbox) -> String {
+/// Why a command sent when the program had drawn `drawn` frames (`Inbox::drawn`) was given up
+/// after `timeout`: how many it drew meanwhile, which tells one nothing woke (none) from one that
+/// never came to rest or was slow, and what kept it busy.
+pub fn timed_out(timeout: Duration, inbox: &Inbox, drawn: u64) -> String {
     format!(
-        "timed out after {} seconds{}",
+        "timed out after {} seconds, in which the program drew {} frames{}",
         timeout.as_secs_f32(),
+        inbox.drawn() - drawn,
         still_busy(inbox)
     )
 }
 
-/// What kept a command unanswered, as its last frame noted it (`Inbox::note_busy`), to follow
+/// What kept a command unanswered, as its last frame noted it (`Inbox::note_frame`), to follow
 /// what says it was not answered: every reason the program was busy, the frames drive is owed
 /// among them, and what a stopped clock holds, each after "; ". Empty when nothing was.
 pub fn still_busy(inbox: &Inbox) -> String {
@@ -157,6 +163,7 @@ struct InboxState {
     waker: Option<Waker>,
     busy: Vec<String>,
     held: Option<String>,
+    drawn: u64,
 }
 
 impl Inbox {
@@ -174,7 +181,8 @@ impl Inbox {
         }
     }
 
-    pub(crate) fn note_busy(&self, busy: &[String], held: Option<String>) {
+    /// Notes a frame drawn, and what the program was busy with as it was.
+    pub(crate) fn note_frame(&self, busy: &[String], held: Option<String>) {
         let mut state = self
             .inner
             .lock()
@@ -183,6 +191,15 @@ impl Inbox {
             state.busy = busy.to_vec();
         }
         state.held = held;
+        state.drawn += 1;
+    }
+
+    /// How many frames the program has drawn.
+    pub fn drawn(&self) -> u64 {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .drawn
     }
 
     pub fn held(&self) -> Option<String> {

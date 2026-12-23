@@ -982,7 +982,7 @@ impl Session {
         };
         // A wait for the server is no frame owed, so it is only named if `synced` times out.
         let named: Vec<String> = busy.iter().chain(&out_of_step).cloned().collect();
-        self.inbox.note_busy(
+        self.inbox.note_frame(
             &named,
             // A pause is what lets the stopped clock move: it is not the held frame that
             // keeps it from replying.

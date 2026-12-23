@@ -1087,10 +1087,11 @@ impl Server {
     }
 
     /// Takes one of the guest's calls, then answers whatever finished since as `poll` does,
-    /// answering whether it answered anything so, which the guest takes in only once stepped:
-    /// a `next` asked of an instance that sent frames while the guest was not waiting is
-    /// answered here, not by a later `poll`.
+    /// answering whether it answered anything, which the guest takes in only once stepped: the
+    /// call itself, as a `send` always is, or a `next` asked of an instance that sent frames
+    /// while the guest was not waiting, which no later `poll` answers.
     pub fn call(&mut self, call: Call, connection: &mut Connection) -> bool {
+        let before = connection.outbound_len();
         match call {
             Call::Compile { reply, bytes } => match self.room((1, 0), None) {
                 Err(why) => {
@@ -1157,7 +1158,8 @@ impl Server {
                 None => reply.fail(connection, OpError::Canceled),
             },
         }
-        self.poll(connection)
+        self.poll(connection);
+        connection.outbound_len() > before
     }
 
     /// An instance of `module`, or why it could not start.

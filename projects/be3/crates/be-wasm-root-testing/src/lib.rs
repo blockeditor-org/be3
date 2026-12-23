@@ -128,6 +128,10 @@ pub const SHARES: Key = Key::F4;
 /// that draws its next frame, then shares `SHARED_TEXT` once it answered.
 pub const OFFERS_A_PICTURE: Key = Key::F6;
 
+/// Has it ask the child to hang (be_wasm_guest_echo::HANG) in the step that draws its next frame,
+/// so nothing the child does steps it again, then shares `SHARED_TEXT` once the child was sent it.
+pub const SENDS_AS_IT_DRAWS: Key = Key::F10;
+
 /// What `SHARES` shares, as plain text.
 pub const SHARED_TEXT: &str = "shared by the root";
 
@@ -147,7 +151,7 @@ async fn share_text() {
 }
 
 /// The keys it takes ahead of its layers, wherever the focus is.
-const KEYS: [(Key, Modifiers); 11] = [
+const KEYS: [(Key, Modifiers); 12] = [
     (OPENS_WINDOW, Modifiers::NONE),
     (OPENS_MAIN_WINDOW, Modifiers::NONE),
     (PASTES, Modifiers::NONE),
@@ -156,6 +160,7 @@ const KEYS: [(Key, Modifiers); 11] = [
     (WATCHES_STATISTICS, Modifiers::NONE),
     (SHARES, Modifiers::NONE),
     (OFFERS_A_PICTURE, Modifiers::NONE),
+    (SENDS_AS_IT_DRAWS, Modifiers::NONE),
     (UNLOCKS_TWICE, Modifiers::NONE),
     (LOCKS, Modifiers::NONE),
     (DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
@@ -234,6 +239,8 @@ struct Frames {
     described: Rc<Cell<Option<usize>>>,
     /// Whether it offers a picture as it draws its next frame (`OFFERS_A_PICTURE`).
     offers_picture: Rc<Cell<bool>>,
+    /// Whether it sends the child as it draws its next frame (`SENDS_AS_IT_DRAWS`).
+    sends_as_it_draws: Rc<Cell<bool>>,
     /// Whether its next frame describes a tree that is not one (`DESCRIBES_AN_INVALID_TREE`).
     invalid_tree: Rc<Cell<bool>>,
     /// Whether it has its host keep its statistics.
@@ -266,6 +273,7 @@ impl Default for Frames {
             said: Rc::default(),
             described: Rc::default(),
             offers_picture: Rc::default(),
+            sends_as_it_draws: Rc::default(),
             invalid_tree: Rc::default(),
             watches_statistics: Rc::default(),
         }
@@ -458,6 +466,7 @@ impl Frames {
                 }
             }),
             OFFERS_A_PICTURE => self.offers_picture.set(true),
+            SENDS_AS_IT_DRAWS => self.sends_as_it_draws.set(true),
             PAINTS if modifiers.shift => self.shows_painter.set(None),
             PAINTS => {
                 self.fill();
@@ -598,6 +607,14 @@ impl Frames {
             be_wasm_ops::guest::spawn(async {
                 let nowhere = u64::MAX;
                 if host::offer_picture(nowhere, 0, nowhere, 1).await == Ok(None) {
+                    share_text().await;
+                }
+            });
+        }
+        if self.sends_as_it_draws.take() {
+            let child = self.child();
+            be_wasm_ops::guest::spawn(async move {
+                if child.send(vec![HANG.to_vec()]).await.is_ok() {
                     share_text().await;
                 }
             });
