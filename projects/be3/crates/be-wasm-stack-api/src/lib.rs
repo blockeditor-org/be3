@@ -1488,8 +1488,8 @@ pub mod stack {
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
     use super::types::OpenedIn;
-    use super::types::PreviewedHeads;
     use super::types::PlacedAfter;
+    use super::types::PreviewedHeads;
     use super::types::PushedNotification;
     use super::types::SecretCommand;
     use super::types::Shown;
@@ -1864,16 +1864,16 @@ pub mod services {
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn, ContactCard,
-    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
-    CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp, HeadlessEditor,
-    HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands, Invitation, InvitationRow,
-    InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow, MembersArea, NewAccount,
-    OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingApproval, PairingRequest, PanMode, PlacedAfter, PreviewPicture, PreviewedHead,
-    PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState,
-    SecretCommand, ServerAccount, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside,
-    ShareAccess, ShareLinksArea, SharePreview, Shown, ShownBlock, ShownChild, ShownDialog,
-    ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped, StoredThumbnail, SyncState,
-    ThumbnailRead, UnlockArea, UnsentEdit,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
+    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
+    CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
+    HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock, HostingStands,
+    Invitation, InvitationRow, InvitationState, InvitationsArea, Leaving, MemberRole, MemberRow,
+    MembersArea, NewAccount, OpenableBlock, OpenedEditor, OpenedIn, OrganizationRow,
+    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter,
+    PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
+    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
+    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
+    ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown,
+    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, UnlockArea, UnsentEdit,
 };

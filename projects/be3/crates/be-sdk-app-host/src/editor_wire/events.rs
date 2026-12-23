@@ -69,11 +69,7 @@ impl Events {
     }
 
     /// The editor asks for what happened next.
-    pub(super) fn next(
-        &mut self,
-        connection: &mut Connection,
-        reply: Reply<Vec<EditorEvent>>,
-    ) {
+    pub(super) fn next(&mut self, connection: &mut Connection, reply: Reply<Vec<EditorEvent>>) {
         self.watch.next(connection, reply);
     }
 

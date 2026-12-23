@@ -21,7 +21,6 @@ use be_wasm_stack_api::{
     EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor,
     PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
     StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
-
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;

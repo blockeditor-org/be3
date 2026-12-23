@@ -258,7 +258,7 @@ Each step lands on its own.
 
 31. **Strip the host.** In three parts.
 
-   31a. **What beui be-host still links.** Depends on steps 16 and 30,
+   31a. **What beui be-host still links.** Depends on step 30,
    and projects/be3/plans/beui_platforms_stand_alone.md, which leave the platform adapters
    carrying no beui and Space in a guest. Dropping beui from be-host is not a
    goal of its own, and no work is done only for it: what beui be-host no longer uses after

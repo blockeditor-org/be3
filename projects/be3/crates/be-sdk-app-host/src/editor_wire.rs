@@ -299,8 +299,7 @@ impl EditorWire {
 
     pub fn accepted(&mut self, send: OpId) {
         if self.sends.remove(&send) {
-            self.connection
-                .complete(send, Outcome::returned(&()));
+            self.connection.complete(send, Outcome::returned(&()));
         }
     }
 
