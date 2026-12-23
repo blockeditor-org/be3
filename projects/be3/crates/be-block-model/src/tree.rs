@@ -22,6 +22,11 @@ struct Session {
     series: BTreeMap<Place, State>,
 }
 
+/// What `Tree::session_state`'s bytes are.
+pub(crate) fn session_schema() -> String {
+    be_wasm_schema::Descriptor::of::<Session>().to_string()
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Tree {
     objects: Objects,

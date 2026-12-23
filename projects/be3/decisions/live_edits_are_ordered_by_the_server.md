@@ -21,7 +21,7 @@ bases, floors and times, never content.
 - **The log is the journal.** The owner appended what it sequenced to a server journal anyway,
   so the server held the log already; numbering where it is kept removes the copy.
 - **Determinism stays the replicas'.** Every replica of a session runs one build of the type
-  (the session's tag, which the server holds every submission to), so applying the same order
+  (server and client refuse each other otherwise), so applying the same order
   gives the same content without the server reading anything.
 
 ## What was rejected

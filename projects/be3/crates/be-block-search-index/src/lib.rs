@@ -361,6 +361,10 @@ impl BlockContent for SearchIndexContent {
 
     const LOADS: Loads = Loads::FirstPart;
 
+    fn schema() -> String {
+        be_wasm_schema::Descriptor::of::<Header>().to_string()
+    }
+
     /// The header and the bytes of the parts held, which is the whole stored form for content
     /// that holds every part.
     fn encode(&self) -> Vec<u8> {

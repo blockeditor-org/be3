@@ -137,7 +137,7 @@ pub fn register(kind: Kind) {
 
 pub type Boxed = Box<dyn Channel<Presented = Infallible>>;
 
-pub type Started = Result<(Boxed, SessionTag), String>;
+pub type Started = Result<Boxed, String>;
 
 pub type Start = Box<dyn Fn(Wake, Arc<AtomicBool>) -> Started>;
 
@@ -145,6 +145,9 @@ pub struct Source {
     pub name: String,
     pub declared: Option<Vec<Uuid>>,
     pub start: Start,
+    /// Named, its types' formats are taken for others than they are, as a later build's may be.
+    #[cfg(test)]
+    pub formats: Option<&'static str>,
 }
 
 impl Source {
@@ -152,10 +155,6 @@ impl Source {
         self.declared = Some(types);
         self
     }
-}
-
-pub fn tag_of(bytes: &[u8]) -> SessionTag {
-    SessionTag(*be_lib_parts::Hash::of(bytes).as_bytes())
 }
 
 /// Fresh randomness for a type module started in a host of its own, which it draws all its
@@ -173,18 +172,16 @@ pub fn in_process<G: Guest + 'static>(name: impl Into<String>) -> Source {
         name: name.clone(),
         declared: None,
         start: Box::new(move |wake, waiting| {
-            let tag = tag_of(
-                format!("{name} {}", be_lib_build_id::current().unwrap_or_default()).as_bytes(),
-            );
-            Ok((Box::new(InProcess::<G>::start(wake, waiting)) as Boxed, tag))
+            Ok(Box::new(InProcess::<G>::start(wake, waiting)) as Boxed)
         }),
+        #[cfg(test)]
+        formats: None,
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn wasm(
     name: impl Into<String>,
-    tag: Result<SessionTag, String>,
     load: impl Fn(&be_wasm_host::Host) -> Result<be_wasm_host::App, String> + Clone + Send + 'static,
 ) -> Source {
     let name = name.into();
@@ -192,12 +189,13 @@ pub fn wasm(
         name: name.clone(),
         declared: None,
         start: Box::new(move |wake, waiting| {
-            let tag = tag.clone()?;
             let load = load.clone();
             let host = be_wasm_host::Host::pure()?.with_seed(seed());
             let channel = host.spawn(name.clone(), move |host| load(host), wake, waiting)?;
-            Ok((Box::new(channel) as Boxed, tag))
+            Ok(Box::new(channel) as Boxed)
         }),
+        #[cfg(test)]
+        formats: None,
     }
 }
 
@@ -210,7 +208,6 @@ struct Module {
     source: Source,
     worker: Option<Worker<Boxed>>,
     connection: Connection,
-    tag: SessionTag,
     clock: Outlets<()>,
     ticked: Option<u64>,
     sleeping: Option<(u64, Reply<()>)>,
@@ -266,7 +263,8 @@ pub struct Modules {
     /// Why each module that stopped for good stopped, for the host to tell the person.
     stopped: Vec<String>,
     routes: HashMap<Uuid, usize>,
-    described: HashSet<Uuid>,
+    /// The types a module described, each with the tag of its blocks' sessions.
+    described: HashMap<Uuid, SessionTag>,
     clock: Clock,
     held: Option<Instant>,
     /// Told whenever a module's hello registers kinds, on whichever path it started on (asked
@@ -511,7 +509,6 @@ impl Modules {
                     source,
                     worker: None,
                     connection: Connection::new(Side::Host),
-                    tag: SessionTag::default(),
                     clock: Outlets::default(),
                     ticked: None,
                     sleeping: None,
@@ -529,7 +526,7 @@ impl Modules {
             restarted: Vec::new(),
             stopped: Vec::new(),
             routes: HashMap::new(),
-            described: HashSet::new(),
+            described: HashMap::new(),
             clock,
             held: None,
             kinds_changed,
@@ -587,8 +584,7 @@ impl Modules {
         held.in_step = None;
         held.connection = Connection::new(Side::Host);
         match (held.source.start)(wake, Arc::clone(&waiting)) {
-            Ok((channel, tag)) => {
-                held.tag = tag;
+            Ok(channel) => {
                 held.failure = None;
                 held.worker = Some(Worker::new(channel, waiting));
                 held.started = Some(replicas::start(&mut held.connection));
@@ -667,8 +663,9 @@ impl Modules {
         !self.backlog.is_empty() || !self.restarted.is_empty()
     }
 
-    pub fn tag(&self, module: usize) -> SessionTag {
-        self.modules[module].tag
+    /// The tag of the sessions of blocks of `content_type`, once its module described it.
+    pub fn tag(&self, content_type: Uuid) -> Option<SessionTag> {
+        self.described.get(&content_type).copied()
     }
 
     /// The module's source's name: its app's id, which what the module writes in a block's
@@ -742,12 +739,20 @@ impl Modules {
                     .get(&info.content_type)
                     .is_none_or(|routed| *routed == module)
             })
-            .filter(|info| !self.described.contains(&info.content_type))
+            .filter(|info| !self.described.contains_key(&info.content_type))
             .collect();
         let registered = !types.is_empty();
         for info in types {
             self.routes.insert(info.content_type, module);
-            self.described.insert(info.content_type);
+            #[cfg(test)]
+            let info = TypeInfo {
+                tag: match self.modules[module].source.formats {
+                    Some(other) => SessionTag(*be_lib_parts::Hash::of(other.as_bytes()).as_bytes()),
+                    None => info.tag,
+                },
+                ..info
+            };
+            self.described.insert(info.content_type, info.tag);
             register(Kind {
                 content_type: info.content_type,
                 frozen: info.frozen,
@@ -1183,7 +1188,11 @@ impl Modules {
         let Some(module) = self.module_of(content_type) else {
             return Ok(bytes);
         };
-        if journal.tag.as_bytes() != &self.tag(module).0 {
+        self.load(module).await;
+        if self
+            .tag(content_type)
+            .is_none_or(|tag| *journal.tag.as_bytes() != tag.0)
+        {
             return Ok(bytes);
         }
         let head = bytes.clone();

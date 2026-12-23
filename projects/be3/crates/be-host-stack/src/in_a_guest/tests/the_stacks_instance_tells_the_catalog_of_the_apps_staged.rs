@@ -23,7 +23,6 @@ fn the_stacks_instance_tells_the_catalog_of_the_apps_staged() {
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
     };

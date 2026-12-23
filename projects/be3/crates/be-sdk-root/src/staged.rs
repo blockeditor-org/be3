@@ -80,7 +80,6 @@ pub(crate) fn told() -> (Vec<be_wasm_stack_api::StagedApp>, Option<String>) {
     let apps = staged.apps.iter().map(|app| be_wasm_stack_api::StagedApp {
         id: app.id.clone(),
         manifest: app.manifest.clone(),
-        type_module_tag: app.type_module_tag,
     });
     (apps.collect(), staged.build.clone())
 }

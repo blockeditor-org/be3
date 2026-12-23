@@ -36,7 +36,6 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest,
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
     };

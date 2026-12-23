@@ -265,6 +265,10 @@ impl<R: Root> LiveEdit for Document<R> {
         Document::session_state(self)
     }
 
+    fn session_schema() -> String {
+        Document::<R>::session_schema()
+    }
+
     fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError> {
         Document::adopt_session_state(self, state)
             .map_err(|_| ContentError::Malformed("session state"))

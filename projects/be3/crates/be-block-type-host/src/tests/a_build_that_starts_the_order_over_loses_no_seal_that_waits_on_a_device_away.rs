@@ -23,7 +23,7 @@ fn a_build_that_starts_the_order_over_loses_no_seal_that_waits_on_a_device_away(
     fleet.advance(DUE);
     assert_eq!(fleet.on_the_server(), 1, "{}", fleet.statuses());
 
-    fleet.devices[0].build = Some("another build");
+    fleet.devices[0].formats = Some("a later build's");
     fleet.start(0, false);
     fleet.settle();
     fleet.tell(0, Told::Connect);

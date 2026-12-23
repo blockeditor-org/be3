@@ -183,7 +183,7 @@ pub enum Submitted {
 }
 
 /// Numbers `submission`, made by the build `tag`, and keeps it in the journal. Refused while the
-/// journal holds entries of another build; a journal with none becomes `tag`'s.
+/// journal holds entries of another tag; a journal with none becomes `tag`'s.
 pub fn submit(
     database: &Connection,
     organization: Uuid,
@@ -235,7 +235,7 @@ pub fn submit(
                 .iter()
                 .all(|entry| entry.sequence <= head.base.sequence);
             if !empty {
-                return Err(refuse("the journal holds another build's entries"));
+                return Err(refuse("the journal holds entries of other formats"));
             }
             transaction.execute(
                 "UPDATE block_journals SET tag = ?3 WHERE organization_id = ?1 AND block_id = ?2",
@@ -326,7 +326,7 @@ pub struct Trimmed {
 
 impl Head {
     /// Whether a seal by the build `tag` in `run` counts another order than the journal's:
-    /// another build's, or one started over without entries the journal's holds. An order with
+    /// one of other formats, or one started over without entries the journal's holds. An order with
     /// no name is never known to be the same.
     fn other_order(&self, tag: Hash, run: Run) -> bool {
         self.tag != tag || run.order.is_none() || self.run.order != run.order

@@ -10,7 +10,7 @@ use be_wasm_schema::Schema;
 /// from the parts it loaded (`from_stored`), never from its own bytes: a save after a rotation
 /// reseals a reused part under a new ref.
 #[derive(Clone, Debug, Default)]
-struct Shelf {
+pub(super) struct Shelf {
     segments: Vec<Segment>,
 }
 
@@ -24,7 +24,7 @@ struct Segment {
 
 #[derive(Clone, Debug, Schema)]
 #[schema(unfrozen, closed)]
-enum ShelfOp {
+pub(super) enum ShelfOp {
     Add {
         part: PartRef,
         hash: [u8; 32],

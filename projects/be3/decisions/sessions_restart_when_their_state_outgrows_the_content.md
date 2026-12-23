@@ -44,15 +44,15 @@ restart's commit (`block-history.restarted-at`, `block-command::history`).
   replica could carry what came before; it is a few milliseconds of one device's
   input, at a moment the owner chose because the session was quiet.
 
-## Edits another build wrote
+## Edits of other formats
 
-A journal is its module tag's (projects/be3/guides/blocks/client.md, "The journal"). A
-replica of another build cannot replay one, so it opens on the head and its
+A journal is of its type's formats (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md). A
+replica of a build with others cannot replay one, so it opens on the head and its
 first append or commit starts the journal over. The server marks the journal
 `lost` when a rebase of another tag drops entries, and keeps the mark until the
 journal moves to another commit, so every device that opens the block meanwhile
 is told (`opening.lost-edits`, `block-history.lost-edits`) and its editor frame
-says edits made with an older version were lost. After that commit the head
+says some edits were lost. After that commit the head
 holds everything since, and there is nothing left to say.
 
 ## Rejected

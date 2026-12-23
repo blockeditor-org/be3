@@ -669,14 +669,14 @@ order: presence, channel messages and held layers. The rules an agent most needs
   makes it again from what it hears. `claim` (a
   terminal host's) asks the server to write a claim, which takes the lease at
   once. A trim with no new commit (`rebase-journal`: the last one out restarting
-  the session, a new build starting the journal over) reaches the server only
+  the session, a build of other formats starting the journal over) reaches the server only
   from the holder.
 - **Opening.** A replica opens on the journal's base (`opening.journal`) and
   applies its entries, or, with `opening.sealed-head`, applies them on the commit
   the seal was made on and takes the seal as its head once it reached the seal's
   sequence. It reads the commits the journal's reloads name first (`journal_reload_commits`),
   and replays a restart and a replacement as applying them does. `replay` does the same for a reader outside the session. A journal
-  by another build is handed over without its entries, at its last number, and
+  of another tag (**Formats** below) is handed over without its entries, at its last number, and
   `lost` (`Journal::lost`, the one place a replica learns it), and the replica
   reports them lost (`status.undo.lost-edits`); its holder starts the journal
   over (`start_over`), under a new name (projects/be3/guides/blocks/client.md, "Runs"), and
@@ -687,6 +687,19 @@ order: presence, channel messages and held layers. The rules an agent most needs
   part it gave up (its base's state, an operation's, a restart's state) opens
   the same way, on the commit with the journal's edits lost, rather than replay
   without it.
+- **Formats.** A session and its journal carry the tag of the block's type (`type-info.tag`,
+  `wire::session_tag`): a hash of the descriptors of its content, its operations, its session
+  state (`LiveEdit::session_schema`) and the journal's own entries. A build replays the journals
+  of its own tag, whatever code wrote them, so an update that leaves those formats alone keeps
+  every unsealed edit, the server's and a device's own; one that changes any of them loses the
+  edits no seal holds yet
+  (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md). The descriptors name types and
+  fields, so renaming one or moving its module is such a change too, though no byte differs.
+  **A change of what an operation means needs a change of its format**: a new build that applies
+  the same bytes otherwise replays a journal into something its author never saw, and no tag
+  says so. Rename the variant, or add one. The same goes for what a descriptor cannot see: a
+  field written by `#[schema(with = …)]` or a hand-written `Encode` describes only what it
+  travels as, `Rich`, `Cells`, `Items` and `Sequence` among them, inside operations too.
 - **Opening again.** A replica's `origin` is kept across its reopenings
   (`opening.origin`), and `opening.taken-before` says how many local edits the
   host no longer gives it, so it numbers the edits it is given again as before.
@@ -873,6 +886,5 @@ be-host stages each app's type module beside the app, and `be` reads them as
 be-host does, through be-host-staged (`be_host_stack::types::app_sources`):
 from the apps staged beside it, or downloaded from its release by hash
 (projects/be3/guides/apps/runtime.md, "Headless"), so no type module is compiled into it. V8
-compiles each as it loads. A module's session tag is its SHA-256, so a `be` and a
-be-host built from one tree share sessions. Tests run every first-party types
+compiles each as it loads. Tests run every first-party types
 crate in process with `be_type_bundle::sources()`.

@@ -41,6 +41,8 @@ pub mod types {
         pub content_type: uuid::Uuid,
         pub frozen: bool,
         pub schema: String,
+        /// The tag of its blocks' sessions.
+        pub tag: crate::SessionTag,
         pub undo: bool,
         pub plain: Plain,
         /// The type loads only its first part (`be_block::Loads::FirstPart`), so a
@@ -284,8 +286,8 @@ pub mod types {
         /// Undo and redo stopped at the session restart that committed this:
         /// steps made before it no longer apply.
         pub restarted_at: Option<be_block_commit::CommitId>,
-        /// Edits written by another build of this type were dropped when the
-        /// block opened, since this build cannot replay them.
+        /// Edits this build cannot replay, of other formats of this type, were
+        /// dropped when the block opened.
         pub lost_edits: bool,
     }
 
@@ -645,11 +647,11 @@ pub mod replicas {
         /// The head the host just read; the replica reads it itself.
         pub head: Option<be_block_commit::CommitId>,
         pub session: be_block_protocol::SessionState,
-        /// The block's journal by this module's build, when its base is
+        /// The block's journal in this type's formats, when its base is
         /// `head`: the replica loads the base and replays it. A journal by
-        /// another build comes without its entries, at its last number, and
+        /// a build of other formats comes without its entries, at its last number, and
         /// `lost` when it held some or the server marked edits lost since the
-        /// last commit: edits of this block made with another build were lost.
+        /// last commit: edits of this block were lost.
         pub journal: Option<be_block_protocol::Journal>,
         /// `journal` is this device's, numbered offline: the server lacks it.
         pub journal_kept: bool,
@@ -983,7 +985,9 @@ impl Loaded {
 
 pub type Entries = BTreeMap<Uuid, Vec<u8>>;
 
-/// A type module's hash (`session-tag`).
+/// A hash of a type's formats (`be_sdk_type_guest::wire::session_tag`): its content's, its
+/// operations', its session state's and its journal's. Builds with the same one read each other's
+/// journals.
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]

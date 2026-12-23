@@ -683,7 +683,7 @@ struct StackUnregisterPushArgs
 struct StagedApp
   1 retired name
   2 manifest
-  3 type_module_tag
+  3 retired type_module_tag
   4 id
 
 struct StartConfig

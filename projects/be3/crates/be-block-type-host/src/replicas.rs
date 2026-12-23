@@ -1140,6 +1140,8 @@ struct Open {
     module: usize,
     handle: Replica,
     content_type: Uuid,
+    /// The tag of its sessions (`Modules::tag`).
+    tag: be_sdk_type_api::SessionTag,
     client: ClientId,
     organization: Uuid,
     /// The account this device signs in as (`opening.account`).
@@ -2551,10 +2553,10 @@ impl<H: Host> Replicas<H> {
         Some((ticket, answered))
     }
 
-    /// The session tag of the module that holds `content_type`, as joining names it.
+    /// The tag of the sessions of blocks of `content_type`, as joining names it.
     fn tag_of(&self, content_type: Uuid) -> Option<be_lib_parts::Hash> {
-        let module = self.modules.module_of(content_type)?;
-        Some(be_lib_parts::Hash::from_bytes(self.modules.tag(module).0))
+        let tag = self.modules.tag(content_type)?;
+        Some(be_lib_parts::Hash::from_bytes(tag.0))
     }
 
     /// Whether a module on this device has the type, whether or not it runs.
@@ -3145,7 +3147,7 @@ impl<H: Host> Replicas<H> {
         let replica = self.next;
         let organization = peer.organization();
         let joining = session.has(JOINING_OWNER);
-        let tag = self.modules.tag(module);
+        let tag = self.modules.tag(content_type)?;
         let (journal, journal_kept, head, sealed_head) = openable(
             peer,
             block,
@@ -3304,6 +3306,7 @@ impl<H: Host> Replicas<H> {
                 module,
                 handle,
                 content_type,
+                tag,
                 client,
                 organization,
                 account: peer.account(),
@@ -3664,7 +3667,7 @@ impl<H: Host> Replicas<H> {
         };
         open.client = client;
         open.session = session.clone();
-        let tag = self.modules.tag(open.module);
+        let tag = open.tag;
         let gone = self.gone.get(&open.block).copied();
         let (journal, journal_kept, head, sealed_head) =
             openable(peer, open.block, tag, gone, loads);
@@ -3807,7 +3810,7 @@ impl<H: Host> Replicas<H> {
         open.made_up = true;
         // The server's order, which its made-up session does not take.
         open.parked.clear();
-        let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(open.module).0);
+        let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
         let mut session = session_of(open.client);
         for participant in &mut session.participants {
             participant.tag = tag;
@@ -5816,7 +5819,7 @@ impl<H: Host> Replicas<H> {
                 let tag = self
                     .open
                     .get(&replica)
-                    .map(|open| self.modules.tag(open.module));
+                    .map(|open| open.tag);
                 let Some(tag) = tag else {
                     return;
                 };
@@ -6512,7 +6515,7 @@ impl<H: Host> Replicas<H> {
         open.early.clear();
         open.parked.clear();
         let block = open.block;
-        let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(open.module).0);
+        let tag = be_lib_parts::Hash::from_bytes(open.tag.0);
         let peer = Arc::clone(peer);
         let io = self.io.clone();
         H::spawn(async move {
@@ -6678,7 +6681,7 @@ impl<H: Host> Replicas<H> {
                 let (ordered, lost) = match open.made_up {
                     true => (Vec::new(), false),
                     false => {
-                        let tag = self.modules.tag(open.module);
+                        let tag = open.tag;
                         open.hear_parked(
                             (peer, shared),
                             be_lib_parts::Hash::from_bytes(tag.0),
@@ -6798,10 +6801,10 @@ impl<H: Host> Replicas<H> {
             }
         }
         for replica in restarted {
-            let tag = self.modules.tag(module);
             let Some(open) = self.open.get_mut(&replica) else {
                 continue;
             };
+            let tag = open.tag;
             open.epoch += 1;
             // What the module held waiting for a key goes with it (`HeldRelay`).
             self.held_relays.retain(|held| held.replica != replica);
@@ -7304,14 +7307,14 @@ impl<H: Host> Replicas<H> {
         reply: Reply<be_sdk_type_api::host::Submitted>,
         submission: be_block_session::Submission,
     ) {
-        let Some((block, made_up)) = self
+        let Some((block, tag, made_up)) = self
             .open
             .get(&replica)
-            .map(|open| (open.block, open.made_up))
+            .map(|open| (open.block, open.tag, open.made_up))
         else {
             return;
         };
-        let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(module).0);
+        let tag = be_lib_parts::Hash::from_bytes(tag.0);
         let arrivals = peer.arrivals();
         let online = !made_up && peer.is_attached();
         if online
@@ -7473,11 +7476,12 @@ impl<H: Host> Replicas<H> {
         replica: ReplicaId,
         call: Call,
     ) -> bool {
-        let Some((block, content_type, made_up, made_up_by, joining, reach)) =
+        let Some((block, content_type, tag, made_up, made_up_by, joining, reach)) =
             self.open.get(&replica).map(|open| {
                 (
                     open.block,
                     open.content_type,
+                    be_lib_parts::Hash::from_bytes(open.tag.0),
                     open.made_up,
                     open.made_up.then_some(open.origin),
                     open.joining,
@@ -7627,7 +7631,6 @@ impl<H: Host> Replicas<H> {
                 {
                     return false;
                 }
-                let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(module).0);
                 // A base must never name a part without its objects: the server would let them
                 // go. Not rebased, the journal stays where it was until the next seal.
                 let run = journal.run;
@@ -7893,7 +7896,6 @@ impl<H: Host> Replicas<H> {
                 };
                 let bases = listed(journal)
                     .and_then(|journal| Ok((journal, numbered.map(listed).transpose()?)));
-                let tag = be_lib_parts::Hash::from_bytes(self.modules.tag(module).0);
                 let shared = Arc::clone(shared);
                 // Asked by an earlier opening, and heard only after this one: still published,
                 // as it holds what that opening sealed, but answered as that opening's, which
@@ -9010,7 +9012,7 @@ fn needs(journal: &be_block_protocol::Journal, commit: CommitId) -> bool {
 }
 
 /// What `loads` opens a replica on once a load of `block` found the commit `gone` gone for good:
-/// a journal that needs it is opened without its entries on the head, as one of another build
+/// a journal that needs it is opened without its entries on the head, as one of other formats
 /// is, and the replica tells the edits they made are lost. As they are otherwise.
 fn openable<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,

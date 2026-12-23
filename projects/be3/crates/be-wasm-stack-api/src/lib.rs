@@ -1505,7 +1505,6 @@ pub mod stack {
     use be_wasm_host_types::ReceivedPush;
     use be_wasm_host_types::ShownNotices;
     use be_wasm_ops::ids::BlockId;
-    use be_wasm_ops::ids::Hash;
     use be_wasm_ops::ids::OrganizationId;
     use be_wasm_schema::Schema;
 
@@ -1516,9 +1515,6 @@ pub mod stack {
         pub id: String,
         /// The manifest's text.
         pub manifest: String,
-        /// The session tag of its type module, if it has one: the module's hash,
-        /// which a replica's state is saved under (projects/be3/guides/type_modules.md).
-        pub type_module_tag: Option<Hash>,
     }
 
     /// The kind of device the stack runs on, which a device profile it makes for it takes.

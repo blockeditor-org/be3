@@ -370,6 +370,7 @@ fn noise(seed: u64, length: usize) -> Vec<u8> {
 
 mod a_canonical_decode_refuses_any_other_bytes;
 mod a_closed_enum_refuses_variants_it_does_not_know;
+mod a_descriptor_says_nothing_of_the_order_members_are_declared_in;
 mod a_field_takes_a_default_of_its_own;
 mod a_field_travels_as_another_type;
 mod a_frozen_record_reads_back_as_it_was_written;

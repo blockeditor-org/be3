@@ -138,7 +138,7 @@ pub(super) struct Device {
     pub(super) held: Arc<Mutex<Quiet>>,
     clock: Clock,
     /// The build of the block's type it starts with: its own for none.
-    pub(super) build: Option<&'static str>,
+    pub(super) formats: Option<&'static str>,
     store: MemoryStore,
     refs: RefsDb,
 }
@@ -225,7 +225,7 @@ impl Fleet {
                 shown: Arc::default(),
                 held: Arc::default(),
                 clock: Clock::manual(),
-                build: None,
+                formats: None,
                 store: MemoryStore::new(),
                 refs: RefsDb::memory(),
             });
@@ -260,7 +260,7 @@ impl Fleet {
         let url = config.url.clone();
         let held = &mut self.devices[device];
         held.shown = Arc::default();
-        let build = held.build;
+        let formats = held.formats;
         let (shown, quiet, clock, store) = (
             Arc::clone(&held.shown),
             Arc::clone(&held.held),
@@ -277,7 +277,7 @@ impl Fleet {
             Process {
                 peer: Arc::new(peer),
                 shared: quiet,
-                replicas: Replicas::new(test_modules_of(clock, build).await),
+                replicas: Replicas::new(test_modules_of(clock, formats).await),
                 block,
                 shown,
                 dial: (url, dialed, token),

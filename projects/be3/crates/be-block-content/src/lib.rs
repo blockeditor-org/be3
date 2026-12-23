@@ -334,6 +334,12 @@ pub trait LiveEdit: BlockContent {
         Vec::new()
     }
 
+    /// What `session_state`'s bytes are, as `BlockContent::schema` says of `encode`'s: a journal
+    /// is read only by a build whose formats are its writer's.
+    fn session_schema() -> String {
+        String::new()
+    }
+
     fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError> {
         let _ = state;
         Ok(())

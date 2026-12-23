@@ -656,6 +656,11 @@ impl<R: Model> Document<R> {
         self.tree.session_state()
     }
 
+    /// The descriptor of `session_state`.
+    pub fn session_schema() -> String {
+        tree::session_schema()
+    }
+
     pub fn adopt_session_state(&mut self, bytes: &[u8]) -> Result<(), Malformed> {
         self.tree.adopt_session_state(bytes)
     }

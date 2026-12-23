@@ -248,6 +248,10 @@ impl LiveEdit for ChatContent {
         self.header.session_state()
     }
 
+    fn session_schema() -> String {
+        Document::<ChatHeader>::session_schema()
+    }
+
     fn adopt_session_state(&mut self, state: &[u8]) -> Result<(), ContentError> {
         LiveEdit::adopt_session_state(&mut self.header, state)
     }

@@ -100,24 +100,14 @@ impl Guest for Crashing {
 #[cfg(all(not(test), not(target_arch = "wasm32")))]
 fn staged(name: &str, module: &str) -> Source {
     let entry = module.to_owned();
-    let tag = type_module_tag(name);
-    be_block_type_host::modules::wasm(name, tag, move |host| {
+    be_block_type_host::modules::wasm(name, move |host| {
         host.load_from(&entry, be_host_shipped::open)
     })
-}
-
-/// The session tag of the type module of the app `app`: the module's hash
-/// (projects/be3/guides/type_modules.md), which the staged apps' index lists.
-#[cfg(not(test))]
-fn type_module_tag(app: &str) -> Result<be_sdk_type_api::SessionTag, String> {
-    be_host_staged::apps()
-        .type_module_tag(app)
-        .map(be_sdk_type_api::SessionTag)
 }
 
 /// A guest's staged type module, which starts through the sandbox its spawner granted it
 /// (be-block-type-host's `modules::sandboxed`) by its app's id.
 #[cfg(all(not(test), be_guest))]
 fn staged(name: &str, _module: &str) -> Source {
-    be_block_type_host::modules::sandboxed(name, name.to_owned(), type_module_tag(name))
+    be_block_type_host::modules::sandboxed(name, name.to_owned())
 }

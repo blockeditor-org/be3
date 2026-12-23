@@ -188,7 +188,7 @@ pub struct BlockHistory {
     /// Undo stopped at the session restart that committed this; version history holds what
     /// came before.
     pub restarted_at: Option<[u8; 32]>,
-    /// Edits made with another build of the block's type were lost when it opened.
+    /// Edits in other formats of the block's type were lost when it opened.
     pub lost_edits: bool,
 }
 

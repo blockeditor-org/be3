@@ -990,7 +990,7 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     lost_edits: bool,
     /// The name of the order it is in, as the server's journal says it (`Run::order`).
     order: Option<u64>,
-    /// The journal it opened on holds what this replica could not read (another build's edits, a
+    /// The journal it opened on holds what this replica could not read (edits of other formats, a
     /// part gone), so its holder starts the order over from its head, until the journal is heard
     /// to (`start_over`).
     starts_over: bool,
@@ -3987,10 +3987,10 @@ where
         let sealed_head = self.sealed_head.take();
         // A part the journal needs that could not be read for good (its base's state, an
         // operation's, a restart's state): replaying without it would hold other content than
-        // the participants, so what the journal holds is lost, as another build's edits are.
+        // the participants, so what the journal holds is lost, as edits of other formats are.
         // The replica opens on the commit after the journal, its editors are told, and a
         // holder starts the journal over from it (below): a start over by the holder alone,
-        // as for another build's, which tells no participant to drop what it applied.
+        // as for those, which tells no participant to drop what it applied.
         let journal = match journal {
             Some(journal) if self.journal_part_lost(&journal) => {
                 self.error(

@@ -14,9 +14,6 @@ pub struct StagedApp {
     pub id: String,
     /// Its manifest's text (`manifest_from_json`).
     pub manifest: String,
-    /// The SHA-256 of its type module, if it has one: the tag of its sessions
-    /// (projects/be3/guides/type_modules.md).
-    pub type_module_tag: Option<[u8; 32]>,
 }
 
 /// The apps `index`, the contents of `INDEX`, lists.

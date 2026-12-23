@@ -288,7 +288,7 @@ struct Watched {
 
 /// The notice undo shows when it reaches a session restart.
 const UNDO_STOPPED: u64 = 1;
-/// The notice that edits made with another build of the block's type were lost.
+/// The notice that edits of the block were lost.
 const EDITS_LOST: u64 = 2;
 const VERSION_HISTORY: &str = "history";
 

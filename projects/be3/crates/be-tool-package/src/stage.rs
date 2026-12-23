@@ -7,13 +7,13 @@
 //! Each --library is a library the modules are linked against
 //! (projects/be3/guides/app_libraries.md), staged as lib-<its SHA-256>.wasm, which is the
 //! name a module finds it by. --index
-//! writes apps.json, each app's manifest and its type module's tag, which whatever runs the apps
+//! writes apps.json, each app's manifest, which whatever runs the apps
 //! finds them through (be-sdk-manifest's `staged`). library-imports.txt lists what the modules
 //! staged import, which their libraries are trimmed to as they load.
 //! For the web bundle, --tree stages what wasm-bindgen wrote. --app-type,
 //! after an app's MANIFEST=MODULE, stages that app's type module
 //! (projects/be3/guides/type_modules.md) under the name its manifest's block_types give
-//! it, with its SHA-256 in apps.json (the tag of its sessions). With an
+//! it. With an
 //! executable, program-files.txt lists every file staged, which is what
 //! --install-login-session installs.
 //!
@@ -125,9 +125,6 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
                         "{path} names {named} as its type module, but its type module is {value}"
                     ));
                 }
-                if let Some(staged) = apps.last_mut() {
-                    staged.type_module_tag = Some(be_wasm_dylink::sha256(&read(value)?));
-                }
                 layout.insert(named, input(0));
             }
             "--worker" => {
@@ -176,7 +173,6 @@ pub fn layout(arguments: &[String]) -> Result<Layout, String> {
                     id: id.clone(),
                     manifest: String::from_utf8(read(path)?)
                         .map_err(|error| format!("{path}: {error}"))?,
-                    type_module_tag: None,
                 });
                 if !module.is_empty() {
                     runs = true;

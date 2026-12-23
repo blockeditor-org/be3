@@ -24,7 +24,6 @@ fn the_stacks_instance_tells_the_root_of_an_editor_that_broke_the_app_protocol()
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
     };

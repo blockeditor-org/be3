@@ -21,6 +21,8 @@ mod a_block_reopened_while_its_rejoin_is_held_opens_again_holding_its_journaled_
 mod a_block_sent_while_its_replica_owes_a_seal_is_asked_for_it_once;
 mod a_block_whose_creation_waits_joins_once_it_is_sent_not_on_reconnecting;
 mod a_block_whose_kept_edits_stop_opening_as_its_replica_starts_opens_again_unlocked;
+mod a_build_of_the_same_formats_counts_what_the_servers_journal_holds_once;
+mod a_build_of_the_same_formats_counts_what_was_edited_offline_before_it_once;
 mod a_build_that_starts_the_order_over_loses_no_seal_that_waits_on_a_device_away;
 mod a_closing_block_is_not_joined_again_and_closes;
 mod a_dropped_file_is_written_into_a_part_pinned_until_its_replica_goes;
@@ -676,28 +678,22 @@ async fn test_modules(clock: be_block_client::Clock) -> crate::Modules {
     test_modules_of(clock, None).await
 }
 
-/// The test's modules, the counter's as the build `build` names it: another writes journals
-/// this one does not read.
+/// The test's modules, the counter's as a build whose formats are those `formats` names: this one
+/// does not read the journals another writes.
 async fn test_modules_of(
     clock: be_block_client::Clock,
-    build: Option<&'static str>,
+    formats: Option<&'static str>,
 ) -> crate::Modules {
     let counter = match COUNTER_IN_WASM.get() {
         true => crate::modules::wasm(
             "be3.counter",
-            Ok(crate::modules::tag_of(COUNTER_TYPES)),
             |host| host.load_bytes(COUNTER_TYPES),
         ),
         false => in_process::<be_type_example_counter::BlockTypes>("be3.counter"),
     };
     let counter = crate::modules::Source {
-        start: Box::new(move |wake, waiting| {
-            let (channel, tag) = (counter.start)(wake, waiting)?;
-            let tag = build.map_or(tag, |build| crate::modules::tag_of(build.as_bytes()));
-            Ok((channel, tag))
-        }),
-        name: "be3.counter".to_owned(),
-        declared: None,
+        formats,
+        ..counter
     };
     started(
         vec![
@@ -1481,6 +1477,14 @@ async fn counted(
         .expect("the counter decodes")
         .root()
         .value()
+}
+
+/// Asserts that nobody was told of a lost edit of `block`, nor of anything that failed.
+fn assert_nothing_lost(shared: &Arc<Mutex<Quiet>>, replicas: &Replicas<Quiet>, block: Uuid) {
+    let undo = replicas.status(block).and_then(|status| status.undo);
+    assert!(undo.is_some_and(|undo| !undo.lost_edits), "no edit was lost");
+    let errors = std::mem::take(&mut shared.lock().unwrap().errors);
+    assert!(errors.is_empty(), "{errors:?}");
 }
 
 /// A counter its editor 7 added 1 to, which a seal keeps, and then 2, which the order holds past

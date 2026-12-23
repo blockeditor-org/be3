@@ -26,7 +26,7 @@ pub trait Membership {
 
     /// The lease holder, who seals: of the participants with edit access that run the build
     /// the session speaks, the last claimant, else the earliest joined. None while there is no
-    /// such participant. One of another build never holds it, since it could not apply the
+    /// such participant. One of another tag never holds it, since it could not apply the
     /// session's entries, and with no expiry it would otherwise keep it.
     fn holder(&self) -> Option<ClientId>;
 

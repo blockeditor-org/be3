@@ -479,20 +479,31 @@ impl Parser<'_> {
 /// Collects the definitions a type's descriptor needs, each once.
 #[derive(Default)]
 pub struct Describer {
-    definitions: BTreeMap<String, Definition>,
+    pub(crate) definitions: BTreeMap<String, Definition>,
     /// Being defined: a type that holds itself names itself.
     pending: BTreeSet<String>,
 }
 
 impl Describer {
-    /// `Shape::Named(path)`, defined by `define` unless it is already (or is being).
+    /// `Shape::Named(path)`, defined by `define` unless it is already (or is being). Members are
+    /// kept in the order of their ids, so a descriptor says nothing of the order the source
+    /// declares them in, which their encoding does not depend on.
     pub fn define(
         &mut self,
         path: String,
         define: impl FnOnce(&mut Describer) -> Definition,
     ) -> Shape {
         if !self.definitions.contains_key(&path) && self.pending.insert(path.clone()) {
-            let definition = define(self);
+            let mut definition = define(self);
+            if let Definition::Struct {
+                fields: members, ..
+            }
+            | Definition::Enum {
+                variants: members, ..
+            } = &mut definition
+            {
+                members.sort_by_key(|member| member.id);
+            }
             self.pending.remove(&path);
             self.definitions.insert(path.clone(), definition);
         }

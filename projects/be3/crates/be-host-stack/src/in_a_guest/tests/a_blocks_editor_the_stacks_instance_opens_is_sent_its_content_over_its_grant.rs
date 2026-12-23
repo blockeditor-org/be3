@@ -34,7 +34,6 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
     };

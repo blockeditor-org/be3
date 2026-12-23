@@ -141,7 +141,7 @@ pub struct SealedThrough {
 }
 
 /// A run of a block's order. The order's name says which entries its numbers count: an order
-/// started over without what an earlier one numbered (another build's entries, or ones that no
+/// started over without what an earlier one numbered (entries of other formats, or ones that no
 /// longer read) has a name of its own, and holds none of them. A later run of the same order
 /// holds everything numbered in the earlier ones, and what no number says: a head merged in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]

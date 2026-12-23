@@ -147,6 +147,7 @@ impl Registration {
                 content_type: C::CONTENT_TYPE,
                 frozen: C::FROZEN,
                 schema: be_block_content::schema_fingerprint::<C>(),
+                tag: wire::session_tag::<C>(),
                 undo: false,
                 plain: Plain::None,
                 first_part: C::LOADS == Loads::FirstPart,

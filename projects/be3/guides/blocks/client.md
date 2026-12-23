@@ -266,7 +266,8 @@ as they hear one (`Peer::compare_log_head`; "Signed logs").
 
 The server orders the session (projects/be3/decisions/live_edits_are_ordered_by_the_server.md).
 `Connection::join_session(organization, block, tag)` (a `session` read that
-follows) names the build of the block's type the connection runs, and answers
+follows) names the formats of the block's type the connection speaks
+(projects/be3/guides/type_modules.md, "Peers"), and answers
 the session's membership as of joining (`SessionState`), which
 `Event::Membership` entries then follow; the session's events that arrive
 before the join is answered are held until it is, so none reaches a subscriber
@@ -278,7 +279,7 @@ changes what the connection knows of the session and lets the held events go;
 an earlier one answered after it changes nothing. Dropping a join's future
 takes it off, so an earlier join still out answers in its place, and once none
 is left what was held is told as it came. The session speaks its first
-participant's build (`Membership::tag`) and the server refuses submissions from
+participant's tag (`Membership::tag`) and the server refuses submissions from
 any other.
 `Peer::submit` seals a submission's payload with the block's key and hands it to
 the server (an `ordered` send), which numbers it, keeps it in the block's journal and
@@ -361,7 +362,7 @@ arrives.
   anew. A merge is a seal too (projects/be3/decisions/a_merge_is_a_seal.md). A base that goes back while nothing after the
   journal's own base was numbered (the last one out, sequence zero) starts the
   order afresh. A trim that starts the order over under another name (`JournalSeal::run`) drops the
-  entries it had, another build's or ones that no longer read, and the journal is marked
+  entries it had, those of other formats or ones that no longer read, and the journal is marked
   `lost` until it moves to another commit, so every device opening the block
   meanwhile is told.
 - This device's journal in the refs database copies what it heard
@@ -477,11 +478,11 @@ arrives.
   replica opening on the journal's base needs nothing from another client.
   `read_contents` answers each block's journal (`BlockRead::journal`, opened;
   offline the device's); a reader applies it with `Modules::readable`, which
-  replays it through the type when its tag is the module's and its base is the
+  replays it through the type when its tag is the type's and its base is the
   head, and reads the head alone otherwise. Export, `be download` and the
   tracker's reads go through it; `be sync` reads heads alone, since it records
   which head it synced and what it writes to disk must be that head.
-- A replica of another build opens on the head alone, following the order from
+- A replica of other formats opens on the head alone, following the order from
   its last number, and reports the edits lost (projects/be3/guides/blocks/host.md, Undo); its
   holder starts the journal over.
 

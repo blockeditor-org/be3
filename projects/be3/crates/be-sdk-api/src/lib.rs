@@ -3247,7 +3247,7 @@ pub mod blocks {
         /// Undo stopped at the session restart that committed this: steps made
         /// before it no longer apply, and version history holds what they did.
         pub restarted_at: Option<CommitId>,
-        /// Edits made with another build of the block's type were lost when
+        /// Edits in other formats of the block's type were lost when
         /// it opened, since this build cannot replay them.
         pub lost_edits: bool,
     }

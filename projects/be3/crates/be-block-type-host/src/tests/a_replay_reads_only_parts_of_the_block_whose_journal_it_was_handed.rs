@@ -19,7 +19,10 @@ fn a_replay_reads_only_parts_of_the_block_whose_journal_it_was_handed() {
             .modules
             .module_of(Sections::CONTENT_TYPE)
             .expect("the sections have a module");
-        let tag = replicas.modules.tag(module);
+        let tag = replicas
+            .modules
+            .tag(Sections::CONTENT_TYPE)
+            .expect("the module described the type");
         let read = peer.current(read_block).await.expect("the block reads");
         let head = read.summary.head;
         let ask = |part| {

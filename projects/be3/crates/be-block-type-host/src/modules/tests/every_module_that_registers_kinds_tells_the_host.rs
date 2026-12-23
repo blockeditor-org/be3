@@ -41,7 +41,6 @@ answering!(Asked, ASKED);
 /// started.
 #[test]
 fn every_module_that_registers_kinds_tells_the_host() {
-    be_lib_build_id::install("test");
     let mut modules = Modules::with_kinds_changed(
         vec![
             in_process::<Eager>("eager"),

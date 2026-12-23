@@ -844,7 +844,7 @@ participants with edit access that run the session's build, the last claimant,
 else the earliest joined. The server applies an entry as it writes it, and a
 replica as it hears it, so a replica lags the server's view by its stream, which
 only means two may seal at once (below). So a session of viewers alone has no
-holder, one of another build never holds it, a holder that loses edit access
+holder, one of another tag never holds it, a holder that loses edit access
 loses it at once, and a claim takes it at once (two devices that claim in turn
 pass it back and forth). After a grant, a move, a revocation or a role change
 (`Op::AppendLog`, `move`), `recheck_sessions` writes the changes of edit access. Only the server
@@ -889,7 +889,7 @@ numbers are reused once the order starts over), below the journal's base, past
 the order's last number, before a barrier, or short of what the order had numbered as its
 run started. Its holder merges the newest head, or tries again once it heard more; the
 outbox sends it once more without the seal (`Peer::send_waiting`). A trim with no new
-commit that names another order than the journal's (another build's, or its own started over
+commit that names another order than the journal's (one of other formats, or its own started over
 without entries that no longer read) is taken whatever run it names: it drops the entries and
 marks the journal `lost`. A seal of another order
 than the journal's, or a merge's that starts the journal from a commit it brings in, is no
@@ -897,7 +897,7 @@ reason to refuse the publish, which goes through untrimmed and untold. Only a la
 base, with nothing numbered past the journal's base, goes back, starting the
 order afresh (`journal::Trimmed::restarted`, which alone moves the registry's tip
 back). A submission is
-refused while the journal holds another build's entries, and bounded by
+refused while the journal holds entries of another tag, and bounded by
 `MAX_JOURNAL_BYTES`; a `blocks` read with `contents` answers journals while they fit in a
 quarter of a frame.
 

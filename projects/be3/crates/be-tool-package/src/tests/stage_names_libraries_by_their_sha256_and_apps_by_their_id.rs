@@ -48,7 +48,6 @@ fn stage_names_libraries_by_their_sha256_and_apps_by_their_id() {
         [StagedApp {
             id: "be3.notes".to_owned(),
             manifest: manifest.to_owned(),
-            type_module_tag: Some(be_wasm_dylink::sha256(b"notes_types.wasm")),
         }]
     );
     assert_eq!(

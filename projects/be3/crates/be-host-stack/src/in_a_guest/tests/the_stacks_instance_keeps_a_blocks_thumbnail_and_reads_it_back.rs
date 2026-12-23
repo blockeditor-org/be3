@@ -23,7 +23,6 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
     };

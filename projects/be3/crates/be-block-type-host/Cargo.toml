@@ -19,7 +19,6 @@ be-wasm-guest-abi = { path = "../be-wasm-guest-abi" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
-be-lib-build-id = { path = "../be-lib-build-id" }
 futures-util = { workspace = true, features = ["default"] }
 tokio = { workspace = true, features = ["sync"] }
 uuid = { workspace = true, features = ["default", "v4"] }
@@ -38,6 +37,7 @@ be-sim = { path = "../be-sim" }
 be-block-fault-relay = { path = "../be-block-fault-relay" }
 be-block-keys = { path = "../be-block-keys" }
 be-host-server = { path = "../be-host-server" }
+be-lib-build-id = { path = "../be-lib-build-id" }
 be-lib-net = { path = "../be-lib-net" }
 be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 be-server = { path = "../be-server" }

@@ -22,7 +22,6 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
         apps: vec![StagedApp {
             id: "be3.counter".to_owned(),
             manifest: COUNTER_APP.to_owned(),
-            type_module_tag: Some([9; 32]),
         }],
         build: None,
     };

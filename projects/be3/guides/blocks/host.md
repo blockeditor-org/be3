@@ -9,8 +9,7 @@ handed content and graph answers and hands back operations and graph commands
 
 The host's peer names no content type. Every type runs in a type module
 (projects/be3/guides/type_modules.md): an app's own, named by its manifest's `block_types`,
-staged beside the app as `NAME.wasm` (its SHA-256, the tag of its
-sessions, is in `apps.json`), one instance per app; and the host's own types
+staged beside the app as `NAME.wasm`, one instance per app; and the host's own types
 (`be_sdk_type_host`'s `be_block_types!`: settings, repository, checkout), run
 in process as its `BlockTypes`.
 
@@ -264,8 +263,8 @@ meanwhile lets go of that join instead (`Replicas::let_go_if_held`): its
 replica ends in its made-up session, sealing there as it closes, and one
 reopened opens afresh. A seal in a made-up session goes to the outbox without
 merging (`merge_diverged` merges it after a drain), and a made-up session speaks
-the replica's own build, so a replica's journaled edits reach a commit before it
-joins a session of another build and diverges
+the replica's own formats, so a replica's journaled edits reach a commit before it
+joins a session of other formats and diverges
 (projects/be3/decisions/journaled_edits_reach_the_outbox_before_a_join.md). What the
 order numbered while the join was on its way reaches the replica it opens
 before its edits are given again, so one the order took meanwhile is not
@@ -1167,6 +1166,6 @@ drops every step, since none applies to the reloaded content: `block-history`
 says `restarted-at`, and the frame answers an undo with nothing left by saying
 "Can't undo past here" with a button that sends `block-command::history` to
 show version history at that commit (the shell gets `show-request::history`).
-`lost-edits` says edits of the block made with another build were lost (its
+`lost-edits` says edits of the block were lost (its
 journal held some this build cannot replay, or the server marked them lost since
 the last commit); the frame says so.

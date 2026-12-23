@@ -73,10 +73,10 @@ in its made-up session, seals, and joins once a drain sent the seal (`created`);
 the server's journal, or on its head when the server has none, so the order two devices share is
 only ever the server's.
 
-Edits of another build are lost by design: a journal of another build's tag is opened with none
+Edits of other formats are lost by design
+(projects/be3/decisions/a_journal_is_tagged_by_its_formats.md): a journal of another tag is opened with none
 of its entries (`replayable`), and the replica says its edits were lost (`lost_edits`). That
-covers a module that comes back as a new build after a crash, and one restarted as a new build
-while open, whose made-up session still speaks the old build, so the replica diverges.
+covers a module that comes back with other formats after a crash.
 
 Tests in be-block-type-host:
 `edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_replica_diverges`,

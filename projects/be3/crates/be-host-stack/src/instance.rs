@@ -1451,7 +1451,6 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
             .map(|app| be_sdk_manifest::staged::StagedApp {
                 id: app.id,
                 manifest: app.manifest,
-                type_module_tag: app.type_module_tag,
             })
             .collect(),
     );

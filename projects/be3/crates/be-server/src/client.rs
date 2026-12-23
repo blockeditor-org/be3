@@ -2942,7 +2942,7 @@ impl Client {
                     SessionSend::Ordered(submission) => {
                         if !connection.registry.speaks(place, connection.client).await {
                             return Err(invalid(
-                                "the session speaks another build of the block's type",
+                                "the session speaks other formats of the block's type",
                             ));
                         }
                         crate::limits::at_most("a submission", payload.len(), MAX_RELAY_BYTES)?;

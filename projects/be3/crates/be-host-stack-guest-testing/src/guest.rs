@@ -198,7 +198,6 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
             be_host_staged::adopt(vec![be_sdk_manifest::staged::StagedApp {
                 id: "be3.counter".to_owned(),
                 manifest: manifest.to_owned(),
-                type_module_tag: Some([7; 32]),
             }]);
             return Ok(Some("adopted".to_owned()));
         }

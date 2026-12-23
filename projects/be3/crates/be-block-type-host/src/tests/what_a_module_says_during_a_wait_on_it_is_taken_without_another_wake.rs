@@ -34,6 +34,7 @@ impl Guest for Talker {
                     content_type: TYPE,
                     frozen: false,
                     schema: String::new(),
+                    tag: be_sdk_type_api::SessionTag::default(),
                     undo: false,
                     plain: Plain::None,
                     first_part: false,

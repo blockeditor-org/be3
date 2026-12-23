@@ -2,7 +2,6 @@ use super::*;
 
 #[test]
 fn a_sleep_until_a_moment_a_held_clock_reached_ends_on_the_next_pass() {
-    be_lib_build_id::install("test");
     let mut modules = Modules::new(
         vec![in_process::<Sleeper>("sleeper").declaring(vec![FIRST])],
         be_block_client::Clock::real(),

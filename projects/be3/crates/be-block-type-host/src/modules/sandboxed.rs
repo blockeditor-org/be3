@@ -17,7 +17,6 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
-use be_sdk_type_api::SessionTag;
 use be_wasm_guest_host::{Channel, Event, Produced, Received, StepTime, Wake};
 use be_wasm_sandbox_api::sandbox::{Config, Module, guest::Instance};
 use futures_util::future::{Either, FutureExt, Shared};
@@ -42,15 +41,13 @@ struct Sandboxed {
     stopped: Stopped,
 }
 
-/// The type module of the staged app `app`, started through the sandbox, under the session tag
-/// `tag`.
-pub fn sandboxed(name: impl Into<String>, app: String, tag: Result<SessionTag, String>) -> Source {
+/// The type module of the staged app `app`, started through the sandbox.
+pub fn sandboxed(name: impl Into<String>, app: String) -> Source {
     let name = name.into();
     Source {
         name: name.clone(),
         declared: None,
         start: Box::new(move |wake, _waiting: Arc<AtomicBool>| {
-            let tag = tag.clone()?;
             let instance = Rc::new(Instance::new(
                 // The root hands the stack each app's type module by the app's id.
                 Module::Named(app.clone()),
@@ -71,8 +68,10 @@ pub fn sandboxed(name: impl Into<String>, app: String, tag: Result<SessionTag, S
                 stopped: stopped.shared(),
             };
             channel.listen();
-            Ok((Box::new(channel) as Boxed, tag))
+            Ok(Box::new(channel) as Boxed)
         }),
+        #[cfg(test)]
+        formats: None,
     }
 }
 

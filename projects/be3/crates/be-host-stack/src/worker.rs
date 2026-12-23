@@ -1341,7 +1341,7 @@ pub struct History {
     pub can_redo: bool,
     /// Undo and redo stopped at the session restart that committed this.
     pub restarted_at: Option<be_block_commit::CommitId>,
-    /// Edits by another build of the block's type were dropped when it opened.
+    /// Edits in other formats of the block's type were dropped when it opened.
     pub lost_edits: bool,
 }
 

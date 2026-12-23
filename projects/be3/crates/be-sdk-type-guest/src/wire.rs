@@ -1,6 +1,9 @@
 use be_block_commit::{CommitId, Run};
+use be_block_content::LiveEdit;
 use be_block_session::{Payload, SessionMessage};
-use be_wasm_schema::Schema;
+use be_lib_parts::Hash;
+use be_sdk_type_api::SessionTag;
+use be_wasm_schema::{Descriptor, Schema};
 
 /// What a replica puts in the order, sealed as a submission's payload: the entry, and `through`,
 /// how many local edits of its replica (counted across the replica's reopenings) the entry
@@ -63,6 +66,30 @@ impl BaseState {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         be_wasm_schema::decode(bytes).ok()
     }
+}
+
+/// The tag of the sessions of blocks of type `C`: a hash of the descriptors of all their journals
+/// hold (projects/be3/guides/type_modules.md, "Peers"). It is not of the build, so a journal is
+/// replayed by any that reads and writes the same formats.
+pub fn session_tag<C: LiveEdit>() -> SessionTag {
+    tag_of_formats(
+        &C::schema(),
+        &Descriptor::of::<C::Op>(),
+        &C::session_schema(),
+    )
+}
+
+pub(crate) fn tag_of_formats(
+    content: &str,
+    operation: &Descriptor,
+    session: &str,
+) -> SessionTag {
+    let formats = format!(
+        "{content}\n\n{operation}\n\n{session}\n\n{}\n\n{}",
+        Descriptor::of::<Submitted>(),
+        Descriptor::of::<BaseState>()
+    );
+    SessionTag(*Hash::of(formats.as_bytes()).as_bytes())
 }
 
 /// One entry of a session's order.

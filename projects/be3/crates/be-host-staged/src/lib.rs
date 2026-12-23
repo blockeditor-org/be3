@@ -12,8 +12,6 @@ use be_sdk_manifest::{AppManifest, staged::StagedApp};
 #[derive(Default)]
 pub struct Apps {
     manifests: Vec<Arc<AppManifest>>,
-    /// Each app's type module's session tag, in the order of `manifests`.
-    tags: Vec<Option<[u8; 32]>>,
     errors: Vec<String>,
 }
 
@@ -37,16 +35,6 @@ impl Apps {
         &self.errors
     }
 
-    /// The session tag of the type module of the app `app` (projects/be3/guides/type_modules.md).
-    pub fn type_module_tag(&self, app: &str) -> Result<[u8; 32], String> {
-        self.manifests
-            .iter()
-            .zip(&self.tags)
-            .find(|(manifest, _)| manifest.identity.id == app)
-            .and_then(|(_, tag)| *tag)
-            .ok_or_else(|| format!("no type module of {app} is staged"))
-    }
-
     fn add(&mut self, app: StagedApp) {
         let manifest = match be_sdk_manifest::manifest_from_json(&app.manifest) {
             Ok(manifest) => manifest,
@@ -67,7 +55,6 @@ impl Apps {
             return;
         }
         self.manifests.push(Arc::new(manifest));
-        self.tags.push(app.type_module_tag);
     }
 }
 
@@ -119,7 +106,6 @@ pub fn install_for_testing(manifests: &[(&str, &str)]) -> InstalledForTesting {
     let apps = Apps::new(manifests.iter().map(|(source, document)| StagedApp {
         id: (*source).to_owned(),
         manifest: (*document).to_owned(),
-        type_module_tag: None,
     }));
     assert!(apps.errors.is_empty(), "{:?}", apps.errors);
     let before = APPS
