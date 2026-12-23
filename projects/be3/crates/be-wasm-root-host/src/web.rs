@@ -561,11 +561,9 @@ impl Root {
         self.shared.core.borrow_mut().take_dropped_let_go()
     }
 
-    /// The switches of the device's notifications the root asked for since the last call
-    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers Asks
-    /// the root `ask` of this device's pushes (`host.push-asks`), as the host's platform asks:
-    /// answered by the id this answers with (`take_push_answers`). If the root waits on it, it is
-    /// stepped for it.
+    /// Asks the root `ask` of this device's pushes (`host.push-asks`), as the host's platform
+    /// asks: answered by the id this answers with (`take_push_answers`). If the root waits on it,
+    /// it is stepped for it.
     pub fn ask_push(&self, ask: be_wasm_root_api::PushAskKind) -> u64 {
         let (id, waited) = self.shared.core.borrow_mut().ask_push(ask);
         if waited {
@@ -586,6 +584,8 @@ impl Root {
         self.shared.core.borrow_mut().take_push_syncs()
     }
 
+    /// The switches of the device's notifications the root asked for since the last call
+    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
     /// (`answer_push_device`).
     pub fn take_push_device_asks(&self) -> Vec<(u64, bool)> {
         self.shared.core.borrow_mut().take_push_device_asks()
@@ -1458,8 +1458,7 @@ impl Inline for PageGuest {
 
 /// Asks the browser to keep this origin's storage rather than evict it under pressure, unless
 /// it already does (`navigator.storage.persisted()`, then `persist()`): true once it will, false
-/// when it refuses or cannot say. Read through `Reflect`, as the page and a worker each have a
-/// `navigator` of their own.
+/// when it refuses or cannot say.
 async fn keep_storage() -> bool {
     let get = |of: &JsValue, name: &str| {
         Reflect::get(of, &JsValue::from_str(name))
