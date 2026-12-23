@@ -130,12 +130,12 @@ pub(crate) struct DropRows<K: 'static> {
     /// The collection, all of which takes what is carried.
     pub(crate) area: NodeRef,
     pub(crate) list: NodeRef,
-    /// The `VirtualList` that shows the rows, if one does.
-    pub(crate) virtual_list: NodeRef,
     pub(crate) keys: Memo<Vec<K>>,
     pub(crate) parting: Parting<K>,
     /// The way a row is split: down a tree's row, across a tile.
     pub(crate) along: Memo<Direction>,
+    /// Whether they are tiles that wrap, not one after the other.
+    pub(crate) wraps: bool,
     /// The places at the start and end of each of the keys.
     pub(crate) ends: Func<Vec<K>, Vec<(RowDrop<K>, RowDrop<K>)>>,
     /// The row a place among the rows is before, or none for a place into one.
@@ -175,11 +175,20 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
                 self.part(over);
             }
         });
-        // What is carried over rows that change goes where they are now.
+        // What is carried over rows that change goes where they are now: once their keys change, and
+        // once that is laid out.
+        let held = create_memo(move || over.with(Option::is_some));
         create_effect_on_change(
-            move || self.keys.track(),
-            move |(), _| {
-                if untrack(|| over.get()).is_some()
+            move || {
+                held.get().then(|| {
+                    self.keys.track();
+                    let list = self.list.try_get()?;
+                    measure(list).with(|laid| laid.map(|laid| laid.rect.size()))
+                })
+            },
+            move |now, before| {
+                if now.is_some()
+                    && before.is_some_and(|before| before.is_some())
                     && !settling.get()
                     && let Some(driver) = beui_view::drag::driver()
                 {
@@ -258,14 +267,11 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         let built = self.parting.laid();
         let spacing = self.spacing(&built) / scale;
         let local = |pos: Pos2| Pos2::ZERO + (pos - list.min) / scale;
-        // Along a line, what is past the gap parted for the carry rests that much nearer. Tiles that
-        // wrap are read before it opens.
-        let along = self.along();
-        let line = along == Direction::Vertical || self.virtual_list.try_get().is_some();
-        let opens = |gap: f32| match (line, along) {
-            (false, _) => Vec2::ZERO,
-            (true, Direction::Vertical) => Vec2::new(0.0, gap),
-            (true, Direction::Horizontal) => Vec2::new(gap, 0.0),
+        // Along a line, what is past the gap parted for the carry rests that much nearer.
+        let opens = |gap: f32| match (self.wraps, self.along()) {
+            (true, _) => Vec2::ZERO,
+            (false, Direction::Vertical) => Vec2::new(0.0, gap),
+            (false, Direction::Horizontal) => Vec2::new(gap, 0.0),
         };
         let mut opened = Vec2::ZERO;
         built
@@ -286,9 +292,9 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
         let place = move |at: Pos2, _| {
             if self.keys.with_untracked(|keys| *keys != laid.borrow().keys) {
                 *laid.borrow_mut() = self.laid(&allows);
-            } else if self.virtual_list.try_get().is_some() {
-                // Its rows are built as it scrolls, and it moves them as it learns how tall they
-                // are, so they are where they are now.
+            } else if !self.wraps || self.parting.gap.with_untracked(Option::is_none) {
+                // They move as rows come and go, as they are measured, and as a scroll builds them.
+                // Tiles that wrap can't be read while a gap is open among them.
                 laid.borrow_mut().rows = self.rows();
             }
             let at = self.in_list(at)?;
