@@ -389,7 +389,7 @@ struct State {
     last_backdrop: Option<Color>,
     /// The room each screen asked for to fit its content (`screen-request.fit`) used, in its
     /// points, as its layouts said (`layout-commit.sizes`).
-    used: HashMap<ScreenId, Vec2>,
+    used: HashMap<ScreenId, ViewSize>,
     /// How each view the app anchored hangs (`frame-report.anchored`), by the screen it opened
     /// for it, as its last layout's report said: it closes once a layout no longer lists it.
     anchored: HashMap<ScreenId, Hanging>,
@@ -1253,12 +1253,12 @@ impl Embedded {
     /// The room its screen `screen`, asked for to fit its content (`screen-request.fit`), used,
     /// in its points, as its last layout said.
     pub fn used(&self, screen: ScreenId) -> Option<Vec2> {
-        self.state.borrow().used.get(&screen).copied()
+        (self.state.borrow().used.get(&screen)).map(|size| vec2(size.logical.x, size.logical.y))
     }
 
-    /// Whether its editor `editor`, a picker, shows a card, as it last said.
-    pub fn card(&self, editor: EditorInstanceId) -> bool {
-        self.said(editor, |said| said.card)
+    /// Whether a picker's card is that large (`view-size.card`).
+    pub(crate) fn card(&self, screen: ScreenId) -> bool {
+        (self.state.borrow().used.get(&screen)).is_some_and(|size| size.card)
     }
 
     /// The size its editor `editor`'s content wants, as it last said.
@@ -2329,7 +2329,7 @@ fn with_editors_screens(
 /// What an editor that says other than it did of itself has its root do again (`resaid`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Resaid {
-    /// Settle where its children are, as the size it wants or whether it shows a card changed.
+    /// Settle where its children are, as the size it wants changed.
     placing: bool,
     /// Draw the cursor over it again, which says whether it takes what is dragged.
     restyled: bool,
@@ -2347,7 +2347,7 @@ pub(crate) fn resaid(
     let before = said.clone();
     change(said);
     (opened || *said != before).then(|| Resaid {
-        placing: (said.intrinsic, said.card) != (before.intrinsic, before.card),
+        placing: said.intrinsic != before.intrinsic,
         restyled: said.accepts_drag != before.accepts_drag,
     })
 }
@@ -3377,8 +3377,7 @@ impl State {
     fn hear_sizes(&mut self, sizes: Vec<ViewSize>) {
         let mut changed = false;
         for size in sizes {
-            let used = vec2(size.logical.x, size.logical.y);
-            changed |= self.used.insert(size.screen, used) != Some(used);
+            changed |= self.used.insert(size.screen, size) != Some(size);
         }
         // A Running Apps panel lists the room each screen used.
         if changed {

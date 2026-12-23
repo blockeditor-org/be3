@@ -85,7 +85,6 @@ pub fn child_status<H: ServingHost + Default>(
         .or_else(|| child.error.clone());
     let mut state = said.cloned().unwrap_or_default();
     // Placed to fit its content, the size it wants is the room that took.
-    state.card = child.card;
     if let Some(room) = &child.room {
         state.intrinsic = Some(be_lib_geometry::Vec2::new(room.width, room.height));
     }
@@ -94,6 +93,7 @@ pub fn child_status<H: ServingHost + Default>(
         view: placed_by.1,
         child: ChildId(child.child),
         state,
+        card: child.card,
         // A root that encodes what no editor can read shows the child with no menu.
         frame: be_sdk_api::ops::decode(&child.frame).unwrap_or_default(),
         available,
@@ -148,6 +148,7 @@ fn window_status(
             presents: state.is_some_and(|state| state.fullscreen),
             ..EditorState::default()
         },
+        card: false,
         frame: Default::default(),
         available,
         active: available && child.active,

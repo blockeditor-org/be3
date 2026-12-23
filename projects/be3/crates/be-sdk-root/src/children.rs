@@ -2055,7 +2055,7 @@ impl Children {
                     room: child.room(),
                     card: hosted
                         .as_ref()
-                        .is_some_and(|(app, editor)| app.card(*editor)),
+                        .is_some_and(|(app, editor)| app.card(child.screen(*editor))),
                     frame: child.frame_state(&self.frame_revoked, docks),
                 });
         }

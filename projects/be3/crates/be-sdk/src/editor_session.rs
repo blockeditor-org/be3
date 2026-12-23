@@ -72,7 +72,8 @@ struct ViewState {
     metrics: Option<ViewportMetrics>,
     frame: Option<be_sdk_api::FrameSpec>,
     used: Option<Vec2>,
-    reported: Option<Vec2>,
+    /// The room and whether a card fills it (`view-size.card`).
+    reported: Option<(Vec2, bool)>,
     report: Option<FrameReport>,
     reported_frame: Option<FrameReport>,
     tree: Option<TreeUpdate>,
@@ -747,21 +748,22 @@ impl EditorSession {
     }
 
     fn view_sizes(&mut self) -> Vec<ViewSize> {
+        let card = self.host.card();
         let mut sizes = Vec::new();
         for state in self.views.values_mut() {
             let (Some(placement), Some(used)) = (state.placement, state.used) else {
                 continue;
             };
-            if state.reported == Some(used) {
+            if state.reported.replace((used, card)) == Some((used, card)) {
                 continue;
             }
-            state.reported = Some(used);
             sizes.push(ViewSize {
                 screen: placement.screen,
                 logical: Vec2 {
                     x: used.x,
                     y: used.y,
                 },
+                card,
             });
         }
         sizes

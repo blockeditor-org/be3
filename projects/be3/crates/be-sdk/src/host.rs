@@ -614,6 +614,7 @@ pub struct EditorHost {
     /// What the editor says of itself to its host and to what placed it, which its session
     /// sends as it changes.
     said: Rc<RefCell<EditorState>>,
+    card: Rc<Cell<bool>>,
     dialog_requests: Rc<RefCell<Vec<(Uuid, ShellDialog)>>>,
     history_requests: Rc<RefCell<Vec<HistoryRequest>>>,
     pushed: Rc<[Cell<u64>; Pushed::ALL.len()]>,
@@ -725,6 +726,7 @@ impl EditorHost {
     pub(crate) fn new(waker: Waker) -> Self {
         Self {
             waker,
+            card: Rc::default(),
             ..Self::default()
         }
     }
@@ -982,7 +984,11 @@ impl EditorHost {
     }
 
     pub fn show_card(&self, card: bool) {
-        self.say(|said| said.card = card);
+        self.card.set(card);
+    }
+
+    pub(crate) fn card(&self) -> bool {
+        self.card.get()
     }
 
     /// Has the editor say of itself what `change` makes of what it says.

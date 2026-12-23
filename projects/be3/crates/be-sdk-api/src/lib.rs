@@ -412,6 +412,10 @@ pub mod types {
     pub struct ViewSize {
         pub screen: crate::ScreenId,
         pub logical: be_lib_geometry::Vec2,
+        /// Opened as a picker, whether what is this large is a card, which the
+        /// editor that placed it frames, rather than a menu that draws its own
+        /// surface.
+        pub card: bool,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
@@ -959,9 +963,6 @@ pub mod types {
         /// Until it says so, the host answers a `dismiss-child` for it at once,
         /// with `dismissed`.
         pub handles_dismiss: bool,
-        /// Opened as a picker, whether it shows a card, which the editor that
-        /// placed it frames, rather than a menu that draws its own surface.
-        pub card: bool,
         /// Whether it asks to be shown full screen; false once the person ended
         /// it (`surface-event.stop-presenting`). An editor that then asks anew
         /// before it said so sends both, in order: the host shows it full screen
@@ -2504,6 +2505,9 @@ pub mod shell_types {
         /// it for its program: the size it wants, and whether it asks to be
         /// shown full screen (`presents`), which its placer shows its tab in.
         pub state: EditorState,
+        /// Whether it is a picker showing a card the size it wants
+        /// (`view-size.card`), which its placer frames.
+        pub card: bool,
         /// For a child that takes its placer's frame, the state of the view
         /// whose chrome is drawn there, whose menu the placer may show: the
         /// child's own, or that of the innermost child taking the frame in turn.

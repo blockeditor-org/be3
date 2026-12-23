@@ -1832,7 +1832,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn show_picker(&mut self, intrinsic: Vec2, card: bool) {
         self.report_picker(|status| {
             status.state.intrinsic = Some(intrinsic);
-            status.state.card = card;
+            status.card = card;
         });
     }
 
@@ -2765,6 +2765,7 @@ fn available_status(
         view,
         child: placement.child,
         state: EditorState::default(),
+        card: false,
         frame: Default::default(),
         answer: None,
         available: true,
