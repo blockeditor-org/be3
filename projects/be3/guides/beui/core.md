@@ -327,7 +327,10 @@ the bars and scrolls beneath them, and a backdrop. Its popups and dialogs stay c
 dialog's scrim covers the whole window. The HTML core's root offers none, as the browser keeps the
 page clear itself.
 
-A scroll that took insets tells its `Offset` (`insets`), so what it reveals stops clear of them.
+A scroll that took insets tells its `Offset` (`insets`), and its `ScrollPosition` says how much of
+its viewport they cover (`covered`). What is left is what counts as shown (`clear()`): what a
+reveal, a sticky child, a page of the keyboard or of the scrollbar's track, a drag's edge band and
+the scrollbar itself keep to.
 
 A frame that takes insets measures as what is left of it without them, so its parent lays out as
 if it reached nowhere; its own `width`, a fraction of its parent and its `measure` are of all of

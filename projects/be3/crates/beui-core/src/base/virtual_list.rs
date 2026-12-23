@@ -152,7 +152,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         let clip = state
             .clip
             .intersect(state.space_clip)
-            .intersect(state.to_local(doc.viewport_rect()));
+            .intersect(state.to_local(doc.with_insets(doc.viewport_rect())));
         let (from, to) = match self.direction {
             Direction::Horizontal => (clip.left(), clip.right()),
             Direction::Vertical => (clip.top(), clip.bottom()),

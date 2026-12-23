@@ -1,6 +1,7 @@
 //! The insets the document's frames take (`beui_types::insets`), worked out between its layouts:
 //! an inset taken anew lays the frame that takes it out again.
 
+use be_lib_stable_hash::HashMap;
 use beui_tree::callback::Callback;
 use beui_types::insets::{InsetTree, Offers};
 use beui_types::{InsetSides, Sides};
@@ -19,6 +20,12 @@ pub(super) struct Insets {
     worked_out: Option<u64>,
     /// What the document's root is offered: what its window keeps clear beside it.
     offered: Sides,
+    /// How far in from its edges each covered `Offset` is clear: what it reveals and a sticky
+    /// child stop there.
+    offsets: HashMap<NodeId, Sides>,
+    /// Which nodes show something where they are placed (`Element::shows`), of those asked about
+    /// in this working out.
+    shown: RefCell<HashMap<NodeId, bool>>,
 }
 
 impl InsetTree for Document {
@@ -56,11 +63,33 @@ impl Document {
         self.insets.offered.around(rect)
     }
 
+    pub(crate) fn cover_offset(&mut self, offset: NodeId, insets: Sides) {
+        match insets == Sides::ZERO {
+            true => self.insets.offsets.remove(&offset),
+            false => self.insets.offsets.insert(offset, insets),
+        };
+    }
+
+    pub(crate) fn offset_insets(&self, offset: NodeId) -> Sides {
+        let covered = self.insets.offsets.get(&offset);
+        covered.copied().unwrap_or_default()
+    }
+
+    pub(crate) fn covers_offsets(&self) -> bool {
+        !self.insets.offsets.is_empty()
+    }
+
     /// Whether any of `nodes` shows something where it is placed (`Element::shows`).
     pub(crate) fn any_shows(&self, nodes: impl IntoIterator<Item = NodeId>) -> bool {
-        nodes
-            .into_iter()
-            .any(|node| self.arena.get(node).shows(self))
+        nodes.into_iter().any(|node| {
+            let known = self.insets.shown.borrow().get(&node).copied();
+            known.unwrap_or_else(|| {
+                let element = self.arena.try_get(node);
+                let shows = element.is_some_and(|element| element.shows(self));
+                self.insets.shown.borrow_mut().insert(node, shows);
+                shows
+            })
+        })
     }
 
     pub fn set_frame_takes_insets(
@@ -96,6 +125,10 @@ impl Document {
         }
         let mut takers = std::mem::take(&mut self.insets.takers);
         takers.retain(|(frame, _)| self.arena.contains(*frame));
+        let arena = &self.arena;
+        let offsets = &mut self.insets.offsets;
+        offsets.retain(|offset, _| arena.contains(*offset));
+        self.insets.shown.get_mut().clear();
         let mut offers = Offers::new(&*self);
         let mut moved = Vec::new();
         for (frame, heard) in &takers {

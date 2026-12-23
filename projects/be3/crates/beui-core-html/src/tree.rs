@@ -7,6 +7,7 @@ use beui_tree::reactive::{
     ComponentContext, Get, IntoSlotHost, LazyChild, Prop, Reader, ScopeContext, Set, Signal,
     SlotHost, SlotId, create_effect, create_signal, current_component,
 };
+use beui_types::insets::{CLEAR_LEFT, CLEAR_TOP};
 pub use beui_types::node::BuildsNode;
 use beui_types::node::{CoreHooks, install_core_hooks};
 pub use beui_types::tree::{
@@ -245,14 +246,14 @@ impl ParentKind for ListKind {
             "align-self",
             sizing.align.map(|align| align_css(align).to_owned()),
         );
-        let start = match document::direction(parent) {
-            Direction::Horizontal => "left",
-            Direction::Vertical => "top",
+        let (start, clear) = match document::direction(parent) {
+            Direction::Horizontal => ("left", CLEAR_LEFT),
+            Direction::Vertical => ("top", CLEAR_TOP),
         };
         // A wrapping list sticks nothing, as natively.
         let sticky = sizing.sticky && !document::wraps(parent);
         set_placed_style(child, "position", sticky.then(|| "sticky".to_owned()));
-        set_placed_style(child, start, sticky.then(|| "0".to_owned()));
+        set_placed_style(child, start, sticky.then(|| format!("var({clear}, 0px)")));
         set_placed_style(child, "z-index", sticky.then(|| "1".to_owned()));
     }
 }

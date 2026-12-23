@@ -426,6 +426,9 @@ pub struct ScrollPosition {
     pub offset: f32,
     pub content: f32,
     pub viewport: f32,
+    /// How much of the viewport something covers at its start and at its end: the insets its
+    /// scroll took along it, so the bars and the keyboard at the window's edges.
+    pub covered: (f32, f32),
 }
 
 impl ScrollPosition {
@@ -433,7 +436,13 @@ impl ScrollPosition {
         offset: 0.0,
         content: 0.0,
         viewport: 0.0,
+        covered: (0.0, 0.0),
     };
+
+    /// How much of the viewport is clear: a page of the scroll.
+    pub fn clear(&self) -> f32 {
+        (self.viewport - self.covered.0 - self.covered.1).max(0.0)
+    }
 
     pub fn max_offset(&self) -> f32 {
         (self.content - self.viewport).max(0.0)

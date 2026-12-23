@@ -2,9 +2,12 @@ use crate::measured_rect;
 use beui::primitives::Interactive;
 use beui::reactive::*;
 use beui::styled::*;
-use beui::unstyled::{self, ScrollHandle, place_on, use_drop_site};
+use beui::unstyled::{
+    self, CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
+    ScrollHandle, place_on, use_drop_site,
+};
 use beui::{Align, Direction, FingerClaim, ScrollPosition};
-use beui::{PointerPress, Pos2, Rect, Vec2};
+use beui::{KeyPress, PointerPress, Pos2, Rect, Vec2};
 
 #[component]
 pub fn RowsFixture() -> NodeId {
@@ -159,6 +162,71 @@ pub fn RevealFixture() -> NodeId {
             <Button label="Row 3" @test_id="reveal.3" on_click={move || third.get().reveal()} />
             <RevealReport card third seventh />
         </List>
+    }
+}
+
+/// A scroll in a card padded by 12, 96 of its 120 points clear of that: a sticky header over
+/// options paged through from the keyboard.
+#[component]
+pub fn CoveredScrollFixture() -> NodeId {
+    const ROW: f32 = 24.0;
+    let [card, header] = [(); 2].map(|()| NodeRef::new());
+    let items = create_memo(|| (0..20usize).collect::<Vec<_>>());
+    let options = Roving::new(items, create_memo(|| None), RovingOptions::default());
+    view! {
+        <List spacing=Space::Md>
+            <Frame
+                @node_ref=&card
+                width=Size::Custom(200.0)
+                height=Size::Custom(120.0)
+                padding=Space::Lg
+            >
+                <Scroll>
+                    <List spacing=Space::None>
+                        <ListItem sticky=true>
+                            <Frame @node_ref=&header height=Size::Custom(ROW) />
+                        </ListItem>
+                        <ForEach value={items}>|item: usize|
+                            <CompositeEntry
+                                roving={options}
+                                item_key=item
+                                role=beui::accesskit::Role::ListBoxOption
+                                label={format!("Option {item}")}
+                                @test_id={format!("covered.{item}")}
+                                on_key={move |press: KeyPress| {
+                                    let column = Navigation::new(RovingLayout::Column);
+                                    options.navigate(&item, &press, column)
+                                }}
+                            >|_: CompositeEntryHandle|
+                                <Frame height=Size::Custom(ROW) />
+                            </CompositeEntry>
+                        </ForEach>
+                    </List>
+                </Scroll>
+            </Frame>
+            <CoveredReport card header options />
+        </List>
+    }
+}
+
+#[component]
+fn CoveredReport(card: NodeRef, header: NodeRef, options: Roving<usize>) -> NodeId {
+    let [card, header] = [card, header].map(|node| measured_rect(node.get()));
+    let report = create_memo(move || {
+        let focused = match options.focused() {
+            Some(option) => option.to_string(),
+            None => "none".to_owned(),
+        };
+        match (card.get(), header.get()) {
+            (Some(card), Some(header)) => format!(
+                "Header {:.0} in, option {focused} focused",
+                header.top() - card.top()
+            ),
+            _ => "Unmeasured".to_owned(),
+        }
+    });
+    view! {
+        <Text>{report}</Text>
     }
 }
 
