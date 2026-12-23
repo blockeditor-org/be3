@@ -117,7 +117,9 @@ struct AppDrawArgs
   3 seen
 
 struct AppEditorNewArgs
-  1 opening
+  1 retired opening
+  2 instance
+  3 grant
 
 struct AppNodeActionArgs
   1 screen
@@ -133,6 +135,10 @@ struct AppScreensArgs
   1 screens
 
 struct AppShutdownArgs
+
+struct AppSurfaceEventArgs
+  1 instance
+  2 event
 
 enum AriaCurrent
   1 False
@@ -456,6 +462,7 @@ struct ChildPlacements
   2 view
   3 children
   4 occluders
+  5 after
 
 enum ChildPreview
   1 Hosted
@@ -674,7 +681,7 @@ enum DockDirection
   2 Vertical
 
 struct DockDockWatchNewArgs
-  1 instance
+  1 retired instance
 
 struct DockDockWatchNextArgs
 
@@ -876,11 +883,11 @@ enum DropAction
 
 struct EditorContext
   1 editable
-  2 presenting
+  2 retired presenting
   3 presence
   4 focus
   5 hosting
-  6 size
+  6 retired size
   7 artifact
 
 struct EditorDescriptor
@@ -893,27 +900,24 @@ struct EditorDescriptor
 
 enum EditorEvent
   1 retired MenuPick
-  2 ChildDetails
-  3 ChildFocused
+  2 retired ChildDetails
+  3 retired ChildFocused
   4 retired SetEditable
   5 retired PresentingChanged
   6 retired Presence
   7 retired FocusChanged
   8 retired Resized
-  9 Drag
+  9 retired Drag
   10 retired ArtifactSettings
-  11 Dismiss
+  11 retired Dismiss
   12 ShowDialog
   13 Reveal
   14 Member
   15 Channel
   16 retired Hosting
-  17 StopPresenting
+  17 retired StopPresenting
   18 CommitCreation
   19 RegenerateArtifact
-
-struct EditorEvent#DragEnded
-  1 taken
 
 newtype EditorInstanceId
 
@@ -921,6 +925,11 @@ struct EditorReport
   1 instance
   2 opened
   3 state
+
+struct EditorShown
+  1 view_frame
+  2 presenting
+  3 size
 
 struct EditorState
   1 intrinsic
@@ -931,7 +940,7 @@ struct EditorState
   6 presents
   7 artifact
   8 artifact_failure
-  9 artifact_draft
+  9 retired artifact_draft
 
 enum EndingAnswer
   1 Cancel
@@ -1697,6 +1706,7 @@ enum OpeningKind
   6 Export
   7 Host
   8 Join
+  9 ArtifactSettings
 
 enum Orientation
   1 Horizontal
@@ -2104,7 +2114,8 @@ struct ScreenRequest
   10 anchor_space
   11 origin
   12 fit
-  13 view_frame
+  13 retired view_frame
+  14 shown
 
 enum ScreenSide
   1 Top
@@ -2175,7 +2186,7 @@ struct ShareLink
   7 opened_by
 
 struct ShellArtifactRegeneratedArgs
-  1 instance
+  1 retired instance
   2 outcome
   3 settings
 
@@ -2184,12 +2195,12 @@ struct ShellBlockTypesWatchNewArgs
 struct ShellBlockTypesWatchNextArgs
 
 struct ShellChildStatusesWatchNewArgs
-  1 instance
+  1 retired instance
 
 struct ShellChildStatusesWatchNextArgs
 
 struct ShellCreationCommittedArgs
-  1 instance
+  1 retired instance
   2 created
 
 enum ShellDialog
@@ -2198,12 +2209,12 @@ enum ShellDialog
   3 Close
 
 struct ShellEditorContextWatchNewArgs
-  1 instance
+  1 retired instance
 
 struct ShellEditorContextWatchNextArgs
 
 struct ShellEditorEventsWatchNewArgs
-  1 instance
+  1 retired instance
 
 struct ShellEditorEventsWatchNextArgs
 
@@ -2236,6 +2247,11 @@ enum ShellMessage
   26 ReportFailure
   27 RunAction
   28 Copying
+  29 Drag
+  30 Dropped
+  31 ApplySettings
+
+struct ShellOpeningArgs
 
 struct ShellTellArgs
   1 instance
@@ -2259,6 +2275,17 @@ struct StoredHead
   1 commit
   2 content_type
   3 bytes
+
+enum SurfaceEvent
+  1 ChildDetails
+  2 ChildFocused
+  3 Drag
+  4 DragEnded
+  5 Dismiss
+  6 StopPresenting
+
+struct SurfaceEvent#DragEnded
+  1 taken
 
 enum SurfaceFormat
   1 Rgba8Unorm
@@ -2722,6 +2749,7 @@ interface app
   10 configure
   11 draw
   12 shutdown
+  13 surface_event
 
 interface blocks
   1 replica.new
@@ -2881,6 +2909,7 @@ interface shell
   16 editor_events_watch.next
   17 creation_committed
   18 artifact_regenerated
+  19 opening
 
 interface tray
   1 tray_watch.new

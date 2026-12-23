@@ -1772,10 +1772,11 @@ pub mod stack {
         /// the manifest of the app shown in it says), until the next call for
         /// that view; a child left out it no longer reports.
         async fn show_children(instance: u64, editor: u64, view: u64, children: Vec<ShownChild>);
-        /// The id by which the editor `to` knows the block the editor `from` knows as `block`,
-        /// each an app's `instance` of the root's and the editor opened in it: a block dragged
-        /// from one to the other, whose ids differ where either is within a checkout.
-        async fn known_as(block: BlockId, from: (u64, u64), to: (u64, u64)) -> BlockId;
+        /// The ids by which the editor `to` knows the blocks the editor `from` knows as `blocks`,
+        /// in their order, each an app's `instance` of the root's and the editor opened in it:
+        /// those a clip dragged from one to the other names, whose ids differ where either is
+        /// within a checkout.
+        async fn known_as(blocks: Vec<BlockId>, from: (u64, u64), to: (u64, u64)) -> Vec<BlockId>;
         /// Asks an editor the stack opened in an app the root spawned to show one of the host
         /// panels (the app protocol's `host-panel`, be-sdk-api's `HostPanel`, in be-wasm-ops'
         /// encoding), as be-host asks its shell when its menu opens one: the root asks the

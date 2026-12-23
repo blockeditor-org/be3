@@ -33,6 +33,10 @@ struct BlockCatalog
   3 debug_templates
   4 apps
 
+struct BrokenApp
+  1 instance
+  2 why
+
 struct BrowserSignIn
   1 url
   2 code
@@ -159,6 +163,7 @@ struct EditorAsks
   2 session_closes
   3 editors
   4 phone_layout
+  5 broken
 
 struct FoundApp
   1 id
@@ -282,7 +287,7 @@ struct OpenableBlock
 
 struct OpenedEditor
   1 editor
-  2 frames
+  2 retired frames
   3 name
 
 struct OpenedIn
@@ -317,6 +322,11 @@ enum PanMode
   1 TwoFinger
   2 None
   3 OneFinger
+
+struct PlacedAfter
+  1 instance
+  2 editor
+  3 op
 
 struct PreviewPicture
   1 surface
@@ -361,11 +371,6 @@ enum Refusal
   3 Policy
   4 NotPermitted
   5 Unexplained
-
-struct RelayedFrames
-  1 instance
-  2 frames
-  3 broke
 
 struct RoleChange
   1 account
@@ -513,11 +518,6 @@ struct SigningIn
 struct StackAskCoreArgs
   1 command
 
-struct StackAssignSizeArgs
-  1 instance
-  2 editor
-  3 size
-
 struct StackBlockNamesArgs
   1 blocks
 
@@ -526,10 +526,6 @@ struct StackBlockTypesArgs
 
 struct StackChangeDisplaysArgs
   1 change
-
-struct StackCloseEditorArgs
-  1 instance
-  2 editor
 
 struct StackCoreArgs
   1 seen
@@ -550,15 +546,10 @@ struct StackEditorAsksArgs
 
 struct StackEditorOfArgs
   1 shown
+  2 after
 
 struct StackFindBlocksArgs
   1 text
-
-struct StackForwardArgs
-  1 instance
-  2 frames
-
-struct StackForwardedArgs
 
 struct StackHeadlessArgs
   1 seen
@@ -578,8 +569,10 @@ struct StackKeepThumbnailArgs
   5 height
   6 picture
 
-struct StackLetGoArgs
-  1 instance
+struct StackKnownAsArgs
+  1 blocks
+  2 from
+  3 to
 
 struct StackLifecycleArgs
   1 change
@@ -597,10 +590,12 @@ struct StackOpenBlockArgs
 struct StackOpenEditorArgs
   1 instance
   2 shown
+  3 grant
 
 struct StackOpenHeadlessArgs
   1 instance
   2 key
+  3 grant
 
 struct StackOpenPushArgs
   1 retired message
@@ -673,11 +668,6 @@ struct StackStoreDroppedArgs
   2 writer
   3 chunk
   4 last
-
-struct StackTellEditorArgs
-  1 instance
-  2 editor
-  3 event
 
 struct StackTellShellArgs
   1 instance
@@ -753,16 +743,16 @@ interface stack
   6 editor_of
   7 open_editor
   8 tell_shell
-  9 close_editor
-  10 forward
-  11 forwarded
+  9 retired close_editor
+  10 retired forward
+  11 retired forwarded
   12 show_children
-  13 tell_editor
+  13 retired tell_editor
   14 show_panel
-  15 assign_size
+  15 retired assign_size
   16 dock
   17 make_secret
-  18 let_go
+  18 retired let_go
   19 sign_in_pages
   20 notices
   21 dismiss_notice
@@ -802,3 +792,4 @@ interface stack
   55 set_theme
   56 report_editor
   57 previewed_heads
+  58 known_as

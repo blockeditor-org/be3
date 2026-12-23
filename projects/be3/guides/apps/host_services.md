@@ -86,7 +86,7 @@ Notes on particular calls:
   pressed, the clip, a label and where it was. The press ends cancelled in
   the editor, the root draws the label beside the pointer, and the view under it
   that takes the pointer (a main view or a dock view given the frame, never a
-  bar) hears `editor-event.drag` with the point, the clip as it comes in, and the
+  bar) hears `surface-event.drag` with the point, the clip as it comes in, and the
   `DropAction`. Back over the source's own views it hears so too
   (`drag-over.own`) and draws the item again itself. `EditorHost::accept_drag`
   says whether it goes there, for the cursor, and `shell-message.dropped`
