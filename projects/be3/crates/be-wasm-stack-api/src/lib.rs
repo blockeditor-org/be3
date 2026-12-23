@@ -214,6 +214,9 @@ pub mod types {
         /// Others changed the block too, and which changes both already have
         /// can no longer be told: put together, those would count twice.
         Uncombined,
+        /// Only things said in it (a chat's messages) could not be sent: its
+        /// editor sends them again, restoring does not.
+        Entries,
     }
 
     /// A block whose changes made on this device could not be sent, which
