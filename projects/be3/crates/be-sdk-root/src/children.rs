@@ -61,6 +61,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    collections::VecDeque,
     future::Future,
     pin::Pin,
     rc::{Rc, Weak},
@@ -377,6 +378,10 @@ struct Editor {
     nested: RefCell<Children>,
     /// The views of its dock a joined dock places, each a screen of its app.
     tabs: RefCell<Vec<TabScreen>>,
+    /// Which of its screens each of its dock's views was given, the longest ago first, kept once
+    /// no dock places it: a screen shows its last frame until its app draws it anew, which is the
+    /// view's own as it comes back, and would be another's in a view given the screen.
+    given: RefCell<VecDeque<(u64, u64)>>,
     /// The editor that places it, once followed, with the app running that.
     placer: RefCell<Option<(Embedded, EditorInstanceId)>>,
     /// What its place asked of it in the settle under way, while placed.
@@ -457,6 +462,7 @@ impl Editor {
             showing: RefCell::new(showing),
             nested: RefCell::new(Children::default()),
             tabs: RefCell::new(Vec::new()),
+            given: RefCell::default(),
             placer: RefCell::new(None),
             asks: RefCell::new(None),
             tab_asks: RefCell::new(Vec::new()),
@@ -521,22 +527,20 @@ impl Editor {
             held.asked = true;
             return held.screen;
         }
-        let first = screen_of(editor, FIRST_TAB_SCREEN).0;
-        let last = screen_of(editor, DISPLAY_SCREENS - 1).0;
-        let next = tabs
-            .iter()
-            .map(|held| held.screen.0 + 1)
-            .max()
-            .unwrap_or(first);
-        // Past its editor's numbers, the lowest one free: a screen let go of is taken again
-        // only once the numbers after the last one held run out.
-        let next = match next <= last {
-            true => next,
-            false => (first..=last)
-                .find(|free| tabs.iter().all(|held| held.screen.0 != *free))
-                .unwrap_or(last),
-        };
-        let screen = ScreenId(next);
+        let mut given = self.given.borrow_mut();
+        let known = given.iter().position(|(held, _)| *held == tab);
+        let next = FIRST_TAB_SCREEN + given.len() as u64;
+        // Past its editor's numbers, the one given the longest ago to a view no longer placed.
+        let free = |n: u64| tabs.iter().all(|held| held.screen != screen_of(editor, n));
+        let again = known.or_else(|| match next < DISPLAY_SCREENS {
+            true => None,
+            false => given.iter().position(|(_, n)| free(*n)).or(Some(0)),
+        });
+        let n = again
+            .and_then(|at| given.remove(at))
+            .map_or(next, |(_, n)| n);
+        given.push_back((tab, n));
+        let screen = screen_of(editor, n);
         tabs.push(TabScreen {
             tab,
             screen,
@@ -1249,11 +1253,18 @@ impl Child {
 
     /// The state of the view drawing the frame it takes over (`chrome_owner`), encoded as its
     /// status carries it, while it would take its placer's frame (placed active or live, not
-    /// taken back from it, its editor open); empty otherwise.
-    fn frame_state(&self, frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>) -> Vec<u8> {
+    /// taken back from it, its editor open); empty otherwise, as for one in a frame of its own
+    /// whose dock joined its placer's, whose menu its tabs show.
+    fn frame_state(
+        &self,
+        frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>,
+        docks: &Docks,
+    ) -> Vec<u8> {
         let owns_frame = matches!(self.placement.mode, ChildMode::Active | ChildMode::Live)
             && !frame_revoked.contains(&(self.placer, self.view, self.child))
-            && self.hosted().is_some();
+            && self
+                .hosted()
+                .is_some_and(|(_, editor)| !self.placement.own_frame || !docks.joined(editor));
         if !owns_frame {
             return Vec::new();
         }
@@ -1567,8 +1578,11 @@ impl Children {
             }
         }
         self.hear_told(parent, &mut docks);
-        self.tell_all();
+        // A child whose dock just joined tells its placer of no menu, which its tabs show from the
+        // same frame on.
         self.hear_docks(parent, &mut docks);
+        self.tell_all(&docks);
+        self.tell_docks(parent, &mut docks);
         self.docks = docks;
         let _ = sweep_apps(embedding);
     }
@@ -1954,7 +1968,7 @@ impl Children {
     /// Tells the host how each view's children are, once every editor shown was asked for its
     /// screens (`Editor::show`), which says which place shows each, and the same of the children
     /// of each editor shown.
-    fn tell_all(&mut self) {
+    fn tell_all(&mut self, docks: &Docks) {
         for child in &mut self.shown {
             child.layer = child.shown_layer();
             child.up = child.hosted().is_some_and(|(app, _)| app.started());
@@ -1991,7 +2005,7 @@ impl Children {
                         pictures::named(self.instance, child.child.0, instance, picture)
                     }),
                     room: child.room(),
-                    frame: child.frame_state(&self.frame_revoked),
+                    frame: child.frame_state(&self.frame_revoked, docks),
                 });
         }
         // The bodies of joined docks its own editors place: available once the editor owning
@@ -2029,20 +2043,23 @@ impl Children {
         self.tell(views);
         for child in &self.shown {
             if child.hosted().is_some() {
-                child.editor.nested.borrow_mut().tell_all();
+                child.editor.nested.borrow_mut().tell_all(docks);
             }
         }
     }
 
-    /// Hears what every app shown said of its docks, once what each placed is in (`settle`),
-    /// and hands the stack's instance what the docks have for each editor (`stack.dock`), and the
-    /// editors the asks for their docked children's details (`tell_editor`).
+    /// Hears what every app shown said of its docks, once what each placed is in (`settle`).
     fn hear_docks(&self, parent: &Embedded, docks: &mut Docks) {
-        let apps = self.every_app(parent);
-        for app in &apps {
+        for app in self.every_app(parent) {
             docks.heard(&app_key(app.instance()), app.take_docks());
         }
-        for app in &apps {
+    }
+
+    /// Hands the stack's instance what the docks have for each editor (`stack.dock`), and the
+    /// editors the asks for their docked children's details (`tell_editor`): after how their
+    /// children are (`tell_all`), so an app lays out once for both.
+    fn tell_docks(&self, parent: &Embedded, docks: &mut Docks) {
+        for app in &self.every_app(parent) {
             let key = app_key(app.instance());
             let mut updates: Vec<(EditorInstanceId, Vec<DockUpdate>)> = Vec::new();
             for (editor, update) in docks.take(&key) {

@@ -50,19 +50,21 @@ closing the keyboard, and a text's scroll position across a restart.
 
 7. **An opening editor's bars come with it.** Its body stays empty until its first frame, and one
    in a hidden tab is kept, so a switch of tabs draws once. But a text or canvas in a session
-   still opens in four or five frames that each change the picture: its tab with an empty body,
-   its header's More button, its first frame with Undo and Redo pinned, its tool bar, then the
-   body at the height the bar leaves. Each is an answer the next needs: the bar's size is known
-   once the app laid it out, the session's dock lays the body out for it, and the app draws the
-   body again. Done when: opening an existing text in a session changes the picture twice at most,
-   the tab and then the editor whole. Crates: be-sdk-root, be-root, be-sdk-beui (`docked.rs`).
-8. **Renaming ends once.** Enter in a renamed row draws 4 or 5 heavy updates: the typed name, the
-   row out of its field, the keyboard closing, the name again with its new weight, then the tab
-   (`twice` and `short-lived` within 122 ms). Done when: `drive epaper` reports neither for a row
-   renamed with the on-screen keyboard. Crates: be-app-file-tree, be-app-workspace.
-10. **Raising a window draws once.** Raising a window from its chip draws the window, then the
-    window behind and the chips, then the keyboard. Done when: `drive epaper` reports one heavy
-    update of each area it changes. Crates: be-app-desktop.
+   still changes the picture seven or eight times as it opens, over about two seconds: its tab
+   with an empty body, its header's More button, a loading bar once 300 ms have passed, Undo and
+   Redo, those twice for a frame, its first frame, its tool bar, then the body at the height the
+   bar leaves. Each is an answer the next needs. The app says its menu at once, and its dock only
+   once the dock's saved layout was read (`docked/saved.rs`), so the session shows the menu before
+   the dock joins it and shows it on its tab, and a frame longer. The bar's size is known once the
+   app laid it out, the session's dock lays the body out for it, and the app draws the body again.
+   No app can avoid it alone: what draws on the panel has to know that something is opening
+   (`Children::opening`) and hold what is not yet whole, for a bounded time. Done when: opening an
+   existing text in a session changes the picture twice at most, the tab and then the editor
+   whole. Crates: be-sdk-root, be-root, beui-platform-drm.
+10. **A raised window's grip draws once.** Raising a window from its chip draws each area once but
+    its tab bar's grip, which is drawn as focused and a frame later as not, once the dock inside
+    the window has the keyboard. Done when: `drive epaper` reports no problem for it. Crates:
+    beui-dock-host, be-app-desktop.
 
 Only a device can tell how these look and how long they last: the panel's waveform times and
 ghosting, whether its own slower refresh merges two updates recorded here apart, frame times on
