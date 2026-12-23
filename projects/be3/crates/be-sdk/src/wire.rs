@@ -65,7 +65,8 @@ pub(crate) enum Delivery {
 
 impl Delivery {
     /// Whether the host asks the app for a frame with it, so the app asks none of its own:
-    /// input, an action (`run-action`, `node-action`) and an editor's event (`editor.hear`), as
+    /// input, an action (`run-action`, `node-action`) and an editor's event (`editor.hear`) but
+    /// for what other members said, as
     /// be-sdk-app-host's `Outbound::comes_with_frame` says for every host. Asked again, its
     /// `frame-needed` would reach the host while that frame is in flight and have it ask for
     /// one more after it, an empty frame what comes next then waits behind.
@@ -127,7 +128,7 @@ impl Shared {
         self.push(Delivery::Editor(instance, Box::new(call), false));
     }
 
-    /// What happened around the editor `instance` (`editor.hear`), which comes with a frame.
+    /// What its placer did with the editor `instance` (`editor.hear`), which comes with a frame.
     fn heard(&self, instance: EditorInstanceId, call: impl FnOnce(&mut EditorSession) + 'static) {
         self.push(Delivery::Editor(instance, Box::new(call), true));
     }
@@ -353,10 +354,10 @@ impl OpenEditor {
                 wire.heard(instance, move |session| session.reveal(at));
             }
             EditorEvent::Member(event) => {
-                wire.heard(instance, move |session| session.member(event));
+                wire.call(instance, move |session| session.member(event));
             }
             EditorEvent::Channel(event) => {
-                wire.heard(instance, move |session| session.channel(event));
+                wire.call(instance, move |session| session.channel(event));
             }
         }
     }

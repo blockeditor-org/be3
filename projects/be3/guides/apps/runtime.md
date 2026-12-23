@@ -671,32 +671,43 @@ left untimed since the clock costs more than they do and count in the step;
 
 ### When the host asks
 
-The request leaves as soon as the frame's input is delivered when the host has
-nothing to lay out (so the editor draws while the host finishes), and otherwise
-after the host's layout, at `settle`. An app is asked at most once per host
-frame (`Pacing::ask`). A child whose placer draws in this frame is held until
-the placer's layout commit lands, so it is asked once, at its new place; `pacing::held_behind`
-breaks a cycle of two apps placing each other. Input the host routes always
-brings a request: whatever the app answers with a frame (input, an action, a
-change it shows) goes through `Run::send_for_frame`, which asks for one if it
-sends anything, and the rest through `Run::queue`; both hold it until the
-session runs. Input, an action (`run-action`, `node-action`) and an editor's
-event (`editor.hear`) come with a frame however a host sends them: `Run::queue`
-asks for one for them too (`Outbound::comes_with_frame`), and a root asks for
-one for whatever its host relays an app. So an app asks for no frame of its own
-for them (be-sdk's `Delivery::comes_with_frame`, in `Runtime::step`): its
-`frame-needed` would often reach the host after the host had sent the frame's
-`Draw`, while that frame is in flight, and the host would ask for another after
-it (`Pacing::need`), an empty frame what comes next then waits behind. Its
-other calls (a watch's answer, `commit-creation`, `render-clip`) still ask for
-their own. So every event costs a draw request, even one that changes nothing
-the app shows, whose frame then presents nothing new. An app that was told nothing and
-asked for nothing takes no step however many frames the window draws; one that is told
-something takes a frame whether or not it changed what it shows, as only the app knows, and
-a root that waits for its apps to settle has only the frame to wait for. So what keeps an
-idle app still is telling it nothing: a watch is held only while what it answers is shown,
-above all one that changes with every edit saved (a listing's `sizes`, a block's `history`;
-be-host-tests' `a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace`). A hover is drawn in the
+The request leaves as soon as the frame's input is delivered when the host has nothing to lay
+out (so the editor draws while the host finishes), and otherwise after the host's layout, at
+`settle`. An app is asked at most once per host frame (`Pacing::ask`). A child whose placer
+draws in this frame is held until the placer's layout commit lands, so it is asked once, at its
+new place; `pacing::held_behind` breaks a cycle of two apps placing each other. Input the host
+routes always brings a request: whatever the app answers with a frame (input, an action, a
+change it shows) goes through `Run::send_for_frame`, which asks for one if it sends anything,
+and the rest through `Run::queue`; both hold it until the session runs. Input, an action
+(`run-action`, `node-action`) and what its placer did with an editor (`editor.hear`) come with
+a frame however a host sends them: `Run::queue` asks for one for them too
+(`Outbound::comes_with_frame`). So an app asks for no frame of its own for them (be-sdk's
+`Delivery::comes_with_frame`, in `Runtime::step`): its `frame-needed` would often reach the
+host after the host had sent the frame's `Draw`, while that frame is in flight, and the host
+would ask for another after it (`Pacing::need`), an empty frame what comes next then waits
+behind. For all else it is told (a watch's answer, `commit-creation`, `render-clip`, what the
+block stack sends, which the root relays asking for nothing) the app asks for its own. Exactly
+one of the two asks for each.
+
+An app asks in the step that took the news in: waking an editor within a step marks it, and the
+step sees to every mark as it ends (`Screens::end_step`), so only what is marked between steps
+wakes the app for one. A change an editor makes itself in a frame wakes nothing if its readers
+follow it there, as a text's do (`LiveText`).
+
+So a key in a text takes nine steps of it: two take in the input, two lay out and paint it, one
+hears that the stack took its edits in (`replica.send`'s answers, which let it send more and
+which settle waits for, so they are not held as `Wire::acks` holds those nothing waits for),
+two take in that the edit was saved (its content and its history, each as it comes), and two
+are the frame those ask for. That frame presents nothing, but only a frame takes news into an
+editor's signals, so the app cannot know before it.
+
+An app that was told nothing and asked for nothing takes no step however many frames the window
+draws; one that is told something takes a frame whether or not it changed what it shows, as
+only the app knows, and a root that waits for its apps to settle has only the frame to wait
+for. So what keeps an idle app still is telling it nothing: a watch is held only while what it
+answers is shown, above all one that changes with every edit saved (a listing's `sizes`, a
+block's `history`; be-host-tests'
+`a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace`). A hover is drawn in the
 frame the pointer moved in and nothing follows it (be-host-tests'
 `a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves`).
 

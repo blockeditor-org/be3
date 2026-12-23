@@ -3196,10 +3196,8 @@ impl State {
             self.fail(failure);
             return;
         }
-        // What the host sent may change what the app draws (a screen asked anew, an answer it
-        // shows), so the root owes the frame that shows it: a host waiting for its root to
-        // settle waits for that frame, not only for the app to ask for it on its own.
-        self.run.pacing.need();
+        // The app asks for a frame itself if what it hears changes what it shows, but for what
+        // comes with one (`Outbound::comes_with_frame`), which the root sends it itself.
         self.flush();
         self.wake();
     }
