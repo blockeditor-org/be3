@@ -605,6 +605,19 @@ impl HostTest {
         }
     }
 
+    /// Has the guest `guest` of a host in process hang as it next calls `method`
+    /// (`package/interface#method`): nothing it sends from then on arrives.
+    pub fn hang(&mut self, guest: &str, method: &str) {
+        let hung = match self.driven() {
+            Host::InProcess(host) => host.hang(guest, method),
+            Host::Process(_) => Err("only a guest of a host in process can hang".to_owned()),
+        };
+        if let Err(why) = hung {
+            self.fail(&why);
+        }
+        self.steps.push(format!("hang {guest} {method}"));
+    }
+
     pub fn key(&mut self, chord: &str) -> String {
         self.run(&["key", chord])
     }

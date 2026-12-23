@@ -39,11 +39,6 @@ pub(crate) struct Platform {
     /// (`host.display-changes`).
     pub(crate) display_changes: Vec<DisplayChange>,
     pub(crate) programs: be_host_desktop::programs::Programs,
-    /// Whether the person answered closing already (discarding what is not saved, or nothing to
-    /// discard): the next close asks them nothing more, and takes it, so a log out cancelled
-    /// asks again. The login session's power, whose log out closes the session's programs
-    /// first, is asked on every close all the same.
-    pub(crate) discard_answered: bool,
     /// Whether it deletes everything kept on this device as it stops
     /// (`HostCommand::DeleteDeviceData`).
     #[cfg(not(target_arch = "wasm32"))]
@@ -99,7 +94,6 @@ impl Platform {
             desktop: false,
             display_changes: Vec::new(),
             programs: be_host_desktop::programs::Programs::default(),
-            discard_answered: false,
             #[cfg(not(target_arch = "wasm32"))]
             deletes_data: false,
             data_dir: PathBuf::new(),
@@ -484,26 +478,12 @@ impl Platform {
         false
     }
 
-    /// Whether the window may close as far as the login session's power says: in a login
-    /// session its log out (or close) closes the session's programs first, and the window once
-    /// they did.
-    pub(crate) fn power_allows_close(&mut self) -> bool {
+    /// Whether the session ends whatever the person says: logind agreed to restart or power off.
+    pub(crate) fn leaving(&self) -> bool {
         #[cfg(target_os = "linux")]
-        if !self
-            .power
-            .close(&mut login_session::Live::of(self.login_session.as_ref()))
-        {
-            host::request_repaint();
-            return false;
-        }
-        true
-    }
-
-    /// Holds the session open while the person is asked about changes not saved yet.
-    pub(crate) fn stay_open(&mut self) {
-        #[cfg(target_os = "linux")]
-        self.power.stay();
-        host::request_repaint();
+        return self.power.agreed();
+        #[cfg(not(target_os = "linux"))]
+        false
     }
 
     /// Puts the displays back once the person had long enough to keep what changed of them.
@@ -590,10 +570,19 @@ impl Platform {
         be_host_base::notices::dismiss(id);
     }
 
-    /// Whether the host closes now, as far as the login session's power says.
+    /// Whether the window closes now, with nothing more to ask the person, as far as the login
+    /// session's power says: in a login session its log out (or close) closes the session's
+    /// programs first, and asks to close the window once they did.
     pub(crate) fn close_requested(&mut self) -> bool {
-        self.discard_answered = false;
-        self.power_allows_close()
+        #[cfg(target_os = "linux")]
+        if !self
+            .power
+            .close(&mut login_session::Live::of(self.login_session.as_ref()))
+        {
+            host::request_repaint();
+            return false;
+        }
+        true
     }
 
     /// Does the root's command of the host itself (`ask-host`).
@@ -632,6 +621,11 @@ impl Platform {
                 if self.close_requested() {
                     context.windows().close();
                 }
+            }
+            // A session the person was ending goes on.
+            HostCommand::StayOpen => {
+                #[cfg(target_os = "linux")]
+                self.power.answer(be_sdk_api::EndingAnswer::Cancel);
             }
             HostCommand::OpenInspector => self.inspector_requested = Some(true),
             // On the web a local account lives only in this origin's storage, which the browser

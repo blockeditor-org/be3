@@ -257,6 +257,9 @@ pub mod host {
         /// changes not saved yet, as it does when its host asks to
         /// close (`close-asked`).
         Close,
+        /// Stay open: the person, asked about that, does not close the host, nor end the login
+        /// session it was closing for.
+        StayOpen,
         /// Open the host's inspector over its window, as its menu's Inspector
         /// does.
         OpenInspector,

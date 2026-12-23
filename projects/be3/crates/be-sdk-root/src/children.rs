@@ -912,17 +912,19 @@ fn closing_apps() -> Vec<Embedded> {
 /// Answers once every app the root runs answered the closes asked of it, whether they all did: one
 /// that stops first, or is given up on after `IDLE_TIMEOUT` (`sweep_apps`), did not.
 pub async fn closes_answered() -> bool {
+    // Each counts from now what the root gives up on, however long the ones before it take.
+    let apps = closing_apps();
+    let answers: Vec<_> = apps.iter().map(Embedded::closes_answered).collect();
     let mut answered = true;
-    for app in closing_apps() {
-        answered &= app.closes_answered().await;
+    for answer in answers {
+        answered &= answer.await;
     }
     answered
 }
 
-/// The first app `closes_answered` waits for, if any: its instance, and its name in words.
-pub fn closing_app() -> Option<(u64, String)> {
-    let app = closing_apps().into_iter().next()?;
-    Some((app.instance(), app.in_words()))
+/// The name in words of the first app `closes_answered` waits for, if any.
+pub fn closing_app() -> Option<String> {
+    Some(closing_apps().first()?.in_words())
 }
 
 /// Starts the staged app `app` from its entry point ahead of its first use, as be-host

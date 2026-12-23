@@ -24,9 +24,12 @@ fn a_program_that_never_closes_holds_the_session_until_it_is_ended_now() {
 
         power.answer(EndingAnswer::EndNow);
         power.frame(&mut control);
-        match call {
-            None => assert_eq!(control.exits, 1, "ending now leaves it behind"),
-            Some(call) => assert_eq!(control.calls, vec![call], "logind is asked with it open"),
-        }
+        assert_eq!(control.exits, 1, "ending now leaves it behind");
+        assert_eq!(power.close(&mut control), call.is_none());
+        assert_eq!(
+            control.calls,
+            Vec::from_iter(call),
+            "logind is asked with it open"
+        );
     }
 }
