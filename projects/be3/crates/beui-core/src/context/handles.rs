@@ -556,9 +556,10 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.set_shows_main(shows)
     }
 
-    /// Whether the software keyboard shows in a window of its own.
-    pub(crate) fn keyboard_in_a_window(&self) -> bool {
-        self.context.inner.windows.keyboard_in_a_window.get()
+    /// Whether the software keyboard shows in a window of its own, where the person puts it.
+    pub(crate) fn keyboard_stays(&self) -> bool {
+        let windows = &self.context.inner.windows;
+        windows.opens_windows() && windows.keyboard_in_a_window.get()
     }
 
     /// Says whether the software keyboard shows in a window of its own.

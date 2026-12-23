@@ -46,7 +46,7 @@ mod a_hover_in_the_add_menu_is_drawn_in_the_frame_the_pointer_moves;
 mod a_joined_blocks_tabs_carry_its_menu;
 mod a_joined_demos_tab_bodies_are_in_the_accessibility_tree;
 mod a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace;
-mod a_keystroke_into_a_text_settles_in_two_frames_under_every_seed;
+mod a_keystroke_into_a_text_settles_in_one_frame_under_every_seed;
 mod a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones;
 mod a_large_file_picked_into_a_canvas_streams_in_steps_no_longer_than_a_small_ones;
 mod a_local_accounts_block_menus_offer_no_share;
@@ -58,6 +58,7 @@ mod a_map_reads_its_tiles_past_a_redirect_that_stays_on_its_host_and_none_that_l
 mod a_menu_from_a_zoomed_out_checklist_on_a_canvas_escapes_its_card_at_full_size;
 mod a_menu_moves_with_its_view_before_its_app_lays_it_out_again;
 mod a_menu_that_blocks_its_owner_keeps_presses_from_the_children_placed_in_it;
+mod a_message_sent_in_a_chat_kept_on_the_device_shows_at_once;
 mod a_new_folder_is_named_in_the_files_and_opens_no_tab;
 mod a_new_image_asks_for_its_file_in_the_image_editors_own_dialog;
 mod a_new_image_made_from_a_picked_file_lands_in_my_files;
@@ -209,8 +210,16 @@ mod on_a_phone_opening_a_document_from_the_files_steps_frame_by_frame_with_prese
 mod on_a_phone_renaming_a_canvas_opens_a_sheet;
 mod on_a_phone_tapping_a_blocks_name_renames_it_in_a_sheet;
 mod on_a_phone_the_files_show_what_the_device_keeps_after_its_connection_drops;
+mod on_e_paper_a_chats_message_shows_above_the_keyboard_typing_it;
 mod on_e_paper_a_line_parts_the_files_from_the_editors;
+mod on_e_paper_the_desktops_panels_and_a_programs_keys_are_drawn_once;
 mod on_e_paper_the_root_shows_white_where_its_session_shows_nothing;
+mod on_e_paper_what_a_person_does_in_a_chat_and_the_files_is_drawn_once;
+mod on_e_paper_what_a_person_does_on_a_canvas_is_drawn_once_and_ink_keeps_up_with_the_pen;
+mod on_e_paper_what_a_person_does_with_a_text_is_drawn_once;
+mod on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in;
+mod on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in;
+mod on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in;
 mod opens_a_block_its_files_open;
 mod opens_a_joined_blocks_details_from_its_tab;
 mod opens_a_picker_as_a_sheet_on_a_phone;
@@ -271,6 +280,7 @@ mod the_host_opens_its_files_and_closes_cleanly;
 mod the_host_shows_the_cursor_the_root_asks_of_the_window_under_the_pointer;
 mod the_inspector_chord_in_the_more_blocks_search_inspects_the_workspace;
 mod the_inspector_opens_in_the_focused_app_over_its_view_and_keeps_its_children;
+mod the_more_blocks_card_opens_at_its_size;
 mod the_more_card_from_the_files_reaches_over_the_block_beside_them;
 mod the_more_card_hangs_on_its_tab_and_leaves_the_files_usable;
 mod the_rename_card_from_the_files_reaches_past_them;
@@ -623,4 +633,118 @@ fn colors_of_halves(host: &mut HostTest) -> [usize; 2] {
             .collect::<std::collections::BTreeSet<_>>()
             .len()
     })
+}
+
+fn tap(host: &mut HostTest, target: &str) {
+    host.run(&["tap", target]);
+}
+
+/// The e-paper tablet in process, under the schedule of `seed`, or else the test's own. What a
+/// schedule holds back lands within its frame: an app that answers a frame late is drawn late.
+fn epaper(seed: Option<u64>) -> HostTest {
+    let mut host = HostTest::start(Options {
+        gpu: true,
+        epaper: true,
+        seed,
+        ..Options::default()
+    });
+    host.run(&["holds", "within-frame"]);
+    host
+}
+
+/// What a person does with a text and the panes around it, each settling at once on an e-paper
+/// panel.
+fn work_in_a_text(host: &mut HostTest) {
+    host.settles_at_once("the New menu opening", |host| tap(host, NEW));
+    host.settles_at_once("the block picker opening", |host| {
+        tap(host, NEW_IN_MY_FILES);
+    });
+    tap(host, "MenuItem \"Text\"");
+    host.wait("TextInput \"Name\" value=\"Text\" focused");
+    host.key("Enter");
+    host.wait("TreeItem \"Text\"");
+    host.settles_at_once("a tap into the text", |host| tap(host, "#text.surface"));
+    host.settles_at_once("a key typed", |host| host.type_text("N"));
+    host.settles_at_once("a long text pasted", |host| {
+        host.type_text(&(1..=80).map(|n| format!("\nLine {n}")).collect::<String>());
+    });
+    host.settles_at_once("a swipe over the text", |host| {
+        host.run(&["swipe", "700,900", "700,400"]);
+    });
+    host.settles_at_once("the wheel over the text", |host| {
+        host.run(&["wheel", "#text.surface", "3"]);
+    });
+    host.settles_at_once("the text's menu opening", |host| tap(host, MORE));
+    // The menu closed the keyboard, which moved the text: its scroll bar shows for a while.
+    host.pause(1000);
+    host.settles_at_once("the text's menu closing", |host| host.key("Escape"));
+    host.settles_at_once("another tab of the side pane", |host| {
+        tap(host, "Tab \"Settings\"");
+    });
+    host.settles_at_once("the files again", |host| tap(host, "Tab \"Files\""));
+    host.settles_at_once("the text closing", |host| {
+        tap(host, "Button \"Close tab\"");
+    });
+}
+
+/// What a person does with a chat and in the files pane, each settling at once on an e-paper
+/// panel.
+fn work_in_a_chat_and_the_files(host: &mut HostTest) {
+    open_add_to_my_files(host);
+    tap(host, "#picker.more");
+    host.wait("#picker.search");
+    host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
+    tap(host, "ListBoxOption \"Chat\"");
+    host.wait("TextInput \"Name\" value=\"Chat\" focused");
+    host.key("Enter");
+    host.wait("TreeItem \"Chat\"");
+    host.settles_at_once("a tap into the message", |host| tap(host, "#chat.draft"));
+    host.settles_at_once("the message typed", |host| host.type_text("Hello"));
+    host.settles_at_once("the message sent", |host| tap(host, "#chat.send"));
+    let more = row_menu(host, "Chat");
+    host.settles_at_once("the row's menu opening", |host| tap(host, &more));
+    host.settles_at_once("the row's name edited", |host| {
+        tap(host, "MenuItem \"Rename");
+    });
+    host.settles_at_once("the name typed", |host| host.type_text("Talk"));
+    host.settles_at_once("the row renamed", |host| host.key("Enter"));
+    host.settles_at_once("the session's menu opening", |host| {
+        tap(host, "#file-tree.host-menu");
+    });
+    host.settles_at_once("the session's menu closing", |host| host.key("Escape"));
+    host.settles_at_once("a tap into the files' filter", |host| {
+        tap(host, "TextInput \"Filter files\"");
+    });
+}
+
+/// What a person does with a pen and their fingers on a canvas, each settling at once on an
+/// e-paper panel, with the ink of each pen sample in the frame that delivers it.
+fn work_on_a_canvas(host: &mut HostTest) {
+    add_to_my_files(host, "Canvas");
+    let (x, y, width, height) = host.place("#infinite-canvas.canvas");
+    let at = |across: f32, down: f32| format!("{:.0},{:.0}", x + width * across, y + height * down);
+    let tool = |name: &str| format!("#infinite-canvas.dock.tool.{name}");
+    host.settles_at_once("the pen taken", |host| tap(host, &tool("Pen")));
+    host.settles_at_once("the pen hovering", |host| {
+        host.run(&["pen", "move", &at(0.3, 0.3)]);
+        host.run(&["pen", "move", &at(0.5, 0.35)]);
+    });
+    host.settles_at_once("a stroke", |host| {
+        host.run(&["pen", "draw", &at(0.2, 0.4), &at(0.7, 0.5), "12"]);
+    });
+    host.settles_at_once("the pen leaving", |host| {
+        host.run(&["pen", "leave"]);
+    });
+    host.settles_at_once("the eraser taken", |host| tap(host, &tool("Eraser")));
+    host.settles_at_once("the stroke erased", |host| {
+        host.run(&["pen", "draw", &at(0.4, 0.3), &at(0.45, 0.6), "8"]);
+        host.run(&["pen", "leave"]);
+    });
+    host.settles_at_once("a pinch", |host| {
+        host.run(&["pinch", &at(0.5, 0.5), "2"]);
+    });
+    host.settles_at_once("the block picker opening", |host| {
+        tap(host, "#infinite-canvas.dock.block");
+    });
+    host.settles_at_once("the block picker closing", |host| host.key("Escape"));
 }

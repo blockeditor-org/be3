@@ -4,6 +4,7 @@ mod a_frame_redrawn_soon_after_in_four_greys_is_reported;
 mod a_wheels_turns_are_drawn_fast_and_settle_once;
 mod frames_drawn_while_the_pen_is_held_are_fast_and_settle_once;
 mod pen_latency_counts_the_frames_until_ink_covers_each_sample;
+mod work_landing_in_a_later_frame_of_a_stopped_clock_is_drawn_twice;
 
 /// A 40 by 20 cell picture, white but for the black cells listed.
 fn picture(black: &[(usize, usize)]) -> Grey {

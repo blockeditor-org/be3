@@ -21,6 +21,7 @@ pub(crate) trait Shown {
 
     fn window_id(&self, view: be_sdk::View) -> Option<WindowId>;
 
+    /// What a view placed to fit its content is sized to, tracked.
     fn fit(&self) -> beui::native::WindowFit;
 
     fn before(&self, view: &View, context: &beui::native::Context, document: &mut Document);
@@ -211,16 +212,6 @@ impl beui::native::Program for ModuleProgram {
                 Some((module.window(view)?, ratio))
             });
         }
-        let mut fitted = Vec::new();
-        for view in shown_views.iter().filter(|view| view.fit) {
-            if let (Some(shown), Some(window)) =
-                (module.shown(view.id.instance), module.window(view.id))
-            {
-                let fit = shown.fit();
-                document.fit_window_to(window, fit);
-                fitted.push((view.id.instance, fit));
-            }
-        }
         for view in &shown_views {
             if let Some(shown) = module.shown(view.id.instance) {
                 shown
@@ -230,17 +221,6 @@ impl beui::native::Program for ModuleProgram {
         }
         document.show(context, rect);
         drags.tell(document, &hosts);
-        // What a window is to fit can change while the frame runs (a child's status arrives in
-        // `before`, an effect then sets the intrinsic size): the window takes the new fit only
-        // when `fit_window_to` next runs, so ask for the frame that does, or the window, and
-        // the popup it sizes, keeps its old size until something else draws.
-        if fitted.iter().any(|(instance, fit)| {
-            module
-                .shown(*instance)
-                .is_some_and(|shown| shown.fit() != *fit)
-        }) {
-            context.request_repaint();
-        }
         for view in &shown_views {
             let (Some(shown), Some(window)) =
                 (module.shown(view.id.instance), module.window(view.id))
@@ -365,6 +345,18 @@ fn ViewWindow(
     pause_while(create_memo(move || {
         requested.with(|requested| requested.iter().any(|view| view.id == id && view.hidden))
     }));
+    // Before the layout of the frame that changes it, so a window never shows its new content at
+    // the size of the last.
+    if let Some(held) = registry.shown(id.instance) {
+        create_effect(move || {
+            if fit.get().is_some() {
+                let wanted = held.fit();
+                beui::native::try_with_document(|document| {
+                    document.fit_window_to(window, wanted);
+                });
+            }
+        });
+    }
     let content = match registry.shown(id.instance) {
         Some(held) => held.content(shown, docked),
         None => RenderFn::new(|_: WindowHandle| {

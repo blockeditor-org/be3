@@ -85,8 +85,7 @@ member, with no content. `hear_member` and `hear_channel` speak to each as be-ho
 use both.
 
 `BeuiTest` has no hosted or floated window for an editor's main view (`module.window(view.id)` is
-none), so `ModuleProgram::update`'s fit-window path (`fit_window_to`, and the repaint when the fit
-changed during the frame) cannot be unit tested there. Cover it with a host test that opens the
+none), so sizing a view to its content (`ViewWindow`'s `fit_window_to`) cannot be unit tested there. Cover it with a host test that opens the
 window, and with `stress`.
 
 ### Gestures
@@ -133,6 +132,18 @@ says `impl Wraps for Fixture {}` to be one too.
 - The date and time of day are pinned too, to `beui_core::timer::TEST_WALL_CLOCK`: editors
   read `be_sdk_beui::wall_clock()` and beui `beui::reactive::wall_clock()`, never
   `SystemTime::now()`, which would paint differently every run.
+
+### What a panel would flash
+
+`HostTest::settles_at_once(GESTURE, |host| …)` does a gesture under a stopped clock and `step on`,
+and fails on anything `drive epaper` reports of it (projects/be3/guides/running/drive.md): a place
+drawn twice, a state drawn and replaced, ink behind the pen. It runs on the e-paper tablet
+(`Options::epaper` and `Options::gpu`; `epaper(seed)` in projects/be3/crates/be-host-tests), which
+animates nothing: elsewhere every frame of an animation is a report. The failure names the gesture,
+the frames and the areas, and `stress NAME --repeat 1 --apart` keeps a picture of each under
+target/stress. Add a gesture to the test of the work it belongs to (`work_in_a_text` and its
+neighbours in projects/be3/crates/be-host-tests/src/tests.rs), which a thorough test repeats under
+several seeds.
 
 ### The region
 
