@@ -240,4 +240,10 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
                 )),
         "and the child draws its bars itself again"
     );
+
+    root_hosts(&mut docks, Vec::new(), Vec::new());
+    assert_eq!(
+        docks.hosted[&OUTER].layout.bars, kept.layout.bars,
+        "what the root says before it heard of the bar leaves it where it was"
+    );
 }

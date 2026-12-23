@@ -16,9 +16,15 @@ use beui::dock::{
 use beui::reactive::*;
 use beui::{Image, NodeId};
 
+mod bar;
 mod convert;
+mod menu;
+mod place;
 
+pub use bar::DockBarRoom;
 pub use convert::*;
+pub use menu::{MenuMirror, RunAction, tab_menu};
+pub use place::{Placed, keyboard_asks, stacked};
 
 /// A child's tab paths as the beui dock's tab ids.
 #[derive(Default)]
@@ -26,8 +32,9 @@ struct Paths {
     tabs: HashMap<DockTabPath, TabId>,
     paths: HashMap<TabId, DockTabPath>,
     joined: HashMap<TabId, (String, Option<ChildId>)>,
-    /// Each tab's picture as the image made of it, which is the same image until it changes.
-    pictures: HashMap<DockTabPath, (api::Picture, Image)>,
+    /// Each tab's picture, by its name, as the image made of it, which is the same image until it
+    /// changes.
+    pictures: HashMap<DockTabPath, (u64, Image)>,
     next: u64,
 }
 
@@ -43,19 +50,19 @@ impl Paths {
         tab
     }
 
-    fn picture(&mut self, path: &DockTabPath, picture: Option<&api::Picture>) -> Option<Image> {
+    fn picture(&mut self, path: &DockTabPath, picture: Option<&api::DockPicture>) -> Option<Image> {
         let Some(picture) = picture else {
             self.pictures.remove(path);
             return None;
         };
         if let Some((held, image)) = self.pictures.get(path)
-            && held == picture
+            && *held == picture.name
         {
             return Some(image.clone());
         }
-        let image = picture_image(picture)?;
+        let image = picture_image(picture.pixels.as_ref()?)?;
         self.pictures
-            .insert(path.clone(), (picture.clone(), image.clone()));
+            .insert(path.clone(), (picture.name, image.clone()));
         Some(image)
     }
 }
@@ -192,7 +199,10 @@ pub fn host_child(
                 }
                 docks.take_requests(child, &mut |owner, request| {
                     let request = match (owner.is_empty(), &declaration) {
-                        (true, _) => Ok(request_from_api(request, &mut paths.borrow_mut())),
+                        (true, _) => {
+                            let asked = request_from_api(request, &mut paths.borrow_mut());
+                            Ok(asked.map(|asked| going_on(asked, hosted)))
+                        }
                         (false, Some(declaration)) => {
                             nested_restore(hosted, declaration, owner, request, &paths)
                         }
@@ -281,6 +291,16 @@ pub fn host_child(
         }
         link.withdraw();
     });
+}
+
+/// `request`, a layout it restores going on from the one hosted.
+fn going_on(request: DockRequest, hosted: Memo<Option<DockHosted>>) -> DockRequest {
+    match (request, hosted.get_untracked()) {
+        (DockRequest::Restore(state), Some(hosted)) => {
+            DockRequest::Restore(state.following(&hosted.state))
+        }
+        (request, _) => request,
+    }
 }
 
 /// A descendant's restore of a group the root has yet to host.

@@ -4,7 +4,9 @@
 //! with the root's own chords (`Windows::intercept`), and the root's layer hands them on: to the
 //! session's screen as intercepted keys (`input.intercepted-key`), with the modifiers held until
 //! each is let go; or, while the focus is on the session's screen itself or a surface of the
-//! root's own (its palette, a dialog), to the focus, as if no one had intercepted them.
+//! root's own (its palette, a dialog), to the focus, as if no one had intercepted them. The surface
+//! the root draws its dock on (`Embedding::intercept_by`) takes its chords so too, ahead of the
+//! session's screen, and the session's screen takes its own while the focus is there.
 //!
 //! What has the keyboard may ask for every key (`window-requests.every-key`): each chord then
 //! goes to it as if no one had intercepted it, but for the root's own Super chords, and
@@ -46,8 +48,11 @@ pub(crate) struct Intercepting {
     pub(crate) own: Vec<KeyChord>,
     /// The screen that takes its chords ahead of the focus: the app's handle and the screen.
     screen: Option<(u64, ScreenId)>,
-    /// The chords it intercepts, as its last layout said: those with a command modifier (Ctrl,
-    /// Alt or Super), and media keys, as be-host takes them.
+    /// The surface of the root's own that takes its chords ahead of the focus
+    /// (`Embedding::intercept_by`).
+    pub(crate) by: Option<Interceptor>,
+    /// The chords the screen intercepts, as its last layout said: those with a command modifier
+    /// (Ctrl, Alt or Super), and media keys, as be-host takes them.
     pub(crate) chords: Vec<KeyChord>,
     /// The keys it intercepts the taps of, as its last layout said.
     pub(crate) taps: Vec<Key>,
@@ -67,10 +72,28 @@ pub(crate) struct Intercepting {
     pub(crate) taken_back: Option<(Option<u64>, LayerId)>,
 }
 
+/// A surface of the root's own that takes chords ahead of the focus, and the system's back where
+/// no app does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Interceptor {
+    /// The layer showing it, and its surface.
+    pub layer: LayerId,
+    pub surface: Surface,
+    pub chords: Vec<KeyChord>,
+    pub handles_back: bool,
+}
+
+/// Where the chords of each that takes some ahead of the focus go.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct HandsTo {
+    pub(crate) screen: Option<Handed>,
+    pub(crate) by: Option<Handed>,
+}
+
 /// Where the root's layer handed a key on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Handed {
-    /// To the intercepting screen, as an intercepted key.
+    /// To the intercepting screen or surface, as an intercepted key.
     Screen(LayerId, Surface),
     /// To the focus, as the key it is.
     Focus(LayerId, Surface),
@@ -86,6 +109,42 @@ impl Embedding {
         self.intercepting.screen = screen;
         self.intercepting.seen = None;
         self.follow_interceptor();
+    }
+
+    /// Has the surface of the root's own `by` take its chords ahead of the focus, and of the
+    /// session's screen, and the system's back after the apps; none for none.
+    pub fn intercept_by(&mut self, by: Option<Interceptor>) {
+        if self.intercepting.by != by {
+            self.intercepting.by = by;
+            self.reintercept();
+        }
+    }
+
+    /// Presses `chord` in the intercepting screen, which does not have the focus: a surface of
+    /// the root's own that shows a part of what the screen's app does (its dock) had it and
+    /// nothing there took it.
+    pub fn press_in_screen(&mut self, chord: KeyChord) {
+        let Some((layer, surface)) = self.interceptor(None) else {
+            return;
+        };
+        let Some((instance, surface)) = app_surface(surface) else {
+            return;
+        };
+        if let Some(app) = self.apps.iter().find(|app| app.instance() == instance)
+            && let Some((editor, _)) = app.screen_at(layer)
+        {
+            app.press_chord(surface, editor, chord);
+        }
+    }
+
+    /// The layer whose app acts for `focused`, which has the keyboard in `window`: the
+    /// intercepting screen's for the root's own dock, which shows that screen's.
+    pub(crate) fn acting_for(&self, window: Option<u64>, focused: LayerId) -> LayerId {
+        let docks = self.intercepting.by.as_ref();
+        match docks.is_some_and(|by| by.layer == focused) {
+            true => self.interceptor(window).map_or(focused, |(layer, _)| layer),
+            false => focused,
+        }
     }
 
     /// Takes the chords the intercepting screen asks for, read again once its app's layouts
@@ -124,7 +183,8 @@ impl Embedding {
     pub(crate) fn reintercept(&mut self) {
         let mut chords = self.intercepting.own.clone();
         chords.push(TAKE_BACK);
-        for chord in &self.intercepting.chords {
+        let by = self.intercepting.by.iter().flat_map(|by| &by.chords);
+        for chord in by.chain(&self.intercepting.chords) {
             if !chords.contains(chord) {
                 chords.push(*chord);
             }
@@ -199,22 +259,30 @@ impl Embedding {
         }
     }
 
-    /// Where a chord the intercepting screen takes goes in `window`: to the screen, unless the
-    /// focus is on it or on a surface of the root's own, or the screen does not show there,
-    /// where it goes to the focus, as if no one had intercepted it; nowhere with no focus then.
-    fn hand_to(&self, window: Option<u64>) -> Option<Handed> {
+    /// Where a chord one that intercepts takes goes in `window`: to it, unless the focus is on it
+    /// or on a surface of the root's own but its dock's, or it does not show there, where it goes
+    /// to the focus, as if no one had intercepted it; nowhere with no focus then.
+    fn hand_to(&self, window: Option<u64>) -> HandsTo {
         let focused = self.windows.focused(window);
-        let to_focus = || focused.map(|focused| Handed::Focus(focused.id, focused.surface));
-        let Some((target, surface)) = self.interceptor(window) else {
-            return to_focus();
-        };
-        match focused {
-            Some(focused)
-                if focused.id == target || matches!(focused.surface, Surface::Root(_)) =>
-            {
-                to_focus()
+        let by = self.intercepting.by.as_ref();
+        let by = by.map(|by| (by.layer, by.surface));
+        let to = |interceptor: Option<(LayerId, Surface)>| {
+            let on = focused.map(|focused| (focused.id, focused.surface));
+            let aside = on.is_some_and(|on| {
+                Some(on) == interceptor || (matches!(on.1, Surface::Root(_)) && Some(on) != by)
+            });
+            match interceptor.filter(|_| !aside) {
+                Some((target, surface)) => Some(Handed::Screen(target, surface)),
+                None => on.map(|(target, surface)| Handed::Focus(target, surface)),
             }
-            _ => Some(Handed::Screen(target, surface)),
+        };
+        let shows = |(layer, _): &(LayerId, Surface)| {
+            let mut layers = self.windows.layers(window).iter();
+            layers.any(|shown| shown.id == *layer)
+        };
+        HandsTo {
+            screen: to(self.interceptor(window)),
+            by: to(by.filter(shows)),
         }
     }
 }
@@ -222,12 +290,12 @@ impl Embedding {
 impl Intercepting {
     /// What `routed`, the deliveries one event of `window`'s made, become
     /// (`Embedding::hand_intercepted`), with the root's layer `compositor` and where a chord the
-    /// screen takes goes now (`to`).
+    /// screen or surface that asked for it takes goes now (`to`).
     pub(crate) fn hand(
         &mut self,
         window: Option<u64>,
         compositor: LayerId,
-        to: Option<Handed>,
+        to: HandsTo,
         focus: Hearer,
         routed: Vec<Delivery>,
         modifiers: Option<(Modifiers, Option<u64>)>,
@@ -236,7 +304,7 @@ impl Intercepting {
         let mut out = Vec::with_capacity(routed.len());
         for delivery in routed {
             if let Some(tap) = self.tap(window, &delivery)
-                && let Some(Handed::Screen(target, surface)) = to
+                && let Some(Handed::Screen(target, surface)) = to.screen
                 && !focus.every_key
             {
                 out.push(Delivery {
@@ -268,7 +336,13 @@ impl Intercepting {
                         modifiers: delivery.modifiers,
                     };
                     let own = self.own.iter().any(|chord| chord.matches(press));
-                    let asked = self.chords.iter().any(|chord| chord.matches(press));
+                    let asks =
+                        |chords: &[KeyChord]| chords.iter().any(|chord| chord.matches(press));
+                    let (asked, asked_by) =
+                        match self.by.as_ref().is_some_and(|by| asks(&by.chords)) {
+                            true => (true, to.by),
+                            false => (asks(&self.chords), to.screen),
+                        };
                     if let Some(at) = held {
                         self.handed.remove(at);
                     }
@@ -282,7 +356,7 @@ impl Intercepting {
                         (false, true) if own && delivery.modifiers.logo => None,
                         (false, true) => to_focus,
                         (false, false) if own => None,
-                        (false, false) if asked => to,
+                        (false, false) if asked => asked_by,
                         // Super+Escape with nothing to take back.
                         (false, false) => to_focus,
                     };

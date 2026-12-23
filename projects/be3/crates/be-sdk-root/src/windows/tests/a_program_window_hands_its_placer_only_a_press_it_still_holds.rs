@@ -22,7 +22,7 @@ fn a_program_window_hands_its_placer_only_a_press_it_still_holds() {
     });
     let mut handed = |pressed| {
         windows.route(None, vec![button(50.0, pressed).into()]);
-        (windows.hand_over(window).into_iter())
+        (windows.hand_over(window, ROOT).into_iter())
             .map(|delivery| delivery.target)
             .collect::<Vec<_>>()
     };
@@ -34,5 +34,5 @@ fn a_program_window_hands_its_placer_only_a_press_it_still_holds() {
     // Nor does a later press go the same way unasked, or an ask come late for it.
     windows.route(None, vec![button(50.0, true).into()]);
     windows.route(None, vec![button(50.0, false).into()]);
-    assert_eq!(windows.hand_over(window), []);
+    assert_eq!(windows.hand_over(window, ROOT), []);
 }

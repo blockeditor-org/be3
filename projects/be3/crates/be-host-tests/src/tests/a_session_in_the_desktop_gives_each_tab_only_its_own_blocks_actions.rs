@@ -28,7 +28,7 @@ fn a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions() {
         let canvas = format!("{EDITORS_BAR}pin.editor.{action} ");
         assert_eq!(host.count(&canvas), 1, "the canvas bar has one {action}");
     }
-    host.crop("#desktop.dock");
+    host.crop("#root.dock");
     host.snapshot("a_session_in_the_desktop_gives_each_tab_only_its_own_blocks_actions");
     host.click(&format!("{EDITORS_BAR}menu"));
     host.wait(&format!("{EDITORS_BAR}menu.canvas.add"));

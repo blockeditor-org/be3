@@ -1,6 +1,5 @@
 use super::*;
-use be_sdk_api::DockMessage;
-use be_sdk_api::DockTabPath;
+use be_sdk_api::{DockMessage, DockTabPath};
 
 struct NestedBarRoot;
 

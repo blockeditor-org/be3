@@ -561,12 +561,7 @@ draws the screen as it opened it until the host's screens name it or it
 closes the window. The other requests, `begin-move` and `begin-resize`, which
 hand the pointer to the host until the press is let go, `raise`, `resize`,
 `place` (put it, at the size it has, where a placement says) and `close`, each
-name the window's view. A view that windows open from may report a
-`work-area` (insets) in its frame report: the part of it the app keeps clear
-of its own bars. The host keeps each of the app's windows on a display
-wholly inside the work area reported there, on the edges where it is inset,
-and leaves other edges open, so a window still crosses onto another display.
-be-host says `windows` for every
+name the window's view. be-host says `windows` for every
 main view it shows and, where it opens no windows of its own, draws each one
 over its own window at the point asked for, moved back inside it, or shrunk
 to the room below that point when there is enough. Without `windows` the app draws its
@@ -590,8 +585,10 @@ that places a child in the body of one of its dock's tabs names that tab
 (`dock-message.declare`, a `dock-declaration`: a `dock-tree` flattened as
 `dock-item`s with depths, as menus are, and each tab's `dock-tab`, with a key
 that names it for good, and what the root shows of it: a `notice` in place of
-its title, a `picture` in place of its glyph, the `group` whose windows the user
-steps through together, and whether it `may-fullscreen`) and draws no
+its title, a `picture` in place of its glyph (named after what it shows, its
+pixels sent only where the dock's declaration before had no picture of that
+name), the `group` whose windows the user steps through together, and whether it
+`may-fullscreen`) and draws no
 chrome. The host splices each declaration into its placer's in place of that tab, as a pinned group
 (`dock-group.child`) that names the tab it took the place of (`dock-group.host`,
 which the declaration's `tabs` still describe) and whose tabs it names through the child
@@ -656,8 +653,10 @@ its tabs the user was last called back to (`called`). The host keeps a docked
 child open while its placer places it or holds the tab it was placed in: hosting
 the child's dock (`dock-hold.hosted`) or showing the tab's body itself
 (`placing`), until it lets go (`released`) or, itself docked, no longer declares
-the tab. So an editor in a hidden tab, with a dock of its own or not, is there
-when the tab shows again. Until then its screens stay at their last size and the
+the tab. Letting go of a child whose tab shows closes it, wherever its placer's
+dock is itself hosted, and placing it again opens it anew; one let go as its tab
+is hidden stays. So an editor in a hidden tab, with a dock of its own or not, is
+there when the tab shows again. Until then its screens stay at their last size and the
 host tells it that nothing shows it (`editor-shown.hidden`): it still hears
 what is new, for its tab's title and its dock, but animates nothing and asks
 for no frame of its own, and it paints once it is shown. A tab closes when its

@@ -9,7 +9,7 @@ fn the_session_hears_only_the_modifiers_let_go_after_its_chord() {
         let heard = keys.hand(
             None,
             ROOT,
-            screen,
+            session(screen),
             Hearer::default(),
             Vec::new(),
             Some((held, None)),
@@ -19,7 +19,7 @@ fn the_session_hears_only_the_modifiers_let_go_after_its_chord() {
     let heard = keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         vec![to(ROOT, Surface::Root(0), tab(true), CTRL_SHIFT)],
         None,
@@ -42,7 +42,7 @@ fn the_session_hears_only_the_modifiers_let_go_after_its_chord() {
     let heard = keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         Vec::new(),
         Some((CTRL, None)),
@@ -52,7 +52,7 @@ fn the_session_hears_only_the_modifiers_let_go_after_its_chord() {
     let heard = keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         Vec::new(),
         Some((Modifiers::NONE, None)),
@@ -62,7 +62,7 @@ fn the_session_hears_only_the_modifiers_let_go_after_its_chord() {
     let heard = keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         Vec::new(),
         Some((CTRL, None)),

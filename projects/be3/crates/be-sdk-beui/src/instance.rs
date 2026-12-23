@@ -160,8 +160,7 @@ impl<A: BeuiRoot> Parts<A> {
         let tabs = Rc::clone(&self.docked);
         let host = self.host.clone();
         RenderFn::new(move |_: WindowHandle| {
-            let link = tabs.link(host.clone(), editor, chrome.listed(), docked);
-            tabs.provide_slot(link, docked, &host, editor);
+            tabs.provide_slot(&host, editor, chrome.listed(), docked);
             let custom = Rc::clone(&custom);
             let view: Rc<dyn Fn() -> beui::styled::Root> =
                 Rc::new(move || match custom.borrow_mut().take() {
@@ -211,14 +210,22 @@ impl<A: BeuiRoot> Parts<A> {
         })
     }
 
-    fn display_content(&self, display: u32) -> RenderFn<WindowHandle, NodeId> {
+    fn display_content(&self, display: u32, docked: bool) -> RenderFn<WindowHandle, NodeId> {
         let Some(editor) = self.views.borrow().editor.as_deref().copied() else {
             return empty();
         };
+        let tabs = Rc::clone(&self.docked);
+        let host = self.host.clone();
         RenderFn::new(move |_: WindowHandle| {
+            let view = be_sdk::ViewId::display(display);
+            let shown = tabs.on_display(&host, view, editor, docked, move || {
+                beui::reactive::view! {
+                    <A::Display editor display />
+                }
+            });
             beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::None>
-                    <A::Display editor display />
+                    {shown}
                 </beui::styled::Root>
             }
             .child()
@@ -395,7 +402,9 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             ViewPlacement::Parent(ParentView::Main) => self.frame_content(docked),
             ViewPlacement::Parent(ParentView::Preview) => self.preview_content(),
             ViewPlacement::Parent(ParentView::ArtifactSettings) => self.settings_content(),
-            ViewPlacement::Host(HostView::Display(display)) => self.display_content(display),
+            ViewPlacement::Host(HostView::Display(display)) => {
+                self.display_content(display, docked)
+            }
             ViewPlacement::Dock => self.tab_content(view.id.0),
             ViewPlacement::Host(HostView::Window) | ViewPlacement::Anchored => empty(),
         }

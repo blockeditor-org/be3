@@ -12,6 +12,7 @@ use std::{
 
 use be_lib_geometry::pos2;
 use be_lib_layers::{Area, LayerId, LayerInput, LayerList, WindowLayers};
+use be_lib_ui_types::ScreenInputState;
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
 use be_sdk_api::Fonts;
@@ -48,7 +49,7 @@ use beui::{
 
 use crate::{
     ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST,
-    CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE,
+    CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, DOCK_LAYER,
     FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER,
     MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE, PAIRING_TITLE,
     PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE,
@@ -61,6 +62,7 @@ mod arguments;
 mod carried;
 mod dialogs;
 mod displays;
+mod dock;
 mod lock;
 mod menu;
 mod notices;
@@ -269,6 +271,8 @@ struct Root {
     stack_following: Rc<RefCell<Option<be_sdk_root::stack::Following>>>,
     /// The session's screen lock as the host said last, until a frame shows it.
     lock_state: Rc<RefCell<Option<LockState>>>,
+    /// What the host said last happened at the edges of its displays the root's dock watches.
+    screen_input: Rc<RefCell<Option<ScreenInputState>>>,
     /// Whether the host can lock the session and it is not locked, as the host said last: Super+L
     /// asks it to lock then (`host.lock-session`).
     lockable: Rc<Cell<bool>>,
@@ -289,6 +293,8 @@ struct Root {
     /// The notice over the session's editor (`SessionNotice`), which beui draws, made on its
     /// first frame.
     session_notice: Rc<RefCell<Option<BeuiSurface>>>,
+    /// Its dock, while its session's editor declares one.
+    dock: Rc<RefCell<Option<dock::RootDock>>>,
     /// What that notice shows, which `settle_session` sets.
     session_notice_shown: Rc<Cell<Option<Signal<Option<SessionShown>>>>>,
     /// Wakes the root, and so its host, for a frame its beui document wants.
@@ -595,6 +601,7 @@ impl Root {
             stack_watchers: Rc::default(),
             stack_following: Rc::default(),
             lock_state: Rc::default(),
+            screen_input: Rc::default(),
             lockable: Rc::default(),
             lock: Rc::default(),
             session: Rc::default(),
@@ -603,6 +610,7 @@ impl Root {
             followed_focus: Rc::default(),
             focused_children: Rc::default(),
             session_notice: Rc::default(),
+            dock: Rc::default(),
             session_notice_shown: Rc::default(),
             waker,
             told: Rc::default(),
@@ -810,6 +818,7 @@ impl Root {
         self.clone().hear_saving();
         be_wasm_ops::guest::spawn(self.clone().hear_close());
         be_wasm_ops::guest::spawn(self.clone().hear_displays());
+        be_wasm_ops::guest::spawn(self.clone().hear_screen_input());
         be_wasm_ops::guest::spawn(self.clone().hear_core());
         Ok(())
     }
@@ -1308,6 +1317,17 @@ impl Root {
         }
     }
 
+    /// Keeps what happens at the edges of the displays as it comes, for the root's dock to bring
+    /// out the bands that hide there, until the host stops answering.
+    async fn hear_screen_input(self) {
+        let mut seen = 0;
+        while let Ok(input) = host::screen_input(seen).await {
+            seen = input.generation;
+            *self.screen_input.borrow_mut() = Some(input.state);
+            self.waker.wake();
+        }
+    }
+
     /// Opens the browser sign-in pages the stack's instance `stack` asks to open, through its
     /// host as sign-in pages, while the root reaches the stack through it. A host that opens a
     /// page only within a press (`opens-pages-only-in-a-press`, a browser) is handed none: the
@@ -1612,8 +1632,22 @@ impl Root {
         {
             return;
         }
-        let told = self.embedding.borrow_mut().cycle_focus(None, back);
+        let told = self
+            .embedding
+            .borrow_mut()
+            .cycle_focus(None, DOCK_LAYER, back);
         self.heard(&told);
+    }
+
+    /// Hands the chords nothing on its dock took on to the session's editor, whose dock it is.
+    fn keys_on(&self) {
+        let unheard = match &mut *self.dock.borrow_mut() {
+            Some(dock) => dock.surface().take_unheard_keys(),
+            None => return,
+        };
+        for chord in unheard {
+            self.embedding.borrow_mut().press_in_screen(chord);
+        }
     }
 
     /// Moves the keyboard on from a surface of its own whose document Tab went past an end
@@ -1647,18 +1681,19 @@ impl Root {
         loop {
             let (told, own) = self.embedding.borrow_mut().tab_on(None, from, past);
             self.heard(&told);
-            let Some(own) = own else {
-                return;
-            };
-            let mut focused = false;
-            self.each_surface(&mut |surface| {
-                if surface.id() == own {
-                    focused = surface.tab_into(into);
-                }
-            });
             let Some(now) = self.embedding.borrow().focused(None).map(|layer| layer.id) else {
                 return;
             };
+            // A view something placed in it fills has no stops of its own.
+            let mut focused = own.is_none()
+                && !self
+                    .with_children(|children| children.is_filled(now))
+                    .unwrap_or_default();
+            self.each_surface(&mut |surface| {
+                if Some(surface.id()) == own {
+                    focused = surface.tab_into(into);
+                }
+            });
             if focused || passed.contains(&now) {
                 return;
             }
@@ -1760,6 +1795,9 @@ impl Root {
         }
         if let Some(notice) = &mut *self.session_notice.borrow_mut() {
             notice.input(own);
+        }
+        if let Some(dock) = &mut *self.dock.borrow_mut() {
+            dock.surface().input(own);
         }
         if let Some(dialog) = &mut *self.dialog.borrow_mut() {
             dialog.surface.input(own);
@@ -2710,6 +2748,7 @@ impl frames::exports::Guest for Root {
             be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
             layers.extend(root.session_frame(time).await);
             root.tab_on();
+            root.keys_on();
             layers.extend(root.session_notice_layer());
             // Its accounts while the block stack waits for one, over the app, taking every press.
             if let Some(accounts) = &*root.onboarding.borrow() {
@@ -2809,6 +2848,8 @@ impl frames::exports::Guest for Root {
                 _ => None,
             };
             root.embedding.borrow_mut().intercept_for(interceptor);
+            let dock = root.dock.borrow().as_ref().map(dock::RootDock::interceptor);
+            root.embedding.borrow_mut().intercept_by(dock);
             let mut own = Vec::new();
             root.each_surface(&mut |surface| own.push((surface.id(), surface.serial())));
             let told = root.embedding.borrow_mut().own_surfaces(own);
@@ -2857,7 +2898,17 @@ impl frames::exports::Guest for Root {
             root.heard(&presented);
             root.follow_focus();
             let mut embedding = root.embedding.borrow_mut();
-            let requests = embedding.requests(None);
+            // A surface of its own asks for what an app's screen does (a splitter's cursor).
+            let own = |surface| {
+                let mut asks = None;
+                root.each_surface(&mut |own| {
+                    if own.id() == surface {
+                        asks = Some(own.requests().clone());
+                    }
+                });
+                asks
+            };
+            let requests = embedding.requests(None, own);
             // Its documents want a frame at once (one heard input or was woken) or later.
             let documents = [&root.own, &root.toasts, &root.menu, &root.session_notice]
                 .into_iter()
@@ -2867,6 +2918,7 @@ impl frames::exports::Guest for Root {
                 .borrow()
                 .as_ref()
                 .and_then(|dialog| dialog.surface.next());
+            let dock = root.dock.borrow().as_ref().and_then(dock::RootDock::next);
             let lock = root.lock.borrow().as_ref().and_then(|locked| {
                 let screens = locked.screens.iter();
                 screens.filter_map(|screen| screen.surface.next()).min()
@@ -2886,6 +2938,7 @@ impl frames::exports::Guest for Root {
                 .chain(root.panels_next())
                 .chain(documents)
                 .chain(dialog)
+                .chain(dock)
                 .chain(root.palette_next())
                 .chain(root.carried_next(&embedding))
                 .chain(root.close_wait_next())
@@ -2901,6 +2954,7 @@ impl frames::exports::Guest for Root {
                 let accounts = root.onboarding.borrow();
                 match focused.id {
                     DIALOG_LAYER => dialog.as_ref()?.surface.ime(focused),
+                    DOCK_LAYER => root.dock.borrow().as_ref()?.ime(focused),
                     ONBOARDING_LAYER => accounts.as_ref()?.surface.ime(focused),
                     PALETTE_LAYER => root.palette_ime(focused),
                     locked => {
@@ -2918,13 +2972,7 @@ impl frames::exports::Guest for Root {
                 else {
                     return Vec::new();
                 };
-                let mut pastes = Vec::new();
-                root.each_surface(&mut |surface| {
-                    if surface.id() == focused {
-                        pastes = surface.pastes();
-                    }
-                });
-                pastes
+                own(focused).map(|asks| asks.pastes).unwrap_or_default()
             });
             // Its layer list only when it changed: a frame that changes none (a key settling)
             // sends none.
@@ -3103,6 +3151,9 @@ impl Root {
                 each(surface);
             }
         }
+        if let Some(dock) = &mut *self.dock.borrow_mut() {
+            each(dock.surface());
+        }
         if let Some(dialog) = &mut *self.dialog.borrow_mut() {
             each(&mut dialog.surface);
         }
@@ -3203,11 +3254,13 @@ impl paintings::exports::Guest for Root {
             Some(_) => self.session_notice.borrow().as_ref().and_then(painted),
             None => None,
         };
+        let dock = self.dock.borrow().as_ref().and_then(|dock| dock.painted());
         let session = self.session_screens();
         let pictures = self.session_pictures();
         let panels = self.panels_painted();
         let mut screens: Vec<_> = own
             .into_iter()
+            .chain(dock)
             .chain(panels)
             .chain(notice)
             .chain(menu)

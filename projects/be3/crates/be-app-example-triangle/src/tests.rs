@@ -27,6 +27,7 @@ fn region() -> ShownView {
         windows: false,
         fit: false,
         docked: false,
+        covered: false,
         host_place: None,
         origin: None,
         anchor_space: None,

@@ -84,8 +84,10 @@ pub(crate) struct Bars {
 }
 
 impl Bars {
+    /// Those of the further displays come before the first's, as its dock numbers the tabs of the
+    /// docks that join it from after its own, and every dock's tabs are views of the one editor.
     pub(crate) const fn of(display: u32) -> Self {
-        let first = SHELL_BARS + 3 * display as u64;
+        let first = SHELL_BARS - 3 * display as u64;
         Self {
             programs: TabId::new(first),
             windows: TabId::new(first + 1),
@@ -228,47 +230,30 @@ pub(crate) fn UnreadableBarsDialog(editor: Editor) -> NodeId {
 #[derive(Clone, Copy)]
 pub(crate) struct BarArea(pub(crate) Memo<Rect>);
 
-/// Where what opens from the bar goes: the larger side of the windows' area across the bar, clear
-/// of all of it. A docked bar leaves the whole area on one side. None for a bar in a real window of
-/// its own, whose place is in that window's coordinates rather than the area's.
+/// How far the display a bar is on may reach past it.
+const ANYWHERE: f32 = 1e5;
+
+/// Where what opens from the bar goes, in the coordinates of the bar's own view: the side of it
+/// away from its edge of the display, clear of all of it. None for a bar floating anywhere, whose
+/// popups have the whole display.
 fn bar_bounds() -> Memo<Option<Rect>> {
     let bar = use_dock_bar();
-    let area = use_context::<BarArea>();
-    let opens = opens_windows();
     create_memo(move || {
-        let (bar, BarArea(area)) = (bar?, area?);
-        if bar.placement().is_window() && opens.get() {
+        let bar = bar?;
+        let placement = bar.placement();
+        if placement.is_window() {
             return None;
         }
-        let area = area.get();
-        let surface = bar
-            .surface()
-            .try_get()
-            .and_then(|surface| measure(surface).get());
-        Some(surface.map_or(area, |surface| {
-            beside_bar(area, surface.rect, bar.direction())
-        }))
+        let surface = measure(bar.surface().try_get()?).get()?.rect;
+        let mut beside = Rect::from_center_size(surface.center(), Vec2::splat(ANYWHERE));
+        match placement.edge() {
+            DockEdge::Top => beside.min.y = surface.bottom(),
+            DockEdge::Bottom => beside.max.y = surface.top(),
+            DockEdge::Left => beside.min.x = surface.right(),
+            DockEdge::Right => beside.max.x = surface.left(),
+        }
+        Some(beside)
     })
-}
-
-fn beside_bar(area: Rect, bar: Rect, direction: Direction) -> Rect {
-    let (mut before, mut after) = (area, area);
-    let before_is_larger = match direction {
-        Direction::Horizontal => {
-            before.max.y = area.max.y.min(bar.top());
-            after.min.y = area.min.y.max(bar.bottom());
-            before.height() > after.height()
-        }
-        Direction::Vertical => {
-            before.max.x = area.max.x.min(bar.left());
-            after.min.x = area.min.x.max(bar.right());
-            before.width() > after.width()
-        }
-    };
-    match before_is_larger {
-        true => before,
-        false => after,
-    }
 }
 
 pub(crate) fn bar_direction() -> Memo<Direction> {
@@ -298,7 +283,6 @@ pub(crate) struct Shell {
     pub(crate) windows: DeskWindows,
     pub(crate) clock: ReadSignal<String>,
     pub(crate) layouts: Layouts,
-    pub(crate) edges: super::edges::HiddenEdges,
     /// How large the first display's status bar is.
     status: Signal<Vec2>,
 }
@@ -318,7 +302,6 @@ impl Shell {
             windows,
             clock: wall_clock(),
             layouts,
-            edges: super::edges::HiddenEdges::new(workspace.editor()),
             status: create_signal(Vec2::ZERO),
         }
     }

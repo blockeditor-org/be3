@@ -83,8 +83,8 @@ impl Floating {
             metrics: ViewportMetrics {
                 logical: size,
                 visible: Pos2::ZERO,
-                pixel_width: (size.x * self.raster).ceil().max(1.0) as u32,
-                pixel_height: (size.y * self.raster).ceil().max(1.0) as u32,
+                pixel_width: crate::pixels_over(size.x, self.raster),
+                pixel_height: crate::pixels_over(size.y, self.raster),
                 scale_factor: self.raster,
                 raster: self.raster,
             },

@@ -1329,6 +1329,16 @@ pub mod types {
         pub focus: Option<DockTabPath>,
     }
 
+    /// A picture a tab shows. `name` is made of what it shows, so the same
+    /// picture has the same name everywhere. `pixels` are left out where the
+    /// declaration the dock made before this one has a picture of that name.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockPicture {
+        pub name: u64,
+        pub pixels: Option<super::types::Picture>,
+    }
+
     /// How a declared tab looks. `key` names it for good, across runs, in
     /// the declaring instance: what a layout is saved under, which the host
     /// prefixes when it splices. `glyph` is a glyph of the host's icon font,
@@ -1355,7 +1365,7 @@ pub mod types {
         /// come back from what the tab does with the pointer.
         pub notice: Option<String>,
         /// Shown in place of the glyph.
-        pub picture: Option<super::types::Picture>,
+        pub picture: Option<DockPicture>,
         /// Whether the tab's menu offers full screen.
         pub may_fullscreen: bool,
         /// The menu of the tab's view, with the actions it names, which the
@@ -1604,8 +1614,8 @@ pub mod types {
         /// the child's `child-request`s. What the root hosted before it
         /// took the last restore asked shows a smaller count.
         pub restored: u64,
-        /// What the dock's own docked bars leave of it, in the points of the
-        /// view that declares it. `none` for a dock joined in place of a tab
+        /// What the dock's own docked bars leave of it, in points from the
+        /// corner of the display it is on. `none` for a dock joined in place of a tab
         /// of another app's.
         pub area: Option<be_lib_geometry::Rect>,
         /// Where the floating window of each tab in one is, empty for a dock
@@ -1674,15 +1684,6 @@ pub mod types {
         pub place: DockWindowPlace,
     }
 
-    /// `area` is the rectangle the tab covers, in the points of the view
-    /// that shows the tab's body; `none` covers the whole dock.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockFullscreen {
-        pub tab: DockTabPath,
-        pub area: Option<be_lib_geometry::Rect>,
-    }
-
     /// `none` pops the bar out into a window where it now is.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -1719,18 +1720,17 @@ pub mod types {
         pub hidden: bool,
     }
 
-    /// What a hosted dock asks of its holder: to show a tab, to replace the
-    /// group with a layout (restoring one saved, or a fresh one to reset),
-    /// to show a tab full screen (`none` leaves full screen), or to place,
-    /// move, hide or show one of its bars. `place-window` puts the floating
-    /// window holding a tab somewhere, showing it unless that is `hidden`;
-    /// the root keeps it inside what the display's bars leave.
+    /// What a hosted dock asks of its holder: to show a tab, to replace the group with a layout
+    /// (restoring one saved, or a fresh one to reset), to show a tab full screen, covering the
+    /// display it is on (`none` leaves full screen), or to place, move, hide or show one of its
+    /// bars. `place-window` puts the floating window holding a tab somewhere, showing it unless
+    /// that is `hidden`; the root keeps it inside what the display's bars leave.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
         Show(DockTabPath),
         Restore(DockLayout),
-        Fullscreen(Option<DockFullscreen>),
+        Fullscreen(Option<DockTabPath>),
         PlaceBar(DockBarPlace),
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
@@ -5472,9 +5472,9 @@ pub use types::{
 pub use types::{
     DockAlign, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement,
     DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
-    DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge,
-    DockFullscreen, DockGroup, DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout,
-    DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPlace,
+    DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge, DockGroup,
+    DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockMode,
+    DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPicture, DockPlace,
     DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize,
     DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
 };

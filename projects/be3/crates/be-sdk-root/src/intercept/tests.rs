@@ -2,7 +2,7 @@ use be_lib_layers::{LayerId, Surface};
 use be_lib_ui_types::KeyChord;
 use be_lib_ui_types::input::{Input, Key, Keystroke, Modifiers};
 
-use super::{Handed, Hearer, Intercepting};
+use super::{Handed, HandsTo, Hearer, Intercepting, Interceptor};
 use crate::Delivery;
 
 const ROOT: LayerId = LayerId(0);
@@ -46,6 +46,11 @@ fn to(target: LayerId, surface: Surface, input: Input, modifiers: Modifiers) -> 
 }
 
 /// The session's editor intercepts Ctrl+Tab and Ctrl+Shift+Tab, as the workspace does.
+/// Where the session's chords go: to `screen`.
+fn session(screen: Option<Handed>) -> HandsTo {
+    HandsTo { screen, by: None }
+}
+
 fn intercepting() -> Intercepting {
     Intercepting {
         chords: vec![
@@ -57,6 +62,7 @@ fn intercepting() -> Intercepting {
 }
 
 mod a_chord_handed_to_the_focus_keeps_its_place_among_what_follows;
+mod a_chord_the_roots_dock_takes_goes_to_it_before_the_session;
 mod a_tap_of_super_alone_reaches_the_session_beside_the_key;
 mod a_view_that_wants_every_key_loses_them_to_super_escape_alone;
 mod the_session_hears_only_the_modifiers_let_go_after_its_chord;

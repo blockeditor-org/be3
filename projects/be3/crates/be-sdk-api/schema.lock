@@ -705,10 +705,6 @@ enum DockEdge
   3 Left
   4 Right
 
-struct DockFullscreen
-  1 tab
-  2 area
-
 struct DockGroup
   1 key
   2 pinned
@@ -798,6 +794,10 @@ struct DockPane
   8 empty
   9 bare
   10 hide_empty_bar
+
+struct DockPicture
+  1 name
+  2 pixels
 
 enum DockPlace
   1 Area
@@ -1035,9 +1035,10 @@ struct FrameReport
   11 description
   12 retired actions
   13 anchored
-  14 work_area
+  14 retired work_area
   15 backdrop
   16 laid_view
+  17 work_area
 
 struct FrameSpec
   1 chrome
@@ -2814,9 +2815,12 @@ interface displays
   2 displays_watch.next
   3 desktop_bar_watch.new
   4 desktop_bar_watch.next
-  5 screen_input_watch.new
-  6 screen_input_watch.next
-  7 set_screen_input
+  5 retired screen_input_watch.new
+  6 retired screen_input_watch.next
+  7 retired set_screen_input
+  8 screen_input_watch.new
+  9 screen_input_watch.next
+  10 set_screen_input
 
 interface dock
   1 dock_watch.new
@@ -2962,7 +2966,9 @@ interface windows
   6 picks_windows_watch.next
   7 pickable_windows_watch.new
   8 pickable_windows_watch.next
-  9 super_kept_watch.new
-  10 super_kept_watch.next
+  9 retired super_kept_watch.new
+  10 retired super_kept_watch.next
   11 pick
   12 unpick
+  13 super_kept_watch.new
+  14 super_kept_watch.next
