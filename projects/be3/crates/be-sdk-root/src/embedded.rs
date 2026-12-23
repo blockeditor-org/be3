@@ -230,6 +230,8 @@ struct State {
     /// The editors the root closed that the app has yet to answer for, by when on the frame clock
     /// the root gives up on each.
     closing: HashMap<EditorInstanceId, (Duration, UnansweredClose)>,
+    /// How many closes the root gave up on (`Embedded::give_up_closes`).
+    given_up: usize,
     /// What the instance was last granted (`Embedded::regrant`).
     grants: GrantsHeld,
     /// The app's name, once its host opened an editor in it (`open_editor`): the label of the
@@ -541,6 +543,7 @@ impl Embedded {
             kinds: HashMap::default(),
             served: HashMap::default(),
             closing: HashMap::default(),
+            given_up: 0,
             grants: GrantsHeld {
                 audio: true,
                 extensions: None,
@@ -1014,30 +1017,40 @@ impl Embedded {
         !self.state.borrow().closing.is_empty()
     }
 
-    /// Answers once it answered every close asked of it, or stopped, or one is given up on
-    /// (`closes_due`), which leaves it still closing some (`closes_any`).
-    pub(crate) async fn closes_answered(&self) {
+    /// Answers once it has no close left to answer (`closes_any`), whether it answered them all:
+    /// one that stopped, or that the root gave up on (`give_up_closes`), did not.
+    pub(crate) async fn closes_answered(&self) -> bool {
+        let given_up = self.state.borrow().given_up;
         std::future::poll_fn(|context| {
             let mut state = self.state.borrow_mut();
-            let due = state.closing.values().map(|(due, _)| *due).min();
-            if state.failure.is_some() || due.is_none_or(|due| due <= crate::now()) {
-                return Poll::Ready(());
+            if state.failure.is_some() || state.closing.is_empty() {
+                return Poll::Ready(state.closing.is_empty() && state.given_up == given_up);
             }
             state.waiting.push(context.waker().clone());
             Poll::Pending
         })
-        .await;
+        .await
     }
 
-    /// When on the frame clock the next of its closes unanswered is given up on, past `now`: what
-    /// waits for one given up on by then is woken.
-    pub(crate) fn closes_due(&self, now: Duration) -> Option<Duration> {
+    /// Lets go of each editor it has yet to answer the close of `IDLE_TIMEOUT` after that was
+    /// asked, by the frame clock's `now`, as if it had: whether there was any, and when the next
+    /// is due.
+    pub(crate) fn give_up_closes(&self, now: Duration) -> (bool, Option<Duration>) {
         let mut state = self.state.borrow_mut();
-        if state.closing.values().any(|(due, _)| *due <= now) {
-            state.wake();
+        if state.failure.is_some() {
+            return (false, None);
         }
-        let dues = state.closing.values().map(|(due, _)| *due);
-        dues.filter(|due| *due > now).min()
+        let closing = state.closing.iter();
+        let late: Vec<EditorInstanceId> = closing
+            .filter(|(_, (due, _))| *due <= now)
+            .map(|(editor, _)| *editor)
+            .collect();
+        state.given_up += late.len();
+        for editor in &late {
+            state.closed(*editor);
+        }
+        let next = state.closing.values().map(|(due, _)| *due).min();
+        (!late.is_empty(), next)
     }
 
     /// The root let go of the app: it is framed no more, and stops once nothing holds it. What
@@ -1341,6 +1354,11 @@ impl Embedded {
     /// The app's name in words, once its host opened an editor in it (`open_editor`).
     pub fn name(&self) -> Option<String> {
         self.state.borrow().name.clone()
+    }
+
+    /// Its name in words, else its id.
+    pub(crate) fn in_words(&self) -> String {
+        self.name().unwrap_or_else(|| self.app())
     }
 
     /// Stops the app, for `why`, as be-host's Running Apps panel kills or crashes one of its

@@ -207,6 +207,7 @@ mod puts_a_contact_offer_aside_and_removes_a_contact;
 mod quick_opens_a_file_from_the_workspace;
 mod quick_opens_a_text_by_a_word_inside_it;
 mod quitting_right_after_closing_a_tab_waits_for_its_last_edits;
+mod quitting_while_an_app_is_closing_an_editor_can_be_cancelled_or_not_wait;
 mod reopening_a_block_keeps_the_view_the_person_moved;
 mod resizing_the_window_draws_the_workspace_and_its_files_at_the_new_size_in_the_same_frame;
 mod revision_history_previews_and_restores_a_text_file;
@@ -284,6 +285,28 @@ fn share_link(host: &mut HostTest) -> String {
 
 /// The question the root asks before it closes with changes not saved.
 const DISCARD: &str = "AlertDialog \"Discard unsaved changes?\"";
+
+/// What the root says it waits for before it closes (`quitting`).
+const WAITING: &str = "AlertDialog \"Waiting for Text to finish closing\"";
+
+/// A host whose text was typed in and its tab closed while its app is slow, and the window right
+/// after, twice, with what it waits for said a moment later.
+fn quitting() -> HostTest {
+    let mut host = HostTest::start(Options::default());
+    add_to_my_files(&mut host, "Text");
+    host.click("#text.surface");
+    host.run(&["type", "Kept"]);
+    host.run(&["hold", "be3.text"]);
+    host.click("Button \"Close tab\"");
+    host.run(&["--no-settle", "close"]);
+    host.run(&["--no-settle", "pause", "500"]);
+    let tree = host.run(&["--no-settle", "tree"]);
+    assert!(!tree.contains(WAITING), "it may be about to finish");
+    host.run(&["--no-settle", "close"]);
+    host.run(&["--no-settle", "pause", "700"]);
+    host.wait(WAITING);
+    host
+}
 
 fn add_to_my_files(host: &mut HostTest, label: &str) {
     start_adding_to_my_files(host, label);

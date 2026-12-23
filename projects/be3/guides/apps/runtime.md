@@ -548,8 +548,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   - closing it, the root lets go of its place at once and takes the grant back once the app
     answered, on which the instance drops what it held for the editor. Until then the root tells
     its host something is unsaved (`InStep::unsaved`), so quitting asks the root, which waits
-    (`be_sdk_root::closes_answered`), half a minute at most; an app that stops first, or is stopped
-    idle after that long, is said in a toast to have maybe lost its last changes;
+    (`be_sdk_root::closes_answered`) and, once that takes a while, says for which app, with a way to
+    close anyway. After half a minute the root gives up on the close and takes the grant back; a
+    toast says the app's last changes may be lost, as when it stops without answering;
   - what the root shows of an editor's children, what it saw of them and what its docks have
     for the editor, the instance tells the editor (`show-children`, `tell-placer`, `dock`;
     projects/be3/guides/apps/children.md, Under a root).
