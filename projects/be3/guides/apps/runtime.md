@@ -213,7 +213,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   its next resume), or else ahead of the next frame, so it routes by the
   layers it drew last; the host does not await the answer, which the root
   gives once it has routed. `Root::drag_files` (`input.drag-files`) hands it
-  files dragged over the window from outside it, in order with that input:
+  files dragged over the window from outside it, in order with that input,
+  which it carries over the views as it does what an editor drags
+  (`Embedding::carried`; projects/be3/guides/apps/host_services.md):
   a dropped file goes by an id the host keeps it under, never its bytes. The
   root reads it a chunk at a time (`host.read-dropped`, which the host reads
   off the frame's thread) into the stack (`stack.store-dropped`), which seals

@@ -87,19 +87,18 @@ fn scaled_deltas(mut input: Input, scale: f32) -> Input {
 pub enum Routed<T> {
     /// Input for `target`, with its positions in `target`'s own coordinates.
     Input { target: T, input: Input },
-    /// A drag the host carries between surfaces (`Router::start_drag`).
-    Drag { target: T, drag: Drag<T> },
+    /// A drag the host carries between surfaces (`Router::start_drag`, `Router::carry_in`).
+    Drag { target: T, drag: Drag },
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Drag<T> {
+pub enum Drag {
     /// The carry is over `target` at this point, in its coordinates.
     Over(Pos2),
     /// The carry left `target`, or ended elsewhere.
     Left,
-    /// The carry was let go over `target` at this point: the host hands it the payload `from`
-    /// started the drag with.
-    Dropped { at: Pos2, from: T },
+    /// The carry was let go over `target` at this point: the host hands it what was carried.
+    Dropped(Pos2),
 }
 
 /// Which pointer an event is of: each holds its own presses.
@@ -151,7 +150,9 @@ struct Press<T> {
 struct Carry<T> {
     /// The pointer that carries, whose moves and release are the carry's.
     pointer: Pointer,
-    from: T,
+    /// The surface it came from; none for what came from outside the window, which no press of
+    /// the window's holds and no release of its drops.
+    from: Option<T>,
     over: Option<T>,
 }
 
@@ -850,11 +851,39 @@ impl<T: Copy + Eq + Debug> Router<T> {
         }
         self.carry = Some(Carry {
             pointer,
-            from,
+            from: Some(from),
             over: None,
         });
         if let Some(at) = self.carried_at() {
             self.carry_over(test, at, &mut out);
+        }
+        out
+    }
+
+    /// Something is carried over the window from outside it, where the mouse is: until it is
+    /// let go of (`drop_carried`) or put down, the surface under the mouse hears it over it and
+    /// no surface the mouse. Nothing while something is carried already.
+    pub fn carry_in<H: HitTest<Target = T>>(&mut self, test: &H) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        if self.carry.is_none() {
+            self.carry = Some(Carry {
+                pointer: Pointer::Mouse,
+                from: None,
+                over: None,
+            });
+            if let Some(at) = self.pointer {
+                self.carry_over(test, at, &mut out);
+            }
+        }
+        out
+    }
+
+    /// What is carried is let go of where its pointer is: the surface there hears the drop.
+    pub fn drop_carried<H: HitTest<Target = T>>(&mut self, test: &H) -> Vec<Routed<T>> {
+        let mut out = Vec::new();
+        match self.carried_at() {
+            Some(at) => self.drop_carry(test, at, &mut out),
+            None => self.end_carry(&mut out),
         }
         out
     }
@@ -880,7 +909,10 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 });
             }
         }
-        if self.carry.is_some_and(|carry| covered(&carry.from)) {
+        if self
+            .carry
+            .is_some_and(|carry| carry.from.as_ref().is_some_and(covered))
+        {
             self.end_carry(&mut out);
         }
         let mut told = Vec::new();
@@ -941,7 +973,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
         }
         if let Some(carry) = &mut self.carry {
-            if carry.from == target {
+            if carry.from == Some(target) {
                 let pointer = carry.pointer;
                 self.carry = None;
                 self.presses.retain(|press| press.pointer != pointer);
@@ -989,7 +1021,8 @@ impl<T: Copy + Eq + Debug> Router<T> {
         }
         if self.carries(Pointer::Mouse) {
             self.release(Pointer::Mouse, button);
-            if !self.pressing(Pointer::Mouse) {
+            let held = self.carry.is_some_and(|carry| carry.from.is_some());
+            if held && !self.pressing(Pointer::Mouse) {
                 self.drop_carry(test, at, out);
                 self.left_into(test.hit(at), out);
             }
@@ -1265,10 +1298,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
         {
             out.push(Routed::Drag {
                 target,
-                drag: Drag::Dropped {
-                    at: local,
-                    from: carry.from,
-                },
+                drag: Drag::Dropped(local),
             });
         }
     }
