@@ -3,10 +3,11 @@ use be_sdk_api::{DockTabPath, ViewState};
 use beui::Image;
 use beui::dock::{
     DockAlign, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
-    DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredTab, DockDragStage,
-    DockEdge, DockHosted, DockMode, DockOutside, DockOutsidePlace, DockRequest, DockSnap, DockSpec,
-    DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane, DockSpecPlace,
-    DockSpecWindow, DockState, DockWindowPlace, SplitSize, TabId,
+    DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
+    DockDragStage, DockEdge, DockHosted, DockMode, DockOutside, DockOutsidePlace, DockRequest,
+    DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane,
+    DockSpecPlace, DockSpecWindow, DockState, DockWindowPlace, SplitSize, TabId, joined_host,
+    joined_key,
 };
 use beui::icons::Glyph;
 
@@ -103,6 +104,7 @@ fn spec_node(node: &DockSpecNode, path: PathOf<'_>, empty: EmptyOf<'_>) -> api::
                             key: key.clone(),
                             pinned: *pinned,
                             child: None,
+                            joined: None,
                             title: String::new(),
                         },
                         root: Box::new(spec_node(root, path, empty)),
@@ -134,21 +136,19 @@ fn spec_node(node: &DockSpecNode, path: PathOf<'_>, empty: EmptyOf<'_>) -> api::
     }
 }
 
-/// Names each group as the declaration does (`DockDeclaredGroup`), so a group's title reaches the
-/// host as it came from it.
-fn title_groups(node: &mut api::DockNode, title: &dyn Fn(&str) -> Option<String>) {
+/// Has each group say with `name` what the declaration says of it: its title
+/// (`DockDeclaredGroup`), or the tab a joined dock took the place of (`DockDeclaredHost`).
+fn name_groups(node: &mut api::DockNode, name: &dyn Fn(&mut api::DockGroup)) {
     match node {
         api::DockNode::Split { first, second, .. } => {
-            title_groups(first, title);
-            title_groups(second, title);
+            name_groups(first, name);
+            name_groups(second, name);
         }
         api::DockNode::Pane { entries, .. } => {
             for entry in entries {
                 if let api::DockEntry::Group { group, root } = entry {
-                    if let Some(named) = title(&group.key) {
-                        group.title = named;
-                    }
-                    title_groups(root, title);
+                    name(group);
+                    name_groups(root, name);
                 }
             }
         }
@@ -186,20 +186,29 @@ pub fn declaration_to_api(
 ) -> api::DockDeclaration {
     let spec = &declaration.spec;
     let mut nodes = spec_nodes(spec, path, empty);
-    let title = |key: &str| declaration.group_title(key).map(str::to_owned);
-    if let Some(main) = &mut nodes.main {
-        title_groups(main, &title);
-    }
-    for window in &mut nodes.windows {
-        if let Some(root) = &mut window.root {
-            title_groups(root, &title);
+    let name = |group: &mut api::DockGroup| {
+        if let Some(title) = declaration.group_title(&group.key) {
+            group.title = title.to_owned();
         }
+        let host = joined_host(&group.key).and_then(|host| declaration.host(host));
+        group.joined = host.and_then(|host| {
+            Some(api::DockJoinedTab {
+                tab: path(host.tab.tab)?,
+                shown: host.focus.and_then(path),
+            })
+        });
+    };
+    let windows = nodes.windows.iter_mut();
+    let windows = windows.filter_map(|window| window.root.as_mut());
+    for root in nodes.main.iter_mut().chain(windows) {
+        name_groups(root, &name);
     }
     api::DockDeclaration {
         tree: api::DockTree::flatten(&nodes, spec.focus.and_then(path)),
         tabs: declaration
             .tabs
             .iter()
+            .chain(declaration.hosts.iter().map(|host| &host.tab))
             .filter_map(|tab| {
                 Some(api::DockTab {
                     tab: path(tab.tab)?,
@@ -327,6 +336,23 @@ fn nodes_spec(nodes: &api::DockNodes, tab: TabOf<'_>) -> DockSpec {
     }
 }
 
+fn each_group(node: &api::DockNode, each: &mut dyn FnMut(&api::DockGroup, &api::DockNode)) {
+    match node {
+        api::DockNode::Split { first, second, .. } => {
+            each_group(first, each);
+            each_group(second, each);
+        }
+        api::DockNode::Pane { entries, .. } => {
+            for entry in entries {
+                if let api::DockEntry::Group { group, root } = entry {
+                    each(group, root);
+                    each_group(root, each);
+                }
+            }
+        }
+    }
+}
+
 pub(crate) fn declaration_from_api(
     declaration: &api::DockDeclaration,
     paths: &mut Paths,
@@ -341,7 +367,7 @@ pub(crate) fn declaration_from_api(
             .map(|focus| paths.tab(focus)),
         ..spec
     };
-    let tabs = declaration
+    let mut tabs: Vec<DockDeclaredTab> = declaration
         .tabs
         .iter()
         .map(|tab| DockDeclaredTab {
@@ -386,6 +412,36 @@ pub(crate) fn declaration_from_api(
             pane: bar.pane.as_ref().map(|pane| paths.tab(pane)),
         })
         .collect();
+    let mut hosts = Vec::new();
+    // The groups of docks joined within one this dock holds, whose keys name no tab of it.
+    let mut within = Vec::new();
+    let mut find_hosts = |group: &api::DockGroup, root: &api::DockNode| {
+        let Some(joined) = &group.joined else {
+            return;
+        };
+        let host = paths.tab(&joined.tab);
+        let Some(at) = tabs.iter().position(|tab| tab.tab == host) else {
+            return;
+        };
+        let tab = tabs.remove(at);
+        if group.key != joined_key(host) {
+            within.push(DockDeclaredGroup {
+                key: group.key.clone(),
+                title: tab.title,
+            });
+        } else {
+            hosts.push(DockDeclaredHost {
+                tab,
+                root: api_node(root, &mut |path| Some(paths.tab(path))),
+                focus: joined.shown.as_ref().map(|shown| paths.tab(shown)),
+            });
+        }
+    };
+    let windows = nodes.windows.iter();
+    let windows = windows.filter_map(|window| window.root.as_ref());
+    for root in nodes.main.iter().chain(windows) {
+        each_group(root, &mut find_hosts);
+    }
     let groups = nodes
         .groups()
         .into_iter()
@@ -394,6 +450,7 @@ pub(crate) fn declaration_from_api(
             key: group.key.clone(),
             title: group.title.clone(),
         })
+        .chain(within)
         .collect();
     Some(DockDeclaration {
         spec,
@@ -401,7 +458,7 @@ pub(crate) fn declaration_from_api(
         dialogs,
         bars,
         groups,
-        hosts: Vec::new(),
+        hosts,
     })
 }
 

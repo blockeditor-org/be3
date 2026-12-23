@@ -170,6 +170,7 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-root-accounts-ui:be-root-accounts-ui",
                 "//projects/be3/crates/be-sdk-api:be-sdk-api",
+                "//projects/be3/crates/be-sdk-beui-dock:be-sdk-beui-dock",
                 "//projects/be3/crates/be-sdk-beui-root:be-sdk-beui-root",
                 "//projects/be3/crates/be-sdk-root:be-sdk-root",
                 "//projects/be3/crates/be-wasm-gpu-guest:be-wasm-gpu-guest",

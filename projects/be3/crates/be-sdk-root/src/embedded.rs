@@ -1884,7 +1884,7 @@ impl Embedded {
 
     /// Runs one the person picked from its view's menu, which lets the editor open the palette
     /// for its next few layout commits.
-    pub(crate) fn pick_menu(&self, view: ViewRef, id: String, anchor: Option<Rect>) {
+    pub fn pick_menu(&self, view: ViewRef, id: String, anchor: Option<Rect>) {
         self.state
             .borrow_mut()
             .menu_picked

@@ -9,7 +9,10 @@ fn a_chord_handed_to_the_focus_keeps_its_place_among_what_follows() {
     let heard = keys.hand(
         None,
         ROOT,
-        focus,
+        HandsTo {
+            screen: focus,
+            ..HandsTo::default()
+        },
         vec![
             to(ROOT, Surface::Root(0), tab(true), CTRL),
             to(PALETTE, PALETTE_SURFACE, x.clone(), CTRL),
@@ -25,7 +28,10 @@ fn a_chord_handed_to_the_focus_keeps_its_place_among_what_follows() {
     let heard = keys.hand(
         None,
         ROOT,
-        Some(Handed::Screen(SESSION, SESSION_SURFACE)),
+        HandsTo {
+            screen: Some(Handed::Screen(SESSION, SESSION_SURFACE)),
+            ..HandsTo::default()
+        },
         vec![to(ROOT, Surface::Root(0), tab(false), CTRL)],
         None,
     );

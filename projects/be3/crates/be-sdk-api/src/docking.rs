@@ -413,7 +413,14 @@ impl DockDeclaration {
         }
         let declared: HashSet<&DockTabPath> = self.tabs.iter().map(|tab| &tab.tab).collect();
         let keys: HashSet<&str> = self.tabs.iter().map(|tab| tab.key.as_str()).collect();
-        let held: HashSet<&DockTabPath> = nodes.tabs().into_iter().collect();
+        let mut held: HashSet<&DockTabPath> = nodes.tabs().into_iter().collect();
+        for group in nodes.groups() {
+            if let Some(joined) = &group.joined
+                && !held.insert(&joined.tab)
+            {
+                return Err(DecodeError::MalformedPayload);
+            }
+        }
         if declared.len() != self.tabs.len()
             || keys.len() != self.tabs.len()
             || keys.contains("")

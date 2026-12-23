@@ -69,6 +69,7 @@ pub(super) fn spliced() -> DockDeclaration {
                 DockItem {
                     depth: 1,
                     kind: DockItemKind::Group(DockGroup {
+                        joined: None,
                         key: "nested".to_owned(),
                         pinned: true,
                         child: Some(NESTED),

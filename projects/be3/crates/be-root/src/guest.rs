@@ -47,7 +47,7 @@ use beui::{
 
 use crate::{
     ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST,
-    CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE,
+    CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, DOCK_LAYER,
     FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER,
     MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE, PAIRING_TITLE,
     PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE,
@@ -59,6 +59,7 @@ use crate::{
 mod carried;
 mod dialogs;
 mod displays;
+mod dock;
 mod lock;
 mod menu;
 mod notices;
@@ -290,6 +291,8 @@ struct Root {
     /// The notice over the session's editor (`SessionNotice`), which beui draws, made on its
     /// first frame.
     session_notice: Rc<RefCell<Option<BeuiSurface>>>,
+    /// Its dock, while its session's editor declares one.
+    dock: Rc<RefCell<Option<dock::RootDock>>>,
     /// What that notice shows, which `settle_session` sets.
     session_notice_shown: Rc<Cell<Option<Signal<Option<SessionShown>>>>>,
     /// Wakes the root, and so its host, for a frame its beui document wants.
@@ -584,6 +587,7 @@ impl Root {
             followed_focus: Rc::default(),
             focused_children: Rc::default(),
             session_notice: Rc::default(),
+            dock: Rc::default(),
             session_notice_shown: Rc::default(),
             waker,
             told: Rc::default(),
@@ -1700,6 +1704,9 @@ impl Root {
         if let Some(notice) = &mut *self.session_notice.borrow_mut() {
             notice.input(own);
         }
+        if let Some(dock) = &mut *self.dock.borrow_mut() {
+            dock.surface().input(own);
+        }
         if let Some(dialog) = &mut *self.dialog.borrow_mut() {
             dialog.surface.input(own);
         }
@@ -2752,6 +2759,8 @@ impl frames::exports::Guest for Root {
                 _ => None,
             };
             root.embedding.borrow_mut().intercept_for(interceptor);
+            let dock = root.dock.borrow().as_ref().map(dock::RootDock::interceptor);
+            root.embedding.borrow_mut().intercept_by(dock);
             let mut own = Vec::new();
             root.each_surface(&mut |surface| own.push((surface.id(), surface.serial())));
             let told = root.embedding.borrow_mut().own_surfaces(own);
@@ -2809,6 +2818,7 @@ impl frames::exports::Guest for Root {
                 .borrow()
                 .as_ref()
                 .and_then(|dialog| dialog.surface.next());
+            let dock = root.dock.borrow().as_ref().and_then(dock::RootDock::next);
             let lock = root.lock.borrow().as_ref().and_then(|locked| {
                 let screens = locked.screens.iter();
                 screens.filter_map(|screen| screen.surface.next()).min()
@@ -2828,6 +2838,7 @@ impl frames::exports::Guest for Root {
                 .chain(root.panels_next())
                 .chain(documents)
                 .chain(dialog)
+                .chain(dock)
                 .chain(root.palette_next())
                 .chain(root.carried_next(&embedding))
                 .chain(root.close_wait_next())
@@ -2843,6 +2854,7 @@ impl frames::exports::Guest for Root {
                 let accounts = root.onboarding.borrow();
                 match focused.id {
                     DIALOG_LAYER => dialog.as_ref()?.surface.ime(focused),
+                    DOCK_LAYER => root.dock.borrow().as_ref()?.ime(focused),
                     ONBOARDING_LAYER => accounts.as_ref()?.surface.ime(focused),
                     PALETTE_LAYER => root.palette_ime(focused),
                     locked => {
@@ -3045,6 +3057,9 @@ impl Root {
                 each(surface);
             }
         }
+        if let Some(dock) = &mut *self.dock.borrow_mut() {
+            each(dock.surface());
+        }
         if let Some(dialog) = &mut *self.dialog.borrow_mut() {
             each(&mut dialog.surface);
         }
@@ -3145,11 +3160,13 @@ impl paintings::exports::Guest for Root {
             Some(_) => self.session_notice.borrow().as_ref().and_then(painted),
             None => None,
         };
+        let dock = self.dock.borrow().as_ref().and_then(|dock| dock.painted());
         let session = self.session_screens();
         let pictures = self.session_pictures();
         let panels = self.panels_painted();
         let mut screens: Vec<_> = own
             .into_iter()
+            .chain(dock)
             .chain(panels)
             .chain(notice)
             .chain(menu)

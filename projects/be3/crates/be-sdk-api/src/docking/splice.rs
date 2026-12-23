@@ -1,8 +1,8 @@
 use super::{DockEntry, DockFloating, DockNode, DockNodes};
 use crate::{
     ChildId, DecodeError, DockBar, DockCalled, DockCompact, DockCover, DockDeclaration, DockGroup,
-    DockHome, DockHosted, DockLayout, DockOutside, DockPane, DockPlace, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockTab, DockTabPath, DockTree,
+    DockHome, DockHosted, DockJoinedTab, DockLayout, DockOutside, DockPane, DockPlace,
+    DockPlacedBar, DockPlacedWindow, DockRequest, DockTab, DockTabPath, DockTree,
 };
 
 pub fn dock_prefix(host_key: &str, block: [u8; 16]) -> String {
@@ -94,6 +94,12 @@ impl Mapping<'_> {
             DockEntry::Group { group, root } => Some(DockEntry::Group {
                 group: DockGroup {
                     key: (self.key)(&group.key),
+                    joined: group.joined.as_ref().and_then(|joined| {
+                        Some(DockJoinedTab {
+                            tab: (self.tab)(&joined.tab)?,
+                            shown: joined.shown.as_ref().and_then(self.tab),
+                        })
+                    }),
                     ..group.clone()
                 },
                 root: Box::new(self.node(root)),
@@ -295,6 +301,7 @@ impl DockDeclaration {
                 key: prefix.to_owned(),
                 pinned: true,
                 child: Some(child),
+                joined: None,
                 title,
             },
             root: Box::new(root),

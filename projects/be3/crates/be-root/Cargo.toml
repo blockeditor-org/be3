@@ -20,6 +20,7 @@ be-lib-qr = { path = "../be-lib-qr" }
 be-lib-quoted-name = { path = "../be-lib-quoted-name" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-api = { path = "../be-sdk-api" }
+be-sdk-beui-dock = { path = "../be-sdk-beui-dock" }
 be-sdk-beui-root = { path = "../be-sdk-beui-root" }
 be-sdk-root = { path = "../be-sdk-root" }
 be-wasm-gpu-guest = { path = "../be-wasm-gpu-guest" }

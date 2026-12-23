@@ -588,6 +588,9 @@ impl BeuiSurface {
         let update = output.accessibility_tree("", points);
         match &mut self.described {
             Some(kept) => {
+                let changed: std::collections::HashSet<_> =
+                    update.nodes.iter().map(|(node, _)| *node).collect();
+                kept.nodes.retain(|(node, _)| !changed.contains(node));
                 kept.nodes.extend(update.nodes);
                 kept.focus = update.focus;
                 if update.tree.is_some() {
@@ -686,6 +689,22 @@ impl BeuiSurface {
     /// surface has the focus.
     pub fn pastes(&self) -> Vec<String> {
         self.runner.windows()[0].state.requests.pastes.clone()
+    }
+
+    /// The chords the document takes ahead of what it shows of others (`KeyAt::Window`'s
+    /// `capture`), as its last frame asked: what the root's router hands it while the focus is
+    /// in one of those (`Embedding::intercept_by`).
+    pub fn intercepted_keys(&self) -> Vec<be_lib_ui_types::KeyChord> {
+        self.runner.windows()[0]
+            .state
+            .requests
+            .intercepted_keys
+            .clone()
+    }
+
+    /// Reads the document as its last frame laid it out.
+    pub fn read<R>(&mut self, read: impl FnOnce(&beui_core::document::Document) -> R) -> R {
+        read(&self.showing().document)
     }
 
     /// The layer `id` showing the whole surface with its top left at `origin` in its window's

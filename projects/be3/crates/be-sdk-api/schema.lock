@@ -710,6 +710,7 @@ struct DockGroup
   2 pinned
   3 child
   4 title
+  5 joined
 
 enum DockHold
   1 Hosted
@@ -748,6 +749,10 @@ enum DockItemKind
   3 Tab
   4 Group
   5 Window
+
+struct DockJoinedTab
+  1 tab
+  2 shown
 
 struct DockLayout
   1 tree

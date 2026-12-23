@@ -19,12 +19,15 @@ use beui::{Image, NodeId};
 mod bar;
 mod convert;
 mod menu;
+mod place;
 
 pub use bar::DockBarRoom;
 pub use convert::*;
 pub use menu::{MenuMirror, RunAction, tab_menu};
+pub use place::{Placed, keyboard_asks, stacked};
 
-/// A child's tab paths as the beui dock's tab ids.
+/// The tabs of a child's dock as the beui dock's tab ids. The child's own keep their numbers, which
+/// the keys of the docks joined to it name (`joined_key`).
 #[derive(Default)]
 struct Paths {
     tabs: HashMap<DockTabPath, TabId>,
@@ -34,13 +37,20 @@ struct Paths {
     next: u64,
 }
 
+/// The tabs of docks a child's holds are numbered from here, past its own.
+const FOREIGN_TABS: u64 = 1 << 61;
+
 impl Paths {
     fn tab(&mut self, path: &DockTabPath) -> TabId {
         if let Some(tab) = self.tabs.get(path) {
             return *tab;
         }
-        self.next += 1;
-        let tab = TabId::new(self.next);
+        let own = path.is_own().then(|| TabId::new(path.tab));
+        let own = own.filter(|tab| !self.paths.contains_key(tab));
+        let tab = own.unwrap_or_else(|| {
+            self.next += 1;
+            TabId::new(FOREIGN_TABS + self.next)
+        });
         self.tabs.insert(path.clone(), tab);
         self.paths.insert(tab, path.clone());
         tab

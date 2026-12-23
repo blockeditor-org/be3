@@ -247,10 +247,10 @@ impl Root {
                     *state = Showing::Failed(failure);
                 }
                 None => {
-                    let shown = self.windows.borrow();
-                    let mut screens = views(hosted, &shown);
+                    let shown = self.windows.borrow().clone();
+                    let views = views(hosted, &shown);
                     // An editor that presents is asked for its main view at the window's metrics.
-                    be_sdk_root::set_window(screens[0].metrics);
+                    be_sdk_root::set_window(views[0].metrics);
                     // The windows its apps open are kept on the displays of a desktop the session
                     // shows (its editor hosts windows), else in the host's window.
                     embedding.set_window_room(match hosted.hosts_windows {
@@ -259,20 +259,37 @@ impl Root {
                         ),
                         false => WindowRoom::HostWindow,
                     });
-                    drop(shown);
-                    children.withdraw_chrome(&hosted.app, &mut screens);
-                    hosted.app.show_editor(hosted.editor, screens);
                     let spawning = self.spawning();
-                    children.settle(
-                        &hosted.app,
-                        hosted.editor,
-                        &[*block],
-                        &mut embedding,
-                        &spawning,
-                        time,
-                    );
+                    // Settled again once its editor said something of its dock, whose bodies are
+                    // then placed in the frame that shows them.
+                    for _ in 0..2 {
+                        let docked = self.place_dock(hosted, children, &shown);
+                        let mut screens: Vec<_> = views.iter().cloned().chain(docked).collect();
+                        children.withdraw_chrome(&hosted.app, &mut screens);
+                        hosted.app.show_editor(hosted.editor, screens);
+                        children.settle(
+                            &hosted.app,
+                            hosted.editor,
+                            &[*block],
+                            &mut embedding,
+                            &spawning,
+                            time,
+                        );
+                        if !self.hear_dock(children, &shown) {
+                            break;
+                        }
+                    }
                 }
             }
+        }
+        if !matches!(
+            &*session,
+            Some(Session {
+                state: Showing::Running(_),
+                ..
+            })
+        ) {
+            *self.dock.borrow_mut() = None;
         }
         let notice = session
             .as_ref()
@@ -603,6 +620,9 @@ impl Root {
                 overlays.extend(hosted.app.overlay_layers(view.screen, layer));
             }
         }
+        if let Some(dock) = &*self.dock.borrow() {
+            children.docked_layers(dock.layer(), &mut layers, &mut escaping);
+        }
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {
@@ -702,6 +722,7 @@ impl Root {
         views
             .iter()
             .map(|(screen, layer)| (hosted.app.clone(), *screen, layer.id))
+            .chain(children.docked_screens())
             .chain(windows)
             .chain(children.screens())
             .chain(overlays)
@@ -817,6 +838,10 @@ impl Root {
         let into = self
             .with_children(|children| children.focused_into(focused))
             .unwrap_or_default();
+        let docked = self.with_children(|children| children.docked_into(focused));
+        if let Some((dock, body)) = self.dock.borrow_mut().as_mut().zip(docked.flatten()) {
+            dock.focused_into(body);
+        }
         let told = self.focused_children.replace(into.clone());
         for (instance, editor, child) in into {
             if told.contains(&(instance, editor, child)) {
@@ -904,7 +929,8 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         },
         windows,
         host_place: None,
-        docked: false,
+        // The root's dock hosts the one its main view declares.
+        docked: shown.display == 0,
         // The session's views anchor theirs anywhere in the window, in the desktop's points.
         anchor_space: Some(AnchorSpace {
             to_host: HostTransform {

@@ -2408,6 +2408,7 @@ dependencies = [
  "be-lib-window-system",
  "be-root-accounts-ui",
  "be-sdk-api",
+ "be-sdk-beui-dock",
  "be-sdk-beui-root",
  "be-sdk-manifest",
  "be-sdk-root",

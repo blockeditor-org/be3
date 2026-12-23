@@ -93,6 +93,7 @@ pub use embedded::{
     next_document, next_frame, now, phone, set_clock, set_describing, set_drive, set_preferences,
     staged_apps, take_in_deferred, tell_editor, when_apps_change,
 };
+pub use intercept::Interceptor;
 pub use own::OwnSurface;
 use unheard::Unheard;
 pub use windows::{Delivery, Windows};

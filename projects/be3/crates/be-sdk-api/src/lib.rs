@@ -1273,6 +1273,16 @@ pub mod types {
         pub hide_empty_bar: bool,
     }
 
+    /// A tab whose place the dock joined to it took, as a group: `tab`, one of the declared
+    /// tabs, whose title, menu and close the group has. The dock's own tab `shown` is the one
+    /// the group shows first.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockJoinedTab {
+        pub tab: DockTabPath,
+        pub shown: Option<DockTabPath>,
+    }
+
     /// A group of tabs shown as one entry of a pane, whose root (a split or
     /// a pane) follows it one level deeper. A `pinned` group's tabs stay in
     /// it. `child` says the host spliced a docked child's declaration in as
@@ -1283,6 +1293,9 @@ pub mod types {
         pub key: String,
         pub pinned: bool,
         pub child: Option<crate::ChildId>,
+        /// For a dock an app joined to its own before it declared the two as one, the tab the
+        /// group took the place of.
+        pub joined: Option<DockJoinedTab>,
         /// What the group is called in its pane's bar: for a child's dock spliced in place of
         /// a tab, that tab's title. Empty names it after the tabs inside.
         pub title: String,
@@ -5463,10 +5476,11 @@ pub use types::{
     DockAlign, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement,
     DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
     DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge,
-    DockFullscreen, DockGroup, DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout,
-    DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPlace,
-    DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize,
-    DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
+    DockFullscreen, DockGroup, DockHold, DockHome, DockHosted, DockItem, DockItemKind,
+    DockJoinedTab, DockLayout, DockMessage, DockMode, DockOutside, DockOutsidePane,
+    DockOutsidePlace, DockPane, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap,
+    DockSnapped, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockViewRequest,
+    DockWindow, DockWindowAt, DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowEdge, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest,
