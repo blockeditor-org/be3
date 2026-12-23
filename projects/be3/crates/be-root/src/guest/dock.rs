@@ -186,14 +186,19 @@ impl RootDock {
         let canvas = canvas(shown, whole);
         let parts = canvas.parts.iter().zip(shown);
         self.pieces = parts
-            .map(|(part, shown)| Piece {
-                window: shown.window,
-                surface: part.surface,
-                size: part.size(),
-                area: Rect::from_min_size(
-                    Pos2::ZERO + part.area.min.to_vec2() * canvas.raster,
-                    part.area.size() * canvas.raster,
-                ),
+            .map(|(part, shown)| {
+                let size = part.size();
+                // As large as its pixels, never stretched over a fraction of one.
+                let pixels = vec2(size.0 as f32, size.1 as f32);
+                Piece {
+                    window: shown.window,
+                    surface: part.surface,
+                    size,
+                    area: Rect::from_min_size(
+                        Pos2::ZERO + part.area.min.to_vec2() * canvas.raster,
+                        pixels * (canvas.raster / part.raster),
+                    ),
+                }
             })
             .collect();
         if *self.surface.canvas() != canvas {
