@@ -116,7 +116,7 @@ function newRoom(x0, y0, z0, x1, y1, z1, col = 0xfff0dc, inten = 1, closed = 1) 
 }
 const newRoomBox = (x0, y0, z0, x1, y1, z1) => { const a = wx(x0, z0), b = wz(x0, z0), c = wx(x1, z1), d = wz(x1, z1); RBS.push([Math.min(a, c), T.y + y0, Math.min(b, d), Math.max(a, c), T.y + y1, Math.max(b, d)]); };
 // ---- signs
-const atlas = document.createElement('canvas'); atlas.width = 3072; atlas.height = 6912; /* signs beyond this stay blank: the menu check looks */ const actx = atlas.getContext('2d'), signs = {}; let ax = 0, ay = 0;
+const atlas = document.createElement('canvas'); atlas.width = 3072; atlas.height = 7680; /* signs beyond this stay blank: the menu check looks */ const actx = atlas.getContext('2d'), signs = {}; let ax = 0, ay = 0;
 function sign(txt, x, y, z, h, o = {}) {
   if (G && G.dry && !TRYING) return [1, 1];
   const { bg = '#0d5456', fg = '#fff', em = 1, vert = 0, pad = .5 } = o, k = txt + bg + fg;
