@@ -1237,7 +1237,7 @@ impl RootShell {
                                         );
                                     }
                                 }
-                                root.instances_owe() || wants_more
+                                root.instances_owe() || (settling.is_some() && wants_more)
                             })
                     });
                 let deadline = settling.unwrap_or(deadline);
