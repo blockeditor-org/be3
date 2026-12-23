@@ -14,8 +14,9 @@ ends be-host with an error.
   and open its organization on its My files workspace. `:dev` passes it.
 - `--dev-workspace=URL`: the same on the server at URL: the first account saved for it, or else
   a sign-in with the token in `BE_ROOT_SECRET`, or through the browser without one. A device whose
-  account already has a phrase waits on the unlock screen. As without a URL, it saves the first
-  device's recovery phrase without asking, on a real server too. be-host takes the
+  account already has a phrase waits on the unlock screen. Signed in with the token, it saves the
+  first device's recovery phrase without asking, on a real server too; through the browser, it
+  shows the phrase to write down, as any sign-in does. be-host takes the
   secret out of the environment and hands it to the root (`host.secret`), so the programs be-host starts do not inherit it. projects/be3/crates/be-host-tests'
   devices start this way (projects/be3/guides/testing_a_gui.md, 6).
 - `--desktop` (every native platform): the desktop shell in a window; with `BEUI_PLATFORM=drm`
