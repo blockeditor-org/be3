@@ -335,12 +335,17 @@ fn unreachable(error: &ClientError) -> bool {
     error.is_unreachable()
 }
 
-/// Whether a join that failed as `error` would be refused again: this account lost the block.
-fn refused_for_good(error: &ClientError) -> bool {
+/// Whether a join of `block` failed as `error` because this account lost it, and this device
+/// heard that it did: made again before the account has it back, it would be refused again.
+fn access_lost<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    error: &ClientError,
+) -> bool {
     matches!(
         error,
         ClientError::Refused(ErrorCode::PermissionDenied | ErrorCode::BlockNotFound, _)
-    )
+    ) && cannot_join(peer, block)
 }
 
 /// What a submission that failed is answered, having been `sent` or not (`Replicas::submit`).
@@ -3659,13 +3664,16 @@ impl<H: Host> Replicas<H> {
             // The connection went: `disconnected` makes up a session.
             Err(error) if unreachable(&error) && !peer.is_attached() => return,
             Err(error) => {
-                let refused = refused_for_good(&error);
+                let lost_access = access_lost(peer, block, &error);
                 let locked = matches!(error, ClientError::Locked(_));
                 let keyed = locked && peer.arrivals() != arrivals;
                 if locked && !keyed {
                     open.join_locked = true;
                     self.locked.insert(block);
                     H::set_locked(shared, block, true);
+                } else if lost_access {
+                    // Said once, and until the person puts it away, as nothing tries again.
+                    H::record(shared, error);
                 } else if !locked {
                     H::record_sync(shared, error);
                 }
@@ -3678,7 +3686,7 @@ impl<H: Host> Replicas<H> {
                     self.leave(shared, peer, block);
                 }
                 if !locked {
-                    self.join_failed(peer, replica, refused);
+                    self.join_failed(peer, replica, lost_access);
                 }
                 self.close_if_asked(replica);
                 // Keys arrived while it joined, after `unlock` ran: it joins again.
@@ -6512,13 +6520,12 @@ impl<H: Host> Replicas<H> {
         }
     }
 
-    /// Has `replica`'s join, which failed, made again. One `refused` as this account lost the
-    /// block waits in a made-up session until the account has it back (`created`), if this device
-    /// heard that it lost it (`cannot_join`): `created` would otherwise join at once, to be
-    /// refused again. Any other the replica asks for after a while (`Call::Rejoin`), its wait
+    /// Has `replica`'s join, which failed, made again. One that failed as this account
+    /// `lost_access` (`access_lost`) waits in a made-up session until the account has the block
+    /// back (`created`). Any other the replica asks for after a while (`Call::Rejoin`), its wait
     /// growing until a join opens it again. Nothing while disconnected: reconnecting joins. Not
     /// for one that failed for a missing key, which `unlocked` makes again.
-    fn join_failed(&mut self, peer: &Peer<H::Store>, replica: ReplicaId, refused: bool) {
+    fn join_failed(&mut self, peer: &Peer<H::Store>, replica: ReplicaId, lost_access: bool) {
         let Some(open) = self.open.get(&replica) else {
             return;
         };
@@ -6526,7 +6533,7 @@ impl<H: Host> Replicas<H> {
         if !peer.is_attached() {
             return;
         }
-        if refused && cannot_join(peer, block) {
+        if lost_access {
             if !made_up {
                 self.make_up_session(replica);
             }
@@ -6917,13 +6924,16 @@ impl<H: Host> Replicas<H> {
         let (client, session, head, commits_kept, journal, loads) = match joined {
             Ok(joined) => joined,
             Err(error) => {
-                let refused = refused_for_good(&error);
+                let lost_access = access_lost(peer, block, &error);
                 let locked = matches!(error, ClientError::Locked(_));
                 let keyed = locked && peer.arrivals() != open.rejoin_arrivals;
                 if locked && !keyed {
                     open.join_locked = true;
                     self.locked.insert(block);
                     H::set_locked(shared, block, true);
+                } else if lost_access {
+                    // Said once, and until the person puts it away, as nothing tries again.
+                    H::record(shared, error);
                 } else if !locked {
                     H::record_sync(shared, error);
                 }
@@ -6956,7 +6966,7 @@ impl<H: Host> Replicas<H> {
                     self.leave(shared, peer, block);
                 }
                 if !locked {
-                    self.join_failed(peer, replica, refused);
+                    self.join_failed(peer, replica, lost_access);
                 }
                 self.close_if_asked(replica);
                 // As in `joined`.
