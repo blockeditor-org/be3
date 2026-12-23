@@ -2,7 +2,7 @@
 //! what it was asked there and has yet to answer.
 
 use be_sdk_api::Watch;
-use be_sdk_api::ops::{Connection, OpId, Reply, wire};
+use be_sdk_api::ops::{Connection, OpId, Reply};
 use be_sdk_api::shell_types::EditorEvent;
 
 use crate::calls::EditorAnswer;
@@ -72,7 +72,7 @@ impl Events {
     pub(super) fn next(
         &mut self,
         connection: &mut Connection,
-        reply: Reply<Vec<EditorEvent>, wire::Schema>,
+        reply: Reply<Vec<EditorEvent>>,
     ) {
         self.watch.next(connection, reply);
     }

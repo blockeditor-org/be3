@@ -8,6 +8,7 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
+use be_sdk_api::ops::encode;
 use be_sdk_app_host::editor_wire::EditorWire;
 
 type BodyItem = Result<Vec<u8>, Failure>;
