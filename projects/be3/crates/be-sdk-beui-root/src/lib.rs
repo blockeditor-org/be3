@@ -772,10 +772,6 @@ impl OwnRenderer {
         });
         let screen = vec2(width as f32, height as f32);
         let frame = Rect::from_min_size(Pos2::ZERO, screen / scale);
-        let whole = Repaint::Region {
-            region: Region::from(frame),
-            background,
-        };
         // Only where this frame and those the texture missed damaged it: a root's own surface
         // fills the window, and drawing it whole each frame redrew the window for a tab's drag.
         // What a scroll moved is copied on a texture that holds the frame before, as an app's
@@ -796,12 +792,9 @@ impl OwnRenderer {
         self.history.push_front(unmoved);
         self.history.truncate(REMEMBERED_DAMAGE);
         self.look = Some((scale, background));
-        let repaint = match region {
-            Some(region) => Repaint::Region {
-                region: region.clipped(frame),
-                background,
-            },
-            None => whole,
+        let repaint = Repaint::Region {
+            region: region.map_or(Region::from(frame), |region| region.clipped(frame)),
+            background,
         };
         let landed = shift.and_then(|shift| {
             let mut encoder =
@@ -815,7 +808,7 @@ impl OwnRenderer {
             queue,
             output,
             (screen, scale),
-            (repaint, whole),
+            repaint,
             &view,
             (texture.width(), texture.height()),
         );

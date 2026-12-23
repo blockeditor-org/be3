@@ -22,9 +22,7 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -69,7 +67,9 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -82,9 +82,7 @@ write_package_value("rust.crate", {
         "linux-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -129,7 +127,9 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -142,9 +142,7 @@ write_package_value("rust.crate", {
         "linux-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -189,7 +187,9 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -202,9 +202,7 @@ write_package_value("rust.crate", {
         "macos-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -251,7 +249,9 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -264,9 +264,7 @@ write_package_value("rust.crate", {
         "macos-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -313,7 +311,9 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -326,9 +326,7 @@ write_package_value("rust.crate", {
         "wasi": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -351,9 +349,7 @@ write_package_value("rust.crate", {
         "wasi-guest": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-draw:beui-draw",
@@ -373,9 +369,7 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -420,7 +414,9 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
@@ -433,9 +429,7 @@ write_package_value("rust.crate", {
         "windows-x86_64": {
             "binaries": {},
             "deps": [
-                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
-                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-lib-texture-readback:be-lib-texture-readback",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -480,7 +474,9 @@ write_package_value("rust.crate", {
             },
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-lib-layers:be-lib-layers",
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
+                "//projects/be3/crates/be-lib-texture-quad:be-lib-texture-quad",
                 "//projects/be3/crates/be-tool-bench:be-tool-bench",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-devtools:beui-devtools",
