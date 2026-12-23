@@ -198,7 +198,10 @@ pub fn host_child(
                 }
                 docks.take_requests(child, &mut |owner, request| {
                     let request = match (owner.is_empty(), &declaration) {
-                        (true, _) => Ok(request_from_api(request, &mut paths.borrow_mut())),
+                        (true, _) => {
+                            let asked = request_from_api(request, &mut paths.borrow_mut());
+                            Ok(asked.map(|asked| going_on(asked, hosted)))
+                        }
                         (false, Some(declaration)) => {
                             nested_restore(hosted, declaration, owner, request, &paths)
                         }
@@ -287,6 +290,16 @@ pub fn host_child(
         }
         link.withdraw();
     });
+}
+
+/// `request`, a layout it restores going on from the one hosted.
+fn going_on(request: DockRequest, hosted: Memo<Option<DockHosted>>) -> DockRequest {
+    match (request, hosted.get_untracked()) {
+        (DockRequest::Restore(state), Some(hosted)) => {
+            DockRequest::Restore(state.following(&hosted.state))
+        }
+        (request, _) => request,
+    }
 }
 
 /// A descendant's restore of a group the root has yet to host.

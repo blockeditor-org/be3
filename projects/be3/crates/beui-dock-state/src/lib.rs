@@ -9,6 +9,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 
 mod bars;
 mod compact;
+mod following;
 mod hidden;
 mod history;
 mod joined;
