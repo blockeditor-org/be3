@@ -27,8 +27,7 @@ use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Runner};
 use beui_types::window::{
-    HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport, WindowRequest,
-    WindowRequests,
+    HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest, WindowRequests,
 };
 use beui_types::{ActionGroup, Pos2, Rect, Vec2, vec2};
 
@@ -441,7 +440,7 @@ impl ModuleRunner {
                 window,
                 Ask::BeginResize(be_sdk_api::WindowResizeBegin {
                     view: window_view(window),
-                    edge: edge_of(edge),
+                    edge,
                 }),
             ),
             WindowRequest::Resize { window, size } => self.push_ask(
@@ -935,20 +934,6 @@ impl ModuleRunner {
             Some(failure) => Stopped::Failed(failure.to_owned()),
             None => Stopped::Closed,
         })
-    }
-}
-
-fn edge_of(edge: WindowEdge) -> be_sdk_api::WindowEdge {
-    use be_sdk_api::WindowEdge as Edge;
-    match edge {
-        WindowEdge::Top => Edge::Top,
-        WindowEdge::Bottom => Edge::Bottom,
-        WindowEdge::Left => Edge::Left,
-        WindowEdge::Right => Edge::Right,
-        WindowEdge::TopLeft => Edge::TopLeft,
-        WindowEdge::TopRight => Edge::TopRight,
-        WindowEdge::BottomLeft => Edge::BottomLeft,
-        WindowEdge::BottomRight => Edge::BottomRight,
     }
 }
 

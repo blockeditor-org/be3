@@ -6,7 +6,7 @@ use beui_components_unstyled::actions::{Action, MenuNode};
 use beui_dock_state::{DockAlign, DockBarPlacement, DockEdge, LeafId, TabId};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::window::WindowId;
+use beui_view::types::window::{WindowEdge, WindowId};
 use beui_view::types::{Direction, HostTransform, PointerPress, Pos2, Rect, Vec2};
 
 use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
@@ -24,6 +24,7 @@ pub trait DockTabDriver {
     fn show_notice(&self, tab: TabId, notice: Memo<Option<String>>);
     fn window_size(&self, tab: TabId) -> Option<Vec2>;
     fn resize_window(&self, tab: TabId, size: Vec2);
+    fn carry_window(&self, tab: TabId, edge: Option<WindowEdge>);
     fn brought_forward(&self, tab: TabId) -> Option<u64>;
     fn keyboard(&self, tab: TabId) -> Option<u64>;
 }
@@ -199,6 +200,15 @@ impl DockTabControl {
     pub fn resize_window(&self, size: Vec2) {
         if let Some(driver) = self.driver() {
             driver.resize_window(self.tab, size);
+        }
+    }
+
+    /// The press that comes next on this tab's floating window moves it, or resizes it by `edge`:
+    /// its content hands on the press it holds (a program's own title bar). A docked tab ignores
+    /// it.
+    pub fn carry_window(&self, edge: Option<WindowEdge>) {
+        if let Some(driver) = self.driver() {
+            driver.carry_window(self.tab, edge);
         }
     }
 

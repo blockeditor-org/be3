@@ -1408,6 +1408,14 @@ impl PanelPlace {
     }
 }
 
+/// The layer showing the program window `window`, `Surface::Host` of it: a window shows once.
+fn window_layer(window: u64) -> LayerId {
+    LayerId(std::hash::BuildHasher::hash_one(
+        &be_lib_stable_hash::State::default(),
+        ("window", window),
+    ))
+}
+
 /// A program window an editor placed (`ChildContent::Window`): the host composites it where it
 /// is placed, and configures it to its place's size.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1422,12 +1430,8 @@ struct WindowPlace {
 }
 
 impl WindowPlace {
-    /// The layer showing it, `Surface::Host` of its window, by its window: a window shows once.
     fn layer(&self) -> LayerId {
-        LayerId(std::hash::BuildHasher::hash_one(
-            &be_lib_stable_hash::State::default(),
-            ("window", self.window.0),
-        ))
+        window_layer(self.window.0)
     }
 
     /// The layer showing its `at`th popup, over every window.
@@ -1577,11 +1581,27 @@ impl Children {
                 );
             }
         }
+        self.hand_grabs(settling.embedding);
         self.hear_told(parent, &mut docks);
         self.tell_all();
         self.hear_docks(parent, &mut docks);
         self.docks = docks;
         let _ = sweep_apps(embedding);
+    }
+
+    /// Hands the press each program window that asked to be moved or resized by it holds to the
+    /// editor that placed the window, told first what it is for. An ask of a window that holds
+    /// none any more does nothing.
+    fn hand_grabs(&self, embedding: &mut Embedding) {
+        for (window, edge) in windows::take_grabs() {
+            let layer = window_layer(window);
+            if let Some(&(instance, editor, child)) = self.focused_into(layer).first() {
+                embedding.hand_over(layer, || {
+                    let grab = be_sdk_api::shell_types::ChildGrab { child, edge };
+                    tell_editor(instance, editor, SurfaceEvent::ChildGrabbed(grab));
+                });
+            }
+        }
     }
 
     /// `settle` for one level, the children `parent`'s editor `only` places (every editor's of

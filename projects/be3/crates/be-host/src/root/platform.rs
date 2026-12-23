@@ -608,6 +608,8 @@ fn window_state(
             x: ask.at.x,
             y: ask.at.y,
         }),
+        grab_asked: (status.grab)
+            .map(|(asked, edge)| be_wasm_host_types::WindowGrabAsk { asked, edge }),
         intrinsic: intrinsic.map(|size| be_wasm_host_types::ViewSize {
             width: size.x,
             height: size.y,

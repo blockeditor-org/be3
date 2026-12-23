@@ -302,8 +302,9 @@ pub fn known_window(
     let (width, height) = shaping.own_size(entry);
     let fullscreen = shaping.fullscreen_area(snapshot, entry);
     KnownWindow {
-        // Windows itself keeps its windows' pointer, keys and keyboard.
+        // Windows itself keeps its windows' pointer, keys and keyboard, and moves them.
         asks: WindowRequests::default(),
+        grab: None,
         id: window_id(entry.id),
         title: entry.title.clone(),
         program_id: entry.program_id.clone(),

@@ -19,8 +19,8 @@ use std::fmt::Debug;
 
 use be_lib_geometry::Pos2;
 use be_lib_ui_types::input::{
-    Input, Key, KeyChord, KeyPress, Keystroke, Modifiers, PenPhase, PointerButton, ScrollDelta,
-    TouchId, TouchPhase,
+    Input, Key, KeyChord, KeyPress, Keystroke, Modifiers, Pen, PenPhase, PointerButton,
+    ScrollDelta, TouchId, TouchPhase,
 };
 
 pub use be_lib_ui_types::input::WHEEL_LATCH_SLOP;
@@ -143,6 +143,8 @@ struct Press<T> {
     pointer: Pointer,
     button: PointerButton,
     target: Option<T>,
+    /// Where it went down, and where its pointer is.
+    began: Pos2,
     at: Pos2,
 }
 
@@ -340,6 +342,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             pointer,
             button,
             target,
+            began: at,
             at,
         });
         target
@@ -756,8 +759,8 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
-    /// `from`, holding a press, hands it to its placer (`pan_drag()`): the press ends cancelled in
-    /// `from`, and the rest of it, fingers too, goes to the placer.
+    /// `from`, holding a press, hands it to its placer: the press ends cancelled in `from`, and
+    /// goes on in the placer from where it went down, fingers and the pen too.
     pub fn hand_over<H: HitTest<Target = T>>(&mut self, test: &H, from: T) -> Vec<Routed<T>> {
         let mut out = Vec::new();
         let Some(placer) = test.placer(from) else {
@@ -775,21 +778,46 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 continue;
             }
             press.target = Some(placer);
-            let input = match press.pointer {
-                Pointer::Mouse => Input::PointerButton {
-                    pos: press.at,
-                    button: press.button,
-                    pressed: true,
-                },
-                Pointer::Touch(id) => Input::Touch {
-                    id,
-                    phase: TouchPhase::Start,
-                    pos: press.at,
-                    force: None,
-                },
-                Pointer::Pen | Pointer::Keyboard | Pointer::Relayed => continue,
+            let (began, at) = (press.began, press.at);
+            let (down, moved) = match press.pointer {
+                Pointer::Mouse => (
+                    Input::PointerButton {
+                        pos: began,
+                        button: press.button,
+                        pressed: true,
+                    },
+                    Input::PointerMoved(at),
+                ),
+                Pointer::Touch(id) => {
+                    let touch = |phase, pos| Input::Touch {
+                        id,
+                        phase,
+                        pos,
+                        force: None,
+                    };
+                    (touch(TouchPhase::Start, began), touch(TouchPhase::Move, at))
+                }
+                Pointer::Pen => {
+                    let pen = Pen::default();
+                    (
+                        Input::Pen {
+                            phase: PenPhase::Down(press.button),
+                            pos: began,
+                            pen,
+                        },
+                        Input::Pen {
+                            phase: PenPhase::Move,
+                            pos: at,
+                            pen,
+                        },
+                    )
+                }
+                Pointer::Keyboard | Pointer::Relayed => continue,
             };
-            deliver(test, placer, input, press.at, &mut out);
+            deliver(test, placer, down, began, &mut out);
+            if at != began {
+                deliver(test, placer, moved, at, &mut out);
+            }
         }
         out
     }
@@ -1000,6 +1028,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     pointer: Pointer::Mouse,
                     button,
                     target: None,
+                    began: at,
                     at,
                 });
                 return;
@@ -1141,6 +1170,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     pointer: finger,
                     button: PointerButton::Primary,
                     target: Some(target),
+                    began: at,
                     at,
                 });
                 deliver(test, target, input, at, out);

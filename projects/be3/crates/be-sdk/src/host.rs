@@ -673,6 +673,7 @@ pub struct EditorHost {
     presenting: Rc<Cell<bool>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
+    child_grabs: Rc<RefCell<Vec<be_sdk_api::shell_types::ChildGrab>>>,
     /// Each view's menu, with the actions it names.
     menus: Rc<RefCell<std::collections::BTreeMap<ViewId, ViewState>>>,
     /// A menu changed since `take_menus_changed`.
@@ -2887,6 +2888,20 @@ impl EditorHost {
 
     pub(crate) fn push_child_focus(&self, child: ChildId) {
         self.child_focuses.borrow_mut().insert(child);
+        self.changed();
+    }
+
+    /// What the press `child` hands its placer next is for, once it asked since the last call: to
+    /// move it, or to resize it by an edge or corner.
+    pub fn take_child_grab(&self, child: ChildId) -> Option<Option<be_sdk_api::WindowEdge>> {
+        self.read();
+        let mut grabs = self.child_grabs.borrow_mut();
+        let asked = grabs.extract_if(.., |grab| grab.child == child).last()?;
+        Some(asked.edge)
+    }
+
+    pub(crate) fn push_child_grab(&self, grab: be_sdk_api::shell_types::ChildGrab) {
+        self.child_grabs.borrow_mut().push(grab);
         self.changed();
     }
 

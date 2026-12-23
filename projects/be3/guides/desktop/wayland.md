@@ -83,8 +83,11 @@ window under the pointer or with the keyboard).
 
 **Moving and resizing from the program.** `xdg_toplevel.move`/`resize` (X11
 `_NET_WM_MOVERESIZE`) are honoured only while the press they name is still held
-(`ServerEvent::Grabbed`), and counted (`Windows::grab`). Nothing acts on them yet
-(projects/be3/plans/backlog.md item 68).
+(`ServerEvent::Grabbed`), and counted (`Windows::grab`), which reaches the root as
+`window-state.grab-asked`. While the window holds a press, of the mouse, a finger or the pen, the
+root tells its placer what for (`surface-event.child-grabbed`) and hands it the press
+(be-lib-input-router's `hand_over`), which ends cancelled in the program; the dock the window's tab
+is in goes on with it (`DockTabControl::carry_window`). A docked window stays where it is.
 
 **Icons and names.** `xdg-toplevel-icon-v1` gives the tab's icon (pixels shrunk to 64, or a theme
 name). Without one, be-host-desktop's `linux.rs` uses the desktop entry the window was launched

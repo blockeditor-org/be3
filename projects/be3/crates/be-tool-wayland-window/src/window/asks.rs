@@ -1,6 +1,6 @@
 //! What the window asks of the desktop beside its picture, each on its key while it has the
-//! keyboard, and what it hears of it: a pointer lock, the desktop's shortcuts, a text field, and the
-//! clipboard.
+//! keyboard, and what it hears of it: a pointer lock, the desktop's shortcuts, a text field, the
+//! clipboard, and to be moved or resized by a press on it.
 
 use std::io::Write as _;
 
@@ -22,6 +22,8 @@ use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3, zwp_text_input_v3,
 };
 
+use wayland_protocols::xdg::shell::client::xdg_toplevel;
+
 use super::{Heard, State};
 
 /// The evdev code of L, which locks the pointer.
@@ -35,6 +37,12 @@ const KEY_K: u32 = 37;
 
 /// The evdev code of T, which makes the window a text field.
 const KEY_T: u32 = 20;
+
+/// The evdev code of G, which has the next press move the window, as a title bar's does.
+const KEY_G: u32 = 34;
+
+/// The evdev code of R, which has the next press resize it from its bottom right corner.
+const KEY_R: u32 = 19;
 
 /// The evdev code of C, which copies a text.
 const KEY_C: u32 = 46;
@@ -52,6 +60,9 @@ pub(super) struct Asks {
         Option<zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1>,
     texts: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
     text: Option<zwp_text_input_v3::ZwpTextInputV3>,
+    /// The key that said what the next press on the window does (G or R), and the serial of that
+    /// press once it came.
+    grab: Option<(u32, Option<u32>)>,
     /// The keys pressed since it last asked.
     pressed: Vec<u32>,
 }
@@ -88,6 +99,9 @@ impl Asks {
     /// Whether `key` asks for something, which `ask` then does.
     pub(super) fn pressed(&mut self, key: u32) -> bool {
         let asks = matches!(key, KEY_L | KEY_O | KEY_K | KEY_T | KEY_C);
+        if matches!(key, KEY_G | KEY_R) {
+            self.grab = Some((key, None));
+        }
         if asks {
             self.pressed.push(key);
         }
@@ -102,8 +116,28 @@ impl Asks {
         }
     }
 
-    /// Asks for what the keys pressed since last did, for `surface`.
-    pub(super) fn ask(&mut self, surface: &wl_surface::WlSurface, handle: &QueueHandle<State>) {
+    /// The window was pressed: `ask` then has the press move or resize it, if G or R asked.
+    pub(super) fn grabs(&mut self, serial: u32) {
+        if let Some((_, press)) = &mut self.grab {
+            *press = Some(serial);
+        }
+    }
+
+    /// Asks for what the keys and the press since last did, for `surface`, of `toplevel`.
+    pub(super) fn ask(
+        &mut self,
+        surface: &wl_surface::WlSurface,
+        toplevel: &xdg_toplevel::XdgToplevel,
+        handle: &QueueHandle<State>,
+    ) {
+        if let Some((key, serial)) = self.grab.take_if(|(_, press)| press.is_some())
+            && let (Some(serial), Some(seat)) = (serial, &self.seat)
+        {
+            match key {
+                KEY_G => toplevel._move(seat, serial),
+                _ => toplevel.resize(seat, serial, xdg_toplevel::ResizeEdge::BottomRight),
+            }
+        }
         for key in std::mem::take(&mut self.pressed) {
             match key {
                 KEY_L => {

@@ -502,6 +502,13 @@ fn known_window(windows: Windows, info: be_host_wayland::WindowInfo) -> KnownWin
             asked,
             at: beui::Pos2::ZERO + at,
         }),
+        grab: windows.grab(info.id).map(|(asked, grab)| {
+            let edge = match grab {
+                be_host_wayland::Grab::Move => None,
+                be_host_wayland::Grab::Resize(edge) => Some(edge),
+            };
+            (asked, edge)
+        }),
         asks,
         origin: WindowOrigin {
             command: relaunch_command(&launched.program, info.command),

@@ -134,9 +134,6 @@ Each fails a whole `./scripts/verify` when it flakes.
 
 ## 68. What a program's window lost to the root
 
-- **A program's own title bar neither moves nor resizes it.** The compositor counts what it asks
-  (be-host-wayland's `Windows::grab`), but nothing carries it to the root. Done when: it does under
-  the root, with a host test.
 - **Files dropped on a program's window.** `RootShell` takes the platform's file drags for the root,
   so the compositor hears of none (`compositor/clipboard.rs`, `carry_files`), and a file dropped
   onto a program does nothing. Done when: a program under the root takes it.

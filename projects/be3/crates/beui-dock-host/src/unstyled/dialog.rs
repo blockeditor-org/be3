@@ -1,5 +1,7 @@
 use beui_components_unstyled::Beak;
 use beui_view::types::icons::Glyph;
+use std::cell::Cell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use beui_components_unstyled::Modality;
@@ -13,7 +15,7 @@ use beui_view::types::{Dismiss, Placement};
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::window::{WindowHandle, opens_windows};
 
-use super::{DockState, State, TabId};
+use super::{DockState, State, TabId, handed_claims};
 use beui_dock::DockMode;
 use beui_view::types::Extent;
 
@@ -503,12 +505,30 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             }}
         >|window: WindowHandle| {
             hosted_window.set(Some(window));
-            let press = beui_components_unstyled::Press::new().on_press(move |_: PointerPress| dock.focus_dialog(tab));
+            // Its content may hand on the press it holds, to move it by: a dialog is as big as its
+            // content, so one handed to resize it does nothing.
+            let handed = Rc::new(Cell::new(false));
+            let moving = Rc::clone(&handed);
+            let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
+                handed.set(dock.take_handed(|handed| handed == tab) == Some(None));
+                match handed.get() {
+                    true => grab.call(press.pos),
+                    false => dock.focus_dialog(tab),
+                }
+            });
+            let gesture = beui_components_unstyled::Drag::new()
+                .on_drag(move |press: PointerPress| {
+                    if moving.get() {
+                        drag.call(press.pos);
+                    }
+                })
+                .press(press);
             view! {
                 <Interactive
                     @node_ref=&frame
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
+                    presses={gesture.presses()}
+                    on_pointer={gesture.on_pointer()}
+                    claims={handed_claims(dock, move |handed| handed == tab)}
                 >
                     {face()}
                 </Interactive>

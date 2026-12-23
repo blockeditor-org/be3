@@ -19,6 +19,7 @@ fn program_window(id: u64, title: &str) -> ProgramWindow {
             fullscreen: false,
             notice: None,
             menu_asked: None,
+            grab_asked: None,
             intrinsic: None,
             asks: Default::default(),
         },

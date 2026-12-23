@@ -12,6 +12,7 @@ pub mod types {
     pub use be_lib_ui_types::types::Input;
     pub use be_lib_ui_types::types::KeyChord;
     pub use be_lib_ui_types::types::Modifiers;
+    pub use be_lib_ui_types::types::WindowEdge;
     pub use be_lib_ui_types::types::WindowLevel;
     pub use be_lib_ui_types::types::WindowRequests;
     pub use be_sdk_descriptors::AppIdentity;
@@ -864,19 +865,6 @@ pub mod types {
         pub placement: WindowPlacement,
         pub size: be_lib_geometry::Vec2,
         pub level: WindowLevel,
-    }
-
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum WindowEdge {
-        Top,
-        Bottom,
-        Left,
-        Right,
-        TopLeft,
-        TopRight,
-        BottomLeft,
-        BottomRight,
     }
 
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -2756,6 +2744,15 @@ pub mod shell_types {
         pub dialog: ShellDialog,
     }
 
+    /// What the press a child hands its placer does (`surface-event.child-grabbed`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ChildGrab {
+        pub child: crate::ChildId,
+        /// The edge or corner it resizes the child by; none moves it.
+        pub edge: Option<super::types::WindowEdge>,
+    }
+
     /// Something the person did with an editor where the host shows it
     /// (`app.surface-event`).
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -2766,6 +2763,10 @@ pub mod shell_types {
         ChildDetails(crate::ChildId),
         /// The user focused a child the editor placed.
         ChildFocused(crate::ChildId),
+        /// A child the editor placed has its placer move or resize it by a press it holds (a
+        /// program's own title bar): the press comes to the editor next, from where it went
+        /// down, and ends cancelled in the child.
+        ChildGrabbed(ChildGrab),
         /// Something is dragged over the editor, or dropped on it; none when what
         /// was dragged over it left without being dropped.
         Drag(Option<DragOver>),
@@ -5394,8 +5395,8 @@ pub use types::{
     DockViewRequest, DockWindow,
 };
 pub use types::{
-    ViewRef, WindowEdge, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest,
-    WindowResize, WindowResizeBegin,
+    ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,
+    WindowResizeBegin,
 };
 
 pub use account::AccountStorage;
@@ -5468,7 +5469,7 @@ pub use be_lib_ui_types::{
     CanvasTouch, DisplayMode, InputDevice, Motion, PointerSettings, PointerSpeed, PreferenceLayer,
     Preferences, Rotation, ThemeKind,
 };
-pub use be_lib_ui_types::{ImeArea, WindowLevel, WindowRequests};
+pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;
 pub use be_sdk_descriptors::{
     AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
