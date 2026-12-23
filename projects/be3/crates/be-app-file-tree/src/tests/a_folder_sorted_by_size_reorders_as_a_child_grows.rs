@@ -24,14 +24,20 @@ fn a_folder_sorted_by_size_reorders_as_a_child_grows() {
     my_files(&mut fixture, vec![listed.clone()]);
     fixture.settle();
     expand(&mut fixture, &listed, inside);
+    let query = be_sdk_beui::BlockQuery::References(folder);
+    fixture.test.store().leave_listing(query);
     fixture.open_menu(folder);
     fixture.click_item("View");
     fixture.click_item("Largest first");
-    let query = be_sdk_beui::BlockQuery::References(folder);
     assert_eq!(
         fixture.host.watched_sizes(),
         [query],
         "only the folder sorted by size has its sizes asked for"
+    );
+    assert_eq!(
+        order(&fixture, &ids),
+        ids,
+        "until the sizes come, the folder stays in the order it was in"
     );
     fixture.sizes(folder, [(ids[0], 10), (ids[1], 3_000)]);
     assert_eq!(order(&fixture, &ids), [ids[1], ids[0]], "largest first");
@@ -52,6 +58,21 @@ fn a_folder_sorted_by_size_reorders_as_a_child_grows() {
         ids,
         "once the pointer left, a child that grew past another moves above it"
     );
+
+    // Opened again, it shows no order but the one its sizes give.
+    let chevron = format!("file-tree.{folder}.chevron");
+    fixture.test.click(chevron.clone());
+    fixture.settle();
+    assert!(fixture.host.watched_sizes().is_empty());
+    fixture.test.click(chevron);
+    fixture.settle();
+    let small = format!("file-tree.{}.row", ids[0]);
+    assert!(
+        !fixture.test.shown(&small),
+        "its rows wait for the sizes that order them"
+    );
+    fixture.sizes(folder, [(ids[0], 10), (ids[1], 3_000)]);
+    assert_eq!(order(&fixture, &ids), [ids[1], ids[0]]);
 
     fixture.open_menu(folder);
     fixture.click_item("View");

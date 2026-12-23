@@ -1,5 +1,5 @@
 use beui::canvas::{Canvas, CanvasItem};
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_sdk_api::blocks::HostingHere;
@@ -17,7 +17,7 @@ use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, pos2};
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
 use crate::picking::Pickers;
-use crate::{BlockInfo, BlockList, BlockQuery, Editor, HistoryWatch, Pushed};
+use crate::{BlockHistory, BlockInfo, BlockList, BlockQuery, Editor};
 
 const PALETTE: Chord = Chord::ctrl(Key::P).shift();
 
@@ -197,7 +197,7 @@ pub(crate) fn FrameChrome(
                     notices.update(|shown| shown.retain(|toast| toast.id != id));
                     if key == VERSION_HISTORY {
                         let history = editor.host().history(block);
-                        editor.host().show_history(block, history.restarted_at);
+                        editor.host().show_history(block, history.and_then(|it| it.restarted_at));
                     }
                 }}
             />
@@ -283,7 +283,7 @@ struct BarState {
 struct Watched {
     editor: Editor,
     list: RefCell<Option<BlockList>>,
-    watching: OnceCell<HistoryWatch>,
+    history: Memo<Option<BlockHistory>>,
 }
 
 /// The notice undo shows when it reaches a session restart.
@@ -318,43 +318,25 @@ impl Watched {
     }
 
     fn read(&self) -> BarState {
-        let id = self.editor.block_id();
-        self.watching
-            .get_or_init(|| self.editor.host().watch_history(id));
         let editable = self.editor.editable().get() && self.can_edit();
-        let (can_undo, can_redo) = match editable {
-            true => self.history(),
-            false => (false, false),
-        };
-        let undo_stopped = editable && self.stopped_at().is_some();
+        let history = self.history();
         BarState {
-            can_undo,
-            undo_stopped,
-            can_redo,
+            can_undo: editable && history.can_undo,
+            undo_stopped: editable && self.stopped_at().is_some(),
+            can_redo: editable && history.can_redo,
             can_rename: editable,
             can_share: self.can_manage(),
         }
     }
 
-    fn history(&self) -> (bool, bool) {
-        self.editor.pushed(Pushed::Histories).track();
-        let history = self.editor.host().history(self.editor.block_id());
-        (history.can_undo, history.can_redo)
+    fn history(&self) -> BlockHistory {
+        self.history.get().unwrap_or_default()
     }
 
     /// The commit of the session restart undo stopped at, once nothing after it is left.
     fn stopped_at(&self) -> Option<[u8; 32]> {
-        self.editor.pushed(Pushed::Histories).track();
-        let history = self.editor.host().history(self.editor.block_id());
+        let history = self.history();
         history.restarted_at.filter(|_| !history.can_undo)
-    }
-
-    fn lost_edits(&self) -> bool {
-        self.editor.pushed(Pushed::Histories).track();
-        self.editor
-            .host()
-            .history(self.editor.block_id())
-            .lost_edits
     }
 
     fn tell(&self, toast: Toast) {
@@ -373,12 +355,12 @@ impl Watched {
         if !self.editor.host().editable() || !self.can_edit() {
             return false;
         }
-        let (can_undo, can_redo) = self.history();
+        let history = self.history();
         let possible = match redo {
-            true => can_redo,
-            false => can_undo,
+            true => history.can_redo,
+            false => history.can_undo,
         };
-        if !redo && !can_undo && self.stopped_at().is_some() {
+        if !redo && self.stopped_at().is_some() {
             self.tell(Toast {
                 id: UNDO_STOPPED,
                 message: "Can't undo past here".to_owned(),
@@ -508,7 +490,7 @@ fn frame_actions(
         .then(|| crate::zoom::register(editor, live));
     let content = (!editor.joined()).then(|| ContentActions {
         undo: Action::new("editor.undo", "Undo", move || {
-            watched.with(|watched| watched.try_step(false));
+            untrack(|| watched.with(|watched| watched.try_step(false)));
         })
         .glyph(ICON_UNDO_2)
         .pin(Pin::Icon)
@@ -516,7 +498,7 @@ fn frame_actions(
         .enabled(can(|state| state.can_undo || state.undo_stopped))
         .register(),
         redo: Action::new("editor.redo", "Redo", move || {
-            watched.with(|watched| watched.try_step(true));
+            untrack(|| watched.with(|watched| watched.try_step(true)));
         })
         .glyph(ICON_REDO_2)
         .pin(Pin::Icon)
@@ -580,11 +562,11 @@ pub(crate) fn FrameMenu(
     let watched = store(Watched {
         editor,
         list: RefCell::new(None),
-        watching: OnceCell::new(),
+        history: editor.history(editor.block_id()),
     });
     let told_lost = Cell::new(false);
     create_effect(move || {
-        let lost = watched.with(Watched::lost_edits);
+        let lost = watched.with(|watched| watched.history().lost_edits);
         if lost && !told_lost.replace(true) {
             untrack(|| {
                 watched.with(|watched| {
@@ -615,7 +597,7 @@ pub(crate) fn FrameMenu(
         on_exit,
     );
     on_finger_tap(move |fingers: usize| {
-        answering.get_untracked() && watched.with(|watched| watched.finger_tap(fingers))
+        answering.get_untracked() && untrack(|| watched.with(|watched| watched.finger_tap(fingers)))
     });
     create_effect(move || {
         if answering.get() {
