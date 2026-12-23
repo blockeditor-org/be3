@@ -154,7 +154,7 @@ command palette lists them: Next tab and Previous tab walk the focused pane's ta
 editor's stage, the tabs of the pane its group stands in, `DockState::standing_leaf`), and Split
 right, Split down and Close tab act on the tab the focused pane shows. Next and Previous are bound
 to `DockHost`'s `tab_keys` (`DockTabKeys::CTRL`, Ctrl+Tab and Ctrl+Shift+Tab, by default; the
-desktop passes Super+Tab so a program keeps Ctrl+Tab) at `KeyAt::Window` with `.capture()`: they
+root passes Super+Tab over programs, which keep Ctrl+Tab) at `KeyAt::Window` with `.capture()`: they
 work from inside a text input and, as intercepted keys (projects/be3/guides/beui_keyboard.md), over an
 embedded editor's view, which is how workspace-ui walks its tabs while an editor has the keyboard.
 They are enabled only while the focus is in the dock: in its area (a `DockDialog` included), in one
@@ -164,7 +164,7 @@ the tab under it, and of several docks in one document the one holding the focus
 A dock in another document (an editor whose dock stands alone, not joined) hears them only when
 the shell's dock does not take them first: while the shell's focused pane has several tabs, the
 shell walks those.
-The dock binds no other key: the switcher and window actions are actions the shell binds.
+The dock binds no other key: the switcher and window actions are actions whoever hosts it binds.
 
 ## Modes
 
@@ -234,13 +234,13 @@ per display: the whole screen, where a window goes fullscreen, and the work area
 and maximized in; a window belongs to the area it overlaps most), snapping, hiding and show-desktop
 (a `DockWindow` declared `hidden` opens hidden and unfocused, until one of its tabs is shown),
 cycling a `DockTab`'s `group`, and `window_actions(disabled)`, which returns `dock.window.*` and
-`dock.switch.*` actions with no keys, acting on the focused window. The desktop binds them
-(projects/be3/guides/desktop.md); the demo's Window manager page puts them in a menu.
+`dock.switch.*` actions with no keys, acting on the focused window. The root binds them
+(projects/be3/guides/desktop/window_manager.md); the demo's Window manager page puts them in a menu.
 
 `DockHost`'s `drag_modifier` makes the dock a window manager while those modifiers are held: a
 primary drag anywhere in a floating window moves it, a secondary drag resizes it (or moves the
 nearest split on a docked pane). Each window and pane claims those presses, so content never sees
-them (`unstyled/modifier_drag.rs`; the desktop sets Super).
+them (`unstyled/modifier_drag.rs`; the root sets Super).
 
 ## Dragging, groups and locks
 
@@ -402,10 +402,13 @@ alone even inside another dock's tab.
   keyboard between the slots of every band ("the top band of Files"). An app's grip (a hosted
   `DockBarControl`) sends `DockRequest::MoveBar`, which the root dock relays onto the board as a
   `PointerId::Relayed` carry.
-- **Hidden bands** (`unstyled/reveal.rs`): a band of the dock's own bars along an edge the user
-  auto-hid (`DockState::is_edge_auto_hidden`, saved with the layout) takes no room and is drawn in
-  a layer of its own at `LayerLevel::Raised`, slid out from its edge by however far the owner says
-  (`DockHostLayout::reveal`). Only a dock whose owner calls `offer_hidden_bands` (the desktop)
+- **The dock's own bands** (`DockEdgeBand`, `unstyled/reveal.rs`) are drawn in a layer of their own
+  at `LayerLevel::Raised`, over room the dock leaves them, so its windows pass beneath them as they
+  do beneath a floating bar.
+- **Hidden bands**: a band of the dock's own bars along an edge the user
+  auto-hid (`DockState::is_edge_auto_hidden`, saved with the layout) takes no room and slides out
+  from its edge by however far the owner says
+  (`DockHostLayout::reveal`). Only a dock whose owner calls `offer_hidden_bands` (the root)
   shows Auto-hide in a dock bar's grip menu, and hides every band while a fullscreen tab or
   `set_covered` covers it. The owner hears each band's rect, whether it is covered and whether a
   bar holds it out (`hidden_bands`), and decides when to reveal it. A bar holds its band out while any

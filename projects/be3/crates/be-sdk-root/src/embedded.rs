@@ -409,8 +409,6 @@ struct State {
     /// The band a window moved past where its grip can be reached is pulled on, and springs
     /// back on once let go.
     spring: floating::Sprung,
-    /// Where each screen keeps the windows opened from it, as its last layout's frame report
-    /// said (`frame-report.work-area`).
     /// Where the pointer last was, in the root's points
     /// (`Embedded::note_pointer`): where one of them opened at the pointer opens.
     pointer: Pos2,
