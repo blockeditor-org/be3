@@ -1608,7 +1608,7 @@ impl<S: ObjectStore> Peer<S> {
             match listed.iter_mut().find(|unsent| unsent.block == block) {
                 Some(unsent) => {
                     unsent.entries = kept.count;
-                    unsent.since = unsent.since.min(kept.since);
+                    unsent.since = unsent.since.max(kept.since);
                 }
                 None => listed.push(UnsentBlock {
                     entries: kept.count,
@@ -1629,9 +1629,9 @@ impl<S: ObjectStore> Peer<S> {
             head: None,
             commits: Vec::new(),
             since: 0,
-            offerable: summary
+            access: summary
                 .as_ref()
-                .is_some_and(|summary| summary.access.can_edit()),
+                .map_or(Access::None, |summary| summary.access),
             refused: None,
             entries: 0,
             kept_edits: self
@@ -1672,16 +1672,27 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// Discards all that was not sent of `block`, as the person says: what was set aside of it
-    /// (`expire_unsent`) and the entries of its log that were refused (`refused_entries`).
+    /// (`discard_set_aside`) and the entries of its log that were refused (`refused_entries`).
     pub fn discard_unsent(&self, block: Uuid) -> Result<bool, ClientError> {
         let entries = self.refs.let_all_refused_go(block)?;
-        Ok(self.expire_unsent(block)? || entries)
+        Ok(self.discard_set_aside(block)? || entries)
+    }
+
+    /// Discards what losing access to `block` deletes of what was not sent of it: what was set
+    /// aside, and once this account may not read it the entries refused, which a person who may
+    /// read it lets go of themselves (`discard_unsent`).
+    pub fn expire_unsent(&self, block: Uuid) -> Result<bool, ClientError> {
+        let summary = self.refs.summary(block);
+        match summary.is_some_and(|summary| summary.access.can_view()) {
+            true => self.discard_set_aside(block),
+            false => self.discard_unsent(block),
+        }
     }
 
     /// Discards what was set aside of `block`. Set aside because this account lost access, the
     /// local edits kept beside it go too: they can never reach the block, and kept they would
     /// keep it from being forgotten.
-    pub fn expire_unsent(&self, block: Uuid) -> Result<bool, ClientError> {
+    fn discard_set_aside(&self, block: Uuid) -> Result<bool, ClientError> {
         let Some(ops) = self.refs.discard_unsent(block)? else {
             return Ok(false);
         };

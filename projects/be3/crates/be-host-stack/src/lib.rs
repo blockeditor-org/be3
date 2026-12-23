@@ -1961,7 +1961,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
             match rows.iter_mut().find(|row| row.block == block) {
                 Some(row) => {
                     row.since = row.since.min(unsent.since);
-                    row.offerable &= unsent.offerable;
+                    row.offerable &= unsent.access.can_edit();
                     row.kept_edits += unsent.kept_edits;
                     row.entries += unsent.entries;
                     if own {
@@ -1978,7 +1978,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
                         .and_then(|node| node.metadata.name())
                         .or_else(|| own.then(|| unsent.name.clone()).flatten()),
                     since: unsent.since,
-                    offerable: unsent.offerable,
+                    offerable: unsent.access.can_edit(),
                     refused: unsent.refused.map(aside),
                     aside: unsent.refused,
                     kept_edits: unsent.kept_edits,

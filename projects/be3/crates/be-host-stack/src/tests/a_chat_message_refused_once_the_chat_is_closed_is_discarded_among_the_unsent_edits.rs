@@ -15,7 +15,7 @@ fn a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_
         held.sync_error.is_some()
     });
     wait_until("heard it may not write there now", |held| {
-        held.unsent.iter().all(|unsent| !unsent.offerable)
+        held.unsent.iter().all(|unsent| !unsent.access.can_edit())
     });
     let listed = crate::unsent();
     assert_eq!(listed.len(), 1);
