@@ -311,14 +311,18 @@ pub(super) fn DiscardDialog(reason: DiscardReason, done: Callback<Closed>) -> No
     }
 }
 
-/// What closing the host waits for: `app` finishing closing an editor. It closes without, or
-/// stays open (Escape, or closing it); once the app did, the root closes it by itself.
+/// What closing the host waits for: `app` finishing closing an editor, else the changes being
+/// saved. It closes without, or stays open (Escape, or closing it); once that is done, the root
+/// closes it by itself.
 #[component]
-pub(super) fn ClosingDialog(app: String, done: Callback<Closed>) -> NodeId {
+pub(super) fn ClosingDialog(app: Signal<Option<String>>, done: Callback<Closed>) -> NodeId {
     view! {
         <ConfirmDialog
-            title={format!("Waiting for {app} to finish closing")}
-            message="Closing be-host now may lose its last changes, and any others that are not saved on this device yet. Changes waiting to sync are kept."
+            title={move || match app.get() {
+                Some(app) => format!("Waiting for {app} to finish closing"),
+                None => "Waiting for changes to be saved".to_owned(),
+            }}
+            message="Closing be-host now may lose changes that are not saved on this device yet. Changes waiting to sync are kept."
             button="Close anyway"
             done={done}
         />
@@ -328,7 +332,7 @@ pub(super) fn ClosingDialog(app: String, done: Callback<Closed>) -> NodeId {
 /// A question of the host's in an alert: `button` answers yes, and Cancel, Escape or closing it no.
 #[component]
 fn ConfirmDialog(
-    title: String,
+    title: Prop<String>,
     message: &'static str,
     button: &'static str,
     done: Callback<Closed>,

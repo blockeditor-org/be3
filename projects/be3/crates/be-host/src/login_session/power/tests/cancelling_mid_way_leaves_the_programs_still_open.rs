@@ -23,4 +23,14 @@ fn cancelling_mid_way_leaves_the_programs_still_open() {
         "the last program closing later ends nothing"
     );
     assert_eq!(control.closes, 1);
+
+    // Staying open once they have gone, asked about unsaved changes, cancels it too.
+    power.request(PowerAction::Restart, &mut control);
+    power.frame(&mut control);
+    assert_eq!(control.exits, 1);
+    power.answer(EndingAnswer::Cancel);
+    assert!(
+        power.close(&mut control) && control.calls.is_empty(),
+        "a later close restarts nothing"
+    );
 }

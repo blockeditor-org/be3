@@ -91,8 +91,10 @@ session is logging out) start an *ending*: `PowerAvailability::ending` is publis
 then are programs asked to close, so the shell keeps a placeholder for each (projects/be3/guides/desktop.md,
 Program windows). There is no time limit. The desktop app's ending bar answers with
 `power::answer_ending`: `Cancel` leaves the remaining programs open, `EndNow` ends with them open.
-Once logind has been asked to restart or power off, the ending cannot be cancelled; a refusal ends
-it as Cancel does. `Session::end` then drops be-host, the outputs, input, the DRM device (restoring
+Once they have gone (or at `EndNow`) the window closes as it does when asked from outside: with
+something unsaved the root asks first (`host.close-asked`), and staying open
+(`host-command.stay-open`) cancels the ending. Only then is logind asked to restart or power off,
+from when on the ending cannot be cancelled; a refusal ends it as Cancel does. `Session::end` then drops be-host, the outputs, input, the DRM device (restoring
 the console) and the seat, in that order.
 
 ## The lock screen

@@ -339,7 +339,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
   `Root::ask_close`) and stays open; the root reads `saving` of the stack it reaches, asks the
   person to discard what is not saved, if anything is, and closes the host
-  (`host-command.close`), as its menu's Close does. `saving.losing` counts what deleting this
+  (`host-command.close`), as its menu's Close does, or says the person stays
+  (`host-command.stay-open`), which ends what the host closed for, such as a restart. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
   page in the person's browser with the host's own capability, as an app's link
   (`Root::take_pages`); the stack's instance hands the pages it asks to open over through
@@ -548,8 +549,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   - closing it, the root lets go of its place at once and takes the grant back once the app
     answered, on which the instance drops what it held for the editor. Until then the root tells
     its host something is unsaved (`InStep::unsaved`), so quitting asks the root, which waits
-    (`be_sdk_root::closes_answered`) and, once that takes a while, says for which app, with a way to
-    close anyway. After half a minute the root gives up on the close and takes the grant back; a
+    (`be_sdk_root::closes_answered`), then on the stack's instance, and once that takes a while says
+    for what, with a way to close anyway. After half a minute the root gives up on the close and takes the grant back; a
     toast says the app's last changes may be lost, as when it stops without answering;
   - what the root shows of an editor's children, what it saw of them and what its docks have
     for the editor, the instance tells the editor (`show-children`, `tell-placer`, `dock`;

@@ -222,6 +222,15 @@ impl InProcess {
         self.world.seams.rounds().sent()
     }
 
+    /// Holds back the next call of `method` the guests named `guest` start, and all they send
+    /// after it, for longer than any test runs (`Pacer::hold`).
+    pub(crate) fn hang(&self, guest: &str, method: &str) -> Result<(), String> {
+        let call = self.world.seams.rounds().calls(guest, method) + 1;
+        let words = ["hold", guest, method, &call.to_string(), "1000000000"];
+        self.request(&["--no-settle"].into_iter().chain(words).collect::<Vec<_>>())
+            .map(drop)
+    }
+
     pub(crate) fn set_timeout(&mut self, timeout: Duration) {
         self.frames = frames(timeout);
     }
