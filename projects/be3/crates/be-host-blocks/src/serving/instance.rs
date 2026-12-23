@@ -32,7 +32,7 @@ impl Serving {
     }
 
     /// Gives the instance `instance`, opened as an artifact, the exporter that makes it and the
-    /// settings it was made with, which it opens with (`OpeningKind::Artifact`).
+    /// settings it was made with, which it opens with.
     pub fn seed_artifact(&mut self, instance: EditorInstanceId, exporter: &str, data: &[u8]) {
         if let Some(entry) = self.blocks.get_mut(&instance) {
             entry.state.exporter = exporter.to_owned();

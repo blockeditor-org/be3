@@ -61,9 +61,10 @@ pub struct EditorBlock {
 pub enum InstanceRole {
     Editor(Uuid, EditorBlock),
     Creation(Uuid, std::sync::Arc<str>),
-    /// An artifact's exporter, the artifact and its source, and whether it is the dialog of its
-    /// settings.
-    Artifact(Uuid, EditorBlock, Uuid, bool),
+    /// An artifact's exporter, which keeps it made, the artifact and its source.
+    Artifact(Uuid, EditorBlock, Uuid),
+    /// The dialog of an artifact's settings: its exporter, the artifact and its source.
+    ArtifactSettings(Uuid, EditorBlock, Uuid),
     Picker(Uuid),
     Rename(Uuid, Uuid, bool),
     /// The Export dialog of a block (`ask_export` says what it runs), in the app of the
@@ -77,9 +78,10 @@ pub enum InstanceRole {
 impl InstanceRole {
     pub fn block(&self) -> Option<EditorBlock> {
         match self {
-            Self::Editor(_, block) | Self::Artifact(_, block, ..) | Self::Host(_, block) => {
-                Some(*block)
-            }
+            Self::Editor(_, block)
+            | Self::Artifact(_, block, _)
+            | Self::ArtifactSettings(_, block, _)
+            | Self::Host(_, block) => Some(*block),
             Self::Creation(..) | Self::Picker(..) | Self::Rename(..) | Self::Export(..) => None,
         }
     }
@@ -473,6 +475,7 @@ impl InstanceBlocks {
                 }
                 InstanceRole::Creation(..)
                 | InstanceRole::Artifact(..)
+                | InstanceRole::ArtifactSettings(..)
                 | InstanceRole::Picker(..)
                 | InstanceRole::Rename(..)
                 | InstanceRole::Export(..) => None,

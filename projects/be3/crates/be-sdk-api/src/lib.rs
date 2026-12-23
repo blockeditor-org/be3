@@ -1235,9 +1235,6 @@ pub mod types {
         pub source: BlockId,
         /// The exporter of the source's editor that makes it.
         pub exporter: String,
-        /// Whether it shows the artifact's settings, in the dialog that changes them, rather than
-        /// keeping the artifact made.
-        pub settings: bool,
     }
 
     /// The Export dialog of a block another editor placed as a child
@@ -1323,8 +1320,8 @@ pub mod types {
         pub host_palette: bool,
     }
 
-    /// How an editor instance opens: on a block, as a creation dialog, on an
-    /// artifact's settings, as a picker, as a form renaming a block, as the
+    /// How an editor instance opens: on a block, as a creation dialog, to keep
+    /// an artifact made, as the dialog of an artifact's settings, as a picker, as a form renaming a block, as the
     /// Export dialog of a block, as a host
     /// component, which has no frame, or on a block it may only join.
     #[derive(Clone, Debug, Eq, PartialEq, Schema, ::serde::Serialize, ::serde::Deserialize)]
@@ -1333,6 +1330,7 @@ pub mod types {
         Block(OpenBlock),
         Creation(OpenCreation),
         Artifact(OpenArtifact),
+        ArtifactSettings(OpenArtifact),
         Picker(OpenPicker),
         Rename(OpenRename),
         Export(OpenExport),

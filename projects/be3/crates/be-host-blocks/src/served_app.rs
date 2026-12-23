@@ -78,7 +78,7 @@ impl<H: ServingHost + Default> ServedApp<H> {
         );
     }
 
-    /// Serves an editor of an artifact (`InstanceRole::Artifact`) as `instance`, as `open` does,
+    /// Serves an editor of an artifact (`InstanceRole::Artifact`, or of its settings) as `instance`, as `open` does,
     /// made by the source's exporter `exporter` with the settings `data`, which it opens with:
     /// its settings view shows them, for a copy of its own the person edits.
     pub fn open_artifact(

@@ -15,14 +15,15 @@ fn artifact_messages_round_trip() {
             ..EditorContext::default()
         },
     };
+    let artifact = OpenArtifact {
+        block_id: [1; 16],
+        block_type: [2; 16],
+        source: [7; 16],
+        exporter: "png".to_owned(),
+    };
     let messages = [
-        opening(OpeningKind::Artifact(OpenArtifact {
-            block_id: [1; 16],
-            block_type: [2; 16],
-            source: [7; 16],
-            exporter: "png".to_owned(),
-            settings: true,
-        })),
+        opening(OpeningKind::Artifact(artifact.clone())),
+        opening(OpeningKind::ArtifactSettings(artifact)),
         opening(OpeningKind::Export(OpenExport {
             block_id: [7; 16],
             block_type: [8; 16],

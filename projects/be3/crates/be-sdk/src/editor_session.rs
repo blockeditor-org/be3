@@ -420,9 +420,20 @@ impl EditorSession {
         self.editor.connect_creation(template);
     }
 
-    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact, settings: bool) {
+    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact) {
+        self.editor
+            .connect_artifact(artifact, &self.context.artifact);
+        self.hold_artifact();
+    }
+
+    pub(crate) fn connect_artifact_settings(&mut self, artifact: crate::Artifact) {
+        self.editor.connect_artifact_settings(artifact);
+        self.hold_artifact();
+    }
+
+    /// Holds the settings of the artifact it opened on, as stored.
+    fn hold_artifact(&mut self) {
         let data = self.context.artifact.clone();
-        self.editor.connect_artifact(artifact, &data, settings);
         self.host.set_saved_settings(data.clone());
         self.artifact = Some(ArtifactState {
             data,
