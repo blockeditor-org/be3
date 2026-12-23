@@ -232,6 +232,8 @@ pub struct State {
     pub(crate) keyboard_window: Option<WindowId>,
     pings: Vec<Ping>,
     unresponsive: Vec<ClientId>,
+    /// The windows asked to close since their client stopped responding: closing one again ends it.
+    close_ends: Vec<WindowId>,
     disconnected: Vec<ClientId>,
     pub(crate) xwayland: XWaylandState,
     pub(crate) tablet: crate::tablet::Tablet,
@@ -334,6 +336,7 @@ impl State {
             keyboard_window: None,
             pings: Vec::new(),
             unresponsive: Vec::new(),
+            close_ends: Vec::new(),
             disconnected: Vec::new(),
             xwayland,
             tablet: crate::tablet::Tablet::new(handle),
@@ -846,7 +849,11 @@ impl State {
         })
     }
 
-    pub fn close(&self, id: WindowId) {
+    pub fn close(&mut self, id: WindowId) {
+        if !self.responding(id) && !self.close_ends.contains(&id) {
+            self.close_ends.push(id);
+            self.events.push(ServerEvent::Changed(id));
+        }
         if let Some(toplevel) = self.toplevel(id) {
             toplevel.send_close();
         } else if let Some(surface) = self.find(id).and_then(|window| window.window.x11_surface()) {
@@ -896,6 +903,8 @@ impl State {
             .collect();
         self.pings.retain(|ping| live.contains(&ping.client));
         self.unresponsive.retain(|client| live.contains(client));
+        let windows = self.windows();
+        self.close_ends.retain(|id| windows.contains(id));
         let mut due = None;
         let mut late = Vec::new();
         for ping in &self.pings {
@@ -928,6 +937,11 @@ impl State {
     pub fn responding(&self, id: WindowId) -> bool {
         self.client(id)
             .is_none_or(|client| !self.unresponsive.contains(&client.id()))
+    }
+
+    /// Whether closing `id` again ends it: it stopped responding and was asked to close since.
+    pub fn close_ends(&self, id: WindowId) -> bool {
+        self.close_ends.contains(&id)
     }
 
     pub fn client_pid(&self, id: WindowId) -> Option<i32> {
@@ -1567,6 +1581,8 @@ impl XdgShellHandler for State {
             self.pings.retain(|ping| ping.client != client);
             if let Some(index) = self.unresponsive.iter().position(|held| *held == client) {
                 self.unresponsive.remove(index);
+                let answered = self.client_windows(&client);
+                self.close_ends.retain(|id| !answered.contains(id));
                 self.changed_client(&client);
             }
         }

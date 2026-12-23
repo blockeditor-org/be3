@@ -2,7 +2,7 @@ use super::*;
 use crate::state::PING_TIMEOUT;
 
 #[test]
-fn closing_a_window_that_is_not_responding_disconnects_its_client() {
+fn closing_a_window_that_is_not_responding_asks_it_and_closing_it_again_ends_it() {
     let mut harness = Harness::new();
     let (_window, id) = harness.open();
     harness.client.received.ignores_pings = true;
@@ -25,10 +25,17 @@ fn closing_a_window_that_is_not_responding_disconnects_its_client() {
 
     harness.compositor().windows().close(id);
     harness.settle();
+    assert!(
+        !harness.client.disconnected(),
+        "one found not responding is asked first, and its notice says what closing it again does"
+    );
+
+    harness.compositor().windows().close(id);
+    harness.settle();
 
     assert!(
         harness.client.disconnected(),
-        "closing a frozen client disconnects it"
+        "closing a frozen client again disconnects it"
     );
     assert!(
         harness

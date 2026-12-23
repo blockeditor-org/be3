@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::win32_shape::Shaping;
 use be_host_win32::{
@@ -57,6 +57,9 @@ pub struct Notes {
     pub hovered: Option<EntryId>,
     pub refused: HashMap<EntryId, Refusal>,
     pub hotkey: HotkeyState,
+    /// The windows asked to close since they stopped responding: closing one again ends its
+    /// program.
+    pub close_ends: HashSet<EntryId>,
 }
 
 impl Notes {
@@ -319,6 +322,7 @@ pub fn known_window(
         maximized: false,
         fullscreen,
         responding: entry.responding,
+        close_ends: notes.close_ends.contains(&entry.id),
         icon: entry.icon.as_ref().map(|icon| Picture {
             width: icon.width,
             height: icon.height,
