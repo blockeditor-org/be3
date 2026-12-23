@@ -272,6 +272,14 @@ impl InProcess {
         self.done(Job::Lock)
     }
 
+    pub(crate) fn stop(&mut self) -> Result<(), String> {
+        self.done(Job::Stop)
+    }
+
+    pub(crate) fn start_again(&mut self) -> Result<(), String> {
+        self.done(Job::StartAgain(self.frames))
+    }
+
     /// Gives its window a share sheet from its next start on: the root asks for one as it starts.
     pub(crate) fn give_share_sheet(&mut self) -> Result<(), String> {
         self.done(Job::GiveShareSheet)
@@ -384,6 +392,10 @@ enum Job {
     StartScreenLock,
     /// Locks the session (`be_host::testing::InProcess::lock`).
     Lock,
+    /// Stops it as the system does (`be_host::testing::InProcess::stop`).
+    Stop,
+    /// Waits for it to exit on its own, and starts it again.
+    StartAgain(usize),
     /// Opens with a share sheet from its next start on.
     GiveShareSheet,
     Close(usize),
@@ -512,6 +524,21 @@ fn run(
             Job::Restart(frames) => Answer::Done(match host.take() {
                 Some(mut closing) => closing.close(frames).and_then(|()| {
                     drop(closing);
+                    host = Some(opening.open()?);
+                    Ok(())
+                }),
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::Stop => Answer::Done(match &mut host {
+                Some(host) => {
+                    host.stop();
+                    Ok(())
+                }
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::StartAgain(frames) => Answer::Done(match host.take() {
+                Some(mut exiting) => exiting.exits(frames).and_then(|()| {
+                    drop(exiting);
                     host = Some(opening.open()?);
                     Ok(())
                 }),
