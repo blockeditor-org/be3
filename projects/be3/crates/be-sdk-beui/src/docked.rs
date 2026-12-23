@@ -150,6 +150,7 @@ impl DockedTabs {
             declaring: OwnedSignal::new(false),
             saving: saved::Saving::default(),
             menued: RefCell::default(),
+            joining: RefCell::default(),
         });
         *self.link.borrow_mut() = Some(Rc::clone(&link));
         if docked {
@@ -346,6 +347,9 @@ struct ProtocolLink {
     declaring: OwnedSignal<bool>,
     saving: saved::Saving,
     menued: RefCell<Vec<ViewId>>,
+    /// The tabs whose body hosts a joined dock, and those whose body did till the host has the
+    /// tab itself again.
+    joining: RefCell<Vec<TabId>>,
 }
 
 impl ProtocolLink {
@@ -541,13 +545,11 @@ impl ProtocolLink {
         }
     }
 
-    /// The tabs a dock holding `tabs` keeps a panel for: those, the bodies the host places, the
-    /// dialogs and bars it declared, and its empty panes'.
+    /// The tabs a dock holding `tabs` keeps a panel for: those, the ones a joined dock shows in
+    /// place of (`joining`), the dialogs and bars it declared, and its empty panes'.
     fn kept_tabs(&self, tabs: &[TabId]) -> Vec<TabId> {
         let mut tabs = tabs.to_vec();
-        if let Some(bodies) = self.bodies.borrow().as_ref() {
-            tabs.extend(bodies.hosts.get_untracked());
-        }
+        tabs.extend(self.joining.borrow().iter().copied());
         if let Some(declaration) = self.declared.borrow().as_ref() {
             tabs.extend(declaration.dialogs.iter().map(|dialog| dialog.tab));
             tabs.extend(declaration.bars.iter().map(|bar| bar.tab));
@@ -556,7 +558,29 @@ impl ProtocolLink {
         tabs
     }
 
+    /// Takes in which tabs' bodies host a joined dock now. One whose child withdrew its dock is
+    /// declared as a tab of its own again, which the host, holding `tabs`, has yet to hear: its
+    /// body stays, or the child would go with it.
+    fn keep_joining(&self, tabs: &[TabId]) {
+        let hosts = match self.bodies.borrow().as_ref() {
+            Some(bodies) => bodies.hosts.get_untracked(),
+            None => Vec::new(),
+        };
+        let declared = self.declared.borrow();
+        let awaited = |tab: &TabId| {
+            !tabs.contains(tab)
+                && !hosts.contains(tab)
+                && declared
+                    .as_ref()
+                    .is_some_and(|declared| declared.tabs.iter().any(|held| held.tab == *tab))
+        };
+        let mut joining = self.joining.borrow_mut();
+        joining.retain(awaited);
+        joining.extend(hosts);
+    }
+
     fn keep(&self, tabs: &[TabId]) {
+        self.keep_joining(tabs);
         let tabs = self.kept_tabs(tabs);
         let dropped: Vec<Panel> = {
             let mut panels = self.panels.borrow_mut();
@@ -669,11 +693,10 @@ impl DockHostLink for ProtocolLink {
         let hosted = self.hosted();
         self.watched.set(Some(hosted));
         let this = Weak::clone(&self.this);
-        let hosts = self.bodies.borrow().as_ref().map(|bodies| bodies.hosts);
+        // Which tabs host a joined dock changes with what is declared.
+        let declares = self.declares.handle();
         create_effect(move || {
-            if let Some(hosts) = hosts {
-                hosts.track();
-            }
+            declares.track();
             let held = hosted.with(|hosted| hosted.as_ref().map(|hosted| hosted.tabs.clone()));
             if let Some(link) = this.upgrade() {
                 untrack(|| link.keep(held.as_deref().unwrap_or_default()));
