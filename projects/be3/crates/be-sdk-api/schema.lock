@@ -588,6 +588,7 @@ struct DockBar
   5 placement
   6 size
   7 pane
+  8 open
 
 struct DockBarEdge
   1 edge
@@ -727,6 +728,7 @@ struct DockHosted
   10 area
   11 windows
   12 called
+  13 pointed
 
 struct DockHostedView
   1 view
