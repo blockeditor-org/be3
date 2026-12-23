@@ -977,7 +977,7 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   never synced. A read takes a current shared thumbnail over it.
 - **Drawing.** Under a root a preview reads its thumbnail of the stack's instance first
   (`be3:stack`'s `thumbnail`, be-sdk-root's `children/thumbnails.rs`) and asks its host to
-  offer the picture kept (`host.offer-png`, be-host's `serve_thumbnails`), or draws it live
+  offer the picture kept (`host.offer-png`, be-host's `serve_pictures`), or draws it live
   on a host that draws nothing (`surface.render` false): a current one of
   its place's shape is offered to the placer's app as its picture; otherwise its editor draws
   it for its preview view at the thumbnail's size, `RENDERS_AT_ONCE` at a time in the order

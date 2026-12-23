@@ -1014,18 +1014,16 @@ pub struct ThumbnailAnswer {
     pub kept: Option<KeptThumbnail>,
 }
 
-/// What the stack's instance starts with (`be3:stack`'s `start`), from what its host says in its
-/// own terms (`host.stack-start`), with the apps staged and the build (`staged::read`).
-pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::StartConfig {
+/// What the stack's instance starts with (`be3:stack`'s `start`) on the device the host runs on
+/// (`host.device`), with the apps staged and the build (`staged::read`), opening `dev_workspace`.
+pub fn start_config(
+    device: be_wasm_root_api::Device,
+    dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+) -> be_wasm_stack_api::StartConfig {
     let (apps, build) = crate::staged::told();
     be_wasm_stack_api::StartConfig {
-        dev_workspace: start
-            .dev_workspace
-            .map(|workspace| be_wasm_stack_api::DevWorkspace {
-                server: workspace.server,
-                token: workspace.token,
-            }),
-        device: match start.device {
+        dev_workspace,
+        device: match device.class {
             be_wasm_root_api::DeviceClass::Desktop => be_wasm_stack_api::DeviceClass::Desktop,
             be_wasm_root_api::DeviceClass::Phone => be_wasm_stack_api::DeviceClass::Phone,
             be_wasm_root_api::DeviceClass::Tablet => be_wasm_stack_api::DeviceClass::Tablet,
@@ -1033,11 +1031,11 @@ pub fn start_config(start: be_wasm_root_api::StackStart) -> be_wasm_stack_api::S
                 be_wasm_stack_api::DeviceClass::EpaperTablet
             }
         },
-        desktop: start.desktop,
-        device_name: start.device_name,
+        desktop: device.desktop,
+        device_name: device.name,
         apps,
         build,
-        utc_offset: start.utc_offset,
+        utc_offset: device.utc_offset,
     }
 }
 

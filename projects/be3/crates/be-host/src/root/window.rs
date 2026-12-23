@@ -11,18 +11,22 @@ use std::{
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_lib_texture_quad::{Pipelines, Quad, Quads};
-use be_lib_ui_types::window::{WindowId, WindowPlacement, WindowReport, WindowRequest};
+use be_lib_ui_types::window::{
+    WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest,
+};
 use be_lib_window_system::display::Displays;
 use be_sdk_api::HostWindowId;
 use be_wasm_host::PresentedTexture;
 use be_wasm_root_host::Root;
-use beui::LayerLevel;
-use beui::WindowHandle;
-use beui::canvas::Drawing;
 use beui::native::painting::{Painting, Paints, Pixels};
 use beui::native::{Draw, DrawAt, Drawing as GpuDrawing, compose, draw_gpu};
+use beui::primitives::{Drawing, Frame, Layers, WindowLayer};
 use beui::reactive::*;
-use beui::styled::*;
+use beui::window::WindowSpec;
+use beui::{
+    Extent, InertBelow, LayerLevel, Placement, WindowHandle, opens_windows, placed_windows,
+    provide_window,
+};
 
 use super::{SHOWN, WindowRoot};
 
@@ -802,11 +806,6 @@ fn OpenedWindow(opened: Opened) -> NodeId {
     else {
         unreachable!("a window is opened by its open request");
     };
-    let (level, fullscreen) = match level {
-        be_lib_ui_types::WindowLevel::Normal => (LayerLevel::Normal, false),
-        be_lib_ui_types::WindowLevel::Above => (LayerLevel::Top, false),
-        be_lib_ui_types::WindowLevel::Fullscreen => (LayerLevel::Normal, true),
-    };
     let drawing = opened.composited.borrow().shown;
     let background = opened.background;
     let size = opened.size;
@@ -825,25 +824,61 @@ fn OpenedWindow(opened: Opened) -> NodeId {
         }
         reports.borrow_mut().push(in_root(report, id));
     });
+    let shown = opened.shown;
+    let (opens, places) = (opens_windows(), placed_windows());
+    let on_display = matches!(placement, WindowPlacement::Host(_));
+    let hosted = create_memo(move || opens.get() || (on_display && places.get()));
+    let real = create_memo(move || Some(if hosted.get() { shown } else { WindowId::MAIN }));
+    let window = WindowHandle::new(shown, create_memo(move || size.get()), hosted, real);
+    handle.set(Some(window));
+    let content = move || {
+        provide_window(window);
+        let root = view! {
+            <WindowRoot background>
+                <Drawing draw={move || draw_gpu(drawing.get())} />
+            </WindowRoot>
+        };
+        root.child()
+    };
+    // Where nothing opens windows it is a layer of the host's own window.
+    let layer = match level {
+        WindowLevel::Above => LayerLevel::Top,
+        WindowLevel::Normal | WindowLevel::Fullscreen => LayerLevel::Normal,
+    };
+    let spec = create_memo(move || {
+        Some(WindowSpec {
+            id: shown,
+            group: None,
+            size: size.get(),
+            placement: placement.clone(),
+            title: None,
+            notice: None,
+            role,
+            level,
+            fit: None,
+        })
+    });
     view! {
-        <Window
-            id={Some(opened.shown)}
-            size={size}
-            at={at}
-            placement={placement}
-            role={role}
-            level={level}
-            fullscreen={fullscreen}
+        <WindowLayer
+            anchor={move || OverlayAnchor::Point(at.get())}
+            placement=Placement::At
+            inert_below=InertBelow::Nothing
+            level={layer}
+            contains_focus=false
+            window={spec}
             on_report={on_report}
-        >|window: WindowHandle| {
-            handle.set(Some(window));
-            let root = view! {
-                <WindowRoot background>
-                    <Drawing draw={move || draw_gpu(drawing.get())} />
-                </WindowRoot>
-            };
-            root.child()
-        }</Window>
+            open=true
+            on_escape={Callback::new(|()| false)}
+            on_press_outside={Callback::empty()}
+            on_closed_with_parent={Callback::empty()}
+        >||
+            <Frame
+                width={move || Extent::px(size.get().x)}
+                height={move || Extent::px(size.get().y)}
+            >
+                {content()}
+            </Frame>
+        </WindowLayer>
     }
 }
 
@@ -947,14 +982,14 @@ const NO_RENDERER: &str = "the window has no GPU renderer";
 /// load, link and wait for it once they reach the gpu.
 ///
 /// It holds the network, timers on the frame clock, sound, and directories under `granted`, one per
-/// name, such as the block stack's instance's own (projects/be3/plans/host_as_platform_adapter.md, The block stack),
-/// which it spawns to start as `stack_start` says, if given, and starts the apps `warm_apps`
-/// ahead of their first use, and from what it had this device keep for it (`kept`). Under `sim`
+/// name. It is told of `device` and `arguments`, starts the apps `warm_apps` ahead of their first
+/// use, and goes on from what it had this device keep for it (`kept`). Under `sim`
 /// the network and the clock are the test's and the root runs in its rounds (`Root::start`).
 pub(super) fn start(
     root: &str,
     granted: std::path::PathBuf,
-    stack_start: Option<be_wasm_root_api::StackStart>,
+    device: be_wasm_root_api::Device,
+    arguments: be_host_root::Arguments,
     warm_apps: Vec<String>,
     kept: Vec<u8>,
     sim: Option<&super::Sim>,
@@ -976,7 +1011,8 @@ pub(super) fn start(
         audio: be_host_audio::output(),
         // The root decides which instance is granted which, and the host serves it.
         platform: Arc::new(be_host_grants::platform_grant::platform()),
-        stack_start,
+        device,
+        arguments,
         warm_apps,
         kept,
     };

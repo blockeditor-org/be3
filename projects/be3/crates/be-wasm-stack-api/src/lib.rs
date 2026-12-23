@@ -1533,7 +1533,7 @@ pub mod stack {
         EpaperTablet,
     }
 
-    /// The dev workspace a stack opens (be-host's `--dev-workspace`).
+    /// The dev workspace a stack opens (be-root's `--dev-workspace`).
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DevWorkspace {

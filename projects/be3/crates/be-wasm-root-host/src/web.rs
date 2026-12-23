@@ -171,7 +171,7 @@ fn ring(id: u64) {
 
 impl Root {
     /// Offers the instance with the op `to` a picture from pixels, as the image `image`
-    /// (be-wasm-sandbox-host's `Server::offer_pixels`): a block's kept thumbnail.
+    /// (be-wasm-sandbox-host's `Server::offer_pixels`).
     pub fn offer_pixels(&self, to: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
         self.shared
             .core
@@ -353,10 +353,20 @@ impl Root {
         self
     }
 
-    /// What the block stack's instance starts with (`host.stack-start`), as natively
-    /// (`native::Root::with_stack_start`): none unless set, so the root reaches its host's stack.
-    pub fn with_stack_start(self, config: be_wasm_root_api::StackStart) -> Self {
-        self.shared.core.borrow_mut().stack_start = Some(config);
+    /// The device the host runs on (`host.device`), as natively.
+    pub fn with_device(self, device: be_wasm_root_api::Device) -> Self {
+        self.shared.core.borrow_mut().device = device;
+        self
+    }
+
+    /// What the page was opened with that the host does not know itself (`host.arguments`), as
+    /// natively.
+    pub fn with_arguments(self, arguments: Vec<String>, secret: Option<Password>) -> Self {
+        {
+            let mut core = self.shared.core.borrow_mut();
+            core.arguments = arguments;
+            core.secret = secret;
+        }
         self
     }
 
@@ -461,8 +471,8 @@ impl Root {
         }
     }
 
-    /// Shows the root what the host and its block stack show the person (`host.core`), its
-    /// generation the host's to count. If the root waits on it and it changed, it is stepped for it.
+    /// Shows the root what the host shows the person of itself (`host.core`), its generation the
+    /// host's to count. If the root waits on it and it changed, it is stepped for it.
     pub fn show_core(&self, shown: be_wasm_root_api::HostView) {
         let answered = self.shared.core.borrow_mut().show_core(shown);
         if answered {
@@ -552,10 +562,10 @@ impl Root {
     }
 
     /// The switches of the device's notifications the root asked for since the last call
-    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers
-    /// Asks the block stack the root reaches for this device's pushes (`host.push-asks`), as the
-    /// host's platform asks: answered by the id this answers with (`take_push_answers`). If the
-    /// root waits on it, it is stepped for it.
+    /// (`host.set-push-device`), each by its id and on, oldest first, which the host answers Asks
+    /// the root `ask` of this device's pushes (`host.push-asks`), as the host's platform asks:
+    /// answered by the id this answers with (`take_push_answers`). If the root waits on it, it is
+    /// stepped for it.
     pub fn ask_push(&self, ask: be_wasm_root_api::PushAskKind) -> u64 {
         let (id, waited) = self.shared.core.borrow_mut().ask_push(ask);
         if waited {
@@ -589,16 +599,15 @@ impl Root {
         }
     }
 
-    /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
-    /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
+    /// Tells the root what happened to the app (`host.lifecycle`), as the platform said. If the
+    /// root waits on it, it is stepped for it.
     pub fn tell_lifecycle(&self, change: be_wasm_host_types::Lifecycle) {
         if self.shared.core.borrow_mut().tell_lifecycle(change) {
             ring(self.shared.id);
         }
     }
 
-    /// Hands the root a link the page was opened at (`host.opened-links`), which it asks the
-    /// stack's instance it reaches to open.
+    /// Hands the root a link the page was opened at (`host.opened-links`).
     pub fn open_link(&self, link: be_wasm_root_api::host::Password) {
         if self.shared.core.borrow_mut().open_link(link) {
             ring(self.shared.id);
@@ -613,10 +622,10 @@ impl Root {
 
     /// The pictures the root asked to keep (`host.keep-picture`) that were read back since the last
     /// call, each with its pixels, or none if they could not be, answered by its id with `answer_keep`.
-    pub fn take_thumbnail_keeps(
+    pub fn take_picture_keeps(
         &self,
-    ) -> Vec<(crate::ThumbnailKeep, Option<be_wasm_gpu_host::Pixels>)> {
-        self.shared.core.borrow_mut().take_thumbnail_keeps()
+    ) -> Vec<(crate::PictureKeep, Option<be_wasm_gpu_host::Pixels>)> {
+        self.shared.core.borrow_mut().take_picture_keeps()
     }
 
     /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
@@ -1434,6 +1443,52 @@ impl Inline for PageGuest {
             }
         });
     }
+
+    fn keep_storage(core: &mut Core<Self>, reply: crate::Reply<bool>) {
+        let id = core.guest.id;
+        wasm_bindgen_futures::spawn_local(async move {
+            let kept = keep_storage().await;
+            if let Some(shared) = root(id) {
+                reply.send(&mut shared.core.borrow_mut().connection, &kept);
+                ring(id);
+            }
+        });
+    }
+}
+
+/// Asks the browser to keep this origin's storage rather than evict it under pressure, unless
+/// it already does (`navigator.storage.persisted()`, then `persist()`): true once it will, false
+/// when it refuses or cannot say. Read through `Reflect`, as the page and a worker each have a
+/// `navigator` of their own.
+async fn keep_storage() -> bool {
+    let get = |of: &JsValue, name: &str| {
+        Reflect::get(of, &JsValue::from_str(name))
+            .ok()
+            .filter(|value| !value.is_undefined() && !value.is_null())
+    };
+    let Some(storage) =
+        get(&js_sys::global(), "navigator").and_then(|navigator| get(&navigator, "storage"))
+    else {
+        return false;
+    };
+    let ask = |name: &str| {
+        let storage = storage.clone();
+        let call = get(&storage, name)
+            .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
+            .and_then(|method| method.call0(&storage).ok())
+            .and_then(|answer| answer.dyn_into::<js_sys::Promise>().ok());
+        async move {
+            let Some(promise) = call else {
+                return false;
+            };
+            wasm_bindgen_futures::JsFuture::from(promise)
+                .await
+                .ok()
+                .and_then(|kept| kept.as_bool())
+                .unwrap_or(false)
+        }
+    };
+    ask("persisted").await || ask("persist").await
 }
 
 fn describe(error: &JsValue) -> String {

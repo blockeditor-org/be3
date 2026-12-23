@@ -1,8 +1,7 @@
-//! What the host keeps of the platform (projects/be3/plans/host_as_platform_adapter.md, What the host
-//! keeps): its own state, the displays and the input devices as the root last set them up, the
-//! lock and power, the desktop's services and the login session, and the programs the
-//! desktop runs. It is all be-host keeps natively, the root reaching the block stack through
-//! the stack's instance (`RootShell`).
+//! What the host keeps of the platform (projects/be3/plans/host_as_platform_adapter.md, What the
+//! host keeps): its own state, the displays and the input devices as the root last set them up,
+//! the lock and power, the desktop's services and the login session, and the programs the desktop
+//! runs. It is all be-host keeps: the rest is the root's (`RootShell`).
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -73,13 +72,12 @@ pub(crate) struct Platform {
     /// UPower's word on mains power, for a login session's `rest` (`run_rest`).
     #[cfg(target_os = "linux")]
     pub(crate) battery: Option<battery::Battery>,
-    /// What a login session last told the stack of the device (`Lifecycle::Rest`), whether the
-    /// person is away and whether it runs on mains power: not on power until UPower answers,
-    /// which it does at once when it is not there.
+    /// What a login session last told of the device (`Lifecycle::Rest`), whether the person is
+    /// away and whether it runs on mains power: not on power until UPower answers, which it does
+    /// at once when it is not there.
     #[cfg(target_os = "linux")]
     rest: Rc<std::cell::Cell<(bool, bool)>>,
-    /// What the platform told of the device (its rest) since its holder last passed it on to
-    /// the block stack it runs (`take_told`): the instance the root reaches.
+    /// What the platform told of the device (its rest) since the root was last told (`take_told`).
     told: Rc<std::cell::RefCell<Vec<Lifecycle>>>,
     /// Whether the device shows notifications, as it last told (`take_told`).
     push_told: be_host_base::push_device::PushDevice,
@@ -383,10 +381,10 @@ impl Platform {
         self.run_power(locked);
     }
 
-    /// Tells the stack whether the device is at rest (`Lifecycle::Rest`, through `take_told`): a login session's
-    /// person is away while its screen is locked or its displays are off, and
-    /// its power is UPower's, told as it changes. A windowed host tells nothing, so that work
-    /// waits on the stack's own idleness there.
+    /// Tells the root whether the device is at rest (`Lifecycle::Rest`, through `take_told`): a
+    /// login session's person is away while its screen is locked or its displays are off, and its
+    /// power is UPower's, told as it changes. A windowed host tells nothing, so what waits for it
+    /// goes by its own idleness there.
     #[cfg(target_os = "linux")]
     pub(crate) fn run_rest(&mut self, locked: bool) {
         if self.login_session.is_none() {
@@ -412,8 +410,7 @@ impl Platform {
         }
     }
 
-    /// A block stack the holder reaches afresh (a root that started, which an instance it spawns
-    /// hears through) is told the device as it is now at the next `take_told`: its rest, and
+    /// A root that started is told the device as it is now at the next `take_told`: its rest, and
     /// whether it shows notifications.
     pub(crate) fn tell_again(&mut self) {
         self.push_told = Default::default();
@@ -426,9 +423,9 @@ impl Platform {
         }
     }
 
-    /// What the platform told of the device since this was last asked, oldest first, for its
-    /// holder to tell the block stack it runs: its rest, and whether it shows notifications
-    /// once that changed (the handler the platform installed keeps it, `push_device`).
+    /// What the platform told of the device since this was last asked, oldest first, for the root:
+    /// its rest, and whether it shows notifications once that changed (the handler the platform
+    /// installed keeps it, `push_device`).
     pub(crate) fn take_told(&mut self) -> Vec<Lifecycle> {
         let push = be_host_base::push_device::state();
         if std::mem::replace(&mut self.push_told, push) != push {
@@ -546,14 +543,7 @@ impl Platform {
     }
 }
 
-/// What the person is told when the browser would not keep the page's storage, which a local
-/// account lives in alone.
-#[cfg(target_arch = "wasm32")]
-const STORAGE_NOT_KEPT: &str = "This browser did not agree to keep this site's data, so it may \
-    delete your local account and everything in it when it runs short of space.";
-
-/// What the host does with the platform alone, under a root (`root::RootShell`): the root
-/// reaches the block stack through the stack's instance, natively and on the page.
+/// What the host does with the platform under a root (`root::RootShell`).
 impl Platform {
     /// A frame of the platform alone, under a root.
     pub(crate) fn frame(&mut self) {
@@ -628,19 +618,8 @@ impl Platform {
                 self.power.answer(be_sdk_api::EndingAnswer::Cancel);
             }
             HostCommand::OpenInspector => self.inspector_requested = Some(true),
-            // On the web a local account lives only in this origin's storage, which the browser
-            // may delete unless asked to keep it.
-            #[cfg(target_arch = "wasm32")]
-            HostCommand::KeepStorage { tell } => {
-                be_host_base::platform::spawn_request(async move {
-                    if !be_host_base::platform::keep_storage().await && tell {
-                        be_host_base::notices::refuse(STORAGE_NOT_KEPT.to_owned());
-                    }
-                });
-            }
-            // A native host keeps its data directory itself.
-            #[cfg(not(target_arch = "wasm32"))]
-            HostCommand::KeepStorage { .. } => {}
+            // The shell's, which runs the root (`serve_host`).
+            HostCommand::Refuse(_) => {}
         }
     }
 

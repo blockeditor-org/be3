@@ -69,6 +69,11 @@ fn staged() -> Rc<Staged> {
     STAGED.with_borrow(Rc::clone)
 }
 
+/// Whether any app is staged.
+pub fn any() -> bool {
+    !staged().apps.is_empty()
+}
+
 /// The apps staged, as the block stack's instance is told of them, and the build.
 pub(crate) fn told() -> (Vec<be_wasm_stack_api::StagedApp>, Option<String>) {
     let staged = staged();

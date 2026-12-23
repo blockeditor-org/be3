@@ -913,11 +913,13 @@ pub(super) enum Keeping {
 /// Adding an account: where to keep it, then a server's address and the gateway token it may
 /// need, or a name for one on this device; then, while the host signs in, the code the
 /// browser's page asks for, with Open browser and Check now. It closes once an account it did
-/// not list when it opened (`known`) is added. Escape steps back to choosing where, or closes.
+/// not list when it opened (`known`) is added. `keep_storage` asks a browser to keep one made in
+/// it. Escape steps back to choosing where, or closes.
 #[component]
 pub(super) fn AddAccountDialog(
     core: Signal<RootView>,
     known: Vec<String>,
+    keep_storage: Callback<()>,
     done: Callback<Closed>,
 ) -> NodeId {
     let signing = create_memo(move || core.with(|view| view.stack.signing_in.clone()));
@@ -1007,7 +1009,7 @@ pub(super) fn AddAccountDialog(
                 let name = name.get_untracked().trim().to_owned();
                 // Within the press that makes it, so a browser that asks the person can.
                 if core.with_untracked(|view| view.host.kept_in_browser) {
-                    ask_host(HostCommand::KeepStorage { tell: true });
+                    keep_storage.call(());
                 }
                 ask_core(CoreCommand::AddAccount(NewAccount::Local(name)));
             }

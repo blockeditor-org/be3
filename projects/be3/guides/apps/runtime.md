@@ -453,11 +453,12 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   shows it.
   It keeps the platform alone (`host_platform::Platform`: its data
   directory and state, the displays, input, the
-  lock and power, and under `--desktop` the desktop's OS services, as be-host's own
-  UI keeps them, `Platform::start_platform`, the host's frame begun before the
+  lock and power, and under `--desktop` the desktop's OS services, `Platform::start_platform`, the host's frame begun before the
   root's for its clock), so it runs as a login session too, and fills `host.core`
-  with its failure and About alone: the root reaches the block stack, its accounts
-  and sessions through the stack's instance, on the page as natively. A
+  with its failure and About alone: it knows of no block, account or session. It tells the root
+  the device it runs on (`host.device`), and hands it unread what it was started with that it
+  does not know itself (`host.arguments`, on the page its query, and `host.secret`), which
+  be-root reads (`guest/arguments.rs`). A
   root that stops closes the window and be-host exits saying why. Every
   host stages be-root, and Android runs it as natively, and the web page always
   (projects/be3/guides/running/web.md). The host test

@@ -8,7 +8,7 @@
 //! list stays hidden while its app holds its surface (`Root::holds_app_surface`). The root loads
 //! asynchronously (`load`), and its frames answer once its children did (`frame`).
 
-use beui::canvas::Drawing;
+use beui::primitives::Drawing;
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
@@ -134,21 +134,6 @@ impl DrawsCanvases for Drawer<'_> {
     }
 }
 
-/// What the block stack's instance the root spawns starts with (`host.stack-start`), as natively
-/// (`RootShell::stack_start`): the device, the time zone and the dev workspace (`?dev-workspace`).
-fn stack_start(
-    dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
-) -> be_wasm_root_api::StackStart {
-    let class = crate::device_class();
-    be_wasm_root_api::StackStart {
-        dev_workspace,
-        device: class,
-        desktop: false,
-        device_name: crate::device_name(class).to_owned(),
-        utc_offset: be_host_base::platform::utc_offset(),
-    }
-}
-
 /// The page's canvases for the root's frames, and the root as it loads and answers.
 pub(super) struct Surfaces {
     /// What the host's canvas draws of the root's last frame: nothing, since its canvases show
@@ -252,7 +237,8 @@ impl Surfaces {
         &mut self,
         root: String,
         granted: std::path::PathBuf,
-        dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+        device: be_wasm_root_api::Device,
+        arguments: be_host_root::Arguments,
         kept: Vec<u8>,
         waker: be_lib_window_system::app::Waker,
     ) {
@@ -266,7 +252,8 @@ impl Surfaces {
                 .map(|root| {
                     root.with_fonts(be_host_root::root_fonts())
                         .with_paste_shortcut(true)
-                        .with_stack_start(stack_start(dev_workspace))
+                        .with_device(device)
+                        .with_arguments(arguments.given, arguments.secret.map(Into::into))
                         .with_kept(kept)
                 });
             if let Ok(root) = &root {

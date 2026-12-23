@@ -102,6 +102,11 @@ trait Inline {
     fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply)
     where
         Self: Sized;
+    /// Answers `reply` with whether what the host keeps on this device stays kept
+    /// (`host.keep-storage`).
+    fn keep_storage(core: &mut Core<Self>, reply: Reply<bool>)
+    where
+        Self: Sized;
 }
 
 type FileReply = Reply<Result<Vec<u8>, String>>;
@@ -212,9 +217,12 @@ struct Core<G> {
     draws: bool,
     /// Whether the host runs the root without a UI (`host.background`).
     background: bool,
-    /// What the block stack's instance starts with, where the host grants it
-    /// (`host.stack-start`).
-    stack_start: Option<be_wasm_root_api::StackStart>,
+    /// The device the host runs on (`host.device`).
+    device: be_wasm_root_api::Device,
+    /// What the host was started with that it does not know itself (`host.arguments`).
+    arguments: Vec<String>,
+    /// The secret it was started with for the root (`host.secret`).
+    secret: Option<Password>,
     /// The apps the root starts ahead of their first use (`host.warm-apps`).
     warm_apps: Vec<String>,
     /// Whether the root watches the host's statistics (`host.watch-statistics`).
@@ -261,7 +269,7 @@ struct Core<G> {
     /// and whether kept, until the host takes them: only answers to the round asked when the
     /// answer came.
     display_answers: Vec<(u64, bool)>,
-    /// What the host and its block stack show the person, which `host.core` answers.
+    /// What the host shows the person of itself, which `host.core` answers.
     core: be_wasm_root_api::HostView,
     /// The root's `host.core` calls waiting for it to change from what they saw.
     core_watchers: Vec<Reply<be_wasm_root_api::HostView>>,
@@ -317,8 +325,8 @@ struct Core<G> {
     lifecycle: Vec<be_wasm_host_types::Lifecycle>,
     /// The root's `host.lifecycle` call waiting for some, while one does.
     lifecycle_watcher: Option<Reply<Vec<be_wasm_host_types::Lifecycle>>>,
-    /// What the host's platform asked of the block stack for its pushes that the root has not
-    /// taken yet (`host.push-asks`), in order, and the id the next is asked by.
+    /// What the host's platform asked for its pushes that the root has not taken yet
+    /// (`host.push-asks`), in order, and the id the next is asked by.
     push_asks: Vec<be_wasm_root_api::PushAsk>,
     next_push: u64,
     /// The root's `host.push-asks` call waiting for one, while none is queued.
@@ -339,13 +347,12 @@ struct Core<G> {
     opened_links: Vec<be_wasm_root_api::host::Password>,
     /// The root's `host.opened-links` call waiting for some, while one does.
     links_watcher: Option<Reply<Vec<be_wasm_root_api::host::Password>>>,
-    /// The thumbnails the root asked to offer and the pictures it asked to keep
-    /// (`host.offer-thumbnail`, `host.keep-picture`), until the host takes them, and the root's
-    /// calls, by their id, until it answers them.
+    /// The pictures the root asked to offer and to keep (`host.offer-png`, `host.keep-picture`),
+    /// until the host takes them, and the root's calls, by their id, until it answers them.
     png_offers: Vec<PngOffer>,
-    thumbnail_keeps: Vec<ThumbnailKeep>,
-    thumbnail_replies: Vec<(u64, ThumbnailReply)>,
-    /// The id the next thumbnail, picture to keep or picture to offer is answered by.
+    picture_keeps: Vec<PictureKeep>,
+    picture_replies: Vec<(u64, PictureReply)>,
+    /// The id the next picture to keep or to offer is answered by.
     next_editor: u64,
     /// On the page, the pictures of what its apps presented to the surfaces the page shows,
     /// once the root was stepped with the frames that carry each present, the latest of each
@@ -361,8 +368,8 @@ struct Core<G> {
     withdrawn_pictures: Vec<(u64, u64)>,
 }
 
-/// A PNG picture the root asked the host to offer (`host.offer-png`), a block's kept thumbnail,
-/// which the host answers by `id` with its size (`Root::answer_png_offer`).
+/// A PNG picture the root asked the host to offer (`host.offer-png`), which the host answers by
+/// `id` with its size (`Root::answer_png_offer`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PngOffer {
     pub id: u64,
@@ -374,10 +381,10 @@ pub struct PngOffer {
     pub png: Vec<u8>,
 }
 
-/// A picture the root asked to read back and offer for it to keep through the stack's instance
-/// (`host.keep-picture`), which the host answers by `id` (`Root::answer_keep`).
+/// A picture the root asked to read back and offer for it to keep (`host.keep-picture`), which the
+/// host answers by `id` (`Root::answer_keep`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ThumbnailKeep {
+pub struct PictureKeep {
     pub id: u64,
     /// The op of the sandbox `instance` resource of the app placing the preview, which the
     /// picture is offered to as `image`.
@@ -392,14 +399,14 @@ pub struct ThumbnailKeep {
     pub image: u64,
 }
 
-/// A root's call about thumbnails, waiting for the host's answer.
-enum ThumbnailReply {
+/// A root's call about pictures, waiting for the host's answer.
+enum PictureReply {
     Picture(Reply<Result<be_wasm_root_api::KeptPicture, String>>),
     /// `offer-picture` or `offer-png`, answered with the picture's size, or none.
     Offer(Reply<Option<be_wasm_host_types::PictureSize>>),
 }
 
-impl ThumbnailReply {
+impl PictureReply {
     fn op(&self) -> OpId {
         match self {
             Self::Picture(reply) => reply.op(),
@@ -520,7 +527,9 @@ impl<G: Inline> Core<G> {
             shares: Vec::new(),
             draws,
             background: false,
-            stack_start: None,
+            device: Default::default(),
+            arguments: Vec::new(),
+            secret: None,
             warm_apps: Vec::new(),
             watching_statistics: false,
             statistics: HostStatistics {
@@ -605,8 +614,8 @@ impl<G: Inline> Core<G> {
             opened_links: Vec::new(),
             links_watcher: None,
             png_offers: Vec::new(),
-            thumbnail_keeps: Vec::new(),
-            thumbnail_replies: Vec::new(),
+            picture_keeps: Vec::new(),
+            picture_replies: Vec::new(),
             next_editor: 1,
             #[cfg(target_arch = "wasm32")]
             pictures: Vec::new(),
@@ -924,7 +933,7 @@ impl<G: Inline> Core<G> {
         answered
     }
 
-    /// Shows the root what the block stack shows the person (`host.core`), in place of what it
+    /// Shows the root what the host shows the person of itself (`host.core`), in place of what it
     /// showed: `shown`'s generation is the host's to count, so it is ignored. Answers whether a
     /// root's call waited for it.
     fn show_core(&mut self, shown: be_wasm_root_api::HostView) -> bool {
@@ -1154,12 +1163,12 @@ impl<G: Inline> Core<G> {
 
     /// The pictures the root asked to keep that were read back since the last call, each with its
     /// pixels, or none if they could not be.
-    fn take_thumbnail_keeps(&mut self) -> Vec<(ThumbnailKeep, Option<be_wasm_gpu_host::Pixels>)> {
+    fn take_picture_keeps(&mut self) -> Vec<(PictureKeep, Option<be_wasm_gpu_host::Pixels>)> {
         let mut read = Vec::new();
         for (id, pixels) in self.sandbox.take_read() {
             // One the root canceled meanwhile is kept no more.
-            if let Some(at) = self.thumbnail_keeps.iter().position(|keep| keep.id == id) {
-                read.push((self.thumbnail_keeps.remove(at), pixels));
+            if let Some(at) = self.picture_keeps.iter().position(|keep| keep.id == id) {
+                read.push((self.picture_keeps.remove(at), pixels));
             }
         }
         read
@@ -1172,19 +1181,19 @@ impl<G: Inline> Core<G> {
         id: u64,
         kept: Result<be_wasm_root_api::KeptPicture, String>,
     ) -> bool {
-        let Some(ThumbnailReply::Picture(reply)) = self.take_thumbnail_reply(id) else {
+        let Some(PictureReply::Picture(reply)) = self.take_picture_reply(id) else {
             return false;
         };
         reply.send(&mut self.connection, &kept);
         true
     }
 
-    fn take_thumbnail_reply(&mut self, id: u64) -> Option<ThumbnailReply> {
+    fn take_picture_reply(&mut self, id: u64) -> Option<PictureReply> {
         let at = self
-            .thumbnail_replies
+            .picture_replies
             .iter()
             .position(|(asked, _)| *asked == id)?;
-        Some(self.thumbnail_replies.remove(at).1)
+        Some(self.picture_replies.remove(at).1)
     }
 
     /// The pictures the root withdrew since the last call (`host.withdraw-picture`): by its
@@ -1200,7 +1209,7 @@ impl<G: Inline> Core<G> {
         id: u64,
         offered: Option<be_wasm_host_types::PictureSize>,
     ) -> bool {
-        let Some(ThumbnailReply::Offer(reply)) = self.take_thumbnail_reply(id) else {
+        let Some(PictureReply::Offer(reply)) = self.take_picture_reply(id) else {
             return false;
         };
         reply.send(&mut self.connection, &offered);
@@ -1542,13 +1551,13 @@ impl<G: Inline> Core<G> {
                             .remove(at)
                             .fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
-                        .thumbnail_replies
+                        .picture_replies
                         .iter()
                         .position(|(_, reply)| reply.op() == op)
                     {
-                        let (id, reply) = self.thumbnail_replies.remove(at);
+                        let (id, reply) = self.picture_replies.remove(at);
                         self.png_offers.retain(|asked| asked.id != id);
-                        self.thumbnail_keeps.retain(|asked| asked.id != id);
+                        self.picture_keeps.retain(|asked| asked.id != id);
                         reply.fail(&mut self.connection, OpError::Canceled);
                     } else if let Some(at) = self
                         .display_watchers
@@ -1798,6 +1807,7 @@ impl<G: Inline> Core<G> {
                 let id = self.ask_file(instance, FileAskKind::Save(file));
                 self.file_replies.insert(id, reply);
             }
+            host::embed::Call::KeepStorage { reply } => G::keep_storage(self, reply),
             host::embed::Call::ReadFile { path, reply } => {
                 match be_wasm_guest_host::shipped_path(&path) {
                     Ok(()) => G::read_file(self, &path, reply),
@@ -1929,8 +1939,7 @@ impl<G: Inline> Core<G> {
                     image,
                     png,
                 });
-                self.thumbnail_replies
-                    .push((id, ThumbnailReply::Offer(reply)));
+                self.picture_replies.push((id, PictureReply::Offer(reply)));
             }
             host::embed::Call::KeepPicture {
                 placer,
@@ -1945,7 +1954,7 @@ impl<G: Inline> Core<G> {
                 self.next_editor += 1;
                 self.sandbox
                     .read_surface(id, instance, surface, width, height);
-                self.thumbnail_keeps.push(ThumbnailKeep {
+                self.picture_keeps.push(PictureKeep {
                     id,
                     placer,
                     instance,
@@ -1954,8 +1963,8 @@ impl<G: Inline> Core<G> {
                     height,
                     image,
                 });
-                self.thumbnail_replies
-                    .push((id, ThumbnailReply::Picture(reply)));
+                self.picture_replies
+                    .push((id, PictureReply::Picture(reply)));
             }
             host::embed::Call::WithdrawPicture {
                 placer,
@@ -1977,8 +1986,7 @@ impl<G: Inline> Core<G> {
                 self.next_editor += 1;
                 self.sandbox
                     .offer_surface(id, instance, surface, placer, image);
-                self.thumbnail_replies
-                    .push((id, ThumbnailReply::Offer(reply)));
+                self.picture_replies.push((id, PictureReply::Offer(reply)));
             }
             host::embed::Call::PasteShortcut { reply } => {
                 reply.send(&mut self.connection, &self.paste_shortcut);
@@ -1996,8 +2004,14 @@ impl<G: Inline> Core<G> {
             host::embed::Call::Background { reply } => {
                 reply.send(&mut self.connection, &self.background);
             }
-            host::embed::Call::StackStart { reply } => {
-                reply.send(&mut self.connection, &self.stack_start);
+            host::embed::Call::Device { reply } => {
+                reply.send(&mut self.connection, &self.device);
+            }
+            host::embed::Call::Arguments { reply } => {
+                reply.send(&mut self.connection, &self.arguments);
+            }
+            host::embed::Call::Secret { reply } => {
+                reply.send(&mut self.connection, &self.secret);
             }
             host::embed::Call::WarmApps { reply } => {
                 reply.send(&mut self.connection, &self.warm_apps);

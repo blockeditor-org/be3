@@ -78,11 +78,11 @@ fn in_host_at(
 ) -> InHost {
     let seams = Seams::new(&setup).expect("the seams are made");
     let account = signed_in.then(|| seams.server().account("Dev").id);
-    let dev_workspace = account.map(|account| {
+    let arguments = account.map(|account| {
         let server = seams.server();
-        be_wasm_root_api::DevWorkspace {
-            server: Some(server.url()),
-            token: Some(server.token(account)),
+        be_host_root::Arguments {
+            given: vec![format!("--dev-workspace={}", server.url())],
+            secret: Some(server.token(account)),
         }
     });
     let seams_of = be_host::testing::Seams {
@@ -97,7 +97,7 @@ fn in_host_at(
         screen: None,
         share_sheet: false,
         gpu,
-        dev_workspace,
+        arguments: arguments.unwrap_or_default(),
     };
     let host = match background {
         Some(asks) => be_host::testing::background(seams_of, asks),

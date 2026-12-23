@@ -52,8 +52,8 @@ types, value components, components in traits, props and callbacks.
 Program code imports `beui::reactive::*` (the framework and base nodes) and
 `beui::styled::*` (components), and names anything else
 (`beui::unstyled::X`, `beui::styled::theme::X`) on its own line.
-`beui::primitives` is for beui's own crates, its tests and beui-demo's base
-pages; the source lint rejects it elsewhere, since primitives take raw colours
+`beui::primitives` is for beui's own crates, its tests, beui-demo's base
+pages and be-host, which shows its root's surfaces and draws no UI; the source lint rejects it elsewhere, since primitives take raw colours
 and pixels where styled components take tokens. A crate that draws its own
 content (a canvas, a map, a game board) takes `Canvas`, `Drawing`,
 `Interactive`, `PanZoom` and the like from `beui::canvas`, once
