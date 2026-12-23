@@ -55,7 +55,10 @@ fn a_groups_title_travels_to_the_host_and_back() {
         &declaration,
         &Own,
         &|_| None,
-        &|_| beui::vec2(160.0, 32.0),
+        &|_| BarBody {
+            size: beui::vec2(160.0, 32.0),
+            open: true,
+        },
         &|kind| kind.to_owned(),
     );
     let nodes = declared.tree.nest().expect("the tree nests");

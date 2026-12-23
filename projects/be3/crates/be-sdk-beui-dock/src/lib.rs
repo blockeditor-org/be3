@@ -21,7 +21,7 @@ mod convert;
 mod menu;
 mod place;
 
-pub use bar::DockBarRoom;
+pub use bar::{BarBody, DockBarRoom};
 pub use convert::*;
 pub use menu::{MenuMirror, RunAction, tab_menu};
 pub use place::{Placed, keyboard_asks, stacked};

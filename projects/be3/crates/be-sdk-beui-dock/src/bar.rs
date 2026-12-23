@@ -4,8 +4,18 @@ use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath};
 use beui::NodeId;
 use beui::reactive::*;
+use beui::unstyled::OverlaysWithin;
 
 use crate::HostsChildren;
+
+/// What a dock says of the body it built for one of its bars.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BarBody {
+    /// As it was last laid out.
+    pub size: beui::Vec2,
+    /// Whether a menu or panel opened from it shows.
+    pub open: bool,
+}
 
 const EMPTY_BAR: beui::Vec2 = beui::vec2(1.0, 1.0);
 
@@ -19,7 +29,7 @@ pub fn DockBarRoom(
 ) -> NodeId {
     let (child, path) = shown;
     // The bar's size as it measured, and whether it runs across (along a top or bottom edge) where
-    // it docks at an edge.
+    // it docks at an edge, and whether something opened from it shows.
     let declared = create_memo(move || {
         heard.track();
         let bar = untrack(|| docks.declared(child))
@@ -29,6 +39,7 @@ pub fn DockBarRoom(
             .map(|bar| bar.size)
             .filter(|size| size.x > 0.0 && size.y > 0.0)
             .unwrap_or(EMPTY_BAR);
+        let open = bar.as_ref().is_some_and(|bar| bar.open);
         let across = bar.and_then(|bar| match bar.placement {
             api::DockBarPlacement::Over(at) | api::DockBarPlacement::Beside(at) => Some(matches!(
                 at.edge,
@@ -36,8 +47,11 @@ pub fn DockBarRoom(
             )),
             api::DockBarPlacement::Window(_) => None,
         });
-        (size, across)
+        (size, across, open)
     });
+    if let Some(within) = use_context::<OverlaysWithin>() {
+        within.follow(create_memo(move || declared.get().2));
+    }
     // Along the edge it docks at, the bar is at most as long as it measured, so a band shorter
     // than the bar (a phone's) squeezes it and its surface scrolls, rather than cutting it off;
     // across, and in a window of its own, it is the size it measured.
@@ -48,11 +62,11 @@ pub fn DockBarRoom(
     view! {
         <beui::styled::Frame
             width={move || {
-                let (size, across) = declared.get();
+                let (size, across, _) = declared.get();
                 length(size.x, across == Some(true))
             }}
             height={move || {
-                let (size, across) = declared.get();
+                let (size, across, _) = declared.get();
                 length(size.y, across == Some(false))
             }}
         >

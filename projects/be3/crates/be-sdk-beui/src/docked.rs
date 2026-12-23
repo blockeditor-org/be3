@@ -9,7 +9,7 @@ use be_sdk::{EditorHost, Pushed, ViewId, ViewRef};
 use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath, ViewState};
 use be_sdk_beui_dock::{
-    BodyOf, ChildBody, DockBarRoom, HostsChildren, Own, declaration_to_api, host_child,
+    BarBody, BodyOf, ChildBody, DockBarRoom, HostsChildren, Own, declaration_to_api, host_child,
     hosted_from_api, layout_to_spec, request_to_api, spec_panes, spec_to_layout, tab_menu,
 };
 use beui::NodeId;
@@ -21,6 +21,7 @@ use beui::dock::{
 };
 use beui::reactive::*;
 use beui::styled::WindowHandle;
+use beui::unstyled::OverlaysWithin;
 use uuid::Uuid;
 
 use crate::child::{ChildDockTab, run_actions};
@@ -190,7 +191,7 @@ impl DockedTabs {
             watched: Cell::new(None),
             empties: RefCell::default(),
             asking: self.asking.handle(),
-            bar_sizes: OwnedSignal::new(HashMap::default()),
+            bar_bodies: OwnedSignal::new(HashMap::default()),
             declares: OwnedTrigger::new(),
             declaring: OwnedSignal::new(false),
             saving: saved::Saving::default(),
@@ -199,12 +200,12 @@ impl DockedTabs {
         });
         self.links.borrow_mut().push(Rc::clone(&link));
         let menus = link.menus.handle();
-        let sizes = link.bar_sizes.read_only();
+        let bar_bodies = link.bar_bodies.read_only();
         let menued = Rc::downgrade(&link);
         create_effect_on(
             move || {
                 frame.with(|frame| crate::beui_frame::published_menu(frame));
-                sizes.track();
+                bar_bodies.track();
                 menus.with(|menus| {
                     for (_, items) in menus.values() {
                         items.with(|items| crate::beui_frame::published_menu(items));
@@ -402,7 +403,7 @@ struct ProtocolLink {
     watched: Cell<Option<Memo<Option<DockHosted>>>>,
     empties: RefCell<HashMap<String, u64>>,
     asking: Signal<Option<TabId>>,
-    bar_sizes: OwnedSignal<HashMap<TabId, beui::Vec2>>,
+    bar_bodies: OwnedSignal<HashMap<TabId, BarBody>>,
     declares: OwnedTrigger,
     declaring: OwnedSignal<bool>,
     saving: saved::Saving,
@@ -497,18 +498,18 @@ impl ProtocolLink {
                 .flatten()
                 .map(DockTabPath::own)
         };
-        let sizes = self.bar_sizes.handle();
-        let size = |bar: TabId| {
-            sizes
-                .with_untracked(|sizes| sizes.get(&bar).copied())
-                .unwrap_or(beui::Vec2::ZERO)
+        let bodies = self.bar_bodies.handle();
+        let body = |bar: TabId| {
+            bodies
+                .with_untracked(|bodies| bodies.get(&bar).copied())
+                .unwrap_or_default()
         };
         let block_type = self.host.block_type();
         let kind = |kind: &str| match block_type {
             Some(block_type) => format!("{}/{kind}", block_type.simple()),
             None => kind.to_owned(),
         };
-        let declared = declaration_to_api(declaration, &Own, &empty, &size, &kind);
+        let declared = declaration_to_api(declaration, &Own, &empty, &body, &kind);
         let views: Vec<ViewId> = match self.docked {
             true => declared
                 .tabs
@@ -551,7 +552,7 @@ impl ProtocolLink {
         let watched = self.watched.get();
         let empty = self.empty_key(tab);
         let bar = self.declares_bar(tab);
-        let sizes = self.bar_sizes.handle();
+        let bar_bodies = self.bar_bodies.handle();
         let mut shown = None;
         let panel = scope.context().run(|| {
             if let Some(window) = window {
@@ -574,6 +575,10 @@ impl ProtocolLink {
                     provide_context(DockBarControl::hosted(tab, hosted, request));
                 }
             }
+            let within = bar.then(OverlaysWithin::new);
+            if let Some(within) = within {
+                provide_context(within);
+            }
             let body = bodies.body.call(tab);
             if let (Some(hosted), false) = (watched, bar) {
                 let covers = create_memo(move || {
@@ -590,14 +595,12 @@ impl ProtocolLink {
                 });
                 keep_clear(body, covers);
             }
-            let measured = RenderFn::new(move |body: NodeId| {
-                view! {
-                    <MeasuredBar body tab sizes />
-                }
-            });
-            Some(match bar {
-                true => measured.call(body),
-                false => body,
+            let Some(within) = within else {
+                return Some(body);
+            };
+            let open = create_memo(move || within.any());
+            Some(view! {
+                <MeasuredBar body tab open bodies={bar_bodies} />
             })
         })?;
         self.panels.borrow_mut().insert(
@@ -670,16 +673,24 @@ impl ProtocolLink {
 }
 
 #[component]
-fn MeasuredBar(body: NodeId, tab: TabId, sizes: Signal<HashMap<TabId, beui::Vec2>>) -> NodeId {
+fn MeasuredBar(
+    body: NodeId,
+    tab: TabId,
+    /// Whether something opened from it shows.
+    open: Memo<bool>,
+    bodies: Signal<HashMap<TabId, BarBody>>,
+) -> NodeId {
     use beui::styled::{List, Space};
     let measured = measure(body);
     create_effect(move || {
         let Some(size) = measured.get().map(|measured| measured.size) else {
             return;
         };
-        if sizes.with_untracked(|sizes| sizes.get(&tab) != Some(&size)) {
-            sizes.update(|sizes| {
-                sizes.insert(tab, size);
+        let open = open.get();
+        let now = BarBody { size, open };
+        if bodies.with_untracked(|bodies| bodies.get(&tab) != Some(&now)) {
+            bodies.update(|bodies| {
+                bodies.insert(tab, now);
             });
         }
     });

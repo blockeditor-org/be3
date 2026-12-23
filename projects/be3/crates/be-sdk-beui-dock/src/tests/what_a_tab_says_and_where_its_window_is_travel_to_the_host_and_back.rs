@@ -52,7 +52,7 @@ fn what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back() {
             &declaration(title, &picture),
             &Own,
             &|_| None,
-            &|_| vec2(0.0, 0.0),
+            &|_| BarBody::default(),
             &|kind| kind.to_owned(),
         );
         assert_eq!(declared.validate(), Ok(()));

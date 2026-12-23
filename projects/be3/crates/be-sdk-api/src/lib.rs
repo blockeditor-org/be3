@@ -1454,7 +1454,8 @@ pub mod types {
     /// bar's own key (`{block type}/{key}`), which the host passes on
     /// unchanged. The root places every bar of one kind the same way and
     /// shows the popped-out ones in one window. `pane`, as in
-    /// `dock-placed-bar`, is the pane it starts on.
+    /// `dock-placed-bar`, is the pane it starts on. `open` while a menu or panel its owner opened
+    /// from it shows, which keeps a band that hides out from under it.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBar {
@@ -1464,6 +1465,7 @@ pub mod types {
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
         pub size: be_lib_geometry::Vec2,
+        pub open: bool,
         pub pane: Option<DockTabPath>,
     }
 

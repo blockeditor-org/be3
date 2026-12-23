@@ -161,6 +161,24 @@ fn a_docked_editors_bar_declares_its_size_and_asks_the_root_to_place_and_move_it
         .expect("the editor declares again once its bar is measured");
     let size = sized.bars[0].size;
     assert_eq!((size.x, size.y), (24.0, 120.0));
+    assert!(!sized.bars[0].open);
+
+    let asking = BAR_ASKING
+        .with(std::cell::Cell::get)
+        .expect("the bar's body is built");
+    for open in [true, false] {
+        asking.set(open);
+        show_docked(&mut session, &shown, true);
+        let declared = dock_messages(&mut session)
+            .into_iter()
+            .filter_map(|message| match message {
+                DockMessage::Declare(declare) => declare.declaration,
+                _ => None,
+            })
+            .next_back()
+            .expect("the editor says whether something opened from its bar shows");
+        assert_eq!(declared.bars[0].open, open);
+    }
 
     control.place(Placement::Beside(Edge::Bottom, Align::Center));
     control.pop_out();

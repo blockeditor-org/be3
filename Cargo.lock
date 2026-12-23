@@ -2567,6 +2567,7 @@ dependencies = [
  "be-lib-stable-hash",
  "be-sdk-api",
  "beui",
+ "beui-host",
 ]
 
 [[package]]

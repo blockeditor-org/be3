@@ -47,8 +47,11 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
             groups: Vec::new(),
             hosts: Vec::new(),
         };
-        let size = |_| beui::vec2(160.0, 32.0);
-        declaration_to_api(&declaration, &Own, &|_| None, &size, &str::to_owned)
+        let body = |_| BarBody {
+            size: beui::vec2(160.0, 32.0),
+            open: false,
+        };
+        declaration_to_api(&declaration, &Own, &|_| None, &body, &str::to_owned)
     };
     let mut session = declare("editors", tab(5, "Document"));
     let stage = declare("stage", tab(10, "Stage"));

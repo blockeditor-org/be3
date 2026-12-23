@@ -11,7 +11,7 @@ use beui::dock::{
 };
 use beui::icons::Glyph;
 
-use crate::Paths;
+use crate::{BarBody, Paths};
 
 pub type TabOf<'a> = &'a mut dyn FnMut(&DockTabPath) -> Option<TabId>;
 
@@ -207,7 +207,7 @@ pub fn declaration_to_api(
     declaration: &DockDeclaration,
     names: &dyn Names,
     empty: EmptyOf<'_>,
-    size: &dyn Fn(TabId) -> beui::Vec2,
+    body: &dyn Fn(TabId) -> BarBody,
     kind: &dyn Fn(&str) -> String,
 ) -> api::DockDeclaration {
     let spec = &declaration.spec;
@@ -269,6 +269,7 @@ pub fn declaration_to_api(
             .bars
             .iter()
             .filter_map(|bar| {
+                let BarBody { size, open } = body(bar.tab);
                 Some(api::DockBar {
                     tab: names.path(bar.tab)?,
                     key: bar.key.clone(),
@@ -278,7 +279,8 @@ pub fn declaration_to_api(
                         None => None,
                     },
                     placement: placement_to_api(bar.placement),
-                    size: size(bar.tab),
+                    size,
+                    open,
                     pane: bar.pane.and_then(|tab| names.path(tab)),
                 })
             })
