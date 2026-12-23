@@ -830,7 +830,7 @@ impl Tree {
     /// Hears each press over the files, which stays its owner's.
     pub(crate) fn hear(&self, input: PointerInput) -> bool {
         match input.stage {
-            // A middle press may never be heard to lift.
+            // A middle press nobody takes is not heard to lift.
             PointerStage::Down if input.button == Some(PointerButton::Middle) => {}
             PointerStage::Down => self.pressing.update(|held| held.push(input.pointer)),
             PointerStage::Up | PointerStage::Cancel => {
