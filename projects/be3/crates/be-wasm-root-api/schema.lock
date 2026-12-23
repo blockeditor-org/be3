@@ -38,7 +38,7 @@ struct Device
   1 class
   2 name
   3 desktop
-  4 utc_offset
+  4 retired utc_offset
   5 origin
 
 enum DeviceClass

@@ -690,7 +690,7 @@ struct StartConfig
   1 retired account
   2 apps
   3 build
-  4 utc_offset
+  4 retired utc_offset
   5 dev_workspace
   6 device
   7 desktop
