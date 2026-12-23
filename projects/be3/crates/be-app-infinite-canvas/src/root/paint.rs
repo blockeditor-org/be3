@@ -149,7 +149,10 @@ impl EntityPaint {
                 Mark::Stroke(..) => part.ink == Ink::Fill || !solid,
             });
         if solid {
-            turned.rect_stroke(rect, radius, width, color);
+            // Centred on the edge and joined round, as every other outline is: `rect_stroke`
+            // draws within its rect.
+            let half = width / 2.0;
+            turned.rect_stroke(rect.expand(half), radius + half, width, color);
         }
     }
 
