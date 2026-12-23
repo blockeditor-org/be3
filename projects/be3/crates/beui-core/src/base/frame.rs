@@ -42,6 +42,8 @@ pub struct FrameNode {
     pub translate: Vec2,
     /// The translation its child was last laid out by.
     laid_by: Vec2,
+    /// How far in its padding put its child when it was laid out.
+    laid_inset: Vec2,
     pub rotate: f32,
     pub opacity: f32,
     pub fade_edges: Sides,
@@ -214,6 +216,7 @@ impl Default for FrameNode {
             style: FrameStyle::default(),
             translate: Vec2::ZERO,
             laid_by: Vec2::ZERO,
+            laid_inset: Vec2::ZERO,
             rotate: 0.0,
             opacity: 1.0,
             fade_edges: Sides::ZERO,
@@ -348,6 +351,7 @@ impl Element for FrameNode {
         if let Some(child) = self.child {
             let grid = doc.pixel_grid();
             let padding = self.padding(grid);
+            self.laid_inset = padding.start();
             self.laid_by = self.moved(grid);
             let outer = self.box_rect(grid, rect).translate(self.laid_by);
             let inner = Rect::from_min_max(
@@ -445,6 +449,10 @@ impl Element for FrameNode {
 
     fn scroll_anchor_shift(&self) -> Option<Vec2> {
         (self.rotate == 0.0).then_some(self.laid_by)
+    }
+
+    fn scroll_anchor_inset(&self) -> Vec2 {
+        self.laid_inset
     }
 
     fn kind(&self) -> &'static str {
