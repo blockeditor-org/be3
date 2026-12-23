@@ -1,8 +1,8 @@
 // What every floor is for. Shops, cafés and halls go where most people pass by; homes and workplaces go where nobody does.
 // FLOW (flow.js) holds how many people pass every tower door and every house on a normal day, counted beforehand.
 const flowAt = (b, f) => (typeof FLOW !== 'undefined' && FLOW.f[b.id * 64 + f + 16]) || 0, flowOf = h => (typeof FLOW !== 'undefined' && FLOW.h[h.id2]) || 0;
-const NEED = [{ cafe: 24, market: 6, gym: 7, library: 5, arcade: 4, pool: 2, gallery: 3, garden: 3, cinema: 2 }, { cafe: 24, market: 6, gym: 8, library: 4, arcade: 4, pool: 2, gallery: 3, garden: 3, cinema: 2 }];
-const WORK = [{ school: 9, office: 26, studio: 18, clinic: 6, lab: 12, store: 5 }, { office: 36, lab: 24, school: 7, clinic: 6, studio: 10, store: 5 }], GROW = [38, 42];
+const NEED = [{ cafe: 24, market: 6, gym: 7, library: 5, arcade: 4, pool: 2, gallery: 3, garden: 3, cinema: 2 }, { cafe: 24, market: 6, gym: 8, library: 4, arcade: 4, pool: 2, gallery: 3, garden: 3, cinema: 2 }, { cafe: 14, market: 5, gym: 4, library: 3, arcade: 4, pool: 1, gallery: 2, garden: 2, cinema: 1 }];
+const WORK = [{ school: 9, office: 26, studio: 18, clinic: 6, lab: 12, store: 5 }, { office: 36, lab: 24, school: 7, clinic: 6, studio: 10, store: 5 }, { studio: 14, office: 14, school: 5, clinic: 3, lab: 4, store: 8 }], GROW = [38, 42, 22];
 /** Who may walk in: everybody ('open'), people who live in the tower ('home'), or people who work there ('staff'). */
 const LEVEL = { flat: 'home', hotel: 'home', attic: 'home', roof: 'home', office: 'staff', lab: 'staff', farm: 'staff', works: 'staff', studio: 'staff', store: 'staff', clinic: 'open', shops: 'open', school: 'staff' };
 const levelOf = (b, f) => { const t = floorType(b, f); return f === b.hi && b.roofDeck || isSky(b, f) ? 'open' : LEVEL[t[1] || t[0]] || 'open'; };

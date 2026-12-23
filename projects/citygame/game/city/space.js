@@ -31,7 +31,7 @@ function tryOn(fn) {
 }
 /** Outdoors: is any of this in the way of a wall, a roof, a bridge, a deck or the ground? */
 function clash(Q, eps = .05) {
-  for (const q of Q) { if (OUT.hit(q, eps)) return true; const p = q[0] > 0 ? 1 : 0, y0 = q[1] - q[4], y1 = q[1] + q[4]; for (const u of UPS) if (u.p === p && y1 > u.h - .3 + eps && y0 < u.h - eps && inUp(u, q[0], q[2])) return true; if (y0 < 8.1) { const g = deckH(q[0], q[2]); if (g !== null && y0 < g - eps && y1 > g - 3.9 && ground0(q[0], q[2])) return true; } } return false;
+  for (const q of Q) { if (OUT.hit(q, eps)) return true; const p = platAt(q[0]), y0 = q[1] - q[4], y1 = q[1] + q[4]; for (const u of UPS) if (u.p === p && y1 > u.h - .3 + eps && y0 < u.h - eps && inUp(u, q[0], q[2])) return true; if (y0 < 8.1) { const g = deckH(q[0], q[2]); if (g !== null && y0 < g - eps && y1 > g - 3.9 && ground0(q[0], q[2])) return true; } } return false;
 }
 const ground0 = (x, z) => !B.some(b => Math.abs(b.x - x) + Math.abs(b.z - z) < 30 && inPoly(b.fp, x, z));
 const ifFree = (fn, eps) => { if (clash(tryOn(fn), eps)) return false; fn(); return true; };
@@ -62,7 +62,7 @@ function setDown(space, ok = null) {
   [T, R, UN, RN] = keep; SP = sp;
 }
 /** After walls, decks, houses and bridges: roof the alleys where a roof fits, then put up everything that waited. */
-function finishOutside(p, passes, make) { if (WAIT) { G = passes; R = 0; for (const c of PASS) if (c.p === p) for (const q of fitPass(c)) drawPass(q); lateOnes(p, make); } }
+function finishOutside(p, passes, make) { if (WAIT) { G = passes; R = 0; for (const c of PASS) if (c.p === p) for (const q of fitPass(c)) drawPass(q); lateOnes(p, make); if (p === GIANT.p) { giantPipes(passes); giantGlass(); } } }
 /** Pull an alley roof in from whatever sticks out of the walls beside it, and leave out the stretches where that is not enough. */
 function fitPass(c) {
   const n = c.S.length, F0 = FR, T0 = T; FR = F_WORLD; const arc = !(c.kind === 'timber' || c.kind === 'pipes'), free = (s, l, r) => { const w = s.l + s.r, rise = arc ? Math.min(1.35, w * .3) : .06, k = -l, m = r, V = t => { const q = lerp(k, m, t); return [s.x + c.uz * q, 4.15 + Math.sin(t * Math.PI) * rise, s.z - c.ux * q]; }; T = { r: 0, c: 1, s: 0, x: 0, y: c.y, z: 0 }; const Q = tryOn(() => { for (let i = 0; i < 6; i++) { const a = V(i / 6), b = V((i + 1) / 6); beam([a[0], a[1], a[2]], [b[0], b[1], b[2]], .7, .3, 0); } }); return Q; };
