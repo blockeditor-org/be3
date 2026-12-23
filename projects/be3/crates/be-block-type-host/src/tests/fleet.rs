@@ -191,7 +191,7 @@ impl Fleet {
         )
         .dialing({
             let server = server.clone();
-            Arc::new(move || server.connect())
+            Arc::new(move |_| server.connect())
         });
         let (elsewhere, block) = rounds
             .polled()
@@ -249,7 +249,7 @@ impl Fleet {
         )
         .organization(Some(self.elsewhere.organization()))
         .refs(self.devices[device].refs.clone())
-        .dialing(Arc::new(move || wire.connect(&server)))
+        .dialing(Arc::new(move |_| wire.connect(&server)))
     }
 
     /// Starts `device`'s process: signed in for the first time, or from what it kept.
