@@ -555,22 +555,23 @@ impl Docks {
         if record.placed || self.offscreen.contains(&placer) {
             return true;
         }
+        if self.hosting.contains_key(&(placer, child)) {
+            return true;
+        }
         // The outermost's dock is hosted beside it, as a docked child's is, so its children stay
-        // as long as it declares their tabs, not until it says it hosts them.
+        // as long as it declares their tabs too, before it says it hosts them.
         let beside = self
             .outermost
             .as_ref()
             .is_some_and(|held| held.instance == placer && held.declared.is_some());
-        match beside || docked.contains(&placer) {
-            true => {
-                self.instance_of(placer, record)
-                    .is_some_and(|instance| self.declared.contains_key(&instance))
-                    && self.declared.get(&placer).is_some_and(|declaration| {
-                        declaration.tab(&DockTabPath::own(record.tab)).is_some()
-                    })
-            }
-            false => self.hosting.contains_key(&(placer, child)),
-        }
+        (beside || docked.contains(&placer))
+            && self
+                .instance_of(placer, record)
+                .is_some_and(|instance| self.declared.contains_key(&instance))
+            && self
+                .declared
+                .get(&placer)
+                .is_some_and(|declaration| declaration.tab(&DockTabPath::own(record.tab)).is_some())
     }
 
     fn refresh(&mut self) {

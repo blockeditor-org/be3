@@ -201,6 +201,7 @@ fn host_seen(docks: &mut Docks, hold: DockHold, seen: u64) {
     );
 }
 
+mod a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed;
 mod a_closed_instance_withdraws_its_dock_from_the_root;
 mod a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it;
 mod a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab;
