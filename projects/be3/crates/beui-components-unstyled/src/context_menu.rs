@@ -104,11 +104,14 @@ pub fn ContextMenu(
     provide_context(root);
     provide_context(toolbar);
     let press = crate::Press::new().on_secondary_press(move |press: PointerPress| {
-        if disabled.get() || (press.touch && !opens_on_hold) {
+        if disabled.get() {
             return false;
         }
-        at.set(Some(press.pos));
-        open.set(true);
+        // A finger held on a text selects a word there, and its toolbar opens this.
+        if !press.touch || opens_on_hold {
+            at.set(Some(press.pos));
+            open.set(true);
+        }
         true
     });
     let content = content.call();

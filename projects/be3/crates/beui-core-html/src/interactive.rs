@@ -151,6 +151,8 @@ mod web {
         /// Whether the browser's next click or `contextmenu` is not the node's: its owned press
         /// already ended, as a release the owner had taken the pointer for.
         swallows_click: Cell<bool>,
+        /// Whether the last press on this node was left to a control inside it.
+        left: Cell<bool>,
         /// Whether the owner of the press took its pointer, answering a move: its release is
         /// then its end, not the click after it.
         taken: Cell<bool>,
@@ -387,6 +389,7 @@ mod web {
         /// its claim holds.
         fn keeps_held(&self) -> bool {
             self.keeps_hold()
+                && !self.left.get()
                 && self.holding.borrow().as_ref().is_some_and(|(_, _, press)| {
                     super::covers(&self.switches.within.borrow(), press.local)
                 })
@@ -619,10 +622,12 @@ mod web {
                     crate::ime::show_keyboard(true);
                 }
                 self.swallows_click.set(false);
-                let presses = match self.left_to_control(event) {
-                    true => beui_types::Presses::NONE,
-                    false => self.switches.presses.get(),
-                };
+                let mut presses = self.switches.presses.get();
+                self.left.set(self.left_to_control(event));
+                if self.left.get() {
+                    // What is left to the control is its click, not a hold that nothing keeps.
+                    (presses.primary, presses.middle) = (false, false);
+                }
                 if !presses.is_none() && !self.handlers.on_pointer.is_empty() {
                     own_press(self, event);
                 }
@@ -990,7 +995,8 @@ mod web {
     }
 
     /// Whether `event` is the click some browsers send after a finger lifts whose hold was a
-    /// secondary press. It is nobody's, not even what the press opened under the finger.
+    /// secondary press. It is nobody's, not even what the press opened under the finger or the
+    /// browser's, which would follow a link or submit a form.
     fn after_hold(event: &web_sys::MouseEvent) -> bool {
         event
             .dyn_ref::<web_sys::PointerEvent>()
@@ -1515,7 +1521,14 @@ mod web {
                 else {
                     return;
                 };
-                if !held.hits(&element, event) || held.left_to_control(event) || after_hold(event) {
+                if !held.hits(&element, event) {
+                    return;
+                }
+                if after_hold(event) {
+                    handled(event, true);
+                    return;
+                }
+                if held.left_to_control(event) {
                     return;
                 }
                 // The browser's click is the release its owner hears: one it makes for a
@@ -1702,6 +1715,7 @@ mod web {
             hold: Cell::new(None),
             owning: Cell::new(None),
             swallows_click: Cell::new(false),
+            left: Cell::new(false),
             taken: Cell::new(false),
             settled: Cell::new(false),
             awaiting: Cell::new(None),

@@ -87,13 +87,20 @@ pub fn PressFixture() -> NodeId {
         outer_middle.update(|count| *count += 1);
     });
     let row = beui::styled::Press::new().on_click(move || rows.update(|rows| *rows += 1));
-    // An item that leaves the presses on its button to it.
+    // An item that leaves the presses on its button to it, and takes a finger held on its link.
     let items = create_signal((0_u32, 0_u32));
+    let holds = create_signal(0_u32);
+    let held_report = create_memo(move || format!("Item held {}", holds.get()));
     let item_report = create_memo(move || {
         let (item, button) = items.get();
         format!("Item clicked {item}, its button {button}")
     });
-    let item = beui::styled::Press::new().on_click(move || items.update(|(item, _)| *item += 1));
+    let item = beui::styled::Press::new()
+        .on_click(move || items.update(|(item, _)| *item += 1))
+        .on_secondary_press(move |_: PointerPress| {
+            holds.update(|holds| *holds += 1);
+            true
+        });
     // A plain button: a finger held on it, which nothing takes the hold of, clicks when it
     // lifts.
     let plain_clicks = create_signal(0_u32);
@@ -178,10 +185,12 @@ pub fn PressFixture() -> NodeId {
                             label="Its button"
                             on_click={move || items.update(|(_, button)| *button += 1)}
                         />
+                        <Link label="Elsewhere" href={Some("/elsewhere".to_owned())} />
                     </List>
                 </Frame>
             </Interactive>
             <Text>{item_report}</Text>
+            <Text>{held_report}</Text>
         </List>
     }
 }
