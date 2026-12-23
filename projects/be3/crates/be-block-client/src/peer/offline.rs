@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use be_block_commit::{CommitId, Descent, MergeBase, now_milliseconds};
+use be_block_commit::{CommitId, Descent, MergeBase, SealedThrough, now_milliseconds};
 use be_block_graph::{Access, BlockParent};
 use be_block_protocol::{BlockSummary, ErrorCode, Listing, PublishOutcome};
 use be_block_store::ObjectStore;
@@ -17,6 +17,12 @@ use crate::{
 impl<S: ObjectStore> Peer<S> {
     pub fn pending(&self) -> PendingCounts {
         self.refs.counts()
+    }
+
+    /// The waiting operations read so far (`Refs::outbox_visited`).
+    #[cfg(test)]
+    pub(crate) fn outbox_visited(&self) -> u64 {
+        self.refs.outbox_visited()
     }
 
     /// What waits in the outbox, in the order the drain sends it: each operation's kind and
@@ -47,6 +53,24 @@ impl<S: ObjectStore> Peer<S> {
     /// server's (`set_edit_aside`): nothing more is to go on it.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
         self.refs.left_aside(block, commit)
+    }
+
+    /// The code the server refused a seal on `expected` of the order through `through` with, when
+    /// one was taken back (`Drained::TakenBack`) and the same made again would be refused again.
+    pub fn seal_refused_before(
+        &self,
+        expected: Option<CommitId>,
+        through: SealedThrough,
+    ) -> Option<ErrorCode> {
+        self.refs
+            .never_taken()
+            .into_iter()
+            .find_map(|(commit, code)| {
+                let refused = self.commits.try_get(commit).ok()??;
+                (refused.sealed_through == Some(through)
+                    && refused.parents.iter().eq(expected.iter()))
+                .then_some(code)
+            })
     }
 
     /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it
@@ -121,29 +145,26 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub fn pending_commits(&self, block: Uuid) -> Vec<CommitId> {
-        self.refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(_, op)| match op {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
                 Op::Publish(pending) => Some(pending.commit),
                 _ => None,
             })
             .collect()
+        })
     }
 
     /// The newest commit in `head`'s history the server took, as far as this device knows:
     /// `head` itself unless it waits in the outbox, else the head the waiting commits under it
     /// were built on. None when they were built on no head.
     pub fn left_head(&self, block: Uuid, head: CommitId) -> Option<CommitId> {
-        let waiting: HashMap<CommitId, Option<CommitId>> = self
-            .refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(_, op)| match op {
+        let waiting: HashMap<CommitId, Option<CommitId>> = self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
                 Op::Publish(pending) => Some((pending.commit, pending.expected)),
                 _ => None,
             })
-            .collect();
+            .collect()
+        });
         let mut current = head;
         for _ in 0..=waiting.len() {
             match waiting.get(&current) {
@@ -155,13 +176,15 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub(crate) fn pending_publish(&self, block: Uuid, commit: CommitId) -> Option<(u64, Pending)> {
-        self.refs
-            .pending_for(block)
-            .into_iter()
-            .find_map(|(sequence, op)| match op {
-                Op::Publish(pending) if pending.commit == commit => Some((sequence, pending)),
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(sequence, op)| match op {
+                Op::Publish(pending) if pending.commit == commit => {
+                    Some((sequence, pending.clone()))
+                }
                 _ => None,
             })
+            .next()
+        })
     }
 
     pub fn withdraw(
@@ -398,14 +421,22 @@ impl<S: ObjectStore> Peer<S> {
         // whole history for one it never meets. The outbox alone can not tell the others: a
         // commit the server took unanswered waits below a head another device published on it.
         let mut above = HashSet::from([head]);
-        for (sequence, op) in self.refs.pending_for(block) {
-            let Op::Publish(pending) = op else { continue };
-            if pending.parents.iter().any(|parent| above.contains(parent)) {
-                above.insert(pending.commit);
-            } else {
-                waiting.push((sequence, pending.commit));
+        self.refs.pending_for(block, |ops| {
+            for (sequence, op) in ops {
+                let Op::Publish(pending) = op else { continue };
+                if pending.parents.iter().any(|parent| above.contains(parent)) {
+                    above.insert(pending.commit);
+                } else {
+                    waiting.push((sequence, pending.commit));
+                }
+                // A commit waits after every one it descends from, sealed again and restored
+                // ones too (`Refs::replace_publishes`, `Refs::restore_unsent`): `head` descends
+                // from none after it.
+                if pending.commit == head {
+                    break;
+                }
             }
-        }
+        });
         let targets = waiting.iter().map(|(_, commit)| *commit).collect();
         let reached = self.ancestors_among(head, &targets)?;
         let settled: Vec<u64> = waiting
@@ -428,15 +459,14 @@ impl<S: ObjectStore> Peer<S> {
         sequence: u64,
         commit: CommitId,
     ) -> Result<bool, ClientError> {
-        let ahead: HashSet<CommitId> = self
-            .refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(other, op)| match op {
-                Op::Publish(pending) if other < sequence => Some(pending.commit),
-                _ => None,
-            })
-            .collect();
+        let ahead: HashSet<CommitId> = self.refs.pending_for(block, |ops| {
+            ops.take_while(|(other, _)| *other < sequence)
+                .filter_map(|(_, op)| match op {
+                    Op::Publish(pending) => Some(pending.commit),
+                    _ => None,
+                })
+                .collect()
+        });
         if ahead.is_empty() {
             return Ok(false);
         }
@@ -761,7 +791,9 @@ impl<S: ObjectStore> Peer<S> {
         self.measure_server_again().await?;
         let mut outcomes: Vec<Drained> = Vec::new();
         let mut stopped = HashSet::new();
-        for (sequence, _) in self.refs.outbox() {
+        let mut logs = HashSet::new();
+        let mut merged: HashMap<Uuid, HashSet<CommitId>> = HashMap::new();
+        for sequence in self.refs.outbox_sequences() {
             // As it stands now: a commit sealed again (`reseal`) keeps its place.
             let Some(op) = self.refs.op(sequence) else {
                 continue;
@@ -771,6 +803,10 @@ impl<S: ObjectStore> Peer<S> {
             // a diverged or refused publish holds back none of them.
             if let Op::Append(_) | Op::Unsealed(_) = op {
                 if skip(block) || self.refs.creating(block) || self.refs.holds_log_back(block) {
+                    continue;
+                }
+                // All of a block's that wait go at once.
+                if !logs.insert(block) {
                     continue;
                 }
                 match self.send_appends(block).await {
@@ -801,10 +837,14 @@ impl<S: ObjectStore> Peer<S> {
             }
             // Sent by itself it would only diverge from what the merge goes on, and hold the merge
             // back, whatever the server says of that.
-            if let Op::Publish(pending) = &op
-                && self.refs.merged_by_waiting(block, pending.commit)
-            {
-                continue;
+            if let Op::Publish(pending) = &op {
+                let merged = merged.entry(block).or_default();
+                if !merged.contains(&pending.commit) {
+                    *merged = self.refs.merged_by_waiting(block);
+                }
+                if merged.contains(&pending.commit) {
+                    continue;
+                }
             }
             let sent = match op {
                 Op::Create(creation) => self.send_creation(sequence, creation).await,
@@ -883,23 +923,23 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         commit: CommitId,
     ) -> Option<be_block_protocol::JournalSeal> {
-        let waiting: Vec<Pending> = self
-            .refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(_, op)| match op {
-                Op::Publish(pending) => Some(pending),
+        let waiting: HashMap<CommitId, _> = self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
+                Op::Publish(pending) => {
+                    Some((pending.commit, (pending.journal.clone(), pending.expected)))
+                }
                 _ => None,
             })
-            .collect();
+            .collect()
+        });
         let mut at = Some(commit);
         // Each waiting publish is visited at most once, whatever the outbox holds.
         for _ in 0..waiting.len() {
-            let pending = waiting.iter().find(|pending| Some(pending.commit) == at)?;
-            if pending.journal.is_some() {
-                return pending.journal.clone();
+            let (journal, expected) = waiting.get(&at?)?;
+            if journal.is_some() {
+                return journal.clone();
             }
-            at = pending.expected;
+            at = *expected;
         }
         None
     }
@@ -916,13 +956,9 @@ impl<S: ObjectStore> Peer<S> {
                 self.settle(block, theirs)?;
             }
             let waiting: Vec<Pending> = self
-                .refs
-                .pending_for(block)
+                .waiting_publishes(block)
                 .into_iter()
-                .filter_map(|(_, op)| match op {
-                    Op::Publish(pending) => Some(pending),
-                    _ => None,
-                })
+                .map(|(_, pending)| pending)
                 .collect();
             let Some(newest) = waiting.last() else {
                 return Ok(Reconciled::Done);
@@ -1400,8 +1436,8 @@ impl<S: ObjectStore> Peer<S> {
     /// any waited.
     pub async fn set_uncombined_aside(&self, block: Uuid) -> Result<bool, ClientError> {
         let mut any = false;
-        for (sequence, op) in self.refs.pending_for(block) {
-            if matches!(op, Op::Publish(_)) && self.refs.holds(sequence) {
+        for (sequence, _) in self.waiting_publishes(block) {
+            if self.refs.holds(sequence) {
                 self.set_edit_aside(sequence, block, crate::refs::Aside::Uncombined)
                     .await?;
                 any = true;
@@ -1425,10 +1461,14 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Drained::SetAside { block, why })
     }
 
-    /// Counts a drain that found `block`'s edit outdated while a log stays withheld or
-    /// unreadable (`Peer::withheld_drains`): whether it has been tried `WITHHELD_DRAINS` times,
-    /// so it is set aside rather than tried again.
-    fn withheld_again(&self, block: Uuid) -> bool {
+    /// Counts a drain that could not seal what waits: a `block`'s edit, outdated while a log
+    /// stays withheld or unreadable, or a log's entry, by its id, for want of a key
+    /// (`Peer::withheld_drains`). Whether it has been tried `WITHHELD_DRAINS` times, so it is set
+    /// aside rather than tried again.
+    pub(super) fn withheld_again(&self, block: Uuid) -> bool {
+        if self.draining.load(Ordering::SeqCst) == 0 {
+            return false;
+        }
         let mut drains = self.withheld_drains.lock().unwrap();
         let tried = drains.entry(block).or_default();
         *tried += 1;

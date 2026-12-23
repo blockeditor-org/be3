@@ -317,13 +317,19 @@ impl<S: ObjectStore> Peer<S> {
     ///
     /// One sealed under a key outdated since, which someone who lost access may
     /// hold, is taken for unsealed again first: it goes under the key there is now, or waits.
-    /// Of an account that may append no more, it is refused here, never sent.
+    /// Of an account that may append no more, it is refused here, never sent; so are all of the
+    /// block's once the key of one stayed out of reach through `WITHHELD_DRAINS` drains, for the
+    /// person to send again or let go.
     async fn seal_waiting(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
         let mut outcomes = Vec::new();
-        for (sequence, op) in self.refs.pending_for(block) {
-            let Op::Append(appending) = op else {
-                continue;
-            };
+        let sealed: Vec<(u64, Appending)> = self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(sequence, op)| match op {
+                Op::Append(appending) => Some((sequence, appending.clone())),
+                _ => None,
+            })
+            .collect()
+        });
+        for (sequence, appending) in sealed {
             let Some(unsealed) = self.unsealed_outdated(&appending).await? else {
                 continue;
             };
@@ -352,14 +358,16 @@ impl<S: ObjectStore> Peer<S> {
             }
             self.refs.replace_op(sequence, Op::Unsealed(unsealed))?;
         }
-        for (sequence, op) in self.refs.pending_for(block) {
-            let Op::Unsealed(unsealed) = op else {
-                continue;
-            };
+        for (sequence, unsealed) in self.unsealed(block) {
             let key = match self.sealing_key(block).await {
                 Ok(key) => key,
                 Err(error) if error.is_unreachable() => return Err(error),
-                Err(_) => return Ok(outcomes),
+                Err(error) => {
+                    if !error.is_for_now() && self.withheld_again(unsealed.id) {
+                        outcomes.extend(self.refuse_unsealed(block)?);
+                    }
+                    return Ok(outcomes);
+                }
             };
             let said = Said {
                 salt: unsealed
@@ -383,6 +391,37 @@ impl<S: ObjectStore> Peer<S> {
             });
             self.refs.replace_op(sequence, sealed)?;
         }
+        Ok(outcomes)
+    }
+
+    /// The entries of `block` that wait unsealed (`Unsealed`), in order.
+    fn unsealed(&self, block: Uuid) -> Vec<(u64, Unsealed)> {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(sequence, op)| match op {
+                Op::Unsealed(unsealed) => Some((sequence, unsealed.clone())),
+                _ => None,
+            })
+            .collect()
+        })
+    }
+
+    /// Refuses the entries of `block` that wait unsealed, as no key to seal them with came.
+    fn refuse_unsealed(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
+        let (mut sequences, mut refused, mut outcomes) = (Vec::new(), Vec::new(), Vec::new());
+        for (sequence, unsealed) in self.unsealed(block) {
+            sequences.push(sequence);
+            outcomes.push(Drained::NotAppended {
+                block,
+                id: unsealed.id,
+                code: ErrorCode::KeyMissing,
+            });
+            refused.push(RefusedEntry {
+                id: unsealed.id,
+                payload: [&[SAID][..], &unsealed.salt, &unsealed.bytes].concat(),
+                why: "the key to lock it with has not reached this device".to_owned(),
+            });
+        }
+        self.refs.refuse_appends(block, &sequences, refused)?;
         Ok(outcomes)
     }
 
@@ -434,30 +473,27 @@ impl<S: ObjectStore> Peer<S> {
     /// announcement.
     #[cfg(test)]
     pub(crate) fn waiting_entries(&self, block: Uuid) -> Vec<Vec<u8>> {
-        self.refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(_, op)| match op {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
                 Op::Append(appending) => Some(appending),
                 _ => None,
             })
             .flat_map(|appending| {
-                let announced = appending.announces.map(|made| made.sealed);
-                [Some(appending.payload), announced].into_iter().flatten()
+                let announced = appending.announces.as_ref().map(|made| made.sealed.clone());
+                [Some(appending.payload.clone()), announced]
+                    .into_iter()
+                    .flatten()
             })
             .collect()
+        })
     }
 
     /// The ids of `block`'s entries kept unsealed (`Unsealed`), in the order they wait.
     #[cfg(test)]
     pub(crate) fn unsealed_entries(&self, block: Uuid) -> Vec<Uuid> {
-        self.refs
-            .pending_for(block)
+        self.unsealed(block)
             .into_iter()
-            .filter_map(|(_, op)| match op {
-                Op::Unsealed(unsealed) => Some(unsealed.id),
-                _ => None,
-            })
+            .map(|(_, unsealed)| unsealed.id)
             .collect()
     }
 
@@ -496,21 +532,24 @@ impl<S: ObjectStore> Peer<S> {
                 0 => ENTRIES_PER_SEND,
                 _ => 1,
             };
-            for (sequence, op) in self.refs.pending_for(block) {
-                let appending = match op {
-                    Op::Append(appending) => appending,
-                    // Its key never came: it and the entries after it wait, never sent unsealed.
-                    Op::Unsealed(_) => break,
-                    _ => continue,
-                };
-                if !batch.is_empty()
-                    && (batch.len() >= most || bytes + appending.payload.len() > BYTES_PER_SEND)
-                {
-                    break;
+            self.refs.pending_for(block, |ops| {
+                for (sequence, op) in ops {
+                    let appending = match op {
+                        Op::Append(appending) => appending,
+                        // Its key never came: it and the entries after it wait, never sent
+                        // unsealed.
+                        Op::Unsealed(_) => break,
+                        _ => continue,
+                    };
+                    if !batch.is_empty()
+                        && (batch.len() >= most || bytes + appending.payload.len() > BYTES_PER_SEND)
+                    {
+                        break;
+                    }
+                    bytes += appending.payload.len();
+                    batch.push((sequence, appending.clone()));
                 }
-                bytes += appending.payload.len();
-                batch.push((sequence, appending));
-            }
+            });
             if batch.is_empty() {
                 return Ok(outcomes);
             }
@@ -949,22 +988,22 @@ impl<S: ObjectStore> Peer<S> {
     /// the order they wait in the outbox: each id with the bytes its app appended. One no key
     /// this device holds opens is left out.
     pub fn kept_entries(&self, block: Uuid) -> Vec<be_block_content::KeptEntry> {
-        self.refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(_, op)| match op {
-                Op::Append(appending) => {
-                    let plain = self.open_for(block, &appending.payload).ok()?;
-                    Some(be_block_content::KeptEntry {
-                        id: appending.id,
-                        payload: Said::opened(plain)?.bytes,
-                    })
-                }
-                Op::Unsealed(unsealed) => Some(be_block_content::KeptEntry {
-                    id: unsealed.id,
-                    payload: unsealed.bytes,
-                }),
+        let waiting: Vec<(Uuid, Vec<u8>, bool)> = self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
+                Op::Append(appending) => Some((appending.id, appending.payload.clone(), true)),
+                Op::Unsealed(unsealed) => Some((unsealed.id, unsealed.bytes.clone(), false)),
                 _ => None,
+            })
+            .collect()
+        });
+        waiting
+            .into_iter()
+            .filter_map(|(id, payload, sealed)| {
+                let payload = match sealed {
+                    true => Said::opened(self.open_for(block, &payload).ok()?)?.bytes,
+                    false => payload,
+                };
+                Some(be_block_content::KeptEntry { id, payload })
             })
             .collect()
     }
@@ -978,7 +1017,10 @@ impl<S: ObjectStore> Peer<S> {
             .not_appended(block)
             .into_iter()
             .filter_map(|refused| {
-                let plain = self.open_for(block, &refused.payload).ok()?;
+                let plain = match be_block_store::sealed_key(&refused.payload) {
+                    Ok(_) => self.open_for(block, &refused.payload).ok()?,
+                    Err(_) => refused.payload,
+                };
                 Some(be_block_content::RefusedEntry {
                     id: refused.id,
                     payload: Said::opened(plain)?.bytes,

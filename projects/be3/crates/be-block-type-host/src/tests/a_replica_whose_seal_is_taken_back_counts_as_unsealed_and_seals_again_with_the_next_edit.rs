@@ -1,12 +1,12 @@
 use super::*;
 
-/// A seal of edits the server's journal holds is taken back, as the server refused what it goes
-/// on, and the replica rejoins to open on the server's head. The edits are in no commit then, so
-/// the replica counts as unsealed from when it hears of it, through the rejoin, until it sealed
-/// them again: the device never looks in step without them. A flush made before its module said
-/// so still has them sealed.
+/// A seal of edits the server's journal holds is taken back, as the server refused it, and the
+/// replica rejoins to open on the server's head. The edits are in no commit then, so the replica
+/// counts as unsealed from when it hears of it, through the rejoin, until it sealed them again:
+/// the device never looks in step without them. It does not send the same seal once more, which
+/// would be refused again, but one with the next edit, which may pass.
 #[test]
-fn a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again() {
+fn a_replica_whose_seal_is_taken_back_counts_as_unsealed_and_seals_again_with_the_next_edit() {
     with_test_types(|peer, shared, mut replicas| async move {
         let block = counter_with_an_edit_past_its_seal(&peer, &shared, &mut replicas).await;
         let on = peer.local_head(block);
@@ -48,21 +48,38 @@ fn a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again() {
         assert_eq!(replicas.counts().0.len(), 1, "it waits to join");
 
         replicas.hold_rejoins(false);
+        let unsealed = |replicas: &Replicas<Quiet>| {
+            assert_eq!(
+                peer.local_head(block),
+                on,
+                "the seal the server refused is not made again"
+            );
+            let unsealed = replicas.counts().0;
+            assert_eq!(
+                unsealed.len(),
+                1,
+                "no commit holds the edit, so it is unsealed"
+            );
+            !unsealed[0].leaving && !unsealed[0].joining && !unsealed[0].owes_seal
+        };
         pump_until(
             &peer,
             &shared,
             &mut replicas,
-            "sealed the edit again, unsealed until then",
-            |replicas| {
-                let sealed = peer.local_head(block) != on;
-                assert!(
-                    sealed || replicas.counts().0.len() == 1,
-                    "no commit holds the edit, so it is unsealed"
-                );
-                sealed
-            },
+            "heard that the seal would be refused again",
+            unsealed,
         )
         .await;
-        assert_eq!(counted(&peer, &shared, &mut replicas, block).await, 3);
+
+        add_to_counter(&mut replicas, block, 7, 4);
+        step_until_replicas(
+            &peer,
+            &shared,
+            &mut replicas,
+            "sealed the edits together",
+            |_, _| peer.local_head(block) != on,
+        )
+        .await;
+        assert_eq!(counted(&peer, &shared, &mut replicas, block).await, 7);
     });
 }

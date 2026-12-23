@@ -14,9 +14,10 @@ fn a_refusal_that_leaves_the_commit_in_the_outbox_fails_the_edit_instead_of_sett
     sim.advance(crate::QUIET_INTERVAL);
     assert_eq!(sim.lacking(0, 1), 1, "the commit is kept in the outbox");
 
-    // The server refused the commit, which stays in the outbox to be tried again, so no refused
-    // commit is named: a refusal is not mistaken for the outbox draining.
-    sim.with_replica(0, |replica, host| replica.drained(host, true, Vec::new()));
+    // The server refused the commit, which stays in the outbox to be tried again: a refusal is
+    // not mistaken for the outbox draining.
+    let kept = sim.head.expect("the seal was kept");
+    sim.with_replica(0, |replica, host| replica.drained(host, true, vec![kept]));
     sim.settle();
     assert_eq!(sim.lacking(0, 1), 1, "the edit is still lacking");
     assert!(

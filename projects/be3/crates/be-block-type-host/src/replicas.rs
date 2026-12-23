@@ -8450,6 +8450,11 @@ impl<H: Host> Replicas<H> {
                     Some(seals) => bases.is_ok() && !seals.offline,
                     None => current && !made_up,
                 };
+                // The drain heard it refused, and the replica, opened again on what it went on,
+                // seals the same: told as if the server were asked again, it makes no other.
+                let refused_before = seals
+                    .filter(|_| merging.is_none())
+                    .and_then(|seals| peer.seal_refused_before(expected, seals));
                 // A bookmark asked of this opening goes on its own seal.
                 let bookmark = current.then(|| self.bookmarks.remove(&block)).flatten();
                 let publishing = Arc::new(Publishing::default());
@@ -8506,6 +8511,9 @@ impl<H: Host> Replicas<H> {
                     };
                     let mut saved = match reached {
                         Ok(true) if failing => Some(Err(ClientError::Locked(block))),
+                        Ok(true) if let Some(code) = refused_before => Some(Err(
+                            ClientError::Refused(code, "it refused the same before".to_owned()),
+                        )),
                         Ok(true) => Some(
                             commit::<H>(
                                 &peer,
@@ -9044,15 +9052,22 @@ async fn reset<H: Host>(
     Ok(())
 }
 
-/// The journal a replica opening at `head` loads: the server's (from joining, opened) or this
-/// device's, whichever holds more on that base.
-/// The commits of `block` the server refused that this device set aside in the unsent area.
+/// The commits of `block` the server refused that this device set aside in the unsent area, and
+/// those each was sealed again in the place of, which are what a replica kept.
 fn unsent_commits<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: Uuid) -> Vec<CommitId> {
     peer.unsent()
         .into_iter()
         .filter(|unsent| unsent.block == block)
         .flat_map(|unsent| unsent.commits)
+        .flat_map(|commit| as_kept(peer, commit))
         .collect()
+}
+
+/// `commit` and those it was sealed again in the place of (`Peer::resealed_as`).
+fn as_kept<S: be_block_store::ObjectStore>(peer: &Peer<S>, commit: CommitId) -> Vec<CommitId> {
+    let mut commits = peer.resealed_as(commit);
+    commits.push(commit);
+    commits
 }
 
 /// The commits of `block` the server just refused: those set aside in the unsent area, and
@@ -9062,7 +9077,8 @@ pub(crate) fn refused_commits<S: be_block_store::ObjectStore>(
     block: Uuid,
 ) -> Vec<CommitId> {
     let mut commits = unsent_commits(peer, block);
-    commits.extend(peer.pending_commits(block));
+    let waiting = peer.pending_commits(block);
+    commits.extend(waiting.into_iter().flat_map(|commit| as_kept(peer, commit)));
     commits
 }
 

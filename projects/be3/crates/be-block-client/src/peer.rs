@@ -535,16 +535,15 @@ pub struct Peer<S: ObjectStore> {
     /// (`take_settled_here`): with no server to list what changed, this is how its host hears
     /// of them (a search index catching up, above all).
     settled_here: Mutex<HashSet<Uuid>>,
-    /// The scope logs read in this run to judge each key (`Peer::outdated`), each asked for
-    /// once.
-    log_reads: Mutex<HashSet<(Uuid, Uuid)>>,
+    /// The scope logs that answered in this run to judge each key (`Peer::outdated`).
+    log_reads: Mutex<LogReads>,
     /// The logs whose reads went unanswered for `LOG_READ_LIMIT` during the drain under way: not
     /// asked for again before it ends, or each block they judge would wait that long.
     unanswered_logs: Mutex<HashSet<Uuid>>,
     /// How many drains in this run found each block's waiting edit outdated while a log its
     /// keys are judged by stayed short of a lowering this device sent, or unsure of one
-    /// (`ClientError::Withheld` from `Peer::reseal`): past `WITHHELD_DRAINS` the edit is set
-    /// aside rather than tried again forever.
+    /// (`ClientError::Withheld` from `Peer::reseal`), or a log's entry, by its id, with no key to
+    /// seal it: past `WITHHELD_DRAINS` it is set aside rather than tried again forever.
     withheld_drains: Mutex<HashMap<Uuid, u32>>,
     /// Held across each change to an unsure mark in the key book together with its row in the
     /// refs (`KeyBook::sending` and `set_unsure`, `KeyBook::sent` or `answered` and the row's
@@ -621,6 +620,16 @@ pub const LOG_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(1
 /// being out of reach (a block deleted or no longer readable, a root this device cannot place)
 /// would otherwise hold the edit back for good, never offered to the person.
 pub(crate) const WITHHELD_DRAINS: u32 = 3;
+
+/// Which scope logs answered in this run (`Peer::read_logs`).
+#[derive(Default)]
+struct LogReads {
+    /// Each key with a log that answered since it was to be judged by it.
+    answered: HashSet<(Uuid, Uuid)>,
+    /// How often marks were dropped (`Peer::forget_log_reads`): a read begun before the last
+    /// time marks nothing, as it may show the log from before what dropped them.
+    forgets: u64,
+}
 
 /// What this device knows of the server's clock (`Peer::server_now`).
 struct ServerClock {
@@ -960,7 +969,7 @@ impl<S: ObjectStore> Peer<S> {
             local: false,
             account_records: false,
             settled_here: Mutex::new(HashSet::new()),
-            log_reads: Mutex::new(HashSet::new()),
+            log_reads: Mutex::new(LogReads::default()),
             unanswered_logs: Mutex::default(),
             withheld_drains: Mutex::new(HashMap::new()),
             unsure_rows: Mutex::new(HashSet::new()),
@@ -2062,18 +2071,28 @@ impl<S: ObjectStore> Peer<S> {
     async fn read_logs(&self, key: Uuid, scope: Uuid) -> Option<ClientError> {
         let mut failed = None;
         for log in self.keys.logs_to_read(key, scope) {
-            if self.uncreated(log)
-                || !(self.keys.awaiting(log) || self.log_reads.lock().unwrap().insert((key, log)))
-            {
-                continue;
-            }
-            // One that failed is not marked as read: the next seal asks again, rather than judge
-            // by what was kept from before.
-            if let Err(error) = self.bounded_read(log).await {
-                self.log_reads.lock().unwrap().remove(&(key, log));
-                if error.is_for_now() {
+            let forgets = {
+                let reads = self.log_reads.lock().unwrap();
+                if self.uncreated(log)
+                    || (!self.keys.awaiting(log) && reads.answered.contains(&(key, log)))
+                {
+                    continue;
+                }
+                reads.forgets
+            };
+            // Marked as read only once it answered: until then, and after one that failed,
+            // another seal asks too, rather than judge by what was kept from before.
+            match self.bounded_read(log).await {
+                Ok(()) => {
+                    let mut reads = self.log_reads.lock().unwrap();
+                    if reads.forgets == forgets {
+                        reads.answered.insert((key, log));
+                    }
+                }
+                Err(error) if error.is_for_now() => {
                     failed.get_or_insert(error);
                 }
+                Err(_) => {}
             }
         }
         failed
@@ -6083,10 +6102,9 @@ impl<S: ObjectStore> Peer<S> {
     /// Drops this run's marks that `log` was read for each key (`log_reads`), so the next
     /// `outdated` reads it again.
     fn forget_log_reads(&self, log: Uuid) {
-        self.log_reads
-            .lock()
-            .unwrap()
-            .retain(|(_, read)| *read != log);
+        let mut reads = self.log_reads.lock().unwrap();
+        reads.forgets += 1;
+        reads.answered.retain(|(_, read)| *read != log);
     }
 
     /// Notes each access log record `op`, which the server just took, carries

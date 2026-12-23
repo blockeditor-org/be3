@@ -7,37 +7,11 @@ Fixed items are removed as they land.
 
 ## 57. The outbox
 
-- **Content over the metadata limit is found out only by its seal.** The server refuses a commit
-  whose metadata is over `be_server::limits::MAX_METADATA_BYTES`, such as a database whose
-  prefix is 70 KB, and the block is saved no more until an edit makes it pass. Clients do not
-  know that limit, and metadata derived from content is known only once an edit is applied.
-  Done when: such an edit is refused where it is made, before the order numbers it.
-- **A seal refused as the outbox drains is made once more, and told late.** A flush leaves its
-  seals to the drain (`Replicas::keep_all`), and one the drain takes back (`Drained::TakenBack`)
-  only has the replica rejoin. It seals the same content again at its next pause or flush, and
-  the person is told once that is refused as it is published. A drain's own notice goes as the
-  outbox is found empty (`report` clears `sync_error`), so for a block no replica here holds
-  the lease of nothing stays said. Done when: a refusal the drain hears pauses the replica as
-  one it hears itself does, and is told for as long as it stands.
-- **A log entry whose new key never comes waits unsaid.** `Peer::seal_waiting` leaves it unsealed
-  at every drain, where a commit is set aside after `WITHHELD_DRAINS`. Done when: the person is
-  told, and may take the entry back.
-- **A key may be judged while the log that judges it is still being read.** `Peer::read_logs`
-  marks a log read for a key (`Peer::log_reads`) before the read answers, so a second send under
-  that key meanwhile goes by what was kept of the log. Found by reading. Done when: a test holds
-  the read, and the second send waits for it.
-- **A session state over its limit reads as content at fault.** The server answers
-  `InvalidRequest` for a journal base over `MAX_BASE_STATE_BYTES` as for metadata over its limit,
-  so the person is told an edit may make the block pass. Done when: the two are told apart.
-- **An edit the server took may show as not sent.** When a drain sends one commit of a block and
-  has another refused, the open replica hears only the refusal: `drain_outbox` (be-host-stack's
-  worker.rs) passes over a published commit of a block it counts among the refused, and
-  `Lacking::drained` (be-sdk-type-guest) marks every kept edit as failed, whatever commit holds
-  it, so a chat message the server has offers to be sent again. Found by reading, not yet run: to
-  reproduce, offline, send a chat message, let it seal, give the chat a name of 70 KB, and
-  reconnect. Marking only the edits of the commits named needs those named as the replica kept
-  them (`Peer::resealed_as`), and be-sdk-test's `drain` to name real commits. Done when: that test
-  is written and only the refused edits are marked.
+- **After a restart, an edit the server took may show as not sent.** A replica opened with
+  commits waiting and nothing carried from an earlier one shows all they add over the server's
+  head as in the newest of them (`Lacking::kept_unsent`). If the server takes the older ones and
+  refuses the newest, all of it shows as not sent. Found by reading. Done when: only what the
+  refused commit adds does, with a test.
 
 ## 59. The clipboard
 
@@ -81,18 +55,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   something both commits name. Parked until measured to hurt. Done when: a publish writes only what
   differs between its commit and the ones it adds to and replaces, with a test that bounds the
   rows written per publish by what the publish changed.
-
-## 63. The outbox's waiting edits
-
-- **Sending many waiting edits costs their square.** Each edit sent reads every one still waiting
-  of its block (`Refs::pending_for`), and each read copies every waiting commit with its list of
-  chunks. One read that lends a block's operations and may stop early would take its place:
-  `settle` needs ids and parents alone, up to the commit just taken, `beside` those ahead of its
-  commit, `send_appends` a batch, and `drain_outbox` the sequence numbers. `settle` may stop there
-  only while a commit waits after every one it descends from, which has to hold after edits are
-  sealed again (`replace_publishes`) and restored (`restore_unsent`). Done when: sending n waiting
-  edits copies each a bounded number of times, held by a test that counts what the outbox is read
-  (`Outbox::visited`), for a log's entries too.
 
 ## 64. The focus ring as F6 moves the keyboard
 

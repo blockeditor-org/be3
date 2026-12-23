@@ -34,11 +34,12 @@ impl Sent {
 
     /// Takes in what a drain of `peer`'s outbox ended with.
     pub fn hear<S: ObjectStore>(&mut self, peer: &Peer<S>, drained: &[Drained]) {
-        // A block any of whose commits was refused or set aside keeps them unsent; one that
-        // failed or diverged tries again.
+        // Something of each of these waits still.
         let missed: HashSet<Uuid> = drained
             .iter()
             .filter_map(|outcome| match outcome {
+                // No commit: a move or a definition.
+                Drained::Refused { restored: true, .. } => None,
                 Drained::Refused { block, .. }
                 | Drained::SetAside { block, .. }
                 | Drained::TakenBack { block, .. }
@@ -53,7 +54,7 @@ impl Sent {
         for outcome in drained {
             match outcome {
                 // Each published head names what drained, so a seal kept meanwhile stays sending.
-                Drained::Published { block, head } if !missed.contains(block) => {
+                Drained::Published { block, head } => {
                     self.published.push((*block, Some(*head)));
                     // What it was sealed again in the place of (`Drained::Resealed`) is what a
                     // replica kept: it reached the server as this did.

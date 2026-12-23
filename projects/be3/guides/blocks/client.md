@@ -507,7 +507,8 @@ taken unproven.
   keys), it keeps the entry as written (`refs::Op::Unsealed`, shown in
   `kept_entries`) and answers `Appended::Kept`; the drain seals it in its place
   right before sending (`seal_waiting`), and while the key cannot be had it and
-  the entries after it wait, never sent unsealed. One sealed under a key outdated
+  the entries after it wait, never sent unsealed: after `peer::WITHHELD_DRAINS` drains in a run
+  they are given back as refused ones are, below (`refuse_unsealed`). One sealed under a key outdated
   since is sealed again under the key there is then, its announcement too, or
   waits the same way (`unsealed_outdated`); from an account that may append no more, it
   is refused on the device. Opening strips the
@@ -877,7 +878,10 @@ sends it. `Peer::write` does both.
   instead, in the drain (`Drained::TakenBack`) or as it is published
   (`Peer::take_back_refused`), since a copy set aside would keep them twice. The replica makes
   no other seal or merge of the same until the order goes past it
-  (`PublishOutcome::Refused`), as its next edit may make the content pass. `CommitAhead` first stamps the block's waiting commits again
+  (`PublishOutcome::Refused`), as its next edit may make the content pass: one the drain took
+  back is not sent again when its replica, opened on the server's head, makes it once more
+  (`Peer::seal_refused_before`), and the stack tells of it until that head moves on
+  (`Shared::refused_seals`). `CommitAhead` first stamps the block's waiting commits again
   by the server's clock as measured now (`Peer::restamp`): those too late move back by
   as much as the newest must to be the latest the server takes, keeping order, spacing
   and change ids, through the same rewrite a reseal makes (`Drained::Resealed`,

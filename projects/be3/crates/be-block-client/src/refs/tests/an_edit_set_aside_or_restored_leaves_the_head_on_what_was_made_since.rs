@@ -55,13 +55,13 @@ fn an_edit_set_aside_or_restored_leaves_the_head_on_what_was_made_since() {
     let why = Aside::Refused(ErrorCode::InvalidRequest);
     assert!(refs.set_edit_aside(block, refused, 0, why).unwrap());
     let waiting = || {
-        refs.pending_for(block)
-            .into_iter()
-            .filter_map(|(_, op)| match op {
+        refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
                 Op::Publish(pending) => Some(pending.commit),
                 _ => None,
             })
             .collect::<Vec<_>>()
+        })
     };
     assert_eq!(waiting(), [beside]);
     assert_eq!(refs.head(block), Some(beside));
