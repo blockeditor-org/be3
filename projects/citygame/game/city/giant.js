@@ -17,7 +17,7 @@ function planGiant() {
     const o = mkBuilding(p, PLAT[p].names[b.id], b.u * M, b.v * M, F.a, { grp, hi: b.hi, lo: b.lo, hang: [5 * M, 5 * M], hat: 'hull', tiers: T }, r), low = b.floors.slice(0, 2); grp.push(o); o.mp = rectP([0, 1, 2, 3].map(k => Math[k < 2 ? 'min' : 'max'](...low.map(q => q[k])))); }
 }
 /** Is floor f of this bay the open top of something, other than of a block? */
-const ledge = (f, u, v) => { if (bayKind(f, u, v) || !bayKind(f - 1, u, v) || oldBore(f, u, v)) return false; return !lidAt(f, u, v); };
+const ledge = (f, u, v) => { if (bayKind(f, u, v) || !bayKind(f - 1, u, v) || oldBore(f, u, v) || inBooks(f, u, v)) return false; return !lidAt(f, u, v); };
 /** The lanes above the ground. At the height of the trains the line keeps the two sides apart. */
 function giantStreets() {
   const { p } = GIANT, r = rng(1213 + p); coarse(p);

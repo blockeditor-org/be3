@@ -6,5 +6,5 @@ for (const L of HASH.values()) for (const b of L) {
 }
 for (const h of HOUSES) if (h.y < 17 && h.y + h.n * h.fh + 3 > 11.5 && outline(h.fp, .4).some(c => Math.abs(c[1]) < 4.2 && Math.abs(c[0]) < 274)) hits.add("house " + h.id);
 for (const b of B) if (outline(footAt(b, 3), .4).some(c => Math.abs(c[1]) < (isGiant(b) ? 3.7 : 4.2) && Math.abs(c[0]) < 250)) hits.add(b.name);
-for (const u of UPS) if (u.h > 8 && u.h < 18 && outline(u.loop, .5).some(c => Math.abs(c[1]) < 4.2 && Math.abs(c[0]) < 274)) hits.add(u.name);
+for (const u of UPS) if (u.h > 8 && u.h < 18 && outline(u.loop, .5).some(c => Math.abs(c[1]) < (u.p === GIANT.p ? 4.1 : 4.2) && /* in Warren the wall of the bore stands between, up to there */ Math.abs(c[0]) < 274)) hits.add(u.name);
 ok("nothing stands in the train's way", !hits.size, [...hits].slice(0, 8));

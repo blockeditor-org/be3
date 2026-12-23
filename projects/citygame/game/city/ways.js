@@ -42,6 +42,7 @@ function planDistricts() {
   }
   // a small house is numbered after the tower it stands at, or on
   const n = new Map(); for (const h of HOUSES) { h.near = h.host && !h.up ? h.host : towerAt(h.p, h.x, h.z); h.no = (n.get(h.near) || 0) + 1; n.set(h.near, h.no); }
+  numberSites(n);
 }
 const adr = b => b.dist.name + ' ' + b.no, adrS = b => b.dist.ch + ' ' + adr(b), distBg = d => ({ bg: d.c });
 const adrH = h => adr(h.near) + '-' + h.no;
@@ -122,7 +123,7 @@ class Way {
       if (b < 0) break; const at2 = this.post(b); if (!at2) { dead.add(b); continue; } const q = { i: b, x: at2[0], z: at2[1], y: N[b].y }; this.posts.push(q); for (let j = 0; j < N.length; j++) if (W[j] && Math.hypot(N[j].x - q.x, N[j].z - q.z) < hit + 1.5 && this.sees(N[j], q)) W[j] = 0;
     } }
   /** Every way that leads off from here, with what lies along it. */
-  ways(i) { const own = this.dist[i], o = [], add = (t, chip, tower) => { const a = this.dir(i, t); if (a === null) return; let q = o.find(q => angD(q.a, a) < .6); if (!q) o.push(q = { a, T: [], c: [] }); tower ? q.T.push(t) : q.c.push(chip); }; for (const d of DIST[this.p]) if (this.know.get(d)[i]) for (const b of d.T) add(b, null, 1); else add(d, [d.ch + ' ' + d.name, { bg: d.c }]); { const e = this.exit(i, 'Station'); add('Station', [e && e[2] !== undefined ? 'Station, floor ' + e[2] : 'Station', { bg: '#d2452b' }]); } add('Street', ['Street', { bg: '#3a4a52' }]); lowSign(this, i, add); for (const d of DIST[this.p]) if (d !== own) { const Q = o.filter(q => q.T.some(b => b.dist === d)); if (Q.length === 1) { Q[0].T = Q[0].T.filter(b => b.dist !== d); Q[0].c.unshift([d.ch + ' ' + d.name, { bg: d.c }]); } } // all of it one way: the name will do
+  ways(i) { const own = this.dist[i], o = [], add = (t, chip, tower) => { const a = this.dir(i, t); if (a === null) return; let q = o.find(q => angD(q.a, a) < .6); if (!q) o.push(q = { a, T: [], c: [] }); tower ? q.T.push(t) : q.c.push(chip); }; for (const d of DIST[this.p]) if (this.know.get(d)[i]) for (const b of d.T) add(b, null, 1); else add(d, [d.ch + ' ' + d.name, { bg: d.c }]); { const e = this.exit(i, 'Station'); add('Station', [e && e[2] !== undefined ? 'Station, floor ' + e[2] : 'Station', { bg: '#d2452b' }]); } add('Street', ['Street', { bg: '#3a4a52' }]); lowSign(this, i, add); siteSigns(this, i, add); for (const d of DIST[this.p]) if (d !== own) { const Q = o.filter(q => q.T.some(b => b.dist === d)); if (Q.length === 1) { Q[0].T = Q[0].T.filter(b => b.dist !== d); Q[0].c.unshift([d.ch + ' ' + d.name, { bg: d.c }]); } } // all of it one way: the name will do
     for (const q of o) q.chips = [...chipsOf(q.T, own, true), ...q.c]; return o.sort((a, b) => a.a - b.a); }
   post(i) {
     const { p, g } = this, n = this.N[i], L = this.ways(i); if (!L.length) return null; const G0 = Math.sqrt(L.length); let ax = L[0].a, bv = -1; for (const q of L) { const v = L.reduce((s, e) => s + Math.cos(2 * (e.a - q.a)), 0); if (v > bv) { bv = v; ax = q.a; } } const cross = L.some(q => Math.abs(Math.cos(q.a - ax)) < .62), low = p === GIANT.p, W = low ? cross ? 1.8 : 2 : cross ? 1.36 : 1.56, h = low ? .155 : .2, dy = h * 1.175, faces = cross ? [0, 1, 2, 3].map(k => ax + k * HPI) : [ax, ax + Math.PI];

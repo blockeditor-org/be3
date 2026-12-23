@@ -2,7 +2,7 @@
 // the share done, a word the part that just ended.
 /** `add(geometry, material, loose)` puts a piece where it is drawn and gives back its mesh. Pieces that hide and show again are loose. */
 function* raise(add) {
-  plan(); planBridges(); planHouses(); for (const p of PS) planNav(p); planUpHouses(); planUpNav(); planPylons(); planPass(); planCover(); planDistricts(); yield 'planning';
+  plan(); planSites(); planBridges(); planHouses(); for (const p of PS) planNav(p); planUpHouses(); planUpNav(); planPylons(); planPass(); planCover(); planDistricts(); yield 'planning';
   S = signSink(); C = []; SP = [OUT]; WAIT = []; const GM = new Mesher(60000), DM = new Mesher(60000); game.detail = []; const far = (m, x, z) => (game.detail.push([m, x, z]), m), put = (m, o) => { m.position.set(o.x, 0, o.z); m.rotation.y = o.a; m.updateMatrix(); return m; };
   settleAges(); repaint(); for (let i = 0; i < B.length; i++) { const b = B[i]; G = GM.reset(); GLASS = new Mesher(6000); DETAIL = DM.reset(); shell(b); b.mesh = put(add(GM.geo()), b); far(put(add(DM.geo()), b), b.x, b.z); const gg = GLASS.geo(); b.glassFar = put(add(gg, 'glassFar', true), b); b.glass = put(add(gg, 'glass', true), b); b.glass.visible = false; if (i % 4 === 3) yield i / B.length * .8; }
   for (const p of PS) { G = GM.reset(); DETAIL = DM.reset(); deck(p); far(add(DM.geo()), PLAT[p].cx, 0); at(stopX(p) - 50 * PLAT[p].s, 0, 0, 0, () => station(p)); R = 0; landmarks(p); add(GM.geo()); yield .8; }

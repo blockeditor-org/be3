@@ -48,8 +48,10 @@ const SPIRAL = { a0: -.2, r0: 11, r1: 12.9, n: 70, per: 18, step: .3 / 12, land:
 const spiralAt = i => SPIRAL.a0 - i * SPIRAL.step - Math.floor(i / SPIRAL.per) * SPIRAL.land;
 { const d = UNDER[1], a = spiralAt(SPIRAL.n - 1) - SPIRAL.step - .07, on = (r, w) => [Math.cos(w) * r, Math.sin(w) * r, -17.6]; d.nodes.floor = on(11.7, a); for (let k = 0; k < 10; k++) { d.nodes['ring' + k] = on(8.3, k * .62832); d.ways.push(`ring${k} ring${(k + 1) % 10}`); } d.ways.push('floor ring6'); }
 const underOf = p => UNDER.find(u => u.p === p);
-/** From the platform's own metres to the world and back. */
-const underW = (d, u, z) => { const P = PLAT[d.p]; return [P.cx + P.s * u, P.s * z]; }, underL = (d, x, z) => { const P = PLAT[d.p]; return [(x - P.cx) * P.s, z * P.s]; };
+/** From the platform's own metres to the world and back; a place of city/sites.js has a frame of its own instead. */
+const underW = (d, u, z) => { if (d.F) return toW(d.F, u, z); const P = PLAT[d.p]; return [P.cx + P.s * u, P.s * z]; }, underL = (d, x, z) => { if (d.F) return toL(d.F, x, z); const P = PLAT[d.p]; return [(x - P.cx) * P.s, z * P.s]; };
+/** How far a point of the street is from the ways down to the service level, the step in front of them included: no house may stand there. */
+const belowD = (p, x, z) => { const d = UNDER.find(q => q.p === p); if (!d) return 1e9; const [u, v] = underL(d, x, z), to = (a, b, c, e) => Math.max(a - u, u - c, b - v, v - e); return Math.min(...d.stairs.map(q => to(q.u - .2, q.z - 1, q.u + RUN9 * STEPS9 + 2, q.z + 1)), ...d.hoists.filter(h => h.y[1] === 0).map(h => { const [a, b] = [[0, 1], [1, 0], [0, -1], [-1, 0]][h.side]; return to(h.u - .95 + Math.min(0, a * 1.5), h.z - .95 + Math.min(0, b * 1.5), h.u + .95 + Math.max(0, a * 1.5), h.z + .95 + Math.max(0, b * 1.5)); })); };
 /** Which piece of air below the deck holds this point of the world: its name, box and flags, or null. `e` lets the floor lie a little higher. */
 function underAir(x, y, z, e = 0) {
   if (y > .02 || y < -20) return null; for (const d of UNDER) { const [u, w] = underL(d, x, z); if (Math.abs(u) > 100) continue; const r = d.round; if (r && y >= r.y0 - e && y <= r.y1 && Math.hypot(u, w) < r.r) return r.air ??= ['hall', -r.r, -r.r, r.r, r.r, r.y0, r.y1];
@@ -61,7 +63,7 @@ function underHoles(p, h) {
   return { top: d.air.filter(a => a[7]?.includes('up')).map(a => R(a[1], a[2], a[3], a[4])), low: [H ? R(H.u0, H.z0, H.u1, H.z1) : Array.from({ length: 36 }, (_, i) => underW(d, Math.sin(i / 18 * Math.PI) * q.r, Math.cos(i / 18 * Math.PI) * q.r)), ...d.locks.filter(l => l.down).map(l => R(l.hatch[0] - .6, l.hatch[1] - .6, l.hatch[0] + .6, l.hatch[1] + .6))] };
 }
 /** The deck slab of a region, with those openings in it. */
-function slabUnder(p, g, holes, c, m, side) { const U9 = underHoles(p, g.h); polySlab(g.pts, -4, g.h, c, m, holes, 5, side, U9.top); polySlab(g.pts, -4, g.h, c, m, holes, 2, null, U9.low); }
+function slabUnder(p, g, holes, c, m, side) { const U9 = underHoles(p, g.h); polySlab(g.pts, -4, g.h, c, m, holes, 1, null, [...U9.top, ...siteCuts(p, g.h)]); slabSides(p, g, ...(side || [c, m])); polySlab(g.pts, -4, g.h, c, m, holes, 2, null, U9.low); }
 /** What comes up into the street, stairs and lift housings, as rectangles in the world, and where one steps off. */
 function mouthsOf(p) {
   const d = underOf(p); if (!d) return { taken: [], off: [] }; const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]], H = d.hoists.filter(h => h.y[1] === 0), rect = (u0, z0, u1, z1) => { const a = underW(d, u0, z0), b = underW(d, u1, z1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
