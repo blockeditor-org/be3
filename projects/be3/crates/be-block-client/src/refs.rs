@@ -707,15 +707,19 @@ impl Unsent {
 }
 
 /// What this device made of a block that could not be sent, set aside or refused entries of its
-/// log. Only `Peer::discard_unsent` deletes anything here.
+/// log. Only `Peer::discard_unsent` and `Peer::expire_unsent` delete anything here.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct UnsentBlock {
     pub block: Uuid,
     pub head: Option<CommitId>,
     pub commits: Vec<CommitId>,
+    /// When the last of it was set aside or refused.
     pub since: i64,
-    pub offerable: bool,
+    /// What this account may do with the block, as last heard: only what it may edit is offered
+    /// to be sent again, and what it may not read is let go of where losing access deletes it
+    /// (`Peer::expire_unsent`).
+    pub access: be_block_graph::Access,
     /// Why it was set aside, when it was refused or outdated rather than this account losing
     /// access (`Unsent::refused`): what lost access does to it does not apply.
     pub refused: Option<Aside>,
@@ -3939,6 +3943,7 @@ impl Refs {
                 .values()
                 .map(Op::block)
                 .chain(state.unsent.keys().copied())
+                .chain(state.not_appended.keys().copied())
                 .chain(
                     state
                         .open_edits

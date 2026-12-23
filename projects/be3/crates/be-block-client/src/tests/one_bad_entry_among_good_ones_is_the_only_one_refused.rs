@@ -47,21 +47,24 @@ async fn one_bad_entry_among_good_ones_is_the_only_one_refused() {
     // The device's refs, scoped as it scopes them while no peer holds them, take it past the
     // checks `append` makes.
     let bad = Uuid::new_v4();
-    refs.scope(refs::Scope {
-        server: harness.url.clone(),
-        account: owner.account(),
-        organization: owner.organization(),
-    })
-    .unwrap()
-    .push(refs::Op::Append(refs::Appending {
-        block: chat,
-        id: bad,
-        payload: vec![0; be_block_protocol::MAX_LOG_ENTRY_BYTES + 1],
-        signature: vec![0; 64],
-        announces: None,
-        redacts: None,
-    }))
-    .unwrap();
+    let kept = || {
+        let scope = refs::Scope {
+            server: harness.url.clone(),
+            account: owner.account(),
+            organization: owner.organization(),
+        };
+        refs.scope(scope).unwrap()
+    };
+    kept()
+        .push(refs::Op::Append(refs::Appending {
+            block: chat,
+            id: bad,
+            payload: vec![0; be_block_protocol::MAX_LOG_ENTRY_BYTES + 1],
+            signature: vec![0; 64],
+            announces: None,
+            redacts: None,
+        }))
+        .unwrap();
     let last = append("two").await;
 
     let laptop = harness.device(&owner, &refs, &store).await;
@@ -88,15 +91,21 @@ async fn one_bad_entry_among_good_ones_is_the_only_one_refused() {
     assert_eq!(refused, [bad], "only the bad entry is refused");
     assert_eq!(laptop.pending().operations, 0);
 
-    // It stays until the person lets go of it: no timer discards it, nor forgetting the block.
-    let listed = || {
-        let unsent = laptop.unsent();
+    // It stays, the block it is of with it, until the person lets go of it: no timer discards it
+    // while they may read the block, nor forgetting the block.
+    let listed = |peer: &Peer<MemoryStore>| {
+        let unsent = peer.unsent();
         unsent.iter().map(|unsent| unsent.entries).sum::<usize>()
     };
     assert!(!laptop.expire_unsent(chat).unwrap());
     laptop.forget_cached(chat).unwrap();
-    assert_eq!(listed(), 1);
-    assert!(laptop.discard_unsent(chat).unwrap());
-    assert_eq!(listed(), 0);
+    assert_eq!(listed(&laptop), 1);
+    assert_eq!(laptop.unsent()[0].access, be_block_graph::Access::Manage);
+    drop(laptop);
+    kept().lose_access(chat).unwrap();
+    let laptop = harness.device(&owner, &refs, &store).await;
+    assert_eq!(listed(&laptop), 1);
+    assert!(laptop.expire_unsent(chat).unwrap());
+    assert_eq!(listed(&laptop), 0);
     harness.stop().await;
 }

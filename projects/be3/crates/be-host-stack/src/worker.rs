@@ -2874,10 +2874,11 @@ pub(super) fn expired_unsent(
         return Vec::new();
     }
     let grace = i64::try_from(choice.grace.as_millis()).unwrap_or(i64::MAX);
-    // What the server refused is not what losing access does: it is never deleted on a timer.
+    // What the server refused of a block this account may still read is not what losing access
+    // does: it is never deleted on a timer.
     unsent
         .iter()
-        .filter(|unsent| unsent.refused.is_none())
+        .filter(|unsent| unsent.refused.is_none() || !unsent.access.can_view())
         .filter(|unsent| now.saturating_sub(unsent.since) >= grace)
         .map(|unsent| unsent.block)
         .collect()
@@ -2894,8 +2895,8 @@ pub(crate) fn reach_may_change(shared: &Arc<Mutex<Shared>>, block: Uuid) {
         .insert(block);
 }
 
-/// Lets go of the unsent edits too old to keep, but never of what the server refused, and their blocks' cached content: answers the
-/// blocks let go of (`Shared::reach_dirty`).
+/// Lets go of what was not sent and is too old to keep (`Peer::expire_unsent`), and of its
+/// blocks' cached content: answers the blocks let go of (`Shared::reach_dirty`).
 pub(super) fn expire_unsent(peer: &Peer<Store>, now: i64) -> Vec<Uuid> {
     let company = peer.kind() == be_block_protocol::OrganizationKind::Company;
     let choice = crate::offline_choice::choice(Uuid::nil());
@@ -4475,7 +4476,8 @@ async fn apply(
                     let lost = peer
                         .unsent()
                         .iter()
-                        .any(|unsent| unsent.block == block && unsent.refused.is_none());
+                        .filter(|unsent| unsent.block == block)
+                        .any(|unsent| unsent.refused.is_none() || !unsent.access.can_view());
                     let discarded = peer.discard_unsent(block);
                     if lost && discarded.is_ok() {
                         replicas.stop_keeping(block);
