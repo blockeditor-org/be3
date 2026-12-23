@@ -3,7 +3,7 @@
 //!
 //! Its enums are closed, as both interfaces' are.
 
-use be_lib_ui_types::{DisplayConfig, WindowRequests};
+use be_lib_ui_types::{DisplayConfig, WindowEdge, WindowRequests};
 use be_wasm_schema::Schema;
 
 /// Something a host, or an instance the root runs, tells the person of its own: that something
@@ -126,6 +126,8 @@ pub struct WindowState {
     pub fullscreen: bool,
     pub notice: Option<String>,
     pub menu_asked: Option<WindowMenuAsk>,
+    /// The last its program asked to be moved or resized by the press it held.
+    pub grab_asked: Option<WindowGrabAsk>,
     /// The size its program asks for, in points, once it asked one.
     pub intrinsic: Option<ViewSize>,
     /// What it asks of the window that shows it, as an app's screen asks of its own (the app
@@ -151,6 +153,16 @@ pub struct WindowMenuAsk {
     pub asked: u64,
     pub x: f32,
     pub y: f32,
+}
+
+/// A program window's ask to be moved or resized by a press it holds (the app protocol's
+/// `surface-event.child-grabbed`): counting up with each ask, and the edge or corner it is
+/// resized by, or none to move it.
+#[derive(Clone, Copy, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct WindowGrabAsk {
+    pub asked: u64,
+    pub edge: Option<WindowEdge>,
 }
 
 /// A size in a view's points.

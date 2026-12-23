@@ -332,6 +332,9 @@ struct State {
     dialog_frames: Stored<RefCell<HashMap<TabId, NodeRef>>>,
     dialog_bodies: Stored<RefCell<HashMap<TabId, NodeRef>>>,
     dialog_focus: Signal<Option<TabId>>,
+    /// The floating tab whose window or dialog the next press on it moves, or resizes by an edge
+    /// (`DockTabControl::carry_window`).
+    handed: Signal<Option<(TabId, Option<WindowEdge>)>>,
     attention: Signal<(u64, Option<TabId>)>,
     given: Signal<(u64, Option<TabId>)>,
     forward: Signal<(u64, Option<TabId>)>,
@@ -530,6 +533,28 @@ impl DockTabDriver for State {
         });
     }
 
+    fn carry_window(&self, tab: TabId, edge: Option<WindowEdge>) {
+        if !self.panels.is_alive() {
+            return;
+        }
+        let surface = self
+            .state
+            .with_untracked(|state| state.find(tab).map(|position| position.surface));
+        let floats = match surface {
+            Some(surface) => self.stacked.value().borrow().contains_key(&surface),
+            None => {
+                let sheeted = matches!(
+                    self.mode.get_untracked(),
+                    DockMode::Stacked | DockMode::Compact
+                );
+                !sheeted && untrack(|| self.is_dialog(tab))
+            }
+        };
+        if floats {
+            self.handed.set(Some((tab, edge)));
+        }
+    }
+
     fn brought_forward(&self, tab: TabId) -> Option<u64> {
         if !self.panels.is_alive() {
             return None;
@@ -548,6 +573,16 @@ impl DockTabDriver for State {
 }
 
 impl State {
+    /// What the press now down on a floating window or dialog of one of `tabs` is for, once
+    /// handed (`carry_window`): to move it, or to resize it by an edge.
+    fn take_handed(&self, tabs: impl Fn(TabId) -> bool) -> Option<Option<WindowEdge>> {
+        let (tab, edge) = self.handed.get_untracked()?;
+        tabs(tab).then(|| {
+            self.handed.set(None);
+            edge
+        })
+    }
+
     fn tab_control(&self, tab: TabId) -> DockTabControl {
         DockTabControl::local(tab, Rc::new(*self))
     }
@@ -1472,6 +1507,19 @@ impl Grip {
         }
     }
 
+    fn of(edge: WindowEdge) -> Self {
+        match edge {
+            WindowEdge::Left => Grip::Left,
+            WindowEdge::Right => Grip::Right,
+            WindowEdge::Top => Grip::Top,
+            WindowEdge::Bottom => Grip::Bottom,
+            WindowEdge::TopLeft => Grip::TopLeft,
+            WindowEdge::TopRight => Grip::TopRight,
+            WindowEdge::BottomLeft => Grip::BottomLeft,
+            WindowEdge::BottomRight => Grip::BottomRight,
+        }
+    }
+
     fn edge(self) -> WindowEdge {
         match self {
             Grip::Left => WindowEdge::Left,
@@ -1651,6 +1699,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     let stacks = create_memo(move || mode.get() == DockMode::Stacked);
     create_effect(move || published.set(mode.get()));
     let dialog_focus = create_signal(None);
+    let handed = create_signal(None);
     let attention = create_signal((0, None));
     let given = create_signal((0, None));
     let forward = create_signal((0, None));
@@ -1714,6 +1763,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dialog_frames: store(RefCell::default()),
         dialog_bodies: store(RefCell::default()),
         dialog_focus,
+        handed,
         attention,
         given,
         forward,
@@ -3949,7 +3999,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             untrack(|| dock.restack(surface));
         }
     });
-    let claimed = modifier_claims(dock.drag_modifier);
+    let of_window = move |tab: TabId| contents.with_untracked(|contents| contents.contains(&tab));
+    let claimed = handed_claims(dock, of_window);
     let view = view! {
         <Window
             @node_ref=&overlay
@@ -3984,7 +4035,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                     at: area.get_untracked().min + min.to_vec2() - outset,
                 });
             });
-            let grabbed = StoredCell::new(None::<(Rect, Pos2)>);
+            // Where the window and its press were as it was grabbed, and the grip it is resized by.
+            let grabbed = StoredCell::new(None::<(Rect, Pos2, Option<Grip>)>);
             let resized = Callback::new(modifier_resize(dock, Resized::Window(surface, handle)));
             let catcher = NodeRef::new();
             let window_bar = create_signal(Area::Nowhere);
@@ -3996,16 +4048,23 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                 window_bar.set(bar.map_or(Area::Nowhere, Area::Within));
             });
             let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
-                                                    let carried = dock.modifier_held(press.modifiers);
-                                                    let bar = carried || dock.over_window_bar(surface, press.pos);
+                                                    let handed = dock.take_handed(of_window);
+                                                    let carried = handed.is_some() || dock.modifier_held(press.modifiers);
+                                                    let grip = handed.flatten().map(Grip::of);
+                                                    let bar = grip.is_none() && (carried || dock.over_window_bar(surface, press.pos));
                                                     let moving = bar && !handle.begin_move();
                                                     if moving { bounce.stop(); }
                                                     grabbed.set(moving.then(|| {
                                                         let window = placed.get_untracked();
                                                         let dimensions = dock.rect.get_untracked().size();
                                                         let stretched = band.value().borrow_mut().grab(dimensions);
-                                                        (window.translate(stretched), press.pos)
+                                                        (window.translate(stretched), press.pos, None)
                                                     }));
+                                                    if let Some(grip) = grip
+                                                        && !handle.begin_resize(grip.edge())
+                                                    {
+                                                        grabbed.set(Some((placed.get_untracked(), press.pos, Some(grip))));
+                                                    }
                                                     let titled = carried
                                                         || dock
                                                             .pane_rect(Tree::Surface(surface))
@@ -4026,9 +4085,14 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     dock.release_dialog_focus();
                                                 }).listening(beui_components_unstyled::gestures::secondary_drag(resized));
             let gesture = beui_components_unstyled::Drag::new().on_drag(move |press: PointerPress| {
-                                                    let Some((start, from)) = grabbed.get() else {
+                                                    let Some((start, from, grip)) = grabbed.get() else {
                                                         return;
                                                     };
+                                                    if let Some(grip) = grip {
+                                                        let resized = grip.resized(start, press.pos - from);
+                                                        dock.drag_edit(move |state| state.set_window_rect(surface, resized));
+                                                        return;
+                                                    }
                                                     let placed =
                                                         Rect::from_min_size(start.min + (press.pos - from), start.size());
                                                     let bounds = dock.rect.get_untracked().size();
@@ -4264,6 +4328,16 @@ impl DockApi {
 
 fn tracked_rect(node: NodeId) -> Option<Rect> {
     Some(measure(node).get()?.rect)
+}
+
+/// The claims of a floating window or dialog of one of `tabs`: every press while the next is
+/// handed to it (`carry_window`), else those with the dock's modifiers.
+fn handed_claims(dock: State, tabs: impl Fn(TabId) -> bool + 'static) -> Memo<Vec<Claim>> {
+    let modified = modifier_claims(dock.drag_modifier);
+    create_memo(move || match dock.handed.get() {
+        Some((tab, _)) if tabs(tab) => vec![Claim::always(true)],
+        _ => modified.get(),
+    })
 }
 
 fn modifier_claims(modifiers: Memo<Option<Modifiers>>) -> Memo<Vec<Claim>> {
