@@ -26,6 +26,7 @@ mod a_frame_callback_waits_for_the_flip_of_the_screen_the_window_is_on;
 mod a_fullscreen_window_covers_only_its_own_screen;
 mod a_key_an_action_takes_from_a_window_makes_the_keyboard_leave_and_enter_it_again;
 mod a_key_held_while_the_keyboard_moves_to_another_window_is_released_there;
+mod a_key_held_while_the_window_that_heard_it_goes_is_let_go_of;
 mod a_launched_program_is_given_a_token_that_brings_a_window_forward;
 mod a_locked_pointer_holds_still_and_moves_by_the_platforms_raw_motion_until_the_host_loses_focus;
 mod a_locked_session_gives_no_window_the_keyboard_or_the_pointer;
@@ -66,6 +67,7 @@ mod a_window_given_a_parent_after_its_first_commit_becomes_its_dialog;
 mod a_window_is_asked_for_the_fractional_scale_of_the_monitor_it_is_on;
 mod a_window_is_told_to_draw_again_on_the_frame_clock_while_nothing_presents_the_host;
 mod a_window_let_go_of_lets_go_of_the_keyboard;
+mod a_window_let_go_of_lets_go_of_what_presses_on_it;
 mod a_window_no_shell_owns_gets_no_input_and_is_still_pinged;
 mod a_window_on_no_screen_has_its_presentation_discarded;
 mod a_window_placed_nowhere_is_suspended_until_placed_again;
@@ -139,7 +141,6 @@ struct Shell {
     copy: Option<be_lib_window_system::clip::Clip>,
     input: Vec<(Input, Instant)>,
     router: Router<Target>,
-    catches: HashMap<WindowId, beui::Catch>,
     /// Each window it places, with how many times it was raised, which gives it the keyboard.
     shown: Vec<(WindowId, u64)>,
     /// Where it shows a window it was told to place (`Harness::place`).
@@ -246,7 +247,6 @@ impl Shell {
         for (id, _) in &before {
             if !self.shown.iter().any(|(shown, _)| shown == id) {
                 self.router.forget(Target::Window(*id));
-                self.catches.remove(id);
             }
         }
         if self.compositor.locked() {
@@ -327,11 +327,7 @@ impl Shell {
         let windows = self.compositor.windows();
         for run in delivered.chunk_by(|left, right| (left.0, left.1) == (right.0, right.1)) {
             let (id, over, _) = run[0];
-            let size = windows.rect(id).map_or(Vec2::ZERO, |rect| rect.size());
-            let input: Vec<_> = run.iter().map(|(_, _, input)| input.clone()).collect();
-            let catch = self.catches.entry(id).or_default();
-            let caught = catch.caught(input, beui::WindowId::MAIN, size);
-            windows.deliver(id, caught, over);
+            windows.deliver(id, run.iter().map(|(_, _, input)| input.clone()), over);
         }
     }
 
@@ -418,7 +414,6 @@ impl Harness {
             copy: None,
             input: Vec::new(),
             router,
-            catches: HashMap::new(),
             shown: Vec::new(),
             placed: HashMap::new(),
             switched: 0,

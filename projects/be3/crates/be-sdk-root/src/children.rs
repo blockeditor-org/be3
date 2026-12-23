@@ -3525,6 +3525,8 @@ impl Children {
                                 true => Area::Whole,
                                 false => Area::Nowhere,
                             },
+                            // Its window keeps the keyboard, and has the popup's keys too.
+                            focuses: false,
                             placer: Some(layer.id),
                             ..LayerInput::default()
                         },

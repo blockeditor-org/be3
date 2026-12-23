@@ -859,6 +859,11 @@ impl Compositor {
             return;
         }
         let previous = self.server.state.keyboard_window();
+        // The router forgot which keys one no longer shown heard, so their releases come to no
+        // window: they are let go of before another hears them held.
+        if previous.is_some_and(|id| self.windows.placed(id).is_none()) {
+            self.server.state.focus_keyboard(None);
+        }
         self.server.state.focus_keyboard(focused);
         if let Some(id) = focused {
             self.server.state.ping(id, now);

@@ -1,9 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use beui::reactive::*;
-use beui::{CursorIcon, CursorImage, ForwardedInput, Image, Rect, Vec2};
+use beui::{CursorIcon, CursorImage, ForwardedInput, Image, Input, Rect, Vec2};
 
 use crate::render::WindowPicture;
 use crate::state::{Grab, WindowId};
@@ -56,6 +57,8 @@ struct Window {
     placed: Option<Placed>,
     /// Whether the host has shown it (`suspended`).
     shown: bool,
+    /// What it was delivered so far (`deliver`), while the host shows it.
+    catch: beui::Catch,
     raised: u64,
     rung: u64,
     minimized: u64,
@@ -341,10 +344,15 @@ impl Windows {
     }
 
     /// Shows `id` as `placed` says: configured to its size, and its popups kept on the screen
-    /// as it shows there, zoomed or turned. `None` lets go of it, and of the keyboard, since the
-    /// host's router tells a layer that went nothing: placed again, it has no focus until that
-    /// router gives it one.
+    /// as it shows there, zoomed or turned. `None` lets go of it, and of the keyboard and every
+    /// pointer that presses on it or is over it, since the host's router tells a layer that went
+    /// nothing: placed again, it has no focus until that router gives it one.
     pub fn place(&self, id: WindowId, placed: Option<Placed>) {
+        if placed.is_none() && self.placed(id).is_some() {
+            let now = Instant::now();
+            let gone = [Input::PointersCancelled, Input::PointerLeft].map(|input| (input, now));
+            self.deliver(id, gone, None);
+        }
         let inner = self.0.value();
         {
             let mut windows = inner.windows.borrow_mut();
@@ -358,6 +366,7 @@ impl Windows {
             window.shown = true;
             if placed.is_none() {
                 window.picture = None;
+                window.catch = beui::Catch::default();
             }
         }
         if placed.is_none() && self.focused() == Some(id) {
@@ -369,7 +378,22 @@ impl Windows {
     /// Hands `id` what the host's router delivered to it: a focus it got or lost, then the rest
     /// of the input. `over` is another window the pointer is over while a press on `id` holds
     /// it, which a drag the program began enters.
-    pub fn deliver(&self, id: WindowId, mut input: ForwardedInput, over: Option<WindowId>) {
+    pub fn deliver(
+        &self,
+        id: WindowId,
+        input: impl IntoIterator<Item = (Input, Instant)>,
+        over: Option<WindowId>,
+    ) {
+        let inner = self.0.value();
+        let caught = inner.windows.borrow_mut().get_mut(&id).map(|window| {
+            let size = window
+                .placed
+                .map_or(Vec2::ZERO, |placed| placed.rect().size());
+            window.catch.caught(input, beui::WindowId::MAIN, size)
+        });
+        let Some(mut input) = caught else {
+            return;
+        };
         input.events.retain(|event| match event {
             beui::Forwarded::Focus(focused) => {
                 self.focus(id, *focused);
@@ -378,7 +402,6 @@ impl Windows {
             _ => true,
         });
         if !input.events.is_empty() {
-            let inner = self.0.value();
             inner.input.borrow_mut().push((id, input, over));
         }
     }
