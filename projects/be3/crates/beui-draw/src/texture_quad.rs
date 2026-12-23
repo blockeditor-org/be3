@@ -13,9 +13,6 @@ pub struct TextureDraw<K: 'static = ()> {
     _kept: K,
     bound: RefCell<Option<(u64, Bound)>>,
     quads: Quads,
-    /// The surface the host owns that the texture shows, when it is one (`hosted`).
-    hosted: Option<u64>,
-    placed: RefCell<Vec<crate::compose::Placed>>,
 }
 
 impl TextureDraw {
@@ -32,21 +29,11 @@ impl<K: 'static> TextureDraw<K> {
             _kept: kept,
             bound: RefCell::new(None),
             quads: Quads::default(),
-            hosted: None,
-            placed: RefCell::new(Vec::new()),
         }
     }
 
     pub fn with(mut self, quad: Quad) -> Self {
         self.quad = quad;
-        self
-    }
-
-    /// Shows the texture as a surface the host owns (`Surface::Host(id)`, such as a program
-    /// window): still drawn here, and where the renderer composites, listed as a layer of the
-    /// window for damage and input.
-    pub fn hosted(mut self, id: u64) -> Self {
-        self.hosted = Some(id);
         self
     }
 }
@@ -73,28 +60,6 @@ impl<K: 'static> Draw for TextureDraw<K> {
             clip: at.clip,
             ..self.quad
         };
-        let mut placed = self.placed.borrow_mut();
-        placed.clear();
-        if let (true, Some(id)) = (at.composited, self.hosted) {
-            let size = (self.texture.width(), self.texture.height());
-            let id = be_lib_layers::LayerId(id);
-            placed.extend(
-                crate::compose::layer_of(
-                    &quad,
-                    size,
-                    at.pixels_per_point,
-                    id,
-                    be_lib_layers::Surface::Host(id.0),
-                )
-                .map(|layer| crate::compose::Placed {
-                    layer,
-                    texture: texture.clone(),
-                    opaque: quad.opaque,
-                    srgb_encoded: quad.srgb_encoded,
-                    inline: true,
-                }),
-            );
-        }
         self.quads.prepare(
             &pipelines,
             queue,
@@ -106,10 +71,6 @@ impl<K: 'static> Draw for TextureDraw<K> {
 
     fn paint(&self, pass: &mut wgpu::RenderPass<'_>, _at: DrawAt) {
         self.quads.paint(pass);
-    }
-
-    fn layers(&self) -> Vec<crate::compose::Placed> {
-        self.placed.borrow().clone()
     }
 }
 
