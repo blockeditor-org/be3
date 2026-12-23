@@ -5,7 +5,7 @@ const SIZES = [M * 9, M * 7, M * 5];
 const partX = (x0, x1, z, holes, col, h = 3.56) => part(x0, x1, holes, (a, b, y0, y1) => box(a, y0, z - .05, b, y1, z + .05, col, 0, 1, y0 ? 63 : 51), h, (c, w) => door(c, z, 0, w));
 const partZ = (z0, z1, x, holes, col, h = 3.56) => part(z0, z1, holes, (a, b, y0, y1) => box(x - .05, y0, a, x + .05, y1, b, col, 0, 1, y0 ? 63 : 51), h, (c, w) => door(x, c, 1, w));
 function part(a0, a1, holes, emit, h, onDoor) {
-  let a = a0; for (const o of holes) { const H = o.h || 2.25; emit(a, o.c - o.w / 2, 0, h); emit(o.c - o.w / 2, o.c + o.w / 2, H, h); a = o.c + o.w / 2; if (!o.open) onDoor(o.c, o.w); } emit(a, a1, 0, h);
+  let a = a0; for (const o of holes) { const H = o.h || 2.25; emit(a, o.c - o.w / 2, 0, h); emit(o.c - o.w / 2 - .003, o.c + o.w / 2 + .003, H, h); a = o.c + o.w / 2; if (!o.open) onDoor(o.c, o.w); } emit(a, a1, 0, h);
 }
 /** The door made last belongs to somebody: from outside (the side its number is on) it only opens with a key. */
 const lockLast = (b, f, ui, at2) => { const d = CH.doors[CH.doors.length - 1], t = floorType(b, f)[1]; d.lock = { level: LEVEL[t] === 'home' ? 'home' : 'staff', side: 1, at: at2, own: typeof HOME !== 'undefined' && isHomeUnit(b, f, ui) }; };
@@ -34,32 +34,18 @@ const hsh = (...a) => { let h = 7; for (const v of a) h = Math.imul(h ^ (v + 101
 /** Does a door open into the rooms along the corridor, rather than into the corridor itself? */
 const intoRooms = (b, f, d) => Math.abs(Math.cos(d.ang)) > 1e-3 && !(Math.cos(d.ang) < 0 && oneSided(ext(b, f)) && doorAt(b, f, d.ang).r === 2);
 /** What a floor is for (see uses.js): ['priv', use] is a floor of rooms, ['pub', use] one open space. */
-function floorType(b, f) {
-  if (f === b.hi) return [attic(b) ? 'attic' : 'roof']; let t = b.prog?.[f] || (f === b.g ? 'lobby' : 'flat'); if (!PRIVATE[t]) return ['pub', t]; if (b.poly && f !== b.g && b.doors[f]?.length && b.doors[f].every(d => d.sky)) return ['priv', t]; if (!PUBLIC[t]) { const D = b.doors[f] || []; return D.length && (b.poly || D.some(d => intoRooms(b, f, d))) ? ['pub', { flat: 'loft', hotel: 'loft' }[t] || 'office'] : ['priv', t]; }
-  return b.poly || (b.doors[f] || []).some(d => intoRooms(b, f, d)) ? ['pub', t] : ['priv', t];
-}
+function floorType(b, f) { if (f === b.hi) return [attic(b) ? 'attic' : 'roof']; const t = b.prog?.[f] || (f === b.g ? 'lobby' : 'flat'); return [PRIVATE[t] ? 'priv' : 'pub', t]; }
 const typeName = t => t[0] === 'roof' ? 'Roof' : t[0] === 'attic' ? 'Attic' : t[0] === 'pub' ? PUBLIC[t[1]][0] : PRIVATE[t[1]][0];
 /** How many bays wide the rooms across the corridor from the core are, by the length of the floor. */
 const FLATS = { 5: [2, 3], 6: [3, 3], 8: [3, 2, 3], 9: [3, 3, 3], 10: [3, 4, 3], 11: [4, 3, 4], 12: [4, 4, 4], 13: [3, 4, 3, 3] };
 /** A slim floor has rooms on the side of the core only; its corridor looks out of the windows opposite. */
 const oneSided = E => -E[1] < 3.4;
-/** Rooms on a corridor floor. r = side frame (0 north, 2 south); x along the corridor, z towards the window. */
-function units(b, f) {
-  if (b.poly) return polyUnits(b, f); const E = ext(b, f), n = Math.round((E[2] - E[0]) / M), out = [], h = hsh(b.id, f >> 1, 3);
-  const add = (r, i0, i1, ax) => { const s = side(E, r), mx0 = s.x0 + i0 * M, mx1 = s.x0 + i1 * M, x0 = Math.max(mx0 + .05, s.x0 + .3), x1 = Math.min(mx1 - .05, s.x1 - .3), w = x1 - x0; out.push({ r, i0, i1, n: i1 - i0, mx0, x0, x1, z0: 1.15, z1: s.h - .3, dx: w < 3.2 ? (x0 + x1) / 2 : x0 + 3.3, annex: ax, letter: 'ABCDEF'[out.length] }); };
-  let i = 0; if (!oneSided(E)) for (const s of FLATS[n] || (h < .5 ? [3, 4] : [4, 3])) { add(2, i, i + s); i += s; }
-  const l = Math.round((-CW - E[0]) / M); if (l) add(0, 0, l, 0); const shops = b.prog?.[f] === 'shops'; let e = shops && n - l > 7 ? l + 6 : n; add(0, l + 3, e, 1); while (e < n) { const m = n - e > 4 ? e + 2 : n; add(0, e, m, 0); e = m; } return out;
-}
 /** The largest useful rectangles in front of, beside and behind the core of a round tower. */
 function polyZones(b, f) {
   const A = pts(b, f, -.3), din = openings(b, f).map(d => [d.x - Math.sin(d.a) * 1.3, d.z - Math.cos(d.a) * 1.3]), walled = isSky(b, f) && floorType(b, f)[0] === 'priv' ? 99 : 0, inside = z => din.every(d => Math.hypot(Math.max(0, z[0] - d[0], d[0] - z[1]), Math.max(0, z[2] - (z[2] < 0 ? walled : 0) - d[1], d[1] - z[3] - (z[2] > 0 ? walled : 0))) > 1) && [[z[0], z[2]], [z[1], z[2]], [z[0], z[3]], [z[1], z[3]]].every(p => sdPoly(A, ...p) < -.35), best = (list) => list.filter(inside).sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]))[0], zs = []; const Q = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   for (const s of [-1, 1]) { zs.push(best(Q.flatMap(x => Q.map(z => s < 0 ? [-x - 1.4, -1.6, -z - 1.6, -1.9] : [1.6, x + 1.4, -z - 1.6, -1.9])))); zs.push(best(Q.flatMap(x => Q.map(z => s < 0 ? [-CW - x, -CW - 1.3, 1.5, z] : [CW + 1.3, CW + x, 1.5, z])))); }
   return zs;
 }
-/** Rooms of a round tower: each zone gets walls out to the windows. Same terms as the rooms on a corridor floor. */
-function polyUnits(b, f) {
-  const k = b.id * 64 + f; let o = polyUnits.memo.get(k); if (o) return o; o = []; polyZones(b, f).forEach((z, i) => { if (!z || z[1] - z[0] < 2.2 || z[3] - z[2] < 2.4) return; const r = i & 1 ? 0 : 2, [x0, x1] = r ? [-z[1], -z[0]] : [z[0], z[1]], [z0, z1] = r ? [-z[3], -z[2]] : [z[2], z[3]], w = x1 - x0; o.push({ r, n: 2, i0: 0, i1: 1, mx0: x0, x0: x0 + .05, x1: x1 - .05, z0: z0 + .05, z1, dx: w < 3.3 ? (x0 + x1) / 2 : x0 + 3.25 < x1 - .6 ? x0 + 3.25 : x1 - .7, letter: 'ABCD'[o.length], poly: 1 }); }); polyUnits.memo.set(k, o); return o;
-} polyUnits.memo = new Map();
 /** The front of a shop on a corridor: a door that stands open to everybody, and a window to one side of it or to both. */
 function shopFront(b, f, u, ui) {
   const a = u.x0 - .05, c = u.x1 + .05, z = 1.1, col = CLOTH[(b.id * 3 + f + ui) % CLOTH.length], holes = [{ c: u.dx, w: 1 }], sash = (x0, x1) => { if (x1 - x0 > .8) holes.push({ c: (x0 + x1) / 2, w: x1 - x0, h: 2.4, open: 1, sill: 1 }); };
@@ -225,7 +211,7 @@ function roofTop(b, W, D) {
 // ---------- floor interiors
 const chunkM = new Mesher(120000);
 function buildChunk(b, f, dry = 0) {
-  FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const ch = CH = { b, f, doors: [], rooms: [], col: [], spots: [] }; G = dry ? DRY : chunkM.reset(); C = ch.col; SPOTS = ch.spots; S = signSink(); RN = rng(b.seed + f * 977); NEST = 0; const sp = new Space(), sp0 = SP; SP = [sp]; SOFTQ = []; RBS = [];
+  FR = b.F; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; const ch = CH = { b, f, y: f * FH, doors: [], rooms: [], col: [], spots: [] }; G = dry ? DRY : chunkM.reset(); C = ch.col; SPOTS = ch.spots; S = signSink(); RN = rng(b.seed + f * 977); NEST = 0; const sp = new Space(), sp0 = SP; SP = [sp]; SOFTQ = []; RBS = [];
   const E = ext(b, f), ty = floorType(b, f), roof = f === b.hi, low = f === b.lo;
   at(0, f * FH, 0, 0, () => {
     // stairs and lift doors
@@ -239,25 +225,15 @@ function buildChunk(b, f, dry = 0) {
     if (!roof) for (const w of walls(b, f)) at(0, 0, 0, w.a / HPI, () => noteBox(w.x0, 0, w.h - .3, w.x1, 3.7, w.h, 1));
     door(2.8, 1.1, 0, 1.3, 2.25, { lift: b, f, c: 0xd9dcdc, m: 11 });
     if (roof) { if (attic(b)) furnishAttic(b); return; }
-    if (b.poly) ty[0] === 'priv' ? polyRooms(b, f, ty, low) : polyFloor(b, f, ty, low); else if (ty[0] === 'pub') {
+    if (ty[0] === 'priv') roomsFloor(b, f, ty, low); else if (b.poly) polyFloor(b, f, ty, low); else {
       const [lab, fc, fm, li, fill] = PUBLIC[ty[1]], ax = E[0] + .3, az = E[1] + .3, hx = E[2] - .3, hz = E[3] - .3; finish(ax, az, hx, hz, fc, fm, li, 1, low ? 1 : 2);
       const od = openings(b, f), g = r => od.some(d => d.r === r && Math.min(Math.abs(d.x), Math.abs(d.z)) > .1) ? 1.6 : .7, n = g(2), so = g(0), e = g(1), w = g(3), zones = [[ax + w, -1.7, az + n, -1.9], [1.7, hx - e, az + n, -1.9], [ax + w, -CW - 1.5, 1.6, hz - so], [CW + 1.5, hx - e, 1.6, hz - so]];
       zones.forEach((z, k) => { if (z[1] - z[0] > 1.1 && z[3] - z[2] > 1.1) fill(...z, k); });
       at(-.3, 2.95, 1.04, 2, () => sign(lab, 0, 0, 0, .55, { bg: '#0d5456' })); for (const s of [-1, 1]) for (const q of [-1, 1]) if ((s > 0 ? hx : -ax) > 7 && (q > 0 || az < -4)) cyl(s * (CW + .7), 0, q > 0 ? 4.8 : -1.75, .2, .2, 3.55, b.acc, 0, 12, 1);
       at(0, 0, 4.16, 0, () => { F.art(-2, 0, 0, 1.8, 1.2, 1.1); F.art(1.6, 0, 0, 1.8, 1.2, 1.1); }); if (hz > 7) { F.plant(-3.6, 4.6, 1.3); F.plant(3.6, 4.6, 1.3); }
-    } else {
-      const [, word, walls, fc, fm, li] = PRIVATE[ty[1]], ax = E[0] + .3, hx = E[2] - .3, wall = walls[(b.id + f) % walls.length];
-      const shops = ty[1] === 'shops'; finish(ax, oneSided(E) ? E[1] + .3 : -1.05, hx, 1.05, shops ? 0xb59a7c : b.p ? 0x7f8f92 : 0x9c5a48, shops ? 19 : 4, shops ? 0xffd6a0 : 0xffe9cf, .85); const cr = R; if (shops) for (let x = ax + 1.2; x < hx - .3; x += 2.4) { box(x - .09, 3.18, oneSided(E) ? E[1] + .3 : -1.05, x + .09, 3.5, 1.05, 0x5b3f2c, 3); bx(x, 2.86, -.02, .2, .3, .2, 0xffc98a, 6); }
-      for (const [ui, u] of units(b, f).entries()) at(0, 0, 0, u.r, () => {
-        UN = ui; u.wall = wall; u.bare = vacant(b, f, ui); RN = rng(b.seed + f * 977 + ui * 131 + 1); R = cr; if (shops) { u.trade = tradeAt(b, f, ui); shopFront(b, f, u, ui); } else partX(u.x0 - (u.r ? .05 : 0), u.x1 + (u.r ? .05 : 0), 1.1, [{ c: u.dx, w: 1 }], wall), lockLast(b, f, ui, .85), at(u.dx + .85, 1.6, 1.04, 2, () => sign(typeof HOME !== 'undefined' && HOME && isHomeUnit(b, f, ui) ? HOME.sign : flo(f, b) + u.letter, 0, 0, 0, .2, { bg: '#0d5456' })), u.bare && at(u.dx + .85, 1.84, 1.04, 2, () => sign('To let', 0, 0, 0, .2, TO_LET));
-        finish(u.x0, u.z0, u.x1, u.z1, fc, fm, li, .95); if (u.r === 2 && u.i0 > 0) partZ(1.1, u.z1, u.mx0, [], wall); if (u.r === 0 && !u.annex) u.x0 > 0 ? partZ(1.1, u.z1, u.mx0, [], wall) : partZ(4.15, u.z1, -CW, [], wall); const rr = R;
-        if (u.annex) { const c = Math.min(5.1, (4.2 + u.z1) / 2); partZ(4.15, u.z1, CW, [{ c, w: .9 }], wall); finish(-CW + .05, 4.15, CW - .05, u.z1, fc, fm, li, .9); const zz = u.z1; NEST = 0; if (ty[1] === 'store') { F.rack(-2.5, zz - 1, 0); F.rack(-1.5, zz - 1, 0); F.shelf(1, zz - .5, 2, 2); } else { F.books(-1.6, 4.4, 0, 2.2); F.art(1.5, 4.16, 0, 1.4, .9); if (zz > 7) { F.sofa(-1.5, zz - 1.6, 2, 2.2, pick(CLOTH)); F.desk(-3.2, zz - .8, 1, .4); F.rug(-1, zz - 2.8, 3, 1.8); } F.plant(3.4, zz - .5, 1.3); F.seatBench(1.2, zz - .5, 2, 1.8, 0xa9764a, .3); } R = rr; }
-        NEST = 1; furnish(ty[1], u); NEST = 0; UN = -1;
-      });
-      for (const s of [-1, 1]) if (!(b.doors[f] || []).some(d => d.ang * s > 1)) F.plant(s > 0 ? hx - .4 : ax + .4, .6, 1.2);
     }
     R = b.rooms[f]; for (const d of openings(b, f)) at(d.x, 0, d.z, d.a / HPI, () => { at(0, 2.85, -.306, 2, () => doorBoards(b, f, d)); const lv = levelOf(b, f), o = d.join && b.grp.find(q => q.name === d.to); if (o && (lv === 'open' || lv === levelOf(o, f))) return; /* the corridor runs on */ door(0, -.15, 0, 1.9, 2.5, { c: 0x9fd0ce, m: 0, lock: lv !== 'open' && { level: lv, side: -1, at: 1.07, off: .2 } }); if (lv !== 'open') at(0, 2.38, .06, 0, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22', em: 1 })); });
-    if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.n > 1 && roomOut(b, f, u) && !openings(b, f).some(o => o.r === u.r && o.i === u.i1 - 1)) at(0, 0, 0, u.r, () => { const s = side(E, u.r); door(s.x0 + (u.i1 - .5) * M, s.h - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }); });
+    if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.balcony !== undefined) at(0, 0, 0, u.r, () => door(u.balcony, side(E, u.r).h - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }));
   });
   { const A = roof ? null : pts(b, f, -.3); at(0, f * FH, 0, 0, () => setDown(sp, A && (q => { const [x, z] = toL(b.F, q[0], q[2]), r = Math.min(q[3], q[5]) * .9; return sdPoly(A, x, z) < .02 - Math.min(r, .3); }))); } if (!dry && !roof && typeof belongings === 'function') belongings(b, f, sp); SP = sp0; RBS = null;
   if (dry) { FR = F_WORLD; CH = null; SPOTS = null; return ch; }
@@ -275,19 +251,6 @@ function polyFloor(b, f, ty, low) {
   const zs = polyZones(b, f);
   zs.forEach((z, k) => { if (z && z[1] - z[0] > 1.1 && z[3] - z[2] > 1.1) fill(...z, k); });
   at(-.3, 2.95, 1.04, 2, () => sign(lab, 0, 0, 0, .55, { bg: '#0d5456' })); at(0, 0, 4.16, 0, () => { F.art(-2, 0, 0, 1.8, 1.2, 1.1); F.art(1.6, 0, 0, 1.8, 1.2, 1.1); });
-}
-/** A floor of rooms in a round tower. */
-function polyRooms(b, f, ty, low) {
-  const [lab, word, walls2, fc, fm, li] = PRIVATE[ty[1]], A = pts(b, f, -.3), top = 3.55, big = Math.max(...A.map(p => Math.hypot(...p))), wall = walls2[(b.id + f) % walls2.length]; R = newRoom(-big, 0, -big, big, top, big, 0xffe9cf, .9); const hall = R;
-  polySlab(A, 0, .012, b.p ? 0x7f8f92 : 0x9c5a48, 4, low ? [] : [HOLE], 1); polySlab(A, top + .02, 3.7, 0xf4f1ea, 0, [HOLE], 2); polySolid(A, top, 3.7, [HX0, HZ0, HX1, HZ1]); for (const [x, z] of [[-3, -.4], [0, -.4], [3, -.4]]) box(x - .35, top - .02, z - .35, x + .35, top, z + .35, li, 6, 0, 59);
-  const out = (u, x) => { const s = u.r ? -1 : 1; let z = u.z1; while (z < 20 && sdPoly(A, s * x, s * z) < .1) z += .05; return z; };
-  for (const [ui, u] of units(b, f).entries()) at(0, 0, 0, u.r, () => { UN = ui; u.wall = wall; u.bare = vacant(b, f, ui); RN = rng(b.seed + f * 977 + ui * 131 + 1); R = hall; const a = u.x0 - .05, c = u.x1 + .05, z = u.z0 - .05; partX(a - .045, c + .045, z, [{ c: u.dx, w: 1 }], wall); lockLast(b, f, ui, u.dx + 1.1 < c ? .85 : -.85); at(u.dx + (u.dx + 1.1 < c ? .85 : -.85), 1.6, z - .06, 2, () => { sign(flo(f, b) + u.letter, 0, 0, 0, .2, { bg: '#0d5456' }); if (u.bare) sign('To let', 0, .24, 0, .2, TO_LET); });
-    // the flat's own floor and ceiling run on to the windows
-    let Q = A.map(p => u.r ? [-p[0], -p[1]] : p); for (const [n, q, k] of [[0, u.x0, 1], [0, u.x1, -1], [1, u.z0, 1]]) Q = Q.flatMap((a, i) => { const b = Q[(i + 1) % Q.length], da = (a[n] - q) * k, db = (b[n] - q) * k, o = da >= 0 ? [a] : []; if (da >= 0 !== db >= 0) { const t = da / (da - db); o.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]); } return o; });
-    R = newRoom(u.x0, 0, u.z0, u.x1, top, Math.max(...Q.map(q => q[1])), li, .95); polySlab(Q, 0, .022, fc, fm, [], 1); polySlab(Q, top, 3.7, 0xf4f1ea, 0, [], 2);
-    { const w = u.x1 - u.x0, d = u.z1 - u.z0, nx = Math.max(1, Math.floor(w / 3 + .5)), nz = Math.max(1, Math.floor(d / 3 + .5)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = u.x0 + w * (i + .5) / nx, z = u.z0 + d * (j + .5) / nz; box(x - .35, top - .02, z - .35, x + .35, top, z + .35, li, 6, 0, 59); } }
-    if (!units(b, f).some(v => v.r === u.r && Math.abs(v.x1 + .05 - a) < .02)) partZ(z, out(u, a), a, [], wall); /* else that flat has drawn it */ partZ(z, out(u, c), c, [], wall); NEST = 1; furnish(ty[1], u); NEST = 0; UN = -1; });
-  R = hall; at(0, 0, 4.16, 0, () => { F.art(-2, 0, 0, 1.8, 1.2, 1.1); F.art(1.6, 0, 0, 1.8, 1.2, 1.1); });
 }
 /** How high the ridge or the tip of a roof is above its own floor. */
 const atticTop = b => { const rect = !b.poly, E = ext(b, b.hi - 1), D = rect ? E[3] - E[1] : 0, ap = rect ? D / 2 : walls(b, b.hi - 1)[0].h; return b.hat === 'hull' ? 3.6 : 1 + ap * (b.hat === 'spire' ? 2.3 : b.hat === 'dome' ? 1.15 : b.hat === 'cone' ? 1.5 : D < 14 ? 1.02 : .78); };

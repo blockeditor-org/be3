@@ -55,6 +55,7 @@ function solid(x0, y0, z0, x1, y1, z1) {
 function box(x0, y0, z0, x1, y1, z1, c, m = 0, col = 0, mask = 63, alt = null) {
   if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return; noteBox(x0, y0, z0, x1, y1, z1); if (G.dry) { if (col) solid(x0, y0, z0, x1, y1, z1); return; }
   G.room(24, 36); const cs = T.c, sn = T.s;
+  if (CH && R && T.y + y0 < CH.y + .03) mask &= ~8; // nobody sees what a thing in a room stands on
   for (let f = 0; f < 6; f++) if (mask >> f & 1) {
     const N = FN[f], nx = N[0] * cs + N[2] * sn, nz = -N[0] * sn + N[2] * cs, F = FACES[f], al = alt && alt.f >> f & 1, k = G.nv;
     for (let j = 0; j < 4; j++) { const b = F[j], x = b & 1 ? x1 : x0, y = b & 2 ? y1 : y0, z = b & 4 ? z1 : z0; G.v(wx(x, z), T.y + y, wz(x, z), nx, N[1], nz, al ? alt.c : c, al ? alt.m : m, al ? alt.r : R); }

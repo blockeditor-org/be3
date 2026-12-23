@@ -116,7 +116,7 @@ function travel(c, a, b, t, go = false) {
     tr = nextTrain(p, p1, tr.dep + 1); } return null;
 }
 const CATS = { eat: (s, t) => t === 'cafe' && (s.k === 'chair' || s.k === 'stool') || t === 'out' && s.k === 'chair', food: s => s.o?.food && s.k === 'buy', bench: (s, t) => s.k === 'bench' && ['out', 'garden', 'roof', 'bath'].includes(t), shop: s => s.k === 'buy' && s.o && !s.o.food, gym: s => s.k === 'run', swim: s => s.k === 'swim', play: s => s.k === 'play', read: (s, t) => t === 'library', look: (s, t) => t === 'gallery', film: (s, t) => t === 'cinema' && s.k === 'chair', sofa: (s, t) => t === 'lobby' && s.k === 'sofa', chat: s => s.k === 'idle' || s.k === 'chat', court: s => s.k === 'court', swing: s => s.k === 'swing', rail: s => s.k === 'rail' || s.k === 'port', ward: (s, t) => t === 'p:clinic' && s.k === 'bed', pupil: (s, t) => t === 'p:school' && s.k === 'chair' };
-const HOMES = ['p:flat', 'p:hotel', 'house', 'attic', 'loft'];
+const HOMES = ['p:flat', 'p:hotel', 'house', 'attic', 'p:shared'];
 /** Jobs by the place and the kind of spot: title, weight, shifts as [from, to] in hours. */
 const EARLY = [6.25, 14], LATE = [14, 21.75], NIGHT = [22, 30], DAYJ = [8.5, 16.5];
 function jobAt(s, t) {
@@ -156,7 +156,7 @@ function find(c, cat, from, t, stay, far = 90, p = from.pl.p) {
 const rushes = c => c.role === 'work' && c.job.h[0] < 12 && ['desk', 'lab', 'make', 'tend', 'stock', 'farm'].includes(c.job.s.k) && !c.dates.some(d => d.early) && rng(c.id * 13 + 9)() < .065;
 /** One round trip through the day, from getting up to getting up again. */
 function planDay(c) {
-  const r = c.r, bed = c.bed, rnd = (a, b) => a + r() * (b - a), home = bed.pl.slots.filter(s => s !== bed && s.n >= 0 && s.u === bed.u && (s.pose === 1) && ['chair', 'sofa', 'desk', 'bench', 'stool'].includes(s.k) && (!bed.pl.h || true)); let cur = bed, t, S = c.segs, t0;
+  const r = c.r, bed = c.bed, rnd = (a, b) => a + r() * (b - a), home = bed.pl.slots.filter(s => s !== bed && s.n >= 0 && s.u === bed.u && (s.rm < 0 || s.rm === bed.rm) && (s.pose === 1) && ['chair', 'sofa', 'desk', 'bench', 'stool'].includes(s.k) && (!bed.pl.h || true)); let cur = bed, t, S = c.segs, t0;
   const stay = (d, act) => { S.push({ s: cur, t0: t, t1: t + d, act }); t += d; }, go = (s, d, act, more = 0) => { const q = travel(c, cur, s, t, true); if (!q) return false; const own = s === bed || s === c.job?.s, pad = act === 'having breakfast' ? 24 : 3 + more; if (!own && !free(s, q.t1 - 3, q.t1 + d + pad)) { if (q.tr) unboard(q.tr); return false; } q.act = act; S.push(q); cur = s; t = q.t1; if (!own) book(s, t - 3, t + d + pad); stay(d, act); return true; };
   const inHome = (d, act, k) => { const L = home.filter(s => (!k || k.includes(s.k))).sort(() => r() - .5); for (const s of L) { const q = travel(c, cur, s, t); if (q && free(s, q.t1 - 3, q.t1 + d + 3)) return go(s, d, act); } return false; }, last = () => S[S.length - 1], at2 = cur => cur === cur.o?.buy,
     /** Order at the counter, eat at the table, bring the plate back. */
