@@ -310,8 +310,8 @@ struct State {
     /// The children each of its editors' views placed, as its last layout applied said
     /// (`Embedded::placed`).
     placed: Vec<ChildPlacements>,
-    /// Whether an editor it shows as one said its first word since the root last asked
-    /// (`Embedded::take_unsettled`).
+    /// Whether an editor it shows as one said its first word, or a view sized by its content took
+    /// another size, since the root last asked (`Embedded::take_unsettled`).
     unsettled: bool,
     /// Whether what its views placed changed since the root last read it (`Embedded::placed`):
     /// the root owes its host the frame that shows that.
@@ -3378,11 +3378,13 @@ impl State {
     fn hear_sizes(&mut self, sizes: Vec<ViewSize>) {
         let mut changed = false;
         for size in sizes {
-            changed |= self.used.insert(size.screen, size) != Some(size);
+            let before = self.used.insert(size.screen, size);
+            changed |= before != Some(size);
+            // A placer shows nothing before it hears a first size.
+            self.unsettled |= before.is_some_and(|before| before != size);
         }
         // A Running Apps panel lists the room each screen used.
         if changed {
-            self.unsettled = true;
             apps_changed();
         }
     }
