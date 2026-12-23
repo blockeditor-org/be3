@@ -41,6 +41,7 @@ pub mod on_paste;
 pub mod pan_zoom;
 pub mod parting;
 pub mod pointer_lock;
+pub mod pointer_over;
 pub mod popover;
 pub mod popup_trigger;
 pub mod presence;
@@ -158,6 +159,7 @@ pub use pan_zoom::{
 };
 pub use parting::{Parting, PartingEntry, PartingGap};
 pub use pointer_lock::{PointerLock, PointerLockHandle};
+pub use pointer_over::PointerOver;
 pub use popover::{Popover, PopoverApi, PopoverContent, PopoverPopup, PopoverTrigger};
 pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
 pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};

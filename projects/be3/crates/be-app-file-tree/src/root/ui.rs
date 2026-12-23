@@ -4,10 +4,8 @@ use std::collections::HashSet;
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
 use be_sdk_beui::be_block_content::{BlockMetadata, Root};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
-use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::clipboard::formats;
 use be_sdk_beui::beui::icons::{Glyph, ICON_MOVE, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES};
-use be_sdk_beui::beui::input::PointerInput;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, NodeId, Pos2, Rect};
@@ -263,11 +261,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                         <ContentHits editor hits={content} />
                                     </Show>
                                     <ListItem grow=1.0>
-                                        <Interactive
-     touch_target=false
-     on_hover_change={tree.hovered()}
-     on_pointer={move |input: PointerInput| tree.hear(input)}
-    >
+                                        <PointerOver over={tree.under_pointer()}>
                                             <Dynamic value={display}>|shown: Display| {
                                                 if shown != Display::Tree {
                                                     return view! {
@@ -343,7 +337,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                     }</Tree>
                                                 }
                                             }</Dynamic>
-                                        </Interactive>
+                                        </PointerOver>
                                     </ListItem>
                                 </List>
                             </Frame>

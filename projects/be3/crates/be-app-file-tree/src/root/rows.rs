@@ -18,9 +18,8 @@ use be_sdk_beui::beui::icons::{
     Glyph, ICON_BOXES, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK,
     ICON_USERS, named,
 };
-use be_sdk_beui::beui::input::{PointerInput, PointerStage};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::{PointerId, Thumbhash};
+use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
@@ -569,10 +568,8 @@ pub(crate) struct Tree {
     expanded: Signal<HashSet<Uuid>>,
     collapsed: Signal<HashSet<Uuid>>,
     entered: Signal<Option<RowKey>>,
-    /// Whether the mouse is over the files.
-    hovered: Signal<bool>,
-    /// The pointers, fingers too, pressing since they came down on the files.
-    pressing: Signal<Vec<PointerId>>,
+    /// Whether a pointer is over the files (`PointerOver`).
+    under_pointer: Signal<bool>,
 }
 
 impl Tree {
@@ -581,13 +578,10 @@ impl Tree {
         let collapsed = create_signal(HashSet::<Uuid>::new());
         let folded = create_signal(Folded::default());
         let entered = create_signal(None::<RowKey>);
-        let hovered = create_signal(false);
-        let pressing = create_signal(Vec::<PointerId>::new());
+        let under_pointer = create_signal(false);
         let drag = editor.drag();
         // Whether a row could be under a pointer, which it must not move from.
-        let pointed = create_memo(move || {
-            hovered.get() || pressing.with(|held| !held.is_empty()) || drag.with(Option::is_some)
-        });
+        let pointed = create_memo(move || under_pointer.get() || drag.with(Option::is_some));
         editor.view_state::<Opened>().keep(
             move |opened| {
                 if let Some(opened) = opened {
@@ -665,8 +659,7 @@ impl Tree {
             expanded,
             collapsed,
             entered,
-            hovered,
-            pressing,
+            under_pointer,
         };
         create_binding(move || {
             let guest = role.get() == Some(AccountRole::Guest);
@@ -823,21 +816,8 @@ impl Tree {
         self.entered
     }
 
-    pub(crate) fn hovered(&self) -> Signal<bool> {
-        self.hovered
-    }
-
-    /// Hears each press over the files, which stays its owner's.
-    pub(crate) fn hear(&self, input: PointerInput) -> bool {
-        match input.stage {
-            PointerStage::Down => self.pressing.update(|held| held.push(input.pointer)),
-            PointerStage::Up | PointerStage::Cancel => {
-                self.pressing
-                    .update(|held| held.retain(|pointer| *pointer != input.pointer));
-            }
-            PointerStage::Move | PointerStage::Held => {}
-        }
-        false
+    pub(crate) fn under_pointer(&self) -> Signal<bool> {
+        self.under_pointer
     }
 
     /// Where each row is, in order, which changes only when the rows are placed anew, not for a
