@@ -27,22 +27,34 @@ fn a_journal_on_a_commit_gone_everywhere_opens_on_the_head() {
             .open((&peer, &shared), block, CounterContent::CONTENT_TYPE, true)
             .await
             .expect("the counter opens again");
-        pump_until(&peer, &shared, &mut replicas, "opened on the head", |replicas| {
-            replicas.status(block).is_some_and(|status| {
-                status.head.is_some_and(|head| head != base)
-                    && status.undo.is_some_and(|undo| undo.lost_edits)
-            })
-        })
+        pump_until(
+            &peer,
+            &shared,
+            &mut replicas,
+            "opened on the head",
+            |replicas| {
+                replicas.status(block).is_some_and(|status| {
+                    status.head.is_some_and(|head| head != base)
+                        && status.undo.is_some_and(|undo| undo.lost_edits)
+                })
+            },
+        )
         .await;
         assert_eq!(counted(&peer, &shared, &mut replicas, block).await, 2);
 
         replicas.attach(block, 7, true);
         add_to_counter(&mut replicas, block, 7, 4);
-        step_until_replicas(&peer, &shared, &mut replicas, "journaled it", |replicas, _| {
-            replicas
-                .status(block)
-                .is_some_and(|status| status.taken >= 1 && status.journaled)
-        })
+        step_until_replicas(
+            &peer,
+            &shared,
+            &mut replicas,
+            "journaled it",
+            |replicas, _| {
+                replicas
+                    .status(block)
+                    .is_some_and(|status| status.taken >= 1 && status.journaled)
+            },
+        )
         .await;
         let before = replicas.status(block).and_then(|status| status.head);
         replicas.seal_later(block, true);

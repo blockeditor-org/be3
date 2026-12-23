@@ -508,11 +508,9 @@ pub fn rebase(
         )?;
     }
     let known = !other
-        && before
-            .as_ref()
-            .is_some_and(|head| {
-                head.run == run && head.base.commit == on && !head.base.state.is_empty()
-            });
+        && before.as_ref().is_some_and(|head| {
+            head.run == run && head.base.commit == on && !head.base.state.is_empty()
+        });
     Ok(Some(Trimmed {
         sequence: order.sequence,
         restarted,

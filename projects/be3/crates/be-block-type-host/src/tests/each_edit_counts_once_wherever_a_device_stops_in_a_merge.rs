@@ -14,20 +14,46 @@ use super::fleet::{
 fn each_edit_counts_once_wherever_a_device_stops_in_a_merge() {
     // The head moved beside the session.
     let head_moved = [
-        Add(1), Settle, Away(1, true), Add(1), Settle, Tell(1, Seal), Settle, PublishElsewhere,
+        Add(1),
+        Settle,
+        Away(1, true),
+        Add(1),
+        Settle,
+        Tell(1, Seal),
+        Settle,
+        PublishElsewhere,
     ];
     // And another device's merge of it landed, so the seal this one made offline is refused.
     let merge_landed = [
-        Add(1), Settle, Away(1, true), Add(1), Settle, Tell(1, Seal), Settle, Add(0), Settle,
-        PublishElsewhere, Tell(0, Head), Settle, Add(2), Settle,
+        Add(1),
+        Settle,
+        Away(1, true),
+        Add(1),
+        Settle,
+        Tell(1, Seal),
+        Settle,
+        Add(0),
+        Settle,
+        PublishElsewhere,
+        Tell(0, Head),
+        Settle,
+        Add(2),
+        Settle,
     ];
     for before in [&head_moved[..], &merge_landed[..]] {
         let [up, down] = writes(before, 1);
-        assert!(up > 6 && down > 6, "it sends its merge: {up} writes, {down} back");
+        assert!(
+            up > 6 && down > 6,
+            "it sends its merge: {up} writes, {down} back"
+        );
         let stops = (0..up)
             .step_by(6)
             .map(|writes| Carries(1, Next(writes), Everything))
-            .chain((0..down).step_by(6).map(|writes| Carries(1, Everything, Next(writes))));
+            .chain(
+                (0..down)
+                    .step_by(6)
+                    .map(|writes| Carries(1, Everything, Next(writes))),
+            );
         for carries in stops {
             let mut steps = before.to_vec();
             steps.extend([carries, Away(1, false), Settle, PublishElsewhere, Settle]);

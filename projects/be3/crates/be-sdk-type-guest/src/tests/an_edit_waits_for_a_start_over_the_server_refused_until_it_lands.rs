@@ -34,6 +34,9 @@ fn an_edit_waits_for_a_start_over_the_server_refused_until_it_lands() {
     assert_eq!(sim.journal_tag, SessionTag([9; 32]));
     let mut texts = texts(&sim.head_content());
     texts.sort();
-    assert_eq!(texts, ["saved", "written by the new build", "written elsewhere"]);
+    assert_eq!(
+        texts,
+        ["saved", "written by the new build", "written elsewhere"]
+    );
     assert_eq!(sim.lacking(1, 1), 0);
 }

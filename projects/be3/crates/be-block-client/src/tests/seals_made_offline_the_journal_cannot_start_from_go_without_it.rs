@@ -9,9 +9,7 @@ use super::*;
 async fn seals_made_offline_the_journal_cannot_start_from_go_without_it() {
     let harness = Harness::start().await;
     for drains in [true, false] {
-        let phone = harness
-            .owner(&format!("phone{drains}@example.com"))
-            .await;
+        let phone = harness.owner(&format!("phone{drains}@example.com")).await;
         let note = phone
             .create::<TextContent>(BlockParent::Root)
             .await

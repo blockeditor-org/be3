@@ -35,7 +35,10 @@ fn a_merge_with_nothing_unsealed_is_not_taken_for_a_seal_of_the_head_it_goes_ove
     assert_eq!(sim.commits[&merged].parents[0], right);
     assert_eq!(sim.commits[&merged].sealed_through, None);
     assert!(
-        !matches!(sim.resume(Some(right), Some(right), sim.head, Some((0, 0))), Resume::Sealed { .. }),
+        !matches!(
+            sim.resume(Some(right), Some(right), sim.head, Some((0, 0))),
+            Resume::Sealed { .. }
+        ),
         "a replica on the head it merged is not told it is a seal of it"
     );
 

@@ -61,11 +61,7 @@ pub fn session_tag<C: LiveEdit>() -> SessionTag {
     )
 }
 
-pub(crate) fn tag_of_formats(
-    content: &str,
-    operation: &Descriptor,
-    session: &str,
-) -> SessionTag {
+pub(crate) fn tag_of_formats(content: &str, operation: &Descriptor, session: &str) -> SessionTag {
     let formats = format!(
         "{content}\n\n{operation}\n\n{session}\n\n{}\n\n{}",
         Descriptor::of::<Submitted>(),

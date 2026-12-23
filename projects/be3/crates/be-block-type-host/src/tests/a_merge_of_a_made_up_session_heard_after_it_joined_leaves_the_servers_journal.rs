@@ -16,9 +16,13 @@ fn a_merge_of_a_made_up_session_heard_after_it_joined_leaves_the_servers_journal
             let (block, base, connection, token, _) =
                 text_typed_offline(&peer, &shared, &mut replicas, "one\n\n\ntwo").await;
             replicas.seal_later(block, true);
-            pump_until(&peer, &shared, &mut replicas, "sealed offline", |replicas| {
-                replicas.status(block).is_some_and(|status| status.clean)
-            })
+            pump_until(
+                &peer,
+                &shared,
+                &mut replicas,
+                "sealed offline",
+                |replicas| replicas.status(block).is_some_and(|status| status.clean),
+            )
             .await;
             match laptop
                 .save(block, &TextBlock::of("one\n\n\ntwo!"), Some(base))

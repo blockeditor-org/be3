@@ -13,9 +13,14 @@ async fn a_put_sends_its_headers_and_body() {
         ("Content-Length", "99"),
     ]
     .map(|(name, value)| (name.to_owned(), value.to_owned()));
-    put(&format!("{url}/bucket/object"), &headers, b"bytes".to_vec(), None)
-        .await
-        .unwrap();
+    put(
+        &format!("{url}/bucket/object"),
+        &headers,
+        b"bytes".to_vec(),
+        None,
+    )
+    .await
+    .unwrap();
     let sent = served.await.unwrap();
     assert!(
         sent.head.starts_with("PUT /bucket/object HTTP/1.1\r\n"),

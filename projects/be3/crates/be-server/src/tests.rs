@@ -144,9 +144,9 @@ mod a_reserved_object_counts_only_once_its_bytes_arrive;
 mod a_rotation_gives_every_block_below_it_a_new_key_or_nothing;
 mod a_rotation_missing_one_blocks_key_is_refused_whole;
 mod a_seal_by_the_old_build_after_a_new_build_started_over_trims_nothing;
-mod a_seal_short_of_what_the_order_had_as_a_merge_landed_is_refused;
 mod a_seal_from_before_a_restore_trims_nothing_numbered_since;
 mod a_seal_is_heard_before_the_entry_numbered_after_it;
+mod a_seal_short_of_what_the_order_had_as_a_merge_landed_is_refused;
 mod a_seal_that_names_a_run_far_past_the_journals_is_refused;
 mod a_search_index_is_capped_by_the_bytes_its_commit_holds;
 mod a_search_index_takes_exactly_the_access_of_the_block_it_indexes;
@@ -342,7 +342,7 @@ impl Harness {
             .execute(
                 "UPDATE database_instance SET id = ?1",
                 [Uuid::nil().as_bytes().as_slice()],
-        )
+            )
             .unwrap();
         drop(database);
         Self::serve(directory, config).await

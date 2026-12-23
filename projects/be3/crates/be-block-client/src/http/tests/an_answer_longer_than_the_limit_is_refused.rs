@@ -42,6 +42,9 @@ async fn an_answer_longer_than_the_limit_is_refused() {
     let mut unbounded = b"HTTP/1.1 200 OK\r\n\r\n".to_vec();
     unbounded.extend_from_slice(&large);
     let (url, served) = serve_once(unbounded).await;
-    assert_eq!(get(&url, 100, None).await, Err(Error::TooLarge { limit: 100 }));
+    assert_eq!(
+        get(&url, 100, None).await,
+        Err(Error::TooLarge { limit: 100 })
+    );
     served.await.unwrap();
 }

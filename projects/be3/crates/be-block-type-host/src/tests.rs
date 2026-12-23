@@ -693,10 +693,7 @@ async fn test_modules_of(
     formats: Option<&'static str>,
 ) -> crate::Modules {
     let counter = match COUNTER_IN_WASM.get() {
-        true => crate::modules::wasm(
-            "be3.counter",
-            |host| host.load_bytes(COUNTER_TYPES),
-        ),
+        true => crate::modules::wasm("be3.counter", |host| host.load_bytes(COUNTER_TYPES)),
         false => in_process::<be_type_example_counter::BlockTypes>("be3.counter"),
     };
     let mut modules = started(
@@ -1617,7 +1614,10 @@ async fn counted(
 /// Asserts that nobody was told of a lost edit of `block`, nor of anything that failed.
 fn assert_nothing_lost(shared: &Arc<Mutex<Quiet>>, replicas: &Replicas<Quiet>, block: Uuid) {
     let undo = replicas.status(block).and_then(|status| status.undo);
-    assert!(undo.is_some_and(|undo| !undo.lost_edits), "no edit was lost");
+    assert!(
+        undo.is_some_and(|undo| !undo.lost_edits),
+        "no edit was lost"
+    );
     let errors = std::mem::take(&mut shared.lock().unwrap().errors);
     assert!(errors.is_empty(), "{errors:?}");
 }

@@ -38,10 +38,17 @@ fn a_replica_opens_again_when_a_seals_state_does_not_open() {
             },
         );
         assert!(replicas.joining(), "it joins again");
-        step_until_replicas(&peer, &shared, &mut replicas, "joined again", |replicas, _| {
-            !replicas.joining()
-        })
+        step_until_replicas(
+            &peer,
+            &shared,
+            &mut replicas,
+            "joined again",
+            |replicas, _| !replicas.joining(),
+        )
         .await;
-        assert_eq!(text_of(&peer, &shared, &mut replicas, block).await, "socks\n");
+        assert_eq!(
+            text_of(&peer, &shared, &mut replicas, block).await,
+            "socks\n"
+        );
     });
 }

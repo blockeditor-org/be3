@@ -38,6 +38,9 @@ fn a_refused_stash_sent_again_offline_counts_once() {
     }
     assert_eq!(count(&sim.content(1)), 120);
     assert_eq!(count(&sim.head_content()), 120);
-    assert!(sim.kept(|content| count(content) == 6), "1 and the dropped 5");
+    assert!(
+        sim.kept(|content| count(content) == 6),
+        "1 and the dropped 5"
+    );
     drop(dropped);
 }

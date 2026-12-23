@@ -35,15 +35,7 @@ async fn a_seal_that_names_a_run_far_past_the_journals_is_refused() {
         let journal = Some(in_run(base, TYPE_BUILD, run));
         answered.push(
             phone
-                .seal(
-                    &author,
-                    block,
-                    seal.0,
-                    seal.1,
-                    Some(first.0),
-                    time,
-                    journal,
-                )
+                .seal(&author, block, seal.0, seal.1, Some(first.0), time, journal)
                 .await,
         );
     }

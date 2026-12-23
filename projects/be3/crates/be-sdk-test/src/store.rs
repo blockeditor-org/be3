@@ -659,7 +659,7 @@ impl Inner {
             } => {
                 let head = remote.or_else(|| {
                     block
-                    .and_then(|block| self.blocks.get(&block))
+                        .and_then(|block| self.blocks.get(&block))
                         .and_then(|held| held.head)
                 });
                 let resume = match (local, head) {

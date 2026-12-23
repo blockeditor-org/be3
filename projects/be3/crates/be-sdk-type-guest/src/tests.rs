@@ -143,8 +143,8 @@ mod a_replacement_on_the_peer_drops_the_layer_it_previews;
 mod a_replica_opened_beside_another_and_that_one_each_hear_the_other;
 mod a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_lost;
 mod a_replica_released_before_its_edit_is_numbered_says_the_order_lacks_it;
-mod a_replica_that_gave_up_on_the_journal_opens_again_once_the_holder_seals;
 mod a_replica_that_gains_the_lease_takes_a_head_it_heard_of_before;
+mod a_replica_that_gave_up_on_the_journal_opens_again_once_the_holder_seals;
 mod a_replica_that_loads_only_the_header_reads_the_payload_on_demand;
 mod a_replica_whose_content_does_not_decode_tells_its_editors_it_failed;
 mod a_replica_whose_opening_is_not_yet_to_be_had_runs_nothing_on_default_content;
@@ -641,14 +641,7 @@ fn opening(
     }
 }
 
-type LateSeal = (
-    usize,
-    CommitId,
-    Option<CommitId>,
-    u64,
-    Run,
-    Option<Vec<u8>>,
-);
+type LateSeal = (usize, CommitId, Option<CommitId>, u64, Run, Option<Vec<u8>>);
 
 struct Device {
     client: ClientId,
@@ -1403,9 +1396,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     fn trim(&mut self, device: usize, run: Run, base: JournalBase, on: Option<CommitId>) {
         let sealed = base.commit.map(|commit| (commit, base.sequence));
         let known = self.journal.as_ref().is_some_and(|journal| {
-            journal.run == run
-                && journal.base.commit == on
-                && !journal.base.state.is_empty()
+            journal.run == run && journal.base.commit == on && !journal.base.state.is_empty()
         });
         let state = (!known).then(|| base.state.clone());
         if !self.lose_rebases {
@@ -1420,12 +1411,12 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 match &mut self.late_seals {
                     Some(late) => late.push((to, commit, on, through, run, state)),
                     None => {
-                self.with_replica(to, |replica, host| {
-                    replica.sealed(host, commit, on, through, run, state)
-                });
+                        self.with_replica(to, |replica, host| {
+                            replica.sealed(host, commit, on, through, run, state)
+                        });
+                    }
+                }
             }
-        }
-    }
         }
     }
 
@@ -1849,7 +1840,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 self.publishes += 1;
                 // As the server, whose journal starts from no publish that counts another order.
                 if !self.other_order(device, run) {
-                if !self.lose_rebases {
+                    if !self.lose_rebases {
                         self.base_parts = base_parts;
                     }
                     self.trim(device, run, base(head), expected);

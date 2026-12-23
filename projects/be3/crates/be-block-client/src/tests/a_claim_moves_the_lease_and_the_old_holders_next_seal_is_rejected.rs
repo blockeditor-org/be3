@@ -55,7 +55,10 @@ async fn a_claim_moves_the_lease_and_the_old_holders_next_seal_is_rejected() {
         panic!("the claimant's seal is taken");
     };
     let phones = TextBlock::of("sealed by the old holder");
-    let late = phone.write(note, sealing(&phone, &phones, head, 2)).await.unwrap();
+    let late = phone
+        .write(note, sealing(&phone, &phones, head, 2))
+        .await
+        .unwrap();
     assert!(
         matches!(late, Saved::Rejected { .. }),
         "the old holder's seal on the head it saw is rejected: {late:?}"

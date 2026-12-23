@@ -55,7 +55,10 @@ async fn a_trim_from_other_than_the_holder_is_not_kept() {
 
     let answered = laptop.trim(&author, block, first, of_build(base)).await;
     assert!(
-        matches!(answered, Ok(be_block_protocol::PublishOutcome::Published(_))),
+        matches!(
+            answered,
+            Ok(be_block_protocol::PublishOutcome::Published(_))
+        ),
         "the claimant trims: {answered:?}"
     );
     assert_eq!(

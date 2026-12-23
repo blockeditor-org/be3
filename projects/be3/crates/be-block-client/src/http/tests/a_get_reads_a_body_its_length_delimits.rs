@@ -4,8 +4,13 @@ use super::*;
 async fn a_get_reads_a_body_its_length_delimits() {
     let (url, served) =
         serve_once("HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\nhello world").await;
-    let body = get(&format!("{url}/bucket/object?X-Amz-Signature=abc"), 1024, None).await
-        .unwrap();
+    let body = get(
+        &format!("{url}/bucket/object?X-Amz-Signature=abc"),
+        1024,
+        None,
+    )
+    .await
+    .unwrap();
     assert_eq!(body, b"hello world");
     let sent = served.await.unwrap();
     assert!(

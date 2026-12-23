@@ -789,7 +789,13 @@ fn seals_the_journal(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
         && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args)
             .is_some_and(|written| {
                 written.ops.iter().any(|op| {
-                    matches!(op, be_block_protocol::Op::Publish { journal: Some(_), .. })
+                    matches!(
+                        op,
+                        be_block_protocol::Op::Publish {
+                            journal: Some(_),
+                            ..
+                        }
+                    )
                 })
             })
 }

@@ -13,10 +13,7 @@ fn a_run_goes_on_from_the_merge_that_starts_it() {
     let mut merge = Commit::new(manifest, AUTHOR, 3_000).with_kind(CommitKind::Merge);
     merge.parents = vec![elsewhere, stash];
     let merge = store.put(KEY, &merge).unwrap();
-    let next = Run {
-        number: 1,
-        ..FIRST
-    };
+    let next = Run { number: 1, ..FIRST };
     let first = sealed_in(&store, next, 4, &[merge]);
     let second = sealed_in(&store, next, 6, &[first]);
 

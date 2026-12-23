@@ -2089,9 +2089,9 @@ impl Client {
                 // only while the caller holds the lease, which the store checks with the
                 // registry held. Told as the commit the journal starts from, which a merge may
                 // have brought in: what else that holds is news as the head moves.
-                let told = journal.as_ref().and_then(|seal| {
-                    Some((seal.base.commit?, seal.base.sequence, seal.run))
-                });
+                let told = journal
+                    .as_ref()
+                    .and_then(|seal| Some((seal.base.commit?, seal.base.sequence, seal.run)));
                 let trim = journal.map(|seal| {
                     let (registry, client) = (Arc::clone(&connection.registry), connection.client);
                     crate::journal::Asked {

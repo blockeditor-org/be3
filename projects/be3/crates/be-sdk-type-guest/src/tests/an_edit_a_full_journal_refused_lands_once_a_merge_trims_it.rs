@@ -19,7 +19,11 @@ fn an_edit_a_full_journal_refused_lands_once_a_merge_trims_it() {
     let room = std::mem::replace(&mut sim.largest_submission, 0);
     sim.type_at(0, 1, 0, "B");
     sim.settle();
-    assert_eq!(prose(&sim.content(0)), "BAone\ntwo\nthree\nfour", "still shown");
+    assert_eq!(
+        prose(&sim.content(0)),
+        "BAone\ntwo\nthree\nfour",
+        "still shown"
+    );
     sim.follow_lacking(0, 1);
     sim.settle();
     assert_eq!(sim.lacking(0, 1), 1, "and told to be on this device alone");

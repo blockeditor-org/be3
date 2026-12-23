@@ -19,10 +19,7 @@ async fn a_seal_from_before_a_restore_trims_nothing_numbered_since() {
         .publish(&author, block, first.0, first.1.clone(), None, 1_000)
         .await;
     phone.join_session(block).await;
-    phone
-        .submit(block, 7, 1, 0, b"one".to_vec())
-        .await
-        .unwrap();
+    phone.submit(block, 7, 1, 0, b"one".to_vec()).await.unwrap();
 
     let target = Directory(harness.directory.with_extension("backup"));
     let key = BackupKey::generate();
@@ -81,7 +78,10 @@ async fn a_seal_from_before_a_restore_trims_nothing_numbered_since() {
         )
         .await;
     assert!(
-        matches!(answered, Ok(be_block_protocol::PublishOutcome::Published(_))),
+        matches!(
+            answered,
+            Ok(be_block_protocol::PublishOutcome::Published(_))
+        ),
         "{answered:?}"
     );
     let journal = laptop.journal_of(block).await.expect("the journal");

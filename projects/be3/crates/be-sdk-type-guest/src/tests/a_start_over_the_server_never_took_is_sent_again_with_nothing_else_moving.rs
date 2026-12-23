@@ -25,7 +25,11 @@ fn a_start_over_the_server_never_took_is_sent_again_with_nothing_else_moving() {
 
     sim.refuse_trims = false;
     sim.advance(crate::replica::RETRY_CEILING);
-    assert_eq!(sim.journal_tag, SessionTag([9; 32]), "the journal starts over");
+    assert_eq!(
+        sim.journal_tag,
+        SessionTag([9; 32]),
+        "the journal starts over"
+    );
     assert_eq!(sim.lacking(1, 1), 0, "the server holds the edit");
     sim.advance(crate::QUIET_INTERVAL);
     assert_eq!(
