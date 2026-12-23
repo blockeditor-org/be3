@@ -121,13 +121,17 @@ workspace-ui puts them in its editors pane, or floating where the host opens win
 tab, chip and dialog header; `group` onto `DockTab::group`; a count up of `raised` shows the tab
 and gives it the keyboard; `fullscreen` toggles the tab's full screen, whose state goes back as
 `child-placement.fullscreen`; `rung` flashes the chip; `notice` replaces the tab's title while set
-(the Windows host uses it to say how to get back; Linux sets none); `menu-asked` opens the tab menu;
-a count up of `minimized` hides the tab's dock window; `intrinsic` is the size the program picked,
+(the Windows host uses it to say how to get back; Linux sets none); `intrinsic` is the size the program picked,
 which only a dialog's card follows (a new card opens at the listing's `size` until the status is first heard, so it never shows or configures its program at a placeholder size first). A new window's dock window opens at the listing's `size` (or a
 default size when there is none), snapped to fill its area when the listing says `maximized`, so
 the program is never told another size first; a window
 filling a placeholder takes the placeholder's place and size (`program::cascaded`).
 `close-child` asks the program to close; the tab stays until the window leaves the list.
+
+**What the root does itself.** What a program asks of the window that shows it goes to the root's dock
+without the shell (`WindowAsk`, be-root's `serve_windows`): to be moved or resized by the press it
+holds, its window menu, which is its tab's opened where it asked, and to be minimized, which hides the
+dock window until its chip or a raise shows it.
 
 **Which windows are listed.** On Linux be-host is the compositor, so every program window is its
 own and is listed as it opens. On Windows be-host is one program among others: it lists, reads and

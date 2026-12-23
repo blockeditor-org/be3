@@ -6,7 +6,6 @@
 //! settle (`Children::hear_root_dock`).
 
 use super::*;
-use be_lib_ui_types::WindowEdge;
 use be_sdk_api::{DockMessage, Occluder};
 
 /// The child the session's editor is to the root's dock, and its view of a further display to the
@@ -36,17 +35,18 @@ pub(super) struct RootDock {
     ask: Option<ChildId>,
     pub(super) said: Vec<DockMessage>,
     pub(super) updates: Vec<DockUpdate>,
-    pub(super) grabs: Vec<DockGrab>,
+    pub(super) asks: Vec<DockAsk>,
 }
 
-/// A program window in a body of the root's dock asked to be moved, or resized by an edge, by the
-/// press it holds: the dock's to do, once the press is handed to it (`Embedding::hand_over`).
+/// What a program window in a body of the root's dock asked of the dock, a menu's point in the
+/// points of the root's window. A press it carries by is the dock's once it is handed to it
+/// (`Embedding::hand_over`).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DockGrab {
+pub struct DockAsk {
     /// The layer showing the window.
     pub layer: LayerId,
     pub body: ChildId,
-    pub edge: Option<WindowEdge>,
+    pub ask: WindowAsk,
 }
 
 impl RootDock {
@@ -153,9 +153,9 @@ impl Children {
         std::mem::take(&mut self.root_dock.updates)
     }
 
-    /// The windows in the root's dock's bodies that asked to be moved since this was last asked.
-    pub fn take_dock_grabs(&mut self) -> Vec<DockGrab> {
-        std::mem::take(&mut self.root_dock.grabs)
+    /// What the windows in the root's dock's bodies asked of it since this was last asked.
+    pub fn take_dock_asks(&mut self) -> Vec<DockAsk> {
+        std::mem::take(&mut self.root_dock.asks)
     }
 
     /// The body of the root's dock the window `layer` shows is placed in.

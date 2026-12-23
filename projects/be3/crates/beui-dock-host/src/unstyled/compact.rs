@@ -329,11 +329,11 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
     let handle = NodeRef::new();
     let handles = dock.handles;
     handles.update(|handles| {
-        handles.insert(tab, (handle, false));
+        handles.insert(tab, TabView::of(handle));
     });
     on_cleanup(move || {
         if handles.is_alive() {
-            handles.update(|handles| handles.retain(|_, (held, _)| *held != handle));
+            handles.update(|handles| handles.retain(|_, held| held.node != handle));
         }
     });
     component_accessibility(create_memo(move || {

@@ -110,9 +110,9 @@ pub struct InStep {
 }
 
 /// What a program window says of itself, as its host keeps it: what its placer's status of
-/// it says (the app protocol's `child-status`: title, icon, group, raises, bell, minimizes,
-/// full screen, notice and menu ask), the size its program asks for, and what it asks of the
-/// window that shows it.
+/// it says (the app protocol's `child-status`: title, icon, group, raises, bell, full screen and
+/// notice), and what the root serves itself: its minimizes, menu and grab asks, the size its
+/// program asks for, and what it asks of the window that shows it.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct WindowState {
@@ -145,7 +145,7 @@ pub struct WindowIcon {
     pub rgba: Vec<u8>,
 }
 
-/// A program window's ask for its tab's menu (the app protocol's `menu-ask`): counting up with
+/// A program window's ask for its tab's menu: counting up with
 /// each ask, and where, in the window's points.
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -155,8 +155,7 @@ pub struct WindowMenuAsk {
     pub y: f32,
 }
 
-/// A program window's ask to be moved or resized by a press it holds (the app protocol's
-/// `surface-event.child-grabbed`): counting up with each ask, and the edge or corner it is
+/// A program window's ask to be moved or resized by a press it holds: counting up with each ask, and the edge or corner it is
 /// resized by, or none to move it.
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]

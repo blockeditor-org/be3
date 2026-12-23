@@ -6,17 +6,15 @@ use be_sdk_beui::beui::dock::{
     DockingLayout, TabId, use_dock_tab,
 };
 use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
-use be_sdk_beui::beui::icons::{
-    ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_EYE_OFF, ICON_FULLSCREEN, ICON_MONITOR, ICON_X,
-};
+use be_sdk_beui::beui::icons::{ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_MONITOR, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Image, NodeId, Pos2, Rect, Vec2, pos2, vec2};
 use be_sdk_beui::desktop;
 use be_sdk_beui::picture_image;
 use be_sdk_beui::{
-    ChildId, ChildMode, ChildState, HostProgram, HostWindow, HostWindowId, MenuAsk, Picture,
-    ProgramAction, Subregion, SubregionContent, WindowKind,
+    ChildId, ChildMode, ChildState, HostProgram, HostWindow, HostWindowId, Picture, ProgramAction,
+    Subregion, SubregionContent, WindowKind,
 };
 use beui::{Align, Direction, Justify};
 
@@ -89,10 +87,8 @@ pub(crate) struct Heard {
     pub(crate) reported: bool,
     pub(crate) raised: u64,
     pub(crate) rung: u64,
-    pub(crate) minimized: u64,
     pub(crate) fullscreen: bool,
     pub(crate) notice: Option<String>,
-    pub(crate) menu: Option<MenuAsk>,
     pub(crate) intrinsic: Option<Vec2>,
     pub(crate) closing: bool,
 }
@@ -503,10 +499,8 @@ impl Workspace {
             next.group.clone_from(&state.group);
             next.raised = state.raised;
             next.rung = state.rung;
-            next.minimized = state.minimized;
             next.fullscreen = state.said.presents;
             next.notice.clone_from(&state.notice);
-            next.menu = state.menu_asked;
             next.intrinsic = state.said.intrinsic;
         }
         let close = next.closing && next.child.is_some();
@@ -778,7 +772,7 @@ pub fn ProgramTab(
                     <Placeholder workspace tab />
                 }}
             >|window: HostWindowId|
-                <WindowBody workspace tab window floating />
+                <WindowBody workspace tab window />
             </Dynamic>
         </DockTab>
     }
@@ -869,28 +863,19 @@ pub fn WindowDialog(workspace: Workspace, window: HostWindowId, parent: HostWind
             modal
             on_close={move || workspace.close(tab)}
         >
-            <WindowBody workspace tab window floating=false />
+            <WindowBody workspace tab window />
         </DockDialog>
     }
 }
 
 #[component]
-fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId, floating: bool) -> NodeId {
+fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId) -> NodeId {
     let editor = workspace.editor();
     let layout = workspace.layout();
     let heard = workspace.heard_of(tab);
     let control = use_dock_tab();
     let fullscreen = create_memo(move || control.is_some_and(|control| control.fullscreen()));
     on_cleanup(move || workspace.forget_child(tab));
-    let minimized = create_memo(move || heard.with(|heard| heard.minimized));
-    create_effect_on_change(
-        move || minimized.get(),
-        move |now, before| {
-            if now > before {
-                workspace.hide(workspace.root_tab(tab));
-            }
-        },
-    );
     // The asks that the window take the keyboard: when it is raised with no dock tab to give
     // it, and when its dock tab calls for attention.
     let asks = create_signal(0_u64);
@@ -921,81 +906,16 @@ fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId, floating: 
             }
         });
     }
-    let panel = NodeRef::new();
-    let menu_open = create_signal(false);
-    let menu_at = create_signal(Vec2::ZERO);
-    let asked = create_memo(move || heard.with(|heard| heard.menu));
-    // The last ask heard, kept while the report says nothing, so only a new one opens it.
-    let last_asked = create_memo(move |previous: Option<&Option<_>>| {
-        asked
-            .get()
-            .map(|menu| menu.asked)
-            .or(previous.copied().flatten())
-    });
-    create_effect_on_change(
-        move || last_asked.get(),
-        move |_, _| {
-            let Some(asked) = asked.get_untracked() else {
-                return;
-            };
-            // A window shown again repeats an ask it answered, before its panel is laid out.
-            let shown = panel
-                .try_get()
-                .and_then(|node| measure(node).get_untracked());
-            if shown.is_some() {
-                menu_at.set(asked.at.to_vec2());
-                menu_open.set(true);
-            }
-        },
-    );
-    let fullscreen_label = move || match fullscreen.get() {
-        true => "Leave full screen".to_owned(),
-        false => "Full screen".to_owned(),
-    };
     view! {
-        <Layers>
-            <MenuPopup
-                anchor={move || MenuAnchor::Point(panel, menu_at.get())}
-                open=menu_open
-                items={view! {
-                    {floating.then(|| view! {
-                        <MenuItem
-                            label="Hide"
-                            glyph=ICON_EYE_OFF
-                            @test_id="workspace.window.menu.hide"
-                            on_click={move || workspace.hide(tab)}
-                        />
-                        <MenuItem
-                            label={fullscreen_label}
-                            glyph=ICON_FULLSCREEN
-                            @test_id="workspace.window.menu.fullscreen"
-                            on_click={move || {
-                                match layout.fullscreen() == Some(tab) {
-                                    true => layout.leave_fullscreen(),
-                                    false => layout.enter_fullscreen(&tab),
-                                }
-                            }}
-                        />
-                    })}
-                    <MenuItem
-                        label="Close"
-                        glyph=ICON_X
-                        @test_id="workspace.window.menu.close"
-                        on_click={move || workspace.close(tab)}
-                    />
-                }}
-            />
-            <Subregion
-                editor={editor}
-                placed={Some(SubregionContent::Window(window))}
-                mode=ChildMode::Live
-                fullscreen={fullscreen}
-                keyboard={move || asks.get()}
-                on_state={Callback::new(move |state: ChildState| workspace.hear(tab, &state))}
-                @test_id={"workspace.window"}
-                @node_ref=&panel
-            />
-        </Layers>
+        <Subregion
+            editor={editor}
+            placed={Some(SubregionContent::Window(window))}
+            mode=ChildMode::Live
+            fullscreen={fullscreen}
+            keyboard={move || asks.get()}
+            on_state={Callback::new(move |state: ChildState| workspace.hear(tab, &state))}
+            @test_id={"workspace.window"}
+        />
     }
 }
 

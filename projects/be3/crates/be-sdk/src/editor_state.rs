@@ -687,9 +687,8 @@ impl EditorCore {
         on_state: impl Fn(&ChildState) + 'static,
         on_details: impl Fn() + 'static,
         on_focus: impl Fn() + 'static,
-        on_grab: impl Fn(Option<be_sdk_api::WindowEdge>) + 'static,
     ) -> PlacedChild {
-        self.0.children.add(on_state, on_details, on_focus, on_grab)
+        self.0.children.add(on_state, on_details, on_focus)
     }
 }
 
