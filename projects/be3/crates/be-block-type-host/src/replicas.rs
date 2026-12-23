@@ -3161,7 +3161,14 @@ impl<H: Host> Replicas<H> {
                     self.uncreated.insert(block);
                 }
                 let head = known_head_of(peer, block);
-                if head.is_some() && peer.held_head(block).is_none() {
+                // Known without a head, it may have one by now, which the join would have told:
+                // connected, it is not shown as an empty block.
+                let may_hold_more = head.is_some()
+                    || why.is_some()
+                        && peer.is_attached()
+                        && peer.sealed_journal(block).is_none()
+                        && peer.open_edits(block).is_none();
+                if may_hold_more && peer.held_head(block).is_none() {
                     // Nothing to read: the block opens once its join succeeds, and meanwhile
                     // takes no edits it could never journal or publish.
                     if let Some(why) = why {

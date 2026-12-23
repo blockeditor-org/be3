@@ -30,7 +30,9 @@ fn a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds() {
         wait_until("the join was refused, to be made again", |shared| {
             shared.parked == Some(Some(due))
         });
+        // The worker parks once it handled the refusal, so what it told the editor of it is here.
         editor.pump();
+        assert!(editor.mirror.content().is_none(), "it shows as loading");
         assert_eq!(editor.mirror.failure().is_some(), failed);
         if failed {
             rename("lost_journals", "block_journals");
