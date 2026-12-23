@@ -6,7 +6,7 @@ fn a_held_press_handed_to_the_placer_ends_cancelled_in_the_editor() {
     let mut router = Router::new(ROOT);
     router.route(&test, press(250.0, 250.0, true));
     router.route(&test, Input::PointerMoved(pos2(255.0, 250.0)));
-    let handed = router.hand_over(&test, EDITOR);
+    let handed = router.hand_over(&test, EDITOR, CANVAS);
     assert_eq!(
         handed,
         vec![

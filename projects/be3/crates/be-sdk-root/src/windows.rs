@@ -374,12 +374,12 @@ impl Windows {
         deliveries
     }
 
-    /// Hands the press the layer `from` holds to its placer (`Router::hand_over`): a program
-    /// window its placer moves by it. Answers what each hears; nothing while it holds none.
-    pub fn hand_over(&mut self, from: LayerId) -> Vec<Delivery> {
+    /// Hands the press the layer `from` holds to `to`, one it is placed in (`Router::hand_over`): a
+    /// program window moved by it there. Answers what each hears; nothing while it holds none.
+    pub fn hand_over(&mut self, from: LayerId, to: LayerId) -> Vec<Delivery> {
         let mut deliveries = Vec::new();
         for routing in &mut self.windows {
-            let routed = routing.router.hand_over(&routing.layers, from);
+            let routed = routing.router.hand_over(&routing.layers, from, to);
             let modifiers = routing.router.modifiers();
             let (told, dragged) = delivered(&routing.layers, routed, None, modifiers);
             self.dragged.extend(dragged);

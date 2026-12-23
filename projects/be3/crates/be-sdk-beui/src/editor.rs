@@ -23,6 +23,7 @@ use crate::{
 };
 use crate::{BlockHistory, FocusedBlock, Pushed};
 use be_sdk_api::FitArea;
+use be_sdk_beui_dock::{Placed, stacked};
 
 #[derive(Clone)]
 pub struct Artifacts(Rc<ArtifactSignals>);
@@ -1451,36 +1452,17 @@ impl Editor {
     pub fn end_frame(&self, document: &Document, window: beui::WindowId) {
         let state = self.state();
         let zone = document.zone();
-        let mut records: Vec<(Vec<usize>, Rc<ChildRecord>)> = self
+        let records = self
             .records()
             .into_iter()
             .filter(|record| record.zone == 0 || record.zone == zone)
-            .filter(|record| {
-                record
-                    .slot
-                    .node()
-                    .is_none_or(|node| document.window_of(node) == window)
-            })
-            .map(|record| {
-                let order = record
-                    .slot
-                    .node()
-                    .map(|node| document.paint_order(node))
-                    .unwrap_or_default();
-                (order, record)
-            })
-            .collect();
-        records.sort_by(|(left, _), (right, _)| left.cmp(right));
-        let overlays = document.overlay_layers(window);
-        let mut overlays = overlays.iter().peekable();
-        for (order, record) in records {
-            while let Some((_, rect)) = overlays.next_if(|(layer, _)| *layer < order) {
-                state.core.occlude(*rect);
+            .map(|record| (record.slot.node(), record))
+            .filter(|(node, _)| node.is_none_or(|node| document.window_of(node) == window));
+        for placed in stacked(document, window, records) {
+            match placed {
+                Placed::Child(record) => record.placed.place(self.place_child(document, &record)),
+                Placed::Cover(rect) => state.core.occlude(rect),
             }
-            record.placed.place(self.place_child(document, &record));
-        }
-        for (_, rect) in overlays {
-            state.core.occlude(*rect);
         }
         let node = state
             .content

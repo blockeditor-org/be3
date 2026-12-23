@@ -318,7 +318,7 @@ fn asking(editor: &Weak<Editor>) -> Option<std::rc::Rc<Editor>> {
 /// is placed now.
 fn place_of(child: &Child) -> be_lib_geometry::Vec2 {
     match &*child.editor.asks.borrow() {
-        Some(ask) => ask.placement.rect.size() * ask.raster,
+        Some(ask) => ask.placement.rect.size() * ask.raster.unwrap_or(1.0),
         None => child.placement.rect.size() * child.raster,
     }
 }

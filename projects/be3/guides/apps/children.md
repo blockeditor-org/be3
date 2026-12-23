@@ -468,9 +468,9 @@ placed, so the workspace keeps what each tab last heard. Closing a tab is
 `close-child`, which asks the program to close; the tab goes when the window
 does. A modal dialog keeps input off its parent on the host's side too.
 
-The desktop's `DockHost` uses Super as its drag modifier, so Super+drag moves
-a floating window even over a program. For that the press must reach the app:
-be-sdk-beui reports the document's press claims with every frame
+The root's dock uses Super as its drag modifier, so Super+drag moves
+a floating window even over a program. An app that claims presses so in a dock or view of its own
+gets them too: be-sdk-beui reports the document's press claims with every frame
 (`FrameReport::claims`), which take those presses before any child under them:
 its layer carries them (be-lib-layers' `LayerInput::claims`) and
 the router hands such a press to the outermost layer claiming it, telling it

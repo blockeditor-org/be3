@@ -20,7 +20,7 @@ fn pressed(
     });
     let screen = Some(Handed::Screen(SESSION, SESSION_SURFACE));
     let routed = vec![to(ROOT, Surface::Root(0), press, held)];
-    let heard = keys.hand(None, ROOT, screen, hearer, routed, None);
+    let heard = keys.hand(None, ROOT, session(screen), hearer, routed, None);
     let heard = heard.into_iter();
     heard
         .map(|delivery| (delivery.target, delivery.input))

@@ -28,7 +28,10 @@ impl ChildDocks {
     pub fn hear_child(&mut self, child: DockDeclaredChild) {
         self.seen.insert(child.child, child.epoch);
         match child.declaration {
-            Some(declaration) => self.declared.insert(child.child, declaration),
+            Some(declaration) => {
+                let declaration = declaration.heard_after(self.declared.get(&child.child));
+                self.declared.insert(child.child, declaration)
+            }
             None => self.declared.remove(&child.child),
         };
     }
@@ -40,6 +43,11 @@ impl ChildDocks {
 
     pub fn declared(&self, child: ChildId) -> Option<&DockDeclaration> {
         self.declared.get(&child)
+    }
+
+    /// Whether any child declares a dock.
+    pub fn declares(&self) -> bool {
+        !self.declared.is_empty()
     }
 
     /// Hands `take` the requests `child` and its descendants made, in order, with the owner

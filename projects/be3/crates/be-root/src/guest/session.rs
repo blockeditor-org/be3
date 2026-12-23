@@ -25,7 +25,7 @@ use beui::{Align, NodeId, TextAlign};
 
 use be_wasm_stack_api::ShownBlock;
 
-use super::{CoreCommand, DisplayShown, Root, RootView, ask_core, host, waits_for};
+use super::{CoreCommand, DOCK_LAYER, DisplayShown, Root, RootView, ask_core, host, waits_for};
 use crate::{CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER, lock_layer};
 
 /// The screen the root asks of the editor `editor` of the block its session shows: the window,
@@ -181,6 +181,8 @@ impl Root {
                 .flatten()
         };
         let reload = self.session_reload.take();
+        // What the root's own surfaces hear of the presses windows in its dock handed on.
+        let mut grabbed = Vec::new();
         let mut session = self.session.borrow_mut();
         let current = session.as_ref().map(|session| session.block);
         if current != showing || reload {
@@ -247,38 +249,57 @@ impl Root {
                     *state = Showing::Failed(failure);
                 }
                 None => {
-                    let shown = self.windows.borrow();
-                    let mut screens = views(hosted, &shown);
+                    let shown = displays_of(hosted, &self.windows.borrow());
+                    let views = views(hosted, &shown);
                     // An editor that presents is asked for its main view at the window's metrics.
-                    be_sdk_root::set_window(screens[0].metrics, shown[0].clear().min);
+                    be_sdk_root::set_window(views[0].metrics, shown[0].clear().min);
                     // The windows its apps open are kept on the displays of a desktop the session
                     // shows (its editor hosts windows), else in the host's window.
                     embedding.set_window_room(match hosted.hosts_windows {
                         true => WindowRoom::Displays(
-                            shown.iter().map(|shown| room_of(hosted, shown)).collect(),
+                            shown.iter().map(|shown| self.room_of(shown)).collect(),
                         ),
                         false => WindowRoom::HostWindow,
                     });
-                    drop(shown);
-                    children.withdraw_chrome(&hosted.app, &mut screens);
-                    hosted.app.show_editor(hosted.editor, screens);
                     let spawning = self.spawning();
-                    children.settle(
-                        &hosted.app,
-                        hosted.editor,
-                        &[*block],
-                        &mut embedding,
-                        &spawning,
-                        time,
-                    );
+                    // Settled again once its editor said something of its dock, whose bodies are
+                    // then placed in the frame that shows them.
+                    for _ in 0..2 {
+                        let docked = self.place_dock(hosted, children, &shown);
+                        let mut screens: Vec<_> = views.iter().cloned().chain(docked).collect();
+                        children.withdraw_chrome(&hosted.app, &mut screens);
+                        hosted.app.show_editor(hosted.editor, screens);
+                        children.settle(
+                            &hosted.app,
+                            hosted.editor,
+                            &[*block],
+                            &mut embedding,
+                            &spawning,
+                            time,
+                        );
+                        if !self.hear_dock(hosted, children, &shown) {
+                            break;
+                        }
+                    }
+                    grabbed = self.carry_windows(children, &mut embedding);
                 }
             }
+        }
+        if !matches!(
+            &*session,
+            Some(Session {
+                state: Showing::Running(_),
+                ..
+            })
+        ) {
+            *self.dock.borrow_mut() = None;
         }
         let notice = session
             .as_ref()
             .and_then(|session| session.state.notice())
             .or_else(|| clock_ahead_notice(&self.core.borrow()));
         drop(session);
+        self.heard(&grabbed);
         // Once a frame, after the session's children were told: the previews' pictures, which
         // go once nothing names them, as those of a session that ended.
         let waker = self.waker.clone();
@@ -576,7 +597,7 @@ impl Root {
         else {
             return Vec::new();
         };
-        let shown = self.windows.borrow();
+        let shown = displays_of(hosted, &self.windows.borrow());
         let views: Vec<(ScreenRequest, Layer)> = views(hosted, &shown)
             .into_iter()
             .filter_map(|view| {
@@ -589,19 +610,29 @@ impl Root {
             return Vec::new();
         }
         // The host panels its children place, which the root draws itself.
-        children.show_panels(&self.settle_panels(children.panels()));
+        children.show_panels(&self.settle_panels(children.panels(), &children.docked_screens()));
         let mut layers = Vec::new();
         // What escapes where it is placed (program windows' popups, presentations), drawn
         // over every window.
         let mut escaping = be_sdk_root::Escaping::default();
         // Its overlays as the children it placed left its layer, cut where they show.
         let mut overlays = Vec::new();
+        let main: Vec<_> = views.iter().map(|(_, layer)| layer.id).collect();
         for (view, layer) in views {
             let id = layer.id;
             children.layers(&view, layer, &mut layers, &mut escaping);
             if let Some(layer) = layers.iter().find(|layer| layer.id == id) {
                 overlays.extend(hosted.app.overlay_layers(view.screen, layer));
             }
+        }
+        if let Some(dock) = &*self.dock.borrow() {
+            // The dock is over all of the session's views, which no pointer lands on then.
+            for layer in &mut layers {
+                if main.contains(&layer.id) {
+                    layer.input.hit = Area::Nowhere;
+                }
+            }
+            children.docked_layers(dock.layer(), &mut layers, &mut escaping);
         }
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
@@ -674,7 +705,7 @@ impl Root {
         else {
             return Vec::new();
         };
-        let shown = self.windows.borrow();
+        let shown = displays_of(hosted, &self.windows.borrow());
         let views: Vec<(ScreenId, Layer)> = views(hosted, &shown)
             .into_iter()
             .filter_map(|view| {
@@ -702,6 +733,7 @@ impl Root {
         views
             .iter()
             .map(|(screen, layer)| (hosted.app.clone(), *screen, layer.id))
+            .chain(children.docked_screens())
             .chain(windows)
             .chain(children.screens())
             .chain(overlays)
@@ -741,7 +773,7 @@ impl Root {
     }
 
     /// Does `act` with the children the session's editor places, while it runs.
-    fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
+    pub(super) fn with_children<R>(&self, act: impl FnOnce(&mut Children) -> R) -> Option<R> {
         match &mut *self.session.borrow_mut() {
             Some(Session {
                 state: Showing::Running(_),
@@ -778,9 +810,20 @@ impl Root {
     /// (`Children::keyboard`), with the layers just drawn, `drawn`: what the layers it moved
     /// from and to hear. Beneath a dialog or the lock screen they get it once that goes.
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
+        let (trapped, opened) = match &mut *self.dock.borrow_mut() {
+            Some(dock) => dock.traps_keyboard(),
+            None => (false, false),
+        };
+        let mut heard = Vec::new();
+        if opened {
+            heard = self.embedding.borrow_mut().focus(None, Some(DOCK_LAYER));
+        }
         let focused = self.embedding.borrow().keyed(None);
         let moved = self
             .with_session(|hosted, children| {
+                if trapped {
+                    children.focus_docked(None);
+                }
                 children.keyboard(
                     &|editor| hosted.app.traps_keyboard(editor),
                     focused,
@@ -788,13 +831,15 @@ impl Root {
                 )
             })
             .flatten();
-        match moved {
-            Some(KeyboardMove::Into(layer)) if Some(layer) != focused => {
-                self.embedding.borrow_mut().focus(None, Some(layer))
-            }
-            Some(KeyboardMove::Out) => self.embedding.borrow_mut().focus(None, None),
-            Some(KeyboardMove::Into(_)) | None => Vec::new(),
+        let into = match moved {
+            Some(KeyboardMove::Into(layer)) => Some(layer),
+            Some(KeyboardMove::Out) => None,
+            None => focused,
+        };
+        if into != focused {
+            heard.extend(self.embedding.borrow_mut().focus(None, into));
         }
+        heard
     }
 
     /// Tells the editors placing the child the keyboard went into, each time it goes into one,
@@ -817,6 +862,10 @@ impl Root {
         let into = self
             .with_children(|children| children.focused_into(focused))
             .unwrap_or_default();
+        let docked = self.with_children(|children| children.docked_into(focused));
+        if let Some((dock, body)) = self.dock.borrow_mut().as_mut().zip(docked.flatten()) {
+            dock.focused_into(body);
+        }
         let told = self.focused_children.replace(into.clone());
         for (instance, editor, child) in into {
             if told.contains(&(instance, editor, child)) {
@@ -827,6 +876,19 @@ impl Root {
                 editor,
                 be_sdk_api::shell_types::SurfaceEvent::ChildFocused(child),
             );
+        }
+    }
+
+    /// The display `shown` is on as the windows its apps open are kept on it: clear of the bars of
+    /// the root's dock there.
+    fn room_of(&self, shown: &DisplayShown) -> DisplayRoom {
+        let area = shown.clear();
+        let dock = self.dock.borrow();
+        let work = dock.as_ref().and_then(|dock| dock.work(shown.display));
+        DisplayRoom {
+            area,
+            work: work.unwrap_or(area),
+            pixels_per_point: shown.size.pixels_per_point,
         }
     }
 
@@ -847,29 +909,23 @@ impl Root {
     }
 }
 
-/// The screens the session's editor `hosted` is asked for in the windows `shown`: its main view
-/// in the host's own, and, while it shows the desktop's windows, its view of each further display
-/// in the window there.
-fn views(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<ScreenRequest> {
+/// Those of `shown` the session `hosted` shows on: the host's own window, and the further
+/// displays while it shows the desktop's windows.
+fn displays_of(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<DisplayShown> {
+    let shown = shown.iter();
     shown
-        .iter()
         .filter(|shown| shown.window.is_none() || hosted.hosts_windows)
-        .map(|shown| screen(hosted.editor, shown, hosted.hosts_windows))
+        .cloned()
         .collect()
 }
 
-/// The display `shown` is on as the windows its apps open are kept on it: clear of what the
-/// session's view there keeps of it.
-fn room_of(hosted: &Hosted, shown: &DisplayShown) -> DisplayRoom {
-    let area = shown.clear();
-    let kept = hosted
-        .app
-        .work_area(display_screen(hosted.editor, shown.display));
-    DisplayRoom {
-        area,
-        work: kept.map_or(area, |kept| kept.inside(area)),
-        pixels_per_point: shown.size.pixels_per_point,
-    }
+/// The screens the session's editor `hosted` is asked for on the displays `shown`
+/// (`displays_of`): its main view on the first, its view of each further one there.
+fn views(hosted: &Hosted, shown: &[DisplayShown]) -> Vec<ScreenRequest> {
+    shown
+        .iter()
+        .map(|shown| screen(hosted.editor, shown, hosted.hosts_windows))
+        .collect()
 }
 
 /// The screen the session's editor `editor` is asked for in `shown`: what is clear of it, at its
@@ -905,7 +961,8 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         },
         windows,
         host_place: None,
-        docked: false,
+        // The root's dock hosts the one it declares.
+        docked: true,
         // The session's views anchor theirs anywhere in the window, in the desktop's points.
         anchor_space: Some(AnchorSpace {
             to_host: HostTransform {

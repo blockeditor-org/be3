@@ -1,0 +1,200 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use be_lib_stable_hash::HashMap;
+use be_sdk_api as api;
+use be_sdk_api::shell_types::{ActionOf, DockedTab};
+use be_sdk_api::{ChildId, DockTabPath, KeyChord, MenuEntry, MenuPin, ViewState};
+use beui::icons::Glyph;
+use beui::reactive::*;
+use beui::styled::*;
+
+use crate::HostsChildren;
+
+#[derive(Clone, PartialEq)]
+enum Shape {
+    Command {
+        id: String,
+        glyph: Option<Glyph>,
+        check: Option<bool>,
+        shortcut: Option<KeyChord>,
+        pin: MenuPin,
+    },
+    Submenu {
+        id: String,
+        label: String,
+        glyph: Option<Glyph>,
+        entries: Vec<Shape>,
+    },
+    Separator,
+}
+
+struct Mirrored {
+    label: OwnedSignal<String>,
+    enabled: OwnedSignal<bool>,
+    checked: OwnedSignal<bool>,
+}
+
+/// Runs the action named of what something shown has a menu of.
+pub type RunAction = Rc<dyn Fn(ActionOf, String)>;
+
+/// The menu of something shown, as nodes of the menus of whoever shows it, whose actions run
+/// there.
+pub struct MenuMirror {
+    run: RunAction,
+    commands: HashMap<String, Mirrored>,
+    shape: Option<(Option<ActionOf>, Vec<Shape>)>,
+}
+
+impl MenuMirror {
+    pub fn new(run: RunAction) -> Self {
+        Self {
+            run,
+            commands: HashMap::default(),
+            shape: None,
+        }
+    }
+
+    /// The nodes of the menu `view` says `of` has, if they are others than it last gave.
+    pub fn update(&mut self, of: Option<ActionOf>, view: &ViewState) -> Option<Vec<MenuNode>> {
+        let shape = match of {
+            Some(_) => self.shape_of(&view.menu, &view.actions),
+            None => Vec::new(),
+        };
+        let shape = (of, shape);
+        if self.shape.as_ref() == Some(&shape) {
+            return None;
+        }
+        let nodes = match &shape.0 {
+            Some(of) => self.nodes(of, &shape.1),
+            None => Vec::new(),
+        };
+        self.shape = Some(shape);
+        Some(nodes)
+    }
+
+    fn shape_of(&mut self, entries: &[MenuEntry], actions: &[api::Action]) -> Vec<Shape> {
+        entries
+            .iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Action(named) => {
+                    let action = actions.iter().find(|action| action.id == named.id)?;
+                    let mirrored =
+                        self.commands
+                            .entry(action.id.clone())
+                            .or_insert_with(|| Mirrored {
+                                label: OwnedSignal::new(String::new()),
+                                enabled: OwnedSignal::new(false),
+                                checked: OwnedSignal::new(false),
+                            });
+                    let label = named.label.as_ref().unwrap_or(&action.label);
+                    mirrored.label.handle().set(label.clone());
+                    mirrored.enabled.handle().set(action.enabled);
+                    mirrored.checked.handle().set(action.checked == Some(true));
+                    Some(Shape::Command {
+                        id: action.id.clone(),
+                        glyph: beui::icons::named(&action.glyph),
+                        check: action.checked.map(|_| named.radio),
+                        shortcut: action.shortcut,
+                        pin: named.pin,
+                    })
+                }
+                MenuEntry::Submenu(submenu) => Some(Shape::Submenu {
+                    id: submenu.id.clone(),
+                    label: submenu.label.clone(),
+                    glyph: beui::icons::named(&submenu.glyph),
+                    entries: self.shape_of(&submenu.entries, actions),
+                }),
+                MenuEntry::Separator => Some(Shape::Separator),
+            })
+            .collect()
+    }
+
+    fn nodes(&self, of: &ActionOf, shape: &[Shape]) -> Vec<MenuNode> {
+        shape
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Command {
+                    id,
+                    glyph,
+                    check,
+                    shortcut,
+                    pin,
+                } => {
+                    let mirrored = self.commands.get(id)?;
+                    let (label, enabled, checked) = (
+                        mirrored.label.handle(),
+                        mirrored.enabled.handle(),
+                        mirrored.checked.handle(),
+                    );
+                    let run = Rc::clone(&self.run);
+                    let (of, picked) = (of.clone(), id.clone());
+                    // A child's menu shows in the frame of the view placing it, which may offer an
+                    // action of the same name (both have File details). One child's shows there
+                    // at a time, so its name needs no id of the child's.
+                    let named = match &of {
+                        ActionOf::Child(_) => format!("child.{id}"),
+                        ActionOf::DockTab(_) => id.clone(),
+                    };
+                    let mut action =
+                        Action::new(named, label, move || run(of.clone(), picked.clone()))
+                            .glyph(*glyph)
+                            .enabled(enabled);
+                    action = match check {
+                        None => action,
+                        Some(false) => action.checked(checked),
+                        Some(true) => action.radio(checked),
+                    };
+                    if let Some(shortcut) = shortcut {
+                        action = action.shortcut(Chord::from(*shortcut));
+                    }
+                    action = match pin {
+                        MenuPin::None => action,
+                        MenuPin::Icon => action.pin(Pin::Icon),
+                        MenuPin::Label => action.pin(Pin::Label),
+                        MenuPin::Title => action.pin(Pin::Title),
+                    };
+                    Some(MenuNode::action(&action.detached()))
+                }
+                Shape::Submenu {
+                    id,
+                    label,
+                    glyph,
+                    entries,
+                } => Some(MenuNode::submenu(
+                    id.clone(),
+                    label.clone(),
+                    *glyph,
+                    self.nodes(of, entries),
+                )),
+                Shape::Separator => Some(MenuNode::Separator),
+            })
+            .collect()
+    }
+}
+
+/// The menu of the tab `shown` of a child's dock, as the child declares it.
+pub fn tab_menu(
+    docks: Rc<dyn HostsChildren>,
+    heard: Trigger,
+    run: RunAction,
+    shown: Option<(ChildId, DockTabPath)>,
+) -> Memo<Vec<MenuNode>> {
+    let nodes = create_signal(Vec::<MenuNode>::new());
+    let mirror = RefCell::new(MenuMirror::new(run));
+    create_effect(move || {
+        heard.track();
+        let Some((child, path)) = shown.clone() else {
+            return;
+        };
+        let view = untrack(|| docks.declared(child))
+            .and_then(|declaration| declaration.tab(&path).map(|tab| tab.view.clone()))
+            .unwrap_or_default();
+        let of = ActionOf::DockTab(DockedTab { child, tab: path });
+        let updated = mirror.borrow_mut().update(Some(of), &view);
+        if let Some(updated) = updated {
+            untrack(|| nodes.set(updated));
+        }
+    });
+    create_memo(move || nodes.get())
+}

@@ -42,6 +42,8 @@ enum Run {
     Action { app: u64, view: ViewRef, id: String },
     /// Opens the block (quick open).
     Open(OpenableBlock),
+    /// Runs the action of this id of the root's dock.
+    Dock(String),
     /// Asks the block stack to do one of its own (`stack.ask-core`), the command this makes.
     Core(fn() -> CoreCommand),
     /// Locks the session (`host.lock-session`), as Super+L does.
@@ -281,8 +283,9 @@ impl Root {
         rows
     }
 
-    /// The host's own rows, after every editor's, as be-host's palette lists its own: switching
-    /// account while a session shows, its theme, and locking the screen while the host can.
+    /// The host's own rows, after every editor's, as be-host's palette lists its own: what its
+    /// dock does with the windows and tabs, switching account while a session shows, its theme,
+    /// and locking the screen while the host can.
     fn host_rows(&self) -> Vec<Row> {
         // A session shows once nothing is waited for and one is chosen (`settle_session`).
         let shown = {
@@ -301,7 +304,29 @@ impl Root {
             run,
             block: None,
         };
-        let mut rows = vec![
+        let docked = match &mut *self.dock.borrow_mut() {
+            Some(dock) => dock.surface().actions(),
+            None => Vec::new(),
+        };
+        let docked = docked.into_iter().map(|action| Row {
+            item: CommandPaletteItem {
+                key: format!("host/{}", action.id),
+                title: action.label,
+                detail: "be-host".to_owned(),
+                glyph: action.glyph.as_deref().and_then(beui::icons::named),
+                shortcut: action
+                    .shortcut
+                    .map(|chord| chord.label())
+                    .unwrap_or_default(),
+                checked: action.checked,
+                disabled: !action.enabled,
+                ..CommandPaletteItem::default()
+            },
+            run: Run::Dock(action.id),
+            block: None,
+        });
+        let mut rows: Vec<Row> = docked.collect();
+        rows.extend([
             row(
                 "host.switch-account",
                 "Switch account",
@@ -316,7 +341,7 @@ impl Root {
                 true,
                 Run::Theme,
             ),
-        ];
+        ]);
         if self.lockable.get() {
             rows.push(row(
                 "host.lock",
@@ -408,19 +433,11 @@ impl Root {
             };
             let picked = palette.chosen.borrow_mut().take();
             match (picked, palette.closed.get()) {
-                (Some(key), _) => Some(palette.rows.iter().find(|row| row.item.key == key).map(
-                    |row| match &row.run {
-                        Run::Action { app, view, id } => Run::Action {
-                            app: *app,
-                            view: *view,
-                            id: id.clone(),
-                        },
-                        Run::Open(block) => Run::Open(block.clone()),
-                        Run::Core(command) => Run::Core(*command),
-                        Run::Lock => Run::Lock,
-                        Run::Theme => Run::Theme,
-                    },
-                )),
+                (Some(key), _) => {
+                    let mut rows = palette.rows.iter();
+                    let row = rows.find(|row| row.item.key == key);
+                    Some(row.map(|row| row.run.clone()))
+                }
                 (None, true) => Some(None),
                 (None, false) => None,
             }
@@ -452,6 +469,11 @@ impl Root {
             *self.picked.borrow_mut() = Some(Picked { app, view, id });
         }
         match &run {
+            Some(Run::Dock(id)) => {
+                if let Some(dock) = &mut *self.dock.borrow_mut() {
+                    dock.surface().run_action(id.clone());
+                }
+            }
             Some(Run::Core(command)) => ask_core(command()),
             Some(Run::Lock) => lock_session(),
             Some(Run::Theme) => self.cycle_theme(),

@@ -23,6 +23,7 @@ pub(crate) fn set_space(
     context: &Context,
     window: WindowId,
     space: Option<be_sdk_api::AnchorSpace>,
+    covered: bool,
     ratio: f32,
 ) {
     let space = space.map(|space| LayerSpace {
@@ -31,7 +32,7 @@ pub(crate) fn set_space(
             scale: space.to_host.scale / ratio,
         },
         bounds: space.bounds,
-        covered: false,
+        covered,
     });
     if context.windows().layer_space(window) != space {
         context.windows().set_layer_space(window, space);

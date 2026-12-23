@@ -87,6 +87,7 @@ fn shown(instance: u64) -> ShownView {
         windows: true,
         fit: false,
         docked: false,
+        covered: false,
         host_place: None,
         anchor_space: None,
         origin: None,

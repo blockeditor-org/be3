@@ -109,6 +109,7 @@ members = [
     "projects/be3/crates/be-lib-window-system",
     "projects/be3/crates/be-root",
     "projects/be3/crates/be-root-accounts-ui",
+    "projects/be3/crates/be-root-desk",
     "projects/be3/crates/be-sdk",
     "projects/be3/crates/be-sdk-api",
     "projects/be3/crates/be-sdk-app-host",

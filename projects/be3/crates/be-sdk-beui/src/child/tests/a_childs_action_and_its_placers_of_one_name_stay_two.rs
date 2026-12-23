@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk::EditorHost;
 use be_sdk_api::shell_types::ShellMessage;
-use be_sdk_api::{ChildId, MenuAction};
+use be_sdk_api::{ChildId, MenuAction, MenuEntry, ViewState};
 
 /// A menu that shows a child's action beside its placer's own of the same name publishes both,
 /// each enabled as its editor says, and a pick of the child's runs there.
@@ -26,7 +26,7 @@ fn a_childs_action_and_its_placers_of_one_name_stay_two() {
         .enabled(false)
         .detached();
     let mut nodes = vec![MenuNode::action(&own)];
-    let mut mirror = MenuMirror::new(*editor);
+    let mut mirror = MenuMirror::new(run_actions(*editor));
     let of = ActionOf::Child(ChildId(4));
     nodes.extend(
         mirror

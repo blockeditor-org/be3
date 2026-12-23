@@ -13,7 +13,8 @@ use std::{
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
-use be_lib_ui_types::input::{Input, PenPhase, TouchPhase};
+use be_lib_ui_types::KeyChord;
+use be_lib_ui_types::input::{Input, Keystroke, Modifiers, PenPhase, TouchPhase};
 use be_sdk_api::AnchorSpace;
 use be_sdk_api::AnchoredPlacement;
 use be_sdk_api::Catalog;
@@ -83,9 +84,9 @@ const APP_MEMORY: u64 = 1 << 30;
 const APP_INSTANCES: u32 = 16;
 const APP_INSTANCES_MEMORY: u64 = 16 << 30;
 
-/// How many of its layout commits a pick from an editor's frame menu lets it open the palette
-/// for.
-const MENU_PICK_COMMITS: u32 = 2;
+/// How many of its layout commits a pick from an editor's frame menu, or a chord pressed on the
+/// root's dock for it, lets it open the palette for.
+const ACTED_ON_COMMITS: u32 = 2;
 
 /// What `Embedded::spawn_block` starts: the editor of a block, which the stack's instance opens and
 /// serves (`be3:stack`'s `open-editor`), in the app it names (`stack.editor-of`).
@@ -339,9 +340,10 @@ struct State {
     described: HashMap<ScreenId, Graft>,
     /// Whether the app was told to describe its screens, as `describing` said when it last was.
     told_describing: bool,
-    /// The editors the person picked from a frame menu of, each with how many of its layout
-    /// commits the pick still lets it open the palette (`MENU_PICK_COMMITS`).
-    menu_picked: HashMap<EditorInstanceId, u32>,
+    /// The editors the person picked from a frame menu of, or pressed a chord for on the root's
+    /// dock, each with how many of its layout commits that still lets it open the palette
+    /// (`ACTED_ON_COMMITS`).
+    acted_on: HashMap<EditorInstanceId, u32>,
     /// What its editors began to drag out of themselves, or took back (none), until its root
     /// hears it.
     drags: Vec<(EditorInstanceId, Option<DragStart>)>,
@@ -589,7 +591,7 @@ impl Embedded {
             this: Weak::new(),
             described: HashMap::default(),
             told_describing: false,
-            menu_picked: HashMap::default(),
+            acted_on: HashMap::default(),
             drags: Vec::new(),
             dropped: Vec::new(),
             editors: HashMap::default(),
@@ -776,7 +778,7 @@ impl Embedded {
             state.editors.remove(&editor);
             state.view_states.retain(|view, _| view.instance != editor);
             state.view_menus.retain(|view, _| view.instance != editor);
-            state.menu_picked.remove(&editor);
+            state.acted_on.remove(&editor);
             state.kinds.remove(&editor);
             // What it drags goes back, and what was dropped on it was not taken.
             state.drags.push((editor, None));
@@ -1914,12 +1916,38 @@ impl Embedded {
 
     /// Runs one the person picked from its view's menu, which lets the editor open the palette
     /// for its next few layout commits.
-    pub(crate) fn pick_menu(&self, view: ViewRef, id: String, anchor: Option<Rect>) {
+    pub fn pick_menu(&self, view: ViewRef, id: String, anchor: Option<Rect>) {
         self.state
             .borrow_mut()
-            .menu_picked
-            .insert(view.instance, MENU_PICK_COMMITS);
+            .acted_on
+            .insert(view.instance, ACTED_ON_COMMITS);
         self.run_action(view, id, anchor);
+    }
+
+    /// Presses `chord` in the screen of its editor's main view showing on `surface`, while the
+    /// root's dock has the keyboard.
+    pub(crate) fn press_chord(&self, surface: u32, editor: EditorInstanceId, chord: KeyChord) {
+        self.state
+            .borrow_mut()
+            .acted_on
+            .insert(editor, ACTED_ON_COMMITS);
+        let key = |pressed| {
+            Input::Key(Keystroke {
+                key: Some(chord.key),
+                pressed,
+                repeat: false,
+                evdev: None,
+                text: None,
+            })
+        };
+        for input in [
+            Input::Modifiers(chord.modifiers),
+            key(true),
+            key(false),
+            Input::Modifiers(Modifiers::NONE),
+        ] {
+            self.input(surface, input, None, None);
+        }
     }
 
     /// Of the tree its screen showing on `surface` described (`grafted`), the screen and an
@@ -2856,8 +2884,9 @@ impl State {
                 if changed {
                     self.ask_screens();
                 }
-                // A pick from a frame menu lets its editor open the palette for a few commits.
-                self.menu_picked.retain(|_, left| {
+                // Acted on from a surface of the root's, an editor may open the palette for a few
+                // commits.
+                self.acted_on.retain(|_, left| {
                     *left = left.saturating_sub(1);
                     *left > 0
                 });
@@ -3062,12 +3091,13 @@ impl State {
 
     /// Whether the editor `instance` may open the root's palette (`shell-message.open-palette`),
     /// as be-host's `may_open_palette` says: it shows a view, and either one of its screens has
-    /// the keyboard or the person picked from its frame menu within its last
-    /// `MENU_PICK_COMMITS` layout commits (whose "Command palette" asks for it while a menu the
-    /// root draws has the keyboard), so an editor in the background cannot. The root opens no
-    /// revision previews, which be-host also refuses: the block stack's history is the host's.
+    /// the keyboard or the person picked from its frame menu, or pressed a chord on the root's
+    /// dock that went to it (`press_chord`), within its last `ACTED_ON_COMMITS` layout commits (a
+    /// menu or a dock the root draws has the keyboard then), so an editor in the background
+    /// cannot. The root opens no revision previews, which be-host also refuses: the block stack's
+    /// history is the host's.
     fn may_open_palette(&mut self, instance: EditorInstanceId) -> bool {
-        let picked = self.menu_picked.remove(&instance).is_some();
+        let picked = self.acted_on.remove(&instance).is_some();
         let shown = self
             .painted
             .values()

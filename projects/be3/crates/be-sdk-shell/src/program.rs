@@ -2,7 +2,8 @@ use be_wasm_schema::Schema;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_sdk_beui::beui::dock::{
-    DockDialog, DockEntry, DockNode, DockPane, DockSnap, DockTab, DockWindow, TabId, use_dock_tab,
+    DockDialog, DockEntry, DockNode, DockPane, DockSnap, DockTab, DockWindow, DockWindowPlace,
+    DockingLayout, TabId, use_dock_tab,
 };
 use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
 use be_sdk_beui::beui::icons::{
@@ -667,11 +668,7 @@ impl Workspace {
             windows
                 .iter()
                 .map(|window| (window.id, workspace.window_tab_of(window.id)))
-                .filter(|(_, tab)| {
-                    !workspace
-                        .on_dock_host(workspace.root_tab(*tab), |host, tab| host.is_shown(tab))
-                        .unwrap_or(false)
-                })
+                .filter(|(_, tab)| !workspace.layout().is_shown(&workspace.root_tab(*tab)))
                 .collect()
         })
     }
@@ -788,16 +785,15 @@ pub fn ProgramTab(
 }
 
 /// Snaps `tab`'s window to fill its area once the dock has placed it.
-pub fn open_filling(workspace: Workspace, tab: TabId) {
+pub fn open_filling(layout: DockingLayout<TabId>, tab: TabId) {
     let snapped = StoredCell::new(false);
     create_effect(move || {
-        let placed = workspace.on_dock_host(tab, |host, tab| host.window_rect(tab));
-        if placed.flatten().is_some() && !snapped.replace(true) {
-            untrack(|| {
-                workspace.on_dock_host(tab, |host, tab| {
-                    host.snap_in_area(tab, DockSnap::Fill);
-                });
-            });
+        let shown = layout.window_place(&tab).and_then(DockWindowPlace::display);
+        if let Some(display) = shown
+            && !snapped.replace(true)
+        {
+            let snap = DockSnap::Fill;
+            layout.place_window(&tab, DockWindowPlace::Snapped { snap, display });
         }
     });
 }
@@ -805,8 +801,8 @@ pub fn open_filling(workspace: Workspace, tab: TabId) {
 #[component]
 pub fn ProgramWindow(workspace: Workspace, tab: TabId) -> DockNode {
     let reach = Vec2::splat(be_sdk_beui::beui::dock_host::styled::HANDLE_REACH);
-    let host = workspace.dock_host();
-    let area = untrack(|| host.area()).size();
+    let layout = workspace.layout();
+    let area = untrack(|| layout.area()).map_or(Vec2::ZERO, |area| area.size());
     let area = Rect::from_min_max(Pos2::ZERO + reach, Pos2::ZERO + area - reach);
     let opening = untrack(|| workspace.opening_window(tab));
     let picked = opening.as_ref().and_then(|listed| listed.size);
@@ -816,7 +812,7 @@ pub fn ProgramWindow(workspace: Workspace, tab: TabId) -> DockNode {
         area,
     );
     if opening.is_some_and(|listed| listed.maximized) {
-        open_filling(workspace, tab);
+        open_filling(layout, tab);
     }
     create_effect(move || untrack(|| workspace.sized(tab)));
     let pane = format!("window.{}", tab.value());
@@ -974,9 +970,10 @@ fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId, floating: 
                             glyph=ICON_FULLSCREEN
                             @test_id="workspace.window.menu.fullscreen"
                             on_click={move || {
-                                workspace.on_dock_host(tab, |host, tab| {
-                                    host.toggle_window_fullscreen(tab);
-                                });
+                                match layout.fullscreen() == Some(tab) {
+                                    true => layout.leave_fullscreen(),
+                                    false => layout.enter_fullscreen(&tab),
+                                }
                             }}
                         />
                     })}

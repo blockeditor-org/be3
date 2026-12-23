@@ -42,9 +42,11 @@ fn the_desktop_is_one_space_across_its_displays() {
     let holds = |(x, y, width, height): (f32, f32, f32, f32), at: (f32, f32)| {
         x <= at.0 && at.0 <= x + width && y <= at.1 && at.1 <= y + height
     };
+    // The root's dock is described in the first display's window, with the second display 1100
+    // points to its right.
     let held = host.place(&grip);
     assert!(
-        holds(held, (300.0, 150.0)),
+        holds(held, (1400.0, 150.0)),
         "the window's grip is where the pointer let go of it on the second display: {held:?}"
     );
 
@@ -114,12 +116,26 @@ fn the_desktop_is_one_space_across_its_displays() {
     host.run(&["up"]);
     host.run(&["settle"]);
     host.pause(1000);
-    // Described where most of it shows, on the second, which starts 1100 points right of the
-    // first.
     let back = host.place(&grip);
-    assert!(holds(back, (-100.0, 300.0)), "back on the first: {back:?}");
+    assert!(holds(back, (1000.0, 300.0)), "back on the first: {back:?}");
     host.paint_window(&second);
     host.snapshot("the_desktop_is_one_space_across_its_displays");
+
+    // Most of it is still on the second display: the menu of its chip there sends it to the first.
+    let tree = host.tree();
+    let chip = tree
+        .split_whitespace()
+        .find(|word| word.starts_with("#desktop.windows.block."))
+        .expect("the window has a chip")
+        .to_owned();
+    let at = point(host.place(&chip));
+    host.run(&["click", &at, "right", "in", &second]);
+    host.run(&["settle"]);
+    let first = point(host.place(&format!("{chip}.display.0")));
+    host.run(&["click", &first, "in", &second]);
+    host.run(&["settle"]);
+    let sent = host.place(&grip);
+    assert!(sent.0 < 900.0, "all of it on the first: {sent:?}");
     host.close();
     let _ = std::fs::remove_dir_all(&folder);
 }
