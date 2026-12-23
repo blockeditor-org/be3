@@ -823,6 +823,32 @@ fn wait_out<T: Send + 'static>(wait: impl FnOnce() -> T + Send + 'static) -> T {
     waiting.join().expect("the wait ran")
 }
 
+/// Moves the stack's manual clock on by a type's quiet interval, once the server answered the
+/// ping the move before may have made due. The connection's limits run on the same clock and are
+/// shorter (`PONG_WAIT`, `CONNECT_TIMEOUT`): a second move while a ping or a connect waits on a
+/// server that answers in real time would give it up, and the stopped clock never reaches the
+/// moment to reconnect.
+#[track_caller]
+fn pass_a_quiet_interval() {
+    let clock = with_stack(|stack| stack.clock.clone()).expect("the stack is running");
+    let mut due = crate::wait_until("connected, with a ping due", |shared| {
+        shared
+            .connected
+            .then(|| shared.connection_due.clone())
+            .flatten()
+    });
+    // A ping yet to go is due already, and one on its way is given `PONG_WAIT`, which is longer.
+    let now = clock.now();
+    runtime()
+        .block_on(
+            due.wait_for(|due| {
+                *due > now && *due <= now + be_block_client::connection::PING_INTERVAL
+            }),
+        )
+        .expect("the server answers the connection's pings");
+    clock.advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
+}
+
 /// A flush made while the server is silent (`wait_out`).
 #[track_caller]
 fn flush_while_silent() -> usize {
@@ -1993,13 +2019,8 @@ impl Sends {
             true => Some(false),
             false => (shared.owing > 0).then_some(true),
         }) {
-            let (clock, progressed) = (
-                with_stack(|stack| stack.clock.clone()).expect("the stack is running"),
-                with_shared(|shared| shared.progressed).expect("the stack is running"),
-            );
-            clock.advance(std::time::Duration::from_millis(
-                be_sdk_type_guest::QUIET_INTERVAL,
-            ));
+            let progressed = with_shared(|shared| shared.progressed).expect("the stack is running");
+            pass_a_quiet_interval();
             wait_until(what, |shared| {
                 refused(shared) || shared.progressed != progressed
             });
