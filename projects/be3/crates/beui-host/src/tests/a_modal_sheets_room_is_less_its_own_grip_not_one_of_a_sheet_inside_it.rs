@@ -1,7 +1,7 @@
 use super::*;
 use crate::primitives::Frame;
 use crate::reactive::*;
-use crate::styled::ModalSheet;
+use crate::styled::{Detent, ModalSheet};
 use crate::unstyled::{
     Sheet, SheetContent, SheetGrip, SheetGripHandle, SheetHandle, SheetPanel, SheetRoom,
 };
@@ -15,7 +15,7 @@ fn a_modal_sheets_room_is_less_its_own_grip_not_one_of_a_sheet_inside_it() {
         let room = SheetRoom::new();
         made.set(Some(room));
         view! {
-            <ModalSheet open=true rest=1.0 stops={vec![1.0]} room={room}>||
+            <ModalSheet open=true detent=Detent::Full room={room}>||
                 <Frame height=300.0>
                     <List spacing=0.0>
                         <Show value={nested}>

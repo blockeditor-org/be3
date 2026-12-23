@@ -7,7 +7,7 @@ fn a_sheet_handle_shows_its_focus_ring_when_tabbed_to() {
     let document = build(move || {
         view! {
             <Root>
-                <ModalSheet open=true rest=0.5 on_close={|| ()}>
+                <ModalSheet open=true detent=Detent::Middle on_close={|| ()}>
                     <Text>"Sheet content"</Text>
                 </ModalSheet>
             </Root>

@@ -912,7 +912,7 @@ pub(super) enum Keeping {
 
 /// Adding an account: where to keep it, then a server's address and the gateway token it may
 /// need, or a name for one on this device; then, while the host signs in, the code the
-/// browser's page asks for, with Open browser and Check now. It closes once an account it did
+/// browser's page asks for, with Open browser and Check. It closes once an account it did
 /// not list when it opened (`known`) is added. Escape steps back to choosing where, or closes.
 #[component]
 pub(super) fn AddAccountDialog(
@@ -1083,7 +1083,7 @@ pub(super) fn AddAccountDialog(
                         .shown(editing)
                         .named("back"),
                     DialogAction::cancel("Cancel"),
-                    DialogAction::secondary("Check now", || ask_core(CoreCommand::CheckSignIn))
+                    DialogAction::secondary("Check", || ask_core(CoreCommand::CheckSignIn))
                         .shown(waiting)
                         .named("check-now"),
                     DialogAction::primary(footer_primary, move || match waiting.get_untracked() {
@@ -1198,7 +1198,7 @@ pub(super) fn AddAccountDialog(
                     <Show value={waiting}>
                         <List spacing=Space::Xl>
                             <Text color=TextColor::Muted>
-                                "Sign in and approve this code in your browser. You can also use a browser on another device. This is checked every few seconds; once you have approved it, choose Check now."
+                                "Sign in and approve this code in your browser. You can also use a browser on another device. This is checked every few seconds; once you have approved it, choose Check."
                             </Text>
                             <Card>
                                 <List spacing=Space::Xl>

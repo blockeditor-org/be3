@@ -1,6 +1,6 @@
 use std::hash::Hash;
 
-use crate::choice::{ChoiceLine, Collapsing, Kind, SegmentFace, Wide};
+use crate::choice::{ChoiceLine, SegmentFace};
 use crate::frame::{Border, Frame, Radius};
 use crate::list::List;
 use crate::tokens::Space;
@@ -12,8 +12,8 @@ use beui_view::types::Direction;
 const TRACK_PADDING: Space = Space::Xs2;
 const SEGMENT_SPACING: Space = Space::Xs2;
 
-/// A radio group drawn as joined segments, with `Choice`'s radio keys. Without
-/// room for every segment it becomes a `Select`, with its keys.
+/// One of a few short options, a value or which of a place's views to show: a radio group drawn as
+/// joined segments. Without room for every segment they share the width and ellipsize their labels.
 #[component]
 pub fn SegmentedControl<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::ChoiceApi<T>>,
@@ -25,26 +25,33 @@ pub fn SegmentedControl<T>(
 where
     T: Clone + Eq + Hash + 'static,
 {
-    let label = create_memo(move || label.get());
+    let always_chosen = Binding::new(
+        Prop::dynamic(move || Some(selected.get())),
+        move |chosen: Option<T>| {
+            if let Some(chosen) = chosen {
+                selected.set(chosen);
+            }
+        },
+    );
     let choice = ComponentRef::new();
-    let built = view! {
-        <Collapsing options selected label>|wide: Wide<T>|
-            <List direction=Direction::Horizontal spacing=Space::None>
+    let control = view! {
+        <List direction=Direction::Horizontal spacing=Space::None>
+            <ListItem shrink=1.0>
                 <Frame border=Border::DEFAULT radius=Radius::Md padding=TRACK_PADDING>
                     <ChoiceLine
                         api=choice
-                        options={wide.options}
-                        selected={wide.selected}
-                        kind=Kind::Radio
+                        options
+                        selected={always_chosen}
                         label
                         spacing=SEGMENT_SPACING
+                        shrink=true
                     >|handle: ChoiceOptionHandle|
                         <SegmentFace handle />
                     </ChoiceLine>
                 </Frame>
-            </List>
-        </Collapsing>
+            </ListItem>
+        </List>
     };
     api.fill(choice.get());
-    built
+    control
 }

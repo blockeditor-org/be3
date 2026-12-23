@@ -7,15 +7,13 @@ use beui_view::types::Overflow;
 use beui_view::types::TextAlign;
 
 use crate::list::List;
-use crate::select::Select;
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_components_unstyled::{
-    Choice, ChoiceApi, ChoiceItem, ChoiceOption, ChoiceOptionHandle, FirstFit,
+    Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, ChoiceOptionHandle,
 };
 use beui_view::reactive::*;
 
 use crate::text::{Text, TextColor};
-pub(super) use beui_components_unstyled::ChoiceKind as Kind;
 use beui_view::types::{Align, Direction};
 
 pub(crate) const OPTION_SPACING: Space = Space::Sm;
@@ -25,21 +23,25 @@ const MARK_DOT: Size = Size::Custom(8.0);
 const OPTION_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Sm);
 const SEGMENT_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Xs);
 
-/// A `Choice` of `options`, in a line of buttons that each show `face`.
+/// A `Choice` of `options`, one of them picked as a radio button is, in a line of buttons that
+/// each show `face`.
 #[component]
 pub(super) fn ChoiceLine<T>(
     api: ComponentRef<ChoiceApi<T>>,
-    options: Run<ChoiceItem<T>>,
+    options: Children<ChoiceItem<T>>,
     selected: Binding<Option<T>>,
-    kind: Kind,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Direction,
     spacing: Space,
+    /// Whether the options give up width, their labels ellipsized, where the line has no room.
+    #[prop(default = false)]
+    shrink: bool,
     #[prop(children)] face: RenderFn<ChoiceOptionHandle, NodeId>,
 ) -> NodeId
 where
     T: Clone + Eq + Hash + 'static,
 {
+    let options = options.into_run();
     let held = options.clone();
     let values = create_memo(move || {
         let options = held.items();
@@ -48,6 +50,7 @@ where
             .map(|option| option.value().clone())
             .collect::<Vec<_>>()
     });
+    let shrink = if shrink { 1.0 } else { 0.0 };
     let buttons = options.build_keyed(move |option, _| {
         let label = option.label();
         let button = view! {
@@ -65,18 +68,18 @@ where
             bind_test_id(button, test_id);
         }
         view! {
-            <ListItem>{button}</ListItem>
+            <ListItem shrink>{button}</ListItem>
         }
     });
     view! {
-        <Choice api values selected kind direction label>
+        <Choice api values selected kind=ChoiceKind::Radio direction label>
             <List direction spacing children={buttons} />
         </Choice>
     }
 }
 
 #[component]
-pub(super) fn OptionFace(kind: Kind, handle: ChoiceOptionHandle) -> NodeId {
+pub(super) fn OptionFace(handle: ChoiceOptionHandle) -> NodeId {
     let ChoiceOptionHandle {
         label,
         selected,
@@ -97,32 +100,13 @@ pub(super) fn OptionFace(kind: Kind, handle: ChoiceOptionHandle) -> NodeId {
             radius=Radius::Md
             padding=OPTION_PADDING
         >
-            <ChoiceLabel kind label color={label_color} checked={selected} />
+            <List direction=Direction::Horizontal align=Align::Center spacing=MARK_SPACING>
+                <RadioMark checked={selected} />
+                <ListItem grow=1.0>
+                    <Text overflow=Overflow::Ellipsis color={label_color}>{label}</Text>
+                </ListItem>
+            </List>
         </Frame>
-    }
-}
-
-#[component]
-fn ChoiceLabel(
-    kind: Kind,
-    label: Memo<String>,
-    color: Prop<TextColor>,
-    checked: Memo<bool>,
-) -> NodeId {
-    let align = if kind == Kind::Tabs {
-        TextAlign::Center
-    } else {
-        TextAlign::Start
-    };
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=MARK_SPACING>
-            {(kind == Kind::Radio).then(|| view! {
-                <RadioMark checked={checked} />
-            })}
-            <ListItem grow=1.0>
-                <Text overflow=Overflow::Ellipsis color align>{label}</Text>
-            </ListItem>
-        </List>
     }
 }
 
@@ -163,43 +147,6 @@ fn background(active: bool, hovered: bool) -> ColorRole {
         (true, _) => ColorRole::AccentSoft,
         (false, true) => ColorRole::State(StateShade::Hover),
         _ => ColorRole::None,
-    }
-}
-
-pub(super) struct Wide<T: 'static> {
-    pub options: Run<ChoiceItem<T>>,
-    pub selected: Binding<Option<T>>,
-}
-
-/// Tabs or segments that become a `Select` without room for every option. Both
-/// bind one value, which is always chosen.
-#[component]
-pub(super) fn Collapsing<T>(
-    options: Children<ChoiceItem<T>>,
-    #[prop(required)] selected: Binding<T>,
-    label: Memo<String>,
-    #[prop(children)] wide: Render<Wide<T>, NodeId>,
-) -> NodeId
-where
-    T: Clone + PartialEq + 'static,
-{
-    let options = options.into_run();
-    let shown = Prop::dynamic(move || Some(selected.get()));
-    let chosen = Binding::new(shown, move |chosen: Option<T>| {
-        if let Some(chosen) = chosen {
-            selected.set(chosen);
-        }
-    });
-    let narrow = options.clone();
-    let wide = wide.call(Wide {
-        options,
-        selected: chosen,
-    });
-    view! {
-        <FirstFit>
-            {wide}
-            <Select options={narrow} selected={chosen} label />
-        </FirstFit>
     }
 }
 

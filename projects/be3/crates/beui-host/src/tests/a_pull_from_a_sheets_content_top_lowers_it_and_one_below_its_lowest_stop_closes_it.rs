@@ -15,7 +15,7 @@ fn a_pull_from_a_sheets_content_top_lowers_it_and_one_below_its_lowest_stop_clos
             <ModalSheet
                 @node_ref=&sheet
                 open=true
-                rest=0.5
+                detent=Detent::Middle
                 on_close={move || closed.update(|n| *n += 1)}
             >
                 <Frame height=2000.0 />

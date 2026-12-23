@@ -28,12 +28,11 @@ radius, border, translate, rotate, opacity):
   are repeats within one of those roles;
 - 5 toolbars: `ToolPill`, `ActionBar`, `FormatBar`, be-sdk-beui's `Toolbar` and the dock's bar
   surface;
-- 5 single choices: `RadioGroup`, `SegmentedControl`, `Tabs`, `Select`, `Collapsing`.
+- 3 single choices: `RadioGroup`, `SegmentedControl`, `Select`.
 
 **Geometry and states in public props:**
-- `SearchList`'s `list_height: f32`, `Sheet`'s `stops: Vec<f32>`;
+- `SearchList`'s `list_height: f32`;
 - `Popover`'s `at: Pos2`;
-- exported pixel consts (`DIALOG_WIDTH`, `PICKER_WIDTH`, `SHEET_STOPS`, ...);
 - Button's `capture_presses` and `press_focus`.
 
 ## Done means
@@ -55,14 +54,10 @@ radius, border, translate, rotate, opacity):
   else a button that is `Ghost` today is the ordinary one. Density comes from `provide_density`.
 - One `Toolbar` of actions, replacing `ToolPill`,
   `ActionBar` and be-sdk-beui's `Toolbar`.
-- `Tabs`, `SegmentedControl` and `RadioGroup` stay components of their own, on the parts of
-  `unstyled::Choice`. None changes into another with the width
-  (projects/be3/decisions/beui_tabs_do_not_collapse.md): `Collapsing` and `FirstFit` are gone, tabs that
-  don't fit scroll along their row, and segments ellipsize their labels.
+- `SegmentedControl` and `RadioGroup` stay components of their own, on the parts of
+  `unstyled::Choice`, and there is no styled `Tabs`: more views than fit in segments are rows that
+  open pages (projects/be3/decisions/beui_segments_do_not_collapse.md).
 - Semantic forms replace the geometry where a concept has one:
-  - dialogs are small, medium or large, and the exported pixel consts (`DIALOG_WIDTH`,
-    `PICKER_WIDTH`, `SHEET_STOPS`, ...) go;
-  - sheets take detents;
   - popovers, tooltips, selects and context menus are anchored to a node or open at the pointer
     that opened them, with no coordinates; a popover on a spot in a canvas takes a point in that
     canvas's coordinates;
@@ -79,23 +74,13 @@ radius, border, translate, rotate, opacity):
    accessories and grouped `Section`s. Move every app; delete `ListRow`, `SettingsLink` (if
    merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
    projects/be3/plans/beui_collections.md step 3.
-6. **No collapsing tabs.** Delete `Collapsing` (`beui-components-styled/src/choice.rs`) and
-   `unstyled::FirstFit` (nothing else uses it) with its beui-demo sample and its host tests;
-   `Tabs` scroll along their row when they don't fit, keeping the chosen tab in view, and
-   `SegmentedControl` ellipsizes. Replace the host test
-   `tabs_collapse_into_a_select_when_their_container_is_narrow` with one showing narrow tabs
-   scroll, and accept the paintings. Touches beui-components-styled, beui-components-unstyled,
-   beui-demo, beui-host's tests.
 7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
-   and the toolbar; every app moves. `Tabs`, `SegmentedControl` and
+   and the toolbar; every app moves. `SegmentedControl` and
    `RadioGroup` stay, on the shared parts of `unstyled::Choice`.
-   Depends on: step 6.
-8. **Semantic sizes, anchors and detents.** Dialogs are small, medium or large (two sizes, if
-   apps use only two), sheets take detents, and popups anchor to a node, at the pointer or at a
-   canvas point. The exported pixel consts go.
+8. **Semantic anchors.** Popups anchor to a node, at the pointer or at a canvas point.
 9. **Settings.** Move be-app-settings onto the settings components left. Depends on: step 5.
 
-Order: 6 and the dialog sizes and detents of 8; 7; projects/be3/plans/beui_collections.md steps 1 to 3;
+Order: 7; projects/be3/plans/beui_collections.md steps 1 to 3;
 5; the rest. Each step updates the guides for what it changes.
 
 ## Kept

@@ -261,7 +261,7 @@ pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                 actions={vec![
                     DialogAction::secondary("Log out", log_out),
                     DialogAction::cancel("Not now"),
-                    DialogAction::primary("Continue in browser", || ask_core(CoreCommand::Reauthenticate))
+                    DialogAction::primary("Sign in", || ask_core(CoreCommand::Reauthenticate))
                         .busy(busy),
                 ]}
                 on_dismiss={move || done.call(Closed::Dismissed)}

@@ -55,7 +55,6 @@ pub mod state_shade;
 pub mod swatch_button;
 pub mod switch;
 pub mod table;
-pub mod tabs;
 pub mod text;
 pub mod text_area;
 pub mod text_input;
@@ -93,9 +92,9 @@ pub use beui_components_unstyled::{
 };
 pub use beui_components_unstyled::{
     ChoiceItem, Container, DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes,
-    MenuThen, PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine, RemoteTextCursor, ScrollAnchor,
-    SliderScale, TextAreaState, TextWidget, TileDragOver, TileDrop, TreeDragOver, TreeDrop,
-    TreeItem, container_size, narrower_than,
+    MenuThen, PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine, RemoteTextCursor,
+    ScrollAnchor, SliderScale, TextAreaState, TextWidget, TileDragOver, TileDrop, TreeDragOver,
+    TreeDrop, TreeItem, container_size, narrower_than,
 };
 pub use beui_components_unstyled::{CommandPaletteItem, CommandPaletteItems};
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
@@ -121,13 +120,13 @@ pub use card::{BEAK, Card};
 pub use checkbox::Checkbox;
 pub use chip::Chip;
 pub use color_input::ColorInput;
-pub use color_picker::{ColorPicker, DEFAULT_SWATCHES, PICKER_WIDTH};
+pub use color_picker::{ColorPicker, DEFAULT_SWATCHES};
 pub use color_wheel::{ColorWheel, WHEEL_SIZE, WheelModel};
 pub use command_palette::CommandPalette;
 pub use context_menu::{ContextMenu, MenuPopup, MenuRows};
 pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
 pub use date_time_picker::DateTimePicker;
-pub use dialog::{DIALOG_WIDTH, Dialog, DialogBody, DialogFrame, DialogMessage};
+pub use dialog::{Dialog, DialogBody, DialogFrame, DialogMessage};
 pub use disclosure::Disclosure;
 pub use empty_state::{EmptyState, LoadingState};
 pub use focus_ring::FocusRing;
@@ -154,7 +153,7 @@ pub use segmented_control::SegmentedControl;
 pub use select::Select;
 pub use selectable_text::SelectableText;
 pub use settings::{SettingsLink, SettingsRow};
-pub use sheet::{ModalSheet, SHEET_STOPS};
+pub use sheet::{Detent, ModalSheet};
 pub use shortcut::Shortcut;
 pub use slider::Slider;
 pub use split_button::SplitButton;
@@ -162,7 +161,6 @@ pub use stack::Stack;
 pub use swatch_button::SwatchButton;
 pub use switch::Switch;
 pub use table::{Table, TableCell, TableColumn, TableRow};
-pub use tabs::Tabs;
 pub use text::{
     Family, Gap, ICON_SCALE, ICON_SPACING_EM, Icon, Span, Text, TextColor, TextSize, TextStyle,
     TextStyleProvider, Weight,

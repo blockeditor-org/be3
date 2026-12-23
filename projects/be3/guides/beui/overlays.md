@@ -349,7 +349,8 @@ question, and any message about the dialog as a whole, with `styled::DialogMessa
 overlay, and over its owner, in the owner's window, while it is a window of its own; `dims=false`
 (a dialog pointing at its control) leaves that bright.
 
-`styled::Dialog` is `DialogFrame` (outer part) plus `DialogBody` (title row,
+A dialog is `DialogSize::Small` or `Large`, which decides its width as well as how it presents,
+and takes no width. `styled::Dialog` is `DialogFrame` (outer part) plus `DialogBody` (title row,
 scrolling content, pinned footer); `DialogFrame` alone presents a body of the
 caller's own. It is the one place that presents a dialog by its kind
 (projects/be3/decisions/dialogs_are_presented_by_kind.md), in one `Window`: an alert
@@ -368,7 +369,7 @@ palette is a blocking window at the top centre. Which anchor to pass:
   `Rect(use_frame_anchor().get())`, so it points at its tab (canvas Export).
   `use_frame_anchor` is where the window's frame shows to the user;
   be-sdk-beui provides the editor's tab, or `None` when nothing of it shows.
-- A large form or embedded editor: `DialogSize::Large`, with the frame anchor
+- A large form, a list or an embedded editor: `DialogSize::Large`, with the frame anchor
   when it belongs to a frame (be-sdk-shell's Share); host-drawn ones with no
   frame (be-host's Members) pass none and stay centred.
 - Alerts and program-level modals pass no anchor.

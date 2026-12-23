@@ -19,7 +19,7 @@ fn a_back_gesture_lowers_a_sheet_and_it_slides_away_from_there() {
                 <ModalSheet
                     @node_ref=&sheet
                     open={open}
-                    fit=true
+                    detent=Detent::Fit
                     on_close={move || open.set(false)}
                 >
                     <Frame height=200.0 />

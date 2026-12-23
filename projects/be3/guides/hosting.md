@@ -208,7 +208,7 @@ Adding a device: be-host begins a ten-minute authorization request with a one-sh
 `/api/be/call` and shows `/auth?code=...`; the user signs in and explicitly approves the code
 (verifying email alone approves nothing). be-host holds a private secret apart from the shown
 code and polls with it, one short post at a time (every ten seconds, or as soon as the server
-allows when the user presses Check now), holding no connection meanwhile; only that secret
+allows when the user presses Check), holding no connection meanwhile; only that secret
 redeems the approval, once, and be-host then connects its websocket with the token. The web
 build's posts are `fetch`es with credentials and no content type, so they carry the gateway
 cookie, and need a preflight only when the person typed a token, which goes in its header. The portal authenticates the account; unlocking encryption and

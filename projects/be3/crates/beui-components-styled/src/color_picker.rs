@@ -22,7 +22,7 @@ use beui_view::types::{Align2, Track};
 use beui_view::types::{Color32, Hsva, format_hex};
 use beui_view::types::{Pos2, Rect, Vec2, pos2};
 
-pub const PICKER_WIDTH: f32 = 244.0;
+const WIDTH: Size = Size::Custom(244.0);
 const AREA_HEIGHT: f32 = 156.0;
 const SLIDER_HEIGHT: Size = Size::Xs;
 const PREVIEW_SIZE: Size = Size::Xl;
@@ -66,7 +66,7 @@ pub fn ColorPicker(
     let has_swatches = !swatches.is_empty();
     let shown = picker.shown();
     view! {
-        <Frame width={Size::Custom(PICKER_WIDTH)}>
+        <Frame width=WIDTH>
             <List spacing=SPACING>
                 <ListItem length=AREA_HEIGHT>
                     <ColorPickerArea

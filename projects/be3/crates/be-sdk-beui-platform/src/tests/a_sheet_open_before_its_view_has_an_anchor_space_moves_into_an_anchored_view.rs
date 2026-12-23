@@ -67,7 +67,7 @@ fn spaced(region: &ShownView) -> ShownView {
 fn sheet_program() -> Windowed {
     Windowed::new(move |_| {
         view! {
-            <styled::ModalSheet open=true fit=true on_close={|| {}}>
+            <styled::ModalSheet open=true detent=styled::Detent::Fit on_close={|| {}}>
                 <styled::Button label="Row" on_click={|| {}} />
             </styled::ModalSheet>
         }

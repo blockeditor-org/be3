@@ -32,7 +32,6 @@ fn a_dialog_opened_from_a_menu_row_hangs_from_what_the_menu_was_opened_on() {
                     open={open}
                     title="Rename"
                     anchor={DialogAnchor::Control(row)}
-                    width={Size::Custom(200.0)}
                     on_dismiss={move || open.set(false)}
                 >
                     <Frame @node_ref=&surface height=40.0 />

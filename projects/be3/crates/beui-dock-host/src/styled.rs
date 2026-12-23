@@ -543,7 +543,7 @@ fn DockDialogSheetFace(handle: DockDialogSheetHandle) -> NodeId {
         body,
     } = handle;
     view! {
-        <ModalSheet open fit=true grows=true on_close={close} on_outside={outside}>||
+        <ModalSheet open on_close={close} on_outside={outside}>||
             <List spacing=Space::Md @test_id={format!("dock.dialog.{}.sheet", tab.value())}>
                 <Frame padding={Padding::horizontal(Space::Xl)}>
                     <Text size=TextSize::Lg>{title}</Text>

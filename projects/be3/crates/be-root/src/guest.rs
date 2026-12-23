@@ -2122,7 +2122,6 @@ impl Root {
                         <DialogFrame
                             open=true
                             kind={presented.kind}
-                            width={presented.width}
                             size={presented.size}
                             dismiss_on_outside_press={move || !shows_secret.get()}
                             on_dismiss={move || dismissed.call(())}
@@ -2150,43 +2149,30 @@ impl Root {
     }
 }
 
-/// How be-host presents each of the root's dialogs: its kind, width and size.
+/// How be-host presents each of the root's dialogs: its kind and size.
 #[derive(Clone, Copy)]
 struct Presented {
     kind: DialogKind,
-    width: Size,
     size: DialogSize,
 }
 
 impl Presented {
     fn of(opening: &Asking) -> Self {
-        let alert = |width| Self {
-            kind: DialogKind::Alert,
-            width,
-            size: DialogSize::Small,
+        let (kind, size) = match opening {
+            Asking::KeepDisplay(_) | Asking::ForgetAccount { .. } | Asking::Host(_) => {
+                (DialogKind::Alert, DialogSize::Small)
+            }
+            Asking::AddAccount { .. } | Asking::Invite | Asking::About => {
+                (DialogKind::Dialog, DialogSize::Small)
+            }
+            Asking::Unsent
+            | Asking::Invitations
+            | Asking::Members
+            | Asking::Agents
+            | Asking::Contacts
+            | Asking::ShareLinks => (DialogKind::Dialog, DialogSize::Large),
         };
-        let dialog = |width, size| Self {
-            kind: DialogKind::Dialog,
-            width,
-            size,
-        };
-        let points = Size::Custom;
-        match opening {
-            Asking::KeepDisplay(_) => alert(points(400.0)),
-            Asking::Unsent => dialog(points(460.0), DialogSize::Large),
-            Asking::AddAccount { .. } => dialog(points(460.0), DialogSize::Small),
-            // beui's default width, which be-host's alerts keep.
-            Asking::ForgetAccount { .. } => alert(DIALOG_WIDTH),
-            Asking::Host(HostAsks::Reauth) => alert(points(460.0)),
-            Asking::Host(HostAsks::Pairing(_)) => alert(points(340.0)),
-            Asking::Host(HostAsks::Leave(_) | HostAsks::Discard(_)) => alert(DIALOG_WIDTH),
-            Asking::Invitations => dialog(points(520.0), DialogSize::Large),
-            Asking::Invite => dialog(points(400.0), DialogSize::Small),
-            Asking::Members => dialog(points(480.0), DialogSize::Large),
-            Asking::Agents | Asking::Contacts => dialog(points(460.0), DialogSize::Large),
-            Asking::ShareLinks => dialog(points(460.0), DialogSize::Small),
-            Asking::About => dialog(points(420.0), DialogSize::Small),
-        }
+        Self { kind, size }
     }
 }
 
