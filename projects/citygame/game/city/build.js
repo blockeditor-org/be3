@@ -116,16 +116,16 @@ function newRoom(x0, y0, z0, x1, y1, z1, col = 0xfff0dc, inten = 1, closed = 1) 
 }
 const newRoomBox = (x0, y0, z0, x1, y1, z1) => { const a = wx(x0, z0), b = wz(x0, z0), c = wx(x1, z1), d = wz(x1, z1); RBS.push([Math.min(a, c), T.y + y0, Math.min(b, d), Math.max(a, c), T.y + y1, Math.max(b, d)]); };
 // ---- signs
-const atlas = document.createElement('canvas'); atlas.width = 2048; atlas.height = 8192; /* signs beyond this stay blank: the menu check looks */ const actx = atlas.getContext('2d'), signs = {}; let ax = 0, ay = 0;
+const atlas = document.createElement('canvas'); atlas.width = 3072; atlas.height = 6144; /* signs beyond this stay blank: the menu check looks */ const actx = atlas.getContext('2d'), signs = {}; let ax = 0, ay = 0;
 function sign(txt, x, y, z, h, o = {}) {
   if (G && G.dry && !TRYING) return [1, 1];
   const { bg = '#0d5456', fg = '#fff', em = 1, vert = 0, pad = .5 } = o, k = txt + bg + fg;
   if (!signs[k]) {
-    actx.font = '600 44px Jost,Futura,sans-serif'; const w = Math.ceil(textW(actx, txt) + 64 * pad); if (ax + w > 2048) { ax = 0; ay += 66; }
+    actx.font = '600 44px Jost,Futura,sans-serif'; const w = Math.ceil(textW(actx, txt) + 64 * pad); if (ax + w > atlas.width) { ax = 0; ay += 66; }
     actx.fillStyle = bg; actx.fillRect(ax, ay, w, 64); actx.fillStyle = fg; actx.textBaseline = 'middle'; actx.textAlign = 'left'; textAt(actx, txt, ax + 32 * pad, ay + 34, fg);
     signs[k] = [ax + 1, ay + 1, w - 2, 62]; ax += w + 2;
   }
-  const [u, v, w, H] = signs[k], asp = w / H, sw = vert ? h : h * asp, sh = vert ? h * asp : h; noteBox(x - sw / 2, y - sh / 2, z - .006, x + sw / 2, y + sh / 2, z + .002); if (TRYING) return [sw, sh]; const U0 = u / 2048, U1 = (u + w) / 2048, V0 = 1 - (v + H) / 8192, V1 = 1 - v / 8192;
+  const [u, v, w, H] = signs[k], asp = w / H, sw = vert ? h : h * asp, sh = vert ? h * asp : h; noteBox(x - sw / 2, y - sh / 2, z - .006, x + sw / 2, y + sh / 2, z + .002); if (TRYING) return [sw, sh]; const U0 = u / atlas.width, U1 = (u + w) / atlas.width, V0 = 1 - (v + H) / atlas.height, V1 = 1 - v / atlas.height;
   const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [wx(x + a * sw / 2, z), T.y + y + b * sh / 2, wz(x + a * sw / 2, z)]);
   const UV = vert ? [[U1, V0], [U1, V1], [U0, V1], [U0, V0]] : [[U0, V0], [U1, V0], [U1, V1], [U0, V1]];
   for (const i of [0, 1, 2, 0, 2, 3]) { S.p.push(...P[i]); S.u.push(...UV[i]); S.e.push(em); } { const t = 'sign "' + (txt.replace(/[\ue000-\ue02f] ?/g, '') || 'symbol') + '"'; S.k.push(TAG ? TAG + ', ' + t : t); }
