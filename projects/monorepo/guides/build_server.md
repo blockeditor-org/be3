@@ -194,6 +194,10 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   what finished cached. Failing every time means the server is down or overloaded. The proxy
   also cuts every call after five minutes; the relay then repeats the `Execute`, which joins the
   running action (`broke off ..., making it again` in its log), and buck2 sees nothing.
+- **`http2 error`, `KeepAliveTimedOut`**: this machine is short of memory (`free -m`), so buck2 is too slow to answer
+  the server, which looks like an outage. Each checkout keeps its own daemon and relay, 1 to 3 GB together once it
+  has built the apps: run `./scripts/buck kill` in the worktrees that build nothing, kill their relays by PID
+  (below), and run the command again.
 - **`Failed to obtain input file ...: Record not found`**, or another `Record not found` from the server: it lost a blob
   that a client remembers it holding. re-storage does that only when the disk holds nothing used longer ago than the
   window (Storage, above), or when its cache was emptied by hand. Two layers remember. The relay recovers by itself: when an `Execute` is refused FAILED_PRECONDITION, or a read
