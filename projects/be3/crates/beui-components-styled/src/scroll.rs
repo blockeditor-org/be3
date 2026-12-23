@@ -23,9 +23,9 @@ use beui_view::{CORE, Core};
 const FOCUS_RING_OFFSET: Stroke = Stroke::Custom(-1.0);
 const MARKER_SIZE: Size = Size::Custom(28.0);
 
-/// What it is told to scroll, along `direction`. In a padded surface it reaches out to the edges
-/// the padding was cut from, wherever it lies along them, and keeps what it scrolls clear of them,
-/// so nothing it holds is cut off short of the surface's edge
+/// Scrolls its children along `direction`. In a padded surface it reaches out to the edges the
+/// padding was cut from, wherever it lies along them, and keeps its children clear of them, so
+/// nothing it holds is cut off short of the surface's edge
 /// (projects/be3/guides/beui/core.md, Insets).
 #[component]
 pub fn Scroll(

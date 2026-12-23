@@ -12,7 +12,7 @@ use be_sdk_beui::{Editor, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, Wifi
 use super::status::BackButton;
 use beui::{Align, Direction};
 
-const LIST_HEIGHT: Size = Size::Custom(360.0);
+const LIST_HEIGHT: f32 = 360.0;
 const SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Xs2;
 const PASSPHRASE_LENGTHS: std::ops::RangeInclusive<usize> = 8..=64;
@@ -154,7 +154,7 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
                     @test_id={"desktop.wifi.enabled"}
                 />
             </List>
-            <Frame height={Length::Size(LIST_HEIGHT)}>
+            <ListItem length=LIST_HEIGHT>
                 <Scroll>
                     <Show value={move || !enabled.get()}>
                         <EmptyState title="Wi-Fi is off." />
@@ -169,7 +169,7 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
                         <OtherNetwork editor={editor} status={status} other={other} />
                     </Show>
                 </Scroll>
-            </Frame>
+            </ListItem>
         </List>
     }
 }

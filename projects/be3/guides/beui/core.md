@@ -314,7 +314,9 @@ What reaches a frame depends on where it sits:
   surface: it offers its own padding and nothing from outside it. What it is given decides, not how
   it looks: a row filled only under the pointer is a surface always, so nothing in it moves.
   One given a width or a height of its own, a fraction of its place included, passes on nothing
-  from outside it along that, so a scroll in a box of 200 is 200 long.
+  from outside it along that, so a scroll in a box of 200 is 200 long. To bound a scroll that
+  should still reach the edge of the surface it is in, give its `ListItem` a `length` or a `max`:
+  the scroll reaches past those.
 - Everything else (an `Offset`, so any scroll, a `Canvas`, a `Portal`, an overlay) offers none.
 
 A frame that takes insets measures as what is left of it without them, so its parent lays out as
