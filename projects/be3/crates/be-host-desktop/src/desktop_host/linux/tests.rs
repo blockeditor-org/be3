@@ -1,8 +1,8 @@
 use super::*;
 
+mod a_programs_icon_is_the_one_its_entry_names;
 mod a_window_is_named_anew_when_its_desktop_entry_changes;
 mod displays_turned_off_come_back_once_the_session_is_used;
-mod each_programs_tile_shows_the_icon_its_entry_names;
 mod exiting_takes_the_compositor_down_before_the_thread_ends;
 
 /// A document with the desktop host started on a device, with no displays of its own.
@@ -21,14 +21,8 @@ fn started() -> Document {
         ..Default::default()
     }))
     .expect("the adapter did not provide a device");
-    let document = beui_host::native::build(|| {
-        Linux::create();
-        view! {
-            <beui::styled::Root>
-                <Frame />
-            </beui::styled::Root>
-        }
-    });
+    let mut document = Document::new();
+    beui::native::enter(&mut document, Linux::create);
     let mut setup = Setup::new(be_lib_window_system::app::Waker::new(|| {}));
     setup.provide(beui_host::native::GpuSetup {
         device,

@@ -8,7 +8,7 @@ license.workspace = true
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
-beui = { path = "../beui" }
+beui = { path = "../beui-documents", package = "beui-documents" }
 beui-host = { path = "../beui-host" }
 be-host-base = { path = "../be-host-base" }
 be-sdk-api = { path = "../be-sdk-api" }

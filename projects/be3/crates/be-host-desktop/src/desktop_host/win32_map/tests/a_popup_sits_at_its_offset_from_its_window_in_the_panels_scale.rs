@@ -14,4 +14,20 @@ fn a_popup_sits_at_its_offset_from_its_window_in_the_panels_scale() {
         Point::new(80, 300)
     );
     assert_eq!(popup_rect(Rect::default(), menu, panel).size(), Vec2::ZERO);
+
+    let entry = Entry {
+        popups: vec![be_host_win32::Popup {
+            handle: be_host_win32::Handle(9),
+            frame: menu,
+        }],
+        ..window(2, frame)
+    };
+    let clicked = |x, y| clicked_point(&entry, panel, Pos2::new(x, y));
+    assert_eq!(
+        clicked(-5.0, 60.0),
+        Some(Point::new(-10, 120)),
+        "a click on a popup past its window's edge is the popup's"
+    );
+    assert_eq!(clicked(200.0, 60.0), Some(Point::new(400, 120)));
+    assert_eq!(clicked(-5.0, 10.0), None, "on neither");
 }
