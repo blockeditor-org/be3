@@ -41,7 +41,7 @@ function doorsAndPeople(dt) {
   game.cars.forEach((m, i) => m.visible = i < cars);
   for (const t of trains) for (const d of game.TR.doors) for (const s of [-1, 1]) { const g = t.k ? -1 : 1, a = s * (.4 + t.open * .78); put(t.x + (d + a) * g, 12, t.z + 1.56 * g, 0, .8, 2.2, .05, 0xf7f3ea, 0, 0); }
   doorMesh.count = n; sendPart(doorMesh.instanceMatrix, 0, n); sendPart(AC, 0, n); sendPart(AR, 0, n); { const me = started && !P.sit; if (me) myShadow(); sendFolk(me ? 1 : 0); }
-  const m = new THREE.Matrix4(); for (let i = 0; i < 26; i++) { const dir = i % 4 < 2 ? 1 : -1, r = 106 + (i * 7 % 5) * 5, a = dir * (tm * (7 + i % 5) / r + i * 2.4), c = PLAT[i & 1].cx; m.makeRotationY(a + (dir > 0 ? 0 : Math.PI)); m.setPosition(c + Math.sin(a) * r, 14 + (i * 37 % 90) + Math.sin(tm + i) * .4, Math.cos(a) * r); drones.setMatrixAt(i, m); } drones.instanceMatrix.needsUpdate = true;
+  const m = new THREE.Matrix4(); for (let i = 0; i < 26; i++) { const dir = i % 4 < 2 ? 1 : -1, r = 106 + (i * 7 % 5) * 5, a = dir * (tm * (7 + i % 5) / r + i * 2.4), c = PLAT[PS[i % PS.length]].cx; m.makeRotationY(a + (dir > 0 ? 0 : Math.PI)); m.setPosition(c + Math.sin(a) * r, 14 + (i * 37 % 90) + Math.sin(tm + i) * .4, Math.cos(a) * r); drones.setMatrixAt(i, m); } drones.instanceMatrix.needsUpdate = true;
 }
 // ---------- the meshes of all that moves
 function extras() {
