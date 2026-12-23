@@ -3,7 +3,7 @@ let trains = [], drones, doorMesh, npcMesh, carMesh, dropMesh;
 /** Clock and trains; T lets time run faster. */
 function stepTime(dt) { game.time += dt; lapse = started && keys.KeyT && !bench ? Math.min(P.train || lift.riding ? 8 : 60, Math.max(4, lapse * (1 + dt * 1.2))) : 1; clk = mod(clk + dt * lapse); stepTrains(dt); }
 function stepPlayer(dt) { player(dt); stepLift(dt); stepBelow(dt); if (lift.riding && !P.sit) camera.position.y = P.y + 1.62; }
-function stepAround(dt) { stream(); doorsAndPeople(dt); if (started) atLocker(); }
+function stepAround(dt) { stream(); doorsAndPeople(dt); if (started) atLocker(); else drawBelow(); }
 /** Things that never move: their matrices are settled once. */
 const FIXED = [], NEAR = 4, FAR = 2, BOTH = 1;
 function fix(m) { m.updateMatrix(); m.matrixAutoUpdate = false; m.updateWorldMatrix(true, false); m.matrixWorldAutoUpdate = false; m.frustumCulled = false; const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); m.ball = g.boundingSphere.clone().applyMatrix4(m.matrixWorld); FIXED.push(m); return m; }

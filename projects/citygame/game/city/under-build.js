@@ -125,7 +125,7 @@ function rooms9(d, r) {
 }
 const k9 = u => Math.round(u * 10) % 3 ? 0x5fe08a : 0xffb35a;
 /** The figures of the air loop, on the wall of the oxygen hall where the keepers see them. */
-function airBoard9(d) { d.board = d.hall ? { u: -3.7, y: d.hall.y0 + 3.1, z: 8.42, r: 2 } : (() => { const a = -2.2, q = d.round.r - .35; return { u: Math.cos(a) * q, y: FLOOR9 + 1, z: Math.sin(a) * q, r: 3 - a / HPI }; })(); const b = d.board; if (!d.hall) { b.y = d.round.y0 + 8.4; } R = d.hallRoom; at(b.u, b.y, b.z, b.r, () => box(-1.55, -.85, -.1, 1.55, .85, -.01, 0x23282e, 11)); }
+function airBoard9(d) { d.board = d.hall ? { u: 10.88, y: d.hall.y0 + 2.7, z: 3.9, r: 3 } : (() => { const a = -2.2, q = d.round.r - .35; return { u: Math.cos(a) * q, y: FLOOR9 + 1, z: Math.sin(a) * q, r: 3 - a / HPI }; })(); const b = d.board; if (!d.hall) { b.y = d.round.y0 + 8.4; } R = d.hallRoom; at(b.u, b.y, b.z, b.r, () => box(-1.55, -.85, -.1, 1.55, .85, -.01, 0x23282e, 11)); }
 /** Lantern's stair in its square hall: three flights along the north wall, and the gallery they start from. */
 function flights9(d) {
   const H = d.hall, L = LOOK9[0], g = FLOOR9, z0 = -8.95, z1 = -7.4, col = k => k & 1 ? 0x9c6b45 : 0x8a5a38; R = d.hallRoom; box(9, g - .25, -9, 11, g, 9, ...L.floor, 1); box(8.72, g - .1, 5.8, 9, g, 7.4, 0x3a4a52, 11); for (const z of [-7, -2.4, 2.4, 5.2, 8.6]) { bx(9.15, H.y0, z, .22, g - .25 - H.y0, .22, 0x5b3f2c, 3, 1); beam([9.15, g - 1.5, z], [10.9, g - .3, z], .16, .16, 0x5b3f2c, 3); }
