@@ -165,6 +165,7 @@ fn Sidebar(model: Model) -> NodeId {
         );
     let refresh = move || model.refresh_list();
     let query = model.query;
+    let modifiers = held_modifiers();
     view! {
         <List spacing=Space::None>
             <Frame padding=PADDING>
@@ -224,15 +225,28 @@ fn Sidebar(model: Model) -> NodeId {
             <ListItem grow=1.0>
                 <Scroll>
                     <Frame padding={Padding::horizontal(PADDING).bottom(PADDING)}>
-                        <List spacing=Space::None>
-                            <ForEach value={visible}>|number: u64| {
-                                let pull_request = model.pull_requests.get(&number);
-                                let pull_request = create_memo(move || pull_request.get());
-                                view! {
-                                    <PullRequestRow model={model} pull_request />
+                        <Collection
+                            item={move |number: u64| {
+                                let pull_request = model.pull_requests.get(&number).get();
+                                CollectionItem {
+                                    description: details(&pull_request),
+                                    label: pull_request.title,
+                                    ..CollectionItem::default()
                                 }
-                            }</ForEach>
-                        </List>
+                            }}
+                            current={model.selection}
+                            on_open={move |(number, _): (u64, u32)| {
+                                let held = modifiers.get_untracked();
+                                model.select(number, held.ctrl || held.logo);
+                            }}
+                        >||
+                            <CollectionList
+                                keys={visible}
+                                entry_test_id={|number: u64| format!("launcher.pull_request.{number}")}
+                            >|row: CollectionEntryHandle<u64>|
+                                <PullRequestRow model={model} row />
+                            </CollectionList>
+                        </Collection>
                     </Frame>
                 </Scroll>
             </ListItem>
@@ -252,45 +266,39 @@ fn matches(pull_request: &PullRequest, query: &str) -> bool {
             .any(|label| label.name.to_lowercase().contains(query))
 }
 
+fn details(pull_request: &PullRequest) -> String {
+    format!(
+        "#{} by {} · updated {}",
+        pull_request.number,
+        pull_request.author.login,
+        relative(now(), pull_request.updated)
+    )
+}
+
 #[component]
-fn PullRequestRow(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
-    let number = pull_request.get_untracked().number;
-    let selected = model.selection.memo(Some(number));
-    let title = create_memo(move || pull_request.get().title);
-    let details = create_memo(move || {
-        let pull_request = pull_request.get();
-        format!(
-            "#{} by {} · updated {}",
-            pull_request.number,
-            pull_request.author.login,
-            relative(now(), pull_request.updated)
-        )
-    });
+fn PullRequestRow(model: Model, row: CollectionEntryHandle<u64>) -> NodeId {
+    let pull_request = model.pull_requests.get(&row.key);
+    let item = row.item;
+    let title = create_memo(move || item.with(|item| item.label.clone()));
+    let details = create_memo(move || item.with(|item| item.description.clone()));
     let state = create_memo(move || pull_request.get().state);
     let labels = create_memo(move || pull_request.get().labels);
     let checked_out = create_memo(move || model.current(&pull_request.get()));
-    let modifiers = held_modifiers();
-    let open = move || {
-        let held = modifiers.get_untracked();
-        model.select(number, held.ctrl || held.logo);
-    };
     view! {
-        <ListRow @test_id={format!("launcher.pull_request.{number}")} selected on_click={open}>
-            <List direction=Direction::Horizontal spacing=Space::Md>
-                <StateIcon state />
-                <ListItem grow=1.0>
-                    <List spacing=ROW_SPACING>
-                        <Text>{title}</Text>
-                        <Text style=TextStyle::CAPTION>{details}</Text>
-                        <Show
-                            value={move || labels.with(|labels| !labels.is_empty()) || checked_out.get()}
-                        >
-                            <Labels labels={labels} checked_out={checked_out} />
-                        </Show>
-                    </List>
-                </ListItem>
-            </List>
-        </ListRow>
+        <List direction=Direction::Horizontal spacing=Space::Md>
+            <StateIcon state />
+            <ListItem grow=1.0>
+                <List spacing=ROW_SPACING>
+                    <Text>{title}</Text>
+                    <Text style=TextStyle::CAPTION>{details}</Text>
+                    <Show
+                        value={move || labels.with(|labels| !labels.is_empty()) || checked_out.get()}
+                    >
+                        <Labels labels={labels} checked_out={checked_out} />
+                    </Show>
+                </List>
+            </ListItem>
+        </List>
     }
 }
 

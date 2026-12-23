@@ -3800,7 +3800,7 @@ pub(crate) fn TreePage() -> NodeId {
                 <ProjectTree />
             </Sample>
             <Sample
-                title="A collection, as a tree or as icons"
+                title="A collection, as a tree, a list or icons"
                 code={vec![DiskFiles::SOURCE, disk_rows::SOURCE, disk_depth::SOURCE]}
             >
                 <DiskFiles />
@@ -3842,13 +3842,20 @@ const DISK: [(&str, Option<usize>, u64, bool); 16] = [
 const TREEMAP_HEIGHT: f32 = 280.0;
 const DISK_HEIGHT: f32 = 240.0;
 
-/// The disk as a tree of all of it, or its top level as icons: one collection, whose arrangement
-/// the control picks. What is selected stays, text pasted on an item (Ctrl+V) reaches the collection
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Arranged {
+    Tree,
+    List,
+    Icons(TileSize),
+}
+
+/// The disk as a tree of all of it, or its top level as a list or icons: one collection, whose
+/// arrangement the control picks. What is selected stays, text pasted on an item (Ctrl+V) reaches the collection
 /// with its key, and F2 edits a name in either.
 #[sample]
 #[component]
 fn DiskFiles() -> NodeId {
-    let shown = create_signal(None::<TileSize>);
+    let shown = create_signal(Arranged::Tree);
     let names = create_signal(DISK.map(|(name, ..)| name.to_owned()).to_vec());
     let editing = create_signal(None::<usize>);
     let expanded = create_signal(vec![0usize]);
@@ -3864,14 +3871,15 @@ fn DiskFiles() -> NodeId {
             <SegmentedControl
                 selected={shown}
                 options={view! {
-                    <ChoiceItem value=None label="Tree" @test_id="demo.disk.tree" />
+                    <ChoiceItem value={Arranged::Tree} label="Tree" @test_id="demo.disk.tree" />
+                    <ChoiceItem value={Arranged::List} label="List" @test_id="demo.disk.list" />
                     <ChoiceItem
-                        value={Some(TileSize::Small)}
+                        value={Arranged::Icons(TileSize::Small)}
                         label="Small icons"
                         @test_id="demo.disk.small"
                     />
                     <ChoiceItem
-                        value={Some(TileSize::Large)}
+                        value={Arranged::Icons(TileSize::Large)}
                         label="Large icons"
                         @test_id="demo.disk.large"
                     />
@@ -3900,9 +3908,9 @@ fn DiskFiles() -> NodeId {
                     }}
                     on_cancel_edit={move |_: usize| editing.set(None)}
                 >||
-                    <Dynamic value={shown}>|size: Option<TileSize>| {
-                        match size {
-                            None => view! {
+                    <Dynamic value={shown}>|shown: Arranged| {
+                        match shown {
+                            Arranged::Tree => view! {
                                 <CollectionTree
                                     keys={rows}
                                     entry_test_id={|at: usize| format!("demo.disk.{at}")}
@@ -3923,7 +3931,20 @@ fn DiskFiles() -> NodeId {
                                     <Text>{name(row.key)}</Text>
                                 </CollectionTree>
                             },
-                            Some(size) => view! {
+                            Arranged::List => view! {
+                                <CollectionList
+                                    keys={disk_rows(None, &[])}
+                                    entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                    leading={move |row: CollectionEntryHandle<usize>| {
+                                        Children::from([into_segment(view! {
+                                            <Text color=TextColor::Muted align=TextAlign::Center>
+                                                <Icon glyph={glyph(row.key)} />
+                                            </Text>
+                                        })])
+                                    }}
+                                />
+                            },
+                            Arranged::Icons(size) => view! {
                                 <CollectionGrid
                                     keys={disk_rows(None, &[])}
                                     size

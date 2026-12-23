@@ -11,6 +11,7 @@ use be_sdk_beui::desktop;
 use be_sdk_beui::{
     Editor, HostProgram, OpenProgram, OpenProgramsWatch, ProgramAction, ProgramsWatch,
 };
+use beui::TextAlign;
 
 const SPACING: Space = Space::Lg;
 const FIELD_SPACING: Space = Space::Xs2;
@@ -163,11 +164,15 @@ pub(super) fn ProgramDialog(
         let query = query.get().trim().to_lowercase();
         catalog.with(|catalog| {
             windows.with(|windows| {
-                windows
-                    .iter()
-                    .map(|window| open_program(window, &catalog.programs))
-                    .filter(|listed| matches(listed, &query))
-                    .collect::<Vec<_>>()
+                let mut listed: Vec<Listed> = Vec::new();
+                for window in windows {
+                    // One program run with other arguments is still that program.
+                    let open = open_program(window, &catalog.programs);
+                    if matches(&open, &query) && listed.iter().all(|known| known.key != open.key) {
+                        listed.push(open);
+                    }
+                }
+                listed
             })
         })
     });
@@ -363,7 +368,17 @@ fn ProgramList(
     chosen: Signal<Option<String>>,
     choose: Callback<Listed>,
 ) -> NodeId {
-    let indices = create_memo(move || (0..listed.with(Vec::len)).collect::<Vec<usize>>());
+    let keys = create_memo(move || {
+        listed.with(|listed| {
+            listed
+                .iter()
+                .map(|item| item.key.clone())
+                .collect::<Vec<_>>()
+        })
+    });
+    let find = move |key: &String| {
+        listed.with(|listed| listed.iter().find(|item| item.key == *key).cloned())
+    };
     let glyph = match kind {
         "open" => ICON_APP_WINDOW,
         _ => ICON_LAYOUT_GRID,
@@ -371,32 +386,37 @@ fn ProgramList(
     view! {
         <List spacing=FIELD_SPACING>
             <Text style=TextStyle::CAPTION>{title}</Text>
-            <List spacing=Space::None>
-                <ForEach value={indices}>|index: usize| {
-                    let item = create_memo(move || listed.with(|listed| listed.get(index).cloned()));
-                    let name = move || item.get().map(|item| item.name).unwrap_or_default();
-                    let detail = move || item.get().map(|item| item.detail).unwrap_or_default();
-                    let selected = move || {
-                        item.get().is_some_and(|item| chosen.get().as_deref() == Some(item.key.as_str()))
-                    };
-                    view! {
-                        <ListItem grow=1.0>
-                            <ListRow
-                                label={name}
-                                detail={detail}
-                                glyph={Some(glyph)}
-                                selected={selected}
-                                @test_id={format!("input-remaps.programs.{kind}.{index}")}
-                                on_click={move || {
-                                    if let Some(item) = item.get_untracked() {
-                                        choose.call(item);
-                                    }
-                                }}
-                            />
-                        </ListItem>
+            <Collection
+                item={move |key: String| {
+                    let item = find(&key);
+                    CollectionItem {
+                        label: item.as_ref().map(|item| item.name.clone()).unwrap_or_default(),
+                        description: item.map(|item| item.detail).unwrap_or_default(),
+                        ..CollectionItem::default()
                     }
-                }</ForEach>
-            </List>
+                }}
+                current={chosen}
+                on_open={move |(key, _): (String, u32)| {
+                    if let Some(item) = untrack(|| find(&key)) {
+                        choose.call(item);
+                    }
+                }}
+            >||
+                <CollectionList
+                    keys={keys}
+                    entry_test_id={move |key: String| {
+                        let at = keys.with_untracked(|keys| keys.iter().position(|shown| *shown == key));
+                        format!("input-remaps.programs.{kind}.{}", at.unwrap_or_default())
+                    }}
+                    leading={move |_| {
+                        Children::from([into_segment(view! {
+                            <Text color=TextColor::Muted align=TextAlign::Center>
+                                <Icon glyph={glyph} />
+                            </Text>
+                        })])
+                    }}
+                />
+            </Collection>
         </List>
     }
 }

@@ -69,8 +69,8 @@ pub use fullscreen::DockAwayHandle;
 pub use hosting::{DockArea, DockHost, DockHostLayout, DockSnap, DockWindowActions, holding_area};
 use modifier_drag::{Resized, modifier_resize};
 pub use reveal::HiddenBand;
+pub use switch::DockSwitchHandle;
 use switch::DockSwitchView;
-pub use switch::{DockSwitchHandle, DockSwitchRowHandle};
 
 use beui_dock::{
     DockMenus, DockPaneControl, DockRequest, DockTabControl, DockTabDriver, DockTabMenu,

@@ -1,6 +1,6 @@
 //! Items a person picks from, each addressed by its key: what does not depend on how they are
 //! laid out. A [`Collection`] holds the selection, renaming, menus, pastes, dragging and opening;
-//! an arrangement placed in it ([`CollectionTree`], [`CollectionGrid`]) holds the keys, their
+//! an arrangement placed in it ([`CollectionTree`], [`CollectionGrid`], [`CollectionList`]) holds the keys, their
 //! layout and the arrow keys, and a [`CollectionEntry`] is one item.
 
 use std::hash::Hash;
@@ -15,7 +15,9 @@ use beui_view::types::{Direction, KeyPress};
 
 mod drops;
 mod entry;
+mod flat;
 mod grid;
+mod list;
 mod reveal;
 mod tree;
 
@@ -26,6 +28,7 @@ pub use entry::{
     CollectionEntryRename,
 };
 pub use grid::CollectionGrid;
+pub use list::CollectionList;
 pub use reveal::{CollectionReveal, CollectionRevealHandle};
 pub use tree::{CollectionTree, CollectionTreeToggle, CollectionTreeToggleHandle};
 
@@ -232,7 +235,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
 }
 
 /// Items addressed by their keys: the caller places an arrangement of them, a
-/// [`CollectionTree`] or a [`CollectionGrid`], with a [`CollectionEntry`] for each, and may place a
+/// [`CollectionTree`], a [`CollectionGrid`] or a [`CollectionList`], with a [`CollectionEntry`] for each, and may place a
 /// [`CollectionReveal`] after it. One arrangement may take another's place: what is selected and a
 /// name being edited stay.
 ///

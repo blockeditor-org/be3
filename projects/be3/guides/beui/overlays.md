@@ -447,6 +447,10 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
   tile of the row above or below as they wrapped (measured, so tiles of any width), a list box to
   assistive technology. `container` is the item whose children the tiles are, for what is dropped
   among them. The styled one takes a `TileSize`, which also sizes the picture its `leading` shows.
+- `CollectionList`: rows down a column, none beneath another. Styled's rows are a `RowSize` tall and
+  show the item's label over its description unless given `content`; it has no `Scroll`, so lists
+  under headings go in one scroll, each a `Collection` with the same `current` (the demo's
+  catalogue).
 
 In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, and an entry's face
 places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a

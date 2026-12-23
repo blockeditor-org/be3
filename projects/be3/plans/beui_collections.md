@@ -6,8 +6,8 @@ list boxes projects/be3/plans/beui_unstyled_parts.md leaves out.
 
 A collection's selection, renaming, menus, pastes and dragging are `Collection`'s, whichever
 arrangement is in it, as projects/be3/guides/beui/overlays.md ("Collections") describes: the tree and the grid
-are done, and the files pane switches between them on one collection. What is left is flat lists,
-which each still select in their own way, and selecting several items.
+are done, and the files pane switches between them on one collection; flat lists are in the third
+arrangement. What is left is selecting several items, and the lists too long to build whole.
 
 ## The shape
 
@@ -43,9 +43,7 @@ which each still select in their own way, and selecting several items.
     a caller says nothing more of the hierarchy; `ancestors` is for a current item no row shows;
   - `CollectionGrid`: tiles in rows, arrow keys in two dimensions, and the `container` that is the
     parent of a place among them;
-  - `CollectionList`: a flat column, arrow keys up and down. It is the one selection model for
-    flat lists: styled's selectable `ItemList` (projects/be3/plans/beui_styled_semantic.md step 5) is a
-    `Collection` in this arrangement.
+  - `CollectionList`: a flat column, arrow keys up and down.
 - **Every arrangement hands its face one handle:** selected, current, focused, editing, drop target.
   A row face and a tile face draw from the same handle, and place the same parts: the area a press
   selects by, the rename field, the menu button.
@@ -58,16 +56,16 @@ which each still select in their own way, and selecting several items.
   the arrows, and dragging several items.
 - The files pane's host tests and the drop tests keep passing; the large-icon tiles' thumbnails
   (projects/be3/guides/blocks/host.md, "Thumbnails") build on the icon face.
-- Lists with a selection are collections, with one row face.
+- The database's list and board are collections.
 
 ## Steps
 
-3. **`CollectionList`.** The flat arrangement and a row face, for the rows that are a list with a
-   selection: they move to it. Rows that stand alone and act as buttons (Wi-Fi's "Other network…",
-   calendar events, notifications) don't belong in a collection; they get `Item` from
-   projects/be3/plans/beui_styled_semantic.md step 5, which deletes `unstyled::ListRow`.
 4. **Multiple selection** in the root, for every arrangement: the gestures above, and the files pane
-   acting on all that is selected. Depends on: step 3.
+   acting on all that is selected.
+5. **The database's list and board.** Their rows are chosen one at a time but stay `ListRow`s in a
+   `Reorder`: a `VirtualList` hands a row from key to key, where a `CollectionEntry` keeps the key it
+   was built for, and group headers stand between the rows. An entry that follows its key and
+   `Collection`'s own dragging take the `Reorder`'s place.
 
 ## Later
 
