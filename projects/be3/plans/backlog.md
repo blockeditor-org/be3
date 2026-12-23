@@ -77,16 +77,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   whether it changed. Done when: a publish derives again only the listings that hold what it
   changed.
 
-## 67. Being stopped by the system
-
-- **be-host handles no SIGTERM, and on Windows no end of the session.** Its own Restart, Power off
-  and Log out ask about what is not saved first (`login_session/power.rs`), but a shutdown it did
-  not ask for (`systemctl poweroff`, the power button, another session's) stops the process where
-  it stands, losing what the apps have not handed the stack and what it has not written. Done when:
-  SIGTERM closes be-host as a person's Close anyway would, after waiting on the apps and the stack
-  for at most a few seconds, with a test that stops a driven host with a text just typed in, and
-  Windows' `WM_QUERYENDSESSION` does the same.
-
 ## 69. A tab two docks deep, and its host's menu
 
 - **A tab's own host adds nothing to its menu there.** A session's tab shows its editor's menu and

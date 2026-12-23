@@ -102,10 +102,14 @@ zbus = { workspace = true, features = ["async-io"] }
 
 # Windows's monitors and windows are captured onto the app's own Vulkan device.
 [target.'cfg(windows)'.dependencies]
+# Hearing that the session ends (src/stopping.rs).
+be-host-win32 = { path = "../be-host-win32" }
 be-host-win32-capture = { path = "../be-host-win32-capture" }
 
 [target.'cfg(all(unix, not(target_os = "android"), not(target_arch = "wasm32")))'.dependencies]
 libc.workspace = true
+# Hearing SIGTERM (src/stopping.rs).
+tokio = { workspace = true, features = ["signal"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni.workspace = true
