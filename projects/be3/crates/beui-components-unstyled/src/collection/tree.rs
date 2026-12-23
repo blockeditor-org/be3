@@ -52,6 +52,7 @@ where
         Layout {
             roving,
             along: create_memo(|| Direction::Vertical),
+            wraps: false,
             parts: create_memo(move || group.get()),
             ends: Func::new(move |keys: Vec<K>| ends(item, &keys)),
             gap: Func::new(move |drop| {

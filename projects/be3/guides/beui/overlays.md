@@ -504,7 +504,7 @@ itself, neither of which is a list of keys that wraps.
 
 A collection drags on the board (projects/be3/guides/beui/components.md, "Drag and drop"). `drag` gives
 what the items of some keys lift, a `Carry`, floating as the entry pressed: all that is selected
-when the drag begins on a selected entry, else that entry alone, which is then what is selected. `drops` lists what lands in it, a
+when the drag begins on a selected entry, else that entry alone, which is then what is selected where several can be. `drops` lists what lands in it, a
 `RowDrops::new(allows, commit)` for each type of payload: an item goes into a row
 (`RowDrop::Into`) over its middle, which outlines it, or beside it (`RowDrop::Among { parent,
 after }`, the shape of be-block-model's `Anchor`; `parent` is a grid's `container`) near its start and end, or up to its middle where the row takes

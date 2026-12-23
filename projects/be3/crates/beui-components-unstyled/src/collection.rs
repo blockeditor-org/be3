@@ -117,6 +117,8 @@ struct Layout<K: 'static> {
     /// The way an entry is split into the places beside it and the one into it: down a row,
     /// across a tile.
     along: Memo<Direction>,
+    /// Whether the entries are tiles that wrap, not one after the other.
+    wraps: bool,
     /// The entries that part for a drop among them.
     parts: Memo<Vec<K>>,
     /// The places at the start and end of each of the keys.
@@ -187,6 +189,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         let Layout {
             roving,
             along,
+            wraps,
             parts,
             ends,
             gap,
@@ -203,10 +206,10 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             DropRows {
                 area: self.area,
                 list,
-                virtual_list,
                 keys: roving.keys(),
                 parting,
                 along,
+                wraps,
                 ends,
                 gap,
                 last,
@@ -408,7 +411,9 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             return drag.call(self.picked.get_untracked());
         }
         let carry = drag.call(vec![key.clone()])?;
-        self.select_only(key);
+        if self.many {
+            self.select_only(key);
+        }
         Some(carry)
     }
 }
@@ -479,7 +484,7 @@ fn commanded(held: Modifiers) -> bool {
 /// names for the focused item and reports a paste as `on_paste` with its key. Given `drag`, a
 /// press that travels a few pixels lifts what it gives for the items carried, a carry on the drag
 /// board, and drops its click: all that is selected where the item pressed is, else that item,
-/// which is then what is selected. What `drops` names lands into an item from its middle, or among the
+/// which is then what is selected where several can be. What `drops` names lands into an item from its middle, or among the
 /// items, which part for it.
 #[component]
 pub fn Collection<K>(

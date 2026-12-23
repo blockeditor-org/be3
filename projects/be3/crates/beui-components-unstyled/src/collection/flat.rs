@@ -25,6 +25,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
                     RovingLayout::Column => Direction::Vertical,
                     _ => Direction::Horizontal,
                 }),
+                wraps: walked.get_untracked() == RovingLayout::Wrapped,
                 parts: keys,
                 ends: Func::new(move |keys: Vec<K>| ends(container.get_untracked(), &keys)),
                 gap: Func::new(move |drop| keys.with(|keys| gap_before(keys, &drop))),
