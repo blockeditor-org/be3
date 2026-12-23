@@ -371,9 +371,9 @@ impl DesktopHost for Linux {
         windows.deliver(WindowId(window.0), input, over.map(|over| WindowId(over.0)));
     }
 
-    fn drag_files(drag: be_lib_window_system::event::FileDrag) {
+    fn drag_files(window: HostWindowId, drags: Vec<be_lib_window_system::event::FileDrag>) {
         if let Some(windows) = windows() {
-            windows.drag_files(drag);
+            windows.drag_files(WindowId(window.0), drags);
         }
     }
 

@@ -35,6 +35,7 @@ mod a_maximized_window_keeps_its_place_and_is_told_it_is_maximized;
 mod a_menubar_moving_to_its_next_menu_keeps_the_keyboard_on_it;
 mod a_modal_dialog_keeps_presses_and_keys_from_its_parent;
 mod a_move_asked_from_a_finger_held_on_the_window_begins_one;
+mod a_move_asked_from_a_pen_held_on_a_window_that_takes_tablets_begins_one;
 mod a_pen_over_a_window_reaches_it_as_a_tablet_tool_with_its_pressure;
 mod a_pen_over_a_window_that_takes_no_tablets_moves_and_presses_its_pointer;
 mod a_placeholder_commit_is_not_a_size_the_window_picked;
@@ -88,6 +89,7 @@ mod closing_a_window_frees_its_texture;
 mod closing_a_window_that_is_not_responding_asks_it_and_closing_it_again_ends_it;
 mod each_monitor_is_an_output_and_a_window_enters_the_one_it_is_on;
 mod every_format_the_host_copies_is_offered_to_programs;
+mod files_dropped_on_a_window_are_its_own_though_the_pointer_moves_on_in_the_same_frame;
 mod fingers_lifted_off_a_trackpad_stop_the_windows_scroll;
 mod idle_notifications_tell_clients_when_the_user_idles_and_resumes;
 mod keys_follow_the_focus_between_the_ui_and_a_window;
@@ -142,6 +144,11 @@ struct Shell {
     /// What the compositor's window store lives in.
     _document: Document,
     copy: Option<be_lib_window_system::clip::Clip>,
+    /// What files dragged from outside did since the last frame, whether they are still carried,
+    /// and the window they are over.
+    files: Vec<FileDrag>,
+    carrying: bool,
+    files_over: Option<WindowId>,
     input: Vec<(Input, Instant)>,
     router: Router<Target>,
     /// Each window it places, with how many times it was raised, which gives it the keyboard.
@@ -231,7 +238,7 @@ impl beui::native::Program for Shell {
     }
 
     fn file_drag(&mut self, _window: beui::WindowId, drag: &FileDrag) -> bool {
-        self.compositor.windows().drag_files(drag.clone());
+        self.files.push(drag.clone());
         true
     }
 }
@@ -331,6 +338,37 @@ impl Shell {
             }
         }
         self.deliver(delivered);
+        self.drag_files();
+    }
+
+    /// Tells the window under the pointer what the files carried from outside do over it.
+    fn drag_files(&mut self) {
+        let windows = self.compositor.windows();
+        let drags = std::mem::take(&mut self.files);
+        self.carrying |= drags.contains(&FileDrag::Hovered);
+        let over = match self.router.hovered() {
+            Some(Target::Window(id)) if self.carrying => Some(id),
+            _ => None,
+        };
+        let was = std::mem::replace(&mut self.files_over, over);
+        if was != over {
+            if let Some(was) = was {
+                windows.drag_files(was, vec![FileDrag::Cancelled]);
+            }
+            if let Some(over) = over {
+                windows.drag_files(over, vec![FileDrag::Hovered]);
+            }
+        }
+        let ended: Vec<FileDrag> = drags
+            .into_iter()
+            .filter(|drag| *drag != FileDrag::Hovered)
+            .collect();
+        if !ended.is_empty() {
+            self.carrying = false;
+            if let Some(over) = self.files_over.take() {
+                windows.drag_files(over, ended);
+            }
+        }
     }
 
     /// Hands each window each run of what is for it, in order.
@@ -424,6 +462,9 @@ impl Harness {
             compositor,
             _document: document,
             copy: None,
+            files: Vec::new(),
+            carrying: false,
+            files_over: None,
             input: Vec::new(),
             router,
             shown: Vec::new(),

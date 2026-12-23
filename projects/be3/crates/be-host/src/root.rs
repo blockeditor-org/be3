@@ -1481,9 +1481,8 @@ impl RootShell {
                     delivered.over.map(HostWindowId),
                 );
                 if let Some(drag) = &delivered.files {
-                    for drag in given(&mut self.dropped, drag) {
-                        Host::drag_files(drag);
-                    }
+                    let drags = given(&mut self.dropped, drag);
+                    Host::drag_files(HostWindowId(delivered.surface), drags);
                 }
             }
         }

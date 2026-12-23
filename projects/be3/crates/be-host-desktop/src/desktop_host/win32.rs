@@ -322,8 +322,6 @@ impl DesktopHost for Win32 {
             .collect();
         edit_notes(|notes| {
             notes.focused = focused;
-            (notes.close_ends)
-                .retain(|id| (snapshot.entry(*id)).is_some_and(|entry| !entry.responding));
             for id in started {
                 notes.refused.remove(&id);
             }
@@ -440,19 +438,9 @@ impl DesktopHost for Win32 {
         if entry.kind != EntryKind::Window {
             return;
         }
-        // One that stopped responding is asked first, as it may still answer: its notice then
-        // says that closing it again ends it.
-        let ends = NOTES.with_borrow(|notes| notes.close_ends.contains(&entry.id));
-        let closed = match ends {
-            true => be_host_win32::end_process(entry.process_id),
-            false => be_host_win32::close_window(entry.handle),
-        };
-        if !entry.responding {
-            edit_notes(|notes| {
-                notes.close_ends.insert(entry.id);
-            });
-        }
-        if let Err(error) = closed {
+        // Only ever asked: its process may own windows the person did not close (Explorer's, every
+        // Store app's), and one that is busy closes once it answers again.
+        if let Err(error) = be_host_win32::close_window(entry.handle) {
             eprintln!("be-host: {} did not close: {error}", entry.title);
         }
     }

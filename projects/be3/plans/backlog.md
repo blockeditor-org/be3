@@ -156,3 +156,17 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **The zoom makes nothing in the panels larger.** With Space over be-root, what be-root asks of
   the windows' scale (`host.scale-windows`) zooms the host's window, which holds Space's scene, and
   not be-root's panels. Done when: the zoom scales the compositor's windows as Space shows them.
+
+## 73. A program that hangs under Windows
+
+- **Nothing in be3 ends it.** Closing its window only ever asks (`WM_CLOSE`), as its process may own
+  windows the person did not close (Explorer's, every Store app's). Done when: a program that
+  stopped responding can be ended by an action of its own that says so, apart from Close.
+
+## 74. A drop a program reads late
+
+- **It may get nothing, or the next drop's files.** smithay's `ServerDndGrabHandler::send` does not
+  say which drag a program reads, so the compositor (be-host-wayland's `selection/files.rs`) keeps
+  the files of one drag only, and a new one replaces them. Done when: each drop's files stay
+  readable until its program says it is done with them, and a program that reads a drag still over
+  it gets no other's.

@@ -10,6 +10,7 @@ use beui::ClipItem;
 use beui::native::Context;
 
 use super::Compositor;
+use crate::state::WindowId;
 
 /// Bridges the host's clipboard and the programs'. A program's copy is read at
 /// once, its text and image, and copied in the host, so it outlives the
@@ -102,14 +103,20 @@ impl Compositor {
         true
     }
 
-    pub(super) fn carry_files(&mut self) {
+    /// What files dragged from outside the host do over `id`, which takes none while a dialog of
+    /// its blocks it.
+    pub(super) fn drag_files(&mut self, id: WindowId, drags: &[FileDrag]) {
         let state = &mut self.server.state;
+        if !state.windows().contains(&id) || self.windows.blocked_by(id).is_some() {
+            state.file_drag_cancelled();
+            return;
+        }
         let mut dropped = Vec::new();
-        for drag in self.windows.take_files() {
+        for drag in drags {
             match drag {
                 FileDrag::Hovered => state.file_hovered(),
                 FileDrag::Cancelled => state.file_drag_cancelled(),
-                FileDrag::Dropped(file) => dropped.extend(file.path),
+                FileDrag::Dropped(file) => dropped.extend(file.path.clone()),
             }
         }
         state.files_dropped(dropped);

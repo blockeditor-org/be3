@@ -20,7 +20,6 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
 };
-use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
 use crate::Handle;
@@ -88,10 +87,4 @@ pub fn bring_forward(window: Handle) -> bool {
 // unsafe(ffi)
 pub fn close_window(window: Handle) -> io::Result<()> {
     unsafe { PostMessageW(Some(hwnd(window)), WM_CLOSE, WPARAM(0), LPARAM(0)) }.map_err(other)
-}
-
-// unsafe(ffi)
-pub fn end_process(process: u32) -> io::Result<()> {
-    let process = Owned(unsafe { OpenProcess(PROCESS_TERMINATE, false, process) }.map_err(other)?);
-    unsafe { TerminateProcess(process.0, 1) }.map_err(other)
 }
