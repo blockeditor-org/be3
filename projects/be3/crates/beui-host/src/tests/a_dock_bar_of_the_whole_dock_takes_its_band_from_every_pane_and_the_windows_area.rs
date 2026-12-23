@@ -72,8 +72,8 @@ fn a_dock_bar_of_the_whole_dock_takes_its_band_from_every_pane_and_the_windows_a
     }
     let floating = harness.rect(harness.find("content.4"));
     assert!(
-        floating.bottom() <= bar.top() + 0.5,
-        "a window placed past the band is moved up whole above it: {floating:?}, {bar:?}"
+        floating.top() <= bar.top() + 6.0 && floating.bottom() > bar.bottom(),
+        "a window placed past the band is moved up until its grip is above it: {floating:?}, {bar:?}"
     );
 
     layout.show(&3);

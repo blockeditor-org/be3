@@ -3640,44 +3640,16 @@ fn fitted(size: Vec2, bounds: Vec2) -> Vec2 {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Walls {
-    right: bool,
-    bottom: bool,
-}
-
-impl Walls {
-    fn of(edges: &[DockEdge]) -> Self {
-        Self {
-            right: edges.contains(&DockEdge::Right),
-            bottom: edges.contains(&DockEdge::Bottom),
-        }
-    }
-}
-
 /// The one of `grounds` that `rect` is mostly on.
 fn ground_of(rect: Rect, grounds: &[Rect]) -> Rect {
     let at = holding_area(rect, grounds).unwrap_or(0);
     grounds.get(at).copied().unwrap_or(rect)
 }
 
-/// Where a window at `rect` goes for its grip to be on one of `grounds`. `walls` hold it back
-/// where the dock is the only one: past the edge a window crosses to another display lies no band.
-fn reachable_origin(rect: Rect, grounds: &[Rect], bar: f32, walls: Walls) -> Pos2 {
-    let walls = match grounds.len() {
-        1 => walls,
-        _ => Walls::default(),
-    };
-    let keep_x = match walls.right {
-        true => rect.width(),
-        false => rect.width().min(WINDOW_KEEP_VISIBLE),
-    };
-    let keep_y = match walls.bottom {
-        true => rect.height().max(bar),
-        false => bar,
-    };
-    let home = ground_of(rect, grounds);
-    rect.grabbable(vec2(keep_x, keep_y), grounds, home)
+/// Where a window at `rect` goes for its grip, `bar` tall, to be on one of `grounds`.
+fn reachable_origin(rect: Rect, grounds: &[Rect], bar: f32) -> Pos2 {
+    let grip = vec2(rect.width().min(WINDOW_KEEP_VISIBLE), bar);
+    rect.grabbable(grip, grounds, ground_of(rect, grounds))
 }
 
 #[component]
@@ -3800,7 +3772,6 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
     let overshoot = create_signal(Vec2::ZERO);
     let grip_ref = NodeRef::new();
     let reach = move || grip_reach(&frame, &grip_ref);
-    let walls = create_memo(move || state.with(|state| Walls::of(&state.dock_band_edges())));
     let placed = create_memo(move || {
         if hosted.get() {
             return rect.get();
@@ -3808,7 +3779,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
         let grounds = dock.grounds();
         let bounds = ground_of(rect.get(), &grounds).size();
         let rect = Rect::from_min_size(rect.get().min, fitted(rect.get().size(), bounds));
-        let origin = reachable_origin(rect, &grounds, reach(), walls.get());
+        let origin = reachable_origin(rect, &grounds, reach());
         Rect::from_min_size(origin, rect.size())
     });
     let outset = vec2(HANDLE_REACH, HANDLE_REACH);
@@ -3826,14 +3797,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             let window = placed.get_untracked();
             let grounds = untrack(|| dock.grounds());
             let reach = reach();
-            let walls = walls.get_untracked();
             let limit = |origin: Pos2| {
-                reachable_origin(
-                    Rect::from_min_size(origin, window.size()),
-                    &grounds,
-                    reach,
-                    walls,
-                )
+                reachable_origin(Rect::from_min_size(origin, window.size()), &grounds, reach)
             };
             let banding = motion().animates();
             let mut origin = window.min;
@@ -4053,7 +4018,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                         Rect::from_min_size(start.min + (press.pos - from), start.size());
                                                     let bounds = dock.rect.get_untracked().size();
                                                     let grounds = untrack(|| dock.grounds());
-                                                    let origin = reachable_origin(placed, &grounds, reach(), walls.get_untracked());
+                                                    let origin = reachable_origin(placed, &grounds, reach());
                                                     let banding = motion().animates();
                                                     let band = band.value();
                                                     let mut band = band.borrow_mut();
