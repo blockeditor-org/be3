@@ -61,7 +61,7 @@ async fn a_part_only_a_stash_made_offline_names_survives_a_collection() {
 
     harness.reconnect(&offline, owner.token()).await;
     offline.drain(|_| false).await.unwrap();
-    assert_eq!(offline.pending().commits, 0);
+    assert_eq!(offline.pending().operations, 0);
     assert!(
         offline.unsent().is_empty(),
         "the stash's hold was not sent once connected"

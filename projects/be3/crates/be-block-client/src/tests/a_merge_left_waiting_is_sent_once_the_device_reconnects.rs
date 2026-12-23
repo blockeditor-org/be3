@@ -55,7 +55,7 @@ async fn a_merge_left_waiting_is_sent_once_the_device_reconnects() {
     let Sealed::Sealed(merged) = merged else {
         panic!("the merge was not sealed");
     };
-    assert_eq!(offline.pending().commits, 2);
+    assert_eq!(offline.pending().operations, 2);
 
     let resumed = harness.offline(&owner, &refs, &store);
     harness.reconnect(&resumed, owner.token()).await;

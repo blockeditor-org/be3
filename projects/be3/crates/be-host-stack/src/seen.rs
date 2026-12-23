@@ -44,6 +44,9 @@ use crate::{
     worker::{History, PairingRequest, Shared},
 };
 
+/// How many of the operations waiting in the outbox `unsynced` names.
+pub(crate) const WAITING_NAMED: usize = 16;
+
 /// A part of `Seen` the worker and the copies it handed over share until the worker changes
 /// it: a write copies it first unless nothing else holds it (`Arc::make_mut`).
 pub struct Part<T>(Arc<T>);
@@ -313,7 +316,8 @@ pub struct Seen, delta SeenDelta {
     pub staged: Part<imbl::OrdMap<Uuid, Staged>>,
     pub unreadable: Part<imbl::OrdMap<Uuid, String>>,
     pub waiting: usize,
-    /// What the outbox held when `waiting` was counted, for `unsynced` to name.
+    /// The first `WAITING_NAMED` of what the outbox held when `waiting` was counted, for
+    /// `unsynced` to name.
     pub outbox: Vec<(String, Uuid)>,
     /// Counts finished drains of the outbox.
     pub drains: u64,
@@ -590,8 +594,7 @@ impl Seen {
         }
         let waiting = self.unsealed() + self.waiting;
         if waiting > 0 {
-            // Named in full, so a wait that never ends says what it waited on: whether the
-            // edits were never sealed or sat in the outbox with no drain to send them.
+            // Named, so a wait that never ends says what it waited on: whether the edits were never sealed or sat in the outbox with no drain to send them.
             let outbox: Vec<String> = self
                 .outbox
                 .iter()
@@ -603,7 +606,7 @@ impl Seen {
                 .map(ToString::to_string)
                 .collect();
             reasons.push(format!(
-                "{waiting} edit(s) wait to be sent: {} unsealed [{}], {} in the outbox [{}]; {} drain(s) ended, {}; the last left [{}]; errors: {:?}, {:?}",
+                "{waiting} edit(s) wait to be sent: {} unsealed [{}], {} in the outbox, first [{}]; {} drain(s) ended, {}; the last left [{}]; errors: {:?}, {:?}",
                 self.unsealed(),
                 unsealed.join("; "),
                 self.waiting,
