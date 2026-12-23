@@ -65,6 +65,14 @@ impl<K: Clone + Ord + 'static> Counted<K> {
         })
     }
 
+    /// An answer about `key` came and is kept, in case `key` is held again before `take_changed`
+    /// is acted on: one nothing holds has that done, which forgets it if nothing does by then.
+    pub(crate) fn heard(&self, key: &K) {
+        if !self.holds(key) {
+            self.changed.set(true);
+        }
+    }
+
     pub(crate) fn holds(&self, key: &K) -> bool {
         self.held.borrow().contains_key(key)
     }

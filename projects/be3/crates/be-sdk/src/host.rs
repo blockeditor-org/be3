@@ -1203,6 +1203,7 @@ impl EditorHost {
     }
 
     pub fn set_history(&self, block_id: Uuid, history: BlockHistory) {
+        self.graph.watches.heard(&Subject::History(block_id));
         self.histories.borrow_mut().insert(block_id, history);
         self.push(Pushed::Histories);
     }
@@ -1217,6 +1218,7 @@ impl EditorHost {
     }
 
     pub fn set_head(&self, block: Uuid, head: HeadRead) {
+        self.graph.watches.heard(&Subject::Head(block));
         self.heads.borrow_mut().insert(block, head);
         self.push(Pushed::Heads);
     }
@@ -1243,9 +1245,7 @@ impl EditorHost {
     }
 
     pub fn set_search(&self, search: crate::Search, results: crate::SearchResults) {
-        if !self.watched_searches.holds(&search) {
-            return;
-        }
+        self.watched_searches.heard(&search);
         self.searches.borrow_mut().insert(search, results);
         self.push(Pushed::Searches);
     }
