@@ -3,7 +3,7 @@ use super::*;
 const UPRIGHT: Vec2 = Vec2::new(936.0, 1248.0);
 
 #[test]
-fn a_session_opened_on_an_upright_tablet_fills_it_until_the_person_restores_its_window() {
+fn a_session_opened_on_an_upright_tablet_fills_it_until_the_person_resizes_it() {
     let (mut fixture, sessions) = Fixture::new().with_sessions(&[("Notes", WORKSPACE_EDITOR)]);
     fixture.test.set_size(UPRIGHT);
     fixture.settle();
@@ -28,12 +28,13 @@ fn a_session_opened_on_an_upright_tablet_fills_it_until_the_person_restores_its_
         .test
         .snapshot("a_session_opened_on_an_upright_tablet_fills_it");
 
-    assert!(fixture.test.host_key(Modifiers::LOGO, Key::ArrowDown));
+    let edge = Pos2::new(filling.center().x, filling.bottom() + 1.0);
+    fixture.test.drag(edge, edge - Vec2::new(0.0, 400.0));
     fixture.settle();
-    let restored = session(&fixture);
+    let resized = session(&fixture);
     assert!(
-        restored.width() < 800.0,
-        "restored, it floats: {restored:?}"
+        (resized.height() - filling.height() + 400.0).abs() < 4.0,
+        "made shorter, it fills no more: {resized:?}"
     );
 
     let mut resumed = Fixture::holding(fixture.saved());
@@ -41,7 +42,7 @@ fn a_session_opened_on_an_upright_tablet_fills_it_until_the_person_restores_its_
     resumed.settle();
     assert_eq!(
         session(&resumed),
-        restored,
+        resized,
         "after a restart it is as it was left"
     );
 }

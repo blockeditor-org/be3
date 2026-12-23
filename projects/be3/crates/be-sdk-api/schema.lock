@@ -575,13 +575,6 @@ struct DisplaysDisplaysWatchNewArgs
 
 struct DisplaysDisplaysWatchNextArgs
 
-struct DisplaysScreenInputWatchNewArgs
-
-struct DisplaysScreenInputWatchNextArgs
-
-struct DisplaysSetScreenInputArgs
-  1 input
-
 enum DockAlign
   1 Start
   2 Center
@@ -704,10 +697,6 @@ enum DockEdge
   2 Bottom
   3 Left
   4 Right
-
-struct DockFullscreen
-  1 tab
-  2 area
 
 struct DockGroup
   1 key
@@ -1035,7 +1024,7 @@ struct FrameReport
   11 description
   12 retired actions
   13 anchored
-  14 work_area
+  14 retired work_area
   15 backdrop
   16 laid_view
 
@@ -2103,15 +2092,6 @@ struct ScreenDamage
 
 newtype ScreenId
 
-struct ScreenInput
-  1 walls
-  2 regions
-
-struct ScreenInputState
-  1 walls
-  2 regions
-  3 touch_downs
-
 struct ScreenLayout
   1 screens
 
@@ -2129,19 +2109,6 @@ struct ScreenPlacement
   7 scale_factor_millis
   8 raster_millis
 
-struct ScreenRegion
-  1 id
-  2 rect
-  3 captures_touch
-
-struct ScreenRegionState
-  1 id
-  2 pointer
-  3 touch_downs
-  4 touch
-  5 lifts
-  6 lifted
-
 struct ScreenRequest
   1 screen
   2 instance
@@ -2157,24 +2124,6 @@ struct ScreenRequest
   12 fit
   13 retired view_frame
   14 shown
-
-enum ScreenSide
-  1 Top
-  2 Bottom
-  3 Left
-  4 Right
-
-struct ScreenWall
-  1 id
-  2 display
-  3 side
-  4 start
-  5 end
-
-struct ScreenWallState
-  1 id
-  2 against
-  3 pushed
 
 struct ScreenWindow
   1 screen
@@ -2743,10 +2692,6 @@ struct WindowsPicksWindowsWatchNewArgs
 
 struct WindowsPicksWindowsWatchNextArgs
 
-struct WindowsSuperKeptWatchNewArgs
-
-struct WindowsSuperKeptWatchNextArgs
-
 struct WindowsUnpickArgs
   1 window
 
@@ -2814,9 +2759,9 @@ interface displays
   2 displays_watch.next
   3 desktop_bar_watch.new
   4 desktop_bar_watch.next
-  5 screen_input_watch.new
-  6 screen_input_watch.next
-  7 set_screen_input
+  5 retired screen_input_watch.new
+  6 retired screen_input_watch.next
+  7 retired set_screen_input
 
 interface dock
   1 dock_watch.new
@@ -2962,7 +2907,7 @@ interface windows
   6 picks_windows_watch.next
   7 pickable_windows_watch.new
   8 pickable_windows_watch.next
-  9 super_kept_watch.new
-  10 super_kept_watch.next
+  9 retired super_kept_watch.new
+  10 retired super_kept_watch.next
   11 pick
   12 unpick

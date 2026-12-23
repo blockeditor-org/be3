@@ -20,6 +20,20 @@ fn a_child_of_the_outermost_that_withdraws_its_dock_stays_until_it_is_placed() {
     docks.placed(ROOT, &[], None);
     assert!(docks.docked(OUTER), "and while it lays out the tab again");
 
+    docks.hear_outermost(vec![DockMessage::Host(DockChildHosted {
+        child: DockChild {
+            instance: ROOT,
+            child: OUTERMOST,
+        },
+        hold: DockHold::Hosted(DockHosted {
+            visible: vec![path(&[], 100)],
+            ..hosted_by_root()
+        }),
+        seen: 0,
+    })]);
     host(&mut docks, DockHold::Released);
-    assert!(!docks.docked(OUTER), "it goes once its tab does");
+    assert!(
+        !docks.docked(OUTER),
+        "it goes once let go while its tab shows"
+    );
 }

@@ -109,6 +109,8 @@ struct Outermost {
     instance: EditorInstanceId,
     declared: BTreeMap<ViewId, DockDeclaration>,
     updates: Vec<DockUpdate>,
+    /// The tabs of its main view's dock whose bodies show.
+    visible: Vec<DockTabPath>,
 }
 
 impl Docks {
@@ -131,6 +133,7 @@ impl Docks {
                 instance,
                 declared: BTreeMap::new(),
                 updates: Vec::new(),
+                visible: Vec::new(),
             });
             self.declare_outermost();
         }
@@ -146,9 +149,20 @@ impl Docks {
 
     /// Hears what the dock hosting the outermost instance's says of it.
     pub fn hear_outermost(&mut self, messages: Vec<DockMessage>) {
-        let Some(instance) = self.outermost.as_ref().map(|held| held.instance) else {
+        let Some(outermost) = &mut self.outermost else {
             return;
         };
+        let instance = outermost.instance;
+        for message in &messages {
+            if let DockMessage::Host(host) = message
+                && host.child.child == OUTERMOST
+            {
+                outermost.visible = match &host.hold {
+                    DockHold::Hosted(hosted) => hosted.visible.clone(),
+                    DockHold::Placing | DockHold::Released => Vec::new(),
+                };
+            }
+        }
         for message in messages {
             let update = match message {
                 DockMessage::Host(host) => DockUpdate::Hosted(DockHostedView {
@@ -916,10 +930,10 @@ impl Docks {
             DockHold::Released => self.held.remove(&(root, child)),
             DockHold::Hosted(_) | DockHold::Placing => self.held.insert((root, child)),
         };
+        if matches!(hold, DockHold::Released) {
+            self.let_go(root, child);
+        }
         if self.joins(root) {
-            if matches!(hold, DockHold::Released) {
-                self.let_go(root, child);
-            }
             return;
         }
         let Some(record) = self
@@ -961,7 +975,7 @@ impl Docks {
         self.refresh();
     }
 
-    /// The docked `placer` let `child` go while the tab it was placed in shows: the tab stays
+    /// `placer`, whose dock another holds, let `child` go while the tab it was placed in shows: the tab stays
     /// without it. One let go as its tab is hidden, whose body goes with it, stays open for when
     /// the tab shows again.
     fn let_go(&mut self, placer: EditorInstanceId, child: ChildId) {
@@ -970,11 +984,12 @@ impl Docks {
             return;
         };
         let tab = DockTabPath::own(record.tab);
-        if self
-            .hosted
-            .get(&placer)
-            .is_some_and(|hosted| hosted.visible.contains(&tab))
-        {
+        let outermost = self.outermost.as_ref();
+        let visible = match outermost.filter(|held| held.instance == placer) {
+            Some(outermost) => Some(&outermost.visible),
+            None => self.hosted.get(&placer).map(|hosted| &hosted.visible),
+        };
+        if visible.is_some_and(|visible| visible.contains(&tab)) {
             record.placed = false;
             record.let_go = true;
             self.refresh();
