@@ -144,11 +144,12 @@ pub(crate) fn wraps_of(
 }
 
 /// Whether `wrap`, sealed by `sender`, opens for the account it is for, by the keys its sender
-/// says it sealed it with: not once the account took a new phrase, nor, from anyone but a
-/// contact, once the sender did. The account opens a stranger's by the key the logs name now,
-/// and a contact's by the one it verified, whose devices seal it again as they follow the
-/// contact. Either phrase may be taken before the wrap is stored or after. A wrap under a key
-/// always does.
+/// says it sealed it with: not once the account took a new phrase, nor once the sender did,
+/// unless a contact whose key change waits in the account's mailbox. The account opens a
+/// stranger's by the key the logs name now, and a contact's by the one it verified: its devices
+/// seal it again as they follow the change, and one they followed already, or a new link
+/// replaced, leaves nothing to open it by. Either phrase may be taken before the wrap is stored or
+/// after. A wrap under a key always does.
 fn opens(connection: &Connection, sender: Uuid, wrap: &WrappedKey) -> Result<bool, ServerError> {
     let WrappedBy::Account(account) = wrap.wrapped_by else {
         return Ok(true);
@@ -158,7 +159,23 @@ fn opens(connection: &Connection, sender: Uuid, wrap: &WrappedKey) -> Result<boo
     };
     Ok(current(wrap.sealed_to, account)?
         && (current(wrap.sealed_by, sender)?
-            || crate::contacts::is_contact(connection, account, sender)?))
+            || crate::store::mailbox::holds_key_change(connection, account, sender)?))
+}
+
+/// The organizations where `sender` sealed `account` a key.
+pub(crate) fn sealed_between(
+    connection: &Connection,
+    sender: Uuid,
+    account: Uuid,
+) -> Result<BTreeSet<Uuid>, ServerError> {
+    let mut statement = connection.prepare_cached(
+        "SELECT DISTINCT organization_id FROM wrapped_keys WHERE wrapped_by = ?1 AND sender = ?2",
+    )?;
+    let by = encode_wrapped_by(WrappedBy::Account(account));
+    let rows = statement.query_map(params![by, sender.to_string()], |row| {
+        row.get::<_, String>(0)
+    })?;
+    rows.map(|row| parse_uuid(&row?)).collect()
 }
 
 /// Whether one of `wraps`, all of one key, opens for `account` (`opens`), from anyone but the
@@ -1572,7 +1589,7 @@ impl ServerStore {
         self.with_database(move |_, database| {
             let public = recovery_key_of(database, account)?;
             let mut statement = database.prepare(
-                "SELECT organization_id, key_id, sender, sealed FROM wrapped_keys
+                "SELECT organization_id, key_id, sender, sealed_by, sealed FROM wrapped_keys
                  WHERE wrapped_by = ?1 ORDER BY organization_id, key_id",
             )?;
             let rows =
@@ -1581,16 +1598,18 @@ impl ServerStore {
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
-                        row.get::<_, Vec<u8>>(3)?,
+                        row.get::<_, Option<[u8; 32]>>(3)?,
+                        row.get::<_, Vec<u8>>(4)?,
                     ))
                 })?;
             let mut sealed = Vec::new();
             for row in rows {
-                let (organization, key, sender, bytes) = row?;
+                let (organization, key, sender, sealed_by, bytes) = row?;
                 sealed.push(SealedKey {
                     organization: parse_uuid(&organization)?,
                     key: parse_uuid(&key)?,
                     sender: parse_uuid(&sender)?,
+                    sealed_by,
                     sealed: bytes,
                 });
             }
@@ -1879,7 +1898,7 @@ impl ServerStore {
                 };
                 transaction.execute(
                     "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6,
-                        sealed_by = CASE WHEN ?5 = ?7 THEN ?6 ELSE sealed_by END
+                        sealed_by = ?7
                      WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3",
                     params![
                         organization.to_string(),
@@ -1888,7 +1907,7 @@ impl ServerStore {
                         key.sealed,
                         sender.to_string(),
                         public,
-                        account.to_string()
+                        key.sealed_by
                     ],
                 )?;
             }
@@ -1919,9 +1938,9 @@ impl ServerStore {
                 // (`RecoverySecret::seal_as_from`); as from the account, it is its own.
                 let updated = transaction.execute(
                     "UPDATE wrapped_keys SET sealed = ?4, sender = ?5, sealed_to = ?6,
-                        sealed_by = CASE WHEN ?5 = ?7 THEN ?6 ELSE sealed_by END
+                        sealed_by = ?7
                      WHERE organization_id = ?1 AND key_id = ?2 AND wrapped_by = ?3
-                        AND (sender = ?5 OR ?5 = ?7)",
+                        AND (sender = ?5 OR ?5 = ?8)",
                     params![
                         key.organization.to_string(),
                         key.key.to_string(),
@@ -1929,6 +1948,7 @@ impl ServerStore {
                         key.sealed,
                         key.sender.to_string(),
                         to,
+                        key.sealed_by,
                         account.to_string()
                     ],
                 )?;
@@ -2069,6 +2089,7 @@ fn with_staged(
             organization,
             key,
             sender: account,
+            sealed_by: Some(public),
             sealed,
         };
         keys.insert((organization, key), (sealed, !unopened));

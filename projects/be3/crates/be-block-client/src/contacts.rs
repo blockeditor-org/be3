@@ -1208,6 +1208,7 @@ fn resealed_from(
                     .seal_as_from(&now, account.into_bytes(), key.key.as_bytes(), &plain)
                     .ok()?,
                 sender: contact,
+                sealed_by: Some(now.public.0),
                 ..key.clone()
             })
         })
@@ -1303,6 +1304,7 @@ pub fn new_identity(
                 sealed: fresh
                     .seal_for(account.into_bytes(), &mine, key.key.as_bytes(), &plain)
                     .ok()?,
+                sealed_by: Some(mine.public.0),
                 ..key
             });
             continue;
@@ -1326,6 +1328,7 @@ pub fn new_identity(
         {
             sealed.push(SealedKey {
                 sealed: resealed,
+                sealed_by: Some(sender.public.0),
                 ..key
             });
         }

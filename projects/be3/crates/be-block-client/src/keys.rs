@@ -1023,6 +1023,7 @@ impl KeyBook {
                 organization: self.organization,
                 key: wrap.key,
                 sender: wrap.sender,
+                sealed_by: Some(public.0),
                 sealed,
             },
         );

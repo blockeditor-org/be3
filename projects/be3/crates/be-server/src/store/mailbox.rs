@@ -17,6 +17,8 @@
 //! not confirmed until they connect again by a link (`be_block_client::contacts::contacts`).
 //! Times are kept in milliseconds.
 
+use std::collections::BTreeSet;
+
 use be_block_protocol::{ErrorCode, Letter, Message};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
@@ -113,6 +115,22 @@ pub(crate) fn leave(
     Ok(())
 }
 
+/// Whether a key change of `from`'s waits in `account`'s mailbox, not yet followed.
+pub(crate) fn holds_key_change(
+    connection: &Connection,
+    account: Uuid,
+    from: Uuid,
+) -> Result<bool, ServerError> {
+    Ok(connection
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM mailbox
+             WHERE account_id = ?1 AND sender_id = ?2 AND kind = 'key-change')",
+        )?
+        .query_row(params![account.to_string(), from.to_string()], |row| {
+            row.get(0)
+        })?)
+}
+
 /// Deletes what `a` and `b` left in each other's mailboxes, as they stop being contacts. An
 /// accepted link's card goes with the link itself, which `remove_contact` deletes in the same
 /// transaction, so no link is left to finish without its card. A record of the other as a
@@ -162,20 +180,26 @@ impl ServerStore {
         .await
     }
 
-    /// Deletes a message from the account's mailbox; answers whether there was one to delete. A
-    /// notice in its hold is refused.
-    pub async fn delete_message(&self, account: Uuid, id: u64) -> Result<bool, ServerError> {
+    /// Deletes a message from the account's mailbox; answers whether there was one to delete,
+    /// with the organizations whose key work it may change: the last key change of a contact's
+    /// leaves what that contact sealed the account there opening by its current key alone
+    /// (`keys::opens`). A notice in its hold is refused.
+    pub async fn delete_message(
+        &self,
+        account: Uuid,
+        id: u64,
+    ) -> Result<Option<BTreeSet<Uuid>>, ServerError> {
         self.with_database(move |_, database| {
             let transaction = be_lib_sqlite_schema::write_transaction(database)?;
-            let found: Option<(String, i64)> = transaction
+            let found: Option<(String, i64, Option<String>)> = transaction
                 .query_row(
-                    "SELECT kind, created FROM mailbox WHERE id = ?1 AND account_id = ?2",
+                    "SELECT kind, created, sender_id FROM mailbox WHERE id = ?1 AND account_id = ?2",
                     params![id as i64, account.to_string()],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .optional()?;
-            let Some((kind, created)) = found else {
-                return Ok(false);
+            let Some((kind, created, sender)) = found else {
+                return Ok(None);
             };
             if kind == "notice"
                 && created > crate::outside::current().system_milliseconds() - NOTICE_HOLD
@@ -186,8 +210,18 @@ impl ServerStore {
                 ));
             }
             transaction.execute("DELETE FROM mailbox WHERE id = ?1", [id as i64])?;
+            let sender = sender
+                .filter(|_| kind == "key-change")
+                .map(|sender| parse_uuid(&sender))
+                .transpose()?;
+            let organizations = match sender {
+                Some(sender) if !holds_key_change(&transaction, account, sender)? => {
+                    crate::keys::sealed_between(&transaction, sender, account)?
+                }
+                _ => BTreeSet::new(),
+            };
             transaction.commit()?;
-            Ok(true)
+            Ok(Some(organizations))
         })
         .await
     }

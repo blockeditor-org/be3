@@ -45,6 +45,7 @@ async fn a_key_sealed_again_keeps_its_sender_or_takes_the_accounts() {
                 organization,
                 key,
                 sender,
+                sealed_by: None,
                 sealed: sealed.to_vec(),
             }],
         })

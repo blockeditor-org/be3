@@ -2786,13 +2786,18 @@ impl Client {
             }
             Op::DeleteMessage(id) => {
                 let account = admitted.account()?;
-                if connection.store.delete_message(account, id).await? {
+                if let Some(organizations) = connection.store.delete_message(account, id).await? {
                     connection
                         .after(After::Tell {
                             account,
                             push: Push::MailboxChanged,
                         })
                         .await;
+                    for organization in organizations {
+                        connection
+                            .after(After::KeyWorkChangedForAll { organization })
+                            .await;
+                    }
                 }
                 Ok(Done::Nothing)
             }

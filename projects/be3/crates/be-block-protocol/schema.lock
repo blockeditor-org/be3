@@ -886,6 +886,7 @@ struct SealedKey
   2 key
   3 sender
   4 sealed
+  5 sealed_by
 
 newtype Secret
 
