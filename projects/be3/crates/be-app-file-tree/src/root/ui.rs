@@ -907,13 +907,8 @@ fn land_arrival(editor: Editor, block: &ClipBlock, action: DropAction, folder: U
     let host = editor.host();
     let (id, block_type) = (block.id, block.block_type);
     match action {
-        // Moved out of wherever it was; a block in no place (not yet known here) is placed.
-        DropAction::Move => match source_of(editor, block) {
-            source @ (BlockParent::Block(_) | BlockParent::Root | BlockParent::Unfiled) => {
-                host.move_block(id, block_type, source, folder, false);
-            }
-            BlockParent::Detached => host.place_block(id, block_type, folder, false),
-        },
+        // Out of wherever it was, which the host knows of blocks no row here lists.
+        DropAction::Move => host.place_block(id, block_type, folder, false),
         DropAction::Reference => host.place_block(id, block_type, folder, true),
         DropAction::Copy => {
             let asked = host.copy_blocks(id, BlockParent::Block(folder));
