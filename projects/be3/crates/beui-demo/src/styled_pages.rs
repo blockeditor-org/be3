@@ -398,9 +398,6 @@ fn EditCounter() -> NodeId {
 #[component]
 fn FullscreenTab() -> NodeId {
     let control = use_dock_tab();
-    if let Some(control) = control.as_ref() {
-        control.offer_fullscreen();
-    }
     let shown = create_memo(move || control.as_ref().is_some_and(|control| control.fullscreen()));
     let label = create_memo(move || match shown.get() {
         true => "Leave fullscreen".to_owned(),
@@ -482,15 +479,14 @@ fn TabSettings() -> NodeId {
 #[sample]
 #[component]
 fn NoticeTab() -> NodeId {
-    let noticed = create_signal(false);
-    let notice = create_memo(move || {
-        noticed
-            .get()
-            .then(|| "Press Escape to come back".to_owned())
+    // The `notice` of the `DockTab` this page is in.
+    let PageNotice(notice) = use_context().expect("the page is in a tab");
+    let noticed = create_memo(move || notice.with(Option::is_some));
+    on_cleanup(move || {
+        if notice.is_alive() {
+            notice.set(None);
+        }
     });
-    if let Some(control) = use_dock_tab() {
-        control.show_notice(notice);
-    }
     let label = create_memo(move || match noticed.get() {
         true => "Hide the notice".to_owned(),
         false => "Show a notice in this tab".to_owned(),
@@ -502,7 +498,10 @@ fn NoticeTab() -> NodeId {
                     @test_id="demo.notice"
                     label
                     variant=ButtonVariant::Secondary
-                    on_click={move || noticed.update(|noticed| *noticed = !*noticed)}
+                    on_click={move || {
+                        let shown = noticed.get_untracked();
+                        notice.set((!shown).then(|| "Press Escape to come back".to_owned()));
+                    }}
                 />
             </List>
             <Text style=TextStyle::CAPTION>

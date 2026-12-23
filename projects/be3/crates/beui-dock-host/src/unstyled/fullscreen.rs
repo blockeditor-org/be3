@@ -38,7 +38,7 @@ impl super::State {
     }
 
     pub(super) fn offers_fullscreen(&self, tab: TabId) -> bool {
-        self.offers.with(|offers| offers.contains_key(&tab))
+        self.may_fullscreen.call(tab)
     }
 
     pub(super) fn away_from(&self, shown: Memo<Option<TabId>>) -> Memo<Option<TabId>> {

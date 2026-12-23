@@ -564,6 +564,10 @@ fn switch_tabs_with_alt_q(layout: DockHostLayout) {
     });
 }
 
+/// What the page's tab shows in place of its title: its `DockTab`'s `notice`.
+#[derive(Clone, Copy)]
+pub(crate) struct PageNotice(pub(crate) Signal<Option<String>>);
+
 #[sample]
 #[component]
 fn DemoShell() -> NodeId {
@@ -604,18 +608,24 @@ fn DemoShell() -> NodeId {
                                     documents={pages.documents}
                                 >|document: DockDocument<TabId, Page, Page>| {
                                     let page = document.content();
+                                    let notice = create_signal(None);
                                     view! {
                                         <DockTab
                                             id={document.key()}
                                             title={move || page.get().title().to_owned()}
                                             icon={move || page.get().icon().to_owned()}
+                                            notice
+                                            may_fullscreen={move || page.get() == Page::Docking}
                                             on_close={move || pages.close(document)}
                                         >
-                                            <DockDocumentBody document>|page: ReadSignal<Page>|
-                                                <Container>|_|
-                                                    <PageView page={page.get_untracked()} />
-                                                </Container>
-                                            </DockDocumentBody>
+                                            <DockDocumentBody document>|page: ReadSignal<Page>| {
+                                                provide_context(PageNotice(notice));
+                                                view! {
+                                                    <Container>|_|
+                                                        <PageView page={page.get_untracked()} />
+                                                    </Container>
+                                                }
+                                            }</DockDocumentBody>
                                         </DockTab>
                                     }
                                 }</DockDocumentTabs>
