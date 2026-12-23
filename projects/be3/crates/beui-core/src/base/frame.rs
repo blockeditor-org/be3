@@ -363,6 +363,10 @@ impl Element for FrameNode {
         }
     }
 
+    fn shows(&self, doc: &Document) -> bool {
+        !self.collapsed && (!self.host || doc.any_shows(self.child))
+    }
+
     fn pass_insets(&self, doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
         if let Some(child) = self.child {
             offer(child, self.insets(doc.pixel_grid()).passed(offered));

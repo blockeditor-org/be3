@@ -15,7 +15,7 @@ use be_lib_window_system::file_picker::FilePickId;
 use be_lib_window_system::file_saver::FileSaveId;
 use beui_types::{
     ActionGroup, ClipItem, FileFilter, FilePick, FileSave, HostPlacement, PreferenceLayer,
-    PreferenceSource, Preferences, SavedFile,
+    PreferenceSource, Preferences, SavedFile, Sides,
 };
 
 /// The clock a context's frames are timed by (`Context::clock`): the system's while it runs, or
@@ -607,6 +607,40 @@ impl<'a> Windows<'a> {
     /// The size `window` last reported.
     pub fn size(&self, window: WindowId) -> Option<Vec2> {
         self.context.inner.windows.size(window)
+    }
+
+    /// How far in from each side of the program's own window the platform keeps it clear, in
+    /// points: the system's bars, a notch, the soft keyboard.
+    pub fn safe_area(&self) -> Sides {
+        self.context.inner.windows.safe_area.get()
+    }
+
+    /// Sets `safe_area`, as the platform reports it.
+    pub fn set_safe_area(&self, area: Sides) {
+        self.context.inner.windows.safe_area.set(area)
+    }
+
+    /// What the safe area leaves of the program's own window `rect`.
+    pub fn clear_of(&self, rect: Rect) -> Rect {
+        let clear = self.safe_area().inside(rect);
+        self.context.inner.windows.cleared.set((rect, clear));
+        clear
+    }
+
+    /// What the window keeps clear beside `rect`: on each side of it that lies at the edge of
+    /// what `clear_of` left.
+    pub(crate) fn insets_beside(&self, rect: Rect) -> Sides {
+        let (window, clear) = self.context.inner.windows.cleared.get();
+        let beside = |at: f32, clear: f32, window: f32| match at == clear {
+            true => (window - clear).abs(),
+            false => 0.0,
+        };
+        Sides::new(
+            beside(rect.left(), clear.left(), window.left()),
+            beside(rect.top(), clear.top(), window.top()),
+            beside(rect.right(), clear.right(), window.right()),
+            beside(rect.bottom(), clear.bottom(), window.bottom()),
+        )
     }
 
     /// Where the host last placed `window`.

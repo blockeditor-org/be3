@@ -177,6 +177,12 @@ pub trait Element: Any {
         false
     }
 
+    /// Whether anything is shown where the node is placed, as nothing is of an overlay or of what
+    /// holds only overlays: a list's first and last insets go to what is.
+    fn shows(&self, _doc: &Document) -> bool {
+        !self.collapsed()
+    }
+
     /// Hands `offer` each child with the insets the node passes it, `offered` those itself
     /// (`beui_types::insets`). One that says nothing passes none.
     fn pass_insets(&self, _doc: &Document, _offered: Sides, _offer: &mut dyn FnMut(NodeId, Sides)) {

@@ -71,7 +71,8 @@ Without KVM, most phone behaviour still reproduces headless at phone size:
 
 - Lock and unlock: `drive blur` and `drive focus` stand in.
 - The keyboard opening: `drive resize 390x480@3`. On API 30 and later the keyboard's inset
-  shrinks the area be-host lays out (`BeuiView`'s window insets, projects/be3/crates/beui-platform-android).
+  shrinks the area be-host lays out in, and a page's scroll goes on under the keyboard
+  (`BeuiView`'s window insets, projects/be3/crates/beui-platform-android).
 - The back gesture: `drive back` is a whole one; `drive back left` (or `right`) starts one and
   leaves it running, `drive back 0.5` moves it, and `drive back commit` or `back cancel` ends it.
 - Offline: host tests have `HostTest::offline` (a drop the device notices at once) and

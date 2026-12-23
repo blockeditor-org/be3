@@ -35,7 +35,12 @@ impl DisplayShown {
 
     /// What it shows of the desktop.
     pub(super) fn area(&self) -> Rect {
-        Rect::from_min_size(self.at, self.size.rect().size())
+        self.size.rect().translate(self.at.to_vec2())
+    }
+
+    /// What of that is clear of what covers the window's edges: where the session shows.
+    pub(super) fn clear(&self) -> Rect {
+        self.size.clear().translate(self.at.to_vec2())
     }
 }
 
@@ -85,7 +90,7 @@ impl Displays {
             .windows
             .iter()
             .find(|shown| shown.window.is_none())
-            .map_or_else(Window::default, |shown| Window::of(&shown.size));
+            .map_or_else(Window::default, Window::of);
         let origin = request
             .displays
             .first()
@@ -99,7 +104,7 @@ impl Displays {
                 window: Some(window.raw()),
                 display: at,
                 at: pos2(display.x - origin.x, display.y - origin.y),
-                size: Window::of(&self.opened.size(*window)?),
+                size: Window::of(&self.opened.shown(*window)?),
             })
         });
         std::iter::once(DisplayShown::main(main))

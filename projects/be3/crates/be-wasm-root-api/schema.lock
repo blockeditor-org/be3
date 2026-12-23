@@ -465,6 +465,12 @@ enum PushSync
   3 Subscribe
   4 Unsubscribe
 
+struct SafeArea
+  1 left
+  2 top
+  3 right
+  4 bottom
+
 struct ShownNotification
   1 title
   2 body
@@ -473,6 +479,7 @@ struct ShownNotification
 struct ShownWindow
   1 window
   2 size
+  3 safe_area
 
 struct StatisticRow
   1 heading

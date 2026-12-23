@@ -253,10 +253,11 @@ impl Root {
                 }
             },
         );
-        let Ok(surface) = surface else {
+        let Ok(mut surface) = surface else {
             // The palette is a convenience: one that cannot be drawn stays closed.
             return;
         };
+        window.fill(&mut surface);
         *self.palette.borrow_mut() = Some(Palette {
             surface,
             rows,
@@ -617,9 +618,9 @@ impl Root {
     }
 
     /// Lays the palette out over the whole window as it is now.
-    pub(super) fn palette_resize(&self, whole: (u32, u32), raster: f32) {
+    pub(super) fn palette_resize(&self, window: Window) {
         if let Some(palette) = &mut *self.palette.borrow_mut() {
-            palette.surface.resize(whole, raster);
+            window.fill(&mut palette.surface);
         }
     }
 
