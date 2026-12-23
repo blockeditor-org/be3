@@ -372,7 +372,7 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                         />
                         <Button
                             label="Another key…"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             disabled={read_only}
                             @node_ref={&add_held}
                             @test_id={id("add-held")}
@@ -549,7 +549,7 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                     <Button
                         label="Duplicate"
                         glyph={Some(ICON_COPY)}
-                        variant=ButtonVariant::Ghost
+                        role=ButtonRole::Quiet
                         disabled={read_only}
                         @test_id={id("duplicate")}
                         on_click={move || edits.change.call(Change::DuplicateRule(group, rule))}
@@ -557,7 +557,7 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                     <Button
                         label="Delete remap"
                         glyph={Some(ICON_TRASH)}
-                        variant=ButtonVariant::Ghost
+                        role=ButtonRole::Quiet
                         disabled={read_only}
                         @test_id={id("remove")}
                         on_click={move || edits.change.call(Change::RemoveRule(group, rule))}
@@ -685,7 +685,7 @@ fn RemovableKeys(
                             glyph={Some(ICON_X)}
                             icon_only=true
                             size=ButtonSize::Small
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             disabled={disabled}
                             @test_id={control_id}
                             on_click={move || remove.call(removed.clone())}
@@ -804,7 +804,7 @@ fn StepTile(
                     glyph={Some(ICON_X)}
                     icon_only=true
                     size=ButtonSize::Small
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     disabled={edits.read_only}
                     @test_id={id("remove")}
                     on_click={move || edit(RuleEdit::RemoveStep(step))}

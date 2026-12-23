@@ -14,7 +14,7 @@ fn a_modal_with_nothing_to_focus_hears_escape() {
     let aimed = create_signal(false);
     let document = build_node(move || {
         view! {
-            <Popover @node_ref=&popover label="Tools" open={shown}>|_: PopupHandle|
+            <Button @node_ref=&popover label="Tools" open={shown}>|_: PopupHandle|
                 <List spacing=8.0>
                     <Button
                         @node_ref=&opener
@@ -26,7 +26,7 @@ fn a_modal_with_nothing_to_focus_hears_escape() {
                         <Text color=Color32::WHITE>"Nothing here takes the focus"</Text>
                     </Fullscreen>
                 </List>
-            </Popover>
+            </Button>
         }
     });
     let mut harness = Harness::new(document);

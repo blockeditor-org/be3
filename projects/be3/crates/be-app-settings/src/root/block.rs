@@ -239,7 +239,7 @@ fn KindAbove(editor: Editor, kind: Uuid, set: Memo<SetKind>) -> NodeId {
         <SettingsRow label={move || kind_name(editor, kind)} description={source}>
             <Button
                 label="Open its settings"
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 @test_id={format!("settings.above.{kind}.open")}
                 on_click={open}
             />

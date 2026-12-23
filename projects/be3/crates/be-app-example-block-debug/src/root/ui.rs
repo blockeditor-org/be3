@@ -111,7 +111,7 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
 #[component]
 fn Preview(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
     view! {
-        <Popover label="Preview" @test_id={"block-debug.preview"}>|_|
+        <Button label="Preview" @test_id={"block-debug.preview"}>|_|
             <Frame width={Length::Size(PREVIEW.0)} height={Length::Size(PREVIEW.1)}>
                 <ChildBlock
                     editor
@@ -121,7 +121,7 @@ fn Preview(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
                     @test_id={"block-debug.preview.child"}
                 />
             </Frame>
-        </Popover>
+        </Button>
     }
 }
 

@@ -293,7 +293,7 @@ pub(crate) fn BackButton(on_click: Callback<()>) -> NodeId {
             icon_only=true
             glyph=ICON_ARROW_LEFT
             label="Back"
-            variant=ButtonVariant::Ghost
+            role=ButtonRole::Quiet
             size=ButtonSize::Small
             @test_id={"desktop.quick.back"}
             on_click={move || on_click.call(())}

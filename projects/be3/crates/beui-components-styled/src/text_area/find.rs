@@ -4,7 +4,6 @@ use beui_components_unstyled::on_back;
 use beui_text_editor_core::FindDirection;
 
 use crate::Button;
-use crate::ButtonVariant;
 use crate::Icon;
 use crate::TextInput;
 use crate::ToggleButton;
@@ -130,14 +129,12 @@ fn ReplaceRow(state: TextAreaState, no_current: Memo<bool>, no_matches: Memo<boo
                 </Frame>
                 <Button
                     label="Replace"
-                    variant=ButtonVariant::Secondary
                     disabled={no_current}
                     @test_id={"text.find.replace"}
                     on_click={move || state.replace_match()}
                 />
                 <Button
                     label="Replace All"
-                    variant=ButtonVariant::Secondary
                     disabled={no_matches}
                     @test_id={"text.find.replace-all"}
                     on_click={move || state.replace_all_matches()}

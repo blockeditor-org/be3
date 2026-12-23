@@ -21,7 +21,7 @@ fn a_driver_around_space_clicks_by_name_from_either_side_and_shoots_the_scene() 
             <styled::List spacing=styled::Space::Md>
                 <Button
                     label="Press me"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || pressed.set(true)}
                 />
                 <Show value={pressed}>
@@ -29,7 +29,7 @@ fn a_driver_around_space_clicks_by_name_from_either_side_and_shoots_the_scene() 
                 </Show>
                 <Button
                     label="Then me"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || then.set(true)}
                 />
                 <Show value={then}>

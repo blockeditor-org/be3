@@ -31,7 +31,7 @@ fn sign_in() -> crate::primitives::Root {
                             autocomplete="one-time-code"
                         />
                         <List direction={crate::Direction::Horizontal} spacing=Space::Md>
-                            <Button label="Sign in" variant=ButtonVariant::Primary submit=true />
+                            <Button label="Sign in" role=ButtonRole::Primary submit=true />
                             <Link
                                 label="Forgot your password?"
                                 href={Some("/auth/forgot".to_owned())}

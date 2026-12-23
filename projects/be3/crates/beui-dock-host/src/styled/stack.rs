@@ -8,10 +8,9 @@ use crate::unstyled::{DockStackHandle, DockSwitcherCardHandle, DockSwitcherHandl
 use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
-use beui_components_styled::button::ButtonVariant;
+use beui_components_styled::button::ButtonRole;
 use beui_components_styled::empty_state::EmptyState;
 use beui_components_styled::list_row::ListRow;
-use beui_components_styled::menu_button::MenuButton;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize, TextStyle};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
@@ -71,7 +70,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                             @test_id={"dock.back"}
                             glyph=ICON_ARROW_LEFT
                             label="Back"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             on_click={back}
                         />
                     </Show>
@@ -348,18 +347,18 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                             @test_id={close_id.clone()}
                             glyph=ICON_X
                             label="Close tab"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             on_click={close}
                         />
                     })}
                     <Show value={offered}>
-                        <MenuButton
+                        <Button
                             icon_only=true
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             @test_id={menu_id.clone()}
                             label="More"
                             glyph=ICON_ELLIPSIS_VERTICAL
-                            items={view! {
+                            menu={view! {
                                 <unstyled::MenuNodes nodes={menu} test_prefix={menu_id.clone()} />
                             }}
                         />

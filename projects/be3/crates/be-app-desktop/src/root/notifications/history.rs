@@ -42,7 +42,7 @@ pub(crate) fn NotificationList(
                 <Spacer />
                 <Button
                     label="Clear all"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     disabled={empty}
                     @test_id={"desktop.notifications.clear"}
                     on_click={clear}
@@ -136,7 +136,7 @@ fn NotificationRow(
                 icon_only=true
                 glyph=ICON_X
                 label="Dismiss"
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 size=ButtonSize::Small
                 @test_id={format!("desktop.notifications.{id}.dismiss")}
                 on_click={move || notifications.dismiss(&[id])}

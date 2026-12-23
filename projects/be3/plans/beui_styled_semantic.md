@@ -19,8 +19,6 @@ radius, border, translate, rotate, opacity):
 - empty and loading states are ad hoc.
 
 **Parallel forms:**
-- 11 button kinds: `MenuButton`, `SplitButton` and `Popover` each repeat the button's `variant`,
-  `size`, `glyph` and `icon_only`;
 - 6 row kinds: `ListRow`, `ActionRow`, `SettingsRow`, `SettingsLink`, `MenuRows`, `TableRow`. Two roles stay apart
   (projects/be3/decisions/an_action_row_and_a_list_row_stay_two_components.md): an action row does something
   (a button shaped as a row), a list row is an item selected in a list or collection. The rest
@@ -28,8 +26,6 @@ radius, border, translate, rotate, opacity):
 - 5 toolbars: `ToolPill`, `ActionBar`, `FormatBar`, be-sdk-beui's `Toolbar` and the dock's bar
   surface;
 - 3 single choices: `RadioGroup`, `SegmentedControl`, `Select`.
-
-**States in public props:** Button's `capture_presses` and `press_focus`.
 
 ## Done means
 
@@ -42,17 +38,14 @@ radius, border, translate, rotate, opacity):
     whole-row button with a chevron and a modified mark) if that fits the code;
   - grouped action rows as a `Section` with a grouped look, replacing the 16 hand-built
     bordered `Frame`s.
-- One `Button` with a `role` (primary, normal, destructive, cancel, matching `ActionRole`) and an
-  optional `menu` or `popover`, replacing `ButtonVariant`, `ButtonSize`, `MenuButton`,
-  `SplitButton` and the button half of `Popover`. Its look follows its role, and the place it is
-  in: in a bar, a row or a menu a button is quiet by itself, with no prop for it, and anywhere
-  else a button that is `Ghost` today is the ordinary one. Density comes from `provide_density`.
+- A `Button`'s look follows its role, and the place it is in: in a bar, a row or a menu a button is
+  quiet by itself, with no prop for it, and anywhere else a button that is `ButtonRole::Quiet`
+  today is the ordinary one. That role and `ButtonSize` go. Density comes from `provide_density`.
 - One `Toolbar` of actions, replacing `ToolPill`,
   `ActionBar` and be-sdk-beui's `Toolbar`.
 - `SegmentedControl` and `RadioGroup` stay components of their own, on the parts of
   `unstyled::Choice`, and there is no styled `Tabs`: more views than fit in segments are rows that
   open pages (projects/be3/decisions/beui_segments_do_not_collapse.md).
-- Interaction state is never a prop (Button's `capture_presses` and `press_focus`).
 - Spacing keeps its sizes: `Page`, `Section` and `Form` decide the spacing that matters, and the
   rest is an app's own layout.
 
@@ -62,9 +55,8 @@ radius, border, translate, rotate, opacity):
    accessories and grouped `Section`s. Move every app; delete `ListRow` (styled's and unstyled's), `SettingsLink` (if
    merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
    projects/be3/plans/beui_collections.md steps 7 and 8, whose rows are `ListRow`s.
-7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
-   and the toolbar; every app moves. `SegmentedControl` and
-   `RadioGroup` stay, on the shared parts of `unstyled::Choice`.
+7. **One `Toolbar`, and buttons that look as their place does.** `ButtonRole::Quiet` and
+   `ButtonSize` go. Every app moves.
 9. **Settings.** Move be-app-settings onto the settings components left. Depends on: step 5.
 
 Order: 7; projects/be3/plans/beui_collections.md; 5; the rest. Each step updates the guides for what it changes.

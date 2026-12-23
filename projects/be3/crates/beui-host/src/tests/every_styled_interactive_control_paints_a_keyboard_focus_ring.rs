@@ -7,7 +7,7 @@ fn every_styled_interactive_control_paints_a_keyboard_focus_ring() {
     let controls: &[fn() -> NodeId] = &[
         || {
             view! {
-                <Button label="Button" variant=styled::ButtonVariant::Primary />
+                <Button label="Button" role=styled::ButtonRole::Primary />
             }
         },
         || {

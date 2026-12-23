@@ -33,9 +33,9 @@ pub fn RowsFixture() -> NodeId {
             </Frame>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Link label="Read more" on_click={move || chosen.set("the link".to_owned())} />
-                <SplitButton
+                <Button
                     label="Export"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="As PDF"
                             on_click={move || chosen.set("As PDF".to_owned())}

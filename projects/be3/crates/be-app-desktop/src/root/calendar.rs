@@ -84,7 +84,7 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> Nod
                 <Button
                     label="Open calendar"
                     glyph=ICON_CALENDAR_DAYS
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     disabled={move || block.with(Option::is_none)}
                     @test_id={"desktop.calendar.open"}
                     on_click={open}

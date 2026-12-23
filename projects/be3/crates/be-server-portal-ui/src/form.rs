@@ -49,11 +49,11 @@ pub fn Field(
 #[component]
 pub fn Submit(
     label: String,
-    #[prop(default = ButtonVariant::Primary)] variant: ButtonVariant,
+    #[prop(default = ButtonRole::Primary)] role: ButtonRole,
     #[prop(default = true)] wide: bool,
 ) -> NodeId {
     view! {
-        <Button label variant wide submit=true />
+        <Button label role wide submit=true />
     }
 }
 

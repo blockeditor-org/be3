@@ -278,7 +278,7 @@ fn Toolbar(editor: Editor, slides: Slides) -> NodeId {
             <Button
                 @node_ref={&add_button}
                 label="Add slide"
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 disabled={read_only}
                 on_click={add}
                 @test_id={"presentation.add"}

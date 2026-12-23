@@ -101,7 +101,7 @@ pub fn VersionSteps(
                         <Button
                             label="Undo"
                             glyph=ICON_UNDO_2
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             size=ButtonSize::Compact
                             disabled={move || blocked.get() || undone}
                             @test_id=undo_test_id

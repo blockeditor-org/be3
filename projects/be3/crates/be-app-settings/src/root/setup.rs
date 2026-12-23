@@ -253,7 +253,6 @@ pub(super) fn DifferencesSection(setup: DeviceSetup, blocked: Memo<bool>) -> Nod
                 <List direction=Direction::Horizontal justify=Justify::End spacing=ACTION_SPACING>
                     <Button
                         label="Use my usual settings"
-                        variant=ButtonVariant::Secondary
                         disabled={blocked}
                         @test_id={"setup.usual"}
                         on_click={move || setup.use_usual()}
@@ -270,7 +269,7 @@ pub(super) fn SetUpDone(on_done: Callback<()>) -> NodeId {
         <List direction=Direction::Horizontal justify=Justify::End spacing=ACTION_SPACING>
             <Button
                 label="Done"
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 @test_id={"setup.done"}
                 on_click={on_done}
             />

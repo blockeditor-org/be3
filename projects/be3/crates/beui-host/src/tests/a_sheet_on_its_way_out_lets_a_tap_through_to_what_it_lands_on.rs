@@ -22,9 +22,9 @@ fn a_sheet_on_its_way_out_lets_a_tap_through_to_what_it_lands_on() {
     let (document, [menu, other]) = toolbar_of(|| {
         [
             view! {
-                <MenuButton
+                <Button
                     label="Sort"
-                    items={view! {
+                    menu={view! {
                         <MenuItem label="By name" />
                     }}
                 />

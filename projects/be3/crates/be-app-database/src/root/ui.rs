@@ -73,7 +73,7 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
                                     <List direction=Direction::Horizontal spacing=Space::None>
                                         <Button
                                             label="New view"
-                                            variant=ButtonVariant::Primary
+                                            role=ButtonRole::Primary
                                             disabled={read_only}
                                             @test_id={"database.new-view"}
                                             on_click={new_view}

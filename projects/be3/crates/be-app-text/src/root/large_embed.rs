@@ -69,7 +69,6 @@ pub(crate) fn LargeEmbed(state: State, embed: ResolvedEmbed) -> NodeId {
                         <Show value={editable}>
                             <Button
                                 label="Edit"
-                                variant=ButtonVariant::Secondary
                                 @test_id={format!("text.embed.{}.edit", key.id)}
                                 on_click={move || {
                                     state.focused_embed.set(Some(key));

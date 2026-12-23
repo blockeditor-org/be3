@@ -451,7 +451,6 @@ fn BlockSection(state: CanvasState) -> NodeId {
                                 true => "Show preview only".to_owned(),
                                 false => "Use direct editor".to_owned(),
                             }}
-                            variant=ButtonVariant::Secondary
                             disabled={unavailable}
                             @test_id={"infinite-canvas.block-mode"}
                             on_click={toggled}
@@ -549,7 +548,6 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                         view! {
                             <Button
                                 label={label}
-                                variant=ButtonVariant::Secondary
                                 disabled={cannot_align}
                                 @test_id={format!("infinite-canvas.align.{label}")}
                                 on_click={move || state.align_selection(alignment)}
@@ -565,14 +563,12 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                 >
                     <Button
                         label="Distribute horizontally"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_distribute}
                         @test_id={"infinite-canvas.distribute-horizontally"}
                         on_click={horizontal}
                     />
                     <Button
                         label="Distribute vertically"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_distribute}
                         @test_id={"infinite-canvas.distribute-vertically"}
                         on_click={vertical}
@@ -592,7 +588,6 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                         view! {
                             <Button
                                 label={label}
-                                variant=ButtonVariant::Secondary
                                 disabled={blocked}
                                 @test_id={format!("infinite-canvas.layer.{label}")}
                                 on_click={move || state.reorder(movement)}
@@ -608,28 +603,24 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
                 >
                     <Button
                         label="Group"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_group}
                         @test_id={"infinite-canvas.group"}
                         on_click={group}
                     />
                     <Button
                         label="Ungroup"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_ungroup}
                         @test_id={"infinite-canvas.ungroup"}
                         on_click={ungroup}
                     />
                     <Button
                         label="Lock"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_lock}
                         @test_id={"infinite-canvas.lock"}
                         on_click={lock}
                     />
                     <Button
                         label="Unlock"
-                        variant=ButtonVariant::Secondary
                         disabled={cannot_unlock}
                         @test_id={"infinite-canvas.unlock"}
                         on_click={unlock}

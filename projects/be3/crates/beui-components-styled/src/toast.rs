@@ -1,7 +1,7 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::button::ButtonSize;
-use crate::button::{Button, ButtonVariant};
+use crate::button::{Button, ButtonRole};
 use crate::list::List;
 use crate::picture::Picture;
 use crate::scroll::Scroll;
@@ -9,6 +9,7 @@ use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::tokens::{Movement, Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{Edge, Toast, ToastAction, ToastHandle, ToastsHandle};
+use beui_view::primitives::Interactive;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
@@ -163,15 +164,16 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
                         </Show>
                     </ListItem>
                     {dismissable.then(|| view! {
-                        <Button
-                            icon_only=true
-                            @test_id={format!("toast.{id}.dismiss")}
-                            glyph=ICON_X
-                            label="Dismiss"
-                            size=ButtonSize::Small
-                            press_focus=false
-                            on_click={dismiss}
-                        />
+                        <Interactive press_focus=false>
+                            <Button
+                                icon_only=true
+                                @test_id={format!("toast.{id}.dismiss")}
+                                glyph=ICON_X
+                                label="Dismiss"
+                                size=ButtonSize::Small
+                                on_click={dismiss}
+                            />
+                        </Interactive>
                     })}
                 </List>
                 <Show value={move || !actions.with(Vec::is_empty)}>
@@ -274,20 +276,21 @@ fn ToastActions(
                 let key = action.key.clone();
                 let answer = action.key.clone();
                 view! {
-                    <Button
-                        @test_id={format!("toast.{id}.action.{}", action.key)}
-                        label={action.label}
-                        variant={move || {
-                            let primary = asks
-                                && last.with(|last| last.as_ref() == Some(&answer));
-                            match primary {
-                                true => ButtonVariant::Primary,
-                                false => ButtonVariant::Secondary,
-                            }
-                        }}
-                        press_focus=false
-                        on_click={move || act.call(key.clone())}
-                    />
+                    <Interactive press_focus=false>
+                        <Button
+                            @test_id={format!("toast.{id}.action.{}", action.key)}
+                            label={action.label}
+                            role={move || {
+                                let primary = asks
+                                    && last.with(|last| last.as_ref() == Some(&answer));
+                                match primary {
+                                    true => ButtonRole::Primary,
+                                    false => ButtonRole::Secondary,
+                                }
+                            }}
+                            on_click={move || act.call(key.clone())}
+                        />
+                    </Interactive>
                 }
             }</ForEach>
         </List>

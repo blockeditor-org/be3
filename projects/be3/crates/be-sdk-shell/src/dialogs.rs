@@ -517,7 +517,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                             <Button
                                 label="Add"
                                 glyph=ICON_USER_PLUS
-                                variant=ButtonVariant::Primary
+                                role=ButtonRole::Primary
                                 @test_id={"share.add"}
                                 on_click={move || act.call(ShareAction::AddPending)}
                             />
@@ -534,7 +534,6 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                         <Button
                             label="Invite someone new"
                             glyph=ICON_LINK
-                            variant=ButtonVariant::Secondary
                             busy={inviting}
                             @test_id={"share.invite"}
                             on_click={move || act.call(ShareAction::InviteNew)}
@@ -586,14 +585,13 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                 <Spacer />
                                 <Button
                                     label="Cancel"
-                                    variant=ButtonVariant::Secondary
                                     @test_id={"share.transfer.cancel"}
                                     on_click={move || act.call(ShareAction::CancelOwnership)}
                                 />
                                 <Button
                                     label="Offer ownership"
                                     glyph=ICON_CROWN
-                                    variant=ButtonVariant::Primary
+                                    role=ButtonRole::Primary
                                     @test_id={"share.transfer"}
                                     on_click={move || act.call(ShareAction::ConfirmOwnership)}
                                 />
@@ -626,7 +624,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                 <Button
                                     label="Accept ownership"
                                     glyph=ICON_CROWN
-                                    variant=ButtonVariant::Primary
+                                    role=ButtonRole::Primary
                                     @test_id={"share.accept"}
                                     on_click={move || act.call(ShareAction::AcceptOwnership)}
                                 />
@@ -644,7 +642,6 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                         </ListItem>
                         <Button
                             label="Withdraw"
-                            variant=ButtonVariant::Secondary
                             size=ButtonSize::Small
                             @test_id={"share.withdraw"}
                             on_click={move || act.call(ShareAction::WithdrawOwnership)}
@@ -791,14 +788,13 @@ fn LinksSection(
                             <Spacer />
                             <Button
                                 label="Cancel"
-                                variant=ButtonVariant::Secondary
                                 @test_id={"share.links.revoke.cancel"}
                                 on_click={move || act.call(ShareAction::CancelRevoke)}
                             />
                             <Button
                                 label="Revoke link"
                                 glyph=ICON_X
-                                variant=ButtonVariant::Primary
+                                role=ButtonRole::Primary
                                 @test_id={"share.links.revoke.confirm"}
                                 on_click={move || act.call(ShareAction::ConfirmRevoke)}
                             />
@@ -855,7 +851,6 @@ fn LinksSection(
                     <Button
                         label="Make link"
                         glyph=ICON_LINK
-                        variant=ButtonVariant::Secondary
                         busy={making}
                         @test_id={"share.links.make"}
                         on_click={move || act.call(ShareAction::MakeLink)}
@@ -902,7 +897,6 @@ fn LinkRow(
                     <Button
                         label="Revoke"
                         glyph=ICON_X
-                        variant=ButtonVariant::Secondary
                         size=ButtonSize::Small
                         busy={pending}
                         @test_id={format!("share.links.revoke.{}", link.with_untracked(|link| link.as_ref().map(|link| link.id.clone()).unwrap_or_default()))}
@@ -944,7 +938,7 @@ fn SuggestionButton(person: Memo<Option<Person>>, act: ShareAct) -> NodeId {
         <Button
             label={label}
             glyph=ICON_USER
-            variant=ButtonVariant::Ghost
+            role=ButtonRole::Quiet
             on_click={move || {
                 if let Some(person) = person.get_untracked() {
                     act.call(ShareAction::Pick(person.id));
@@ -1035,12 +1029,7 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                             />
                         }}
                     >
-                        <Button
-                            label={access_label}
-                            variant=ButtonVariant::Secondary
-                            disabled=true
-                            on_click={|| {}}
-                        />
+                        <Button label={access_label} disabled=true on_click={|| {}} />
                     </Show>
                     <Show
                         value={move || member.with(|member| member.as_ref().is_some_and(|member| member.may_own))}

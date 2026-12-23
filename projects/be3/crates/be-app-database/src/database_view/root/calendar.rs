@@ -154,7 +154,6 @@ fn Calendar(data: Data) -> NodeId {
                     />
                     <Button
                         label="Today"
-                        variant=ButtonVariant::Secondary
                         @test_id={"database-view.calendar.today"}
                         on_click={to_today}
                     />

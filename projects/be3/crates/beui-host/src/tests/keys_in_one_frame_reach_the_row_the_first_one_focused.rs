@@ -19,7 +19,7 @@ fn keys_in_one_frame_reach_the_row_the_first_one_focused() {
             />
         };
         [view! {
-            <MenuButton @node_ref=&button label="More" items />
+            <Button @node_ref=&button label="More" menu=items />
         }]
     });
     let button = button.get();

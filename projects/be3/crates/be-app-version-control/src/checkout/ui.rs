@@ -177,7 +177,7 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
                         <Button
                             label="Bring them in"
                             glyph=ICON_ARROW_DOWN_TO_LINE
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             disabled={blocked}
                             @test_id={"checkout.update"}
                             on_click={move || editor.version(VersionCommand::Update)}
@@ -226,7 +226,7 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
                     <Button
                         label="Save change"
                         glyph=ICON_CHECK
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         disabled={save_blocked}
                         @test_id={"checkout.save"}
                         on_click={move || {
@@ -251,7 +251,6 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
                     <Button
                         label="Make branch"
                         glyph=ICON_GIT_BRANCH
-                        variant=ButtonVariant::Secondary
                         disabled={branch_blocked}
                         @test_id={"checkout.make-branch"}
                         on_click={move || {
@@ -346,28 +345,24 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                 <Button
                     label="Use before"
-                    variant=ButtonVariant::Secondary
                     disabled={blocked}
                     @test_id={format!("checkout.base.{block}")}
                     on_click={take_base}
                 />
                 <Button
                     label="Use yours"
-                    variant=ButtonVariant::Secondary
                     disabled={blocked}
                     @test_id={format!("checkout.ours.{block}")}
                     on_click={take_ours}
                 />
                 <Button
                     label="Use incoming"
-                    variant=ButtonVariant::Secondary
                     disabled={blocked}
                     @test_id={format!("checkout.theirs.{block}")}
                     on_click={take_theirs}
                 />
                 <Button
                     label="Keep as it is"
-                    variant=ButtonVariant::Secondary
                     disabled={blocked}
                     @test_id={format!("checkout.keep.{block}")}
                     on_click={keep}
@@ -401,7 +396,7 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) 
                 <Button
                     label="Combine into this"
                     glyph=ICON_GIT_MERGE
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     disabled={blocked}
                     @test_id=merge_test_id
                     on_click={move || editor.version(VersionCommand::Merge { branch: merged.clone() })}
@@ -409,7 +404,6 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) 
             })}
             <Button
                 label={label}
-                variant=ButtonVariant::Secondary
                 disabled={move || blocked.get() || current}
                 @test_id=switch_test_id
                 on_click={move || editor.version(VersionCommand::Switch { branch: switched.clone() })}

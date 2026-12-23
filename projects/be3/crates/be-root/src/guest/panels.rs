@@ -203,13 +203,11 @@ fn RunningAppsPanel(apps: Signal<AppsListed>, stop: Callback<(String, bool)>) ->
                                 </ListItem>
                                 <Button
                                     label="Kill"
-                                    variant=ButtonVariant::Secondary
                                     @test_id={kill_id}
                                     on_click={move || stop.call((kill.clone(), false))}
                                 />
                                 <Button
                                     label="Crash"
-                                    variant=ButtonVariant::Secondary
                                     @test_id={crash_id}
                                     on_click={move || stop.call((crash.clone(), true))}
                                 />

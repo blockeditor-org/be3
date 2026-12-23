@@ -118,7 +118,6 @@ fn Header(review: Review) -> NodeId {
             <List spacing=SPACING>
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <Button
-                        variant=ButtonVariant::Secondary
                         glyph=ICON_ARROW_LEFT
                         label="All paintings"
                         @test_id="paint_review.back"
@@ -461,13 +460,11 @@ fn Stage(review: Review) -> NodeId {
                         <Frame align={Align2::new(Align::End, Align::End)} padding=Space::Lg>
                             <List direction=Direction::Horizontal spacing=SPACING>
                                 <Button
-                                    variant=ButtonVariant::Secondary
                                     label="Fit"
                                     @test_id="paint_review.fit"
                                     on_click={move || fit_request.notify()}
                                 />
                                 <Button
-                                    variant=ButtonVariant::Secondary
                                     label="100%"
                                     @test_id="paint_review.actual_size"
                                     on_click={move || camera.update(|view| view.scale = 1.0)}

@@ -9,7 +9,7 @@ disabled) from the handle the part gives its children.
 
 ```rust
 <Menu items={view! { <MenuItem label="Open…" on_click={open} /> }}>
-  <MenuTrigger label="File">|trigger| <Frame fill={fill(trigger)} radius=Radius::Md><Text>"File"</Text></Frame></MenuTrigger>
+  <Button opens=Opens::Menu label="File">|button| <Frame fill={fill(button)} radius=Radius::Md><Text>"File"</Text></Frame></Button>
   <MenuPopup>|popup|
     <MenuContent>||
       <Frame fill=ColorRole::Surface radius=Radius::Lg padding=Space::Xs>

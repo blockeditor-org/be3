@@ -1,6 +1,5 @@
-use beui_components_styled::button::{ButtonSize, ButtonVariant};
+use beui_components_styled::button::{Button, ButtonRole, ButtonSize};
 use beui_components_styled::frame::{ColorRole, Frame as PanelFrame};
-use beui_components_styled::menu_button::MenuButton;
 use beui_components_styled::scroll::Scroll;
 use beui_components_styled::tokens::Space;
 use beui_components_styled::tool_pill::ToolPill;
@@ -101,7 +100,7 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
             cursor=beui_view::types::CursorIcon::Grab
         >
             <beui_components_unstyled::CarryFace carried={drag_source.clone()}>
-                <MenuButton
+                <Button
                     @test_id={format!("dock.bar.{}.grip", control.bar().value())}
                     label="Move toolbar"
                     glyph={move || {
@@ -111,18 +110,15 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
                         })
                     }}
                     icon_only=true
-                    arrow=false
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Toolbar
                     open
-                    click_opens=false
-                    secondary_opens=true
                     on_click={move || {
                         if !moved.get() {
                             open.update(|open| *open = !*open);
                         }
                     }}
-                    items={view! {
+                    menu={view! {
                         <MenuNodes nodes={menu} test_prefix={"grip".to_owned()} />
                     }}
                 />

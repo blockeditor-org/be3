@@ -157,7 +157,6 @@ fn OpenEmbed(state: State, widget: usize) -> NodeId {
             <Frame padding={Padding::ZERO.top(Space::Sm)}>
                 <Button
                     label="Edit"
-                    variant=ButtonVariant::Secondary
                     @test_id={"text.embed.open"}
                     on_click={move || {
                         if let Some((id, block_type)) = target {

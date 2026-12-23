@@ -4,7 +4,7 @@ use be_sdk_beui::beui::dock::{
     Docking, DockingLayout,
 };
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::{Button, ButtonSize, ButtonVariant, Frame, Root};
+use be_sdk_beui::beui::styled::{Button, ButtonRole, ButtonSize, Frame, Root};
 use be_sdk_beui::beui::{pos2, vec2};
 use be_sdk_beui::{BeuiRoot, Editor};
 
@@ -58,11 +58,7 @@ impl BeuiRoot for BandedRoot {
                     >
                         <DockBarSurface @test_id="banded.bar">
                             <DockBarGrip />
-                            <Button
-                                label="Apps"
-                                variant=ButtonVariant::Ghost
-                                size=ButtonSize::Toolbar
-                            />
+                            <Button label="Apps" role=ButtonRole::Quiet size=ButtonSize::Toolbar />
                         </DockBarSurface>
                     </DockBar>
                 </Docking>

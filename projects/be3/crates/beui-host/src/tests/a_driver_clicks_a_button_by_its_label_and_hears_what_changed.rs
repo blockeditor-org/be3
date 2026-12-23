@@ -10,11 +10,7 @@ fn a_driver_clicks_a_button_by_its_label_and_hears_what_changed() {
         let added = create_signal(false);
         view! {
             <List spacing=8.0>
-                <Button
-                    label="Add"
-                    variant=ButtonVariant::Primary
-                    on_click={move || added.set(true)}
-                />
+                <Button label="Add" role=ButtonRole::Primary on_click={move || added.set(true)} />
                 <Show value={added}>
                     <Text>"Added"</Text>
                 </Show>

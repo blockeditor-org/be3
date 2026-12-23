@@ -155,7 +155,7 @@ pub fn SchemaView(editor: Editor) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
                 <Button
                     label="Add field"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     disabled={read_only}
                     @test_id={"database-schema.add-field"}
                     on_click={add}
@@ -236,35 +236,36 @@ fn FieldRow(
                     </List>
                 </Interactive>
                 <Spacer />
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_UP
-                    label="Move up"
-                    capture_presses=true
-                    variant=ButtonVariant::Ghost
-                    disabled={read_only}
-                    @test_id={format!("database-schema.up.{id}")}
-                    on_click={move || mover(-1)}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_DOWN
-                    label="Move down"
-                    capture_presses=true
-                    variant=ButtonVariant::Ghost
-                    disabled={read_only}
-                    @test_id={format!("database-schema.down.{id}")}
-                    on_click={move || mover(1)}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_TRASH
-                    label="Delete field"
-                    capture_presses=true
-                    disabled={read_only}
-                    @test_id={format!("database-schema.delete.{id}")}
-                    on_click={remove}
-                />
+                <Interactive capture_presses=true>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                        <Button
+                            icon_only=true
+                            glyph=ICON_ARROW_UP
+                            label="Move up"
+                            role=ButtonRole::Quiet
+                            disabled={read_only}
+                            @test_id={format!("database-schema.up.{id}")}
+                            on_click={move || mover(-1)}
+                        />
+                        <Button
+                            icon_only=true
+                            glyph=ICON_ARROW_DOWN
+                            label="Move down"
+                            role=ButtonRole::Quiet
+                            disabled={read_only}
+                            @test_id={format!("database-schema.down.{id}")}
+                            on_click={move || mover(1)}
+                        />
+                        <Button
+                            icon_only=true
+                            glyph=ICON_TRASH
+                            label="Delete field"
+                            disabled={read_only}
+                            @test_id={format!("database-schema.delete.{id}")}
+                            on_click={remove}
+                        />
+                    </List>
+                </Interactive>
             </List>
             <Show value={kind}>|kind: ReadSignal<DatabaseFieldType>|
                 <Match value={kind}>
@@ -607,18 +608,17 @@ fn EnumOptionRow(
     });
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
-            <MenuButton
+            <Button
                 label="Icon"
                 disabled={read_only}
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 size=ButtonSize::Compact
                 icon_only=true
-                arrow=false
                 leading={view! {
                     <ChoiceMark option={marked} size=TextSize::Base />
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.icon")}
-                items={view! {
+                menu={view! {
                     <ForEach value={ChoiceIcon::ALL.to_vec()}>|icon: ChoiceIcon|
                         <MenuItem
                             label={choice_icon_label(icon)}
@@ -638,17 +638,16 @@ fn EnumOptionRow(
                     @test_id={format!("database-schema.enum.{id}.{option_id}.name")}
                 />
             </Frame>
-            <MenuButton
+            <Button
                 label={color_label}
                 disabled={read_only}
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 size=ButtonSize::Compact
-                arrow=false
                 leading={view! {
                     <ChoiceMark option={dotted} size=TextSize::Sm />
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.color")}
-                items={view! {
+                menu={view! {
                     <ForEach value={ChoiceColor::ALL.to_vec()}>|color: ChoiceColor|
                         <MenuItem
                             label={choice_color_label(color)}
@@ -674,7 +673,7 @@ fn EnumOptionRow(
                 icon_only=true
                 glyph=ICON_ARROW_UP
                 label="Move up"
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 disabled={read_only}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.up")}
                 on_click={move || mover(-1)}
@@ -683,7 +682,7 @@ fn EnumOptionRow(
                 icon_only=true
                 glyph=ICON_ARROW_DOWN
                 label="Move down"
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 disabled={read_only}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.down")}
                 on_click={move || mover(1)}
@@ -692,7 +691,7 @@ fn EnumOptionRow(
                 icon_only=true
                 glyph=ICON_TRASH
                 label="Delete option"
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 disabled={read_only}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.delete")}
                 on_click={remove}
@@ -861,7 +860,6 @@ fn RelationOptions(
                     <Button
                         @node_ref={&button}
                         label={label}
-                        variant=ButtonVariant::Secondary
                         disabled={read_only}
                         @test_id={format!("database-schema.relation.{id}.database")}
                         on_click={choose}

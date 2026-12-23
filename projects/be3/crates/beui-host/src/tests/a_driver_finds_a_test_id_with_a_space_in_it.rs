@@ -13,7 +13,7 @@ fn a_driver_finds_a_test_id_with_a_space_in_it() {
                 <Button
                     @test_id={"save it"}
                     label="Save"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || clicks.update(|clicks| *clicks += 1)}
                 />
             </List>

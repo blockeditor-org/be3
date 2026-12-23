@@ -123,7 +123,7 @@ fn FoldedColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId
                     icon_only=true
                     glyph=ICON_CHEVRONS_UP_DOWN
                     label={name}
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Small
                     @test_id={format!("database-view.kanban.unfold.{}", group_test_key(key))}
                     on_click={unfold}
@@ -267,7 +267,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                                 icon_only=true
                                 glyph=ICON_PLUS
                                 label="Add card"
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 size=ButtonSize::Small
                                 disabled={read_only}
                                 @test_id={add_id}

@@ -822,12 +822,10 @@ fn PlanetList() -> NodeId {
             <List direction=Direction::Horizontal spacing=8.0>
                 <Button
                     label="Remove one"
-                    variant=ButtonVariant::Secondary
                     on_click={move || count.update(|count| *count = count.saturating_sub(1))}
                 />
                 <Button
                     label="Add one"
-                    variant=ButtonVariant::Secondary
                     on_click={move || count.update(|count| *count = (*count + 1).min(PLANETS.len()))}
                 />
             </List>
@@ -851,17 +849,9 @@ fn ShowPicked() -> NodeId {
         <List spacing={SECTION_SPACING.px()}>
             <List direction=Direction::Horizontal spacing=8.0>
                 <ForEach value={PLANETS[..3].to_vec()}>|planet: &'static str|
-                    <Button
-                        label={planet.to_owned()}
-                        variant=ButtonVariant::Secondary
-                        on_click={move || picked.set(Some(planet))}
-                    />
+                    <Button label={planet.to_owned()} on_click={move || picked.set(Some(planet))} />
                 </ForEach>
-                <Button
-                    label="None"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || picked.set(None)}
-                />
+                <Button label="None" on_click={move || picked.set(None)} />
             </List>
             <Show
                 value={picked}
@@ -901,12 +891,10 @@ fn CounterList() -> NodeId {
             <List direction=Direction::Horizontal spacing=8.0>
                 <Button
                     label="Count an apple"
-                    variant=ButtonVariant::Secondary
                     on_click={move || counters.update(|counters| counters[0].count += 1)}
                 />
                 <Button
                     label="Swap"
-                    variant=ButtonVariant::Secondary
                     on_click={move || counters.update(|counters| counters.swap(0, 1))}
                 />
             </List>
@@ -938,7 +926,6 @@ fn MatchShape() -> NodeId {
         <List spacing={SECTION_SPACING.px()}>
             <Button
                 label="Next shape"
-                variant=ButtonVariant::Secondary
                 on_click={move || shape.update(|shape| {
                     *shape = match shape {
                         Shape::Caption => Shape::Square,
@@ -982,11 +969,7 @@ fn DynamicCount() -> NodeId {
     let count = create_signal(1u32);
     view! {
         <List spacing={SECTION_SPACING.px()}>
-            <Button
-                label="Add one"
-                variant=ButtonVariant::Secondary
-                on_click={move || count.update(|count| *count += 1)}
-            />
+            <Button label="Add one" on_click={move || count.update(|count| *count += 1)} />
             <Dynamic value={count}>|count: u32|
                 <Tile label={format!("Built again for {count}")} />
             </Dynamic>
@@ -1007,7 +990,6 @@ fn KeptCounter() -> NodeId {
         view! {
             <Button
                 label={move || format!("Clicked {} times", count.get())}
-                variant=ButtonVariant::Secondary
                 on_click={move || count.update(|count| *count += 1)}
             />
         }
@@ -1265,13 +1247,11 @@ fn GlidingPlanets() -> NodeId {
                 <Button
                     @test_id="demo.glide.rotate"
                     label="Rotate"
-                    variant=ButtonVariant::Secondary
                     on_click={move || reorder(|order| order.rotate_left(1))}
                 />
                 <Button
                     @test_id="demo.glide.reverse"
                     label="Reverse"
-                    variant=ButtonVariant::Secondary
                     on_click={move || reorder(|order| order.reverse())}
                 />
             </List>
@@ -1857,7 +1837,6 @@ fn AnimationSample() -> NodeId {
             <Button
                 @test_id="animation.retarget"
                 label="Move or retarget"
-                variant=ButtonVariant::Secondary
                 on_click={move || {
                     from.set(position.get_untracked());
                     target.set(if target.get() == 0.0 { 220.0 } else { 0.0 });
@@ -1873,7 +1852,6 @@ fn AnimationSample() -> NodeId {
             <Button
                 @test_id="animation.stop"
                 label="Stop"
-                variant=ButtonVariant::Secondary
                 on_click={move || { transition.stop(); spring.stop(); }}
             />
             <Text color={theme.text}>"Tween"</Text>

@@ -51,7 +51,7 @@ pub(crate) fn SetupSteps(editor: Editor) -> NodeId {
                         icon_only=true
                         label="Copy command"
                         glyph={ICON_COPY.to_owned()}
-                        variant=ButtonVariant::Ghost
+                        role=ButtonRole::Quiet
                         @test_id={"terminal.copy-command"}
                         on_click={move || copy(Clip::text(copied.clone()))}
                     />

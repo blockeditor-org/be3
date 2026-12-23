@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use crate::anchored::PopupHandle;
-use crate::popover::{Popover, PopoverContent, PopoverPopup, PopoverTrigger};
-use crate::popup_trigger::PopupTriggerHandle;
+use crate::button::{Button, ButtonHandle, Opens};
+use crate::popover::{Popover, PopoverContent, PopoverPopup};
 use be_lib_datetime::{Date, DateTime, Time};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -84,6 +84,8 @@ struct DateTimePickerRoot {
     current: Binding<Option<DateTime>>,
     parts: DateTimeParts,
     label: Memo<String>,
+    /// What its trigger and its popup are called.
+    popup_label: Memo<String>,
     disabled: Memo<bool>,
     min: Memo<Option<Date>>,
     today: Memo<Option<Date>>,
@@ -147,6 +149,17 @@ pub fn DateTimePicker(
 ) -> NodeId {
     let min = create_memo(move || min.get());
     let label = create_memo(move || label.get());
+    let popup_label = create_memo(move || {
+        let what = match parts {
+            DateTimeParts::Time => "Choose a time",
+            DateTimeParts::Date => "Choose a date",
+            DateTimeParts::DateTime => "Choose a date and time",
+        };
+        match label.get() {
+            label if label.is_empty() => what.to_owned(),
+            label => format!("{what} for {label}"),
+        }
+    });
     let disabled = create_memo(move || disabled.get());
     let current = Binding::new(value, move |next: Option<DateTime>| {
         value.set(next.map(|next| {
@@ -165,6 +178,7 @@ pub fn DateTimePicker(
         current,
         parts,
         label,
+        popup_label,
         disabled,
         min,
         today: create_memo(move || today.get()),
@@ -206,19 +220,8 @@ pub fn DateTimePicker(
             shown.set(true);
         }),
     });
-    let picker_label = create_memo(move || {
-        let what = match parts {
-            DateTimeParts::Time => "Choose a time",
-            DateTimeParts::Date => "Choose a date",
-            DateTimeParts::DateTime => "Choose a date and time",
-        };
-        match label.get() {
-            label if label.is_empty() => what.to_owned(),
-            label => format!("{what} for {label}"),
-        }
-    });
     let built = view! {
-        <Popover label={picker_label} disabled={disabled} open={root.open}>|| {
+        <Popover label={popup_label} disabled={disabled} open={root.open}>|| {
             content.call()
         }</Popover>
     };
@@ -274,10 +277,15 @@ pub fn DateTimePickerField(
 #[component]
 pub fn DateTimePickerTrigger(
     #[prop(default = false)] icon_only: Prop<bool>,
-    #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,
+    #[prop(children)] face: Render<ButtonHandle, NodeId>,
 ) -> NodeId {
+    let DateTimePickerRoot {
+        popup_label,
+        disabled,
+        ..
+    } = DateTimePickerRoot::of("DateTimePickerTrigger");
     view! {
-        <PopoverTrigger icon_only face />
+        <Button opens=Opens::Popover label={popup_label} disabled={disabled} icon_only face />
     }
 }
 

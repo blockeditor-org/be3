@@ -12,7 +12,7 @@ fn accessibility_exposes_and_operates_a_button() {
         view! {
             <styled::Button
                 label="Save"
-                variant=styled::ButtonVariant::Primary
+                role=styled::ButtonRole::Primary
                 on_click={move || clicks.update(|clicks| *clicks += 1)}
             />
         }

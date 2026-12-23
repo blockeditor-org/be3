@@ -21,7 +21,7 @@ fn a_press_and_release_in_one_frame_on_a_submenu_item_selects_it_once() {
             </unstyled::MenuItem>
         };
         [view! {
-            <MenuButton @node_ref=&button label="More" items />
+            <Button @node_ref=&button label="More" menu=items />
         }]
     });
     let button = button.get();

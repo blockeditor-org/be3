@@ -445,7 +445,6 @@ fn PerformanceTool(
                 <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
                     <Button
                         label="Reset samples"
-                        variant=ButtonVariant::Secondary
                         on_click={move || {
                             paused.set(false);
                             state.value().reset_performance();
@@ -510,7 +509,6 @@ fn SimulationPanel(
                     <Button
                         @test_id={"inspector.simulation.keyboard"}
                         label="Show or hide the on-screen keyboard"
-                        variant=ButtonVariant::Secondary
                         on_click={move || state.value().toggle_keyboard()}
                     />
                     <Separator />
@@ -776,7 +774,6 @@ fn CommandRow(row: usize, state: Stored<State>) -> NodeId {
                 <Button
                     @test_id={format!("inspector.screen_reader.{left_id}")}
                     label={left_label.to_owned()}
-                    variant=ButtonVariant::Secondary
                     on_click={move || state.value().command(left)}
                 />
             </ListItem>
@@ -784,7 +781,6 @@ fn CommandRow(row: usize, state: Stored<State>) -> NodeId {
                 <Button
                     @test_id={format!("inspector.screen_reader.{right_id}")}
                     label={right_label.to_owned()}
-                    variant=ButtonVariant::Secondary
                     on_click={move || state.value().command(right)}
                 />
             </ListItem>

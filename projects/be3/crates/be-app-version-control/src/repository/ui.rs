@@ -80,7 +80,7 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
                         <Button
                             @node_ref={&adopt}
                             label="Choose what to version"
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             disabled={blocked}
                             @test_id={"repository.adopt"}
                             on_click={choose}
@@ -110,21 +110,18 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <Button
                         label="Copy this history"
-                        variant=ButtonVariant::Secondary
                         disabled={blocked}
                         @test_id={"repository.fork"}
                         on_click={move || editor.version(VersionCommand::Fork)}
                     />
                     <Button
                         label="Bring in"
-                        variant=ButtonVariant::Secondary
                         disabled={pull_blocked}
                         @test_id={"repository.pull"}
                         on_click={move || editor.version(VersionCommand::PullUpstream)}
                     />
                     <Button
                         label="Send back"
-                        variant=ButtonVariant::Secondary
                         disabled={pull_blocked}
                         @test_id={"repository.push"}
                         on_click={move || editor.version(VersionCommand::PushUpstream)}
@@ -159,7 +156,6 @@ fn BranchRow(editor: Editor, blocked: Memo<bool>, name: String, head: String) ->
             <Text style=TextStyle::CAPTION>{head}</Text>
             <Button
                 label="Open a copy to edit"
-                variant=ButtonVariant::Secondary
                 disabled={blocked}
                 @test_id=checkout_test_id
                 on_click={move || editor.version(VersionCommand::NewCheckout { branch: branch.clone() })}

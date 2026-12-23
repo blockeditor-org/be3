@@ -156,7 +156,7 @@ pub(crate) fn ArtifactBar(
                             <Button
                                 @test_id={"workspace.artifact.source"}
                                 label={source_name}
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 on_click={move || {
                                     if let Some(source) = source.get_untracked() {
                                         workspace.open(source, None);

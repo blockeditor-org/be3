@@ -140,7 +140,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                 icon_only=true
                                 glyph=ICON_CHEVRON_UP
                                 label="Previous row"
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 @test_id={"database-view.detail.previous"}
                                 on_click={move || step(-1)}
                             />
@@ -148,7 +148,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                 icon_only=true
                                 glyph=ICON_CHEVRON_DOWN
                                 label="Next row"
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 @test_id={"database-view.detail.next"}
                                 on_click={move || step(1)}
                             />
@@ -156,17 +156,17 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                 icon_only=true
                                 glyph=ICON_EXTERNAL_LINK
                                 label="Open the page"
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 @test_id={"database-view.detail.open"}
                                 on_click={open_page}
                             />
-                            <MenuButton
+                            <Button
                                 icon_only=true
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 label="More"
                                 glyph=ICON_ELLIPSIS
                                 @test_id={"database-view.detail.more"}
-                                items={view! {
+                                menu={view! {
                                     <MenuItem
                                         label="Delete row"
                                         glyph=ICON_TRASH
@@ -192,7 +192,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                 <Button
                                     glyph=ICON_FILE_PLUS
                                     label="Write a description"
-                                    variant=ButtonVariant::Ghost
+                                    role=ButtonRole::Quiet
                                     disabled={page_off}
                                     @test_id={"database-view.detail.add-page"}
                                     on_click={add_page}
@@ -507,7 +507,7 @@ fn LinkedRow(
                 icon_only=true
                 glyph=ICON_X
                 label="Remove link"
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 disabled={read_only}
                 @test_id={format!("database-view.detail.links.{field}.{}.remove", link.row)}
                 on_click={remove}

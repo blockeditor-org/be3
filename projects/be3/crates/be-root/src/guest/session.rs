@@ -1009,7 +1009,6 @@ pub(super) fn SessionNotice(
                                         @test_id="session.crashed.reload"
                                         label="Reload"
                                         glyph=ICON_REFRESH_CW
-                                        variant=ButtonVariant::Secondary
                                         on_click={move || reload.set(true)}
                                     />
                                 }

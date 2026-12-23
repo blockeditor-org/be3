@@ -17,7 +17,7 @@ fn a_disabled_action_ignores_its_shortcut_and_disables_its_button() {
         .register();
         view! {
             <List spacing=0.0>
-                <Button @test_id={"group"} variant=ButtonVariant::Secondary action={group} />
+                <Button @test_id={"group"} action={group} />
             </List>
         }
     });

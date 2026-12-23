@@ -8,10 +8,9 @@ use beui_view::reactive::*;
 use beui_view::types::icons::ICON_ELLIPSIS_VERTICAL;
 
 use crate::border::Separator;
-use crate::button::{Button, ButtonFace, ButtonSize, ButtonVariant};
+use crate::button::{Button, ButtonFace, ButtonRole, ButtonSize};
 use crate::frame::Frame;
 use crate::list::List;
-use crate::menu_button::MenuButton;
 use crate::tokens::{Padding, Size, Space};
 use beui_view::types::{Align, Direction};
 
@@ -100,14 +99,14 @@ fn ActionBarFace(
                 labelled_pin(labelled, key, shown)
             }</ForEach>
             <Show value={move || overflow.with(|items| !items.is_empty())}>
-                <MenuButton
+                <Button
                     icon_only=true
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     @test_id={menu_id.clone()}
                     label="More"
                     glyph=ICON_ELLIPSIS_VERTICAL
                     size
-                    items={view! {
+                    menu={view! {
                         <MenuNodes nodes={overflow} test_prefix={menu_id.clone()} />
                     }}
                 />
@@ -119,9 +118,9 @@ fn ActionBarFace(
 #[component]
 fn ActionPin(action: Action, labelled: bool, size: ButtonSize, prefix: String) -> NodeId {
     let id = format!("{prefix}.pin.{}", action.id());
-    let (variant, size) = match labelled {
-        true => (ButtonVariant::Primary, ButtonSize::Compact),
-        false => (ButtonVariant::Ghost, size),
+    let (role, size) = match labelled {
+        true => (ButtonRole::Primary, ButtonSize::Compact),
+        false => (ButtonRole::Quiet, size),
     };
     let button = match action.checked() {
         Some(_) => view! {
@@ -155,14 +154,15 @@ fn ActionPin(action: Action, labelled: bool, size: ButtonSize, prefix: String) -
                     glyph,
                     icon_only,
                     tooltip,
+                    open: None,
                 };
                 view! {
-                    <ButtonFace handle={face} variant size pressed={checked} />
+                    <ButtonFace handle={face} role size pressed={checked} />
                 }
             }</unstyled::Toggle>
         },
         None => view! {
-            <Button icon_only={!labelled} @test_id={id} action={action} variant size />
+            <Button icon_only={!labelled} @test_id={id} action={action} role size />
         },
     };
     match labelled {

@@ -27,7 +27,7 @@ pub fn Counter(editor: Editor) -> NodeId {
                 <ListItem length=BUTTON_WIDTH>
                     <Button
                         label="-"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         @test_id={"counter.decrement"}
                         on_click={decrement}
                     />
@@ -35,17 +35,12 @@ pub fn Counter(editor: Editor) -> NodeId {
                 <ListItem length=BUTTON_WIDTH>
                     <Button
                         label="+"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         @test_id={"counter.increment"}
                         on_click={increment}
                     />
                 </ListItem>
-                <Button
-                    label="Reset"
-                    variant=ButtonVariant::Secondary
-                    @test_id={"counter.reset"}
-                    on_click={reset}
-                />
+                <Button label="Reset" @test_id={"counter.reset"} on_click={reset} />
             </List>
         </Page>
     }

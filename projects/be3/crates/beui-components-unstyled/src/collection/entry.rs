@@ -6,10 +6,9 @@ use accesskit::Role;
 
 use super::drops::DraggedRow;
 use super::{Arrangement, CollectionItem, CollectionRoot, commanded};
+use crate::button::{Button, ButtonHandle, Opens};
 use crate::menu_popup::{Menu, MenuPopup};
-use crate::menu_trigger::MenuTrigger;
 use crate::parting::PartingEntry;
-use crate::popup_trigger::PopupTriggerHandle;
 use crate::roving::{
     CompositeEntry, CompositeEntryHandle, ItemContextMenu, ItemsWhile, WithMenu, menu_of,
 };
@@ -45,7 +44,7 @@ pub struct CollectionEntryHandle<K> {
 
 /// What the parts of the entry around them act on.
 #[derive(Clone, Copy)]
-pub(super) struct CollectionEntryRoot {
+pub(crate) struct CollectionEntryRoot {
     pub(super) item: Memo<CollectionItem>,
     pub(super) toggle: Callback<()>,
     click: Callback<PointerPress>,
@@ -295,9 +294,7 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
 
 /// A button opening the menu of the [`CollectionEntry`] it is placed in, which has one.
 #[component]
-pub fn CollectionEntryMenuButton(
-    #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,
-) -> NodeId {
+pub fn CollectionEntryMenuButton(#[prop(children)] face: Render<ButtonHandle, NodeId>) -> NodeId {
     let ItemContextMenu { items, popup } = CollectionEntryRoot::of("CollectionEntryMenuButton")
         .menu
         .with(Option::clone)
@@ -311,13 +308,7 @@ pub fn CollectionEntryMenuButton(
             built
         >||
             <List spacing=0.0>
-                <MenuTrigger
-                    label="More actions"
-                    icon_only=true
-                    tab_stop=false
-                    capture_presses=true
-                    face
-                />
+                <Button opens=Opens::Menu label="More actions" icon_only=true tab_stop=false face />
                 <MenuPopup face=popup />
             </List>
         </Menu>

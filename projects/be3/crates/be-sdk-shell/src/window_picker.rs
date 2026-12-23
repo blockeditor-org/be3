@@ -95,7 +95,7 @@ pub fn PickableList(
             <Button
                 label
                 glyph
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 @test_id={format!("{}.{id}", row_prefix.get_untracked())}
                 on_click={move || {
                     editor.act(move || desktop::windows::guest::pick(id, launch).detach());

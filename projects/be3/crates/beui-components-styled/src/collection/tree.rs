@@ -1,7 +1,7 @@
 use std::hash::Hash;
 
 use super::{CollectionEntryMenuButton, OUTLINE_WIDTH, RenameField, highlight, part_id};
-use crate::button::{Button, ButtonVariant};
+use crate::button::Button;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::{List, Spacer};
 use crate::scroll::Scroll;
@@ -137,13 +137,7 @@ fn RevealButton(handle: CollectionRevealHandle, named: String) -> NodeId {
     });
     view! {
         <Frame padding=REVEAL_PADDING>
-            <Button
-                @test_id={named}
-                glyph={glyph}
-                label={label}
-                variant=ButtonVariant::Secondary
-                on_click={reveal}
-            />
+            <Button @test_id={named} glyph={glyph} label={label} on_click={reveal} />
         </Frame>
     }
 }

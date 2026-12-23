@@ -9,7 +9,7 @@ fn a_theme_provider_restyles_its_subtree_when_its_theme_changes() {
     let (document, [_button]) = toolbar_of(move || {
         [view! {
             <ThemeProvider theme>
-                <Button label="Themed" variant=ButtonVariant::Primary />
+                <Button label="Themed" role=ButtonRole::Primary />
             </ThemeProvider>
         }]
     });

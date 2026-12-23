@@ -20,7 +20,7 @@ fn scrolling_resends_only_the_scrolled_space_and_keeps_rows_where_they_show() {
                             <Frame height=ROW_HEIGHT>
                                 <styled::Button
                                     @test_id={format!("row.{row}")}
-                                    variant=styled::ButtonVariant::Primary
+                                    role=styled::ButtonRole::Primary
                                     label={format!("Row {row}")}
                                     on_click={|| {}}
                                 />

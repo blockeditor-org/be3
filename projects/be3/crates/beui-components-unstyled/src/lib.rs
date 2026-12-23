@@ -34,8 +34,8 @@ pub mod link;
 pub mod list_row;
 pub mod menu;
 pub mod menu_popup;
-pub mod menu_trigger;
 pub mod modal;
+pub mod mouse_actions;
 pub mod number_input;
 pub mod on_paste;
 pub mod pan_zoom;
@@ -43,7 +43,6 @@ pub mod parting;
 pub mod pointer_lock;
 pub mod pointer_over;
 pub mod popover;
-pub mod popup_trigger;
 pub mod presence;
 pub mod press;
 pub mod progress;
@@ -87,7 +86,7 @@ pub use banner::Banner;
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::rank;
 pub use beui_view::drag::DragPoint;
-pub use button::{Button, ButtonApi, ButtonHandle};
+pub use button::{Button, ButtonApi, ButtonHandle, Opens};
 pub use calendar::{
     Calendar, CalendarCell, CalendarCellHandle, CalendarGrid, CalendarHandle, CalendarMode,
     CalendarRow, CalendarWeekday,
@@ -151,8 +150,8 @@ pub use menu::{
     SUBMENU_DELAY, SUBMENU_GRACE,
 };
 pub use menu_popup::{Menu, MenuPopup};
-pub use menu_trigger::MenuTrigger;
 pub use modal::Modal;
+pub use mouse_actions::MouseActions;
 pub use number_input::{
     NumberDrag, NumberInput, NumberInputField, NumberInputFieldHandle, NumberInputScrubber,
     NumberInputScrubberHandle,
@@ -164,8 +163,7 @@ pub use pan_zoom::{
 pub use parting::{Parting, PartingEntry, PartingGap};
 pub use pointer_lock::{PointerLock, PointerLockHandle};
 pub use pointer_over::PointerOver;
-pub use popover::{Popover, PopoverApi, PopoverContent, PopoverPopup, PopoverTrigger};
-pub use popup_trigger::{PopupTrigger, PopupTriggerHandle};
+pub use popover::{Popover, PopoverApi, PopoverContent, PopoverPopup};
 pub use presence::{Modality, OverlayPresence, OverlaysWithin, use_modal, use_overlay_presence};
 pub use press::Press;
 pub use progress::{Progress, ProgressHandle};

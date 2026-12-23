@@ -39,7 +39,7 @@ fn pointed(item: &str) -> TrayClick {
     }
 }
 
-fn scrolled(gesture: ScrollGesture) -> Option<(i32, bool)> {
+fn notches(gesture: ScrollGesture) -> Option<(i32, bool)> {
     let delta = gesture.delta;
     let horizontal = delta.x.abs() > delta.y.abs();
     let along = match horizontal {
@@ -108,8 +108,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
             editor.act(move || desktop::tray::guest::request(request).detach())
         }
     };
-    let (click, secondary, middle, own_menu) =
-        (request.clone(), request.clone(), request.clone(), request);
+    let (click, middle, own_menu) = (request.clone(), request.clone(), request);
     let (scrolled_id, opened_id, chosen_id) = (id.clone(), id.clone(), id.clone());
     let chosen = Chosen::new(move |entry: i32| {
         let request = TrayRequest::MenuChosen {
@@ -119,7 +118,14 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
         editor.act(move || desktop::tray::guest::request(request).detach());
     });
     let prefix = format!("desktop.tray.{id}");
-    let open = create_signal(false);
+    let shown = create_signal(false);
+    // An item with no menu to show here is asked to show its own.
+    let open = Binding::new(shown, move |open: bool| {
+        match open && !has_menu.get_untracked() {
+            true => own_menu(TrayRequest::MenuOpened),
+            false => shown.set(open),
+        }
+    });
     let activating = create_signal(false);
     let mut was_open = false;
     create_effect(move || {
@@ -143,47 +149,45 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
         was_menu = menu;
         if became && activating.get_untracked() {
             activating.set(false);
-            untrack(|| match has_menu.get() {
-                true => open.set(true),
-                false => own_menu(TrayRequest::MenuOpened),
-            });
+            untrack(|| open.set(true));
         }
     });
+    let scrolled = move |gesture: ScrollGesture| {
+        if let Some((delta, horizontal)) = notches(gesture) {
+            let request = TrayRequest::Scroll {
+                item: scrolled_id.clone(),
+                delta,
+                horizontal,
+            };
+            editor.act(move || desktop::tray::guest::request(request).detach());
+        }
+    };
     view! {
-        <MenuButton
-            icon_only=true
-            variant=ButtonVariant::Ghost
-            size=ButtonSize::Compact
-            label
-            image
-            glyph=ICON_BLOCKS
-            click_opens={move || item_is_menu.get() && has_menu.get()}
-            secondary_opens={has_menu}
-            @test_id={prefix.clone()}
-            items={view! {
-                <TrayEntries entries chosen prefix={prefix.clone()} />
-            }}
-            on_click={move || match item_is_menu.get_untracked() {
-                true => click(TrayRequest::MenuOpened),
-                false => {
-                    activating.set(true);
-                    click(TrayRequest::Activate)
-                }
-            }}
-            on_secondary_click={move || secondary(TrayRequest::MenuOpened)}
+        <MouseActions
             on_middle_click={move || middle(TrayRequest::SecondaryActivate)}
-            on_scroll={move |gesture: ScrollGesture| {
-                if let Some((delta, horizontal)) = scrolled(gesture) {
-                    let request = TrayRequest::Scroll {
-                        item: scrolled_id.clone(),
-                        delta,
-                        horizontal,
-                    };
-                    editor.act(move || desktop::tray::guest::request(request).detach());
-                }
-            }}
-            open
-        />
+            on_scroll={scrolled}
+        >
+            <Button
+                icon_only=true
+                role=ButtonRole::Quiet
+                size=ButtonSize::Compact
+                label
+                image
+                glyph=ICON_BLOCKS
+                @test_id={prefix.clone()}
+                menu={view! {
+                    <TrayEntries entries chosen prefix={prefix.clone()} />
+                }}
+                on_click={move || match item_is_menu.get_untracked() {
+                    true => open.update(|open| *open = !*open),
+                    false => {
+                        activating.set(true);
+                        click(TrayRequest::Activate)
+                    }
+                }}
+                open
+            />
+        </MouseActions>
     }
 }
 

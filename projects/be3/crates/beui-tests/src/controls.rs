@@ -15,7 +15,7 @@ pub fn ButtonsFixture() -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button
                     label="Save"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     @test_id="buttons.save"
                     on_click={move || clicks.set(clicks.get_untracked() + 1)}
                 />
@@ -99,9 +99,9 @@ pub fn MenusFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     label="Actions"
-                    items={view! {
+                    menu={view! {
                         <MenuItem label="Copy" on_click={move || choose("Copy")} />
                         <MenuItem label="Share">
                             <MenuItem label="Email" on_click={move || choose("Email")} />
@@ -156,9 +156,9 @@ pub fn LongMenusFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     label="Long"
-                    items={view! {
+                    menu={view! {
                         <ForEach value={rows}>|row: u32|
                             <MenuItem
                                 label={format!("Item {row}")}
@@ -188,7 +188,7 @@ pub fn PopupsFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Popover label="Filters" @test_id="popups.filters">|handle: PopupHandle| {
+                <Button label="Filters" @test_id="popups.filters">|handle: PopupHandle| {
                     let close = handle.close;
                     view! {
                         <List spacing=Space::Md>
@@ -196,7 +196,7 @@ pub fn PopupsFixture() -> NodeId {
                             <Button label="Done" on_click={move || close.call(())} />
                         </List>
                     }
-                }</Popover>
+                }</Button>
                 <Tooltip label="Says more">
                     <Button label="Hint" @test_id="popups.hint" />
                 </Tooltip>
@@ -206,9 +206,9 @@ pub fn PopupsFixture() -> NodeId {
                     label="Body"
                 />
                 <ToolPill>
-                    <Popover label="Style" @test_id="popups.style">
+                    <Button label="Style" @test_id="popups.style">
                         <Text>"Bold or italic"</Text>
-                    </Popover>
+                    </Button>
                 </ToolPill>
             </List>
             <Text>{report}</Text>

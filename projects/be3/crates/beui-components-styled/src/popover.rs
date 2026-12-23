@@ -1,12 +1,7 @@
 use crate::card::Card;
-use beui_view::types::icons::Glyph;
-
-use crate::button::{ButtonSize, ButtonVariant};
-use crate::list::List;
-use crate::menu_button::PopupButtonFace;
 use crate::sheet::AnchoredSheet;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{Anchored, LayerPolicy, PopupHandle, PopupTriggerHandle};
+use beui_components_unstyled::{Anchored, LayerPolicy, PopupHandle};
 use beui_view::reactive::*;
 use beui_view::reactive::{NodeId, OverlayAnchor};
 
@@ -15,37 +10,6 @@ use beui_view::types::Placement;
 
 pub const PANEL_PADDING: Space = Space::Lg;
 pub const PANEL_MAX_WIDTH: Size = Size::Popover;
-
-#[component]
-pub fn Popover(
-    label: Prop<String>,
-    #[prop(default = ButtonVariant::Secondary)] variant: ButtonVariant,
-    #[prop(default = ButtonSize::Regular)] size: ButtonSize,
-    #[prop(default = None)] glyph: Prop<Option<Glyph>>,
-    #[prop(default = false)] icon_only: Prop<bool>,
-    #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = PANEL_MAX_WIDTH)] max_width: Prop<Size>,
-    #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
-    leading: Option<Child>,
-    #[prop(children)] content: RenderFn<PopupHandle, NodeId>,
-) -> NodeId {
-    let max_width = create_memo(move || Some(max_width.get()));
-    view! {
-        <unstyled::Popover label disabled open>||
-            <List spacing=Space::None>
-                <unstyled::PopoverTrigger glyph icon_only>|handle: PopupTriggerHandle|
-                    <PopupButtonFace handle variant size leading />
-                </unstyled::PopoverTrigger>
-                <unstyled::PopoverPopup placement>|popup: PopupHandle|
-                    <PopupFace popup max_width={max_width}>||
-                        <unstyled::PopoverContent>{content.call(popup)}</unstyled::PopoverContent>
-                    </PopupFace>
-                </unstyled::PopoverPopup>
-            </List>
-        </unstyled::Popover>
-    }
-}
 
 /// A popover with no button of its own, a dialog named by `label` over the middle of `over`. What is around it still takes
 /// presses, and one closes it.

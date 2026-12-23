@@ -1,7 +1,7 @@
 use crate::frame::{Border, Frame, Radius};
 use beui_view::types::Overflow;
 
-use crate::button::ButtonVariant;
+use crate::button::ButtonRole;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::text::Text;
@@ -73,9 +73,9 @@ fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
         focused,
         disabled,
     } = handle;
-    let color = create_memo(move || ButtonVariant::Secondary.label(disabled.get()));
+    let color = create_memo(move || ButtonRole::Secondary.label(disabled.get()));
     let fill = create_memo(move || {
-        ButtonVariant::Secondary.fill(disabled.get(), hovered.get(), active.get())
+        ButtonRole::Secondary.fill(disabled.get(), hovered.get(), active.get())
     });
     view! {
         <FocusRing focused offset=Stroke::Focus>

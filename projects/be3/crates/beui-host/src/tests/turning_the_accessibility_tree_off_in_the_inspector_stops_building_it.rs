@@ -4,7 +4,7 @@ use super::*;
 fn turning_the_accessibility_tree_off_in_the_inspector_stops_building_it() {
     let document = build_node(|| {
         view! {
-            <styled::Button variant=styled::ButtonVariant::Primary label="Save" on_click={|| {}} />
+            <styled::Button role=styled::ButtonRole::Primary label="Save" on_click={|| {}} />
         }
     });
     let mut harness = Harness::new(document);

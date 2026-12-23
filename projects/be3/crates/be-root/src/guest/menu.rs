@@ -326,13 +326,7 @@ pub(super) fn HostMenu(
         MenuShape::Button => view! {
             <Frame width=Length::FILL padding=Space::Sm>
                 <List direction=Direction::Horizontal spacing=Space::None justify=Justify::End>
-                    <MenuButton
-                        label="Menu"
-                        glyph=ICON_MENU
-                        icon_only=true
-                        arrow=false
-                        items={items}
-                    />
+                    <Button label="Menu" glyph=ICON_MENU icon_only=true menu={items} />
                 </List>
             </Frame>
         },

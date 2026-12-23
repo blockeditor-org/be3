@@ -2,7 +2,7 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
 
 use crate::button::{Button, ButtonSize};
-use crate::button::{ButtonFace, ButtonVariant};
+use crate::button::{ButtonFace, ButtonRole};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::text::{Text, TextColor, TextSize};
@@ -121,7 +121,7 @@ fn CalendarHeader(handle: CalendarHandle) -> NodeId {
                 glyph=ICON_CHEVRON_LEFT
                 label={previous_label}
                 size=ButtonSize::Small
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 disabled={move || !can_previous.get()}
                 on_click={move || previous.call(())}
             />
@@ -148,7 +148,7 @@ fn CalendarHeader(handle: CalendarHandle) -> NodeId {
                 glyph=ICON_CHEVRON_RIGHT
                 label={next_label}
                 size=ButtonSize::Small
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 disabled={move || !can_next.get()}
                 on_click={move || next.call(())}
             />
@@ -171,7 +171,7 @@ fn HeaderToggle(
         >|button: unstyled::ButtonHandle|
             <ButtonFace
                 handle={unstyled::ButtonHandle { label, ..button }}
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 trailing_glyph={move || match open.get() {
                     true => ICON_CHEVRON_UP,
                     false => ICON_CHEVRON_DOWN,

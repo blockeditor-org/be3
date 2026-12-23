@@ -526,7 +526,6 @@ fn BlockValue(
                 <Button
                     @node_ref={&button}
                     label={label}
-                    variant=ButtonVariant::Secondary
                     disabled={disabled}
                     @test_id={id}
                     on_click={choose}

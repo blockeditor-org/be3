@@ -219,20 +219,20 @@ fn FilterChip(data: Data, id: ObjectId) -> NodeId {
     view! {
         <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Full>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <Popover
+                <Button
                     label={text}
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Compact
-                    max_width=EDITOR_POPOVER_WIDTH
+                    popover_width=EDITOR_POPOVER_WIDTH
                     @test_id={format!("database-view.filter.{}", id.as_uuid())}
                 >|_: PopupHandle|
                     <FilterEditor data={data} id={id} />
-                </Popover>
+                </Button>
                 <Button
                     icon_only=true
                     glyph=ICON_X
                     label="Remove filter"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Small
                     disabled={read_only}
                     @test_id={format!("database-view.filter.{}.remove", id.as_uuid())}
@@ -255,13 +255,13 @@ fn AddFilter(data: Data) -> NodeId {
     });
     let read_only = data.read_only;
     view! {
-        <Popover
+        <Button
             label="Filter"
             glyph=ICON_LIST_FILTER
-            variant=ButtonVariant::Ghost
+            role=ButtonRole::Quiet
             size=ButtonSize::Compact
             disabled={read_only}
-            max_width=EDITOR_POPOVER_WIDTH
+            popover_width=EDITOR_POPOVER_WIDTH
             @test_id={"database-view.filters.add"}
             open
         >|_: PopupHandle|
@@ -278,7 +278,7 @@ fn AddFilter(data: Data) -> NodeId {
                     <FilterEditor data={data} id={id} />
                 </Dynamic>
             </List>
-        </Popover>
+        </Button>
     }
 }
 
@@ -658,7 +658,7 @@ pub fn FilterList(data: Data) -> NodeId {
                             icon_only=true
                             glyph=ICON_X
                             label="Remove filter"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             disabled={read_only}
                             @test_id={format!("database-view.filter.{}.remove", id.as_uuid())}
                             on_click={remove}

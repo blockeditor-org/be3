@@ -42,7 +42,6 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
                     <Button
                         @node_ref={&add_button}
                         label="Add component…"
-                        variant=ButtonVariant::Secondary
                         @test_id={"infinite-canvas.add-component"}
                         on_click={add}
                     />
@@ -159,30 +158,15 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
                     <List spacing=Space::Sm>
                         <Text style=TextStyle::CAPTION>{coverage}</Text>
                         <List direction=Direction::Horizontal spacing=Space::Xs>
-                            <Button
-                                label="Add to all"
-                                variant=ButtonVariant::Secondary
-                                @test_id={add_id}
-                                on_click={add_all}
-                            />
+                            <Button label="Add to all" @test_id={add_id} on_click={add_all} />
                             <Spacer />
                         </List>
                     </List>
                 }
             }</Show>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs wrap=true>
-                <Button
-                    label="Open schema"
-                    variant=ButtonVariant::Secondary
-                    @test_id={open_id}
-                    on_click={open_schema}
-                />
-                <Button
-                    label="Remove"
-                    variant=ButtonVariant::Secondary
-                    @test_id={remove_id}
-                    on_click={remove}
-                />
+                <Button label="Open schema" @test_id={open_id} on_click={open_schema} />
+                <Button label="Remove" @test_id={remove_id} on_click={remove} />
             </List>
             <Show value={move || !partial.get()}>
                 <DatabaseValueEditor

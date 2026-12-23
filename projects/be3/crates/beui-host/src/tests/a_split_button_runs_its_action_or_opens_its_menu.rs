@@ -12,11 +12,11 @@ fn a_split_button_runs_its_action_or_opens_its_menu() {
     let picked = create_signal(Vec::new());
     let (document, [split]) = toolbar_of(|| {
         [view! {
-            <SplitButton
+            <Button
                 label="Run"
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 menu_label="More ways to run it"
-                items={view! {
+                menu={view! {
                     <MenuItem
                         label="Run with fresh data"
                         on_click={move || picked.update(|picked| picked.push(vec![0]))}

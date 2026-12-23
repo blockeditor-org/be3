@@ -12,11 +12,10 @@ use beui::text::Phrase;
 use beui::text::TextMark;
 use beui::unstyled::LinkHandle;
 use beui::unstyled::{
-    ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureTriggerHandle, MenuRowHandle,
-    PopupHandle, PopupTriggerHandle, ScrollHandle, ScrollOverscrollHandle, ScrollbarHandle,
-    SheetWhen, SliderHandle, TextAreaScrollHandle, TextAreaState, TextGutterHandle,
-    TextInputHandle, TextLeafHandle, TextLineHandle, TextRowHandle, TextRuns, TextTone,
-    ToggleHandle, TooltipHandle,
+    ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureTriggerHandle, MenuRowHandle, Opens,
+    PopupHandle, ScrollHandle, ScrollOverscrollHandle, ScrollbarHandle, SheetWhen, SliderHandle,
+    TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextInputHandle, TextLeafHandle,
+    TextLineHandle, TextRowHandle, TextRuns, TextTone, ToggleHandle, TooltipHandle,
 };
 use beui::unstyled::{
     CollectionEntriesHandle, CollectionEntryHandle, CollectionRevealHandle,
@@ -886,9 +885,9 @@ fn InfoPopover() -> NodeId {
         <List direction=Direction::Horizontal spacing=Space::None>
             <unstyled::Popover label="About">||
                 <List spacing=Space::None>
-                    <unstyled::PopoverTrigger>|handle: PopupTriggerHandle|
-                        <PillFace handle={handle.button} label="About" />
-                    </unstyled::PopoverTrigger>
+                    <unstyled::Button opens=Opens::Popover label="About">|handle: ButtonHandle|
+                        <PillFace handle label="About" />
+                    </unstyled::Button>
                     <unstyled::PopoverPopup>|popup: PopupHandle| {
                         let close = popup.close;
                         view! {
@@ -961,9 +960,9 @@ fn ExportMenu() -> NodeId {
                     }}
                 >||
                     <List spacing=Space::None>
-                        <unstyled::MenuTrigger>|handle: PopupTriggerHandle|
-                            <PillFace handle={handle.button} label="Export" />
-                        </unstyled::MenuTrigger>
+                        <unstyled::Button opens=Opens::Menu>|handle: ButtonHandle|
+                            <PillFace handle label="Export" />
+                        </unstyled::Button>
                         <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
                             <MenuCard />
                         </unstyled::MenuPopup>
@@ -1001,9 +1000,12 @@ fn RunSplit() -> NodeId {
                     }}
                 >||
                     <List spacing=Space::None>
-                        <unstyled::MenuTrigger label="More ways to run">|handle: PopupTriggerHandle|
-                            <PillFace handle={handle.button} label="More" />
-                        </unstyled::MenuTrigger>
+                        <unstyled::Button
+                            opens=Opens::Menu
+                            label="More ways to run"
+                        >|handle: ButtonHandle|
+                            <PillFace handle label="More" />
+                        </unstyled::Button>
                         <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
                             <MenuCard />
                         </unstyled::MenuPopup>
@@ -2384,8 +2386,8 @@ fn DeadlinePicker() -> NodeId {
                     <List spacing=Space::None>
                         <DateField
                             trigger={view! {
-                                <unstyled::DateTimePickerTrigger>|handle: PopupTriggerHandle|
-                                    <PillFace handle={handle.button} label="Pick" />
+                                <unstyled::DateTimePickerTrigger>|handle: ButtonHandle|
+                                    <PillFace handle label="Pick" />
                                 </unstyled::DateTimePickerTrigger>
                             }}
                         />

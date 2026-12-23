@@ -73,13 +73,13 @@ pub(crate) fn ModeMenu(state: CanvasState) -> NodeId {
         MenuNode::labelled(&actions.raster_profile, "Raster"),
     ];
     view! {
-        <MenuButton
+        <Button
             icon_only=true
-            variant=ButtonVariant::Ghost
+            role=ButtonRole::Quiet
             label={label}
             glyph={glyph}
             @test_id={"infinite-canvas.mode.menu"}
-            items={view! {
+            menu={view! {
                 <MenuNodes nodes test_prefix={"infinite-canvas.mode".to_owned()} />
             }}
         />

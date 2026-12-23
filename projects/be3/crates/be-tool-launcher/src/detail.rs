@@ -117,7 +117,7 @@ fn PullRequestView(model: Model, pull_request: Memo<PullRequest>) -> NodeId {
                             <Button
                                 label="Open on GitHub"
                                 glyph=ICON_EXTERNAL_LINK
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 on_click={open}
                             />
                             <Spacer />

@@ -197,20 +197,15 @@ pub(super) fn RecoveryCard(
                     fallback={|| view! {
                         <Button
                             label="Switch account"
-                            variant=ButtonVariant::Secondary
                             on_click={|| ask_core(CoreCommand::SwitchAccount)}
                         />
                     }}
                 >
-                    <Button
-                        label="Cancel"
-                        variant=ButtonVariant::Secondary
-                        on_click={|| ask_core(CoreCommand::CancelRecovery)}
-                    />
+                    <Button label="Cancel" on_click={|| ask_core(CoreCommand::CancelRecovery)} />
                 </Show>
                 <Button
                     label="I saved them"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     disabled={cannot}
                     on_click={confirm}
                 />
@@ -261,7 +256,7 @@ pub(super) fn UnlockCard(
                     <Spacer />
                     <Button
                         label="Unlock"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         disabled={cannot}
                         on_click={unlock}
                     />
@@ -279,7 +274,6 @@ pub(super) fn UnlockCard(
                             </ListItem>
                             <Button
                                 label="Show a code"
-                                variant=ButtonVariant::Secondary
                                 disabled={pending}
                                 on_click={move || ask.call(SecretCommand::PairingCode)}
                             />
@@ -295,7 +289,6 @@ pub(super) fn UnlockCard(
                             <Spacer />
                             <Button
                                 label="Cancel"
-                                variant=ButtonVariant::Secondary
                                 on_click={move || {
                                     secret.set(None);
                                     ask_core(CoreCommand::CancelPairing);
@@ -309,7 +302,7 @@ pub(super) fn UnlockCard(
             <List direction=Direction::Horizontal spacing=Space::Md>
                 <Button
                     label="Switch account"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     on_click={|| ask_core(CoreCommand::SwitchAccount)}
                 />
             </List>
@@ -353,20 +346,16 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
             <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
                 <Button
                     label="Restart"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={|| ask_host(HostCommand::Restart)}
                 />
-                <Button label="Copy" variant=ButtonVariant::Secondary on_click={copy} />
+                <Button label="Copy" on_click={copy} />
                 <Show value={deletes}>
-                    <Button
-                        label="Delete device data..."
-                        variant=ButtonVariant::Secondary
-                        on_click={move || asking.set(true)}
-                    />
+                    <Button label="Delete device data..." on_click={move || asking.set(true)} />
                 </Show>
                 <Button
                     label="Exit"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     on_click={|| ask_host(HostCommand::Exit)}
                 />
             </List>
@@ -441,15 +430,13 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                     <Button
                         label="Switch account"
                         glyph=ICON_USERS_ROUND
-                        variant=ButtonVariant::Secondary
                         on_click={|| ask_core(CoreCommand::SwitchAccount)}
                     />
-                    <MenuButton
+                    <Button
                         label="Account options"
                         glyph=ICON_ELLIPSIS
                         icon_only=true
-                        arrow=false
-                        items={view! {
+                        menu={view! {
                             <MenuItem
                                 label="Reload organizations"
                                 glyph=ICON_REFRESH_CW
@@ -482,7 +469,6 @@ pub(super) fn OrganizationsCard(core: Signal<RootView>, want: Callback<Asking>) 
                                 <Button
                                     label={label}
                                     glyph=ICON_BOXES
-                                    variant=ButtonVariant::Secondary
                                     on_click={move || ask_core(CoreCommand::OpenOrganization(id))}
                                 />
                             </ListItem>
@@ -528,7 +514,6 @@ fn OrganizationsPlaceholder(listed: Memo<OrganizationsListed>) -> NodeId {
                     <Text style=TextStyle::CAPTION>"Could not load organizations."</Text>
                     <Button
                         label="Retry"
-                        variant=ButtonVariant::Secondary
                         on_click={|| ask_core(CoreCommand::ReloadOrganizations)}
                     />
                 </List>
@@ -579,7 +564,6 @@ fn JoinOrganization(area: Memo<OrganizationsArea>, busy: Memo<bool>) -> NodeId {
                             </ListItem>
                             <Button
                                 label="Open"
-                                variant=ButtonVariant::Secondary
                                 disabled={cannot}
                                 @test_id={"host.join.open"}
                                 on_click={open}
@@ -614,14 +598,13 @@ fn JoinOrganization(area: Memo<OrganizationsArea>, busy: Memo<bool>) -> NodeId {
                                 </ListItem>
                                 <Button
                                     label="Cancel"
-                                    variant=ButtonVariant::Secondary
                                     disabled={busy}
                                     on_click={|| ask_core(CoreCommand::CancelJoin)}
                                 />
                                 <Show value={can_join}>
                                     <Button
                                         label="Join"
-                                        variant=ButtonVariant::Primary
+                                        role=ButtonRole::Primary
                                         disabled={busy}
                                         @test_id={"host.join.confirm"}
                                         on_click={|| ask_core(CoreCommand::JoinInvited)}
@@ -644,7 +627,6 @@ fn JoinOrganization(area: Memo<OrganizationsArea>, busy: Memo<bool>) -> NodeId {
                                     </ListItem>
                                     <Button
                                         label="Use another account"
-                                        variant=ButtonVariant::Secondary
                                         @test_id={"host.join.another"}
                                         on_click={|| ask_core(CoreCommand::SwitchAccount)}
                                     />
@@ -681,12 +663,7 @@ fn CreateOrganization(busy: Memo<bool>) -> NodeId {
                     on_submit={move |_: String| create()}
                 />
             </ListItem>
-            <Button
-                label="Create"
-                variant=ButtonVariant::Primary
-                disabled={cannot}
-                on_click={create}
-            />
+            <Button label="Create" role=ButtonRole::Primary disabled={cannot} on_click={create} />
         </List>
     }
 }
@@ -764,7 +741,6 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                         <Button
                             label={label}
                             glyph={glyph}
-                            variant=ButtonVariant::Secondary
                             @test_id={format!("sessions.profile.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
                             on_click={move || ask_core(CoreCommand::UseProfile(id))}
                         />
@@ -773,7 +749,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                 <Button
                     label="New settings profile"
                     glyph=ICON_PLUS
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     disabled={loading}
                     @test_id={"sessions.new-profile"}
                     on_click={|| ask_core(CoreCommand::NewProfile)}
@@ -798,19 +774,17 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                     view! {
                         <Button
                             label={label}
-                            variant=ButtonVariant::Secondary
                             @test_id={format!("sessions.session.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
                             on_click={move || ask_core(CoreCommand::OpenSession(id))}
                         />
                     }
                 }</ForEach>
-                <SplitButton
+                <Button
                     label={new_label}
                     glyph=ICON_PLUS
-                    variant=ButtonVariant::Secondary
                     menu_label="New session of another type"
                     disabled={loading}
-                    items={view! {
+                    menu={view! {
                         <ForEach
                             value={kinds}
                             key={|kind: &SessionKind| kind.id}
@@ -831,13 +805,13 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button
                     label="Keep the current session"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     @test_id={"sessions.keep"}
                     on_click={|| ask_core(CoreCommand::CloseSessions)}
                 />
                 <Button
                     label="Back to organizations"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     on_click={|| ask_core(CoreCommand::SwitchOrganization)}
                 />
             </List>
@@ -1222,7 +1196,7 @@ pub(super) fn AddAccountDialog(
                                                 icon_only=true
                                                 label="Copy code"
                                                 glyph=ICON_COPY
-                                                variant=ButtonVariant::Ghost
+                                                role=ButtonRole::Quiet
                                                 @test_id="account.copy-code"
                                                 on_click={move || copy(code.get_untracked())}
                                             />
@@ -1248,7 +1222,7 @@ pub(super) fn AddAccountDialog(
                                                 icon_only=true
                                                 label="Copy link"
                                                 glyph=ICON_COPY
-                                                variant=ButtonVariant::Ghost
+                                                role=ButtonRole::Quiet
                                                 @test_id="account.copy-link"
                                                 on_click={move || copy(link.get_untracked())}
                                             />

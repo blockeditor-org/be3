@@ -200,7 +200,6 @@ fn AttachedDialogs() -> NodeId {
                 <Button
                     @test_id="demo.dialog.open"
                     label="Open a dialog"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         if let (Some(dialogs), Some(tab)) = (dialogs.as_ref(), tab) {
                             dialogs.open(tab, false);
@@ -210,7 +209,6 @@ fn AttachedDialogs() -> NodeId {
                 <Button
                     @test_id="demo.dialog.modal"
                     label="Open a modal dialog"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         if let (Some(dialogs), Some(tab)) = (dialogs.as_ref(), tab) {
                             dialogs.open(tab, true);
@@ -221,7 +219,6 @@ fn AttachedDialogs() -> NodeId {
                     @test_id="demo.dialog.pointing"
                     @node_ref=&pointing
                     label="Open a card from here"
-                    variant=ButtonVariant::Secondary
                     on_click={move || card.set(true)}
                 />
             </List>
@@ -262,7 +259,6 @@ pub(crate) fn AttachedDialog(modal: bool) -> NodeId {
                     <Button
                         @test_id={format!("demo.dialog.{id}.nested")}
                         label="Open a modal dialog over this one"
-                        variant=ButtonVariant::Secondary
                         on_click={move || {
                             if let (Some(dialogs), Some(tab)) = (dialogs.as_ref(), tab) {
                                 dialogs.open(tab, true);
@@ -272,7 +268,7 @@ pub(crate) fn AttachedDialog(modal: bool) -> NodeId {
                     <Button
                         @test_id={format!("demo.dialog.{id}.close")}
                         label="Close"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         on_click={move || {
                             if let (Some(dialogs), Some(tab)) = (dialogs.as_ref(), tab) {
                                 dialogs.close(tab);
@@ -308,7 +304,6 @@ fn PointingCard(open: Signal<bool>, control: NodeRef) -> NodeId {
                 <Button
                     @test_id="demo.pointing.count"
                     label={label}
-                    variant=ButtonVariant::Secondary
                     on_click={move || presses.update(|presses| *presses += 1)}
                 />
             </List>
@@ -376,7 +371,7 @@ fn EditCounter() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Button action={edit} variant=ButtonVariant::Secondary />
+                <Button action={edit} />
                 <Text style=TextStyle::CAPTION>{counted}</Text>
             </List>
             <Text style=TextStyle::CAPTION>
@@ -415,7 +410,6 @@ fn FullscreenTab() -> NodeId {
                 <Button
                     @test_id="demo.fullscreen"
                     label
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         let Some(control) = control.as_ref() else {
                             return;
@@ -450,7 +444,6 @@ fn TabSettings() -> NodeId {
                 <Button
                     @test_id="demo.tab-settings"
                     label="Open as Ctrl+. does"
-                    variant=ButtonVariant::Secondary
                     on_click={move || open.set(true)}
                 />
             </List>
@@ -494,7 +487,6 @@ fn NoticeTab() -> NodeId {
                 <Button
                     @test_id="demo.notice"
                     label
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         let shown = noticed.get_untracked();
                         notice.set((!shown).then(|| "Press Escape to come back".to_owned()));
@@ -783,8 +775,8 @@ fn SelectableParagraph() -> NodeId {
 pub(crate) fn ButtonsPage() -> NodeId {
     view! {
         <ScrollPage>
-            <Sample title="Buttons" code={vec![ButtonVariants::SOURCE]}>
-                <ButtonVariants />
+            <Sample title="Buttons" code={vec![ButtonRoles::SOURCE]}>
+                <ButtonRoles />
             </Sample>
             <Sample title="Icon buttons" code={vec![IconButtons::SOURCE]}>
                 <IconButtons />
@@ -822,15 +814,10 @@ fn ButtonsOnShade() -> NodeId {
     view! {
         <Frame fill=ColorRole::Shade radius=Radius::Md padding=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button
-                    label="Secondary"
-                    variant=ButtonVariant::Secondary
-                    on_click={|| {}}
-                    @test_id="buttons.shade.secondary"
-                />
+                <Button label="Secondary" on_click={|| {}} @test_id="buttons.shade.secondary" />
                 <Button
                     label="Ghost"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     on_click={|| {}}
                     @test_id="buttons.shade.ghost"
                 />
@@ -864,39 +851,37 @@ fn FocusedTile() -> NodeId {
 
 #[sample]
 #[component]
-fn ButtonVariants() -> NodeId {
+fn ButtonRoles() -> NodeId {
     let clicked = create_signal("Nothing clicked yet".to_owned());
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                 <Button
                     label="Primary"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || clicked.set("Clicked Primary".to_owned())}
                 />
                 <Button
                     label="Secondary"
-                    variant=ButtonVariant::Secondary
                     on_click={move || clicked.set("Clicked Secondary".to_owned())}
                 />
                 <Button
                     label="Danger"
-                    variant=ButtonVariant::Danger
+                    role=ButtonRole::Destructive
                     on_click={move || clicked.set("Clicked Danger".to_owned())}
                 />
                 <Button
                     label="Ghost"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     on_click={move || clicked.set("Clicked Ghost".to_owned())}
                 />
                 <Button
                     label="With an icon"
                     glyph=ICON_PLAY
-                    variant=ButtonVariant::Secondary
                     on_click={move || clicked.set("Clicked With an icon".to_owned())}
                 />
-                <Button label="Compact" variant=ButtonVariant::Secondary size=ButtonSize::Compact />
-                <Button label="Disabled" variant=ButtonVariant::Primary disabled=true />
+                <Button label="Compact" size=ButtonSize::Compact />
+                <Button label="Disabled" role=ButtonRole::Primary disabled=true />
             </List>
             <Text style=TextStyle::CAPTION>{clicked}</Text>
         </List>
@@ -947,7 +932,7 @@ fn IconButtons() -> NodeId {
                     icon_only=true
                     glyph=ICON_COPY
                     label="Copy"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || clicked.set("Clicked Copy".to_owned())}
                 />
                 <Button
@@ -960,7 +945,7 @@ fn IconButtons() -> NodeId {
                     icon_only=true
                     glyph=ICON_TRASH
                     label="Delete"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Small
                     on_click={move || clicked.set("Clicked Delete".to_owned())}
                 />
@@ -968,7 +953,7 @@ fn IconButtons() -> NodeId {
                     icon_only=true
                     glyph=ICON_UNDO_2
                     label="Undo"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Toolbar
                     on_click={move || clicked.set("Clicked Undo".to_owned())}
                 />
@@ -1054,13 +1039,13 @@ fn ZoomControls() -> NodeId {
                     icon_only=true
                     glyph=ICON_ZOOM_OUT
                     label="Zoom out"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Toolbar
                     on_click={move || zoom.update(|zoom| *zoom = (*zoom - 25).max(25))}
                 />
                 <Button
                     label={readout}
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Toolbar
                     on_click={move || zoom.set(100)}
                 />
@@ -1068,7 +1053,7 @@ fn ZoomControls() -> NodeId {
                     icon_only=true
                     glyph=ICON_ZOOM_IN
                     label="Zoom in"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Toolbar
                     @test_id="demo.tool-pill.zoom-in"
                     on_click={move || zoom.update(|zoom| *zoom += 25)}
@@ -1176,7 +1161,6 @@ fn ShareLink() -> NodeId {
                 <Button
                     @test_id={"demo.share"}
                     label="Share link"
-                    variant=ButtonVariant::Secondary
                     on_click={|| share(Clip::text("https://blocks.example/invite/3f9c"))}
                 />
             </Show>
@@ -1230,7 +1214,7 @@ fn SignInForm() -> NodeId {
                     autocomplete="current-password"
                 />
             </Field>
-            <Button label="Sign in" variant=ButtonVariant::Primary submit=true />
+            <Button label="Sign in" role=ButtonRole::Primary submit=true />
             <Text style=TextStyle::CAPTION>{signed_in}</Text>
         </Form>
     }
@@ -1252,11 +1236,7 @@ fn KeyboardInput() -> NodeId {
             <Text style=TextStyle::CAPTION>
                 "Tap a key, or drag toward a corner for what it shows there. Circle up, right and down for a capital."
             </Text>
-            <Button
-                label="Open the on-screen keyboard"
-                variant=ButtonVariant::Secondary
-                on_click={toggle_keyboard}
-            />
+            <Button label="Open the on-screen keyboard" on_click={toggle_keyboard} />
         </List>
     }
 }
@@ -1364,7 +1344,6 @@ fn SlowGreeting() -> NodeId {
                 <Text style=TextStyle::CAPTION>{error}</Text>
                 <Button
                     label="Retry"
-                    variant=ButtonVariant::Secondary
                     on_click={move || errored.reset()}
                     @test_id="demo.loading.retry"
                 />
@@ -1376,16 +1355,11 @@ fn SlowGreeting() -> NodeId {
             <List direction=Direction::Horizontal spacing=ROW_SPACING>
                 <Button
                     label="Arrive"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={arrive}
                     @test_id="demo.loading.arrive"
                 />
-                <Button
-                    label="Fail"
-                    variant=ButtonVariant::Secondary
-                    on_click={fail}
-                    @test_id="demo.loading.fail"
-                />
+                <Button label="Fail" on_click={fail} @test_id="demo.loading.fail" />
             </List>
             <Errored fallback={failed}>||
                 <Loading fallback={waiting}>|| {
@@ -1454,7 +1428,7 @@ fn LockedControls() -> NodeId {
             <Checkbox label="Minimum" checked=false disabled={locked} />
             <Button
                 label="Save"
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 disabled={locked}
                 description={move || match locked.get() {
                     true => "Unlock to save".to_owned(),
@@ -2033,12 +2007,8 @@ fn GlobalActions() -> NodeId {
                 description="open the palette: global, but a focused program keeps the keys"
             />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
-                <Button action={lock} variant=ButtonVariant::Primary />
-                <Button
-                    @test_id="demo.palette.open"
-                    action={palette}
-                    variant=ButtonVariant::Secondary
-                />
+                <Button action={lock} role=ButtonRole::Primary />
+                <Button @test_id="demo.palette.open" action={palette} />
             </List>
             <Text style=TextStyle::CAPTION>{locked}</Text>
             <CommandPalette open />
@@ -2242,41 +2212,41 @@ fn TrayIcons() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
-                    icon_only=true
-                    variant=ButtonVariant::Ghost
-                    size=ButtonSize::Compact
-                    secondary_opens=true
-                    label="Chat"
-                    image={Some(badge(Color32::from_rgb(0x58, 0x65, 0xf2)))}
-                    click_opens=false
-                    items={view! {
-                        <MenuItem
-                            label="Open"
-                            on_click={move || outcome.set("Chose Open".to_owned())}
-                        />
-                        <MenuItem
-                            label="Quit"
-                            separated=true
-                            on_click={move || outcome.set("Chose Quit".to_owned())}
-                        />
-                    }}
-                    on_click={move || outcome.set("Clicked Chat".to_owned())}
+                <MouseActions
                     on_middle_click={move || outcome.set("Middle-clicked Chat".to_owned())}
                     on_scroll={move |_: ScrollGesture| outcome.set("Scrolled over Chat".to_owned())}
-                />
-                <MenuButton
+                >
+                    <Button
+                        icon_only=true
+                        role=ButtonRole::Quiet
+                        size=ButtonSize::Compact
+                        label="Chat"
+                        image={Some(badge(Color32::from_rgb(0x58, 0x65, 0xf2)))}
+                        menu={view! {
+                            <MenuItem
+                                label="Open"
+                                on_click={move || outcome.set("Chose Open".to_owned())}
+                            />
+                            <MenuItem
+                                label="Quit"
+                                separated=true
+                                on_click={move || outcome.set("Chose Quit".to_owned())}
+                            />
+                        }}
+                        on_click={move || outcome.set("Clicked Chat".to_owned())}
+                    />
+                </MouseActions>
+                <Button
                     icon_only=true
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Compact
-                    secondary_opens=true
                     label="Sync"
                     open={sync_open}
-                    image={None}
                     glyph=ICON_BLOCKS
-                    items={view! {
+                    menu={view! {
                         <MenuItem label="Pause syncing" />
                     }}
+                    on_click={move || sync_open.update(|open| *open = !*open)}
                 />
             </List>
             <Text style=TextStyle::CAPTION>
@@ -2307,9 +2277,9 @@ fn SortMenus() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
-                <MenuButton
+                <Button
                     label="Sort"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="By name"
                             on_click={move || sort_text.set("Sorted by name".to_owned())}
@@ -2324,23 +2294,21 @@ fn SortMenus() -> NodeId {
                         />
                     }}
                 />
-                <MenuButton
+                <Button
                     label="More"
                     glyph=ICON_MENU
                     icon_only=true
-                    arrow=false
-                    variant=ButtonVariant::Ghost
-                    items={view! {
+                    role=ButtonRole::Quiet
+                    menu={view! {
                         <MenuItem
                             label="Reverse the order"
                             on_click={move || sort_text.set("Sorted in reverse".to_owned())}
                         />
                     }}
                 />
-                <MenuButton
+                <Button
                     label={status}
-                    variant=ButtonVariant::Ghost
-                    arrow=false
+                    role=ButtonRole::Quiet
                     leading={view! {
                         <Frame
                             width=Size::Track
@@ -2349,17 +2317,16 @@ fn SortMenus() -> NodeId {
                             fill={status_fill}
                         />
                     }}
-                    items={view! {
+                    menu={view! {
                         <MenuItem label="In progress" on_click={move || done.set(false)} />
                         <MenuItem label="Done" on_click={move || done.set(true)} />
                     }}
                 />
-                <MenuButton
+                <Button
                     label={priority_label}
                     placeholder={unset}
-                    variant=ButtonVariant::Ghost
-                    arrow=false
-                    items={view! {
+                    role=ButtonRole::Quiet
+                    menu={view! {
                         <MenuItem label="High" on_click={move || priority.set(Some("High"))} />
                         <MenuItem label="Low" on_click={move || priority.set(Some("Low"))} />
                         <MenuItem
@@ -2482,11 +2449,11 @@ fn NewBlockMenu() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     @test_id="demo.new"
                     label="Add block"
                     glyph=ICON_PLUS
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             lead="New in"
                             label={place}
@@ -2573,7 +2540,6 @@ fn HeldMenu() -> NodeId {
                     @node_ref=&button
                     @test_id="demo.held"
                     label="Ask for a colour"
-                    variant=ButtonVariant::Secondary
                     on_click={move || open.set(true)}
                 />
             </List>
@@ -2648,11 +2614,11 @@ fn NewSlideMenu() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     @test_id="demo.slide"
                     label="New slide"
                     glyph=ICON_PLUS
-                    items={view! {
+                    menu={view! {
                         <MenuCaption label="New slide" />
                         <MenuGrid>
                             <ForEach
@@ -2701,12 +2667,12 @@ fn RunButtons() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
-                <SplitButton
+                <Button
                     label="Run the program"
                     glyph=ICON_PLAY
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     menu_label="More ways to run it"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="Run with fresh data"
                             on_click={move || run_text.set("Running the program with fresh data".to_owned())}
@@ -2718,11 +2684,10 @@ fn RunButtons() -> NodeId {
                     }}
                     on_click={move || run_text.set("Running the program".to_owned())}
                 />
-                <SplitButton
+                <Button
                     label="Save"
-                    variant=ButtonVariant::Secondary
                     menu_label="More ways to save"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="Save as a copy"
                             on_click={move || save_text.set("Saved a copy".to_owned())}
@@ -2845,11 +2810,11 @@ fn FiltersButton() -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
             <KeepAlive>
-                <Popover label="Filters" @test_id="demo.filters">|handle: PopupHandle|
+                <Button label="Filters" @test_id="demo.filters">|handle: PopupHandle|
                     <Kept>
                         <FilterPopover handle />
                     </Kept>
-                </Popover>
+                </Button>
             </KeepAlive>
         </List>
     }
@@ -2893,11 +2858,7 @@ fn FilterPopover(handle: PopupHandle) -> NodeId {
             <Checkbox label="Only starred" checked=false />
             <Checkbox label="Include archived" checked=true />
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button
-                    label="Done"
-                    variant=ButtonVariant::Primary
-                    on_click={move || close.call(())}
-                />
+                <Button label="Done" role=ButtonRole::Primary on_click={move || close.call(())} />
             </List>
         </List>
     }
@@ -2914,7 +2875,6 @@ fn DiscardDialog() -> NodeId {
                 <Button
                     @test_id={"demo.discard.open"}
                     label="Discard changes…"
-                    variant=ButtonVariant::Secondary
                     on_click={move || dialog.set(true)}
                 />
             </List>
@@ -2960,7 +2920,6 @@ fn RenameDialog() -> NodeId {
                     @node_ref=&opener
                     @test_id={"demo.rename.open"}
                     label="Rename…"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         typed.set(name.get_untracked());
                         dialog.set(true);
@@ -3002,7 +2961,6 @@ fn OnceDialog() -> NodeId {
                 <Button
                     @test_id={"demo.once.open"}
                     label="Show code…"
-                    variant=ButtonVariant::Secondary
                     on_click={move || dialog.set(true)}
                 />
             </List>
@@ -3040,7 +2998,6 @@ fn InviteDialog() -> NodeId {
                 <Button
                     @test_id={"demo.invite.open"}
                     label="Invite…"
-                    variant=ButtonVariant::Secondary
                     on_click={move || dialog.set(true)}
                 />
             </List>
@@ -3170,7 +3127,6 @@ fn ProgramLauncher() -> NodeId {
                 <Button
                     @test_id={"demo.launcher.open"}
                     label="Open the launcher"
-                    variant=ButtonVariant::Secondary
                     on_click={move || launcher.set(true)}
                 />
             </List>
@@ -3223,11 +3179,7 @@ fn LongSheet() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button
-                    label="Pick a row"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || sheet.set(true)}
-                />
+                <Button label="Pick a row" on_click={move || sheet.set(true)} />
             </List>
             <Text style=TextStyle::CAPTION>
                 "Swipe up on the sheet to raise it, then keep swiping to scroll its rows."
@@ -3258,9 +3210,9 @@ fn ActionsSheet() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <MenuButton
+                <Button
                     label="Show actions"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="Duplicate"
                             glyph=ICON_COPY_PLUS
@@ -3325,7 +3277,6 @@ fn ToastArea() -> NodeId {
                 <List direction=Direction::Horizontal align=Align::Start spacing=Space::Md>
                     <Button
                         label="Show a toast"
-                        variant=ButtonVariant::Secondary
                         on_click={move || {
                             let id = next.get_untracked();
                             next.set(id + 1);
@@ -3339,7 +3290,6 @@ fn ToastArea() -> NodeId {
                     />
                     <Button
                         label="Show a message"
-                        variant=ButtonVariant::Secondary
                         on_click={move || {
                             let id = next.get_untracked();
                             next.set(id + 1);
@@ -3397,11 +3347,7 @@ fn FullscreenButton() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Button
-                    label="Go fullscreen"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || fullscreen.set(true)}
-                />
+                <Button label="Go fullscreen" on_click={move || fullscreen.set(true)} />
             </List>
             <Fullscreen open={fullscreen} on_dismiss={move || fullscreen.set(false)}>
                 <FullscreenBody on_close={move || fullscreen.set(false)} />
@@ -3420,7 +3366,7 @@ fn FullscreenBody(on_close: Callback<()>) -> NodeId {
                     <ListItem grow=1.0>
                         <Text style=TextStyle::TITLE>"Fullscreen"</Text>
                     </ListItem>
-                    <Button label="Close" variant=ButtonVariant::Secondary on_click={on_close} />
+                    <Button label="Close" on_click={on_close} />
                 </List>
                 <Text color=TextColor::Muted>
                     "This covers the whole window. Escape closes it too."
@@ -3554,14 +3500,9 @@ fn FittedScroll() -> NodeId {
                  and scrolls from there on."
             </Text>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Button
-                    label="Add a row"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || count.update(|count| *count += 1)}
-                />
+                <Button label="Add a row" on_click={move || count.update(|count| *count += 1)} />
                 <Button
                     label="Remove a row"
-                    variant=ButtonVariant::Secondary
                     on_click={move || count.update(|count| *count = count.saturating_sub(1))}
                 />
             </List>
@@ -3606,16 +3547,8 @@ fn FollowingLog() -> NodeId {
             </Text>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                 <LabelledSwitch label="Running" on={running} />
-                <Button
-                    label="Add a line"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || count.update(|count| *count += 1)}
-                />
-                <Button
-                    label="Jump to the end"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || api.get().scroll_to_end()}
-                />
+                <Button label="Add a line" on_click={move || count.update(|count| *count += 1)} />
+                <Button label="Jump to the end" on_click={move || api.get().scroll_to_end()} />
             </List>
             <Frame
                 height=LOG_HEIGHT
@@ -5058,12 +4991,10 @@ fn MarkdownEditor() -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
                 <Button
                     label="Bold"
-                    variant=ButtonVariant::Secondary
                     on_click={move || state.execute(EditorCommand::Markdown(MarkdownCommand::Bold))}
                 />
                 <Button
                     label="Italic"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         state.execute(EditorCommand::Markdown(MarkdownCommand::Italic));
                     }}
@@ -5131,24 +5062,12 @@ fn ZoomableStage() -> NodeId {
                     <Text style=TextStyle::CAPTION>{zoom_label}</Text>
                 </ListItem>
                 <ListItem length=ICON_BUTTON_WIDTH>
-                    <Button
-                        label="-"
-                        variant=ButtonVariant::Secondary
-                        on_click={move || stage_view.update(scale_out)}
-                    />
+                    <Button label="-" on_click={move || stage_view.update(scale_out)} />
                 </ListItem>
                 <ListItem length=ICON_BUTTON_WIDTH>
-                    <Button
-                        label="+"
-                        variant=ButtonVariant::Secondary
-                        on_click={move || stage_view.update(scale_in)}
-                    />
+                    <Button label="+" on_click={move || stage_view.update(scale_in)} />
                 </ListItem>
-                <Button
-                    label="Reset"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || stage_view.set(STAGE_VIEW)}
-                />
+                <Button label="Reset" on_click={move || stage_view.set(STAGE_VIEW)} />
             </List>
             <ListItem length=STAGE_HEIGHT>
                 <CanvasStage view={stage_view} />
@@ -5325,8 +5244,8 @@ fn ThemeSample(name: &'static str) -> NodeId {
                         spacing=Space::Md
                         wrap=true
                     >
-                        <Button label="Primary" variant=ButtonVariant::Primary />
-                        <Button label="Secondary" variant=ButtonVariant::Secondary />
+                        <Button label="Primary" role=ButtonRole::Primary />
+                        <Button label="Secondary" />
                     </List>
                 </List>
             </Card>
@@ -5555,18 +5474,8 @@ fn PartingTasks() -> NodeId {
                 "A collection parts its entries like this for a drag the host carries: the gap moves on a spring and nothing is carried."
             </Text>
             <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
-                <Button
-                    @test_id="demo.parting.move"
-                    label="Move the gap"
-                    variant=ButtonVariant::Secondary
-                    on_click={move_gap}
-                />
-                <Button
-                    @test_id="demo.parting.close"
-                    label="Close it"
-                    variant=ButtonVariant::Secondary
-                    on_click={close}
-                />
+                <Button @test_id="demo.parting.move" label="Move the gap" on_click={move_gap} />
+                <Button @test_id="demo.parting.close" label="Close it" on_click={close} />
             </List>
             <Frame width=REORDER_LIST_WIDTH>
                 <List spacing=Space::Xs>
@@ -5822,7 +5731,7 @@ fn DemoToolBar(name: &'static str, tools: Vec<(&'static str, Glyph)>) -> NodeId 
                     label
                     glyph={Some(glyph)}
                     icon_only=true
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Toolbar
                 />
             </ForEach>
@@ -5883,11 +5792,11 @@ pub(crate) fn WindowManagerPage() -> NodeId {
         <List spacing=Space::None>
             <Frame padding=PAGE_PADDING>
                 <List spacing=SECTION_SPACING>
-                    <MenuButton
+                    <Button
                         @test_id="wm.menu"
                         label="Window"
                         glyph={Some(ICON_APP_WINDOW)}
-                        items={view! {
+                        menu={view! {
                             <MenuNodes nodes test_prefix="wm.menu" />
                         }}
                     />

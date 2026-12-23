@@ -10,9 +10,9 @@ fn clicking_a_popover_trigger_again_closes_it() {
     let popover = NodeRef::new();
     let document = build_node(move || {
         view! {
-            <Popover @node_ref=&popover label="Filters">|_: PopupHandle|
+            <Button @node_ref=&popover label="Filters">|_: PopupHandle|
                 <Text>"inside"</Text>
-            </Popover>
+            </Button>
         }
     });
     let mut harness = Harness::new(document);

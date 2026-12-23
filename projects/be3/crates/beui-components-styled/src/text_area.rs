@@ -9,7 +9,7 @@ pub use row::{DocumentGutter, DocumentText, FieldText};
 use crate::frame::{Border, Frame, Radius};
 use be_lib_window_system::clip::Clip;
 
-use crate::button::ButtonVariant;
+use crate::button::ButtonRole;
 use crate::button::{Button, ButtonSize};
 use crate::checkbox::Checkbox;
 use crate::context_menu::TextMenuParts;
@@ -23,7 +23,7 @@ use beui_components_unstyled::{
     TextAreaGeometry, TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle,
     TextMarkerHandle, TextRowHandle, TextWidget,
 };
-use beui_view::primitives::{self, Layers};
+use beui_view::primitives::{self, Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::types::PickedFile;
 use beui_view::types::icons::ICON_COPY;
@@ -248,15 +248,15 @@ pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
             } = marker;
             let size = create_memo(move || TextSize::Custom(font.get().size));
             view! {
-                <Checkbox
-                    @test_id={format!("text.checkbox.{line}")}
-                    checked
-                    disabled
-                    size
-                    capture_presses=true
-                    tab_stop=false
-                    press_focus=false
-                />
+                <Interactive capture_presses=true press_focus=false>
+                    <Checkbox
+                        @test_id={format!("text.checkbox.{line}")}
+                        checked
+                        disabled
+                        size
+                        tab_stop=false
+                    />
+                </Interactive>
             }
         }
         MarkerKind::Void(_) => {
@@ -362,17 +362,17 @@ pub fn DocumentLine(line: TextLineHandle) -> NodeId {
                 <Frame padding=corner align={Align2::new(Align::End, Align::Start)}>
                     <List direction=Direction::Horizontal spacing=COPY_INSET align=Align::Center>
                         <Text size=TextSize::Xs color=TextColor::Muted>{language}</Text>
-                        <Button
-                            icon_only=true
-                            @test_id={format!("text.copy_code.{}", line.line.get_untracked())}
-                            glyph={ICON_COPY.to_owned()}
-                            label="Copy code"
-                            variant=ButtonVariant::Ghost
-                            size=ButtonSize::Small
-                            capture_presses=true
-                            press_focus=false
-                            on_click={move || copy(Clip::text(line.code_text()))}
-                        />
+                        <Interactive capture_presses=true press_focus=false>
+                            <Button
+                                icon_only=true
+                                @test_id={format!("text.copy_code.{}", line.line.get_untracked())}
+                                glyph={ICON_COPY.to_owned()}
+                                label="Copy code"
+                                role=ButtonRole::Quiet
+                                size=ButtonSize::Small
+                                on_click={move || copy(Clip::text(line.code_text()))}
+                            />
+                        </Interactive>
                     </List>
                 </Frame>
             </Show>

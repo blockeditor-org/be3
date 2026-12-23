@@ -31,9 +31,9 @@ fn a_menu_item_shows_its_icon_and_detail_and_runs_its_click_in_a_dropdown_and_a_
     let clicks = create_signal(0);
     let (document, [button]) = toolbar_of(|| {
         [view! {
-            <MenuButton
+            <Button
                 label="Edit"
-                items={view! {
+                menu={view! {
                     <MenuItem
                         label="Rename"
                         glyph=ICON_PENCIL

@@ -395,7 +395,6 @@ pub(crate) fn RevisionHistoryPanel(workspace: Workspace, history: RevisionHistor
                             <Frame padding={Padding::ZERO.bottom(Space::Md)}>
                                 <Button
                                     label
-                                    variant=ButtonVariant::Secondary
                                     disabled={stale}
                                     @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
                                     on_click={move || {
@@ -424,7 +423,6 @@ fn ListingFailed(history: RevisionHistory, error: Prop<String>) -> NodeId {
         <List spacing=Space::Md>
             <Text style=TextStyle::CAPTION>{error}</Text>
             <Button
-                variant=ButtonVariant::Secondary
                 label="Retry"
                 @test_id={"workspace.revisions.retry"}
                 on_click={move || history.listing.refresh()}
@@ -456,7 +454,6 @@ pub(crate) fn RevisionPreviewBar(
                         <List direction=Direction::Horizontal spacing=Space::Md>
                             <Button
                                 label="Back to current"
-                                variant=ButtonVariant::Secondary
                                 disabled={history.busy}
                                 @test_id={"workspace.revision.current"}
                                 on_click={move || history.current()}
@@ -470,7 +467,7 @@ pub(crate) fn RevisionPreviewBar(
                                 }}
                             >
                                 <Button
-                                    variant=ButtonVariant::Primary
+                                    role=ButtonRole::Primary
                                     label="Restore this revision"
                                     disabled={history.busy}
                                     @test_id={"workspace.revision.restore"}
@@ -485,14 +482,13 @@ pub(crate) fn RevisionPreviewBar(
                                 </Text>
                                 <List direction=Direction::Horizontal spacing=Space::Md>
                                     <Button
-                                        variant=ButtonVariant::Primary
+                                        role=ButtonRole::Primary
                                         label="Restore"
                                         @test_id={"workspace.revision.confirm"}
                                         on_click={move || history.restore()}
                                     />
                                     <Button
                                         label="Cancel"
-                                        variant=ButtonVariant::Secondary
                                         @test_id={"workspace.revision.cancel"}
                                         on_click={move || history.confirm.set(false)}
                                     />
