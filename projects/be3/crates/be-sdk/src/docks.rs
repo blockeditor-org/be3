@@ -1,9 +1,8 @@
 use be_lib_stable_hash::HashMap;
 
 use be_sdk_api::{
-    ChildId, DockChild, DockChildClose, DockChildHosted, DockDeclaration, DockDeclare, DockHold,
-    DockHosted, DockMessage, DockRequest, DockTabPath, DockUpdate, DockViewRequest,
-    EditorInstanceId, ViewId, ViewRef,
+    ChildDocks, ChildId, DockDeclaration, DockDeclare, DockHold, DockHosted, DockMessage,
+    DockRequest, DockTabPath, DockUpdate, DockViewRequest, EditorInstanceId, ViewId, ViewRef,
 };
 
 use crate::EditorHost;
@@ -18,18 +17,8 @@ pub(crate) struct Docks {
     /// How many restores each view has asked for: only the main view's count, since the host
     /// answers only its restores.
     restores: HashMap<ViewId, u64>,
-    hosting: HashMap<ChildId, DockHold>,
-    /// The `epoch` of the last declaration or withdrawal heard for each child.
-    seen: HashMap<ChildId, u64>,
-    hosted_sent: HashMap<ChildId, (DockHold, u64)>,
-    closing: Vec<(ChildId, DockTabPath)>,
     hosted: HashMap<ViewId, DockHosted>,
     closed: Vec<(ViewId, DockTabPath)>,
-    children: HashMap<ChildId, DockDeclaration>,
-    child_requests: Vec<(ChildId, Vec<ChildId>, DockRequest)>,
-    /// How many restores each child asked for that this instance has taken, which each hold of
-    /// the child carries (`DockHosted::restored`).
-    child_restored: HashMap<ChildId, u64>,
 }
 
 impl EditorHost {
@@ -83,81 +72,30 @@ impl EditorHost {
     }
 
     pub fn child_dock(&self, child: ChildId) -> Option<DockDeclaration> {
-        self.docks.borrow().children.get(&child).cloned()
+        self.child_docks.borrow().declared(child).cloned()
     }
 
-    /// Hands `take` the requests `child` and its descendants made, in order, with the owner
-    /// each came from. `take` answers whether it took one: one it leaves waits for the next
-    /// call, and so does every later one from the same owner or a descendant of it, while
-    /// other owners' requests go on past it. Each restore taken counts in the child's holds
-    /// (`DockHosted::restored`), so the asker knows what the root hosts from then on has it.
+    /// Hands `take` what `child` and its descendants ask (`ChildDocks::take_requests`).
     pub fn take_child_dock_requests(
         &self,
         child: ChildId,
-        mut take: impl FnMut(&[ChildId], &DockRequest) -> bool,
+        take: &mut dyn FnMut(&[ChildId], &DockRequest) -> bool,
     ) {
-        let mut held = Vec::new();
-        self.docks.borrow_mut().child_requests.retain(|request| {
-            let here = request.0 == child;
-            if here {
-                held.push(request.clone());
-            }
-            !here
-        });
-        let mut restored = 0;
-        let mut waiting: Vec<Vec<ChildId>> = Vec::new();
-        let mut left = Vec::new();
-        for request in held {
-            let (_, owner, asked) = &request;
-            let behind = waiting.iter().any(|waiting| owner.starts_with(waiting));
-            if !behind && take(owner, asked) {
-                if matches!(asked, DockRequest::Restore(_)) {
-                    restored += 1;
-                }
-                continue;
-            }
-            if !behind {
-                waiting.push(owner.clone());
-            }
-            left.push(request);
-        }
-        let mut docks = self.docks.borrow_mut();
-        docks.child_requests.splice(0..0, left);
-        if restored > 0 {
-            *docks.child_restored.entry(child).or_default() += restored;
-            drop(docks);
+        if ChildDocks::take_requests(&self.child_docks, child, take) {
             self.changed_docks();
         }
     }
 
     pub fn host_child_dock(&self, child: ChildId, hold: DockHold) {
-        let mut docks = self.docks.borrow_mut();
-        docks.used = true;
-        if docks.hosting.get(&child) == Some(&hold) {
-            return;
+        self.mark_docks_used();
+        if self.child_docks.borrow_mut().host(child, hold) {
+            self.changed_docks();
         }
-        if matches!(hold, DockHold::Released) {
-            // A child let go takes none of what it still asks for.
-            let mut dropped = 0;
-            docks.child_requests.retain(|(held, _, request)| {
-                let here = *held == child;
-                if here && matches!(request, DockRequest::Restore(_)) {
-                    dropped += 1;
-                }
-                !here
-            });
-            *docks.child_restored.entry(child).or_default() += dropped;
-        }
-        docks.hosting.insert(child, hold);
-        drop(docks);
-        self.changed_docks();
     }
 
     pub fn close_child_dock_tab(&self, child: ChildId, tab: DockTabPath) {
-        let mut docks = self.docks.borrow_mut();
-        docks.used = true;
-        docks.closing.push((child, tab));
-        drop(docks);
+        self.mark_docks_used();
+        self.child_docks.borrow_mut().close(child, tab);
         self.changed_docks();
     }
 
@@ -179,20 +117,10 @@ impl EditorHost {
                 DockUpdate::Close(close) => docks.closed.push((close.view, close.tab)),
                 DockUpdate::Child(child) => {
                     docks.used = true;
-                    docks.seen.insert(child.child, child.epoch);
-                    match child.declaration {
-                        Some(declaration) => {
-                            docks.children.insert(child.child, declaration);
-                        }
-                        None => {
-                            docks.children.remove(&child.child);
-                        }
-                    }
+                    self.child_docks.borrow_mut().hear_child(child);
                 }
                 DockUpdate::ChildRequest(request) => {
-                    docks
-                        .child_requests
-                        .push((request.child, request.owner, request.request));
+                    self.child_docks.borrow_mut().hear_request(request);
                 }
             }
         }
@@ -206,13 +134,7 @@ impl EditorHost {
     }
 
     pub(crate) fn hosting_children(&self) -> Vec<ChildId> {
-        self.docks
-            .borrow()
-            .hosting
-            .iter()
-            .filter(|(_, hold)| !matches!(hold, DockHold::Released))
-            .map(|(child, _)| *child)
-            .collect()
+        self.child_docks.borrow().hosting()
     }
 
     pub(crate) fn mark_docks_used(&self) {
@@ -246,45 +168,7 @@ impl EditorHost {
                 request,
             }));
         }
-        // Each hold goes with the epoch heard last, and goes again when either changes: a
-        // declaration heard is answered, placing it unless the instance said otherwise.
-        let mut children: Vec<ChildId> = docks
-            .hosting
-            .keys()
-            .chain(docks.seen.keys())
-            .copied()
-            .collect();
-        children.sort();
-        children.dedup();
-        for child in children {
-            let mut hold = docks
-                .hosting
-                .get(&child)
-                .cloned()
-                .unwrap_or(DockHold::Placing);
-            if let DockHold::Hosted(hosted) = &mut hold {
-                hosted.restored = docks.child_restored.get(&child).copied().unwrap_or(0);
-            }
-            let seen = docks.seen.get(&child).copied().unwrap_or(0);
-            let sent = docks.hosted_sent.get(&child);
-            if sent.is_some_and(|(held, at)| *held == hold && *at == seen)
-                || (sent.is_none() && matches!(hold, DockHold::Released))
-            {
-                continue;
-            }
-            docks.hosted_sent.insert(child, (hold.clone(), seen));
-            messages.push(DockMessage::Host(DockChildHosted {
-                child: DockChild { instance, child },
-                hold,
-                seen,
-            }));
-        }
-        for (child, tab) in docks.closing.drain(..) {
-            messages.push(DockMessage::Close(DockChildClose {
-                child: DockChild { instance, child },
-                tab,
-            }));
-        }
+        messages.extend(self.child_docks.borrow_mut().take_messages(instance));
         messages
     }
 
@@ -292,6 +176,3 @@ impl EditorHost {
         self.request_frame_in(std::time::Duration::ZERO);
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -5485,8 +5485,8 @@ pub use be_sdk_descriptors::{
 };
 pub use block_ids::BlockIdRole;
 pub use docking::{
-    DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING, dock_prefix,
-    dock_prefix_block,
+    ChildDocks, DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING,
+    dock_prefix, dock_prefix_block,
 };
 pub use watch::{Encoded, Watch};
 

@@ -2537,6 +2537,7 @@ dependencies = [
  "be-lib-window-system",
  "be-sdk",
  "be-sdk-api",
+ "be-sdk-beui-dock",
  "be-sdk-beui-platform",
  "be-sdk-beui-platform-api",
  "be-sdk-ui",
@@ -2544,6 +2545,15 @@ dependencies = [
  "be-wasm-schema",
  "beui",
  "uuid",
+]
+
+[[package]]
+name = "be-sdk-beui-dock"
+version = "0.1.0"
+dependencies = [
+ "be-lib-stable-hash",
+ "be-sdk-api",
+ "beui",
 ]
 
 [[package]]

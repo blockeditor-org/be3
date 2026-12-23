@@ -1,5 +1,10 @@
 use super::*;
 use be_sdk_api::dock_prefix;
+use beui::dock::{DockDeclaredTab, DockMode, DockSpec, DockSpecEntry, DockSpecNode, DockSpecPane};
+
+fn own_tab(path: &DockTabPath) -> Option<TabId> {
+    path.is_own().then(|| TabId::new(path.tab))
+}
 
 /// What the root hosts of a child's dock names the group the child's own child took the place of a
 /// tab with, so the host can split it back into each instance's tabs.
@@ -75,7 +80,7 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
         &paths,
     );
     let own = hosted.own(&[(nested, 5)]).expect("it splits");
-    let own = hosted_from_api(&own, &mut |path| super::own(path));
+    let own = hosted_from_api(&own, &mut |path| own_tab(path));
     assert_eq!(
         own.state.all_tabs(),
         [TabId::new(5)],
@@ -85,7 +90,7 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
         .child(nested, &prefix)
         .expect("it splits")
         .expect("the document's editor is hosted");
-    let deeper = hosted_from_api(&deeper, &mut |path| super::own(path));
+    let deeper = hosted_from_api(&deeper, &mut |path| own_tab(path));
     assert_eq!(
         deeper.state.all_tabs(),
         [TabId::new(10)],
