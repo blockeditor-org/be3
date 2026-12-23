@@ -1,6 +1,23 @@
-# E-paper frames: what flashes, lags or breaks on the PineNote under `--desktop`
+# Bad frames: what flashes, lags, jumps or breaks, on e-paper and on ordinary displays
 
 Depends on: none at the plan level; see each step.
+
+A person should see the state before, the state after, and between them only what leads from one to
+the other. **A bad frame shows something that was not there before, does not stay, and is not on
+the way**: a blank or half-built body, a placeholder or an old value, an item in two places or in
+neither, a size or a name that arrives late and moves what is looked at. What counts as on the way
+is all that differs between displays:
+
+- on e-paper, nothing but what is drawn fast while input is held: each four-grey update flashes, so
+  an area changes once;
+- on an ordinary display, an animation: a fade whose values go one way, and a place that moves one
+  way without a stop or a step back, and ends where the settled picture has it. A frame drawn in
+  which nothing changes is bad too.
+
+One check holds both: `HostTest::settles_at_once` records each frame of a gesture and judges it for
+the display the host shows (projects/be3/guides/testing_a_gui.md, What a panel would flash).
+
+## On e-paper
 
 The PineNote's panel draws a frame fast (dithered black and white) while anything animates or
 input is held, and in the slow four-grey waveform otherwise (projects/be3/guides/pinenote.md, E-paper). A
@@ -47,7 +64,24 @@ a restart keeping view state.
 
 ## Steps
 
-The steps are what the method above found over every gesture listed, on a release build
+1. **The check judges an ordinary display too** (be-tool-drive's `epaper`, beui-layer-drive's
+   `record`), light and dark, with a mouse and with touch, at a phone's and a desktop's size.
+   Animations are told from flicker by what is drawn, never by leaving a gesture out:
+   - of pictures: an area a frame changed that is as it was before within a few frames, whole, was
+     flicker. Something that moves leaves the place it came from changed, so it is none;
+   - of places: the recording keeps where each named item of the tree is in each frame. One that
+     moves with no input held and nothing animating was shifted; one that turns back, stops on the
+     way or ends in a jump is a bad animation; one there for a few frames only should not have
+     been;
+   - of moments: with the clock stopped, all that follows from an input belongs in one frame.
+2. **It judges a person's gestures**, over seeds: those listed above, and restarting, bringing a
+   window to the front, animated windows, moving and resizing windows and splitters, dragging
+   between apps, opening and closing panels and dialogs, scrolling and flinging, someone else
+   editing what is open, a slow server (150 ms) and none. Depends on: step 1.
+3. **A button keeps no hover under a dialog it opened.** Between views or apps, the router does not
+   look again under a resting pointer when a layer opens or closes over it. Fix it in the router.
+
+The next are what the method above found over every gesture listed, on a release build
 headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's second recording. What
 met its targets is in the tests above, except a text's scroll position across a restart and
 bringing a window to the front, which no test judges.
