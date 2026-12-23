@@ -20,8 +20,8 @@ fn a_replica_asking_of_a_seal_beside_its_own_has_nothing_replayed() {
                 sequence,
                 offline: false,
             });
-            let write = Write::encoded(Sections::CONTENT_TYPE, content.parts(), on)
-                .sealed_through(sealed);
+            let write =
+                Write::encoded(Sections::CONTENT_TYPE, content.parts(), on).sealed_through(sealed);
             match peer.seal(block, write).await.expect("the seal is kept") {
                 Sealed::Sealed(commit) => commit,
                 Sealed::Unchanged(_) => panic!("the content changed"),

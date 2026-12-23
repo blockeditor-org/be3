@@ -59,7 +59,6 @@ macro_rules! locked {
             /// Each device's own.
             static $real: Real = RwLock::new(BTreeMap::new());
 
-            // unsafe(ffi)
             unsafe extern "system" fn $function($handle: $kind $(, $argument: $of)*) -> vk::Result {
                 let real: $type = unsafe { transmute(real(&$real, $handle)) };
                 alone(|| unsafe { real($handle $(, $argument)*) })
@@ -107,8 +106,8 @@ pub(crate) unsafe extern "system" fn device_proc_addr(
     }
 }
 
-/// The functions of `instance`, whose devices use their queues through the lock.
 // unsafe(ffi)
+/// The functions of `instance`, whose devices use their queues through the lock.
 pub(crate) fn instance(entry: &ash::Entry, instance: vk::Instance) -> ash::Instance {
     let find = |name: &CStr| -> *const c_void {
         unsafe {
