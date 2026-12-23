@@ -90,7 +90,7 @@ impl Serving {
         let mut said = (instance, state);
         self.translate(&mut said, true);
         if let Some(entry) = self.blocks.get_mut(&instance) {
-            entry.state.said = said.1;
+            entry.state.said = Some(said.1);
         }
     }
 

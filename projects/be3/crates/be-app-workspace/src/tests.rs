@@ -13,7 +13,7 @@ use be_sdk_beui::{
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::picker::PickerRoot;
@@ -29,6 +29,7 @@ mod a_block_tab_shows_what_is_unread_in_its_block;
 mod a_block_tab_unlocked_from_its_grip_moves_into_the_sidebar;
 mod a_block_tabs_menu_mutes_its_notifications;
 mod a_block_tabs_menu_previews_its_access_and_comes_back;
+mod a_block_that_has_yet_to_open_has_its_menu;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
 mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
 mod a_failed_creation_is_shown_and_dismissing_it_cancels_the_pick;
@@ -134,6 +135,9 @@ struct Fixture<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor = WorkspaceUiRo
     host: EditorHost,
     windows: Vec<TestWindow>,
     reported: HashMap<ChildId, TestWindow>,
+    opened: HashSet<ChildId>,
+    /// Whether the blocks it places open.
+    opens: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -190,13 +194,15 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
             host,
             windows: Vec::new(),
             reported: HashMap::new(),
+            opened: HashSet::new(),
+            opens: true,
         }
     }
 
     fn settle(&mut self) {
         self.test.run();
         for _ in 0..4 {
-            if !self.report_windows() {
+            if !self.report_windows() && !(self.opens && self.open_blocks()) {
                 break;
             }
             self.test.run();
@@ -208,6 +214,24 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
         let listed: Vec<be_sdk_beui::HostWindow> = windows.iter().map(TestWindow::listed).collect();
         self.host.set_watched::<WindowsWatch>(&listed);
         self.settle();
+    }
+
+    /// Reports each block newly placed as opened, as the host does.
+    fn open_blocks(&mut self) -> bool {
+        let placed: HashSet<ChildId> = self
+            .test
+            .every_child()
+            .iter()
+            .filter(|placement| matches!(placement.content, ChildContent::Block { .. }))
+            .map(|placement| placement.child)
+            .collect();
+        let opened = std::mem::replace(&mut self.opened, placed.clone());
+        let mut new = false;
+        for child in placed.difference(&opened) {
+            self.test.report_child(*child, |_| {});
+            new = true;
+        }
+        new
     }
 
     fn report_windows(&mut self) -> bool {

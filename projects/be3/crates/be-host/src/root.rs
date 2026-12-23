@@ -198,19 +198,42 @@ pub(crate) const SHOWN: &str = "root";
 /// and the stores take what the files and the session wrote for that.
 const ROOT_PASSES: usize = 8;
 
+/// How long a frame something opens in (`frame-done.opening`) is held for what follows from that,
+/// after which it shows what it has and what is still to come shows in the frames after. Everything
+/// else in the window (a scroll, a drag, what an app animates) is held with it.
+#[cfg(not(target_arch = "wasm32"))]
+const SETTLING_PATIENCE: Duration = Duration::from_millis(50);
+
+/// How long after a frame was held the next may be: of a burst of openings (a restored session's
+/// tabs) one frame is held, not one after another.
+#[cfg(not(target_arch = "wasm32"))]
+const HOLDS_APART: Duration = Duration::from_millis(500);
+
+/// Whether a frame may be held at `now`, the last one having been until `settled_at`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn may_hold(settled_at: Option<Instant>, now: Instant) -> bool {
+    settled_at.is_none_or(|settled_at| now >= settled_at + HOLDS_APART)
+}
+
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
 /// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before
 /// the frame's `deadline`, at `now` plus the longest pass so far without its wait on apps
 /// (`work`): a pass that takes only what already arrived never waits, while the first spends
 /// most of a frame waiting for its apps to draw, and counting that wait skipped the re-pass just
 /// when it is wanted.
+///
+/// A frame held to settle until `settling` goes on until then, however many passes that takes:
+/// while its apps run, each pass takes in what arrived by then, so how many it takes says how
+/// their threads were scheduled and not how long the chain of answers is.
 pub(crate) fn another_root_pass(
     served: bool,
     passes: usize,
     (now, work): (Instant, Duration),
     deadline: Instant,
+    settling: Option<Instant>,
 ) -> bool {
-    served && passes < ROOT_PASSES && now + work < deadline
+    let bounded = settling.is_some() || passes < ROOT_PASSES;
+    served && bounded && now + work < settling.unwrap_or(deadline)
 }
 
 /// What runs be-host's root path under `sim` (projects/be3/guides/test_host.md, The test
@@ -389,6 +412,9 @@ pub struct RootShell {
     /// The times the root was stepped (its passes, `RootShell::frame`) since drive last asked,
     /// which drive's `frames` lists as "root passes".
     passes: beui::native::FrameTimes,
+    /// When a frame was last held for something opening in it (`HOLDS_APART`).
+    #[cfg(not(target_arch = "wasm32"))]
+    settled_at: Option<Instant>,
     /// Wakes the window for a frame, which asks the root for what drive asked.
     waker: Option<be_lib_window_system::app::Waker>,
     /// The generation of the host's notices the root was last handed.
@@ -741,6 +767,8 @@ impl RootShell {
             #[cfg(target_os = "android")]
             splash_gone: false,
             passes: beui::native::FrameTimes::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            settled_at: None,
             waker: None,
             notices: None,
             pasted: Rc::default(),
@@ -1159,6 +1187,10 @@ impl RootShell {
             let mut until = deadline;
             let mut longest_work = Duration::ZERO;
             let mut made_room = false;
+            // The instances something opened in, whose answers are taken in with this frame
+            // (`frame-done.opening`), and until when while the clock runs.
+            let mut opening: Vec<u64> = Vec::new();
+            let mut settling: Option<Instant> = None;
             let window = loop {
                 let pass_started = Instant::now();
                 let Some(root) = &mut self.root else {
@@ -1175,6 +1207,8 @@ impl RootShell {
                     }
                 } else if request.clock_stopped {
                     root.finish_app_steps(be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET);
+                } else if let Some(patience) = settling {
+                    root.settle(&opening, patience);
                 }
                 let done = match root.frame(request.clone(), until) {
                     Ok(done) => done,
@@ -1186,6 +1220,21 @@ impl RootShell {
                 // it dropped when its apps answered first), which serving did not send.
                 let left = root.host_sent();
                 let waited = root.waited();
+                let now = Instant::now();
+                let timed = self.sim.is_none() && !request.clock_stopped;
+                let holds = !timed || may_hold(self.settled_at, now);
+                if !done.opening.is_empty() && !request.presents_late && holds {
+                    // What led up to it showed nothing of it, so what follows has all the passes:
+                    // once, as an app may open one editor after another without end.
+                    if opening.is_empty() {
+                        passes = 0;
+                        settling = timed.then(|| now + SETTLING_PATIENCE);
+                    }
+                    opening.extend(&done.opening);
+                }
+                let wants_more = done
+                    .next
+                    .is_some_and(|next| Duration::from_nanos(next) <= time);
                 let Some(window) = self.served(context, time, done) else {
                     return;
                 };
@@ -1202,8 +1251,9 @@ impl RootShell {
                 // in the next frame instead of the one after. Never waiting on an app: the pass
                 // takes only what already arrived (its deadline has passed), and passes stop at
                 // ROOT_PASSES, or when another as long as the longest so far, less its wait on
-                // apps, would end past the frame's deadline. Only the last pass's layer list and
-                // input method area are shown. Each pass draws the root's own surface: a pass
+                // apps, would end past the frame's deadline; one held to settle waits for its apps
+                // and stops at `settling` instead. Only the last pass's layer list and input
+                // method area are shown. Each pass draws the root's own surface: a pass
                 // cannot know it is the last until it has run, and its surface is drawn only where
                 // that pass changed it (be-sdk-beui-root's `OwnRenderer`), so one left undrawn
                 // would show an earlier pass's pixels under the last pass's layer list. Not while
@@ -1216,18 +1266,25 @@ impl RootShell {
                 let served = !request.presents_late
                     && self.root.as_mut().is_some_and(|root| {
                         root.host_sent() > left
-                            || (request.clock_stopped && {
+                            || ((request.clock_stopped || !opening.is_empty()) && {
                                 // Once they finished their steps, so whether they owe the root
                                 // does not depend on how fast their threads ran.
-                                if self.sim.is_none() {
-                                    root.finish_app_steps(
-                                        be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET,
-                                    );
+                                let among = settling.map(|_| &opening[..]);
+                                match settling {
+                                    _ if self.sim.is_some() => {}
+                                    Some(patience) => {
+                                        root.settle(&opening, patience);
+                                    }
+                                    None => {
+                                        root.finish_app_steps(
+                                            be_sdk_app_host::pacing::STOPPED_CLOCK_FRAME_BUDGET,
+                                        );
+                                    }
                                 }
-                                root.instances_owe()
+                                root.instances_owe(among) || (!opening.is_empty() && wants_more)
                             })
                     });
-                let again = self.passes_again(served, passes, longest_work, deadline);
+                let again = self.passes_again(served, passes, longest_work, deadline, settling);
                 // What the root edits now opened the on-screen keyboard or closed it: this frame
                 // shows its windows in the room that leaves, so it is drawn again in it, apps
                 // and all, as if the frame had begun with it. Once: a field that lets go of the
@@ -1251,10 +1308,13 @@ impl RootShell {
                     return self.stopped(&why);
                 }
                 until = match moved {
-                    true => deadline,
+                    true => settling.unwrap_or(deadline),
                     false => Instant::now(),
                 };
             };
+            if settling.is_some() {
+                self.settled_at = Some(Instant::now());
+            }
             self.show_window(context, window);
             self.publish_trees(context, area);
             // The root's frame is the wait on its apps; what follows until the window's frame is
@@ -1313,7 +1373,13 @@ impl RootShell {
                         .root
                         .as_ref()
                         .is_some_and(|root| root.host_sent() > left);
-                if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
+                if !another_root_pass(
+                    served,
+                    passes,
+                    (Instant::now(), longest_work),
+                    deadline,
+                    None,
+                ) {
                     break false;
                 }
                 if let Some(root) = &mut self.root
@@ -1397,10 +1463,14 @@ impl RootShell {
         passes: usize,
         longest_work: Duration,
         deadline: Instant,
+        settling: Option<Instant>,
     ) -> bool {
         match self.sim {
             Some(_) => served && passes < ROOT_PASSES,
-            None => another_root_pass(served, passes, (Instant::now(), longest_work), deadline),
+            None => {
+                let now = Instant::now();
+                another_root_pass(served, passes, (now, longest_work), deadline, settling)
+            }
         }
     }
 

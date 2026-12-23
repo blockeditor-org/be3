@@ -13,10 +13,11 @@ fn a_long_first_pass_that_waited_on_apps_still_allows_a_short_re_pass() {
         true,
         1,
         (now, took.saturating_sub(waited)),
-        deadline
+        deadline,
+        None
     ));
     assert!(
-        !another_root_pass(true, 1, (now, took), deadline),
+        !another_root_pass(true, 1, (now, took), deadline, None),
         "counting the wait would have skipped it"
     );
 }

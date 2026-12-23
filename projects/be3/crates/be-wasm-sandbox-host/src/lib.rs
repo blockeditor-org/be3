@@ -319,6 +319,13 @@ impl Served {
     }
 }
 
+/// Whether a wait on `among` counts the instance `served` with the handle `op`
+/// (`Server::unfinished_steps`).
+#[cfg(not(target_arch = "wasm32"))]
+fn counts(op: OpId, served: &Served, among: Option<&[OpId]>) -> bool {
+    among.is_none_or(|among| served.between_passes || among.contains(&op))
+}
+
 impl Server {
     /// Serves the guest that holds `holds`. `wake` is called whenever a compile finishes or an
     /// instance sent frames or stopped, after which the guest's host calls `poll`.
@@ -1402,13 +1409,16 @@ impl Server {
             .collect()
     }
 
-    /// The instances it serves whose steps have not finished (`Instance::steps_finished`), by name.
-    /// Natively only: the page never waits for an instance.
+    /// The instances it serves whose steps have not finished (`Instance::steps_finished`), by
+    /// name: of `among` and of those that serve between the guest's passes
+    /// (`Config::between_passes`), which answer them, or of all for none. Natively only: the page
+    /// never waits for an instance.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn unfinished_steps(&mut self) -> Vec<String> {
+    pub fn unfinished_steps(&mut self, among: Option<&[OpId]>) -> Vec<String> {
         self.instances
-            .values_mut()
-            .filter_map(|served| {
+            .iter_mut()
+            .filter(|(op, served)| counts(**op, served, among))
+            .filter_map(|(_, served)| {
                 let unfinished = served
                     .instance
                     .as_mut()
@@ -1420,10 +1430,10 @@ impl Server {
 
     /// Whether an instance it serves is still stepping or sent the guest frames it has yet to
     /// take in: what a host that steps the guest again in the same frame waits for, so an
-    /// instance's answer to what the guest sent it reaches the guest in that frame. Natively
-    /// only, as `unfinished_steps`.
+    /// instance's answer to what the guest sent it reaches the guest in that frame. Of the
+    /// instances `unfinished_steps` counts, and natively only as it.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn owes_guest(&mut self) -> bool {
+    pub fn owes_guest(&mut self, among: Option<&[OpId]>) -> bool {
         for served in self.instances.values_mut() {
             if let Ok(instance) = &mut served.instance {
                 match instance.receive() {
@@ -1433,9 +1443,9 @@ impl Server {
             }
         }
         self.instances
-            .values()
-            .any(|served| !served.received.is_empty())
-            || !self.unfinished_steps().is_empty()
+            .iter()
+            .any(|(op, served)| counts(*op, served, among) && !served.received.is_empty())
+            || !self.unfinished_steps(among).is_empty()
     }
 
     /// Answers whatever finished since: compiles, and the frames instances sent or why they

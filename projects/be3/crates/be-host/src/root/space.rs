@@ -522,7 +522,7 @@ impl RootShell {
                     passes += 1;
                     longest_work = longest_work.max(started.elapsed());
                     let served = self.root.as_ref()?.host_sent() > left;
-                    if !begun && !self.passes_again(served, passes, longest_work, deadline) {
+                    if !begun && !self.passes_again(served, passes, longest_work, deadline, None) {
                         if served {
                             context.request_repaint();
                         }

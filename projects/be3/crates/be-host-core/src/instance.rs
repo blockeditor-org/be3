@@ -8,6 +8,7 @@ use std::path::Path;
 use be_block::DisplaySettings;
 use be_block_content::Root;
 use be_block_input::InputSettings;
+use be_host_stack::Device;
 use be_host_stack::accounts::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings, SettingsLayers};
 use be_lib_ui_types::ThemeKind;
@@ -285,8 +286,12 @@ impl Core for InstanceCore {
         self.settle();
     }
 
-    fn client(&self) -> Result<Uuid, String> {
-        Ok(self.stack.client)
+    fn device(&self) -> Result<Device, String> {
+        let client = self.stack.client;
+        Ok(Device {
+            client,
+            settings: self.stack.root_settings.read_from(client),
+        })
     }
 
     fn showing(&self) -> Option<Uuid> {

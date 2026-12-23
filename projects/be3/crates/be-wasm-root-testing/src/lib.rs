@@ -145,13 +145,19 @@ pub const LOCKS: Key = Key::F9;
 /// Describes its window in a tree that is not one: a node its window lists as a child twice.
 pub const DESCRIBES_AN_INVALID_TREE: Key = Key::F7;
 
+/// Has its next `UNSETTLED_PASSES` frames, however many of them are passes of one of its host's, say
+/// that an editor opened and ask its host something, as an app that answers every answer with
+/// another call would.
+pub const NEVER_SETTLES: Key = Key::F12;
+pub const UNSETTLED_PASSES: u32 = 90;
+
 async fn share_text() {
     let text = be_lib_ui_types::ClipItem::text(SHARED_TEXT);
     let _ = host::share(vec![be_wasm_ops::encode(&text)]).await;
 }
 
 /// The keys it takes ahead of its layers, wherever the focus is.
-const KEYS: [(Key, Modifiers); 12] = [
+const KEYS: [(Key, Modifiers); 13] = [
     (OPENS_WINDOW, Modifiers::NONE),
     (OPENS_MAIN_WINDOW, Modifiers::NONE),
     (PASTES, Modifiers::NONE),
@@ -164,6 +170,7 @@ const KEYS: [(Key, Modifiers); 12] = [
     (UNLOCKS_TWICE, Modifiers::NONE),
     (LOCKS, Modifiers::NONE),
     (DESCRIBES_AN_INVALID_TREE, Modifiers::NONE),
+    (NEVER_SETTLES, Modifiers::NONE),
 ];
 
 /// The password `UNLOCKS_TWICE` hands over.
@@ -245,6 +252,8 @@ struct Frames {
     invalid_tree: Rc<Cell<bool>>,
     /// Whether it has its host keep its statistics.
     watches_statistics: Rc<Cell<bool>>,
+    /// How many more of its frames do not settle (`NEVER_SETTLES`).
+    unsettled: Rc<Cell<u32>>,
 }
 
 impl Default for Frames {
@@ -276,6 +285,7 @@ impl Default for Frames {
             sends_as_it_draws: Rc::default(),
             invalid_tree: Rc::default(),
             watches_statistics: Rc::default(),
+            unsettled: Rc::default(),
         }
     }
 }
@@ -486,9 +496,23 @@ impl Frames {
                     });
                 }
             }
+            NEVER_SETTLES => self.unsettled.set(UNSETTLED_PASSES),
             _ => {}
         }
         self.waking.set(true);
+    }
+
+    /// Whether the frame it draws is to be followed by another (`NEVER_SETTLES`): it then asks its
+    /// host something, whose answer steps it again.
+    fn opening(&self) -> Vec<u64> {
+        let Some(left) = self.unsettled.get().checked_sub(1) else {
+            return Vec::new();
+        };
+        self.unsettled.set(left);
+        be_wasm_ops::guest::spawn(async {
+            let _ = host::share_sheet().await;
+        });
+        vec![0]
     }
 
     /// Fills its own surface with `ROOT_COLOR`.
@@ -629,6 +653,7 @@ impl Frames {
             apps_in_use: None,
             window_requests: opened.take_requests(),
             locked: false,
+            opening: self.opening(),
         }
     }
 

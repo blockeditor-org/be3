@@ -199,19 +199,35 @@ impl Root {
             );
             return false;
         }
+        let stepping = self.wait_on_steps(None, deadline);
+        if !stepping.is_empty() {
+            eprintln!(
+                "be-wasm-root-host: a stopped clock's frame went on after {} s with the root's apps still stepping: {}",
+                limit.as_secs(),
+                stepping.join(", ")
+            );
+        }
+        stepping.is_empty()
+    }
+
+    /// Waits until the instances `opening` names (`frame-done.opening`), and those that serve
+    /// them, finished the steps they are in, but no longer than `until`.
+    pub fn settle(&mut self, opening: &[u64], until: Instant) {
+        self.wait_on_steps(Some(opening), be_wasm_guest_host::Deadline::at(until));
+    }
+
+    /// Waits until no app the root spawned is stepping (`Server::unfinished_steps`), answering
+    /// those that still are at `deadline`.
+    fn wait_on_steps(
+        &mut self,
+        among: Option<&[u64]>,
+        deadline: be_wasm_guest_host::Deadline,
+    ) -> Vec<String> {
         loop {
             let rung = be_wasm_guest_host::bell::rung();
-            let stepping = self.core.sandbox.unfinished_steps();
-            if stepping.is_empty() {
-                return true;
-            }
-            if !be_wasm_guest_host::bell::wait(rung, deadline) {
-                eprintln!(
-                    "be-wasm-root-host: a stopped clock's frame went on after {} s with the root's apps still stepping: {}",
-                    limit.as_secs(),
-                    stepping.join(", ")
-                );
-                return false;
+            let stepping = self.core.sandbox.unfinished_steps(among);
+            if stepping.is_empty() || !be_wasm_guest_host::bell::wait(rung, deadline) {
+                return stepping;
             }
         }
     }
@@ -1052,9 +1068,10 @@ impl Root {
     /// what the frame sent it, or with frames the root has yet to take in (`Server::owes_guest`).
     /// With a stopped clock, be-host steps the root again in the same host frame then
     /// (`RootShell::frame`), as for what it served the root itself, so one instance's answer to
-    /// another reaches the app in the frame the app asked.
-    pub fn instances_owe(&mut self) -> bool {
-        self.core.sandbox.owes_guest()
+    /// another reaches the app in the frame the app asked. Of `among` and those that serve them, or
+    /// of all for none.
+    pub fn instances_owe(&mut self, among: Option<&[u64]>) -> bool {
+        self.core.sandbox.owes_guest(among)
     }
 
     /// How long the last frame (`frame`) waited on what the root waits on, its apps among them:

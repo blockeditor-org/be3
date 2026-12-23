@@ -601,6 +601,18 @@ impl Embedding {
         std::mem::take(&mut self.given_up)
     }
 
+    /// The editors shown as editors, not previews, whose content came in since this was last asked,
+    /// each with the instance it runs in (`Children::take_opening`).
+    pub fn take_opened(&self) -> Vec<(u64, EditorInstanceId)> {
+        let apps = self.apps.iter();
+        apps.flat_map(|app| {
+            app.take_opened()
+                .into_iter()
+                .map(|editor| (app.instance(), editor))
+        })
+        .collect()
+    }
+
     /// The apps embedded, in the order they were.
     pub fn apps(&self) -> &[Embedded] {
         &self.apps

@@ -1052,6 +1052,13 @@ pub mod frames {
         /// nothing the lock hides shows after a lock request or a resume, and counts them as the
         /// lock drawn, which a suspend waits for.
         pub locked: bool,
+        /// The instances something opens in as of this frame, by their handles: each app that has
+        /// the content of an editor (a tab's or a window's, or a dialog, not a block among
+        /// another's content), having shown nothing of it before, and those that place it. What follows is still under way: the placers make room for it,
+        /// and it is drawn in the room that leaves. A host that can wait on the root's instances
+        /// steps the root again in the same frame until these are done with that, so it shows
+        /// whole at once and not piece by piece.
+        pub opening: Vec<u64>,
     }
 
     /// What the root asks of one window in a frame (`frame-done.windows`).

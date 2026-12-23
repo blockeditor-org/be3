@@ -711,6 +711,33 @@ input aimed at a screen the host just took back can follow the screens that
 dropped it: the app ignores it (`be_sdk::session::ClientSession`), and refuses
 input for a screen it was never given.
 
+### A frame something opens in
+
+An editor's first word is followed by more: its placer's header takes its menu, its dock joins
+the placer's, and it draws its tabs and bars in the room those leave. So that this shows at once
+and not piece by piece, the root names in `frame-done.opening` the instances something opens in,
+the editor's own and those placing it, and be-host goes on with that frame (`RootShell::frame`): it
+waits for those, and for the stack that answers them, to finish their steps and steps the root
+again until nothing follows.
+
+Only an opening holds a frame: a tab, a window or a dialog whose content came in (`Child::opens`).
+A block among its placer's content does not, as scrolling shows one after another, nor does a view
+that takes another size, as typing does that; what they lead to shows in the frames after.
+
+- With the clock running a frame is held for at most `SETTLING_PATIENCE`, as everything else in the
+  window is held with it, then shows what it has. It counts no passes: how many the same opening
+  takes depends on how its apps' threads are scheduled. The next is not held until `HOLDS_APART`
+  later, so a session that opens many tabs stalls once.
+- Under `sim` and with drive's clock stopped, where the order is fixed, `ROOT_PASSES` bounds it,
+  counted from the frame's first opening, so the tests that open something hold how long the chain
+  of answers is (`HostTest::settles_at_once`).
+- The page never waits, and the frame of the windows be-space shows does not go on either
+  (`RootShell::step_compositor`): both show the pieces as they come.
+
+What keeps the chain short is that an app is told and tells at once what goes together: it opens
+knowing its settings' blocks (`opening.settings`), declares a bar with its measured size, says a
+card with its size (`view-size.card`), and its first word waits for its content.
+
 ### Settling
 
 After laying out, the root sends each app its views' new sizes and places,
