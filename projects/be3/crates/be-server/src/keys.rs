@@ -162,6 +162,22 @@ fn opens(connection: &Connection, sender: Uuid, wrap: &WrappedKey) -> Result<boo
             || crate::store::mailbox::holds_key_change(connection, account, sender)?))
 }
 
+/// The organizations where `sender` sealed `account` a key.
+pub(crate) fn sealed_between(
+    connection: &Connection,
+    sender: Uuid,
+    account: Uuid,
+) -> Result<BTreeSet<Uuid>, ServerError> {
+    let mut statement = connection.prepare_cached(
+        "SELECT DISTINCT organization_id FROM wrapped_keys WHERE wrapped_by = ?1 AND sender = ?2",
+    )?;
+    let by = encode_wrapped_by(WrappedBy::Account(account));
+    let rows = statement.query_map(params![by, sender.to_string()], |row| {
+        row.get::<_, String>(0)
+    })?;
+    rows.map(|row| parse_uuid(&row?)).collect()
+}
+
 /// Whether one of `wraps`, all of one key, opens for `account` (`opens`), from anyone but the
 /// server: otherwise key work lists the key for `account`.
 fn sealed_now(

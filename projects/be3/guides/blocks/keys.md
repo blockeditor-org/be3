@@ -1669,8 +1669,10 @@ keeps, so it can also withhold or drop them, or put one there that does not
 open: the device then finds the contact's chain broken and lists them as not
 confirmed, sealing nothing to them and taking what their verified keys sign as
 a replaced key's, until a new link. That is a downgrade to unverified, which
-the server could already cause by withholding; it cannot forge a change, nor
-hide one beyond withholding it.
+the server could already cause by withholding; it cannot forge a change. If it
+withholds every change of a contact's, a device learns of none: it keeps the
+key it verified, so whoever stole that key still passes for the contact, and
+what they seal with it still opens, within that contact's access.
 
 It still decides, and devices trust it for: which held key is a block's current
 data key and which epoch is newest, among the rows its keys name, since a wrap
