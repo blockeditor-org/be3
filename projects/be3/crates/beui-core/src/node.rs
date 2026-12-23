@@ -197,6 +197,14 @@ pub trait Element: Any {
         None
     }
 
+    /// How far in its own padding put what it holds when it was laid out, for a scroll that
+    /// walked through this node to its anchor. A change of it is not one the scroll makes up
+    /// for, as in CSS: a gap that opens over the first row in view (`Parting`) pushes the row
+    /// down rather than scrolling.
+    fn scroll_anchor_inset(&self) -> Vec2 {
+        Vec2::ZERO
+    }
+
     /// Whether `child` sticks to the edge of what scrolls it (CSS `position: sticky`). A
     /// scroll never anchors on it, as CSS's scroll anchoring does not: it moves with the
     /// offset, so holding it in place would shift the offset again after every shift.
