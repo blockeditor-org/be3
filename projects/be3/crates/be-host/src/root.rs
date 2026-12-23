@@ -638,6 +638,13 @@ fn hand(root: &mut Root, input: Vec<Taken>, origin: Instant) -> Result<(), Strin
     Ok(())
 }
 
+/// Asks `root` how what it runs stands, which drive waits on, once that is not as it `said`: again
+/// before each pass, so what the instances did since the last one is heard in the frame they did
+/// it in, not in one more that shows nothing.
+fn ask_in_step(root: &mut Root, said: Option<&be_wasm_host_types::InStep>) -> Result<(), String> {
+    root.ask_in_step(said.map_or(0, |said| said.generation))
+}
+
 /// Moves `root`'s clocks as its host's: the frame clock, which the instances it granted timers
 /// sleep on, to where it is `held`, so their sleeps fire only as it moves; and their wall clock,
 /// which commits are stamped with, to the host's while a test pins it.
@@ -1057,13 +1064,7 @@ impl RootShell {
         self.clock_held = (context.clock().stopped() || simulated).then(|| context.clock().now());
         self.held = context.drive().held();
         set_clocks(root, self.clock_held);
-        // What drive waits on of what the root runs: asked again once the root answers a
-        // change (`served`).
-        let seen = self
-            .in_step
-            .as_ref()
-            .map_or(0, |in_step| in_step.generation);
-        if let Err(why) = root.ask_in_step(seen) {
+        if let Err(why) = ask_in_step(root, self.in_step.as_ref()) {
             return self.stopped(&why);
         }
         let origin = *self.origin.get_or_insert_with(Instant::now);
@@ -1209,6 +1210,11 @@ impl RootShell {
                 if !again {
                     break window;
                 }
+                if let Some(root) = &mut self.root
+                    && let Err(why) = ask_in_step(root, self.in_step.as_ref())
+                {
+                    return self.stopped(&why);
+                }
                 until = Instant::now();
             };
             self.show_window(context, window);
@@ -1271,6 +1277,11 @@ impl RootShell {
                         .is_some_and(|root| root.host_sent() > left);
                 if !another_root_pass(served, passes, (Instant::now(), longest_work), deadline) {
                     break false;
+                }
+                if let Some(root) = &mut self.root
+                    && let Err(why) = ask_in_step(root, self.in_step.as_ref())
+                {
+                    return self.stopped(&why);
                 }
                 until = Instant::now();
             };
