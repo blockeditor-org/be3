@@ -293,6 +293,14 @@ impl Sides {
         Self { bottom, ..self }
     }
 
+    /// The one before and the one after along `direction`.
+    pub fn along(self, direction: Direction) -> (f32, f32) {
+        match direction {
+            Direction::Horizontal => (self.left, self.right),
+            Direction::Vertical => (self.top, self.bottom),
+        }
+    }
+
     pub fn start(self) -> Vec2 {
         vec2(self.left, self.top)
     }

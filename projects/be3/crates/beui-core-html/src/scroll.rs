@@ -3,7 +3,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use beui_tree::reactive::Callback;
-use beui_types::{Direction, Rect, ScrollPosition};
+use beui_types::{Direction, Rect, ScrollPosition, Sides};
 
 use crate::node::NodeId;
 
@@ -19,6 +19,8 @@ pub struct Scroller {
     direction: Cell<Direction>,
     offset: Cell<f32>,
     follows: Cell<bool>,
+    /// How far in from its edges what a reveal brings into view stops.
+    insets: Cell<Sides>,
     pinned: Cell<bool>,
     to_end: Cell<bool>,
     anchored: Cell<bool>,
@@ -39,6 +41,7 @@ pub fn scroller(node: NodeId, child: NodeId, on_change: Callback<ScrollPosition>
         direction: Cell::new(Direction::Vertical),
         offset: Cell::new(0.0),
         follows: Cell::new(false),
+        insets: Cell::default(),
         pinned: Cell::new(true),
         to_end: Cell::new(false),
         anchored: Cell::new(false),
@@ -237,6 +240,10 @@ impl Scroller {
     pub fn set_follows_end(&self, follows: bool) {
         self.follows.set(follows);
         crate::frame::request_frame();
+    }
+
+    pub fn set_insets(&self, insets: Sides) {
+        self.insets.set(insets);
     }
 
     pub fn to_end(&self) {
@@ -514,7 +521,10 @@ mod web {
             && element.contains(Some(target.as_ref()))
         {
             let (start, end) = axis.part(axis.span(&target), part);
-            if let Some(revealed) = revealed_offset(start, end, scroller.offset.get(), viewport) {
+            let (before, after) = scroller.insets.get().along(direction);
+            let revealed =
+                revealed_offset(start - before, end + after, scroller.offset.get(), viewport);
+            if let Some(revealed) = revealed {
                 scroller.offset.set(revealed);
                 if snapping {
                     scroller.to_end.set(false);
