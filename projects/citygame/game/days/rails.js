@@ -1,11 +1,12 @@
 // Where people lean on a railing and look out: found on the finished city, wherever a rail stands between a floor and a drop
 // and there is room to pass behind. And the ones who see their train standing there and run the last stretch.
 const LEANS = 1.07; // how high a railing is, in metres
-/** Places along the railings of a platform, in twos and threes an arm's length apart. */
+/** Places along the railings of a platform, in twos and threes an arm's length apart; in Warren also at the portholes of the lanes. */
 function railSlots(p) {
   const out = [], r = rng(640 + p); for (const g of GRIDS) if (g.p === p && g.cand && g.D) {
     const by = new Map(); for (const q of g.cand) if (q.s.kind === 'rail') by.has(q.s) ? by.get(q.s).push(q) : by.set(q.s, [q]);
     for (const [s, L] of by) { L.sort((a, b) => a.t - b.t); let next = 1 + r() * 5, n = 0; for (const q of L) { if (q.t < next) continue; const v = leanAt(g, q.x, q.z, s.n); if (!v || out.some(o => Math.abs(o.y - v.y) < 1 && Math.hypot(o.x - v.x, o.z - v.z) < .85)) continue; if (!n) n = 1 + r() * 3 | 0; out.push(v); next = q.t + (--n ? .95 : 6 + r() * 14); } } }
+  if (p === GIANT.p) for (const g of GRIDS) if (g.p === p && g.D) { const f = g.u ? g.u.f : 0; for (let i = 0; i < CN; i++) { const u = bayU(i), v = bayV(i); if (!crag().floors[f].way[i] || g.u && !inUp(g.u, u * M, v * M)) continue; BESIDE.forEach(([a, b], k) => { if (!voidAt(f, u + a, v + b) || hsh(u, v, f, k) > .5) return; const d = M / 2 - .5, x = u * M + a * d, z = v * M + b * d, c = g.at(x - a * .1, z - b * .1); if (c >= 0 && !(g.B[c] & 3) && Math.abs(g.H[c] - f * FH) < .05 && g.D[c] > .2) out.push({ x, y: f * FH, z, yaw: Math.atan2(a, b), pose: 0, k: 'port', room: 0 }); }); } }
   return out;
 }
 /** Somebody leaning on the rail near here, looking the other way than `n`; null if there is none, or no view, or no room. */
