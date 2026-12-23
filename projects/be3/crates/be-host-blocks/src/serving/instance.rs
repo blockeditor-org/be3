@@ -87,7 +87,6 @@ impl Serving {
         let Some(entry) = self.blocks.get_mut(&instance) else {
             return false;
         };
-        be_host_base::watches::opened(open);
         entry.state.published.watch(open, self.published.get(&open));
         true
     }

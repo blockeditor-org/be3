@@ -23,7 +23,6 @@ fn the_stacks_instances_push_calls_reach_a_running_stack() {
         device_name: "Desktop".to_owned(),
         apps: Vec::new(),
         build: None,
-        utc_offset: 0,
     };
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);

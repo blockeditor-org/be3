@@ -25,7 +25,6 @@ fn the_stacks_instance_says_whether_changes_are_saved_and_keeps_them_as_it_stops
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 3600,
     };
 
     let mut served = Served::new(directory.clone());

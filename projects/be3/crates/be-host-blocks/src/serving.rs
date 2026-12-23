@@ -31,6 +31,7 @@ fn roles_changed() {
 mod blocks;
 mod channel;
 mod children;
+mod http;
 mod instance;
 mod lifecycle;
 mod network;

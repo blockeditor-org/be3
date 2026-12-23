@@ -1432,8 +1432,8 @@ fn notices_now() -> ShownNotices {
     }
 }
 
-/// Hands the stack the apps staged on this device that `config` names, and the person's time
-/// zone, before its core starts the block stack: answers the dev workspace to open, if any.
+/// Hands the stack the apps staged on this device that `config` names, before its core starts
+/// the block stack: answers the dev workspace to open, if any.
 fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
     let StartConfig {
         dev_workspace,
@@ -1442,9 +1442,7 @@ fn start(config: StartConfig) -> Option<be_wasm_stack_api::DevWorkspace> {
         device_name: _,
         apps,
         build,
-        utc_offset,
     } = config;
-    be_host_base::platform::set_utc_offset(utc_offset);
     if let Some(build) = build {
         let _ = be_lib_build_id::install_metadata(&build);
     }

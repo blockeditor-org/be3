@@ -32,6 +32,9 @@ be-wasm-host-types = { path = "../be-wasm-host-types" }
 serde_json.workspace = true
 uuid = { workspace = true, features = ["default", "v4", "v7"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ureq = { workspace = true, features = ["gzip"] }
+
 [dev-dependencies]
 be-block-model = { path = "../be-block-model" }
 be-host-testing = { path = "../be-host-testing" }

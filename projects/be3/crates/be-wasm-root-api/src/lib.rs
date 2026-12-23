@@ -43,8 +43,6 @@ pub mod host {
         /// Whether the host runs as a desktop (be-host's `--desktop`), whose programs open their
         /// windows in it.
         pub desktop: bool,
-        /// The offset of the person's time zone from UTC, in seconds.
-        pub utc_offset: i32,
         /// The origin of the page the host runs in, on the web.
         pub origin: Option<String>,
     }
@@ -461,8 +459,9 @@ pub mod host {
         /// protocol's `surface-spec.render`). The same every call: a root asks
         /// once.
         async fn draws() -> bool;
-        /// Whether the host runs the root without a UI (Android's push receiver): the root
-        /// relays what the host asks of it (`push-asks`, `lifecycle`), and makes no surface, answering its frames with no layer.
+        /// Whether the host runs the root without a UI (Android's push receiver, `be` hosting
+        /// a block): the root relays what the host asks of it (`push-asks`, `lifecycle`), and
+        /// makes no surface, answering its frames with no layer.
         /// The same every call: a root asks once, on its first frame.
         async fn background() -> bool;
         /// The device the host runs on. The same every call.

@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use be_block_protocol::{Organization, OrganizationRole};
-use be_host_base::{host, platform};
+use be_host_base::host;
 use be_host_stack::accounts::{self, AccountError, Session};
 use be_host_stack::accounts::{AccountStore, SavedAccount, ServerLocation};
 use be_host_stack::invite_link::InviteLink;
@@ -172,11 +172,11 @@ pub fn desk() -> host::Desk<StackState> {
 
 /// Spawns `work`, whose answer the block stack's state takes as `answered`.
 pub fn request<T: Send + 'static>(
-    work: impl platform::Request<T>,
+    work: impl be_host_stack::Request<T>,
     answered: impl Fn(&mut StackState, T) + 'static,
 ) -> host::Mailbox {
     let (mailbox, post) = desk().mailbox(answered);
-    platform::spawn_request(async move { post.send(work.await) });
+    be_host_stack::spawn_request(async move { post.send(work.await) });
     mailbox
 }
 
@@ -491,7 +491,7 @@ impl StackState {
                 if session.account != reauth.account.id {
                     let url = self.server_url.clone();
                     let token = session.token;
-                    platform::spawn_request(async move {
+                    be_host_stack::spawn_request(async move {
                         let _ = accounts::logout(url, token, None).await;
                     });
                     reauth.error =

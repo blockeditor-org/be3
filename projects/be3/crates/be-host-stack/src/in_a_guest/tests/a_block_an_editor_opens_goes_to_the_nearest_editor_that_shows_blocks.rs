@@ -39,7 +39,6 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);

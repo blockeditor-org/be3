@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::accounts::{self, AccountError, Keys};
 use be_host_base::host::{Mailbox, Post};
-use be_host_base::platform;
 
 pub type Answer<T> = (Mailbox, Post<Result<T, AccountError>>);
 
@@ -230,7 +229,7 @@ impl KeyState {
             fresh,
             crate::contact_pins(),
         );
-        platform::spawn_request(async move { post.send(saving.await) });
+        crate::spawn_request(async move { post.send(saving.await) });
         self.saving = Some(mailbox);
     }
 
@@ -279,7 +278,7 @@ impl KeyState {
                 let _ = cancelled.await;
             }),
         );
-        platform::spawn_request(async move { post.send(pairing.await) });
+        crate::spawn_request(async move { post.send(pairing.await) });
         self.error = None;
         self.pairing = Some(PairingWait {
             code,

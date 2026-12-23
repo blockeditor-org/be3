@@ -84,7 +84,6 @@ fn the_stacks_instance_signs_in_through_a_gateway_that_wants_its_token() {
             device_name: "Desktop".to_owned(),
             apps: Vec::new(),
             build: Some(r#"{"id":"test"}"#.to_owned()),
-            utc_offset: 0,
         },
     );
     served.answer(started);

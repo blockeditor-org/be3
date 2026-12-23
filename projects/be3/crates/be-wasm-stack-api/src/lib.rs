@@ -1562,8 +1562,6 @@ pub mod stack {
         pub apps: Vec<StagedApp>,
         /// The build's metadata (be-lib-build-id's `FILE`), if the stack is to know it.
         pub build: Option<String>,
-        /// The offset of the person's time zone from UTC, in seconds.
-        pub utc_offset: i32,
     }
 
     // The editors the stack opens in apps the root spawned.

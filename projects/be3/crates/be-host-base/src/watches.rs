@@ -1,5 +1,5 @@
 use std::{
-    cell::{Cell, RefCell},
+    cell::Cell,
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError, Weak},
     thread::ThreadId,
@@ -11,7 +11,6 @@ use be_sdk_api::{
 };
 
 thread_local! {
-    static OPENINGS: RefCell<HashMap<MethodId, u64>> = RefCell::new(HashMap::new());
     /// Whether this thread serves editors that hear what is published (`serve_editors`).
     static SERVING: Cell<bool> = const { Cell::new(false) };
 }
@@ -121,20 +120,12 @@ pub fn published() -> Vec<(MethodId, Arc<Vec<u8>>)> {
     })
 }
 
-/// Counts a watch opened by an editor; the host that serves watches calls it.
-pub fn opened(open: MethodId) {
-    OPENINGS.with(|openings| *openings.borrow_mut().entry(open).or_default() += 1);
-}
-
 /// How many watches of `W` have been opened, for a watch whose every opening starts something
 /// (an input capture), which `watched` alone cannot tell from one kept open.
 pub fn openings<W: Watched>() -> u64 {
-    let own =
-        OPENINGS.with(|openings| openings.borrow().get(&W::OPEN).copied().unwrap_or_default());
-    let granted: u64 = with_granted(|part| part.openings.get(&W::OPEN).copied().unwrap_or(0))
+    with_granted(|part| part.openings.get(&W::OPEN).copied().unwrap_or(0))
         .into_iter()
-        .sum();
-    own + granted
+        .sum()
 }
 
 pub fn watched<W: Watched>() -> bool {

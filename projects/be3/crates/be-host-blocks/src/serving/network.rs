@@ -1,15 +1,13 @@
 //! An app's `network` interface: its fetches and the links it opens.
 //!
 //! A fetch is the app's `fetch` resource. The host sends its request with
-//! `be_host_base::platform::http::send`, which reads the response on a thread of its own
-//! natively (the browser's `fetch` on the web) and posts each part here as it arrives. The
-//! head answers `response`; each body chunk waits here until the app's `body` stream has
+//! `http::send`, which reads the response on a thread of its own and posts each part here as it
+//! arrives. The head answers `response`; each body chunk waits here until the app's `body` stream has
 //! credit for it, and only then lets the reading go one chunk further (`Flow::release`), so
 //! a body of any length crosses with no more than a few chunks held on the host.
 
 use std::collections::VecDeque;
 
-use be_host_base::platform::http::{self, Event, Flow};
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Failure;
@@ -22,6 +20,7 @@ use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::encode;
 
+use super::http::{self, Event, Flow};
 use super::{Serving, ServingHost, allowed};
 
 type BodyItem = Result<Vec<u8>, Failure>;
@@ -97,8 +96,7 @@ impl Fetching {
 }
 
 /// However a fetch goes (the app dropped it, its editor closed, the app stopped, or the
-/// runtime itself was dropped), its reading stops: natively the thread waiting for room
-/// wakes and ends, on the web the reading future ends and lets go of its waker.
+/// runtime itself was dropped), its reading stops: the thread waiting for room wakes and ends.
 impl Drop for Fetching {
     fn drop(&mut self) {
         self.flow.abort();

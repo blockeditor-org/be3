@@ -37,7 +37,6 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
 
     let mut served = Served::new(directory.clone());

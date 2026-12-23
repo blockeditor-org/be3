@@ -8,8 +8,8 @@ pub struct Notice {
     pub report: Option<String>,
     /// A link the notice offers to open, from a press of its own (`offer_link`).
     pub link: Option<String>,
-    /// Something the person asked for that was refused for a reason they can act on, not a
-    /// failure (`refuse`): it reads as plain text.
+    /// Something the person asked for that was refused for a reason they can act on (`refuse`),
+    /// or news (`tell`), not a failure: it reads as plain text.
     pub refusal: bool,
 }
 
@@ -79,9 +79,15 @@ pub fn report_with(message: String, report: String) {
     show(message, Some(report), None, false);
 }
 
-/// Says why something the person asked for was not done, as a plain notice, whose id it answers.
-pub fn refuse(message: String) -> u64 {
-    show(message, None, None, true)
+/// Says why something the person asked for was not done, as a plain notice.
+pub fn refuse(message: String) {
+    show(message, None, None, true);
+}
+
+/// Tells the person something they did not ask for, as a plain notice of its own even beside one
+/// that says the same. Its id, by which it is let go of (`dismiss`).
+pub fn tell(message: String) -> u64 {
+    add(message, None, None, true)
 }
 
 /// Offers `url` for the person to open with a press, where the browser blocked a tab opened
@@ -95,22 +101,28 @@ pub fn offer_link(url: String) {
     );
 }
 
-/// Shows a notice, or keeps the one shown that says the same: its id.
-fn show(message: String, report: Option<String>, link: Option<String>, refusal: bool) -> u64 {
+/// Shows a notice, or keeps the one shown that says the same.
+fn show(message: String, report: Option<String>, link: Option<String>, refusal: bool) {
+    let mut notices = notices();
+    let Some(notice) = notices
+        .shown
+        .iter_mut()
+        .find(|notice| notice.message == message)
+    else {
+        drop(notices);
+        add(message, report, link, refusal);
+        return;
+    };
+    if report.is_some() && notice.report != report {
+        notice.report = report;
+        notices.generation += 1;
+    }
+}
+
+/// Shows a notice: its id.
+fn add(message: String, report: Option<String>, link: Option<String>, refusal: bool) -> u64 {
     let id = {
         let mut notices = notices();
-        if let Some(notice) = notices
-            .shown
-            .iter_mut()
-            .find(|notice| notice.message == message)
-        {
-            let id = notice.id;
-            if report.is_some() && notice.report != report {
-                notice.report = report;
-                notices.generation += 1;
-            }
-            return id;
-        }
         notices.next += 1;
         notices.generation += 1;
         let id = notices.next;
@@ -141,22 +153,6 @@ pub fn dismiss(id: u64) {
     if gone {
         crate::host::wake();
     }
-}
-
-pub fn report_of(id: u64) -> Option<String> {
-    notices()
-        .shown
-        .iter()
-        .find(|notice| notice.id == id)
-        .and_then(|notice| notice.report.clone())
-}
-
-pub fn link_of(id: u64) -> Option<String> {
-    notices()
-        .shown
-        .iter()
-        .find(|notice| notice.id == id)
-        .and_then(|notice| notice.link.clone())
 }
 
 /// Counts the changes to the notices shown: while it reads the same, `shown` does too.

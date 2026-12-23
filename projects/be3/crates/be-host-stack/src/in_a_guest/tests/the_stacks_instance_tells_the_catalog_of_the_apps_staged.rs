@@ -26,7 +26,6 @@ fn the_stacks_instance_tells_the_catalog_of_the_apps_staged() {
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     let started = stack::start(&mut served.connection, config);
     served.answer(started);
