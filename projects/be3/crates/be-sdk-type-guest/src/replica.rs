@@ -299,6 +299,10 @@ pub(crate) enum Input {
     },
     Close,
     Claim,
+    /// The host failed to join the session, `refused` if it would be again.
+    RejoinFailed {
+        refused: bool,
+    },
     Change {
         id: RequestId,
         change: Change,
@@ -874,8 +878,11 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     resuming_past_seal: bool,
     /// The content of a heard seal that could not be read.
     seal_read_retry: Retry,
-    /// Asks to be opened again on the server's journal (`rejoin`), from the first until it is.
+    /// Asks to be opened again on the server's journal, from the first (`rejoin`, or a join the
+    /// host made that failed) until it is.
     rejoin_retry: Retry,
+    /// It neither submits nor seals until it is opened again (`rejoin`).
+    rejoining: bool,
     /// The head this replica last published, whose content it holds.
     published: Option<CommitId>,
     /// A head moved while a restart was on its way: reconciled once that settled.
@@ -1178,6 +1185,14 @@ where
                     self.jobs.push_back(Job::Ordered(op));
                 }
             }
+            // Asked for at once, whatever waits: a replica that could not read what it opened on
+            // may read what the join brings. One that asked itself asks again already.
+            Input::RejoinFailed { refused: true } => self.rejoin_retry.settled(),
+            Input::RejoinFailed { refused: false } => {
+                if self.rejoin_retry.at.is_none() {
+                    self.rejoin_retry.failed(self.now);
+                }
+            }
             Input::Submitted { counter, outcome } => {
                 self.note(|| format!("answered {counter}: {outcome:?}"));
                 self.answer_submitted(counter, outcome)
@@ -1228,7 +1243,7 @@ where
         self.seal_read_retry.take_due(self.now);
         self.submit_not_taken(false);
         if self.rejoin_retry.take_due(self.now) {
-            self.rejoin();
+            self.ask_rejoin();
         }
         if self.merge_retry.take_due(self.now) {
             // The holder reconciles; any other replica leaves that to the holder.
@@ -1444,6 +1459,7 @@ where
             resuming_past_seal: false,
             seal_read_retry: Retry::default(),
             rejoin_retry: Retry::default(),
+            rejoining: false,
             published: None,
             reconcile_after_restart: false,
             server_through: 0,
@@ -1863,6 +1879,13 @@ where
         if self.state.is_made_up() {
             return;
         }
+        self.rejoining = true;
+        self.ask_rejoin();
+    }
+
+    /// Asks the host to join the session again, and again after a while until it opens this
+    /// replica on what the join answers.
+    fn ask_rejoin(&mut self) {
         self.out.push(Effect::Rejoin {
             replica: self.id,
             epoch: self.epoch,
@@ -1872,7 +1895,7 @@ where
 
     /// Whether it waits to be opened again (`rejoin`).
     fn rejoins(&self) -> bool {
-        self.rejoin_retry.failures > 0
+        self.rejoining
     }
 
     /// The holder starts the order over from its head, without what the journal holds that it
@@ -2588,6 +2611,7 @@ where
             | Input::Appended { .. }
             | Input::LogRead { .. }
             | Input::Refused(_)
+            | Input::RejoinFailed { .. }
             | Input::Resumed { .. }
             | Input::Submitted { .. }
             | Input::Sequenced(_)
@@ -6492,6 +6516,7 @@ where
         // The session joined after this one opens it again.
         if self.state.is_made_up() {
             self.rejoin_retry.settled();
+            self.rejoining = false;
         }
         // The lease came from one who may have read what this replica could not, and left without
         // sealing it: it is read again first, and what still does not read then starts the order

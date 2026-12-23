@@ -38,9 +38,9 @@ fn a_made_up_session_whose_rejoin_failed_takes_only_its_own_order() {
                 |replicas| replicas.entries_parked(block) == 1,
             )
             .await;
-            replicas.failing_rejoins = true;
+            replicas.failing_joins = Some(|| ClientError::TimedOut("a test"));
             take_the_rejoin(&peer, &shared, &mut replicas).await;
-            replicas.failing_rejoins = false;
+            replicas.failing_joins = None;
             assert_eq!(replicas.entries_parked(block), 0);
             add_to_counter(&mut replicas, block, 7, 4);
             journaled_counting(&peer, &shared, &mut replicas, block, 7).await;

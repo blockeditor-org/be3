@@ -335,6 +335,14 @@ fn unreachable(error: &ClientError) -> bool {
     error.is_unreachable()
 }
 
+/// Whether a join that failed as `error` would be refused again: this account lost the block.
+fn refused_for_good(error: &ClientError) -> bool {
+    matches!(
+        error,
+        ClientError::Refused(ErrorCode::PermissionDenied | ErrorCode::BlockNotFound, _)
+    )
+}
+
 /// What a submission that failed is answered, having been `sent` or not (`Replicas::submit`).
 fn failed_submission(error: &ClientError, sent: bool) -> be_sdk_type_api::host::Submitted {
     let why = error.to_string();
@@ -1917,9 +1925,9 @@ pub struct Replicas<H: Host> {
     /// What the next write ahead of a submission fails as, if it does.
     #[cfg(test)]
     pub(crate) failing_keep: Option<ClientError>,
-    /// Every rejoin is answered as one the connection failed.
+    /// What every join, first or again, fails as while it is set.
     #[cfg(test)]
-    pub(crate) failing_rejoins: bool,
+    pub(crate) failing_joins: Option<fn() -> ClientError>,
     /// Each opening of a replica, as `(block, kept_restart, through of each kept submission)`.
     #[cfg(test)]
     pub(crate) openings: Vec<(Uuid, u64, Vec<u64>)>,
@@ -2043,7 +2051,7 @@ impl<H: Host> Replicas<H> {
             #[cfg(test)]
             failing_keep: None,
             #[cfg(test)]
-            failing_rejoins: false,
+            failing_joins: None,
             #[cfg(test)]
             openings: Vec::new(),
             restart_limits: RestartLimits::default(),
@@ -3157,6 +3165,9 @@ impl<H: Host> Replicas<H> {
         self.tell_marked(shared, replica);
         if offline {
             self.tell_past(replica, load_at, head);
+            if !joins_later {
+                self.tell_join_failed(peer, replica, false);
+            }
             return Ok(());
         }
         Self::tell_log_head((peer, shared), block, None);
@@ -3612,6 +3623,11 @@ impl<H: Host> Replicas<H> {
         let Some(open) = self.open.get_mut(&replica) else {
             return;
         };
+        #[cfg(test)]
+        let joined = match self.failing_joins {
+            Some(failing) => Err(failing()),
+            None => joined,
+        };
         let block = open.block;
         let edited = open.replay.iter().any(Replayed::local_edit);
         let joined = joined.and_then(|(client, session, head, ahead, journal)| {
@@ -3625,8 +3641,10 @@ impl<H: Host> Replicas<H> {
         });
         let (client, session, head, ahead, journal, from, loads) = match joined {
             Ok(joined) => joined,
-            Err(error) if unreachable(&error) => return,
+            // The connection went: `disconnected` makes up a session.
+            Err(error) if unreachable(&error) && !peer.is_attached() => return,
             Err(error) => {
+                let refused = refused_for_good(&error);
                 let locked = matches!(error, ClientError::Locked(_));
                 let keyed = locked && peer.arrivals() != arrivals;
                 if locked && !keyed {
@@ -3640,6 +3658,7 @@ impl<H: Host> Replicas<H> {
                     "its join failed: a made-up session".to_owned()
                 });
                 self.make_up_session(replica);
+                self.tell_join_failed(peer, replica, refused);
                 self.close_if_asked(replica);
                 // Keys arrived while it joined, after `unlock` ran: it joins again.
                 if keyed {
@@ -6457,6 +6476,17 @@ impl<H: Host> Replicas<H> {
         }
     }
 
+    /// Tells `replica` its join failed: it asks for it again after a while (`Call::Rejoin`), its
+    /// wait growing until a join opens it again, or no more if it was `refused`, as it would be
+    /// again. Not while disconnected: reconnecting joins.
+    fn tell_join_failed(&mut self, peer: &Peer<H::Store>, replica: ReplicaId, refused: bool) {
+        if peer.is_attached() {
+            self.with_replica(replica, |handle, connection| {
+                handle.rejoin_failed(connection, refused);
+            });
+        }
+    }
+
     /// Joins `block`'s session again, as a reconnect does for every replica: what it holds past
     /// its head is sealed first, and the join drops any claim it made (a host that stops hosting
     /// gives the lease up so, projects/be3/guides/blocks/hosted.md, "Who hosts"). Nothing while it is joining, or
@@ -6814,9 +6844,9 @@ impl<H: Host> Replicas<H> {
             return;
         }
         #[cfg(test)]
-        let joined = match self.failing_rejoins {
-            true => Err(ClientError::Disconnected("a test".to_owned())),
-            false => joined,
+        let joined = match self.failing_joins {
+            Some(failing) => Err(failing()),
+            None => joined,
         };
         // One set aside is no commit to go on: it opens on the server's head.
         let on = match &joined {
@@ -6845,6 +6875,7 @@ impl<H: Host> Replicas<H> {
                     self.locked.insert(block);
                     H::set_locked(shared, block, true);
                 }
+                let refused = refused_for_good(&error);
                 H::record(shared, error);
                 open.leaving = false;
                 // Still in the session it rejoined, it takes what was parked. A made-up one takes
@@ -6871,6 +6902,7 @@ impl<H: Host> Replicas<H> {
                     let rejoin = self.rejoins;
                     return self.rejoin(peer, replica, rejoin);
                 }
+                self.tell_join_failed(peer, replica, refused);
                 self.close_if_asked(replica);
                 return;
             }

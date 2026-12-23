@@ -27,6 +27,7 @@ mod a_build_of_the_same_formats_counts_what_was_edited_offline_before_it_once;
 mod a_build_that_starts_the_order_over_loses_no_seal_that_waits_on_a_device_away;
 mod a_closing_block_is_not_joined_again_and_closes;
 mod a_dropped_file_is_written_into_a_part_pinned_until_its_replica_goes;
+mod a_first_join_that_fails_while_connected_is_made_again;
 mod a_followers_offline_edit_merges_against_the_holders_seal_the_server_pruned;
 mod a_head_gone_everywhere_opens_once_more_then_is_unreadable;
 mod a_head_written_on_a_seal_with_no_replica_open_is_merged_into_what_this_device_numbered;
@@ -36,6 +37,7 @@ mod a_held_rejoin_takes_no_entry_another_order_numbered_next;
 mod a_host_crash_with_a_held_drag_saves_nothing;
 mod a_join_answered_after_its_replica_went_keeps_the_session_for_the_one_opening;
 mod a_join_answered_after_this_device_numbered_offline_joins_once_its_seal_is_sent;
+mod a_join_refused_for_lost_access_is_told_once_and_not_made_again;
 mod a_journal_is_opened_on_the_commit_a_seal_was_made_on_only_when_it_reaches_the_seal;
 mod a_journal_on_a_commit_gone_everywhere_opens_on_the_head;
 mod a_journal_that_does_not_open_is_kept_and_opened_once_it_does;
@@ -58,6 +60,7 @@ mod a_part_writer_dropped_unfinished_ends_its_task_and_holds_nothing;
 mod a_part_writer_open_when_its_module_restarts_ends_its_task_and_holds_nothing;
 mod a_part_writer_written_too_far_ahead_of_sealing_is_let_go_of;
 mod a_publish_heard_after_its_replica_rejoined_answers_the_earlier_opening;
+mod a_rejoin_that_fails_while_connected_is_made_again;
 mod a_rejoin_whose_unsealed_edits_no_seal_can_take_waits_without_asking_again;
 mod a_relay_refused_for_a_missing_key_waits_in_order_and_goes_with_its_replica;
 mod a_relayed_message_sealed_with_a_key_another_search_awaits_waits_for_it;
@@ -1780,6 +1783,38 @@ async fn add_on_the_laptop(laptop: &Arc<Peer<MemoryStore>>, block: Uuid, by: &[i
             .await
             .expect("the laptop leaves");
     }
+}
+
+/// Waits until the join on its way failed (`Replicas::failing_joins`).
+async fn join_failed(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) {
+    assert!(replicas.joining(), "a join is on its way");
+    pump_until(peer, shared, replicas, "failed to join", |replicas| {
+        !replicas.joining()
+    })
+    .await;
+}
+
+/// Waits until a replica whose join failed, on `clock`, joins again: `seconds` after, not before.
+async fn joins_again_after(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    clock: &be_block_client::Clock,
+    seconds: u64,
+) {
+    let last = std::time::Duration::from_secs(1);
+    clock.advance(std::time::Duration::from_secs(seconds) - last);
+    replicas.pump((peer, shared)).await;
+    assert!(!replicas.joining(), "joined again before {seconds} s");
+    clock.advance(last);
+    step_until_replicas(peer, shared, replicas, "joined again", |replicas, _| {
+        replicas.joining()
+    })
+    .await;
 }
 
 /// Rejoins `block`'s session and holds the join's answer (`hold_rejoins`).

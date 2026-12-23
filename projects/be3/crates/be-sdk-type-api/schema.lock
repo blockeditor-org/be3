@@ -329,6 +329,9 @@ struct ReplicasReplicaNewArgs
 struct ReplicasReplicaRefusedArgs
   1 entries
 
+struct ReplicasReplicaRejoinFailedArgs
+  1 refused
+
 struct ReplicasReplicaReopenArgs
   1 opening
 
@@ -485,23 +488,24 @@ interface replicas
   8 replica.lease
   9 replica.sealed
   10 replica.sequenced
-  11 replica.claim
-  12 replica.change
-  13 replica.logged
-  14 replica.refused
-  15 replica.content
-  16 replica.seal
-  17 replica.drained
-  18 start
-  19 replay
-  20 merge3
-  21 merge_parts
-  22 describe
-  23 to_file
-  24 search_text
-  25 places
-  26 search_log
-  27 unread
-  28 claims
-  29 apply
-  30 of_stored_file
+  11 replica.rejoin_failed
+  12 replica.claim
+  13 replica.change
+  14 replica.logged
+  15 replica.refused
+  16 replica.content
+  17 replica.seal
+  18 replica.drained
+  19 start
+  20 replay
+  21 merge3
+  22 merge_parts
+  23 describe
+  24 to_file
+  25 search_text
+  26 places
+  27 search_log
+  28 unread
+  29 claims
+  30 apply
+  31 of_stored_file

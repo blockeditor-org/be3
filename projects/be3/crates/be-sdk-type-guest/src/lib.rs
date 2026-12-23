@@ -1453,6 +1453,11 @@ impl replicas::GuestReplica for OpenReplica {
         Box::pin(ready(()))
     }
 
+    fn rejoin_failed(&self, refused: bool) -> LocalFuture<()> {
+        self.module.input(self.id, Input::RejoinFailed { refused });
+        Box::pin(ready(()))
+    }
+
     fn claim(&self) -> LocalFuture<()> {
         self.module.input(self.id, Input::Claim);
         Box::pin(ready(()))

@@ -217,7 +217,10 @@ host owes a replica (be-sdk-type-api documents each call):
   (`rejoin`): a replica that hears of a seal it cannot place (of another order than its own, or one
   a replacement it applied is newer than), or that gave up on what the journal names, cannot say
   what the order goes on from. It sends and seals nothing until it is opened again, and asks again
-  on a timer (`rejoins`).
+  on a timer (`rejoin_retry`). A join that fails while the host stays connected, the first or a
+  later one, is told to the replica (`replica.rejoin_failed`), which asks for it again on the same
+  timer and goes on editing and sealing meanwhile, unless it was refused as this account lost the
+  block.
 - **What the server holds.** `publish` answers `kept` for a commit sealed on this device alone
   (offline, or behind others in its outbox), `drained` says those commits
   reached the server, or with `refused` lists the commits it refused (set aside, or

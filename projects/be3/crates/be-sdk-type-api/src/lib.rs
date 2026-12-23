@@ -784,6 +784,10 @@ pub mod replicas {
         /// among them: the host hands on every one it hears, and reopens the
         /// replica when it missed some.
         async fn sequenced(&self, entries: Vec<be_block_protocol::JournalEntry>);
+        /// The host failed to join the session, though it is connected: the replica stays in
+        /// the session it is in. It asks for the join again after a while (`host.rejoin`), or
+        /// stops asking if the join was `refused`, as this account lost the block.
+        async fn rejoin_failed(&self, refused: bool);
         /// Claim the lease once the replica has loaded, as a terminal host does.
         async fn claim(&self);
         /// False when it did not apply.

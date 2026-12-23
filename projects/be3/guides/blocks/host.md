@@ -513,6 +513,9 @@ the connection a stopping stack closed.
   server's journal would take it twice. A change's answer waits until the
   change is given. A rejoin that fails, or the device going offline, gives
   them then, as an offline restart does.
+- **A join that fails while connected** (`Replicas::tell_join_failed`) is made
+  again when the replica asks, after 5 s doubling to 60 s, as no reconnect
+  comes to make it. One refused because this account lost the block is not.
 - **Stopping**: `be_host_stack::stop`, `stop_and_wait`. Tests stop as a crash
   would with `crash`: the worker ends without keeping the open blocks, so only
   what the device had written survives.
