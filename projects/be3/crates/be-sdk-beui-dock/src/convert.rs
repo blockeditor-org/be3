@@ -862,12 +862,12 @@ pub fn picture_image(picture: &api::Picture) -> Option<Image> {
         .then(|| Image::from_rgba(picture.width, picture.height, picture.rgba.clone()))
 }
 
-fn image_picture(image: &Image) -> api::Picture {
-    api::Picture {
+fn image_picture(image: &Image) -> api::DockPicture {
+    api::DockPicture::of(api::Picture {
         width: image.width(),
         height: image.height(),
         rgba: image.pixels().to_vec(),
-    }
+    })
 }
 
 fn edge_to_api(edge: DockEdge) -> api::DockEdge {

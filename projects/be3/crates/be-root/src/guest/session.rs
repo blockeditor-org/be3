@@ -25,7 +25,7 @@ use beui::{Align, NodeId, TextAlign};
 
 use be_wasm_stack_api::ShownBlock;
 
-use super::{CoreCommand, DisplayShown, Root, RootView, ask_core, host, waits_for};
+use super::{CoreCommand, DOCK_LAYER, DisplayShown, Root, RootView, ask_core, host, waits_for};
 use crate::{CLOCK_AHEAD_TITLE, LOADING_APP, NOT_OPENED_TITLE, SESSION_NOTICE_LAYER, lock_layer};
 
 /// The screen the root asks of the editor `editor` of the block its session shows: the window,
@@ -803,18 +803,14 @@ impl Root {
     /// (`Children::keyboard`), with the layers just drawn, `drawn`: what the layers it moved
     /// from and to hear. Beneath a dialog or the lock screen they get it once that goes.
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
-        let mut heard = Vec::new();
-        let trapped = match &mut *self.dock.borrow_mut() {
-            Some(dock) => {
-                let mut embedding = self.embedding.borrow_mut();
-                let into = dock.keyboard_for_menus(embedding.keyed(None));
-                if let Some(into) = into.filter(|into| drawn.contains(into)) {
-                    heard = embedding.focus(None, Some(into));
-                }
-                dock.traps_keyboard()
-            }
-            None => false,
+        let (trapped, opened) = match &mut *self.dock.borrow_mut() {
+            Some(dock) => dock.traps_keyboard(),
+            None => (false, false),
         };
+        let mut heard = Vec::new();
+        if opened {
+            heard = self.embedding.borrow_mut().focus(None, Some(DOCK_LAYER));
+        }
         let focused = self.embedding.borrow().keyed(None);
         let moved = self
             .with_session(|hosted, children| {

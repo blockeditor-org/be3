@@ -328,7 +328,12 @@ impl Docks {
                         continue;
                     }
                     let further = (instance, declare.view.view);
-                    match (declare.view.view.is_main(), declare.declaration) {
+                    let before = match declare.view.view.is_main() {
+                        true => self.declared.get(&instance),
+                        false => self.beside.get(&further),
+                    };
+                    let declaration = declare.declaration.map(|now| now.heard_after(before));
+                    match (declare.view.view.is_main(), declaration) {
                         (true, Some(declaration)) => self.declared.insert(instance, declaration),
                         (true, None) => self.declared.remove(&instance),
                         (false, Some(declaration)) => self.beside.insert(further, declaration),
@@ -742,7 +747,7 @@ impl Docks {
             if self.delivered.get(&(root, child)) == Some(&declaration) {
                 continue;
             }
-            self.delivered.insert((root, child), declaration.clone());
+            let before = (self.delivered).insert((root, child), declaration.clone());
             self.hosting
                 .entry((root, child))
                 .or_insert(Hosting::Awaited);
@@ -751,7 +756,7 @@ impl Docks {
                 root,
                 DockUpdate::Child(DockDeclaredChild {
                     child,
-                    declaration: Some(declaration),
+                    declaration: Some(declaration.sent_after(before.as_ref())),
                     epoch,
                 }),
             );

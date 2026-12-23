@@ -32,8 +32,9 @@ struct Paths {
     tabs: HashMap<DockTabPath, TabId>,
     paths: HashMap<TabId, DockTabPath>,
     joined: HashMap<TabId, (String, Option<ChildId>)>,
-    /// Each tab's picture as the image made of it, which is the same image until it changes.
-    pictures: HashMap<DockTabPath, (api::Picture, Image)>,
+    /// Each tab's picture, by its name, as the image made of it, which is the same image until it
+    /// changes.
+    pictures: HashMap<DockTabPath, (u64, Image)>,
     next: u64,
 }
 
@@ -49,19 +50,19 @@ impl Paths {
         tab
     }
 
-    fn picture(&mut self, path: &DockTabPath, picture: Option<&api::Picture>) -> Option<Image> {
+    fn picture(&mut self, path: &DockTabPath, picture: Option<&api::DockPicture>) -> Option<Image> {
         let Some(picture) = picture else {
             self.pictures.remove(path);
             return None;
         };
         if let Some((held, image)) = self.pictures.get(path)
-            && held == picture
+            && *held == picture.name
         {
             return Some(image.clone());
         }
-        let image = picture_image(picture)?;
+        let image = picture_image(picture.pixels.as_ref()?)?;
         self.pictures
-            .insert(path.clone(), (picture.clone(), image.clone()));
+            .insert(path.clone(), (picture.name, image.clone()));
         Some(image)
     }
 }

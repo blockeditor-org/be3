@@ -150,13 +150,14 @@ impl EditorHost {
             {
                 continue;
             }
-            docks.sent.insert(*view, declaration.clone());
+            let before = docks.sent.insert(*view, declaration.clone()).flatten();
+            let declaration = declaration.clone();
             messages.push(DockMessage::Declare(DockDeclare {
                 view: ViewRef {
                     instance,
                     view: *view,
                 },
-                declaration: declaration.clone(),
+                declaration: declaration.map(|now| now.sent_after(before.as_ref())),
             }));
         }
         for (view, request) in docks.requests.drain(..) {

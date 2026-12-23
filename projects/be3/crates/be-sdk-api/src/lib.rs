@@ -1322,6 +1322,16 @@ pub mod types {
         pub focus: Option<DockTabPath>,
     }
 
+    /// A picture a tab shows. `name` is made of what it shows, so the same
+    /// picture has the same name everywhere. `pixels` are left out where the
+    /// declaration the dock made before this one has a picture of that name.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockPicture {
+        pub name: u64,
+        pub pixels: Option<super::types::Picture>,
+    }
+
     /// How a declared tab looks. `key` names it for good, across runs, in
     /// the declaring instance: what a layout is saved under, which the host
     /// prefixes when it splices. `glyph` is a glyph of the host's icon font,
@@ -1348,7 +1358,7 @@ pub mod types {
         /// come back from what the tab does with the pointer.
         pub notice: Option<String>,
         /// Shown in place of the glyph.
-        pub picture: Option<super::types::Picture>,
+        pub picture: Option<DockPicture>,
         /// Whether the tab's menu offers full screen.
         pub may_fullscreen: bool,
         /// The menu of the tab's view, with the actions it names, which the
@@ -5359,9 +5369,9 @@ pub use types::{
     DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
     DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge, DockGroup,
     DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockMode,
-    DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPlace, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize, DockTab,
-    DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
+    DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPicture, DockPlace,
+    DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize,
+    DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,

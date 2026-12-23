@@ -92,6 +92,10 @@ impl Children {
         occluders: Vec<Occluder>,
     ) -> Vec<ScreenRequest> {
         let (app, editor) = (&hosted.app, hosted.editor);
+        let held = self.root_dock.session.as_ref();
+        if held.is_some_and(|(_, held)| *held != editor) {
+            self.root_dock = RootDock::default();
+        }
         self.docks.set_outermost(editor);
         let placements = ChildPlacements {
             instance: editor,

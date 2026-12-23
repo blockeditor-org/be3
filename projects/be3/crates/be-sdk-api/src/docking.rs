@@ -1,11 +1,13 @@
-use be_lib_stable_hash::HashSet;
+use std::hash::BuildHasher;
+
+use be_lib_stable_hash::{HashSet, State};
 
 use crate::{
     ChildId, DecodeError, DockBar, DockBarPlacement, DockCompact, DockDeclaration, DockGroup,
     DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockOutside,
-    DockOutsidePlace, DockPane, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSplit,
-    DockSplitSize, DockTab, DockTabPath, DockTree, DockUpdate, DockWindow, DockWindowPlace, Rect,
-    collection, nesting, string,
+    DockOutsidePlace, DockPane, DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow,
+    DockRequest, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockUpdate, DockWindow,
+    DockWindowPlace, Rect, collection, nesting, string,
 };
 
 mod children;
@@ -389,6 +391,37 @@ impl DockDeclaration {
         self.tabs.iter().find(|declared| declared.tab == *tab)
     }
 
+    /// This as it is sent after `before`: without the pixels of the pictures that one has.
+    pub fn sent_after(mut self, before: Option<&Self>) -> Self {
+        for picture in self.pictures_mut() {
+            if before.is_some_and(|before| before.pixels(picture.name).is_some()) {
+                picture.pixels = None;
+            }
+        }
+        self
+    }
+
+    /// This, `sent_after` the one before it, `before`, whole again.
+    pub fn heard_after(mut self, before: Option<&Self>) -> Self {
+        for picture in self.pictures_mut() {
+            if picture.pixels.is_none() {
+                let held = before.and_then(|before| before.pixels(picture.name));
+                picture.pixels = held.cloned();
+            }
+        }
+        self
+    }
+
+    fn pictures_mut(&mut self) -> impl Iterator<Item = &mut DockPicture> {
+        self.tabs.iter_mut().filter_map(|tab| tab.picture.as_mut())
+    }
+
+    fn pixels(&self, name: u64) -> Option<&crate::Picture> {
+        let pictures = self.tabs.iter().filter_map(|tab| tab.picture.as_ref());
+        let mut named = pictures.filter(|picture| picture.name == name);
+        named.find_map(|picture| picture.pixels.as_ref())
+    }
+
     pub fn nest(&self) -> Result<DockNodes, DecodeError> {
         let nodes = self.tree.nest()?;
         let keys = nodes.keys();
@@ -410,7 +443,9 @@ impl DockDeclaration {
             for said in [&tab.group, &tab.notice].into_iter().flatten() {
                 string(said)?;
             }
-            if !tab.picture.as_ref().is_none_or(crate::Picture::whole) {
+            let picture = tab.picture.as_ref();
+            let pixels = picture.and_then(|picture| picture.pixels.as_ref());
+            if !pixels.is_none_or(crate::Picture::whole) {
                 return Err(DecodeError::MalformedPayload);
             }
         }
@@ -615,6 +650,16 @@ impl DockPlace {
     }
 }
 
+impl DockPicture {
+    pub fn of(pixels: crate::Picture) -> Self {
+        let seen = (pixels.width, pixels.height, &pixels.rgba);
+        Self {
+            name: State::default().hash_one(seen),
+            pixels: Some(pixels),
+        }
+    }
+}
+
 impl crate::Picture {
     /// Whether it has pixels, and as many as it says.
     pub fn whole(&self) -> bool {
@@ -723,7 +768,16 @@ impl DockUpdate {
 }
 
 impl DockUpdate {
-    pub fn queue(updates: &mut Vec<Self>, update: Self) {
+    pub fn queue(updates: &mut Vec<Self>, mut update: Self) {
+        // One still waiting is never heard, so the one in its place has the pictures it brought.
+        if let Self::Child(child) = &mut update
+            && let Some(Self::Child(waiting)) = updates
+                .iter()
+                .find(|waiting| matches!(waiting, Self::Child(held) if held.child == child.child))
+        {
+            let before = waiting.declaration.as_ref();
+            child.declaration = child.declaration.take().map(|now| now.heard_after(before));
+        }
         match &update {
             Self::Hosted(hosted) => updates.retain(
                 |waiting| !matches!(waiting, Self::Hosted(held) if held.view == hosted.view),

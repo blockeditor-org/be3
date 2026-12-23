@@ -47,8 +47,8 @@ pub(super) struct RootDock {
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
     watched: WatchedScreen,
-    /// The layer its menu took the keyboard from.
-    keyboard_from: Option<LayerId>,
+    /// Whether something of it kept the keyboard when last asked (`traps_keyboard`).
+    trapped: bool,
 }
 
 #[derive(Default)]
@@ -279,25 +279,15 @@ impl RootDock {
         })
     }
 
-    /// Whether something it opened over its bodies keeps the keyboard (a tab's menu, whose
-    /// button's press also gave the tab the keyboard).
-    pub(super) fn traps_keyboard(&mut self) -> bool {
-        self.surface
-            .read(|document| document.layers().takes_keyboard())
-    }
-
-    /// Where the keyboard goes for what the dock opened or closed, while `keyed` has it: into
-    /// the dock for a menu, which a press on its tab bar opens without taking the keyboard, and
-    /// back once that goes, unless it moved on meanwhile.
-    pub(super) fn keyboard_for_menus(&mut self, keyed: Option<LayerId>) -> Option<LayerId> {
-        match self.traps_keyboard() {
-            true if keyed != Some(DOCK_LAYER) => {
-                self.keyboard_from = keyed;
-                Some(DOCK_LAYER)
-            }
-            true => None,
-            false => (self.keyboard_from.take()).filter(|_| keyed == Some(DOCK_LAYER)),
-        }
+    /// Whether something it opened over its bodies keeps the keyboard (a tab's menu), and
+    /// whether it opened since this was last asked: the press that opened it left the keyboard
+    /// where it was.
+    pub(super) fn traps_keyboard(&mut self) -> (bool, bool) {
+        let traps = self
+            .surface
+            .read(|document| document.layers().takes_keyboard());
+        let trapped = std::mem::replace(&mut self.trapped, traps);
+        (traps, traps && !trapped)
     }
 
     /// The press that comes next on the window showing `body` moves it, or resizes it by `edge`.
@@ -428,7 +418,7 @@ impl Root {
             input,
             at: whole.min,
             watched: WatchedScreen::default(),
-            keyboard_from: None,
+            trapped: false,
         })
     }
 
@@ -458,9 +448,11 @@ impl Root {
             children.focus_docked(Some(body));
         }
         dock.watch();
-        children.hear_root_dock(dock.take_messages());
+        let said = dock.take_messages();
         let (bodies, occluders) = dock.bodies(shown);
-        children.place_docked(hosted, bodies, occluders)
+        let screens = children.place_docked(hosted, bodies, occluders);
+        children.hear_root_dock(said);
+        screens
     }
 
     /// Has the root's dock move or resize the program windows in its bodies that asked, by the

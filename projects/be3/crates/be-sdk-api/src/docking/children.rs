@@ -28,7 +28,10 @@ impl ChildDocks {
     pub fn hear_child(&mut self, child: DockDeclaredChild) {
         self.seen.insert(child.child, child.epoch);
         match child.declaration {
-            Some(declaration) => self.declared.insert(child.child, declaration),
+            Some(declaration) => {
+                let declaration = declaration.heard_after(self.declared.get(&child.child));
+                self.declared.insert(child.child, declaration)
+            }
             None => self.declared.remove(&child.child),
         };
     }
