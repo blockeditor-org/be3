@@ -89,7 +89,6 @@ fn started(directory: PathBuf) -> Served {
         device_name: "Desktop".to_owned(),
         apps: Vec::new(),
         build: None,
-        utc_offset: 0,
     };
     start_and_open(&mut served, config);
     served

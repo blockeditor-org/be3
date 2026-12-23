@@ -27,7 +27,6 @@ fn the_stacks_instance_tells_the_root_of_an_editor_that_broke_the_app_protocol()
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);

@@ -12,7 +12,7 @@ use be_wasm_schema::{Decode, Encode};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
-use be_host_base::host_state::{HostStateError, open_or_clear, parse_uuid, settings};
+use be_host_base::host_state::{HostStateError, open_or_clear, settings};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerLocation {
@@ -698,3 +698,13 @@ impl AccountKeeper {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
+
+fn parse_uuid(value: String) -> Result<Uuid, rusqlite::Error> {
+    Uuid::parse_str(&value).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(
+            value.len(),
+            rusqlite::types::Type::Text,
+            Box::new(error),
+        )
+    })
+}

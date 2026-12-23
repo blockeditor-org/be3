@@ -222,7 +222,7 @@ impl InstanceCore {
                     // A browser's subscription, which its host registered, or the endpoint this
                     // device keeps beside its own keys (Android's).
                     let push_address = self.registered_push.clone().or(push_address);
-                    be_host_base::platform::spawn_request(async move {
+                    be_host_stack::spawn_request(async move {
                         let _ = be_host_stack::accounts::logout(url, token, push_address).await;
                     });
                 }

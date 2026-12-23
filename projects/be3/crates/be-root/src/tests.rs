@@ -12,8 +12,8 @@ use be_wasm_sandbox_host::{Holds, Modules};
 
 use crate::{MENU_BUTTON, dev_workspace_server};
 
-mod a_link_to_a_page_does_not_choose_the_dev_workspaces_server;
 mod a_change_to_the_displays_no_stack_takes_is_said_in_a_toast;
+mod a_link_to_a_page_does_not_choose_the_dev_workspaces_server;
 mod a_lock_screen_on_each_display_takes_its_presses_and_keeps_the_keyboard;
 mod a_root_asks_its_host_to_lock_on_super_l;
 mod a_root_asks_to_keep_display_settings_its_host_changed;

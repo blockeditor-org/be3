@@ -968,7 +968,6 @@ impl RootShell {
             class,
             name: crate::device_name(class).to_owned(),
             desktop: self.core.desktop,
-            utc_offset: self.utc_offset(),
             #[cfg(target_arch = "wasm32")]
             origin: web_sys::window().and_then(|window| window.location().origin().ok()),
             #[cfg(not(target_arch = "wasm32"))]
@@ -1551,7 +1550,6 @@ impl RootShell {
         self.push.serve(root);
         let dismissed = root.take_dismissed_notices();
         if !dismissed.is_empty() {
-            // Dismissed in be-host, and an account's notice on the server too.
             for id in dismissed {
                 self.core.dismiss_notice(id);
             }

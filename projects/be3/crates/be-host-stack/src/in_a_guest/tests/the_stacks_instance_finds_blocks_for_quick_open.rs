@@ -26,7 +26,6 @@ fn the_stacks_instance_finds_blocks_for_quick_open() {
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     start_and_open(&mut served, config);
     let block = uuid::Uuid::new_v4();

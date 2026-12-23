@@ -91,3 +91,13 @@ pub(super) async fn next_step() {
 pub(super) fn await_flush(_: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
     None
 }
+
+/// A request the page side waits on.
+pub trait Request<T>: Future<Output = T> + 'static {}
+
+impl<T, F: Future<Output = T> + 'static> Request<T> for F {}
+
+/// Runs `request` on the guest's executor.
+pub fn spawn_request(request: impl Request<()>) {
+    be_wasm_ops::guest::spawn(request);
+}

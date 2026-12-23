@@ -6,7 +6,6 @@
 use std::{collections::BTreeMap, path::Path};
 
 use rusqlite::{Connection, params};
-use uuid::Uuid;
 
 use super::{HostStateError, store::Held};
 
@@ -196,14 +195,4 @@ impl Keeper {
         }
         Ok(())
     }
-}
-
-pub fn parse_uuid(value: String) -> Result<Uuid, rusqlite::Error> {
-    Uuid::parse_str(&value).map_err(|error| {
-        rusqlite::Error::FromSqlConversionFailure(
-            value.len(),
-            rusqlite::types::Type::Text,
-            Box::new(error),
-        )
-    })
 }

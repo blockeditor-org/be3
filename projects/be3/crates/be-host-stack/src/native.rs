@@ -101,3 +101,19 @@ pub(super) async fn next_step() {
 pub(super) fn await_flush(sealed: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
     crate::wait_for_answer(&sealed, crate::FLUSH_TIMEOUT)
 }
+
+/// A request the page side waits on: its future may run on any thread.
+pub trait Request<T>: Future<Output = T> + Send + 'static {}
+
+impl<T, F: Future<Output = T> + Send + 'static> Request<T> for F {}
+
+/// Runs `request` on a thread of its own.
+pub fn spawn_request(request: impl Request<()>) {
+    thread::Builder::new()
+        .name("be-host-request".into())
+        .spawn(move || match tokio::runtime::Runtime::new() {
+            Ok(runtime) => runtime.block_on(request),
+            Err(error) => panic!("failed to start a request runtime: {error}"),
+        })
+        .unwrap_or_else(|error| panic!("failed to start request: {error}"));
+}

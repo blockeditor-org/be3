@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use be_lib_stable_hash::HashMap;
 
 use be_sdk_api::AccessListing;
@@ -19,13 +22,24 @@ use be_sdk_api::ops::Reply;
 use uuid::Uuid;
 
 use super::{InstanceRole, Serving, ServingHost, can_view, editable};
-use be_host_base::{
-    host,
-    platform::http::{AbortFlag, Aborted},
-};
+use be_host_base::host;
 use be_host_stack::revisions;
 
 type Visit<'a> = dyn FnMut(&mut [u8; 16]) + 'a;
+
+/// Whether the work of a call is no longer wanted. Clones share it.
+#[derive(Clone, Default)]
+struct Aborted(Arc<AtomicBool>);
+
+impl Aborted {
+    fn abort(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    fn aborted(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
 
 pub struct Delivered {
     epoch: u64,
@@ -91,7 +105,7 @@ struct Answering<T> {
     epoch: u64,
     instance: EditorInstanceId,
     reply: Reply<T>,
-    aborted: AbortFlag,
+    aborted: Aborted,
 }
 
 impl<T> Answering<T> {
@@ -258,7 +272,7 @@ impl Serving {
     }
 
     fn answering<T>(&mut self, instance: EditorInstanceId, reply: Reply<T>) -> Answering<T> {
-        let aborted = self.work(instance, reply.op()).flag();
+        let aborted = self.work(instance, reply.op());
         Answering {
             sender: self.mail.answers.1.clone(),
             epoch: self.epoch,

@@ -139,7 +139,7 @@ impl Book {
             .unwrap_or_else(|| format!("{}/auth", super::link_base(&url)));
         let (cancel, cancelled) = tokio::sync::oneshot::channel();
         let (check_now, checks) = tokio::sync::mpsc::unbounded_channel();
-        be_host_base::platform::spawn_request(async move {
+        crate::spawn_request(async move {
             let notify = post.clone();
             let result = match token {
                 Some(token) => super::token_login(requested, token)

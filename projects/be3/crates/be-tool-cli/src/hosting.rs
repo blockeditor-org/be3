@@ -64,7 +64,6 @@ impl Hosting {
                 platform: Arc::new(|_, _, _| None),
                 device: be_wasm_root_api::Device {
                     name: "be".to_owned(),
-                    utc_offset: be_host_base::platform::utc_offset(),
                     ..Default::default()
                 },
                 arguments: Default::default(),

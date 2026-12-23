@@ -26,7 +26,6 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);

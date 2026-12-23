@@ -11,10 +11,6 @@
 //!   `HostStateStore`, keeps APP as the one warm app, and reports `kept CLIENT`, this device's
 //!   client id, from `accounts.sqlite3` beside it (`AccountStore`);
 //! - `read`: opens it again and reports `read CLIENT APPS`, the warm apps joined by commas;
-//! - `offset SECONDS`: sets the UTC offset be-host-base answers, and reports `offset SECONDS` as
-//!   it answers it;
-//! - `request`: spawns a request on its executor (be-host-base's `spawn_request`), which reports
-//!   `requested` when it runs;
 //! - `apps MANIFEST`: adopts the app MANIFEST (its JSON) as the one app it knows, as its host
 //!   hands a stack the apps, and reports `adopted`;
 //! - `start ORGANIZATION`: starts be-host-stack's block stack for a local account of that

@@ -23,7 +23,6 @@ fn a_pressed_notifications_block_opens_once_the_stack_lists_it() {
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);

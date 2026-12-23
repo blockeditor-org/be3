@@ -360,13 +360,13 @@ impl StackState {
     /// Lets go of the notice `id`: an account's notice from the server it dismisses there too,
     /// for every device of the account.
     pub fn dismiss_notice(&self, id: u64) {
-        for account in accounts::notices::dismiss(id) {
+        if let Some(account) = accounts::notices::dismiss(id) {
             let dismissing = accounts::dismiss_account_notice(
                 self.server_url.clone(),
                 self.account.token.clone(),
                 account,
             );
-            be_host_base::platform::spawn_request(async move {
+            be_host_stack::spawn_request(async move {
                 let _ = dismissing.await;
             });
         }

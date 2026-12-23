@@ -1,43 +1,4 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
-
-pub const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
-
-#[derive(Clone, Default)]
-pub struct Aborted {
-    flag: Arc<AtomicBool>,
-    #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-    controller: std::rc::Rc<std::cell::RefCell<Option<web_sys::AbortController>>>,
-}
-
-impl Aborted {
-    pub fn abort(&self) {
-        self.flag.store(true, Ordering::Release);
-        #[cfg(all(target_arch = "wasm32", not(be_guest)))]
-        if let Some(controller) = self.controller.borrow_mut().take() {
-            controller.abort();
-        }
-    }
-
-    pub fn aborted(&self) -> bool {
-        self.flag.load(Ordering::Acquire)
-    }
-
-    pub fn flag(&self) -> AbortFlag {
-        AbortFlag(Arc::clone(&self.flag))
-    }
-}
-
-#[derive(Clone)]
-pub struct AbortFlag(Arc<AtomicBool>);
-
-impl AbortFlag {
-    pub fn aborted(&self) -> bool {
-        self.0.load(Ordering::Acquire)
-    }
-}
+//! The requests an app's fetches make (`network`).
 
 /// A request an app sends (`send`): any method, its headers in order, and its body, empty
 /// for none.
@@ -61,6 +22,10 @@ pub struct Head {
 /// What `send` delivers, in order: `Head` or `Failed` first; after `Head`, the body's chunks
 /// and then `Done`, or `Failed` if the rest did not arrive. Nothing comes after an abort.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    be_guest,
+    expect(dead_code, reason = "a guest's `send` only fails so far (`guest`)")
+)]
 pub enum Event {
     Head(Head),
     Chunk(Vec<u8>),
@@ -70,6 +35,7 @@ pub enum Event {
 
 /// The most body chunks `send` reads ahead of what its caller passed on (`Flow::release`),
 /// so a slow reader holds the download back instead of the host holding the body.
+#[cfg(not(target_arch = "wasm32"))]
 pub const CHUNKS_AHEAD: usize = 4;
 
 // A guest sends no request of this kind: its block stack reaches the network through its own
@@ -79,12 +45,8 @@ pub const CHUNKS_AHEAD: usize = 4;
 mod guest;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-mod web;
 
 #[cfg(be_guest)]
 pub use guest::{Flow, send};
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{Flow, send};
-#[cfg(all(target_arch = "wasm32", not(be_guest)))]
-pub use web::{Flow, fetch, run as get, send};

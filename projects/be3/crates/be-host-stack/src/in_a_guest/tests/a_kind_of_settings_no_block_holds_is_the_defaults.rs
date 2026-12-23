@@ -20,7 +20,6 @@ fn a_kind_of_settings_no_block_holds_is_the_defaults() {
         device_name: "Desktop".to_owned(),
         apps: Vec::new(),
         build: None,
-        utc_offset: 0,
     };
     let mut served = Served::new(directory.clone());
     start_and_open(&mut served, config);

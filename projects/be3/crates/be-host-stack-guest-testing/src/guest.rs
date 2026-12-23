@@ -108,11 +108,6 @@ impl be_host_stack::instance::Core for FakeCore {
     fn note_push_address(&mut self, _: Option<String>) {}
 }
 
-thread_local! {
-    /// What the requests spawned (`request`) reported, for the next step to send.
-    static REQUESTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
 pub struct HostStack {
     executor: Executor,
     /// `be3:stack`, which it serves as the stack's instance does.
@@ -172,7 +167,6 @@ impl Guest for HostStack {
             reports.push(format!("counted {counted}"));
             self.counting = None;
         }
-        reports.extend(REQUESTED.with_borrow_mut(std::mem::take));
         outbound.extend(reports.into_iter().map(String::into_bytes));
         Ok(Flow::Running)
     }
@@ -258,15 +252,6 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                     |organization| organization.to_string()
                 )
             ))),
-            ["offset", seconds] => {
-                be_host_base::platform::set_utc_offset(
-                    seconds.parse().map_err(|_| "not a number")?,
-                );
-                Ok(Some(format!(
-                    "offset {}",
-                    be_host_base::platform::utc_offset()
-                )))
-            }
             // How many blocks the root, or the editor EDITOR (its instance), asks the stack to
             // list.
             ["wanted", "root"] => Ok(Some(format!(
@@ -279,12 +264,6 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                     "wanted {}",
                     be_host_stack::wanted(be_host_stack::Owner::Editor(editor)).len()
                 )))
-            }
-            ["request"] => {
-                be_host_base::platform::spawn_request(async {
-                    REQUESTED.with_borrow_mut(|requested| requested.push("requested".to_owned()));
-                });
-                Ok(None)
             }
             _ => Err(format!("no command {command:?}")),
         }

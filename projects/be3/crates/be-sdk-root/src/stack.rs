@@ -1035,7 +1035,6 @@ pub fn start_config(
         device_name: device.name,
         apps,
         build,
-        utc_offset: device.utc_offset,
     }
 }
 

@@ -26,7 +26,6 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
             type_module_tag: Some([9; 32]),
         }],
         build: None,
-        utc_offset: 0,
     };
     start_and_open(&mut served, config);
     let block = uuid::Uuid::new_v4();

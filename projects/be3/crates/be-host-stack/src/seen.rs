@@ -539,9 +539,7 @@ impl Notice {
     pub(crate) fn show(self) {
         match self {
             Notice::Report(message) => be_host_base::notices::report(message),
-            Notice::Refused(message) => {
-                be_host_base::notices::refuse(message);
-            }
+            Notice::Refused(message) => be_host_base::notices::refuse(message),
             Notice::Account(listed) => crate::accounts::notices::show(listed),
         }
     }

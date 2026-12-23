@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn reading_waits_for_room_and_an_abort_ends_the_wait() {
     let flow = Flow::default();
-    for _ in 0..crate::platform::http::CHUNKS_AHEAD {
+    for _ in 0..crate::serving::http::CHUNKS_AHEAD {
         assert!(flow.take(), "a chunk within the room is read at once");
     }
     assert_eq!(flow.room().chunks, 0, "the next read has to wait");

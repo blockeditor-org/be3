@@ -54,6 +54,8 @@ use guest as platform;
 #[cfg(not(target_arch = "wasm32"))]
 use native as platform;
 
+pub use platform::{Request, spawn_request};
+
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
