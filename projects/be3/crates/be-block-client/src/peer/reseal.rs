@@ -64,7 +64,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Whether a log the keys of `block` this device holds are judged by is short of a lowering
     /// this device appended, or unsure of one (`Peer::awaiting`).
-    fn withholding(&self, block: Uuid) -> bool {
+    pub(super) fn withholding(&self, block: Uuid) -> bool {
         let Some(scope) = self
             .refs
             .summary(block)
