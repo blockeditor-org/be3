@@ -25,18 +25,21 @@ fn a_pointers_lift_over_many_rows_asks_only_of_the_places_under_it() {
     let document = build_node(move || {
         view! {
             <Frame width={Size::Custom(300.0)} height={Size::Custom(4000.0)}>
-                <Tree
-                    keys={keys}
+                <Collection
                     item={|key: usize| CollectionItem {
                         label: format!("row {key}"),
                         ..CollectionItem::default()
                     }}
                     drag={|key: usize| Some(crate::drag::Carry::new(key))}
                     drops={vec![drops.clone()]}
-                    row_test_id={|key: usize| format!("row.{key}")}
-                >|row: TreeRow<usize>|
-                    <Text>{format!("row {}", row.key)}</Text>
-                </Tree>
+                >||
+                    <CollectionTree
+                        keys={keys}
+                        entry_test_id={|key: usize| format!("row.{key}")}
+                    >|row: CollectionEntryHandle<usize>|
+                        <Text>{format!("row {}", row.key)}</Text>
+                    </CollectionTree>
+                </Collection>
             </Frame>
         }
     });

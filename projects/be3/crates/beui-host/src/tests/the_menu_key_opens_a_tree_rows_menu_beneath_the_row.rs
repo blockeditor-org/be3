@@ -1,5 +1,5 @@
 use super::*;
-use crate::styled::{ItemMenu, Text, Tree, TreeRow};
+use crate::styled::{Collection, CollectionEntryHandle, CollectionTree, ItemMenu, Text};
 use crate::unstyled::CollectionItem;
 
 #[test]
@@ -7,13 +7,11 @@ fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
     let _root = crate::reactive::RootScope::new();
     let document = build_node(move || {
         view! {
-            <Tree
-                keys={vec![0usize, 1]}
+            <Collection
                 item={|row: usize| CollectionItem {
                     label: format!("Row {row}"),
                     ..CollectionItem::default()
                 }}
-                row_test_id={|row: usize| format!("tree.{row}")}
                 menu={move |_: usize| Some(ItemMenu {
                     items: view! {
                         <unstyled::MenuItem
@@ -23,9 +21,14 @@ fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
                         <unstyled::MenuItem label="Delete" />
                     },
                 })}
-            >|face: TreeRow<usize>|
-                <Text>{format!("Row {}", face.key)}</Text>
-            </Tree>
+            >||
+                <CollectionTree
+                    keys={vec![0usize, 1]}
+                    entry_test_id={|row: usize| format!("tree.{row}")}
+                >|face: CollectionEntryHandle<usize>|
+                    <Text>{format!("Row {}", face.key)}</Text>
+                </CollectionTree>
+            </Collection>
         }
     });
     let mut harness = Harness::new(document);

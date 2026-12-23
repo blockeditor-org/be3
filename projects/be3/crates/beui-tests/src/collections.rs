@@ -48,8 +48,7 @@ pub fn TreeFixture() -> NodeId {
     view! {
         <List spacing=Space::Md>
             <Frame width=Size::Custom(240.0) height=Size::Custom(200.0)>
-                <Tree
-                    keys
+                <Collection
                     item={move |row: usize| CollectionItem {
                         label: NODES[row].0.to_owned(),
                         depth: NODES[row].1,
@@ -58,7 +57,6 @@ pub fn TreeFixture() -> NodeId {
                         ..CollectionItem::default()
                     }}
                     current={selected}
-                    row_test_id={|row: usize| format!("tree.{}", NODES[row].0)}
                     menu={|_: usize| Some(ItemMenu {
                         items: view! {
                             <MenuItem label="Rename" />
@@ -66,17 +64,22 @@ pub fn TreeFixture() -> NodeId {
                         },
                     })}
                     on_open={move |(row, _): (usize, u32)| selected.set(Some(row))}
-                    on_expand={move |(row, expanded): (usize, bool)| {
-                        collapsed.update(|collapsed| {
-                            collapsed.retain(|candidate| *candidate != row);
-                            if !expanded {
-                                collapsed.push(row);
-                            }
-                        });
-                    }}
-                >|row: TreeRow<usize>|
-                    <Text>{NODES[row.key].0}</Text>
-                </Tree>
+                >||
+                    <CollectionTree
+                        keys
+                        entry_test_id={|row: usize| format!("tree.{}", NODES[row].0)}
+                        on_expand={move |(row, expanded): (usize, bool)| {
+                            collapsed.update(|collapsed| {
+                                collapsed.retain(|candidate| *candidate != row);
+                                if !expanded {
+                                    collapsed.push(row);
+                                }
+                            });
+                        }}
+                    >|row: CollectionEntryHandle<usize>|
+                        <Text>{NODES[row.key].0}</Text>
+                    </CollectionTree>
+                </Collection>
             </Frame>
             <Text>{report}</Text>
         </List>

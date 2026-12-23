@@ -12,8 +12,7 @@ fn a_tree_selects_the_row_last_chosen_or_made_current() {
     let clicks = create_signal(Vec::new());
     let document = build_node(move || {
         view! {
-            <Tree
-                keys={vec![0usize, 1, 2]}
+            <Collection
                 item={|key: usize| CollectionItem {
                     label: format!("row {key}"),
                     ..CollectionItem::default()
@@ -22,10 +21,14 @@ fn a_tree_selects_the_row_last_chosen_or_made_current() {
                 on_open={move |(key, count): (usize, u32)| {
                     clicks.update(|clicks| clicks.push((key, count)));
                 }}
-                row_test_id={|key: usize| format!("tree.{key}")}
-            >|row: TreeRow<usize>|
-                <Text>{format!("row {}", row.key)}</Text>
-            </Tree>
+            >||
+                <CollectionTree
+                    keys={vec![0usize, 1, 2]}
+                    entry_test_id={|key: usize| format!("tree.{key}")}
+                >|row: CollectionEntryHandle<usize>|
+                    <Text>{format!("row {}", row.key)}</Text>
+                </CollectionTree>
+            </Collection>
         }
     });
     let mut harness = Harness::new(document);

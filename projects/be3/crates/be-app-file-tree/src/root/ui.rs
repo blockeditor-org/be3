@@ -44,8 +44,8 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let zoom = Zoom::new(editor, tree);
     let keys = zoom.keys();
     let renaming = Renaming::new(editor, tree, keys);
-    let tree_ref = ComponentRef::new();
-    let picker = picker(editor, renaming, tree_ref);
+    let collection = ComponentRef::new();
+    let picker = picker(editor, renaming, collection);
     let exporter = Exporter::new(editor);
     let inspecting = create_signal(None::<Inspection>);
     let inspected_from = NodeRef::new();
@@ -66,9 +66,8 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         inspected_from,
         zoom,
         renaming,
-        tree_api: tree_ref,
+        collection,
         arrangements,
-        grid_api: ComponentRef::new(),
     };
     let focused_block = editor.focused_block();
     let focused = create_memo(move || focused_block.with(focused_key));
@@ -80,10 +79,14 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                 .as_ref()
                 .map(|row| row.label.clone())
                 .unwrap_or_default(),
+            description: row
+                .as_ref()
+                .filter(|row| row.id.is_some())
+                .map(|row| row_kind(editor, row))
+                .unwrap_or_default(),
             depth: zoom.depth(row.as_ref().map_or(0, |row| row.depth)),
             expandable: row.as_ref().is_some_and(|row| row.expandable),
             expanded: row.as_ref().is_some_and(|row| row.expanded),
-            ..CollectionItem::default()
         }
     };
 
@@ -109,7 +112,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             None => editor.host().open_block(id, row.block_type),
         }
     };
-    let expand = move |(key, expanded): (RowKey, bool)| tree.toggle(&key, !expanded);
 
     let reveal = move |key: RowKey| {
         let focused = editor.host().focused_block();
@@ -224,79 +226,48 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                 </Show>
                                 <ListItem grow=1.0>
                                     <PointerOver over={tree.under_pointer()}>
-                                        <Dynamic value={display}>|shown: Display| {
-                                            if shown != Display::Tree {
-                                                return view! {
-                                                    <IconGrid
-                                                        tools
-                                                        display={shown}
-                                                        focus
-                                                        shown={shown_keys}
-                                                        selected={focused}
-                                                        drag
-                                                        on_open={open}
-                                                    />
-                                                };
-                                            }
-                                            view! {
-                                                <Tree
-                                                    api=tree_ref
-                                                    keys={shown_keys}
-                                                    item={item}
-                                                    current={focused}
-                                                    ancestors={move |key: RowKey| ancestors(&key)}
-                                                    spacing=Space::Xs2
-                                                    padding=PADDING
-                                                    row_test_id={move |key: RowKey| row_test_id(&key)}
-                                                    reveal_test_id={"file-tree.reveal".to_owned()}
-                                                    menu={move |key: RowKey| view! {
-                                                        <RowMenu tools key />
-                                                    }}
-                                                    editing={renaming.editing()}
-                                                    drag={drag}
-                                                    drops={row_drops(editor, tree, || None)}
-                                                    pastes={move |key: RowKey| {
-                                                        match tree.find(&key).is_some_and(|row| row.can_add) {
-                                                            true => vec![formats::BLOCKS.to_owned()],
-                                                            false => Vec::new(),
-                                                        }
-                                                    }}
-                                                    on_paste={move |(key, pasted): (RowKey, ClipItem)| {
-                                                        paste_into(editor, tree.find(&key), pasted)
-                                                    }}
-                                                    on_open={move |(key, _): (RowKey, u32)| open(key)}
-                                                    on_expand={expand}
-                                                    on_reveal={reveal}
-                                                    on_edit={move |key: RowKey| renaming.start(key)}
-                                                    on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
-                                                    on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                                                    leading={move |item: TreeRow<RowKey>| view! {
-                                                        <RowGlyph row={tree.row(item.key)} />
-                                                    }}
-                                                >|item: TreeRow<RowKey>| {
-                                                    let row = tree.row(item.key.clone());
-                                                    let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
-                                                    if workspace {
-                                                        return view! {
-                                                            <SectionRow
-                                                                editor={editor}
-                                                                row={row}
-                                                                item
-                                                                filter={filter}
-                                                            />
-                                                        };
-                                                    }
-                                                    view! {
-                                                        <TreeRow
-                                                            editor={editor}
-                                                            row={row}
-                                                            item
-                                                            filter={filter}
+                                        <Collection
+                                            api=collection
+                                            item={item}
+                                            current={focused}
+                                            menu={move |key: RowKey| view! {
+                                                <RowMenu tools key />
+                                            }}
+                                            editing={renaming.editing()}
+                                            drag={drag}
+                                            drops={row_drops(editor, tree)}
+                                            pastes={move |key: RowKey| {
+                                                match tree.find(&key).is_some_and(|row| row.can_add) {
+                                                    true => vec![formats::BLOCKS.to_owned()],
+                                                    false => Vec::new(),
+                                                }
+                                            }}
+                                            on_paste={move |(key, pasted): (RowKey, ClipItem)| {
+                                                paste_into(editor, tree.find(&key), pasted)
+                                            }}
+                                            on_open={move |(key, _): (RowKey, u32)| open(key)}
+                                            on_edit={move |key: RowKey| renaming.start(key)}
+                                            on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
+                                            on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
+                                        >||
+                                            <Dynamic value={display}>|shown: Display| {
+                                                let size = match shown {
+                                                    Display::Tree => return view! {
+                                                        <RowTree
+                                                            tools
+                                                            shown={shown_keys}
+                                                            filter
+                                                            on_reveal={reveal}
                                                         />
-                                                    }
-                                                }</Tree>
-                                            }
-                                        }</Dynamic>
+                                                    },
+                                                    Display::SmallIcons => TileSize::Small,
+                                                    Display::LargeIcons => TileSize::Large,
+                                                };
+                                                view! {
+                                                    <IconGrid tools size focus shown={shown_keys} />
+                                                }
+                                            }</Dynamic>
+                                        </Collection>
                                     </PointerOver>
                                 </ListItem>
                             </List>
@@ -306,6 +277,42 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             </ListItem>
             <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
         </List>
+    }
+}
+
+#[component]
+fn RowTree(
+    tools: RowTools,
+    shown: Memo<Vec<RowKey>>,
+    filter: Memo<String>,
+    on_reveal: Callback<RowKey>,
+) -> NodeId {
+    let RowTools { editor, tree, .. } = tools;
+    view! {
+        <CollectionTree
+            keys={shown}
+            ancestors={move |key: RowKey| ancestors(&key)}
+            spacing=Space::Xs2
+            padding=PADDING
+            entry_test_id={move |key: RowKey| row_test_id(&key)}
+            reveal_test_id={"file-tree.reveal".to_owned()}
+            on_expand={move |(key, expanded): (RowKey, bool)| tree.toggle(&key, !expanded)}
+            on_reveal={on_reveal}
+            leading={move |item: CollectionEntryHandle<RowKey>| view! {
+                <RowGlyph row={tree.row(item.key)} />
+            }}
+        >|item: CollectionEntryHandle<RowKey>| {
+            let row = tree.row(item.key.clone());
+            let workspace = row.get_untracked().is_some_and(|row| row.is_workspace());
+            if workspace {
+                return view! {
+                    <SectionRow editor={editor} row={row} item filter={filter} />
+                };
+            }
+            view! {
+                <TreeRow editor={editor} row={row} item filter={filter} />
+            }
+        }</CollectionTree>
     }
 }
 
@@ -445,7 +452,7 @@ pub(crate) fn row_test_id(key: &RowKey) -> String {
 fn TreeRow(
     editor: Editor,
     row: Memo<Option<Row>>,
-    item: TreeRow<RowKey>,
+    item: CollectionEntryHandle<RowKey>,
     filter: Memo<String>,
 ) -> NodeId {
     let row_focused = item.focused;
@@ -580,7 +587,7 @@ fn RowGlyph(row: Memo<Option<Row>>) -> Children<ListItem> {
 fn SectionRow(
     editor: Editor,
     row: Memo<Option<Row>>,
-    item: TreeRow<RowKey>,
+    item: CollectionEntryHandle<RowKey>,
     filter: Memo<String>,
 ) -> NodeId {
     let row_focused = item.focused;
@@ -659,7 +666,7 @@ fn detail(editor: Editor, row: Memo<Option<Row>>) -> (Memo<String>, Memo<bool>, 
 }
 
 /// What a row's block is, as its detail says: how much a container holds, else its kind.
-pub(crate) fn row_kind(editor: Editor, row: &Row) -> String {
+fn row_kind(editor: Editor, row: &Row) -> String {
     if zooms(row) || row.expandable {
         return match row.references {
             1 => "1 item".to_owned(),
@@ -839,31 +846,12 @@ pub(crate) struct Carried {
 }
 
 /// What the files take: their own rows, into folders and among a folder's children, and blocks
-/// carried in from elsewhere, into folders. `container` is what the rows at the top are the
-/// children of, when they are all of one container's.
-pub(crate) fn row_drops(
-    editor: Editor,
-    tree: FileTree,
-    container: impl Fn() -> Option<RowKey> + Clone + 'static,
-) -> Vec<RowDrops<RowKey>> {
-    let within = move |drop: RowDrop<RowKey>| match drop {
-        RowDrop::Among {
-            parent: None,
-            after,
-        } => RowDrop::Among {
-            parent: container(),
-            after,
-        },
-        drop => drop,
-    };
-    let placed = within.clone();
+/// carried in from elsewhere, into folders.
+fn row_drops(editor: Editor, tree: FileTree) -> Vec<RowDrops<RowKey>> {
     vec![
         RowDrops::new(
-            move |carried: &Carried| {
-                let (allows, within) = (allows(tree, carried.clone()), within.clone());
-                move |drop: &RowDrop<RowKey>| allows(&within(drop.clone()))
-            },
-            move |carried: Carried, drop| land(editor, tree, &carried, placed(drop)),
+            move |carried: &Carried| allows(tree, carried.clone()),
+            move |carried: Carried, drop| land(editor, tree, &carried, drop),
         ),
         RowDrops::new(
             move |arrival: &Arrival| {
@@ -1021,8 +1009,8 @@ fn land(editor: Editor, tree: FileTree, carried: &Carried, drop: RowDrop<RowKey>
     }
 }
 
-fn row_rect(tree: CollectionApi<RowKey>, key: &RowKey) -> Option<Rect> {
-    Some(measure(tree.entry_node(key)?).get_untracked()?.rect)
+fn row_rect(collection: CollectionApi<RowKey>, key: &RowKey) -> Option<Rect> {
+    Some(measure(collection.entry_node(key)?).get_untracked()?.rect)
 }
 
 #[derive(Clone, Copy)]
@@ -1034,7 +1022,7 @@ type Picked = std::rc::Rc<dyn Fn(be_sdk_beui::PickedBlock, Uuid)>;
 
 struct PickerInner {
     picked: Picked,
-    tree: ComponentRef<CollectionApi<RowKey>>,
+    collection: ComponentRef<CollectionApi<RowKey>>,
 }
 
 impl Picker {
@@ -1061,15 +1049,15 @@ impl Picker {
     }
 
     pub(crate) fn row_anchor(&self, key: &RowKey) -> Option<Rect> {
-        let tree = self.inner.try_value()?.tree.try_get()?;
-        row_rect(tree, key)
+        let collection = self.inner.try_value()?.collection.try_get()?;
+        row_rect(collection, key)
     }
 }
 
 fn picker(
     editor: Editor,
     renaming: Renaming,
-    tree_ref: ComponentRef<CollectionApi<RowKey>>,
+    collection: ComponentRef<CollectionApi<RowKey>>,
 ) -> Picker {
     let host = editor.host();
     // On a phone the block opens in the files' place, so its row cannot be renamed where it
@@ -1089,10 +1077,7 @@ fn picker(
         host.open_block_via(picked.id(), block_type, parent);
     });
     Picker {
-        inner: store(PickerInner {
-            picked,
-            tree: tree_ref,
-        }),
+        inner: store(PickerInner { picked, collection }),
     }
 }
 

@@ -806,15 +806,9 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                 <EmptyState title={empty_text} />
             </Show>
             <ListItem grow=1.0>
-                <Tree
-                    keys
+                <Collection
                     item
                     current={selected_key}
-                    spacing=Space::Xs2
-                    row_test_id={move |key: TreeKey| match key.id() {
-                        Some(id) => format!("picker.link.{id}"),
-                        None => "picker.link.shared".to_owned(),
-                    }}
                     on_open={move |(key, clicks): (TreeKey, u32)| {
                         act.call(PickAction::Select(key.clone()));
                         let row = rows.with_untracked(|rows| {
@@ -824,14 +818,23 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                             link(row);
                         }
                     }}
-                    on_expand={move |(key, open): (TreeKey, bool)| act.call(PickAction::Unfold(key, open))}
-                >|item: beui::styled::TreeRow<TreeKey>| {
-                    let key = item.key.clone();
-                    let row = create_memo({ let key = key.clone(); move || rows.with(|rows| rows.iter().find(|row| row.key == key).cloned()) });
-                    view! {
-                        <LinkRowFace tree_key={key} row />
-                    }
-                }</Tree>
+                >||
+                    <CollectionTree
+                        keys
+                        spacing=Space::Xs2
+                        entry_test_id={move |key: TreeKey| match key.id() {
+                            Some(id) => format!("picker.link.{id}"),
+                            None => "picker.link.shared".to_owned(),
+                        }}
+                        on_expand={move |(key, open): (TreeKey, bool)| act.call(PickAction::Unfold(key, open))}
+                    >|item: beui::styled::CollectionEntryHandle<TreeKey>| {
+                        let key = item.key.clone();
+                        let row = create_memo({ let key = key.clone(); move || rows.with(|rows| rows.iter().find(|row| row.key == key).cloned()) });
+                        view! {
+                            <LinkRowFace tree_key={key} row />
+                        }
+                    }</CollectionTree>
+                </Collection>
             </ListItem>
             <Show value={move || name.with(|name| !name.is_empty())}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>

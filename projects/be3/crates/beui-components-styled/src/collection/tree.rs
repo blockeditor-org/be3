@@ -1,24 +1,19 @@
-use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::state_shade::StateShade;
 use std::hash::Hash;
 
+use super::{OUTLINE_WIDTH, RenameField, highlight, part_id};
 use crate::button::{Button, ButtonVariant};
-use crate::context_menu::MenuFace;
-use crate::list::List;
-use crate::list::Spacer;
+use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::list::{List, Spacer};
 use crate::scroll::Scroll;
+use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize};
-use crate::text_area::{FieldText, text_area_geometry};
-use crate::text_input::FieldFace;
 use crate::theme::{Density, use_density};
-use crate::tokens::{Movement, Padding, Size, Space, Stroke};
+use crate::tokens::{Padding, Size, Space};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::TextRowHandle;
 use beui_components_unstyled::{
     ButtonHandle, CollectionEntriesHandle, CollectionEntryHandle, CollectionItem,
-    CollectionRevealHandle, CollectionTreeToggleHandle, Edge, ItemMenu, PopupHandle,
-    PopupTriggerHandle, TextInputHandle,
+    CollectionRevealHandle, CollectionTreeToggleHandle, Edge, PopupTriggerHandle,
 };
 use beui_view::primitives::{KeepAlive, Kept};
 use beui_view::reactive::NodeId;
@@ -33,7 +28,6 @@ const INDENT: Space = Space::Lg;
 const CHEVRON_RADIUS: Radius = Radius::Sm;
 const SPACING: Space = Space::Sm;
 const PADDING_HORIZONTAL: Space = Space::Xs;
-const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 const REVEAL_PADDING: Space = Space::Md;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -69,118 +63,67 @@ fn metrics(density: Density) -> Metrics {
     }
 }
 
-/// What a row's content is built for: its key, whether the row holds the keyboard focus, for
-/// controls in it that take the tab stop only then, and whether the pointer is over it.
-pub struct TreeRow<K> {
-    pub key: K,
-    pub focused: ReadSignal<bool>,
-    pub hovered: ReadSignal<bool>,
-}
-
-/// The tree face program code uses, over unstyled's `Collection` and `CollectionTree`, which
-/// say how it is selected in and walked. Everything left of a row's highlight
-/// (indent and chevron) is one button, so a finger there expands the row
-/// without opening it. It owns its `Scroll` (`padding` goes inside) and follows
-/// `current`; given `ancestors`, it marks the chevron above a hidden
-/// current row and floats a button that reports `on_reveal`, then scrolls the
-/// row into view once the caller has expanded its ancestors. A row that what is carried
-/// would drop into is outlined.
+/// The [`Collection`](super::Collection) it is placed in as a tree: the face of unstyled's
+/// `CollectionTree`, which says how its rows are walked. A row is its `leading` and its `content`
+/// on a highlight, and everything left of the highlight (indent and chevron) is one button, so a
+/// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside).
+/// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
+/// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
-pub fn Tree<K>(
-    #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::CollectionApi<K>>,
+pub fn CollectionTree<K>(
     keys: Prop<Vec<K>>,
-    item: Func<K, CollectionItem>,
-    #[prop(default = None)] current: Prop<Option<K>>,
     ancestors: Option<Func<K, Vec<K>>>,
     #[prop(default = Space::None)] spacing: Prop<Space>,
     #[prop(default = Space::None)] padding: Prop<Space>,
-    row_test_id: Option<Func<K, String>>,
+    entry_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
-    menu: Option<Func<K, Option<ItemMenu>>>,
-    #[prop(default = None)] editing: Prop<Option<K>>,
-    drag: Option<unstyled::RowDrag<K>>,
-    #[prop(default = Vec::new())] drops: Vec<unstyled::RowDrops<K>>,
-    pastes: Option<Func<K, Vec<String>>>,
-    on_paste: Callback<(K, ClipItem)>,
-    on_open: Callback<(K, u32)>,
     on_expand: Callback<(K, bool)>,
     on_reveal: Callback<K>,
-    on_edit: Callback<K>,
-    on_rename: Callback<(K, String)>,
-    on_cancel_edit: Callback<K>,
-    leading: Option<RenderFn<TreeRow<K>, Children<ListItem>>>,
-    #[prop(children)] content: Option<RenderFn<TreeRow<K>, NodeId>>,
+    leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
+    #[prop(children)] content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let content = content.expect("tree requires a `content` builder");
-    let row_test_id = row_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
+    let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
     let viewport = NodeRef::new();
-    unstyled::provide_settle(Movement::Settle.spring());
     view! {
-        <unstyled::Collection
-            api
-            item
-            current
-            editing
-            drag
-            drops
-            pastes
-            on_paste={on_paste}
-            menu={menu.map(|menu| unstyled::ItemMenus::new(
-                RenderFn::new(|popup: PopupHandle| view! {
-                    <MenuFace popup />
-                }),
-                menu,
-            ))}
-            on_open={on_open}
-            on_edit={on_edit}
-            on_rename={on_rename}
-            on_cancel_edit={on_cancel_edit}
-        >||
-            <List spacing=Space::None>
-                <ListItem grow=1.0>
-                    <Scroll @node_ref={&viewport}>
-                        <Frame padding=padding>
-                            <unstyled::CollectionTree
-                                keys
-                                ancestors
-                                on_expand={on_expand}
-                            >|rows: CollectionEntriesHandle<K>|
-                                <List spacing>
-                                    <ForEach value={rows.keys} handle={rows.entries}>|key: K|
-                                        <unstyled::CollectionEntry
-                                            entry_key={key}
-                                        >|handle: CollectionEntryHandle<K>| {
-                                            let named = row_test_id.call(handle.key.clone());
-                                            view! {
-                                                <TreeRowChrome
-                                                    handle
-                                                    named
-                                                    leading={RowLeading(leading)}
-                                                    content={content}
-                                                />
-                                            }
-                                        }</unstyled::CollectionEntry>
-                                    </ForEach>
-                                </List>
-                            </unstyled::CollectionTree>
-                        </Frame>
-                    </Scroll>
-                </ListItem>
-                <unstyled::CollectionReveal
-                    viewport
-                    on_reveal={on_reveal}
-                    face={move |handle: CollectionRevealHandle| {
-                        let named = reveal_test_id.clone();
-                        view! {
-                            <RevealButton handle named />
-                        }
-                    }}
-                />
-            </List>
-        </unstyled::Collection>
+        <List spacing=Space::None>
+            <ListItem grow=1.0>
+                <Scroll @node_ref={&viewport}>
+                    <Frame padding=padding>
+                        <unstyled::CollectionTree
+                            keys
+                            ancestors
+                            on_expand={on_expand}
+                        >|rows: CollectionEntriesHandle<K>|
+                            <List spacing>
+                                <ForEach value={rows.keys} handle={rows.entries}>|key: K|
+                                    <unstyled::CollectionEntry
+                                        entry_key={key}
+                                    >|handle: CollectionEntryHandle<K>| {
+                                        let named = entry_test_id.call(handle.key.clone());
+                                        view! {
+                                            <TreeRow handle named leading content />
+                                        }
+                                    }</unstyled::CollectionEntry>
+                                </ForEach>
+                            </List>
+                        </unstyled::CollectionTree>
+                    </Frame>
+                </Scroll>
+            </ListItem>
+            <unstyled::CollectionReveal
+                viewport
+                on_reveal={on_reveal}
+                face={move |handle: CollectionRevealHandle| {
+                    let named = reveal_test_id.clone();
+                    view! {
+                        <RevealButton handle named />
+                    }
+                }}
+            />
+        </List>
     }
 }
 
@@ -208,83 +151,49 @@ fn RevealButton(handle: CollectionRevealHandle, named: String) -> NodeId {
     }
 }
 
-struct RowLeading<K: 'static>(Option<RenderFn<TreeRow<K>, Children<ListItem>>>);
-
 #[component]
-fn TreeRowChrome<K>(
+fn TreeRow<K>(
     handle: CollectionEntryHandle<K>,
     named: String,
-    leading: RowLeading<K>,
-    content: RenderFn<TreeRow<K>, NodeId>,
+    leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
+    content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
 where
     K: Clone + 'static,
 {
     let CollectionEntryHandle {
-        key,
         item,
-        selected,
-        current,
         buries_current,
-        landing,
         focused,
-        hovered,
-        active,
         editing,
         has_menu,
-    } = handle;
+        ..
+    } = handle.clone();
     let density = use_density();
     let sized = create_memo(move || metrics(density.get()));
     let height = create_memo(move || Size::Custom(sized.get().row));
-    let fill = create_memo(
-        move || match background(selected.get(), hovered.get(), active.get()) {
-            ColorRole::None if current.get() => ColorRole::Control,
-            fill => fill,
-        },
-    );
-    let border = create_memo(move || {
-        landing
-            .get()
-            .then_some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
-    });
-    let row = move || TreeRow {
-        key: key.clone(),
-        focused,
-        hovered,
+    let (fill, border) = highlight(&handle);
+    let renaming = store(part_id(&named, "rename"));
+    let lead = {
+        let handle = handle.clone();
+        move || leading.map_or_else(Children::default, |leading| leading.call(handle.clone()))
     };
-    let renaming = edit_id(&named);
-    let RowLeading(leading) = leading;
-    let area = match leading {
-        None => content.call(row()),
-        Some(leading) => {
-            let (glyph, named_content) = (leading.call(row()), content.call(row()));
-            view! {
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                    {glyph}
-                    <ListItem grow=1.0>{named_content}</ListItem>
-                </List>
-            }
-        }
+    let leading = lead();
+    let shown = content.call(handle);
+    let area = view! {
+        <LeadingAnd leading>{shown}</LeadingAnd>
     };
+    let field_height =
+        create_memo(move || Size::Custom(sized.get().row - 2.0 * OUTLINE_WIDTH.px()));
     let field = move || {
-        let field = view! {
-            <RowEditField @test_id={renaming.clone()} sized={sized} />
-        };
-        match leading {
-            None => view! {
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                    <ListItem grow=1.0>{field}</ListItem>
-                </List>
-            },
-            Some(leading) => {
-                let glyph = leading.call(row());
-                view! {
-                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        {glyph}
-                        <ListItem grow=1.0>{field}</ListItem>
-                    </List>
-                }
-            }
+        view! {
+            <LeadingAnd leading={lead()}>
+                <RenameField
+                    @test_id={renaming.with(String::clone)}
+                    height={field_height}
+                    padding={Space::Custom(PADDING_HORIZONTAL.px() - OUTLINE_WIDTH.px())}
+                />
+            </LeadingAnd>
         }
     };
     // A pair of Shows, not one with a kept fallback: the name area is kept, but the editor
@@ -306,7 +215,7 @@ where
     let body = match has_menu {
         false => named_field,
         true => {
-            let more = more_id(&named);
+            let more = part_id(&named, "more");
             view! {
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <ListItem grow=1.0>{named_field}</ListItem>
@@ -326,11 +235,11 @@ where
                     item={item}
                     marked={buries_current}
                     sized={sized}
-                    named={chevron_id(&named)}
+                    named={part_id(&named, "chevron")}
                 />
                 <ListItem grow=1.0>
                     <Frame
-                        @test_id={row_id(&named)}
+                        @test_id={part_id(&named, "row")}
                         height={height}
                         fill={fill}
                         border={border}
@@ -346,35 +255,14 @@ where
     }
 }
 
+/// What leads a row, and the rest of it beside that.
 #[component]
-fn RowEditField(sized: Memo<Metrics>) -> NodeId {
-    let height = create_memo(move || Size::Custom(sized.get().row - 2.0 * OUTLINE_WIDTH.px()));
-    let padding = Space::Custom(PADDING_HORIZONTAL.px() - OUTLINE_WIDTH.px());
+fn LeadingAnd(leading: Children<ListItem>, children: Child) -> NodeId {
     view! {
-        <unstyled::CollectionEntryRename
-            geometry={text_area_geometry(TextSize::Base, Padding::horizontal(padding))}
-            text={|row: TextRowHandle| view! {
-                <FieldText row />
-            }}
-            face={move |handle: TextInputHandle| view! {
-                <FieldFace handle>
-                    <Frame
-                        height={height}
-                        fill=ColorRole::Control
-                        border={Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)}
-                        radius=Radius::Sm
-                    >
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::None
-                        >
-                            <ListItem grow=1.0>{handle.field}</ListItem>
-                        </List>
-                    </Frame>
-                </FieldFace>
-            }}
-        />
+        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+            {leading}
+            <ListItem grow=1.0>{children}</ListItem>
+        </List>
     }
 }
 
@@ -492,43 +380,5 @@ fn ChevronFace(
                 <Spacer width=SPACING />
             </List>
         </Tooltip>
-    }
-}
-
-fn row_id(named: &str) -> String {
-    match named.is_empty() {
-        true => String::new(),
-        false => format!("{named}.row"),
-    }
-}
-
-fn more_id(named: &str) -> String {
-    match named.is_empty() {
-        true => String::new(),
-        false => format!("{named}.more"),
-    }
-}
-
-fn edit_id(named: &str) -> String {
-    match named.is_empty() {
-        true => String::new(),
-        false => format!("{named}.rename"),
-    }
-}
-
-fn chevron_id(named: &str) -> String {
-    match named.is_empty() {
-        true => String::new(),
-        false => format!("{named}.chevron"),
-    }
-}
-
-pub(crate) fn background(selected: bool, hovered: bool, active: bool) -> ColorRole {
-    match (selected, hovered, active) {
-        (_, _, true) => ColorRole::State(StateShade::Pressed),
-        (true, true, _) => ColorRole::State(StateShade::AccentSoftHover),
-        (true, false, _) => ColorRole::AccentSoft,
-        (false, true, _) => ColorRole::State(StateShade::Hover),
-        (false, false, false) => ColorRole::None,
     }
 }

@@ -74,32 +74,33 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 <Preview editor target />
             </Frame>
             <ListItem grow=1.0>
-                <Tree
-                    keys={keys}
-                    item={item}
-                    spacing=ROW_SPACING
-                    padding=PADDING
-                    row_test_id={Func::new(|path: String| format!("block-debug.{path}"))}
-                    on_expand={move |(path, _): (String, bool)| {
-                        toggled.update(|toggled| {
-                            if !toggled.insert(path.clone()) {
-                                toggled.remove(&path);
-                            }
+                <Collection item={item}>||
+                    <CollectionTree
+                        keys={keys}
+                        spacing=ROW_SPACING
+                        padding=PADDING
+                        entry_test_id={Func::new(|path: String| format!("block-debug.{path}"))}
+                        on_expand={move |(path, _): (String, bool)| {
+                            toggled.update(|toggled| {
+                                if !toggled.insert(path.clone()) {
+                                    toggled.remove(&path);
+                                }
+                            });
+                        }}
+                    >|item: CollectionEntryHandle<String>| {
+                        let path = item.key;
+                        let label = create_memo(move || {
+                            rows.with(|rows| {
+                                rows.iter()
+                                    .find(|row| row.path == path)
+                                    .map_or_else(String::new, |row| row.label.clone())
+                            })
                         });
-                    }}
-                >|item: TreeRow<String>| {
-                    let path = item.key;
-                    let label = create_memo(move || {
-                        rows.with(|rows| {
-                            rows.iter()
-                                .find(|row| row.path == path)
-                                .map_or_else(String::new, |row| row.label.clone())
-                        })
-                    });
-                    view! {
-                        <Text style=TextStyle::CODE>{label}</Text>
-                    }
-                }</Tree>
+                        view! {
+                            <Text style=TextStyle::CODE>{label}</Text>
+                        }
+                    }</CollectionTree>
+                </Collection>
             </ListItem>
         </List>
     }

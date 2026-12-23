@@ -22,14 +22,17 @@ fn clicking_a_tree_marker_expands_the_row_without_opening_it() {
             ..CollectionItem::default()
         };
         view! {
-            <Tree
-                keys
+            <Collection
                 item
                 on_open={move |(key, _): (usize, u32)| opened.update(|opened| opened.push(key))}
-                on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
-            >|row: TreeRow<usize>|
-                <Text @test_id={format!("row.{}", row.key)}>{format!("row {}", row.key)}</Text>
-            </Tree>
+            >||
+                <CollectionTree
+                    keys
+                    on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
+                >|row: CollectionEntryHandle<usize>|
+                    <Text @test_id={format!("row.{}", row.key)}>{format!("row {}", row.key)}</Text>
+                </CollectionTree>
+            </Collection>
         }
     });
 

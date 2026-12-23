@@ -1,4 +1,4 @@
-//! `Roving<K>`: what a keyed composite of focusable items shares (a tree's rows, a tile grid's
+//! `Roving<K>`: what a keyed composite of focusable items shares (a collection's rows or
 //! tiles, a calendar's cells, a list box's options, tabs and radio buttons): one Tab stop at
 //! the focused item (the selected one, else the first), the focus kept on an item when the one
 //! holding it is taken away, items that are disabled skipped, the arrow keys that walk the
@@ -122,7 +122,7 @@ pub enum RovingLayout {
     /// A grid of this many columns, filled a row at a time: Left and Right move an item, Up
     /// and Down a row.
     Columns(usize),
-    /// Items that wrap into rows wherever the width runs out (a tile grid): Left and Right
+    /// Items that wrap into rows wherever the width runs out (a grid of tiles): Left and Right
     /// move an item, Up and Down to the nearest in the row above or below as laid out, PageUp
     /// and PageDown a scroll's height of rows.
     Wrapped,
@@ -757,7 +757,7 @@ where
     }
 }
 
-/// A keyed collection's menus, one per item (a tree's rows, a tile grid's tiles).
+/// A keyed collection's menus, one per item (a collection's rows or tiles).
 pub struct ItemMenus<K> {
     pub(crate) popup: RenderFn<PopupHandle, NodeId>,
     pub(crate) menu: Func<K, Option<ItemMenu>>,

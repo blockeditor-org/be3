@@ -1,25 +1,31 @@
 //! Items a person picks from, each addressed by its key: what does not depend on how they are
 //! laid out. A [`Collection`] holds the selection, renaming, menus, pastes, dragging and opening;
-//! an arrangement placed in it ([`CollectionTree`]) holds the keys, their layout and the arrow
-//! keys, and a [`CollectionEntry`] is one item.
+//! an arrangement placed in it ([`CollectionTree`], [`CollectionGrid`]) holds the keys, their
+//! layout and the arrow keys, and a [`CollectionEntry`] is one item.
 
 use std::hash::Hash;
 
+use accesskit::{Node, Role};
 use be_lib_stable_hash::HashSet;
 
+use crate::parting::Parting;
 use crate::roving::{ItemMenus, Roving};
-use crate::row_drops::{RowDrag, RowDrops};
 use beui_view::reactive::*;
-use beui_view::types::KeyPress;
+use beui_view::types::{Direction, KeyPress};
 
+mod drops;
 mod entry;
+mod grid;
 mod reveal;
 mod tree;
 
+use drops::DropRows;
+pub use drops::{RowDrag, RowDrop, RowDrops};
 pub use entry::{
     CollectionEntry, CollectionEntryArea, CollectionEntryHandle, CollectionEntryMenuButton,
     CollectionEntryRename,
 };
+pub use grid::CollectionGrid;
 pub use reveal::{CollectionReveal, CollectionRevealHandle};
 pub use tree::{CollectionTree, CollectionTreeToggle, CollectionTreeToggleHandle};
 
@@ -66,6 +72,23 @@ impl<K> Clone for CollectionRoot<K> {
 
 impl<K> Copy for CollectionRoot<K> {}
 
+/// What sets an arrangement apart from the others.
+struct Layout<K: 'static> {
+    roving: Roving<K>,
+    /// The way an entry is split into the places beside it and the one into it: down a row,
+    /// across a tile.
+    along: Direction,
+    /// The entries that part for a drop among them.
+    parts: Memo<Vec<K>>,
+    /// The places at the start and end of each of the keys.
+    ends: Func<Vec<K>, Vec<(RowDrop<K>, RowDrop<K>)>>,
+    /// The entry a place among them is before, or none for a place into one.
+    gap: Func<RowDrop<K>, Option<Option<K>>>,
+    shown: Memo<Option<K>>,
+    key_press: Func<(K, KeyPress), bool>,
+    on_expand: Option<Callback<(K, bool)>>,
+}
+
 /// What the arrangement shown gives the root and its entries.
 struct Arrangement<K: 'static> {
     list: NodeRef,
@@ -76,7 +99,7 @@ struct Arrangement<K: 'static> {
     buried: Selector<Option<K>>,
     /// The entry what is carried would be put into.
     landing: Selector<Option<K>>,
-    parting: Option<crate::parting::Parting<K>>,
+    parting: Option<Parting<K>>,
     key_press: Func<(K, KeyPress), bool>,
     /// Expands and collapses entries, in a tree.
     on_expand: Option<Callback<(K, bool)>>,
@@ -101,19 +124,79 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Collection`"))
     }
 
-    /// Makes `arrangement` the one shown while the current scope lives.
-    fn arrange(self, arrangement: Arrangement<K>) {
-        let arranged = self.arranged;
+    /// Shows the entries as `layout` lays them out, while the current scope lives: the drop site
+    /// they are, and the list `face` builds of them.
+    fn arrange(
+        self,
+        layout: Layout<K>,
+        face: Render<CollectionEntriesHandle<K>, NodeId>,
+    ) -> NodeId {
+        let Self {
+            item,
+            current,
+            arranged,
+            ..
+        } = self;
+        let Layout {
+            roving,
+            along,
+            parts,
+            ends,
+            gap,
+            shown,
+            key_press,
+            on_expand,
+        } = layout;
+        let list = NodeRef::new();
+        let drops = self.drops.with(Vec::clone);
+        let parting = (!drops.is_empty()).then(|| Parting::new(parts, None, Prop::Static(along)));
+        let over = parting.map(|parting| {
+            DropRows {
+                list,
+                keys: roving.keys(),
+                parting,
+                along,
+                ends,
+                gap,
+                label: Func::new(move |key| item.call(key).label),
+            }
+            .take(drops)
+        });
+        let arrangement = Arrangement {
+            list,
+            roving,
+            shown,
+            buried: create_selector(move || {
+                shown
+                    .get()
+                    .filter(|key| current.with(|current| current.as_ref() != Some(key)))
+            }),
+            landing: create_selector(move || match over.and_then(|over| over.get()) {
+                Some(RowDrop::Into(key)) => Some(key),
+                _ => None,
+            }),
+            parting,
+            key_press,
+            on_expand,
+        };
         arranged.set(Some(arrangement));
-        arrangement
-            .roving
-            .listen_pastes(arrangement.list, self.pastes, self.on_paste);
         on_cleanup(move || {
             // Another may have taken its place by now.
             if arranged.is_alive() && arranged.get_untracked() == Some(arrangement) {
                 arranged.set(None);
             }
         });
+        roving.listen_pastes(list, self.pastes, self.on_paste);
+        component_accessibility(Node::new(match on_expand {
+            Some(_) => Role::Tree,
+            None => Role::ListBox,
+        }));
+        let built = face.call(CollectionEntriesHandle {
+            keys: roving.keys(),
+            entries: parting.map(|parting| parting.rows),
+        });
+        list.fill(built);
+        built
     }
 
     fn focus(self, key: K) {
@@ -131,13 +214,14 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
 }
 
 /// Items addressed by their keys: the caller places an arrangement of them, a
-/// [`CollectionTree`], with a [`CollectionEntry`] for each, and may place a [`CollectionReveal`]
-/// after it.
+/// [`CollectionTree`] or a [`CollectionGrid`], with a [`CollectionEntry`] for each, and may place a
+/// [`CollectionReveal`] after it. One arrangement may take another's place: what is selected and a
+/// name being edited stay.
 ///
 /// It selects one way. A plain click, Space and Enter select an item and open it (`on_open`, with
 /// how many clicks that was: two for a double click and for Enter, which mean the same). The
-/// arrow keys, Home, End and typing move the focus alone. `current` is the item that is open, which is what is selected whenever it
-/// changes.
+/// arrow keys, Home, End and typing move the focus alone. `current` is the item that is open, which
+/// is what is selected whenever it changes.
 ///
 /// F2 reports `on_edit`, and the item `editing` names has its name edited, in the
 /// [`CollectionEntryRename`] its face places. The collection takes the clipboard formats `pastes`

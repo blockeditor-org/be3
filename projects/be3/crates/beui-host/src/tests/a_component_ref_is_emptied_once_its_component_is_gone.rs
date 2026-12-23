@@ -16,13 +16,14 @@ fn a_component_ref_is_emptied_once_its_component_is_gone() {
         view! {
             <List spacing=Space::None>
                 <Show value={shown}>
-                    <Tree
+                    <Collection
                         api
-                        keys={vec![0usize]}
                         item={|key: usize| CollectionItem { label: format!("row {key}"), ..CollectionItem::default() }}
-                    >|row: TreeRow<usize>|
-                        <Text>{format!("row {}", row.key)}</Text>
-                    </Tree>
+                    >||
+                        <CollectionTree keys={vec![0usize]}>|row: CollectionEntryHandle<usize>|
+                            <Text>{format!("row {}", row.key)}</Text>
+                        </CollectionTree>
+                    </Collection>
                 </Show>
             </List>
         }

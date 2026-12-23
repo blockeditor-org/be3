@@ -1,0 +1,147 @@
+//! The faces of unstyled's `Collection`: [`Collection`] with a [`CollectionTree`] or a
+//! [`CollectionGrid`] in it.
+
+use std::hash::Hash;
+
+use crate::context_menu::MenuFace;
+use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::list::List;
+use crate::state_shade::StateShade;
+use crate::text::TextSize;
+use crate::text_area::{FieldText, text_area_geometry};
+use crate::text_input::FieldFace;
+use crate::tokens::{Movement, Padding, Size, Space, Stroke};
+use beui_components_unstyled as unstyled;
+use beui_components_unstyled::{
+    CollectionEntryHandle, CollectionItem, ItemMenu, PopupHandle, TextInputHandle, TextRowHandle,
+};
+use beui_view::reactive::NodeId;
+use beui_view::reactive::*;
+use beui_view::types::{Align, Direction};
+
+mod grid;
+mod tree;
+
+pub use grid::CollectionGrid;
+pub use tree::CollectionTree;
+
+const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
+
+/// Items addressed by their keys, which a [`CollectionTree`] or a [`CollectionGrid`] in it shows:
+/// unstyled's `Collection`, which says how they are selected in and opened, with menus, and
+/// entries that glide aside for what is carried over them. A name is edited in the entry, and an
+/// entry that what is carried would drop into is outlined.
+#[component]
+pub fn Collection<K>(
+    #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::CollectionApi<K>>,
+    item: Func<K, CollectionItem>,
+    #[prop(default = None)] current: Prop<Option<K>>,
+    #[prop(default = None)] editing: Prop<Option<K>>,
+    menu: Option<Func<K, Option<ItemMenu>>>,
+    drag: Option<unstyled::RowDrag<K>>,
+    #[prop(default = Vec::new())] drops: Vec<unstyled::RowDrops<K>>,
+    pastes: Option<Func<K, Vec<String>>>,
+    on_paste: Callback<(K, ClipItem)>,
+    on_open: Callback<(K, u32)>,
+    on_edit: Callback<K>,
+    on_rename: Callback<(K, String)>,
+    on_cancel_edit: Callback<K>,
+    #[prop(children)] content: Build<NodeId>,
+) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    unstyled::provide_settle(Movement::Settle.spring());
+    view! {
+        <unstyled::Collection
+            api
+            item
+            current
+            editing
+            menu={menu.map(|menu| unstyled::ItemMenus::new(
+                RenderFn::new(|popup: PopupHandle| view! {
+                    <MenuFace popup />
+                }),
+                menu,
+            ))}
+            drag
+            drops
+            pastes
+            on_paste={on_paste}
+            on_open={on_open}
+            on_edit={on_edit}
+            on_rename={on_rename}
+            on_cancel_edit={on_cancel_edit}
+        >|| {
+            content.call()
+        }</unstyled::Collection>
+    }
+}
+
+/// The field an entry's name is edited in, `padding` before the text.
+#[component]
+fn RenameField(height: Prop<Size>, padding: Space) -> NodeId {
+    view! {
+        <unstyled::CollectionEntryRename
+            geometry={text_area_geometry(TextSize::Base, Padding::horizontal(padding))}
+            text={|row: TextRowHandle| view! {
+                <FieldText row />
+            }}
+            face={move |handle: TextInputHandle| view! {
+                <FieldFace handle>
+                    <Frame
+                        height={height}
+                        fill=ColorRole::Control
+                        border={Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)}
+                        radius=Radius::Sm
+                    >
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=Space::None
+                        >
+                            <ListItem grow=1.0>{handle.field}</ListItem>
+                        </List>
+                    </Frame>
+                </FieldFace>
+            }}
+        />
+    }
+}
+
+/// An entry's highlight, which is selected, open, pointed at or pressed, and its outline while what
+/// is carried would drop into it.
+fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Option<Border>>) {
+    let CollectionEntryHandle {
+        selected,
+        current,
+        landing,
+        hovered,
+        active,
+        ..
+    } = *handle;
+    let fill = create_memo(
+        move || match (selected.get(), hovered.get(), active.get()) {
+            (_, _, true) => ColorRole::State(StateShade::Pressed),
+            (true, true, _) => ColorRole::State(StateShade::AccentSoftHover),
+            (true, false, _) => ColorRole::AccentSoft,
+            (false, true, _) => ColorRole::State(StateShade::Hover),
+            (false, false, _) if current.get() => ColorRole::Control,
+            (false, false, _) => ColorRole::None,
+        },
+    );
+    let border = create_memo(move || {
+        landing
+            .get()
+            .then_some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
+    });
+    (fill, border)
+}
+
+/// The test id of a part of the entry `named`, if it is named.
+fn part_id(named: &str, part: &str) -> String {
+    match named.is_empty() {
+        true => String::new(),
+        false => format!("{named}.{part}"),
+    }
+}
