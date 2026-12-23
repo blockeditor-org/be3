@@ -9,6 +9,7 @@ fn window_requests_round_trip() {
                 window: WindowRequests {
                     cursor: CursorIcon::Crosshair,
                     pointer_locked: true,
+                    pointer_confined: true,
                     ime: None,
                     handles_back: true,
                     wants_keyboard: true,
@@ -21,6 +22,7 @@ fn window_requests_round_trip() {
                     clipboard_keys: true,
                     keyboard_toggles: 3,
                     every_sample: true,
+                    every_key: true,
                     tabbed_past: Some(be_lib_ui_types::window::TabEnd::Last),
                 },
             }],
