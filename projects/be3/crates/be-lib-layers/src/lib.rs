@@ -334,6 +334,17 @@ impl Layer {
             })
     }
 
+    /// Whether a pointer lands on it anywhere: not on one a child it places fills, all of which is
+    /// that child's.
+    pub fn reached(&self) -> bool {
+        let inside = self.clip.shrink(0.5);
+        let corners = Affine::IDENTITY.corners(inside);
+        let fills = |hole: &Hole| {
+            hole.occluders.is_empty() && corners.iter().all(|corner| hole.contains(*corner))
+        };
+        self.input.hit != Area::Nowhere && !self.input.holes.iter().any(fills)
+    }
+
     /// Whether the clip reaches each of the surface's corners, from its top left clockwise: the
     /// corners `corner_radius` rounds.
     pub fn rounded(&self) -> [bool; 4] {

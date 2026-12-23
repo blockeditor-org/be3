@@ -100,7 +100,7 @@ pub use windows::{Delivery, Windows};
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 use be_lib_input_router::{Drag, Pointer};
-use be_lib_layers::{Area, Layer, LayerId, LayerList, Surface, WindowLayers};
+use be_lib_layers::{Layer, LayerId, LayerList, Surface, WindowLayers};
 use be_lib_stable_hash::HashSet;
 use be_lib_ui_types::{CursorIcon, ImeArea, KeyChord, WindowRequests, input};
 use be_sdk_api::{
@@ -1599,7 +1599,7 @@ impl Embedding {
     /// from a surface of the root's own, or from none, to the first or the last. Only screens
     /// count: a view anchored to one (a popup, a menu, a sheet: `Surface::Anchored`) is
     /// skipped, as is a layer hidden, one that never takes the keyboard or one no pointer
-    /// lands on. Over a layer that captures presses (a modal dialog, a menu), only the screens
+    /// lands on (`Layer::reached`). Over a layer that captures presses (a modal dialog, a menu), only the screens
     /// from it up take part, as beui cycles only the views of its topmost focus-trapping layer.
     /// Nothing moves while no screen takes the keyboard.
     pub fn cycle_focus(&mut self, window: Option<u64>, back: bool) -> Vec<Delivery> {
@@ -1611,7 +1611,7 @@ impl Embedding {
                     && self.windows.keyable(window, layer.id)
                     && layer.shown
                     && layer.input.focuses
-                    && layer.input.hit != Area::Nowhere
+                    && layer.reached()
             })
             .map(|layer| layer.id)
             .collect();
@@ -1653,7 +1653,7 @@ impl Embedding {
                         && self.windows.keyable(window, layer.id)
                         && layer.shown
                         && layer.input.focuses
-                        && layer.input.hit != Area::Nowhere
+                        && layer.reached()
             })
             .collect();
         let Some(at) = order.iter().position(|layer| layer.id == from) else {
