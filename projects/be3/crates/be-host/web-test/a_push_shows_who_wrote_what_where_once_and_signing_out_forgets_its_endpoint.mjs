@@ -65,8 +65,8 @@ export default async function (test) {
     await test.drive("type", "Roadmap");
     await test.drive("key", "Enter");
     await test.drive("wait", 'TreeItem "Roadmap"');
-    await test.drive("wait", "#dock.editors.pin.editor.share");
-    await press(test, "#dock.editors.pin.editor.share");
+    await test.drive("wait", "#dock.editors.pin.child.editor.share");
+    await press(test, "#dock.editors.pin.child.editor.share");
     await test.drive("wait", "#share.query");
     await press(test, "#share.query");
     await test.drive("wait", 'TextInput "Add contacts" focused');
