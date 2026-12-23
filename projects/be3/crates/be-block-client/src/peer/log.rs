@@ -364,11 +364,11 @@ impl<S: ObjectStore> Peer<S> {
                 Ok(key) => key,
                 Err(error) if error.is_unreachable() => return Err(error),
                 Err(error) => {
-                    // With no key here yet, one is on its way. With one, it is outdated, and
-                    // the log that says so stays short.
-                    let holds =
-                        !error.is_for_now() && matches!(self.holds_key(block).await, Ok(true));
-                    if holds && self.withheld_again(unsealed.id) {
+                    // Else a key is on its way: the first, or a new one from who may make it.
+                    if !error.is_for_now()
+                        && self.withholding(block)
+                        && self.withheld_again(unsealed.id)
+                    {
                         self.withheld_drains.lock().unwrap().remove(&unsealed.id);
                         outcomes.extend(self.refuse_unsealed(block)?);
                     }
