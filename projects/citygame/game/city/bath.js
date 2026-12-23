@@ -25,7 +25,7 @@ SITE_PLANS.push(() => {
     },
     ways: ['gate in', 'in desk', 'in till', 'desk turn', 'turn neck', 'neck east', 'neck south', 'south west', 'east north', 'west north', 'east steam', 'west lockers', 'north dark', 'dark hall', 'hall se', 'se e2', 'e2 e', 'e ne', 'ne n1', 'n1 nw', 'nw w', ['w', 'hall', [[-2.5, -20.4, 4]]], 'hall foot', ['foot', 'top', [[-4.2, -19.7, 4], [-4.2, -25.7, 8]]], 'top gw', 'gw gnw', 'gnw gn', 'gn gne', 'gne gm', 'gm ge', 'ge gse', 'gse gsw', 'ge gateE', 'gw gateW'],
   };
-  SITE.shut = [SITE.ground, ...[[...DOME.slice(0, 1), DOME[2]]].map(([x, z]) => disc(x, z, 2.5))]; SITE.free = [[...toW(AT, 0, 1.6), 1.6], [...toW(AT, U1 + 1.4, -20.8), 1.2], [...toW(AT, U0 - 1.4, -28.4), 1.2]]; SITES.push(SITE);
+  SITE.shut = [SITE.ground, ...[[...DOME.slice(0, 1), DOME[2]]].map(([x, z]) => disc(x, z, 2.5))]; SITES.push(SITE);
   /** Half an ellipse over the hall: the point at angle t from the left, k of its full size, e metres further out. */
   const vault = (t, k = 1, e = 0) => [UC - Math.cos(t) * ((U1 - U0) / 2 * k + e), TOP + Math.sin(t) * (RISE * k + e)];
   const arcs = (n, z0, z1, k, e0, e1, c, m, t0 = 0, t1 = Math.PI, mask = 63) => { for (let i = 0; i < n; i++) { const P = []; for (let q = 0; q < 8; q++) { const t = lerp(t0, t1, (i + (q & 1)) / n), v = vault(t, q & 2 ? 1 : k, q & 2 ? e1 : e0); P.push([v[0], v[1], q & 4 ? z1 : z0]); } hex(P, c, m, mask); } };

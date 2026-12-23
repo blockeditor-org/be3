@@ -48,8 +48,8 @@ const SPIRAL = { a0: -.2, r0: 11, r1: 12.9, n: 70, per: 18, step: .3 / 12, land:
 const spiralAt = i => SPIRAL.a0 - i * SPIRAL.step - Math.floor(i / SPIRAL.per) * SPIRAL.land;
 { const d = UNDER[1], a = spiralAt(SPIRAL.n - 1) - SPIRAL.step - .07, on = (r, w) => [Math.cos(w) * r, Math.sin(w) * r, -17.6]; d.nodes.floor = on(11.7, a); for (let k = 0; k < 10; k++) { d.nodes['ring' + k] = on(8.3, k * .62832); d.ways.push(`ring${k} ring${(k + 1) % 10}`); } d.ways.push('floor ring6'); }
 const underOf = p => UNDER.find(u => u.p === p);
-/** From the platform's own metres to the world and back. */
-const underW = (d, u, z) => { const P = PLAT[d.p]; return [P.cx + P.s * u, P.s * z]; }, underL = (d, x, z) => { const P = PLAT[d.p]; return [(x - P.cx) * P.s, z * P.s]; };
+/** From the platform's own metres to the world and back; a place of city/sites.js has a frame of its own instead. */
+const underW = (d, u, z) => { if (d.F) return toW(d.F, u, z); const P = PLAT[d.p]; return [P.cx + P.s * u, P.s * z]; }, underL = (d, x, z) => { if (d.F) return toL(d.F, x, z); const P = PLAT[d.p]; return [(x - P.cx) * P.s, z * P.s]; };
 /** Which piece of air below the deck holds this point of the world: its name, box and flags, or null. `e` lets the floor lie a little higher. */
 function underAir(x, y, z, e = 0) {
   if (y > .02 || y < -20) return null; for (const d of UNDER) { const [u, w] = underL(d, x, z); if (Math.abs(u) > 100) continue; const r = d.round; if (r && y >= r.y0 - e && y <= r.y1 && Math.hypot(u, w) < r.r) return r.air ??= ['hall', -r.r, -r.r, r.r, r.r, r.y0, r.y1];

@@ -25,10 +25,14 @@ function buildSites(p, make) {
 }
 /** On the street plan of a platform: what is walled in, and where feet need room. */
 function sitesOn(g) { for (const s of SITES) if (s.p === g.p && !g.u) for (const P of s.shut || []) g.poly(P, k => { g.B[k] |= SOLID | TALL_ | AIR; }); }
-const siteGoals = (p, u) => u ? [] : SITES.filter(s => s.p === p).flatMap(s => s.gates.map(g => [...g, 1.3]));
-function siteLanes(g) { for (const s of SITES) if (s.p === g.p && !g.u) for (const q of s.free || []) g.disc(...q, LANE); if (!g.u) for (const s of SITES) if (s.p === g.p) for (const T of s.trails || []) g.paths.push(T); }
+/** The gates of a place on one street: a deck, or whatever level the ground has there. */
+const gatesOn = (s, u) => s.gates.filter(g => u ? Math.abs(g[2] - u.h) < .1 : Math.abs(g[2] - deckH(g[0], g[1])) < .1);
+const siteGoals = (p, u) => SITES.filter(s => s.p === p).flatMap(s => gatesOn(s, u).map(g => [...g, 1.3]));
+/** Is there a gate here, so that the railing of the deck has to leave a gap? */
+const siteGate = (u, x, z) => SITES.some(s => s.p === u.p && gatesOn(s, u).some(g => sdSeg(g, [s.F.x, s.F.z], x, z) < 1.05 && Math.hypot(g[0] - x, g[1] - z) < 2));
+function siteLanes(g) { for (const s of SITES) if (s.p === g.p) { if (!g.u) for (const q of s.free || []) g.disc(...q, LANE); for (const q of gatesOn(s, g.u)) g.disc(q[0], q[1], 1.2, LANE); } if (!g.u) for (const s of SITES) if (s.p === g.p) for (const T of s.trails || []) g.paths.push(T); }
 /** The way there on the signposts nearby, and the name with the address over its entrances. */
-function siteSigns(w, i, add) { if (w.u) return; for (const s of SITES) if (s.p === w.p) { const t = s.name; s.tab ??= (w.add(t, s.gates.map(g => [g, 0])), w.tab.get(t) || { d: [] }); if (s.tab.d[i] < (s.far || 45)) { w.tab.set(t, s.tab); add(t, [t, { bg: s.bg }]); } w.tab.delete(t); } }
+function siteSigns(w, i, add) { for (const s of SITES) { const G9 = s.p === w.p ? gatesOn(s, w.u) : []; if (!G9.length) continue; const t = s.name, T9 = s.tabs ??= new Map(); if (!T9.has(w)) { w.add(t, G9.map(g => [g, 0])); T9.set(w, w.tab.get(t) || { d: [] }); } s.tab = T9.get(w); if (s.tab.d[i] < (s.far || 45)) { w.tab.set(t, s.tab); add(t, [t, { bg: s.bg }]); } w.tab.delete(t); } }
 /** Name and address side by side at (x, y, z) of the current frame. */
 function siteBoard(s, x, y, z, r, h = .34) { at(x, y, z, r, () => { const o = { bg: s.bg, em: 1.4 }, a = s.near.dist.ch + ' ' + adrP(s), k = h * .74, w = signW(s.name, h, o), v = chipW(a, k, distBg(s.near.dist)), X = -(w + v + .06) / 2; box(X - .05, -h / 2 - .05, -.05, -X + .05, h / 2 + .05, .012, 0x23282e, 11); sign(s.name, X + w / 2, 0, .02, h, o); chip(a, X + w + .06 + v / 2, 0, .02, k, distBg(s.near.dist)); }); }
 /** On the maps: the outline in its colour, and the name where a district is shown large. */
