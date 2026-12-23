@@ -1,17 +1,7 @@
 //! What a person may do with a block, shared by every be3 protocol.
 
 /// What a person may do with a block, each level allowing what the ones below it do.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd,
-    be_wasm_schema::Schema,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum AccessLevel {
     None,

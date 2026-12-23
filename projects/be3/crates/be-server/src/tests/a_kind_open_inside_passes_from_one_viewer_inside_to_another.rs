@@ -104,11 +104,7 @@ async fn a_kind_open_inside_passes_from_one_viewer_inside_to_another() {
         sealed_by: Some(test_secret(sharer_id).public().0),
         ..wrap(key, WrappedBy::Account(viewer_id), sealed)
     };
-    let passed = put(
-        &mut sharer,
-        vec![from_sharer(b"for the viewer")],
-    )
-    .await;
+    let passed = put(&mut sharer, vec![from_sharer(b"for the viewer")]).await;
     assert!(matches!(passed, Ok(())), "{passed:?}");
     assert!(!unsealed(&mut sharer).await.contains(&(key, viewer_id)));
     assert!(!unsealed(&mut owner).await.contains(&(key, viewer_id)));
@@ -131,11 +127,7 @@ async fn a_kind_open_inside_passes_from_one_viewer_inside_to_another() {
     for (sender, replaced) in [(owner.id(), false), (sharer_id, true)] {
         stale(sender);
         assert!(unsealed(&mut sharer).await.contains(&(key, viewer_id)));
-        let again = put(
-            &mut sharer,
-            vec![from_sharer(b"for the viewer again")],
-        )
-        .await;
+        let again = put(&mut sharer, vec![from_sharer(b"for the viewer again")]).await;
         assert!(matches!(again, Ok(())), "{again:?}");
         assert_eq!(
             !unsealed(&mut sharer).await.contains(&(key, viewer_id)),

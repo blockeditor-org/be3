@@ -88,8 +88,8 @@ pub use beui_components_unstyled::{
     use_frame_anchor,
 };
 pub use beui_components_unstyled::{
-    Board, ButtonHandle, Carried, CarryFace, Drag, DragEnd, DragSource, PopupArea, PopupHandle,
-    Press, SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures,
+    Board, ButtonHandle, Carried, CarryFace, Drag, DragEnd, DragSource, Leaving, PopupArea,
+    PopupHandle, Press, SUBMENU_DELAY, SheetWhen, ZOOM_STEP, drag_board, gestures,
 };
 pub use beui_components_unstyled::{
     ChoiceItem, Container, DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes,

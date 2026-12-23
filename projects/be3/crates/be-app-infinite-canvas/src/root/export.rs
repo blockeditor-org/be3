@@ -30,9 +30,7 @@ use be_sdk_beui::beui::CanvasView;
 use super::entities::Entities;
 use super::paint::{EntityPaint, Palette, drawn_bounds, resolve_color, with_opacity};
 use super::sketch::{Ink, Mark, Sketch};
-use super::text::{
-    font_px, prose, rich_state, text_region, text_style, text_turn, writes,
-};
+use super::text::{font_px, prose, rich_state, text_region, text_style, text_turn, writes};
 use crate::raster::nearest_upscaled;
 use be_sdk_beui::{BlockInfo, BlockQuery, ContentProjection};
 use be_type_image::{ImageContent, ImageHeader};
@@ -125,7 +123,9 @@ impl Scene {
                 let area = entity_bounds(frame).rect();
                 let inside = all
                     .into_iter()
-                    .filter(|entity| !entity.is_frame() && drawn_bounds(entity).rect().intersects(area))
+                    .filter(|entity| {
+                        !entity.is_frame() && drawn_bounds(entity).rect().intersects(area)
+                    })
                     .collect();
                 let background = frame.style.filled().map_or(theme.background, |fill| {
                     resolve_color(fill, theme.background)
@@ -149,8 +149,7 @@ impl Scene {
                     .into_iter()
                     .filter(|entity| !entity.is_frame())
                     .collect();
-                let Some(area) = chosen.iter().map(drawn_bounds).reduce(WorldRect::union)
-                else {
+                let Some(area) = chosen.iter().map(drawn_bounds).reduce(WorldRect::union) else {
                     return Err(Pending::Failed("There is nothing to export.".to_owned()));
                 };
                 let name = state
@@ -160,7 +159,13 @@ impl Scene {
                     .and_then(|info| info.name())
                     .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| "Canvas".to_owned());
-                (chosen, area.expanded(PADDING).rect(), false, theme.background, name)
+                (
+                    chosen,
+                    area.expanded(PADDING).rect(),
+                    false,
+                    theme.background,
+                    name,
+                )
             }
         };
         if entities.is_empty() {

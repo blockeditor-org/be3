@@ -13,7 +13,7 @@ use be_sdk_api::shell_types::{DragOver, DragPointer, DragStart};
 use be_sdk_beui_platform_api::Views;
 use beui::drag::{Carry, CarryId, DragPoint, Driver};
 use beui::native::Document;
-use beui::unstyled::{Leaving, drag_board};
+use beui::styled::{Leaving, drag_board};
 use beui::{Modifiers, NodeId, PointerId, Pos2, Rect, WindowId};
 use uuid::Uuid;
 

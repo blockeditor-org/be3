@@ -216,16 +216,14 @@ impl ServerStore {
         block: Uuid,
         commit: CommitId,
     ) -> Result<u64, ServerError> {
-        let bytes: i64 = connection
-            .prepare_cached(COMMIT_BYTES)?
-            .query_row(
-                params![
-                    organization.to_string(),
-                    block.to_string(),
-                    commit.hash().to_hex()
-                ],
-                |row| row.get(0),
-            )?;
+        let bytes: i64 = connection.prepare_cached(COMMIT_BYTES)?.query_row(
+            params![
+                organization.to_string(),
+                block.to_string(),
+                commit.hash().to_hex()
+            ],
+            |row| row.get(0),
+        )?;
         Ok(u64::try_from(bytes).unwrap_or(0))
     }
 

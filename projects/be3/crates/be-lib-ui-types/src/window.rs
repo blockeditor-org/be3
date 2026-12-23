@@ -1,6 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-
 pub use crate::types::{
     ImeArea, TabEnd, WindowEdge, WindowLevel, WindowPlacement, WindowReport, WindowRequest,
     WindowRequests, WindowRole,
@@ -28,7 +27,9 @@ impl ImeArea {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct WindowId(u64);
 

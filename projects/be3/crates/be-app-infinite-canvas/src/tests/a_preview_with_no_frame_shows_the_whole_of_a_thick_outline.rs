@@ -20,10 +20,7 @@ fn a_preview_with_no_frame_shows_the_whole_of_a_thick_outline() {
     };
     let editor = OwnedEditor::new(EditorHost::default(), Uuid::new_v4());
     let mut preview = BeuiTest::<CanvasRoot>::preview(editor).with_size(Vec2::new(272.0, 152.0));
-    preview.hold(
-        None,
-        CanvasContent::new(&Canvas::with_entities([ellipse])),
-    );
+    preview.hold(None, CanvasContent::new(&Canvas::with_entities([ellipse])));
     preview.run();
 
     assert_eq!(preview.intrinsic_size(), Some(Vec2::new(272.0, 152.0)));

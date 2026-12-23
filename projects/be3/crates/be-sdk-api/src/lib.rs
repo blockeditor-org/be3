@@ -2624,8 +2624,7 @@ pub mod shell_types {
     }
 
     /// Which pointer a drag begins with.
-    #[derive(
-        Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DragPointer {
         Mouse,
@@ -5813,7 +5812,9 @@ impl ScreenLayout {
 #[schema(unfrozen)]
 pub struct ChildId(pub u64);
 
-#[derive(Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord, be_wasm_schema::Schema)]
+#[derive(
+    Clone, Copy, Debug, Default, Hash, PartialEq, Eq, PartialOrd, Ord, be_wasm_schema::Schema,
+)]
 #[schema(unfrozen)]
 pub struct ViewId(pub u64);
 
