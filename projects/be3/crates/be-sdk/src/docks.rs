@@ -14,8 +14,7 @@ pub(crate) struct Docks {
     declared: HashMap<ViewId, Option<DockDeclaration>>,
     sent: HashMap<ViewId, Option<DockDeclaration>>,
     requests: Vec<(ViewId, DockRequest)>,
-    /// How many restores each view has asked for: only the main view's count, since the host
-    /// answers only its restores.
+    /// How many restores each view has asked for.
     restores: HashMap<ViewId, u64>,
     hosted: HashMap<ViewId, DockHosted>,
     closed: Vec<(ViewId, DockTabPath)>,
@@ -33,8 +32,7 @@ impl EditorHost {
     pub fn request_dock(&self, view: ViewId, request: DockRequest) {
         let mut docks = self.docks.borrow_mut();
         docks.used = true;
-        // Only the main view joins a dock: the host answers no other's restores.
-        if view == ViewId::MAIN && matches!(request, DockRequest::Restore(_)) {
+        if matches!(request, DockRequest::Restore(_)) {
             *docks.restores.entry(view).or_default() += 1;
         }
         docks.requests.push((view, request));
@@ -48,7 +46,6 @@ impl EditorHost {
 
     /// Whether the root hosts `view`'s dock as it is after every restore the view asked for:
     /// what it hosted before it took the last one has a smaller `DockHosted::restored`.
-    /// Only `ViewId::MAIN` joins a dock, so only its restores are counted.
     pub fn dock_restored(&self, view: ViewId) -> bool {
         let docks = self.docks.borrow();
         let asked = docks.restores.get(&view).copied().unwrap_or(0);

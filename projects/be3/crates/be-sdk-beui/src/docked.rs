@@ -15,8 +15,9 @@ use be_sdk_beui_dock::{
 use beui::NodeId;
 use beui::dock::{
     DockBarControl, DockBarPane, DockBodies, DockDeclaration, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockSpecBar, DockSpecPane,
-    DockState, DockTabControl, DockTabMenu, DockVisit, DockingSnapshot, TabId, dock_menu,
+    DockHostSlot, DockHosted, DockKeeper, DockMenus, DockRequest, DockSpec, DockSpecBar,
+    DockSpecPane, DockState, DockTabControl, DockTabMenu, DockVisit, DockingSnapshot, TabId,
+    dock_menu,
 };
 use beui::reactive::*;
 use beui::styled::WindowHandle;
@@ -31,7 +32,9 @@ const EMPTY_BODIES: u64 = 1 << 62;
 const BAR_ROOM: f32 = 4096.0;
 
 pub(crate) struct DockedTabs {
-    link: RefCell<Option<Rc<ProtocolLink>>>,
+    /// The dock of each view that has one: the editor's own, its main view's, and those of its
+    /// views of further displays.
+    links: RefCell<Vec<Rc<ProtocolLink>>>,
     revision: OwnedTrigger,
     slot: RefCell<Option<DockHostSlot>>,
     bars: RefCell<Option<Rc<dyn DockHostLink>>>,
@@ -42,14 +45,14 @@ pub(crate) struct DockedTabs {
     built: Cell<Option<bool>>,
     asking: OwnedSignal<Option<TabId>>,
     windows: RefCell<HashMap<u64, beui::WindowId>>,
-    /// Whether the host has said it holds the dock since it last let it go (`heard_hosted`).
-    hosted: Cell<bool>,
+    /// The tabs of each view's dock while the host holds it (`heard_hosted`).
+    held: RefCell<HashMap<ViewId, Vec<TabId>>>,
 }
 
 impl Default for DockedTabs {
     fn default() -> Self {
         Self {
-            link: RefCell::default(),
+            links: RefCell::default(),
             revision: OwnedTrigger::new(),
             slot: RefCell::default(),
             bars: RefCell::default(),
@@ -57,8 +60,21 @@ impl Default for DockedTabs {
             built: Cell::new(None),
             asking: OwnedSignal::new(None),
             windows: RefCell::default(),
-            hosted: Cell::new(false),
+            held: RefCell::default(),
         }
+    }
+}
+
+/// `content` in a `DockHost` that hosts the dock it declares, and that dock's bars with the
+/// platform's through `bars`.
+#[component]
+fn HostedHere(bars: Rc<dyn DockHostLink>, content: Box<dyn FnOnce() -> NodeId>) -> NodeId {
+    let content = Cell::new(Some(content));
+    view! {
+        <beui::dock_host::styled::DockHost
+            bars={Some(bars)}
+            content={move || (content.take().expect("a dock host builds its content once"))()}
+        />
     }
 }
 
@@ -76,7 +92,11 @@ impl DockedTabs {
         frame: ReadSignal<Vec<MenuNode>>,
         docked: bool,
     ) {
-        let link = self.link(host.clone(), editor, frame, docked);
+        let frame = create_memo(move || match editor.frame_child_menu() {
+            Some(child) => child.get(),
+            None => frame.get(),
+        });
+        let link = self.link(host.clone(), ViewId::MAIN, editor, frame, docked);
         provide_context(match docked {
             true => saved::joined_keeper(Rc::downgrade(&link), editor),
             false => saved::keeper(host.clone(), editor, self.kept.handle()),
@@ -97,16 +117,38 @@ impl DockedTabs {
         }
     }
 
+    /// Builds what the editor shows on a further display, `content`, whose dock is one of its
+    /// own, hosted as the main view's is.
+    pub(crate) fn on_display(
+        self: &Rc<Self>,
+        host: &EditorHost,
+        view: ViewId,
+        editor: Editor,
+        docked: bool,
+        content: impl FnOnce() -> NodeId + 'static,
+    ) -> NodeId {
+        let frame = create_memo(Vec::new);
+        let link = self.link(host.clone(), view, editor, frame, docked);
+        if docked {
+            provide_context(DockHostSlot::new(link));
+            return content();
+        }
+        // The editor keeps where a display's bars are itself, by its monitor.
+        provide_context(DockKeeper::none());
+        let bars: Rc<dyn DockHostLink> = link;
+        let content: Box<dyn FnOnce() -> NodeId> = Box::new(content);
+        beui::reactive::view! {
+            <HostedHere bars content />
+        }
+    }
+
     pub(crate) fn hosting(&self, content: impl FnOnce() -> beui::NodeId + 'static) -> beui::NodeId {
         let Some(bars) = self.bars.borrow().clone() else {
             return content();
         };
-        let content = Cell::new(Some(content));
+        let content: Box<dyn FnOnce() -> NodeId> = Box::new(content);
         beui::reactive::view! {
-            <beui::dock_host::styled::DockHost
-                bars={Some(bars)}
-                content={move || (content.take().expect("a dock host builds its content once"))()}
-            />
+            <HostedHere bars content />
         }
     }
 
@@ -125,18 +167,15 @@ impl DockedTabs {
     fn link(
         self: &Rc<Self>,
         host: EditorHost,
+        view: ViewId,
         editor: Editor,
-        frame: ReadSignal<Vec<MenuNode>>,
+        frame: Memo<Vec<MenuNode>>,
         docked: bool,
     ) -> Rc<ProtocolLink> {
-        let frame = create_memo(move || match editor.frame_child_menu() {
-            Some(child) => child.get(),
-            None => frame.get(),
-        });
         let link = Rc::new_cyclic(|this| ProtocolLink {
             this: Weak::clone(this),
             host,
-            view: ViewId::MAIN,
+            view,
             docked,
             pushed: editor.pushed(Pushed::Docks),
             tabs: Rc::downgrade(self),
@@ -156,7 +195,7 @@ impl DockedTabs {
             menued: RefCell::default(),
             joining: RefCell::default(),
         });
-        *self.link.borrow_mut() = Some(Rc::clone(&link));
+        self.links.borrow_mut().push(Rc::clone(&link));
         let menus = link.menus.handle();
         let sizes = link.bar_sizes.read_only();
         let menued = Rc::downgrade(&link);
@@ -176,7 +215,7 @@ impl DockedTabs {
                 }
             },
         );
-        let picking = Rc::downgrade(&link);
+        let picking = Rc::downgrade(self);
         let pushed = link.pushed;
         let picks = link.host.clone();
         create_effect(move || {
@@ -185,9 +224,13 @@ impl DockedTabs {
                 return;
             }
             let taken = untrack(|| picks.take_view_menu_picks());
-            if let Some(link) = picking.upgrade() {
-                for (view, id) in taken {
-                    untrack(|| link.pick(TabId::new(view.0), &id));
+            let Some(tabs) = picking.upgrade() else {
+                return;
+            };
+            for (view, id) in taken {
+                let tab = TabId::new(view.0);
+                if let Some(link) = tabs.link_of(tab) {
+                    untrack(|| link.pick(tab, &id));
                 }
             }
         });
@@ -197,42 +240,45 @@ impl DockedTabs {
             let Some(tabs) = tabs.upgrade() else {
                 return;
             };
-            let mine = tabs
-                .link
-                .borrow()
-                .as_ref()
-                .is_some_and(|link| Weak::ptr_eq(&Rc::downgrade(link), &held));
-            if mine {
-                if let Some(link) = held.upgrade() {
-                    for view in link.menued.take() {
-                        link.host.set_menu(view, ViewState::default());
-                    }
+            if let Some(link) = held.upgrade() {
+                for view in link.menued.take() {
+                    link.host.set_menu(view, ViewState::default());
                 }
-                tabs.link.borrow_mut().take();
+                tabs.links
+                    .borrow_mut()
+                    .retain(|kept| !Rc::ptr_eq(kept, &link));
                 tabs.bump();
             }
         });
         link
     }
 
+    /// The link of the editor's own dock, its main view's.
+    fn own(&self) -> Option<Rc<ProtocolLink>> {
+        let links = self.links.borrow();
+        let own = links.iter().rev().find(|link| link.view.is_main());
+        own.cloned()
+    }
+
+    /// The link whose dock has `tab`: a tab, a dialog, a bar or an empty pane's body.
+    fn link_of(&self, tab: TabId) -> Option<Rc<ProtocolLink>> {
+        let links = self.links.borrow();
+        links.iter().rev().find(|link| link.has(tab)).cloned()
+    }
+
     fn panel(&self, tab: TabId, window: Option<WindowHandle>) -> Option<NodeId> {
-        let link = self.link.borrow().clone()?;
-        link.panel(tab, window)
+        self.link_of(tab)?.panel(tab, window)
     }
 
     fn leave(&self, tab: TabId, window: WindowHandle) {
-        if let Some(link) = self.link.borrow().clone() {
+        if let Some(link) = self.link_of(tab) {
             link.leave(tab, window);
         }
     }
 
     pub(crate) fn is_bar(&self, tab: u64) -> bool {
-        self.link.borrow().as_ref().is_some_and(|link| {
-            link.declared
-                .borrow()
-                .as_ref()
-                .is_some_and(|declared| declared.bar(TabId::new(tab)).is_some())
-        })
+        let links = self.links.borrow();
+        links.iter().any(|link| link.declares_bar(TabId::new(tab)))
     }
 
     pub(crate) fn window_id(&self, tab: u64) -> beui::WindowId {
@@ -245,7 +291,7 @@ impl DockedTabs {
 
     pub(crate) fn presenting(&self, host: &EditorHost) -> Option<beui::WindowId> {
         let asking = self.asking.get();
-        let link = self.link.borrow().clone()?;
+        let link = self.own()?;
         let hosted = link.watched.get()?.get()?;
         let tab = asking
             .or(hosted.focused)
@@ -260,20 +306,31 @@ impl DockedTabs {
     /// Forgets the windows of the tabs `gone` says are gone for good, in the document too
     /// (`Document::forget_window`): a tab's window keeps its id, and the focus it had, only
     /// while the tab is in the dock.
-    /// Forgets the windows of the tabs the dock no longer holds, as the host says it holds it
-    /// (`kept`, its tabs and what else stays the dock's): one it said it held and now lets go of
-    /// (an editor whose dock no longer joins, `DockUpdate::Hosted` with none) holds none of its
-    /// tabs any more, so each of their windows goes, not only once the editor goes. One not
-    /// hosted yet says nothing of them.
-    pub(crate) fn heard_hosted(&self, kept: Option<&[TabId]>) {
-        match kept {
-            Some(kept) => {
-                self.hosted.set(true);
-                self.forget_windows(|tab| !kept.contains(&TabId::new(tab)));
+    /// Forgets the windows of the tabs the dock of `view` no longer holds, as the host says it
+    /// holds it (`kept`, its tabs and what else stays the dock's): one it said it held and now
+    /// lets go of (an editor whose dock no longer joins, `DockUpdate::Hosted` with none) holds
+    /// none of its tabs any more, so each of their windows goes, not only once the editor goes.
+    /// One not hosted yet says nothing of them.
+    pub(crate) fn heard_hosted(&self, view: ViewId, kept: Option<Vec<TabId>>) {
+        {
+            let mut held = self.held.borrow_mut();
+            let was = held.remove(&view);
+            match kept {
+                Some(kept) => {
+                    held.insert(view, kept);
+                }
+                None if was.is_none() => return,
+                None => {}
             }
-            None if self.hosted.replace(false) => self.forget_windows(|_| true),
-            None => {}
         }
+        let held = self.held.borrow();
+        let links = self.links.borrow();
+        let others: Vec<_> = links.iter().filter(|link| link.view != view).collect();
+        self.forget_windows(|tab| {
+            let tab = TabId::new(tab);
+            !held.values().any(|kept| kept.contains(&tab))
+                && !others.iter().any(|link| link.has(tab))
+        });
     }
 
     fn forget_windows(&self, gone: impl Fn(u64) -> bool) {
@@ -354,9 +411,31 @@ struct ProtocolLink {
 }
 
 impl ProtocolLink {
+    fn declares_bar(&self, tab: TabId) -> bool {
+        let declared = self.declared.borrow();
+        let declared = declared.as_ref();
+        declared.is_some_and(|declared| declared.bar(tab).is_some())
+    }
+
+    /// Whether `tab` is one of this dock's: a tab, a dialog, a bar, an empty pane's body, or a
+    /// tab gone from what is declared whose panel stays (`kept_tabs`).
+    fn has(&self, tab: TabId) -> bool {
+        let declared = self.declared.borrow();
+        let declares = declared.as_ref().is_some_and(|declared| {
+            declared.tabs.iter().any(|held| held.tab == tab)
+                || declared.dialogs.iter().any(|dialog| dialog.tab == tab)
+        });
+        declares
+            || self.declares_bar(tab)
+            || self.empty_key(tab).is_some()
+            || self.panels.borrow().contains_key(&tab)
+    }
+
     fn empty_body(&self, key: &str) -> u64 {
         let mut empties = self.empties.borrow_mut();
-        let next = EMPTY_BODIES + empties.len() as u64;
+        // No two views' share an id, whose low bits are the view's own.
+        let of_view = EMPTY_BODIES + ((self.view.0 & u64::from(u32::MAX)) << 32);
+        let next = of_view + empties.len() as u64;
         *empties.entry(key.to_owned()).or_insert(next)
     }
 
@@ -468,11 +547,7 @@ impl ProtocolLink {
         let this = Weak::clone(&self.this);
         let watched = self.watched.get();
         let empty = self.empty_key(tab);
-        let bar = self
-            .declared
-            .borrow()
-            .as_ref()
-            .is_some_and(|declared| declared.bar(tab).is_some());
+        let bar = self.declares_bar(tab);
         let sizes = self.bar_sizes.handle();
         let mut shown = None;
         let panel = scope.context().run(|| {
@@ -703,7 +778,7 @@ impl DockHostLink for ProtocolLink {
                 untrack(|| link.keep(held.as_deref().unwrap_or_default()));
                 if let Some(docked) = link.tabs.upgrade() {
                     let kept = held.as_deref().map(|held| link.kept_tabs(held));
-                    docked.heard_hosted(kept.as_deref());
+                    docked.heard_hosted(link.view, kept);
                 }
             }
         });
