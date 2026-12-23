@@ -140,7 +140,8 @@ impl Host {
     fn inside(&mut self, block: &str, kind: &str) -> Result<(), String> {
         let name = |does: &str| format!("{does} in {block}");
         let scrolled = ["scroll", INSIDE, "300"];
-        self.twice(&name("scroll"), &scrolled, None, &[])?;
+        let back: &[&str] = &["scroll", INSIDE, "-300"];
+        self.twice(&name("scroll"), &scrolled, None, &[back])?;
         match kind {
             "text" => {
                 self.run(&["click", "#text.surface"])?;
@@ -152,12 +153,7 @@ impl Host {
                 self.twice(&name("select all"), &["key", "ctrl+a"], None, &[start])?;
             }
             "canvas" => {
-                let shape = self
-                    .run(&["ids"])?
-                    .split_whitespace()
-                    .find(|word| word.trim_start_matches('#').starts_with(SHAPE))
-                    .map(|id| format!("#{}", id.trim_start_matches('#')))
-                    .ok_or("the canvas shows no shape")?;
+                let shape = self.shown_id(SHAPE)?;
                 self.twice(&name("select"), &["click", &shape], None, &[])?;
                 let to = format!("{shape}+60,40");
                 self.twice(&name("drag"), &["drag", &shape, &to, "6"], None, &[])?;
@@ -167,6 +163,11 @@ impl Host {
                 self.run(&["click", "#database-view.search"])?;
                 self.twice(&name("search"), &["type", "7"], None, &[])?;
                 self.run(&["key", "ctrl+a", "Delete"])?;
+                let cell = self.shown_id("database-view.cell.3.")?;
+                self.run(&["click", &cell])?;
+                self.twice(&name("type in a cell"), &["type", "7"], None, &[])?;
+                let again: &[&[&str]] = &[&["click", &cell], &["type", "7"]];
+                self.twice(&name("enter a cell"), &["key", "Enter"], None, again)?;
             }
             "chat" => {
                 self.run(&["click", "TextInput \"Message\""])?;
@@ -180,8 +181,31 @@ impl Host {
         Ok(())
     }
 
+    /// The first id shown that starts with `prefix`, as a target.
+    fn shown_id(&mut self, prefix: &str) -> Result<String, String> {
+        self.run(&["ids"])?
+            .split_whitespace()
+            .find(|word| word.trim_start_matches('#').starts_with(prefix))
+            .map(|id| format!("#{}", id.trim_start_matches('#')))
+            .ok_or_else(|| format!("no id shown starts with {prefix}"))
+    }
+
     /// What is done outside any block.
     fn around(&mut self) -> Result<(), String> {
+        let (text, canvas) = ("Tab \"Large text\"", "Tab \"Large canvas\"");
+        for (block, shows) in [("Large text", KINDS[0].1), ("Large canvas", KINDS[1].1)] {
+            self.run(&["click", &format!("TreeItem \"{block}\"")])?;
+            self.within(LONG, &["wait", shows])?;
+        }
+        self.twice(
+            "switch tabs",
+            &["click", text],
+            Some(&[KINDS[0].1]),
+            &[&["click", canvas], &["wait", KINDS[1].1]],
+        )?;
+        for _ in 0..2 {
+            self.run(&["click", CLOSE])?;
+        }
         let escape: &[&str] = &["key", "Escape"];
         self.twice(
             "open the palette",

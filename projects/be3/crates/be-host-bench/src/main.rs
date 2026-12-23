@@ -523,7 +523,7 @@ impl Host {
     }
 
     fn save_phrase(&mut self) -> Result<Vec<String>, String> {
-        self.wait("Heading \"Check that you saved them\"")?;
+        self.wait("Label value=\"1. ")?;
         let tree = self.run(&["tree"])?;
         let phrase: Vec<String> = tree
             .lines()
