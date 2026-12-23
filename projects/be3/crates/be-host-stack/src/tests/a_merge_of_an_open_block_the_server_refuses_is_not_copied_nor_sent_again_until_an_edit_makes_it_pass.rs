@@ -18,18 +18,13 @@ fn a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_unti
         shared.owing > 0
     });
     flush_and_send();
-    editor.operate(Database::set_prefix("p".repeat(40 * 1024)));
+    editor.operate(Database::set_prefix(
+        "p".repeat(be_block_content::metadata::MAX_NAME_BYTES),
+    ));
     wait_until("owes a seal for the long prefix", |shared| shared.owing > 0);
 
     let mut sends = Sends::of(&harness, block);
-    let name = "n".repeat(40 * 1024);
-    let outside = runtime();
-    let another = outside.block_on(harness.outside_peer());
-    outside
-        .block_on(another.define(block, |metadata| {
-            metadata.insert(&be_block_content::NAME, &name)
-        }))
-        .expect("the server takes the name");
+    let name = name_with_little_room(&harness, block);
     sends.stand(block, "told the merge was refused");
 
     editor.operate(Database::set_prefix("ROW"));
@@ -38,6 +33,8 @@ fn a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_unti
     });
     flush_and_send();
     assert_eq!(unsent_commits(block), 0);
+    let outside = runtime();
+    let another = outside.block_on(harness.outside_peer());
     let summary = outside
         .block_on(another.summary(block))
         .expect("the database is read");

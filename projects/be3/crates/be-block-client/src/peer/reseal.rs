@@ -115,15 +115,14 @@ impl<S: ObjectStore> Peer<S> {
         .await
     }
 
-    fn waiting_publishes(&self, block: Uuid) -> Vec<(u64, Pending)> {
-        self.refs
-            .pending_for(block)
-            .into_iter()
-            .filter_map(|(sequence, op)| match op {
-                Op::Publish(pending) => Some((sequence, pending)),
+    pub(super) fn waiting_publishes(&self, block: Uuid) -> Vec<(u64, Pending)> {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(sequence, op)| match op {
+                Op::Publish(pending) => Some((sequence, pending.clone())),
                 _ => None,
             })
             .collect()
+        })
     }
 
     /// Seals every commit of `block` waiting in the outbox again under `key`, each on the

@@ -156,6 +156,8 @@ mod a_saved_change_is_undone_and_later_edits_stay;
 mod a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once;
 mod a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once;
 mod a_seal_the_connection_loses_is_kept_and_published_after_reconnect;
+mod a_seal_the_server_refuses_as_the_outbox_drains_is_not_sent_again_and_stays_told;
+mod a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_on;
 mod a_seal_whose_publish_was_lost_trims_the_journal_when_the_outbox_drains_it;
 mod a_search_finds_what_another_device_indexes_while_this_one_is_online;
 mod a_search_index_is_tried_again_when_the_reason_it_failed_has_passed;
@@ -217,6 +219,7 @@ mod an_edit_sealed_offline_onto_a_seal_the_server_lost_lands_once;
 mod an_edit_submitted_before_a_crash_that_reaches_the_server_after_it_is_given_again_lands_once;
 mod an_edit_submitted_just_before_a_crash_is_sent_once_and_the_next_edit_lands;
 mod an_edit_the_server_ordered_before_a_crash_lands_once_after_another_device_sealed_it;
+mod an_edit_the_server_took_is_held_though_it_refused_the_one_after;
 mod an_edit_to_a_block_made_editable_again_after_its_edits_were_discarded_lands_once_across_a_crash;
 mod an_edit_two_devices_seal_counts_once_as_their_seals_merge;
 mod an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled;
@@ -2058,6 +2061,34 @@ impl Sends {
         assert_eq!(*self.writes.borrow(), writes, "sent again");
         assert_eq!(*self.joins.borrow(), joined, "the replica joined again");
     }
+}
+
+/// Has another device give `block` a name that leaves its metadata room for a few letters, not
+/// for a prefix of `MAX_NAME_BYTES`: content the server takes or not by its prefix's length.
+fn name_with_little_room(harness: &Harness, block: Uuid) -> String {
+    use be_block_content::NAME;
+    runtime().block_on(async {
+        let another = harness.outside_peer().await;
+        let named = async |name: &String| {
+            another
+                .define(block, |metadata| metadata.insert(&NAME, name))
+                .await
+                .expect("the server takes the name")
+        };
+        let short = named(&"n".to_owned()).await.metadata.len();
+        let name = "n".repeat(be_server::limits::MAX_METADATA_BYTES - short - 110);
+        named(&name).await;
+        name
+    })
+}
+
+/// `name_with_little_room`, once this device's own replica of `block` holds the name.
+fn named_with_little_room(harness: &Harness, block: Uuid) {
+    let name = name_with_little_room(harness, block);
+    wait_until("heard the name", |shared| {
+        let node = shared.graph.get(block);
+        node.is_some_and(|node| node.metadata.name().as_ref() == Some(&name)) && shared.owing == 0
+    });
 }
 
 fn unsent_commits(block: Uuid) -> usize {
