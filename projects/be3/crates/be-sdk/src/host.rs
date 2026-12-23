@@ -2852,6 +2852,10 @@ impl EditorHost {
         self.graph.watched()
     }
 
+    pub(crate) fn definition_refused(&self, block_id: Uuid) {
+        self.graph.refused(block_id);
+    }
+
     pub fn take_graph_commands(&self) -> Vec<crate::GraphCommand> {
         self.graph.take_commands()
     }

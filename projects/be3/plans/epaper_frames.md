@@ -54,20 +54,6 @@ met its targets: ink and eraser (every sample inked in the frame that delivers i
 panning a canvas, scrolling by finger, typing, pasting, the editors' menus, Quick settings,
 closing the keyboard, and a text's scroll position across a restart.
 
-5. **The picker blanks the screen.** Picking "New in My files…" draws one frame with nothing on
-   the whole screen, the desktop's bars included, and the next draws it all back (47096 px drawn
-   heavily twice, 110 to 140 ms apart), on any display and not only e-paper. The picker then says
-   "New in Untitled" until its location's name arrives. Done when: a host test finds the session
-   in every frame while the picker opens, and the picker's first frame names its location.
-   Crates: be-root, be-sdk-root, be-app-workspace (`picker`).
-6. **Only a field a person touches raises the keyboard.** A field focused as its view opens raises
-   the on-screen keyboard over what the person came for, as a second heavy update of most of the
-   screen: the Apps panel (its search; the keyboard hides every program), More blocks (its
-   search), a new session, an import and switching to Files (Filter files), and switching to a
-   text's tab. Reported: `twice` and `short-lived` over 50580 px 163 ms apart for the Apps panel,
-   over 14132 px for More blocks. Done when: a host test opens each of them by touch with no
-   keyboard attached and sees no on-screen keyboard until the field is tapped. Crates:
-   beui-keyboard, be-root, be-app-desktop, be-app-file-tree, be-app-workspace.
 7. **An opening editor draws once, and a hidden one is kept.** Making a text or a canvas draws 13
    heavy updates in about 2.5 s, importing an image up to 20, and showing a chat again 6: an empty
    pane, "This block is loading…" (be-sdk-shell), "the block's editor is opening"
@@ -82,18 +68,9 @@ closing the keyboard, and a text's scroll position across a restart.
    row out of its field, the keyboard closing, the name again with its new weight, then the tab
    (`twice` and `short-lived` within 122 ms). Done when: `drive epaper` reports neither for a row
    renamed with the on-screen keyboard. Crates: be-app-file-tree, be-app-workspace.
-9. **A wheel's scroll settles once.** Each wheel turn over a text redraws the pane heavily two or
-   three times (about 122000 px each, 66 to 106 ms apart): the panel should take a wheel's scroll
-   as it takes a finger's, fast until it ends. Done when: a test of the panel's pacing sees a run
-   of wheel turns drawn fast and settled once after the last, and `drive epaper` agrees. Crates:
-   beui-platform-drm (`epaper.rs`, `runner.rs`), be-tool-drive (`epaper.rs`).
 10. **Raising a window draws once.** Raising a window from its chip draws the window, then the
     window behind and the chips, then the keyboard. Done when: `drive epaper` reports one heavy
     update of each area it changes. Crates: be-app-desktop.
-11. **A hovering pen draws nothing.** With a drawing tool picked, the canvas draws the tool's badge
-    beside the hovering pen, a heavy update for every sample (about 800 px each), and leaves it on
-    the page when the pen lifts. With Select it draws nothing. Done when: a canvas test hovers a
-    pen with each tool and paints no badge. Crates: be-app-infinite-canvas.
 
 Only a device can tell how these look and how long they last: the panel's waveform times and
 ghosting, whether its own slower refresh merges two updates recorded here apart, frame times on
