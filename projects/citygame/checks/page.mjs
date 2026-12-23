@@ -20,7 +20,7 @@ const server = createServer((request, response) => {
     const path = join(game, request.url === "/" ? "index.html" : new URL(request.url, "http://x").pathname);
     if (!existsSync(path)) return response.writeHead(404).end();
     response.writeHead(200, { "content-type": extname(path) === ".js" ? "text/javascript" : "text/html" }).end(readFileSync(path));
-}).listen(0);
+}).listen(0, "127.0.0.1");
 
 let failed = 0;
 const ok = (what, passed, seen) => {
@@ -39,7 +39,7 @@ page.on("console", (m) => m.type() === "error" && /TypeError|ReferenceError|fail
 await page.route("**/*", (route) => {
     const url = route.request().url();
     if (url.endsWith("/three.min.js")) return route.fulfill({ path: resolve(flag("three")), contentType: "text/javascript" });
-    return url.startsWith("http://localhost") ? route.continue() : route.abort();
+    return url.startsWith("http://127.0.0.1") ? route.continue() : route.abort();
 });
 // Nothing here looks at the picture, and drawing the city without a graphics card takes most of a machine: draw nothing,
 // bake no light, and keep the meshes from the graphics process, which would hold gigabytes of copies.
@@ -49,7 +49,7 @@ await page.addInitScript(() => {
 });
 const started = performance.now();
 try {
-    await page.goto(`http://localhost:${server.address().port}/`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(() => !document.querySelector("#go").disabled, null, { timeout: 120000 });
     console.log(`city built in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     await (await import(pathToFileURL(resolve(rest[0])).href)).default(page, ok, values);
