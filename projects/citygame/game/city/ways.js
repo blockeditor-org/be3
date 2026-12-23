@@ -72,8 +72,16 @@ function doorBoards(b, f, d) {
 function streetBoards(b, d) { const w = GUIDE[b.p][0], at2 = o => w.near(...toW(b.F, o.x + Math.sin(o.a) * 1.4, o.z + Math.cos(o.a) * 1.4)), O = openings(b, b.g).map(o => [o, at2(o)]).filter(q => q[1] >= 0), best = t => { const tb = w.tab.get(t); let r = null, m = 1e8; if (tb) for (const [o, i] of O) if (tb.d[i] < m) { m = tb.d[i]; r = o; } return r; }, me = o => o && o.x === d.x && o.z === d.z; const L = [...chipsOf(b.dist.T.filter(o => o !== b && me(best(o))), b.dist), ...DIST[b.p].filter(q => q !== b.dist && me(best(q))).map(q => [q.ch + ' ' + q.name, { bg: q.c }])]; if (me(best('Station'))) L.push(['Station', { bg: '#d2452b' }]); if (L.length > 3) { chipRow(L.slice(0, 3), 0, .3, 0, .17, 2.6); chipRow(L.slice(3), 0, .5, 0, .17, 2.6); } else if (L.length) chipRow(L, 0, .3, 0, .17, 2.6); }
 /** Which floors of a tower join a level, for the board in the lobby and the buttons in the lift. */
 const joinsOf = (b, f) => { const o = [], N = new Set(); for (const d of b.doors[f] || []) { if (d.join && !d.sky) continue; if (d.deck && !['Trains', 'Terrace', 'Street'].includes(d.to)) N.add(d.to); const T = B.find(q => q.p === b.p && q.name === d.to); if (T) o.push(T); } return { T: o, decks: [...N] }; };
-/** Lines for the lobby: floor, then the towers the bridges there lead to. */
-function lobbyLines(b) { const o = []; for (let f = b.g + 1; f < b.hi; f++) { if (!(b.doors[f] || []).length) continue; const L = [...levelFrom(b, f)].filter(q => q[0] !== b).sort((x, y) => x[1][0] - y[1][0]).slice(0, 9).map(q => q[0]); if (L.length) o.push([f, chipsOf(L, b.dist)]); } return o.slice(0, 4); }
+/** The ways out of a tower on one floor, for the board beside the lift: what each leads to, the towers beyond it, and where its
+ * doors are, in eighths of a turn to the left for somebody who stands in front of the lift and looks at the board. */
+function exitsOf(b, f) {
+  if (f === b.hi) return b.roofDeck ? [{ to: b.roofDeck.name, T: null, beyond: [], doors: [] }] : [];
+  const o = new Map(); for (const d of openings(b, f)) { if (d.join && !d.sky) continue; const T = B.find(q => q.p === b.p && q.name === d.to) || null; if (!o.has(d.to)) o.set(d.to, { to: d.to, T, beyond: f === b.g || d.to === 'Terrace' ? [] : beyond(b, f, d.to).filter(q => q !== T), doors: [] }); o.get(d.to).doors.push({ x: d.x, z: d.z, k: (Math.round(Math.atan2(d.x - LIFTX, d.z) / .7854) + 8) % 8 }); }
+  return [...o.values()].sort((u, v) => (u.to === 'Terrace') - (v.to === 'Terrace') || v.beyond.length - u.beyond.length);
+}
+const LIFTX = .3;
+/** All floors of a tower from the top down: one row for every floor that leads outside, the others run together by what they are. */
+function floorRows(b) { const o = []; for (let f = b.hi; f >= b.lo; f--) { const out = exitsOf(b, f), name = typeName(floorType(b, f)), l = o[o.length - 1]; if (out.some(e => e.to !== 'Terrace')) o.push({ f, to: f, name, out }); else if (l && !l.out && l.name === name) l.f = f; else o.push({ f, to: f, name, open: levelOf(b, f) === 'open' }); } return o; }
 
 // ---------- direction signs on streets and decks
 const angD = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));

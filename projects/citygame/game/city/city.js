@@ -24,6 +24,8 @@ function finish(x0, z0, x1, z1, fc, fm, light, inten = 1, ring = 0) {
 /** The slab under a floor covers that floor and the one below, so that a step back leaves a terrace. */
 const slabExt = (b, f) => { const a = ext(b, f); if (f === b.g) return a; const c = ext(b, f - 1); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[2], c[2]), Math.max(a[3], c[3])]; };
 const PITCHED = ['hip', 'gable', 'cone', 'dome', 'spire'], attic = b => PITCHED.includes(b.hat);
+/** The board with all floors, on the wall between the stairs and the lift: its middle and its size. */
+const FLOORS = { x: .3, y: 1.53, w: 1.86, h: 1.64 };
 const hsh = (...a) => { let h = 7; for (const v of a) h = Math.imul(h ^ (v + 101), 0x5bd1e995) ^ h >>> 13; return (h >>> 0) % 10007 / 10007; };
 /** Does a door open into the rooms along the corridor, rather than into the corridor itself? */
 const intoRooms = (b, f, d) => Math.abs(Math.cos(d.ang)) > 1e-3 && !(Math.cos(d.ang) < 0 && oneSided(ext(b, f)) && doorAt(b, f, d.ang).r === 2);
@@ -218,7 +220,8 @@ function buildChunk(b, f, dry = 0) {
       for (let i = 0; i < 10; i++) { const y = (i + 1) * .2, x = HX0 + i * .28; box(x, y - .24, 2.65, x + .28, y, 4.05, i & 1 ? 0xd8cdb8 : 0xcfc4ae, 0, 1); box(x - .008, y - .04, 2.655, x + .04, y + .012, 4.04, b.acc, 0); const u = .05 - i * .28; box(u - .28, y + 1.76, 1.15, u, y + 2, 2.55, i & 1 ? 0xd8cdb8 : 0xcfc4ae, 0, 1); box(u - .04, y + 1.96, 1.155, u + .008, y + 2.012, 2.545, b.acc, 0); }
       box(.05, 1.8, 1.15, 1.4, 2, 4.05, 0xd8cdb8, 0, 1); box(HX0, 0, 2.56, .05, 3.7, 2.64, b.acc, 0, 1); box(1.37, 2.6, 2.2, 1.4, 3.6, 3, 0xffe8cc, 6, 0, 2);
     }
-    R = b.rooms[f] || 0; const nm = flo(f, b), W1 = { bg: '#f7f3ea', fg: '#14181c' }, zf = 1.038; at(1.72, 1.95, zf, 2, () => sign(nm, 0, 0, 0, .56, { ...W1, pad: .4 })); at(-.45, 2.05, zf, 2, () => { chip(adrS(b), 0, .18, 0, .3, distBg(b.dist)); sign(b.name, 0, -.09, 0, .2, W1); }); { const lv = levelOf(b, f); if (ty[0] !== 'pub') at(-.45, 1.7, zf, 2, () => sign(typeName(ty), 0, 0, 0, .24)); if (lv !== 'open') at(-.45, 1.4, zf, 2, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22' })); } at(2.8, 2.5, zf, 2, () => sign('Lift', 0, 0, 0, .24)); at(-3.4, 2.62, zf, 2, () => sign('Stairs', 0, 0, 0, .24)); if (!roof) at(-4.045, 1.9, 3.35, 1, () => sign(nm, 0, 0, 0, .9, { ...W1, pad: .4 }));
+    R = b.rooms[f] || 0; const nm = flo(f, b), W1 = { bg: '#f7f3ea', fg: '#14181c' }, zf = 1.038; at(1.72, 1.95, zf, 2, () => sign(nm, 0, 0, 0, .56, { ...W1, pad: .4 })); at(-1.6, 2.05, zf, 2, () => { chip(adrS(b), 0, .18, 0, .3, distBg(b.dist)); sign(b.name, 0, -.09, 0, .2, W1); }); { const lv = levelOf(b, f); if (ty[0] !== 'pub') at(-1.6, 1.7, zf, 2, () => sign(typeName(ty), 0, 0, 0, .24)); if (lv !== 'open') at(-1.6, 1.4, zf, 2, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22' })); } at(2.8, 2.5, zf, 2, () => sign('Lift', 0, 0, 0, .24)); at(-3.4, 2.62, zf, 2, () => sign('Stairs', 0, 0, 0, .24)); if (!roof) at(-4.045, 1.9, 3.35, 1, () => sign(nm, 0, 0, 0, .9, { ...W1, pad: .4 }));
+    if (!roof && isNet(b, f)) box(FLOORS.x - FLOORS.w / 2 - .04, FLOORS.y - FLOORS.h / 2 - .04, 1.01, FLOORS.x + FLOORS.w / 2 + .04, FLOORS.y + FLOORS.h / 2 + .04, 1.05, 0x2a3035, 0);
     if (!roof) for (const w of walls(b, f)) at(0, 0, 0, w.a / HPI, () => noteBox(w.x0, 0, w.h - .3, w.x1, 3.7, w.h, 1));
     door(2.8, 1.1, 0, 1.3, 2.25, { lift: b, f, c: 0xd9dcdc, m: 11 });
     if (roof) { if (attic(b)) furnishAttic(b); return; }

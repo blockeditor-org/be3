@@ -54,6 +54,7 @@ function drawLift() {
 const linkWord = (b, f) => { const d = f === b.g ? [] : (b.doors[f] || []).filter(o => !o.join || o.sky); return d.some(o => o.to === 'Trains') ? ', trains' : d.some(o => o.deck) ? ', ' + d.find(o => o.deck).to : d.some(o => o.to !== 'Terrace') ? ', to ' + chipsOf(joinsOf(b, f).T, b.dist, true).map(q => q[0].slice(2)).join(', ') : d.length ? ', terrace' : ''; };
 // ---------- station and train displays
 function drawBoards() {
+  hangFloors();
   disp.clock.draw(clockText(), (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffb35a'; font(x, 700, 190); x.textAlign = 'center'; x.fillText(clockText(), w / 2, 192); });
   for (const p of [0, 1]) { const o = PLAT[1 - p].name, rows = trains.map(t => { const s = t.s, here = s.at === p, v = here ? s.left : s.to === p ? s.left : s.left + (s.at !== undefined ? RUN : DWELL + RUN); return [`Track ${t.k + 1}`, o, here ? s.left > 2 ? 'Boarding' : 'Closing' : Math.ceil(v) + ' s', here]; });
     disp.board[p].draw(rows.join('|'), (x, w, h) => { x.fillStyle = '#0b0e10'; x.fillRect(0, 0, w, h); rows.forEach((r, i) => { const y = i * 128; if (i) { x.fillStyle = '#39424c'; x.fillRect(24, y - 1, w - 48, 3); } x.fillStyle = '#9fb0b6'; font(x, 500, 48); x.fillText(r[0], 32, y + 82); x.fillStyle = PAPER; font(x, 600, 74); x.fillText(r[1], 250, y + 90); x.fillStyle = '#ffb35a'; x.textAlign = 'right'; x.fillText(r[2], w - 32, y + 90); x.textAlign = 'left'; }); }); }

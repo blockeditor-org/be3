@@ -15,3 +15,15 @@ for (const p of [0, 1]) {
     }
     ok(`${PLAT[p].name}: buildings without a street door have a way in`, shut.length > 2 && !bad.length, `${shut.length} buildings ${JSON.stringify(bad)}`);
 }
+{
+    const bad = [];
+    for (const b of B) {
+        const L = floorRows(b);
+        let f = b.hi;
+        for (const r of L) { if (r.to !== f) bad.push([b.name, r.to, "floors missing"]); f = r.f - 1; }
+        if (f !== b.lo - 1) bad.push([b.name, f, "ends early"]);
+        for (let g = b.lo; g < b.hi; g++) if (isNet(b, g) && !L.some((r) => r.out && r.f === g)) bad.push([b.name, g, "way out not shown"]);
+        if (!L.some((r) => r.out)) bad.push([b.name, "no way out"]);
+    }
+    ok("the board beside the lift shows every floor and every way out", !bad.length, JSON.stringify(bad.slice(0, 6)));
+}
