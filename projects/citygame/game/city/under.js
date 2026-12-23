@@ -61,7 +61,7 @@ function underHoles(p, h) {
   return { top: d.air.filter(a => a[7]?.includes('up')).map(a => R(a[1], a[2], a[3], a[4])), low: [H ? R(H.u0, H.z0, H.u1, H.z1) : Array.from({ length: 36 }, (_, i) => underW(d, Math.sin(i / 18 * Math.PI) * q.r, Math.cos(i / 18 * Math.PI) * q.r)), ...d.locks.filter(l => l.down).map(l => R(l.hatch[0] - .6, l.hatch[1] - .6, l.hatch[0] + .6, l.hatch[1] + .6))] };
 }
 /** The deck slab of a region, with those openings in it. */
-function slabUnder(p, g, holes, c, m, side) { const U9 = underHoles(p, g.h), clear9 = holes.filter(h => !U9.low.some(l => h.every(q => inPoly(l, ...q)))); polySlab(g.pts, -4, g.h, c, m, [...holes, ...U9.top], 5, side); polySlab(g.pts, -4, g.h, c, m, [...clear9, ...U9.low], 2); }
+function slabUnder(p, g, holes, c, m, side) { const U9 = underHoles(p, g.h), clear9 = holes.filter(h => !U9.low.some(l => h.every(q => inPoly(l, ...q)))); polySlab(g.pts, -4, g.h, c, m, [...holes, ...U9.top, ...siteCuts(p, g.h)], 1); slabSides(p, g, ...(side || [c, m])); polySlab(g.pts, -4, g.h, c, m, [...clear9, ...U9.low], 2); }
 /** The first step of Lantern's hull and the rest of it, as outlines from the top down: [outline, y1, y0]. */
 const hullSteps = d => d.hull ??= (() => {
   const cx = PLAT[d.p].cx, o = [[RIM[d.p].map(([x, z], j) => { const k = .86 * (1 + .03 * Math.sin(j * 2.3)); return [cx + (x - cx) * k, z * k]; }), -4, -10]]; let k = 1;

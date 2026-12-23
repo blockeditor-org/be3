@@ -1,7 +1,7 @@
 // Basket Lane: a market of Lantern between Marmalade Court and the Long House. A crooked lane two metres wide with stalls on
 // both sides, their stores in lofts above them, and between the lofts, under a roof with an open ridge, whatever hangs well.
 // x runs along the lane, stalls reach from its edge back to the walls.
-{
+SITE_PLANS.push(() => {
   const F = mkFrame(PLAT[0].cx + 5.5, 33.65, .05), HALF = 1.02, BACK = 3.5, END = 12.2, LOFT = 2.44;
   // [from, to, trade]; a trade of nothing is a way through. North is Marmalade Court.
   const ROWS = [
@@ -16,7 +16,7 @@
   SITE.shut = ROWS.flatMap((L, s) => L.filter(b => b[2] !== null).map(([a, b]) => { const m = bend((a + b) / 2), e = s ? m + HALF : m - HALF; return s ? sitePoly(F, a, e, b, 4.4) : sitePoly(F, a, -4.4, b, e); }));
   for (const [s, L] of ROWS.entries()) for (const [a, b, t] of L) if (t === null) for (const z of [1.5, 2.5, 3.5]) SITE.free.push([...toW(F, (a + b) / 2, s ? z : -z), .85]);
   const Y0 = (x, z) => [...toW(F, x, z), 0]; SITE.trails = [Array.from({ length: 12 }, (_, i) => { const x = lerp(-END - 1, END + 1, i / 11); return Y0(x, bend(x)); }), [Y0(.75, bend(.75)), Y0(.75, -3.2)], [Y0(-3.6, bend(-3.6)), Y0(-3.6, 3.2)], [Y0(4.5, bend(4.5)), Y0(4.5, 3.2)]];
-  SITE.plan = () => { for (const [s, L] of ROWS.entries()) for (const [a, b, t] of L) if (t !== null) COVER.push(coverBox(F, a - .1, b + .1, 0, 6.4, s ? .9 : -BACK, s ? BACK : -.9)); };
+  for (const [s, L] of ROWS.entries()) for (const [a, b, t] of L) if (t !== null) COVER.push(coverBox(F, a - .1, b + .1, 0, 6.4, s ? .9 : -BACK, s ? BACK : -.9));
   const pot = (x, y, z, c, s = 1) => { cyl(x, y, z, .13 * s, .2 * s, .16 * s, c, 11, 9); cyl(x, y + .16 * s, z, .2 * s, .17 * s, .03, c, 11, 9); };
   const basket = (x, y, z, s, c = 0xc79a58) => { cyl(x, y, z, .17 * s, .24 * s, .22 * s, c, 13, 9); cyl(x, y + .22 * s, z, .255 * s, .255 * s, .035, 0x8a6236, 3, 9); };
   /** What hangs from a pole over the lane, by trade; y is the pole, nothing comes below head height. */
@@ -83,4 +83,4 @@
     // gables of cloth and boards at the two ends, with the name
     for (const s of [-1, 1]) { const x = s * (END + .04), z = bend(s * END); for (let q = -2.6; q < 2.6; q += .4) { const h = y1 - .2 - Math.abs(q + .2) * .62; if (h > 3.55) box(x - .03, 3.42, z + q, x + .03, Math.max(3.5, h), z + q + .39, (q * 10 | 0) & 1 ? 0x7a4d30 : 0x8a5a38, 3); } box(x - .05, 3.32, z - 2.6, x + .05, 3.44, z + 2.6, 0x5b3f2c, 3); siteBoard(SITE, x + s * .1, 3.02, z, s, .36); siteBoard(SITE, x - s * .1, 3.02, z, -s, .3); }
   };
-}
+});

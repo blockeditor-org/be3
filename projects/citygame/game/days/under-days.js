@@ -14,7 +14,7 @@ function underNet(p, N) {
 const clearBelow = (d, a, b, y) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / .15), C9 = d.low9 ??= d.cols.filter(c => c[1] < 0); for (let i = Math.min(n, 6); i <= n; i++) { const x = lerp(a[0], b[0], i / n), z = lerp(a[1], b[1], i / n); for (const c of C9) { if (c[4] < y + .15 || c[1] > y + 1.8) continue; const F = c[6], [u, v] = F && F !== F_WORLD ? toL(F, x, z) : [x, z]; if (u > c[0] - .2 && u < c[3] + .2 && v > c[2] - .2 && v < c[5] + .2) return false; } } return true; };
 /** Tie the places down here to their ways. */
 function tieBelow(pl) { const d = pl.under, N = NET[pl.p]; for (const s of pl.slots) { s.n = -1; const L = Object.values(d.net).filter(n => Math.abs(n.y - s.y) < .3).map(n => [Math.hypot(n.x - s.x, n.z - s.z), n]).sort((a, b) => a[0] - b[0]); for (const [l, n] of L) if (l < 14 && N.on[n.i] && clearBelow(d, [s.x, s.z], [n.x, n.z], s.y)) { s.n = n.i; s.ac = l; break; } } }
-const roomBelow = (x, y, z) => { const a = y < -.05 && underAir(x, y + .1, z); return a && a.room || 0; };
+const roomBelow = (x, y, z) => { const a = y < -.05 && underAir(x, y + .1, z); return a ? a.room || 0 : siteRoom(x, y, z); };
 // Hours of the oxygen keepers. They overlap by more than people come late or leave early, so somebody is there day and night.
 const WATCH = [[5.2, 15.4], [13, 23], [21, 31.8]];
 /** The few trades below. */

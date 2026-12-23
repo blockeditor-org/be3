@@ -22,7 +22,7 @@ function pushBelow() {
   }
 }
 /** Street level is solid ground, except where it was dug out. */
-const dugOut = (x, y, z) => !!underAir(x, y, z, .1);
+const dugOut = (x, y, z) => !!underAir(x, y, z, .1) || !!siteAir(x, y, z, .1);
 const lockHere = () => { for (const d of UNDER) if (Math.abs(P.x - PLAT[d.p].cx) < 105 && P.y < 0) { const [u, z] = underL(d, P.x, P.z); for (const l of d.locks) if (Math.abs(P.y - l.y) < 1.2) { if (u > l.u0 - .05 && u < l.u1 + .4 && z > l.z0 && z < l.z1) return { l, d, u, z, in: 1 }; if (Math.hypot(u - l.u0, z - (l.box.z0 + l.box.z1) / 2) < 2.4) return { l, d, u, z, in: 0 }; } } return null; };
 const rackHere = () => { for (const d of UNDER) if (Math.abs(P.x - PLAT[d.p].cx) < 105 && P.y < 0) { const [u, z] = underL(d, P.x, P.z); for (const l of d.locks) if (Math.abs(P.y - l.y) < 1.2) { const [su, sz, r] = l.suits, c = Math.cos(r * HPI), s = Math.sin(r * HPI), du = u - su, dz = z - sz, a = du * c - dz * s, b = du * s + dz * c; if (Math.abs(a) < 1.9 && b > 0 && b < 1.5) return l; } } return null; };
 const hoistHere = () => { for (const d of UNDER) if (Math.abs(P.x - PLAT[d.p].cx) < 105 && P.y < 4) { const [u, z] = underL(d, P.x, P.z); for (const h of d.hoists) { if (inBox9(u, z, h) && Math.abs(P.y - h.at) < .5) return { h, on: 1 }; const n = [[0, 1], [1, 0], [0, -1], [-1, 0]][h.side], i = h.y.findIndex(y => Math.abs(P.y - y) < .6); if (i >= 0 && Math.hypot(u - h.u - n[0] * 1.4, z - h.z - n[1] * 1.4) < 1.1) return { h, on: 0, i }; } } return null; };
