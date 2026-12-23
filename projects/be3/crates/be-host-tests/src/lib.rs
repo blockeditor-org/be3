@@ -696,7 +696,9 @@ impl HostTest {
     }
 
     pub fn shown(&mut self, text: &str) -> bool {
-        self.tree().contains(text)
+        self.tree()
+            .lines()
+            .any(|line| beui::target::line_holds(line, text))
     }
 
     /// What the window shows, as the GPU drew it (`drive shot`): its width and height in
