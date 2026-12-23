@@ -8,7 +8,7 @@
 //! its view of a further display declares, that display's bars, is hosted there: be-root-desk's
 //! `Desk`, the session's window manager whatever it shows.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_lib_layers::{Layer, Surface};
 use be_lib_ui_types::{ScreenInputState, WatchedScreen, WindowEdge};
@@ -55,8 +55,11 @@ pub(super) struct RootDock {
 struct Held {
     docks: RefCell<ChildDocks>,
     bodies: RefCell<Vec<Rc<Body>>>,
-    /// The id each body is placed under, by what it shows.
+    /// The id each body is placed under, by what it shows: the same each time that is built, while
+    /// the session declares it.
     ids: RefCell<HashMap<DockTabPath, ChildId>>,
+    /// How many ids it gave.
+    given: Cell<u64>,
     /// What was picked of its tabs' menus.
     picked: RefCell<Vec<(ActionOf, String)>>,
     /// The body its dock gave the keyboard.
@@ -101,8 +104,23 @@ impl HostsChildren for Held {
 impl Held {
     fn id(&self, path: &DockTabPath) -> ChildId {
         let mut ids = self.ids.borrow_mut();
-        let next = ChildId(ids.len() as u64 + 1);
-        *ids.entry(path.clone()).or_insert(next)
+        *ids.entry(path.clone()).or_insert_with(|| {
+            self.given.set(self.given.get() + 1);
+            ChildId(self.given.get())
+        })
+    }
+
+    /// Lets go of the ids of what the session declares no more.
+    fn forget_gone(&self) {
+        let docks = self.docks.borrow();
+        let bodies = self.bodies.borrow();
+        let mut there: HashSet<&DockTabPath> = bodies.iter().map(|body| &body.path).collect();
+        for declaration in docks.declarations() {
+            there.extend(declaration.tabs.iter().map(|tab| &tab.tab));
+            there.extend(declaration.dialogs.iter().map(|dialog| &dialog.tab));
+            there.extend(declaration.bars.iter().map(|bar| &bar.tab));
+        }
+        self.ids.borrow_mut().retain(|path, _| there.contains(path));
     }
 }
 
@@ -191,11 +209,12 @@ impl RootDock {
         }
         let heard = self.heard;
         self.surface.enter(|| heard.notify());
+        self.held.forget_gone();
     }
 
     /// Whether the session's editor declares a dock in any of its views.
     fn declared(&self) -> bool {
-        self.held.docks.borrow().declares()
+        self.held.docks.borrow().declarations().next().is_some()
     }
 
     fn take_messages(&self) -> Vec<DockMessage> {

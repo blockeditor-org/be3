@@ -1,17 +1,18 @@
-use be_lib_stable_hash::HashMap;
+use be_lib_stable_hash::{HashMap, HashSet};
 
 use super::{DockHome, DockState, Entry, GroupId, Leaf, LeafId, Node, SplitId, SurfaceId, TabId};
 
 /// The ids of a state's parts by those of the one it follows, each given once.
 struct Ids {
     held: HashMap<u64, u64>,
+    given: HashSet<u64>,
     /// Past every id of the state followed.
     after: u64,
 }
 
 impl Ids {
     fn same(&mut self, id: u64, held: Option<u64>) {
-        if let Some(held) = held.filter(|held| !self.held.values().any(|given| given == held)) {
+        if let Some(held) = held.filter(|held| self.given.insert(*held)) {
             self.held.insert(id, held);
         }
     }
@@ -105,26 +106,38 @@ impl DockState {
     fn ids_in(&self, held: &DockState) -> Ids {
         let mut ids = Ids {
             held: HashMap::default(),
+            given: HashSet::default(),
             after: held.next,
         };
         let was = |tabs: &[TabId]| tabs.iter().find_map(|tab| held.find(*tab));
         ids.same(self.main().0, Some(held.main().0));
+        let keyed: HashMap<&str, SurfaceId> = (held.surfaces.iter())
+            .filter_map(|was| Some((was.key.as_deref()?, was.id)))
+            .collect();
         for window in self.surfaces.iter().skip(1) {
-            let keyed = held
-                .surfaces
-                .iter()
-                .find(|was| window.key.is_some() && was.key == window.key);
+            let keyed = window
+                .key
+                .as_deref()
+                .and_then(|key| keyed.get(key).copied());
             let tabs = self.surface_tabs(window.id);
-            let same = keyed.map(|was| was.id).or(was(&tabs).map(|at| at.surface));
+            let same = keyed.or(was(&tabs).map(|at| at.surface));
             ids.same(window.id.0, same.map(|id| id.0));
         }
+        let mut keyed = HashMap::<&str, GroupId>::default();
+        let mut leading = HashMap::<TabId, GroupId>::default();
+        for was in &held.groups {
+            match (was.key.as_deref(), held.group_tabs(was.id).first()) {
+                (Some(key), _) => _ = keyed.insert(key, was.id),
+                (None, Some(first)) => _ = leading.insert(*first, was.id),
+                (None, None) => {}
+            }
+        }
         for group in &self.groups {
-            let tabs = self.group_tabs(group.id);
-            let same = held.groups.iter().find(|was| match &group.key {
-                Some(_) => was.key == group.key,
-                None => was.key.is_none() && held.group_tabs(was.id).first() == tabs.first(),
-            });
-            ids.same(group.id.0, same.map(|was| was.id.0));
+            let same = match group.key.as_deref() {
+                Some(key) => keyed.get(key),
+                None => (self.group_tabs(group.id).first()).and_then(|first| leading.get(first)),
+            };
+            ids.same(group.id.0, same.map(|was| was.0));
         }
         let keyed: HashMap<&str, LeafId> = held
             .panes()
@@ -141,10 +154,12 @@ impl DockState {
             };
             ids.same(pane.id.0, same.map(|leaf| leaf.0));
         }
-        let others: Vec<_> = held.roots().flat_map(splits).collect();
+        let keyed: HashMap<&str, SplitId> = (held.roots().flat_map(splits))
+            .filter_map(|(id, key)| Some((key?, id)))
+            .collect();
         for (split, key) in self.roots().flat_map(splits) {
-            let same = others.iter().find(|(_, was)| key.is_some() && *was == key);
-            ids.same(split.0, same.map(|(id, _)| id.0));
+            let same = key.and_then(|key| keyed.get(key));
+            ids.same(split.0, same.map(|id| id.0));
         }
         ids
     }

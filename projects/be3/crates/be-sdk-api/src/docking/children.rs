@@ -47,9 +47,9 @@ impl ChildDocks {
         self.declared.get(&child).cloned()
     }
 
-    /// Whether any child declares a dock.
-    pub fn declares(&self) -> bool {
-        !self.declared.is_empty()
+    /// What each child that declares a dock declares.
+    pub fn declarations(&self) -> impl Iterator<Item = &DockDeclaration> {
+        self.declared.values().map(|declaration| &**declaration)
     }
 
     /// Hands `take` the requests `child` and its descendants made, in order, with the owner
