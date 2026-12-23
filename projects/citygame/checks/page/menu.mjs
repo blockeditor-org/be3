@@ -4,6 +4,7 @@ const W=ms=>p.waitForTimeout(ms),S=()=>p.evaluate(()=>({paused,clk:+clk.toFixed(
 const ok=(n,c,seen)=>report(n,!!c,seen);
 await p.context().grantPermissions(['clipboard-read','clipboard-write']);
 await p.evaluate(()=>{post.render=()=>{game.drawn=(game.drawn||0)+1}});
+const room=await p.evaluate(()=>atlas.height-ay-66);ok('all signs fit on their texture',room>330,room);
 await p.click('#sopen');
 ok('title settings',await p.evaluate(()=>!document.querySelector('#set').hidden&&document.querySelector('#shome').offsetParent===null&&document.querySelector('#stitle').textContent==='Settings'));
 await p.click('#sclose');
