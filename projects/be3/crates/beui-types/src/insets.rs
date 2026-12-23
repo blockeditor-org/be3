@@ -184,6 +184,12 @@ pub trait InsetTree {
 
     fn parent(&self, node: &Self::Node) -> Option<Self::Node>;
 
+    /// What `node`, which has no parent, is offered: what its window keeps clear, on a core that
+    /// lays its root out clear of it.
+    fn at_root(&self, _node: &Self::Node) -> Sides {
+        Sides::ZERO
+    }
+
     /// Hands `offer` each child of `parent`, itself offered `offered`, with what it passes that
     /// child. One left out is offered none.
     fn pass(&self, parent: &Self::Node, offered: Sides, offer: &mut dyn FnMut(Self::Node, Sides));
@@ -208,7 +214,7 @@ impl<'a, T: InsetTree> Offers<'a, T> {
         if let Some(known) = self.offered.get(&node) {
             return *known;
         }
-        // Up to the nearest known, or to the root, which nothing offers any.
+        // Up to the nearest known, or to the root.
         let mut unknown = vec![node];
         let mut above = None;
         while let Some(parent) = unknown.last().and_then(|node| self.tree.parent(node)) {
@@ -228,7 +234,11 @@ impl<'a, T: InsetTree> Offers<'a, T> {
                     known.insert(child, passed);
                 });
             }
-            offered = *self.offered.entry(node.clone()).or_insert(Sides::ZERO);
+            let at_root = || match &above {
+                Some(_) => Sides::ZERO,
+                None => self.tree.at_root(&node),
+            };
+            offered = *self.offered.entry(node.clone()).or_insert_with(at_root);
             above = Some((node, offered));
         }
         offered

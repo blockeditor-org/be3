@@ -342,6 +342,7 @@ impl SimHost {
                 windows: vec![be_wasm_root_api::ShownWindow {
                     window: None,
                     size: WINDOW,
+                    safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
                 describe: false,

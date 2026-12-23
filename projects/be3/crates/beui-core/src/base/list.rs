@@ -559,11 +559,15 @@ impl Element for ListNode {
     }
 
     /// A wrapping list passes none: which child is at an edge changes with its width.
+    fn shows(&self, doc: &Document) -> bool {
+        doc.any_shows(self.items.iter().map(|item| item.child))
+    }
+
     fn pass_insets(&self, doc: &Document, offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
         if self.wrap {
             return;
         }
-        let shown = |item: &ListEntry| (item.child, !doc.arena.get(item.child).collapsed());
+        let shown = |item: &ListEntry| (item.child, doc.any_shows([item.child]));
         pass_along(self.direction, offered, self.items.iter().map(shown), offer);
     }
 

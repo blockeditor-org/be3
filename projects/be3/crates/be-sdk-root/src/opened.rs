@@ -8,14 +8,14 @@ use be_lib_geometry::Vec2;
 use be_lib_ui_types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRequest, WindowRole,
 };
-use be_wasm_root_api::{FrameRequest, WindowSize};
+use be_wasm_root_api::{FrameRequest, ShownWindow};
 
 /// The windows the root has open, as their host last showed them, and what it asked of them
 /// since its last frame.
 #[derive(Default)]
 pub struct OpenedWindows {
-    /// Each window asked open and not yet closed, with its size once the host showed it.
-    open: BTreeMap<WindowId, Option<WindowSize>>,
+    /// Each window asked open and not yet closed, as the host last showed it.
+    open: BTreeMap<WindowId, Option<ShownWindow>>,
     asked: Vec<WindowRequest>,
 }
 
@@ -46,7 +46,7 @@ impl OpenedWindows {
     }
 
     /// `window` as its host shows it this frame, once it shows it.
-    pub fn size(&self, window: WindowId) -> Option<WindowSize> {
+    pub fn shown(&self, window: WindowId) -> Option<ShownWindow> {
         self.open.get(&window).copied().flatten()
     }
 
@@ -62,9 +62,9 @@ impl OpenedWindows {
         }
         for shown in &request.windows {
             if let Some(window) = shown.window.map(WindowId::from_raw)
-                && let Some(size) = self.open.get_mut(&window)
+                && let Some(held) = self.open.get_mut(&window)
             {
-                *size = Some(shown.size);
+                *held = Some(*shown);
             }
         }
         Ok(closed)

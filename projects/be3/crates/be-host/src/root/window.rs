@@ -17,6 +17,7 @@ use be_lib_ui_types::window::{
 use be_lib_window_system::display::Displays;
 use be_sdk_api::HostWindowId;
 use be_wasm_host::PresentedTexture;
+use be_wasm_root_api::SafeArea;
 use be_wasm_root_host::Root;
 use beui::native::painting::{Painting, Paints, Pixels};
 use beui::native::{Draw, DrawAt, Drawing as GpuDrawing, compose, draw_gpu};
@@ -24,8 +25,8 @@ use beui::primitives::{Drawing, Frame, Layers, WindowLayer};
 use beui::reactive::*;
 use beui::window::WindowSpec;
 use beui::{
-    Extent, InertBelow, LayerLevel, Placement, WindowHandle, opens_windows, placed_windows,
-    provide_window,
+    Extent, InertBelow, InsetSides, LayerLevel, Placement, WindowHandle, opens_windows,
+    placed_windows, provide_window,
 };
 
 use super::{SHOWN, WindowRoot};
@@ -120,7 +121,9 @@ impl Surfaces {
             view! {
                 <WindowRoot title="be-host" background>
                     <Layers>
-                        <Drawing @test_id={SHOWN} draw={move || draw_gpu(drawing.get())} />
+                        <Frame takes_insets={InsetSides::ALL}>
+                            <Drawing @test_id={SHOWN} draw={move || draw_gpu(drawing.get())} />
+                        </Frame>
                         <ForEach
                             value={windows}
                             key={|opened: &Opened| opened.id}
@@ -562,6 +565,7 @@ impl Surfaces {
                     height: shown.y,
                     pixels_per_point: opened.pixels_per_point.get().unwrap_or(pixels_per_point),
                 },
+                safe_area: SafeArea::default(),
             }
         }));
         windows

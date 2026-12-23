@@ -278,6 +278,8 @@ pub struct Stepped<A: Program = Showing> {
     runner: Runner,
     windows: Option<Rc<RefCell<Windows>>>,
     window: Window,
+    /// How far in from each side its platform keeps the window clear, in pixels.
+    pub safe_area: SafeArea,
     size: Vec2,
     painted: bool,
     settling: bool,
@@ -490,6 +492,7 @@ impl<A: Program + 'static> Stepped<A> {
             runner,
             windows,
             window,
+            safe_area: SafeArea::default(),
             size,
             painted: false,
             settling: true,
@@ -707,7 +710,7 @@ impl<A: Program + 'static> Stepped<A> {
             Window::Other(platform) => &mut **platform,
         };
         // Presented at once, as a window's event loop presents a frame with something to draw.
-        let frame = self.runner.frame(platform, SafeArea::default());
+        let frame = self.runner.frame(platform, self.safe_area);
         if frame.is_some_and(|frame| frame.pending) {
             self.runner.present();
         }

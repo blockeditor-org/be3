@@ -369,9 +369,9 @@ connection and AccessKit. It is a view so that TalkBack's touch exploration
 reaches it as hover events, which NativeActivity's input queue never delivers
 ([decision](../../decisions/beui_android_uses_its_own_view.md)). The library
 defines `#[unsafe(no_mangle)] fn android_main(program: AndroidApp)`, called on
-a thread of its own, which runs `run_program` with `block_on`. It draws edge to edge: the program
-fills the safe area, and the bars show its clear colour. projects/be3/guides/running/android.md
-builds it.
+a thread of its own, which runs `run_program` with `block_on`. It draws edge to edge: the window
+is the whole surface, and the safe area is what its document keeps clear (core.md, Insets).
+projects/be3/guides/running/android.md builds it.
 
 Android's surface comes and goes with the screen (locking, switching apps). The
 renderer is wrapped in `beui_runner::renderer::Leased`: `surfaceDestroyed`
@@ -384,11 +384,11 @@ runner to detach, so the swapchain goes before the surface (as EGL wants)
 unless a long frame is running. Before API 26 Android
 waits on `surfaceRedrawNeeded` on its UI thread, for at most a second.
 
-**Soft keyboards** take their room out of the window: on Android the inset
+**Soft keyboards** take their room out of what the document is laid out in: on Android the inset
 joins the safe area, following each frame of the keyboard's slide
 (`WindowInsetsAnimation`), and a keyboard up when the window lost focus (the
 phone locked) is shown again when it regains it; on the web the viewport asks for
-`interactive-widget=resizes-content`. When the shown rectangle shrinks while
+`interactive-widget=resizes-content`. When that room shrinks while
 the focus takes text, the document scrolls the focused field into what is
 left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
 

@@ -130,6 +130,7 @@ pub fn layer(
     set_attribute(parts.dialog, "class", Some("beui-overlay".to_owned()));
     set_attribute(parts.dialog, "role", Some("generic".to_owned()));
     set_style(parts.host, "display", Some("contents".to_owned()));
+    crate::document::set_insets(parts.host, crate::insets::Role::Apart);
     for (property, value) in [
         ("position", "fixed"),
         ("opacity", "0"),
