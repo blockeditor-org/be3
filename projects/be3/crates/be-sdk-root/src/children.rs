@@ -1647,6 +1647,7 @@ impl Children {
         let sheets = parent.sheet_views();
         let mut placed = parent.placed();
         placed.retain(|placements| ours(placements.instance));
+        self.root_dock.anchor(&mut placed);
         self.placing = placed
             .iter()
             .map(|placements| (placements.instance, placements.view))

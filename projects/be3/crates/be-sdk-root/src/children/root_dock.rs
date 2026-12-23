@@ -45,6 +45,26 @@ impl RootDock {
         let (app, _) = self.session.as_ref()?;
         Some(app.layer_id(self.screen(body)?))
     }
+
+    /// Has what `placed` places in its bodies point at the bodies' tabs, which are out of the
+    /// session's sight: what fills a tab points there (`child-placement.anchor`).
+    pub(super) fn anchor(&self, placed: &mut [ChildPlacements]) {
+        let Some((_, session)) = &self.session else {
+            return;
+        };
+        let docked = placed.iter_mut().filter(|held| held.instance == *session);
+        for placements in docked {
+            let mut bodies = self.bodies.iter();
+            let Some(body) = bodies.find(|body| ViewId(body.tab) == placements.view) else {
+                continue;
+            };
+            let origin = body.placement.rect.min.to_vec2();
+            let tab = body.placement.anchor.map(|tab| tab.translate(-origin));
+            for child in &mut placements.children {
+                child.anchor = child.anchor.or(tab);
+            }
+        }
+    }
 }
 
 impl Children {
