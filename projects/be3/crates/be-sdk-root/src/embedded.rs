@@ -905,32 +905,14 @@ impl Embedded {
                 pos: at,
                 ..
             } => {
-                let areas = state.window_areas();
-                let now = state.now;
-                let state = &mut *state;
-                if floating::drag(
-                    &mut state.floating,
-                    held,
-                    *at,
-                    &mut state.spring,
-                    &areas,
-                    now,
-                ) {
-                    state.ask_moved();
-                    state.wake();
-                }
+                state.carry(held, *at);
                 true
             }
             // Released, a window moved springs back from where it was let go, and is then kept
             // within its work area again; a move or resize asked for later starts from a press
             // of its own.
             input if ends(input) => {
-                state.held = None;
-                state.pressed = None;
-                let now = state.now;
-                state.spring.release(now);
-                state.ask_screens();
-                state.wake();
+                state.let_go();
                 false
             }
             _ => false,
@@ -2174,6 +2156,10 @@ impl Embedded {
         {
             state.pressed = Some(pressed);
         }
+        let at = state.pointer;
+        if let Some(pressed) = &mut state.pressed {
+            pressed.release(&input, at);
+        }
         // Which of its screens has the keyboard, which lets its editor open the palette.
         if let Input::Focus(focused) = input {
             match focused {
@@ -2851,7 +2837,12 @@ impl State {
                     let areas = self.window_areas();
                     self.spring.grab(&mut self.floating, &mut held, &areas);
                     self.held = Some(held);
-                    self.pressed = None;
+                    // Asked for only once the pointer let go: it moved as far as the pointer did.
+                    let pressed = self.pressed.take();
+                    if let Some(released) = pressed.and_then(|pressed| pressed.released()) {
+                        self.carry(held, released);
+                        self.let_go();
+                    }
                 }
                 if changed {
                     self.ask_screens();
@@ -3380,6 +3371,25 @@ impl State {
             let failure = format!("the app's session failed: {failure:?}");
             self.fail(failure);
         }
+    }
+
+    /// Moves or resizes the window `held` as far as its pointer, now at `at`, went.
+    fn carry(&mut self, held: floating::Held, at: Pos2) {
+        let areas = self.window_areas();
+        let (floating, spring) = (&mut self.floating, &mut self.spring);
+        if floating::drag(floating, held, at, spring, &areas, self.now) {
+            self.ask_moved();
+            self.wake();
+        }
+    }
+
+    /// Ends the move or resize under way.
+    fn let_go(&mut self) {
+        self.held = None;
+        self.pressed = None;
+        self.spring.release(self.now);
+        self.ask_screens();
+        self.wake();
     }
 
     /// Keeps the room the screens asked to fit their content used, as a layout said.

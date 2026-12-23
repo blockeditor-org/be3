@@ -9,6 +9,7 @@ use super::*;
 
 mod a_fullscreen_window_is_left_over_the_bars_its_opener_keeps_others_clear_of;
 mod a_move_follows_only_the_pointer_that_pressed_the_window;
+mod a_press_is_let_go_by_its_own_pointer_alone;
 mod a_window_closed_leaves_the_windows_opened_over_it;
 mod a_window_follows_the_display_it_is_mostly_on;
 mod a_window_in_the_host_window_is_kept_wholly_in_it_until_it_is_moved;

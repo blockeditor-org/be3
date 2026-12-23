@@ -10,7 +10,7 @@ use std::time::Duration;
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_motion::Spring;
 use be_lib_motion::rubber_band::Band;
-use be_lib_ui_types::input::{Input, TouchId};
+use be_lib_ui_types::input::{Input, PenPhase, TouchId, TouchPhase};
 use be_sdk_api::{
     AnchorSpace, EditorInstanceId, HostTransform, HostView, ScreenId, ScreenRequest, ViewId,
     ViewPlacement, ViewRef, ViewportMetrics, WindowLevel, WindowOpen, WindowRequest,
@@ -241,6 +241,36 @@ pub(crate) struct Pressed {
     /// Where the window was then.
     rect: Rect,
     pointer: Option<Pointer>,
+    /// Where the pointer let go again, if it did before its app asked.
+    released: Option<Pos2>,
+}
+
+impl Pressed {
+    /// Takes in that the pointer that pressed let go at `at`, if `input` says so. The window
+    /// losing the pointer or the keyboard does not: the button may still be held.
+    pub(crate) fn release(&mut self, input: &Input, at: Pos2) {
+        let lets_go = match input {
+            Input::PointersCancelled => true,
+            Input::PointerButton { pressed: false, .. }
+            | Input::Touch {
+                phase: TouchPhase::End | TouchPhase::Cancel,
+                ..
+            }
+            | Input::Pen {
+                phase: PenPhase::Up(_) | PenPhase::Gone,
+                ..
+            } => Pointer::of(input) == self.pointer,
+            _ => false,
+        };
+        if lets_go && self.released.is_none() {
+            self.released = Some(at);
+        }
+    }
+
+    /// Where it let go, if it did.
+    pub(crate) fn released(&self) -> Option<Pos2> {
+        self.released
+    }
 }
 
 /// A move or resize of a window under way (`window-request.begin-move`, `begin-resize`), which
@@ -345,6 +375,7 @@ pub(crate) fn press(
         at,
         rect: windows[index].rect,
         pointer,
+        released: None,
     };
     be_sdk_window_stack::raise(windows, index);
     Some(pressed)

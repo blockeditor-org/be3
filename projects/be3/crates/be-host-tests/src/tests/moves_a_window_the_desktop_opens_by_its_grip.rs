@@ -101,6 +101,22 @@ fn touch_drag(host: &mut HostTest, grip: &str) {
     );
 }
 
+/// Presses the window's `grip` with the mouse and with a finger, each let go in the frame it was pressed in, before the desktop could ask
+/// for the move: the window stays put as the mouse moves on.
+fn press_and_let_go(host: &mut HostTest, grip: &str) {
+    let from = host.place(grip);
+    for press in ["click", "tap"] {
+        host.run(&[press, grip]);
+        host.run(&["move", &format!("{},{}", from.0 + 200.0, from.1 + 150.0)]);
+        host.run(&["settle"]);
+        assert_eq!(
+            host.place(grip),
+            from,
+            "the grip let go after a {press}, the window does not follow the pointer"
+        );
+    }
+}
+
 #[test]
 fn moves_a_window_the_desktop_opens_by_its_grip() {
     // A press on a desktop window's grip and a drag move the window with the pointer: the
@@ -112,6 +128,7 @@ fn moves_a_window_the_desktop_opens_by_its_grip() {
         ..Options::default()
     });
     let grip = new_session(&mut host);
+    press_and_let_go(&mut host, &grip);
     drag(&mut host, &grip);
     touch_drag(&mut host, &grip);
     type_into(&mut host, &grip);
