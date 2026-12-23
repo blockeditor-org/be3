@@ -736,7 +736,8 @@ names the organization's head in its signed record (`EscrowKey::head`).
   again before it is sent (`Peer::send_pending`), by the one rule everything that
   leaves the device goes by (`Peer::key_outdated`): with the scope untold, or a
   log unread only for now (`ClientError::is_for_now`: out of reach, or the
-  server's store or a rate limit in the way), nothing is sent and it waits. A
+  server's store or a rate limit in the way), nothing is sent and it waits,
+  the block told as `Drained::Failed` and the drain going on. A
   log's entries are judged batch by batch (`Peer::send_appends`).
   When its key is outdated, the drain seals every commit of the
   block waiting in the outbox again (`Peer::reseal`, `Drained::Resealed`):

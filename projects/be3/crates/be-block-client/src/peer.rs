@@ -526,6 +526,9 @@ pub struct Peer<S: ObjectStore> {
     /// The scope logs read in this run to judge each key (`Peer::outdated`), each asked for
     /// once.
     log_reads: Mutex<HashSet<(Uuid, Uuid)>>,
+    /// The logs whose reads went unanswered for `LOG_READ_LIMIT` during the drain under way: not
+    /// asked for again before it ends, or each block they judge would wait that long.
+    unanswered_logs: Mutex<HashSet<Uuid>>,
     /// How many drains in this run found each block's waiting edit outdated while a log its
     /// keys are judged by stayed short of a lowering this device sent, or unsure of one
     /// (`ClientError::Withheld` from `Peer::reseal`): past `WITHHELD_DRAINS` the edit is set
@@ -597,7 +600,7 @@ pub(crate) const SERVED_ENTRIES: usize = 1 << 16;
 const BELOW_TRIES: usize = 3;
 
 /// How long a read of an access log before a write may take before what was kept of it is
-/// used instead (`Peer::bounded_read`).
+/// used to seal by, and what waits to be sent waits on (`Peer::bounded_read`).
 pub const LOG_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How many drains in a run try an edit again while the log its keys are judged by stays short
@@ -940,6 +943,7 @@ impl<S: ObjectStore> Peer<S> {
             account_records: false,
             settled_here: Mutex::new(HashSet::new()),
             log_reads: Mutex::new(HashSet::new()),
+            unanswered_logs: Mutex::default(),
             withheld_drains: Mutex::new(HashMap::new()),
             unsure_rows: Mutex::new(HashSet::new()),
             lowerings: Mutex::new(Vec::new()),
@@ -2148,9 +2152,14 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// `checked_access`, or for the organization's id `checked_organization`, given up after
-    /// `LOG_READ_LIMIT`: a key judged by a log that does not arrive is judged by what was kept
-    /// of it.
+    /// `LOG_READ_LIMIT`, so one that does not arrive holds nothing else up: new content is sealed
+    /// by what was kept of the log (`sealing_key`), and what would leave under the key waits
+    /// (`key_outdated`).
     async fn bounded_read(&self, block: Uuid) -> Result<(), ClientError> {
+        const READING: ClientError = ClientError::TimedOut("reading an access log");
+        if self.unanswered_logs.lock().unwrap().contains(&block) {
+            return Err(READING);
+        }
         let clock = self.connection().clock().clone();
         let read = std::pin::pin!(async {
             match block == self.organization {
@@ -2161,7 +2170,10 @@ impl<S: ObjectStore> Peer<S> {
         match futures_util::future::select(read, clock.sleep(LOG_READ_LIMIT)).await {
             futures_util::future::Either::Left((read, _)) => read,
             futures_util::future::Either::Right(_) => {
-                Err(ClientError::TimedOut("reading an access log"))
+                if self.draining.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+                    self.unanswered_logs.lock().unwrap().insert(block);
+                }
+                Err(READING)
             }
         }
     }

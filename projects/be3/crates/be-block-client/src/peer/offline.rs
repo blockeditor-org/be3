@@ -739,9 +739,19 @@ impl<S: ObjectStore> Peer<S> {
     /// sends them (`send_announcements`). Its requests are out of step, not awaited
     /// (`crate::out_of_step`).
     pub async fn drain(&self, skip: impl Fn(Uuid) -> bool) -> Result<Vec<Drained>, ClientError> {
-        let _draining = Draining::start(&self.draining);
+        let _draining = Draining::start(self);
         // Sending what waits is keeping in step, not work a driver's `settle` waits for.
         crate::out_of_step(self.drain_outbox(skip)).await
+    }
+
+    /// Whether `error` ends a drain, as nothing else would reach the server either. An access log
+    /// that did not arrive while the connection stands (`Peer::bounded_read`, the one thing that
+    /// times out on one) holds back only what it judges.
+    fn out_of_reach(&self, error: &ClientError) -> bool {
+        match error {
+            ClientError::TimedOut(_) => !self.is_attached(),
+            error => error.is_unreachable(),
+        }
     }
 
     async fn drain_outbox(&self, skip: impl Fn(Uuid) -> bool) -> Result<Vec<Drained>, ClientError> {
@@ -765,10 +775,10 @@ impl<S: ObjectStore> Peer<S> {
                 }
                 match self.send_appends(block).await {
                     Ok(drained) => outcomes.extend(drained),
-                    Err(error) if error.is_unreachable() && outcomes.is_empty() => {
+                    Err(error) if self.out_of_reach(&error) && outcomes.is_empty() => {
                         return Err(error);
                     }
-                    Err(error) if error.is_unreachable() => break,
+                    Err(error) if self.out_of_reach(&error) => break,
                     Err(_) => outcomes.push(Drained::Failed { block }),
                 }
                 continue;
@@ -817,8 +827,10 @@ impl<S: ObjectStore> Peer<S> {
             };
             let outcome = match sent {
                 Ok(outcome) => outcome,
-                Err(error) if error.is_unreachable() && outcomes.is_empty() => return Err(error),
-                Err(error) if error.is_unreachable() => break,
+                Err(error) if self.out_of_reach(&error) && outcomes.is_empty() => {
+                    return Err(error);
+                }
+                Err(error) if self.out_of_reach(&error) => break,
                 Err(ClientError::Refused(code, _)) => {
                     stopped.insert(block);
                     Drained::Refused {
@@ -1554,18 +1566,26 @@ impl<S: ObjectStore> Peer<S> {
 
 /// Counts a drain under way for as long as it lives, so one dropped mid-way (a canceled
 /// future) or overlapping another still ends.
-struct Draining<'a>(&'a AtomicUsize);
+struct Draining<'a> {
+    draining: &'a AtomicUsize,
+    unanswered_logs: &'a std::sync::Mutex<HashSet<Uuid>>,
+}
 
 impl<'a> Draining<'a> {
-    fn start(draining: &'a AtomicUsize) -> Self {
-        draining.fetch_add(1, Ordering::SeqCst);
-        Self(draining)
+    fn start<S: ObjectStore>(peer: &'a Peer<S>) -> Self {
+        peer.draining.fetch_add(1, Ordering::SeqCst);
+        Self {
+            draining: &peer.draining,
+            unanswered_logs: &peer.unanswered_logs,
+        }
     }
 }
 
 impl Drop for Draining<'_> {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        if self.draining.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.unanswered_logs.lock().unwrap().clear();
+        }
     }
 }
 
