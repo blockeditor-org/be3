@@ -47,7 +47,6 @@ fn drive(fixture: &str, script: &str) {
     run(fixture, script, true);
 }
 
-mod action_bar;
 mod back;
 mod back_slide;
 mod blank;
@@ -120,6 +119,7 @@ mod threshold;
 mod time_list;
 mod toasts;
 mod toggles;
+mod toolbar;
 mod tree;
 mod virtual_anchor;
 mod virtual_handle;

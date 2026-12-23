@@ -1,7 +1,7 @@
 use beui_view::types::icons::Glyph;
 
 use crate::ToggleButton;
-use beui_components_unstyled::TextAreaState;
+use beui_components_unstyled::{TextAreaState, Toolbar};
 use beui_view::reactive::NodeId;
 
 use crate::list::List;
@@ -28,15 +28,17 @@ pub fn FormatBar(
         .collect();
     let keys: Vec<usize> = (0..tools.len()).collect();
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING wrap=true>
-            <ForEach value={keys}>|index: usize| {
-                let (tool, glyph) = tools[index];
-                let id = format!("{test_prefix}.{}", tool.name);
-                view! {
-                    <FormatToggle state tool glyph id />
-                }
-            }</ForEach>
-        </List>
+        <Toolbar>
+            <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING wrap=true>
+                <ForEach value={keys}>|index: usize| {
+                    let (tool, glyph) = tools[index];
+                    let id = format!("{test_prefix}.{}", tool.name);
+                    view! {
+                        <FormatToggle state tool glyph id />
+                    }
+                }</ForEach>
+            </List>
+        </Toolbar>
     }
 }
 

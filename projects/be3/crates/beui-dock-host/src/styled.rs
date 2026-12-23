@@ -20,7 +20,6 @@ use crate::unstyled::{
     DockTabHandle,
 };
 use beui_components_styled::Picture;
-use beui_components_styled::action_bar::{ActionBar, ActionLabels};
 use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, ButtonRole, ButtonSize};
 use beui_components_styled::card::BEAK;
@@ -30,11 +29,12 @@ use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_HEIGHT, use_theme};
 use beui_components_styled::tokens::{Movement, Padding, Size, Space, Stroke};
-use beui_components_styled::tool_pill::BAND_FILL;
+use beui_components_styled::toolbar::{Toolbar, ToolbarRoom};
 use beui_components_styled::tooltip::Tooltip;
 use beui_components_styled::{Length, List, MenuNodes, Scroll, Separator};
 use beui_components_unstyled::Container;
 use beui_components_unstyled::PopupHandle;
+use beui_dock::styled::BAND_FILL;
 use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::Interactive;
@@ -938,21 +938,17 @@ pub(crate) enum BarRoom {
 
 #[component]
 pub(crate) fn DockMenu(menu: Memo<Vec<MenuNode>>, room: BarRoom, test_prefix: String) -> NodeId {
-    let labels = match room {
-        BarRoom::Wide => ActionLabels::Shown,
-        BarRoom::Column => ActionLabels::Icons,
-        BarRoom::Narrow | BarRoom::Phone => ActionLabels::Overflow,
-    };
     let direction = match room {
         BarRoom::Column => Direction::Vertical,
         BarRoom::Wide | BarRoom::Narrow | BarRoom::Phone => Direction::Horizontal,
     };
-    let size = match room {
-        BarRoom::Wide | BarRoom::Narrow | BarRoom::Column => ButtonSize::Toolbar,
-        BarRoom::Phone => ButtonSize::Regular,
+    let room = match room {
+        BarRoom::Wide | BarRoom::Column => ToolbarRoom::Wide,
+        BarRoom::Narrow => ToolbarRoom::Narrow,
+        BarRoom::Phone => ToolbarRoom::Phone,
     };
     view! {
-        <ActionBar menu labels title={room == BarRoom::Phone} direction size test_prefix />
+        <Toolbar actions=menu room direction test_prefix />
     }
 }
 

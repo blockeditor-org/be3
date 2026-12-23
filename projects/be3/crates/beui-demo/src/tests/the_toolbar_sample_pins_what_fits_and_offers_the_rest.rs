@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn the_action_bar_sample_pins_what_fits_and_offers_the_rest() {
+fn the_toolbar_sample_pins_what_fits_and_offers_the_rest() {
     let mut test = alone(WIDE, Page::Menus);
     test.frame(Vec::new());
     reveal(&mut test, "bar.narrow.menu");
@@ -30,7 +30,7 @@ fn the_action_bar_sample_pins_what_fits_and_offers_the_rest() {
     test.click("bar.narrow.menu");
     test.frame(Vec::new());
     assert!(test.shown("bar.narrow.menu.toolbar.share"));
-    test.snapshot("action_bar");
+    test.snapshot("toolbar");
 
     test.click("bar.narrow.menu.toolbar.share");
     test.frame(Vec::new());

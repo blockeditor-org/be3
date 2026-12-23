@@ -266,7 +266,7 @@ pub fn PointerLockFixture() -> NodeId {
 }
 
 #[component]
-pub fn ActionBarFixture() -> NodeId {
+pub fn ToolbarFixture() -> NodeId {
     let ran = create_signal(String::from("nothing"));
     let action = move |id: &str, label: &'static str| {
         Action::new(id, label, move || ran.set(label.to_owned()))
@@ -286,7 +286,7 @@ pub fn ActionBarFixture() -> NodeId {
     let report = create_memo(move || format!("Ran {}", ran.get()));
     view! {
         <List spacing=Space::Md>
-            <ActionBar menu test_prefix={"bar".to_owned()} />
+            <Toolbar actions={menu} test_prefix={"bar".to_owned()} />
             <Text>{report}</Text>
         </List>
     }

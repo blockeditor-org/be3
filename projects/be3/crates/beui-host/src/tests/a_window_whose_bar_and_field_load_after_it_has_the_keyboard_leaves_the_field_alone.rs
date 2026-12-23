@@ -1,7 +1,7 @@
 use super::*;
 use crate::WindowHandle;
 use crate::reactive::*;
-use crate::styled::{Button, ToolPill};
+use crate::styled::{Button, Toolbar};
 use crate::unstyled::Window;
 use crate::{WindowId, WindowReport};
 
@@ -19,9 +19,9 @@ fn a_window_whose_bar_and_field_load_after_it_has_the_keyboard_leaves_the_field_
                     <List spacing=0.0>
                         <Show value={loaded}>
                             <List spacing=0.0>
-                                <ToolPill>
+                                <Toolbar>
                                     <styled::TextInput @test_id="filter" value="" label="Filter" />
-                                </ToolPill>
+                                </Toolbar>
                                 <Button @test_id="row" label="Row" />
                             </List>
                         </Show>
