@@ -131,9 +131,3 @@ Each fails a whole `./scripts/verify` when it flakes.
   SIGTERM closes be-host as a person's Close anyway would, after waiting on the apps and the stack
   for at most a few seconds, with a test that stops a driven host with a text just typed in, and
   Windows' `WM_QUERYENDSESSION` does the same.
-
-## 68. What a program's window lost to the root
-
-- **Files dropped on a program's window.** `RootShell` takes the platform's file drags for the root,
-  so the compositor hears of none (`compositor/clipboard.rs`, `carry_files`), and a file dropped
-  onto a program does nothing. Done when: a program under the root takes it.

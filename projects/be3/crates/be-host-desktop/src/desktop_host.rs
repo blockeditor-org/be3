@@ -181,6 +181,10 @@ pub trait DesktopHost {
     ) {
     }
 
+    /// What files dragged from outside the host do over the window the pointer was last delivered
+    /// to (`deliver`); those dropped together come together.
+    fn drag_files(_drag: be_lib_window_system::event::FileDrag) {}
+
     /// The cursor the program showing `window` asks for while the pointer is over it, which a
     /// host that composites it itself (`place_windows`) shows there: a shape, and the image a
     /// program drew for it, if it drew one.

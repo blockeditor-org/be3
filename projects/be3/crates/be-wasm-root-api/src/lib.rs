@@ -803,14 +803,15 @@ pub mod input {
 
     /// A file dropped on the host's window from outside it, or picked for an editor
     /// (`host.pick-file`), which the host keeps where it is and reads by range as the root asks
-    /// (`host.read-dropped`), by `id`, until the root lets it go (`host.let-go-dropped`). `size`
-    /// is how many bytes it holds.
+    /// (`host.read-dropped`), by `id`, until the root lets it go (`host.let-go-dropped`) or gives
+    /// it to a program (`host-input.files`). `size` is how many bytes it holds, none for one the
+    /// host cannot read (a folder), which only a program takes.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DroppedFile {
         pub id: u64,
         pub name: String,
-        pub size: u64,
+        pub size: Option<u64>,
     }
 
     /// Files dragged over the host's window from outside it (from a file
@@ -1113,6 +1114,10 @@ pub mod frames {
         /// made on this one holds it: what a drag the program began (a
         /// Wayland data-device drag) enters.
         pub over: Option<u64>,
+        /// What files dragged from outside the host do over it after those, at the pointer: as
+        /// `input.drag-files` handed them to the root, and copied by a drop. Those dropped are
+        /// the program's, and their ids name nothing after.
+        pub files: Option<super::input::FileDrag>,
     }
 
     pub trait Frames {

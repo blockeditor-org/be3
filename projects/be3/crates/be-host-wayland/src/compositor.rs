@@ -1181,7 +1181,7 @@ impl Compositor {
         self.focus(now);
         self.input(now);
         if self.owned() {
-            self.carry_files(context);
+            self.carry_files();
         }
         self.apply(now);
         self.server.state.settle_constraints();

@@ -612,11 +612,16 @@ pub async fn store_file(
         stored.set(stored.get() + 1);
         stored.get()
     });
-    let stored = stream_file(block, writer, file).await;
+    let stored = match file.size {
+        Some(size) => {
+            (stream_file(block, writer, file.id, size).await).map(|stored| (size, stored))
+        }
+        None => Err("the host cannot read it".to_owned()),
+    };
     let _ = host::let_go_dropped(file.id).await;
-    stored.map(|stored| be_sdk_api::clipboard::StoredFile {
+    stored.map(|(size, stored)| be_sdk_api::clipboard::StoredFile {
         name: file.name.clone(),
-        size: file.size,
+        size,
         stored,
     })
 }
@@ -624,15 +629,16 @@ pub async fn store_file(
 async fn stream_file(
     block: [u8; 16],
     writer: u64,
-    file: &be_wasm_root_api::input::DroppedFile,
+    file: u64,
+    size: u64,
 ) -> Result<Vec<u8>, String> {
     let mut offset = 0;
     loop {
-        let chunk = host::read_dropped(file.id, offset, STORED_CHUNK)
+        let chunk = host::read_dropped(file, offset, STORED_CHUNK)
             .await
             .map_err(|error| error.to_string())??;
         offset += chunk.len() as u64;
-        let last = chunk.len() < STORED_CHUNK as usize || offset >= file.size;
+        let last = chunk.len() < STORED_CHUNK as usize || offset >= size;
         let written =
             reached(|stack| stack.store_dropped(block.into(), writer, chunk, last)).await??;
         if last {

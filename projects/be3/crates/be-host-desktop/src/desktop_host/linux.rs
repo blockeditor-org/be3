@@ -371,6 +371,12 @@ impl DesktopHost for Linux {
         windows.deliver(WindowId(window.0), input, over.map(|over| WindowId(over.0)));
     }
 
+    fn drag_files(drag: be_lib_window_system::event::FileDrag) {
+        if let Some(windows) = windows() {
+            windows.drag_files(drag);
+        }
+    }
+
     fn cursor(_window: HostWindowId) -> (beui::CursorIcon, Option<beui::CursorImage>) {
         // The compositor's cursor is the one of the window its pointer is in, which is the one
         // the root's router delivers the pointer to.
