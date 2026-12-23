@@ -1566,6 +1566,7 @@ dependencies = [
  "be-host-root",
  "be-host-services",
  "be-host-shipped",
+ "be-host-space",
  "be-host-wayland",
  "be-host-win32-capture",
  "be-lib-build-id",
@@ -1860,6 +1861,25 @@ version = "0.1.0"
 dependencies = [
  "be-lib-build-id",
  "be-wasm-host",
+]
+
+[[package]]
+name = "be-host-space"
+version = "0.1.0"
+dependencies = [
+ "be-host-root",
+ "be-host-shipped",
+ "be-lib-layers",
+ "be-lib-texture-readback",
+ "be-lib-ui-types",
+ "be-space-testing",
+ "be-wasm-dylink",
+ "be-wasm-guest-host",
+ "be-wasm-host",
+ "be-wasm-root-api",
+ "be-wasm-root-host",
+ "pollster",
+ "wgpu",
 ]
 
 [[package]]
@@ -2321,6 +2341,7 @@ dependencies = [
 name = "be-lib-texture-readback"
 version = "0.1.0"
 dependencies = [
+ "pollster",
  "wgpu",
 ]
 
@@ -2998,6 +3019,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
  "be-lib-layers",
+ "be-lib-ui-types",
  "be-sdk-root",
  "be-wasm-gpu-guest",
  "be-wasm-guest-abi",

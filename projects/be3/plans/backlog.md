@@ -121,3 +121,28 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **Every publish works out every watched listing again.** The host derives each anew to see
   whether it changed. Done when: a publish derives again only the listings that hold what it
   changed.
+
+## 67. A tab two docks deep, and its host's menu
+
+- **A tab's own host adds nothing to its menu there.** A session's tab shows its editor's menu and
+  the workspace's block entries after it, but a tab of an editor's own dock that joined the
+  session's shows the editor's entries alone, though be-sdk-api's PROTOCOL.md says the hosting
+  tab's are appended at the root. Done when: they are, or the protocol says they are not.
+
+## 68. A slide's block as it opens
+
+- **A presentation may say a block could not be found while it opens.** `SlideStatus`
+  (be-app-presentation) says so of a slide's block that is not placed yet, which may show for a
+  frame. Read in the code, not seen. Done when: a test opens a deck a frame at a time, and it
+  never does.
+
+## 69. A refused rename
+
+- **A name that is refused goes back without a word.** Someone who may only view a block renames
+  it, sees the new name for a moment, then the old one. Done when: they hear why.
+
+## 70. The window's zoom in space
+
+- **The zoom makes nothing in the panels larger.** With Space over be-root, what be-root asks of
+  the windows' scale (`host.scale-windows`) zooms the host's window, which holds Space's scene, and
+  not be-root's panels. Done when: the zoom scales the compositor's windows as Space shows them.

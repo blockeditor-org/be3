@@ -47,10 +47,12 @@ beui-host-window stacks it (`Stacked::Space`), and be-host-wayland's tests use i
   says what the compositor's windows should be (sizes, scales, focus) and `pictures(seen)`
   answers the latest once they differ from those seen; neither waits for a frame of the
   compositor's. While drive's clock is stopped the compositor draws its whole frame first and
-  Space's follows, so each run is the same. This holds for apps only: both guests step on the
-  host's frame thread, so a long step of the compositor's own delays Space's frame, nothing cuts
-  either short but the root's patience (seconds), and a trap in either ends the session. A
-  headset's 11 ms needs the compositor's step bounded, or on a thread of its own (step 3).
+  Space's follows, so each run is the same. Nor does Space wait for the compositor itself: it runs
+  on a thread of its own (be-host-space), the simulator's as a headset's will, so a long step of
+  the compositor's, or one that never ends, leaves Space drawing.
+- **One queue, one lock.** OpenXR's runtime and wgpu use the same `VkQueue`, from two threads. The
+  device beui-layer-xr opens for a headset takes one lock around each use of it, whoever submits
+  (`beui-layer-xr/src/queue.rs`).
 - **Pictures.** The host composites each of the compositor's windows into a texture, again only
   where it changed, and offers it to Space as an image (`be3:gpu/host`'s `import-texture`); a
   window that changed size gets a new image. The host draws the image's mipmaps as it draws the
@@ -108,8 +110,8 @@ changed area first. Space's own frame took 0.6 ms of CPU at one to three panels.
    host's OpenXR part (beui-layer-xr's frame loop, poses,
    swapchains and composition layers, without its `Layer`) feeds them to the Space guest and
    submits the layers it describes, compositing a composition layer's panel straight into its
-   swapchain image. The compositor's own steps must not cost Space its 11 ms (The design,
-   Neither waits for the other's apps). Done when: a test with a fake XR session drives a controller press onto a panel.
+   swapchain image. `xrWaitFrame` paces be-host-space's thread as a window's refresh does now
+   (`Pace`). Done when: a test with a fake XR session drives a controller press onto a panel.
    projects/be3/plans/beui_platforms_stand_alone.md step 8 (XR off the runner's layers)
    follows this. Crates: be-lib-window-system, beui-layer-xr (or its successor in the host), the
    Space guest.

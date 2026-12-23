@@ -4,11 +4,12 @@
 //! by `be3:root/compositor` with what be-root asks of them. It says what the windows are to be
 //! and hands them their input, which the compositor hears with its next frame.
 //!
-//! The host steps the compositor at its own pace (`RootShell::step_compositor`): the root over it
-//! draws every host frame from the latest pictures, however long an app takes. With the clock
-//! stopped the compositor's frame is drawn whole before it, so what a host frame shows does not
-//! depend on how fast the machine is. Both step on the host's frame thread, so either holds the
-//! other up while it runs, and one that traps ends be-host.
+//! The host steps the compositor on its frame thread, at its own pace
+//! (`RootShell::step_compositor`), and the root over it draws on a thread of its own from the
+//! latest pictures (be-host-space), however long an app or the compositor takes. With the clock
+//! stopped the compositor's frame is drawn whole before it, and the host waits for its, so what a
+//! host frame shows does not depend on how fast the machine is. As that root stops, be-root's
+//! windows show in the host's as ever (`RootShell::leave_space`).
 //!
 //! A picture is emptied as it is withdrawn, and as the session locks all are (`Over::conceal`):
 //! a root that goes on drawing one it was given draws nothing, and is given no other until
@@ -18,13 +19,14 @@
 
 use std::{
     cell::RefCell,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     rc::Rc,
     sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
-use be_lib_layers::{Affine, Layer, LayerList};
+use be_host_space::{Ask, Handed, Pace, Space, Start};
+use be_lib_layers::{Affine, Layer, LayerList, Surface};
 use be_lib_ui_types::window::{WindowId, WindowReport, WindowRequest};
 use be_wasm_root_api::{AskedOfWindow, FrameRequest, Picture, PlacedWindow, ShownWindow};
 use be_wasm_root_host::{Asked, Polled, Root};
@@ -40,19 +42,19 @@ use super::{
 pub(super) struct Over {
     /// Its module, by its path among the files shipped with the host.
     pub(super) app: String,
-    pub(super) root: Option<Root>,
+    pub(super) space: Option<Space>,
     display: be_wasm_host::Display,
     gpu: Option<Gpu>,
     /// The host's window's input since the root was last handed it.
     pub(super) input: Vec<Taken>,
-    /// When it wants its next frame, in its time.
-    pub(super) next: Option<Duration>,
     /// What the compositor's windows are, as the root last said (`compositor.set-windows`).
     placed: Vec<PlacedWindow>,
     /// The windows the compositor's last frame was asked for.
     asked_for: Vec<ShownWindow>,
     /// What the compositor asked of its windows, which the root is yet to be shown.
     requests: Vec<WindowRequest>,
+    /// The windows it opened.
+    opened: BTreeSet<WindowId>,
     pictures: BTreeMap<WindowId, Pictured>,
     /// How many images the root was offered.
     images: u64,
@@ -96,29 +98,29 @@ impl Over {
     pub(super) fn new(app: String) -> Self {
         Self {
             app,
-            root: None,
+            space: None,
             display: be_wasm_host::Display::default(),
             gpu: None,
             input: Vec::new(),
-            next: None,
             placed: Vec::new(),
             asked_for: Vec::new(),
             requests: Vec::new(),
+            opened: BTreeSet::new(),
             pictures: BTreeMap::new(),
             images: 0,
             locked: false,
         }
     }
 
-    pub(super) fn start(
-        &mut self,
-        granted: std::path::PathBuf,
-        sim: Option<&super::Sim>,
-    ) -> Result<(), String> {
-        let (root, display) =
-            window::start(&self.app, granted, None, Vec::new(), Vec::new(), sim, false)?;
+    pub(super) fn start(&mut self, sim: Option<&super::Sim>) -> Result<(), String> {
+        let display = window::display(sim.is_some());
         *self = Self {
-            root: Some(root.showing_compositor()),
+            space: Some(Space::start(Start {
+                app: self.app.clone(),
+                display: display.clone(),
+                clock: sim.map_or_else(Default::default, |sim| sim.clock.clone()),
+                pacer: sim.map(|sim| sim.pacer.clone()),
+            })?),
             display,
             ..Self::new(std::mem::take(&mut self.app))
         };
@@ -134,9 +136,16 @@ impl Over {
                 queue: gpu.queue.clone(),
                 renderer: RENDERERS.fetch_sub(1, Ordering::Relaxed),
             });
-        if let Some(root) = &mut self.root {
-            window::connect(root, &self.display, setup, simulated);
+        window::connect_display(&self.display, setup, simulated);
+        if let Some(space) = &self.space {
+            let waker = setup.waker.clone();
+            space.on_wake(move || waker.wake());
         }
+    }
+
+    /// When it wants its next frame, if the host asks for each.
+    pub(super) fn next(&self) -> Option<Duration> {
+        self.space.as_ref()?.next()
     }
 
     /// The compositor's window the root gave the keyboard.
@@ -173,6 +182,13 @@ impl Over {
     }
 
     pub(super) fn asked(&mut self, requests: Vec<WindowRequest>) {
+        for request in &requests {
+            match request {
+                WindowRequest::Open { .. } => self.opened.insert(request.window()),
+                WindowRequest::Close(window) => self.opened.remove(window),
+                _ => false,
+            };
+        }
         self.requests.extend(requests);
     }
 
@@ -206,7 +222,9 @@ impl Over {
         list: LayerList,
         asked: Vec<AskedOfWindow>,
     ) {
-        let mut shown = window::resolve(desktop, compositor, list, |_| Some(beui::Vec2::ZERO));
+        let mut shown = window::resolve(desktop, window::textures(compositor, &list), list, |_| {
+            Some(beui::Vec2::ZERO)
+        });
         self.retain(|window, over| {
             let mut windows = over.iter();
             windows.any(|shown| window_of(shown.window) == window)
@@ -225,10 +243,10 @@ impl Over {
             );
             if let Some((old, new)) = offered {
                 if let Some(old) = old {
-                    withdraw(&old, self.gpu.as_ref(), self.root.as_ref());
+                    withdraw(&old, self.gpu.as_ref(), self.space.as_ref());
                 }
-                if let Some(root) = &self.root {
-                    root.offer_image(new.0, Some(new.1));
+                if let Some(space) = &self.space {
+                    space.offer(new.0, Some(new.1));
                 }
             }
         }
@@ -236,11 +254,11 @@ impl Over {
     }
 
     fn retain(&mut self, keeps: impl Fn(WindowId, &[ShownWindow]) -> bool) {
-        let (asked_for, gpu, root) = (&self.asked_for, self.gpu.as_ref(), self.root.as_ref());
+        let (asked_for, gpu, space) = (&self.asked_for, self.gpu.as_ref(), self.space.as_ref());
         self.pictures.retain(|window, pictured| {
             let kept = keeps(*window, asked_for);
             if let (false, Some(image)) = (kept, &pictured.image) {
-                withdraw(image, gpu, root);
+                withdraw(image, gpu, space);
             }
             kept
         });
@@ -268,17 +286,16 @@ impl Over {
             })
             .collect();
         let requests = std::mem::take(&mut self.requests);
-        let requests = (!requests.is_empty()).then(|| WindowRequest::encode_all(&requests));
-        if let Some(root) = &mut self.root {
-            root.show_pictures(pictures, requests);
+        if let Some(space) = &self.space {
+            space.show(pictures, requests);
         }
     }
 
-    /// Takes every picture away, and what the host's window shows of the root.
+    /// Takes every picture away, and any frame drawn from them that is not shown yet.
     fn conceal(&mut self) {
         self.retain(|_, _| false);
-        if let Some(root) = &mut self.root {
-            root.forget_own_surfaces();
+        if let Some(space) = &self.space {
+            space.conceal();
         }
         self.show();
     }
@@ -286,7 +303,7 @@ impl Over {
 
 /// Stops offering `image`, emptied: the root may have imported it, and what it kept of it is all
 /// the host can take back.
-fn withdraw(image: &Image, gpu: Option<&Gpu>, root: Option<&Root>) {
+fn withdraw(image: &Image, gpu: Option<&Gpu>, space: Option<&Space>) {
     if let Some(gpu) = gpu {
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         for index in 0..image.texture.mip_level_count() {
@@ -294,8 +311,8 @@ fn withdraw(image: &Image, gpu: Option<&Gpu>, root: Option<&Root>) {
         }
         gpu.queue.submit([encoder.finish()]);
     }
-    if let Some(root) = root {
-        root.offer_image(image.id, None);
+    if let Some(space) = space {
+        space.offer(image.id, None);
     }
 }
 
@@ -430,8 +447,9 @@ impl RootShell {
         request.host_popups = over.host_popups();
     }
 
-    /// Takes the pictures away as the session locks: before a frame drawn with the lock is
-    /// shown, and before the root over the compositor draws again.
+    /// Takes the pictures away as the session locks, and what the host's window shows of the root
+    /// over the compositor: before a frame drawn with the lock is shown, and before that root's
+    /// next frame is.
     fn conceal_the_locked(&mut self) {
         let locked = platform::locked(&self.core);
         if let Some(over) = &mut self.over
@@ -439,6 +457,9 @@ impl RootShell {
             && locked
         {
             over.conceal();
+            let nothing = LayerList::default();
+            self.surfaces
+                .show(false, |_| None, nothing, &mut self.document);
         }
     }
 
@@ -500,8 +521,8 @@ impl RootShell {
         shown
     }
 
-    /// Asks the root over the compositor for its frame, shows it, and hands the compositor what
-    /// it asked of its windows.
+    /// Asks the root over the compositor for its frame, shows the last it drew, and hands the
+    /// compositor what it asked of its windows.
     pub(super) fn frame_over(
         &mut self,
         context: &beui::native::Context,
@@ -511,70 +532,95 @@ impl RootShell {
         self.conceal_the_locked();
         let windows = self.host_window(context, area);
         let request = self.request_in(context, time, windows);
+        let origin = self.time_origin.unwrap_or_else(|| context.clock().now());
         let Some(over) = &mut self.over else {
             return;
         };
         let input = std::mem::take(&mut over.input);
-        let origin = self.time_origin.unwrap_or_else(|| context.clock().now());
-        let clocks = self.clock_held;
-        let Some(root) = &mut over.root else {
+        let Some(space) = &over.space else {
             return;
         };
-        super::set_clocks(root, clocks);
-        let drawn = super::hand(root, input, origin)
-            .and_then(|()| root.frame(request, Instant::now()))
-            .and_then(|done| {
-                let layers = done.layers.as_deref().unwrap_or_default();
-                Ok((LayerList::decode(layers)?, done))
-            });
-        let (list, done) = match drawn {
-            Ok(drawn) => drawn,
+        let handed = super::runs(input, origin).filter_map(|(_, run)| match run {
+            super::Run::Input { scale, events } => Some(Handed::Input { scale, events }),
+            super::Run::Files(drag) => Some(Handed::Files(drag)),
+            // Its tree is the compositor's, which takes the actions on it.
+            super::Run::Act(_) => None,
+        });
+        space.hand(handed.collect());
+        space.ask(Ask {
+            request,
+            pace: match self.clock_held {
+                Some(at) => Pace::Turns(at),
+                None => Pace::Own(context.pacing().refresh_interval()),
+            },
+            wall: super::pinned_wall_clock(),
+        });
+        let taken = match space.take() {
+            Ok(taken) => taken,
             Err(why) => {
-                let why = format!("{}, which shows its windows, stopped: {why}", over.app);
-                return self.stopped(&why);
+                let why: String = why;
+                return self.leave_space(context, &why);
             }
         };
-        over.next = done.next.map(Duration::from_nanos);
-        for file in root.take_dropped_let_go() {
+        for file in taken.let_go {
             if let Some(file) = self.dropped.remove(&file) {
                 super::let_go(&file);
             }
         }
-        if let Some(painted) = root.take_paintings() {
+        if let Some(painted) = taken.painted {
             self.painting = false;
             self.surfaces.painted(&over.app, painted);
         }
-        if let Some(reached) = root.take_hit() {
+        if let Some(reached) = taken.hit {
             self.hitting = false;
             let layer = reached.map(be_lib_layers::LayerId);
             self.hit = Some(super::reached_by_press(&self.layers, layer));
         }
-        let asked = done
-            .windows
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| AskedOfWindow::nothing(None));
-        self.requests = Requests {
-            cursor: CursorIcon::from_name(&asked.cursor).unwrap_or_default(),
-            cursor_window: None,
-            pointer_locked: asked.pointer_locked,
-            every_sample: asked.every_sample,
-            ..self.requests
-        };
-        if context.drive().automated()
-            && let Some(main) = list.windows.iter().find(|window| window.window.is_none())
-        {
-            self.layers.clone_from(main);
+        if let Some(drawn) = taken.drawn {
+            self.requests = Requests {
+                cursor: CursorIcon::from_name(&drawn.asked.cursor).unwrap_or_default(),
+                cursor_window: None,
+                pointer_locked: drawn.asked.pointer_locked,
+                every_sample: drawn.asked.every_sample,
+                ..self.requests
+            };
+            let mut windows = drawn.layers.windows.iter();
+            if context.drive().automated()
+                && let Some(main) = windows.find(|window| window.window.is_none())
+            {
+                self.layers.clone_from(main);
+            }
+            let texture = |surface| match surface {
+                Surface::Root(surface) => {
+                    window::texture(drawn.surfaces.get(&surface), drawn.draws)
+                }
+                _ => None,
+            };
+            self.surfaces
+                .show(false, texture, drawn.layers, &mut self.document);
         }
-        self.surfaces.show(false, root, list, &mut self.document);
-        let asked = root.take_asked_of_compositor();
-        if asked.is_empty() {
+        if taken.asked.is_empty() {
             return;
         }
-        if let Err(why) = self.take_asked(asked, origin) {
-            self.stopped(&why);
+        if let Err(why) = self.take_asked(taken.asked, origin) {
+            return self.leave_space(context, &why);
         }
         // The compositor hears it with the next host frame.
+        context.request_repaint();
+    }
+
+    /// Has the compositor's windows show in the host's as with no root over it, which stopped for
+    /// `why`: its first fills it, and those it opened are closed.
+    fn leave_space(&mut self, context: &beui::native::Context, why: &str) {
+        let Some(over) = self.over.take() else {
+            return;
+        };
+        eprintln!(
+            "be-host: {}, which showed the windows of {}, stopped: {why}",
+            over.app, self.app
+        );
+        let closed = over.opened.iter().copied().map(WindowReport::Closed);
+        self.window_reports.extend(closed);
         context.request_repaint();
     }
 

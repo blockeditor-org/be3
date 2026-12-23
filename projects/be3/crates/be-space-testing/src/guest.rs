@@ -5,6 +5,7 @@ use std::{
 
 use be_lib_geometry::Pos2;
 use be_lib_layers::{LayerId, LayerList, WindowLayers};
+use be_lib_ui_types::input::{Input, decode};
 use be_sdk_root::OwnSurface;
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::guest::{Executor, LocalFuture, spawn};
@@ -27,6 +28,7 @@ struct State {
     gpu: RefCell<Option<(wgpu::Device, wgpu::Queue, Copier)>>,
     /// Its window, which the compositor's fills but for a part until the first picture came.
     size: Cell<Option<WindowSize>>,
+    draws_on: Cell<bool>,
     first: Half,
     last: Half,
 }
@@ -147,7 +149,7 @@ impl Root {
                 }
                 .encode(),
             ),
-            next: None,
+            next: self.0.draws_on.get().then_some(request.time),
             owes: Vec::new(),
             windows: Vec::new(),
             host_input: Vec::new(),
@@ -167,6 +169,17 @@ impl frames::exports::Guest for Root {
 
 impl input::exports::Guest for Root {
     fn deliver(&self, window: Option<u64>, scale: f32, events: Vec<u8>) -> LocalFuture<()> {
+        for event in decode(&events).expect("its host hands it input") {
+            match event.input {
+                Input::Key(key) if key.pressed && key.key == Some(crate::DRAWS_ON) => {
+                    self.0.draws_on.set(true);
+                }
+                Input::Key(key) if key.pressed && key.key == Some(crate::TRAPS) => {
+                    panic!("it was told to trap");
+                }
+                _ => {}
+            }
+        }
         let said = compositor::deliver(window, scale, events);
         Box::pin(async move {
             let _ = said.await;
@@ -200,6 +213,7 @@ impl Guest for Shown {
             waker,
             gpu: RefCell::default(),
             size: Cell::default(),
+            draws_on: Cell::default(),
             first: Half::new(0),
             last: Half::new(1),
         }));

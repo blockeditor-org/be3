@@ -50,6 +50,7 @@ be-host-base = { path = "../be-host-base" }
 be-host-audio = { path = "../be-host-audio" }
 be-host-desktop = { path = "../be-host-desktop" }
 be-host-root = { path = "../be-host-root" }
+be-host-space = { path = "../be-host-space" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-wasm-gpu-host = { path = "../be-wasm-gpu-host" }

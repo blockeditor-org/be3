@@ -63,6 +63,7 @@ members = [
     "projects/be3/crates/be-host-server",
     "projects/be3/crates/be-host-services",
     "projects/be3/crates/be-host-shipped",
+    "projects/be3/crates/be-host-space",
     "projects/be3/crates/be-host-stack",
     "projects/be3/crates/be-host-stack-guest-testing",
     "projects/be3/crates/be-host-stack-instance",

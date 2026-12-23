@@ -600,39 +600,53 @@ fn set_background(
     }
 }
 
-/// Hands `root` its windows' `input`, in order, a call for each run of one window's, each input
-/// with the frame clock's time it was sampled at, counted from `origin` as the frames' are. A
-/// sample's time is the platform's real instant, so while drive's clock is stopped it can be
-/// later than the frame's. The main window is the one the layer list names as none.
+/// What `runs` hands on at once.
+enum Run {
+    /// Input, as `Root::input` takes it.
+    Input {
+        scale: f32,
+        events: Vec<u8>,
+    },
+    Files(be_wasm_root_api::input::FileDrag),
+    Act(be_sdk_api::accessibility::ActionRequest),
+}
+
+/// The windows' `input` in order, each run of one window's input as one, each input with the
+/// frame clock's time it was sampled at, counted from `origin` as the frames' are. A sample's
+/// time is the platform's real instant, so while drive's clock is stopped it can be later than
+/// the frame's. The main window is the one the layer list names as none.
+fn runs(input: Vec<Taken>, origin: Instant) -> impl Iterator<Item = (Option<u64>, Run)> {
+    let mut input = input.into_iter().peekable();
+    std::iter::from_fn(move || {
+        let raw = |window: WindowId| (!window.is_main()).then(|| window.raw());
+        let timed = |input, time: Option<Instant>| Timed {
+            input,
+            time: time.map(|at| nanos(at.saturating_duration_since(origin))),
+        };
+        Some(match input.next()? {
+            Taken::Files(window, drag) => (raw(window), Run::Files(drag)),
+            Taken::Act(window, request) => (raw(window), Run::Act(request)),
+            Taken::Input(window, first, scale, time) => {
+                let mut events = vec![timed(first, time)];
+                while let Some(Taken::Input(_, next, _, time)) = input.next_if(|next| {
+                    matches!(next, Taken::Input(to, _, at, _) if *to == window && *at == scale)
+                }) {
+                    events.push(timed(next, time));
+                }
+                let events = be_lib_ui_types::input::encode(&events);
+                (raw(window), Run::Input { scale, events })
+            }
+        })
+    })
+}
+
+/// Hands `root` its windows' `input` (`runs`).
 fn hand(root: &mut Root, input: Vec<Taken>, origin: Instant) -> Result<(), String> {
-    for run in input.chunk_by(|left, right| match (left, right) {
-        (Taken::Input(left, _, left_scale, _), Taken::Input(right, _, right_scale, _)) => {
-            left == right && left_scale == right_scale
-        }
-        _ => false,
-    }) {
-        match &run[0] {
-            Taken::Files(window, drag) => {
-                root.drag_files((!window.is_main()).then(|| window.raw()), drag.clone())?;
-            }
-            Taken::Act(window, request) => root.act(
-                (!window.is_main()).then(|| window.raw()),
-                be_sdk_api::ops::encode(request),
-            )?,
-            Taken::Input(window, _, scale, _) => {
-                let window = (!window.is_main()).then(|| window.raw());
-                let events: Vec<Timed> = run
-                    .iter()
-                    .filter_map(|taken| match taken {
-                        Taken::Input(_, input, _, time) => Some(Timed {
-                            input: input.clone(),
-                            time: time.map(|at| nanos(at.saturating_duration_since(origin))),
-                        }),
-                        Taken::Files(..) | Taken::Act(..) => None,
-                    })
-                    .collect();
-                root.input(window, *scale, be_lib_ui_types::input::encode(&events))?;
-            }
+    for (window, run) in runs(input, origin) {
+        match run {
+            Run::Input { scale, events } => root.input(window, scale, events)?,
+            Run::Files(drag) => root.drag_files(window, drag)?,
+            Run::Act(request) => root.act(window, be_sdk_api::ops::encode(&request))?,
         }
     }
     Ok(())
@@ -644,7 +658,13 @@ fn hand(root: &mut Root, input: Vec<Taken>, origin: Instant) -> Result<(), Strin
 fn set_clocks(root: &mut Root, held: Option<Instant>) {
     root.hold_clock(held);
     #[cfg(not(target_arch = "wasm32"))]
-    root.pin_wall_clock(beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock));
+    root.pin_wall_clock(pinned_wall_clock());
+}
+
+/// The wall clock, while a test pins it.
+#[cfg(not(target_arch = "wasm32"))]
+fn pinned_wall_clock() -> Option<Duration> {
+    beui::reactive::wall_clock_is_pinned().then(beui::reactive::wall_clock)
 }
 
 /// The cursor the program window `window` asks for, which a layer list names by it.
@@ -845,9 +865,8 @@ impl RootShell {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn start_before_window(&mut self) {
         self.start_root();
-        let over = self.over.as_mut().and_then(|over| over.root.as_mut());
-        let prepared = self.root.iter_mut().chain(over).try_for_each(Root::prepare);
-        if let Err(why) = prepared {
+        let prepared = self.root.as_mut().map(Root::prepare);
+        if let Some(Err(why)) = prepared {
             self.stopped(&format!("it did not start: {why}"));
         }
     }
@@ -881,10 +900,7 @@ impl RootShell {
             Err(why) => self.stopped(&format!("it did not start: {why}")),
         }
         if let Some(over) = &mut self.over
-            && let Err(why) = over.start(
-                self.core.data_dir.join(be_host_root::GRANTED_FILES),
-                self.sim.as_ref(),
-            )
+            && let Err(why) = over.start(self.sim.as_ref())
         {
             let why = format!(
                 "{}, which shows its windows, did not start: {why}",
@@ -923,7 +939,7 @@ impl RootShell {
         self.root = None;
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(over) = &mut self.over {
-            over.root = None;
+            over.space = None;
         }
         self.let_go_of_root();
     }
@@ -1074,25 +1090,12 @@ impl RootShell {
             context.pacing().last_prepared().map(since),
         );
         self.pass += 1;
-        // What the window shows is asked of the root it shows.
-        #[cfg(not(target_arch = "wasm32"))]
-        let shown = match &mut self.over {
-            Some(over) => over.root.as_mut().unwrap_or(&mut *root),
-            None => &mut *root,
-        };
-        #[cfg(target_arch = "wasm32")]
-        let shown = &mut *root;
-        if self.painting
-            && let Err(why) = shown.ask_paintings()
-        {
+        if let Err(why) = self.ask_shown() {
             return self.stopped(&why);
         }
-        if let Some(at) = self.hit_at.take() {
-            if let Err(why) = shown.ask_hit(None, at.x, at.y) {
-                return self.stopped(&why);
-            }
-            self.hitting = true;
-        }
+        let Some(root) = &mut self.root else {
+            return;
+        };
         let deadline = origin
             + self
                 .clock
@@ -1294,6 +1297,29 @@ impl RootShell {
                 take_acts(&mut self.input, WindowId::MAIN, context, acts);
             }
         }
+    }
+
+    /// Asks the root the window shows what it painted and what a press reaches, as drive does.
+    fn ask_shown(&mut self) -> Result<(), String> {
+        let hit = self.hit_at.take();
+        self.hitting |= hit.is_some();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(space) = self.over.as_ref().and_then(|over| over.space.as_ref()) {
+            if self.painting {
+                space.ask_paintings();
+            }
+            if let Some(at) = hit {
+                space.ask_hit(at.x, at.y);
+            }
+            return Ok(());
+        }
+        let Some(root) = &mut self.root else {
+            return Ok(());
+        };
+        if self.painting {
+            root.ask_paintings()?;
+        }
+        hit.map_or(Ok(()), |at| root.ask_hit(None, at.x, at.y))
     }
 
     /// The host's own window, as a frame is drawn in it.
@@ -1664,8 +1690,12 @@ impl RootShell {
             crate::android_activity::root_shown();
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.surfaces
-            .show(self.core.desktop, root, list, &mut self.document);
+        self.surfaces.show(
+            self.core.desktop,
+            window::textures(root, &list),
+            list,
+            &mut self.document,
+        );
         #[cfg(target_arch = "wasm32")]
         if let Err(why) = self.surfaces.show(root, list, context, &mut self.document) {
             self.stopped(&why);
@@ -1749,6 +1779,12 @@ impl RootShell {
         #[cfg(not(target_arch = "wasm32"))]
         if self.over.is_some() && self.root.as_ref().is_some_and(Root::drawing) {
             busy.push(format!("the root {} draws a frame", self.app));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(over) = &self.over
+            && over.space.as_ref().is_some_and(be_host_space::Space::busy)
+        {
+            busy.push(format!("the root {} has a frame to draw", over.app));
         }
         for why in &self.owes {
             busy.push(format!("the root {} owes a frame: {why}", self.app));
@@ -1949,7 +1985,7 @@ impl beui::native::Program for RootShell {
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let next = [self.next, self.over.as_ref().and_then(|over| over.next)];
+        let next = [self.next, self.over.as_ref().and_then(space::Over::next)];
         #[cfg(target_arch = "wasm32")]
         let next = [self.next];
         match next.into_iter().flatten().min() {
@@ -2234,7 +2270,7 @@ impl beui::native::Program for RootShell {
         self.root = None;
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(over) = &mut self.over {
-            over.root = None;
+            over.space = None;
         }
         if self.core.desktop {
             Host::exiting();
