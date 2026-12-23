@@ -297,8 +297,9 @@ pub struct DockKept {
     pub restore: Callback<DockState>,
 }
 
-/// Saves the layout of the dock a `DockHost` hosts below it, as it would a joined one: the first
-/// locally hosted `Docking` claims it (a dock nested in that one joins it and claims none).
+/// Saves the layout of the dock below it, whether a `DockHost` hosts it or a platform does: the
+/// first `Docking` that claims a slot claims it (a dock nested in that one joins it and claims
+/// none).
 /// be-sdk-beui provides one in every editor's frame; an owner that saves its dock itself provides
 /// `DockKeeper::none()` above it.
 #[derive(Clone)]

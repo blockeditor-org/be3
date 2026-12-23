@@ -1570,17 +1570,17 @@ pub fn Docking(
     });
     let slot = use_context::<DockHostSlot>();
     let joined = use_dock_join().and_then(|join| join.claim());
-    let (link, nests, local) = match joined {
-        Some(link) => (link, false, false),
+    let (link, nests) = match joined {
+        Some(link) => (link, false),
         None => {
             let slot = slot.expect("a Docking is built under a DockHost or inside a dock's tab");
             let link = slot
                 .claim()
                 .expect("a DockHost hosts one Docking; give each Docking a DockHost of its own");
-            (link, true, slot.is_local())
+            (link, true)
         }
     };
-    let keeper = match local {
+    let keeper = match nests {
         true => use_context::<DockKeeper>().and_then(|keeper| keeper.claim()),
         false => None,
     };

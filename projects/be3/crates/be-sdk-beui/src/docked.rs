@@ -70,13 +70,17 @@ impl Drop for DockedTabs {
 
 impl DockedTabs {
     pub(crate) fn provide_slot(
-        &self,
-        link: Rc<dyn DockHostLink>,
-        docked: bool,
+        self: &Rc<Self>,
         host: &EditorHost,
         editor: Editor,
+        frame: ReadSignal<Vec<MenuNode>>,
+        docked: bool,
     ) {
-        provide_context(saved::keeper(host.clone(), editor, self.kept.handle()));
+        let link = self.link(host.clone(), editor, frame, docked);
+        provide_context(match docked {
+            true => saved::joined_keeper(Rc::downgrade(&link), editor),
+            false => saved::keeper(host.clone(), editor, self.kept.handle()),
+        });
         beui::dock::provide_dock_chrome(editor.chrome_shown());
         self.built.set(Some(docked));
         match docked {
@@ -118,13 +122,13 @@ impl DockedTabs {
         self.revision.notify();
     }
 
-    pub(crate) fn link(
+    fn link(
         self: &Rc<Self>,
         host: EditorHost,
         editor: Editor,
         frame: ReadSignal<Vec<MenuNode>>,
         docked: bool,
-    ) -> Rc<dyn DockHostLink> {
+    ) -> Rc<ProtocolLink> {
         let frame = create_memo(move || match editor.frame_child_menu() {
             Some(child) => child.get(),
             None => frame.get(),
@@ -153,9 +157,6 @@ impl DockedTabs {
             joining: RefCell::default(),
         });
         *self.link.borrow_mut() = Some(Rc::clone(&link));
-        if docked {
-            saved::keep_joined(&link, editor);
-        }
         let menus = link.menus.handle();
         let sizes = link.bar_sizes.read_only();
         let menued = Rc::downgrade(&link);

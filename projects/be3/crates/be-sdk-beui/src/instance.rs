@@ -160,8 +160,7 @@ impl<A: BeuiRoot> Parts<A> {
         let tabs = Rc::clone(&self.docked);
         let host = self.host.clone();
         RenderFn::new(move |_: WindowHandle| {
-            let link = tabs.link(host.clone(), editor, chrome.listed(), docked);
-            tabs.provide_slot(link, docked, &host, editor);
+            tabs.provide_slot(&host, editor, chrome.listed(), docked);
             let custom = Rc::clone(&custom);
             let view: Rc<dyn Fn() -> beui::styled::Root> =
                 Rc::new(move || match custom.borrow_mut().take() {

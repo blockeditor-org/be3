@@ -40,7 +40,17 @@ pub(super) fn dock_layout_key(block_type: uuid::Uuid) -> String {
     format!("{}/frame", block_type.simple())
 }
 
-pub(super) fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
+/// Keeps the layout of the dock declared through `link`, as the host's holds it.
+pub(super) fn joined_keeper(link: Weak<ProtocolLink>, editor: Editor) -> DockKeeper {
+    DockKeeper::new(move |_| {
+        if let Some(link) = link.upgrade() {
+            link.saving.seen.replace(None);
+            keep_joined(&link, editor);
+        }
+    })
+}
+
+fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     let declares = link.declares.handle();
     let declaring = link.declaring.read_only();
     let pushed = link.pushed;
