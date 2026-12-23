@@ -210,7 +210,8 @@ impl Root {
         let window = self.window.get();
         let surface = BeuiSurface::new(
             &beui,
-            OwnSurface::new(PALETTE_SURFACE, window.whole()),
+            PALETTE_SURFACE,
+            window.whole(),
             window.pixels_per_point,
             move || waker.wake(),
             move || {
@@ -618,7 +619,7 @@ impl Root {
     pub(super) fn palette_frame(&self) {
         if let Some(palette) = &mut *self.palette.borrow_mut() {
             // The palette is a convenience: one that cannot be drawn shows nothing.
-            let _ = palette.surface.frame();
+            palette.surface.frame();
         }
     }
 
@@ -669,7 +670,7 @@ impl Root {
     pub(super) fn palette_painted(&self) -> Option<(u64, Painting)> {
         let palette = self.palette.borrow();
         let surface = &palette.as_ref()?.surface;
-        Some((u64::from(surface.id()), surface.painting()?))
+        surface.paintings().into_iter().next()
     }
 
     /// The input method area of the palette's search field, while it has the keyboard.

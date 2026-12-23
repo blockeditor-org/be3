@@ -24,7 +24,8 @@ use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
     stacked, tab_menu,
 };
-use be_sdk_root::{Hosted, Interceptor, OUTERMOST, RootBody, outermost_in};
+use be_sdk_beui_root::{Canvas, CanvasPart};
+use be_sdk_root::{Hosted, Interceptor, OUTERMOST, Piece, RootBody, outermost_in};
 use beui::WindowId;
 use beui::dock::{
     DockHostSlot, DockPaneControl, DockTabControl, dock_menu, use_dock_pane, use_dock_tab,
@@ -32,7 +33,7 @@ use beui::dock::{
 use beui::native::{Embed, EmbedSlot};
 
 use super::*;
-use crate::DOCK_SURFACE;
+use crate::{DOCK_SURFACE, dock_surface};
 
 /// The document drawing the root's dock.
 pub(super) struct RootDock {
@@ -49,6 +50,8 @@ pub(super) struct RootDock {
     watched: WatchedScreen,
     /// Whether something of it kept the keyboard when last asked (`traps_keyboard`).
     trapped: bool,
+    /// What each window shows of its surface.
+    pieces: Vec<Piece>,
 }
 
 #[derive(Default)]
@@ -124,22 +127,34 @@ impl Held {
     }
 }
 
-/// What the displays `shown` take of the desktop together, and the most pixels a point any has.
-fn span(shown: &[DisplayShown]) -> (Rect, f32) {
+/// What the displays `shown` take of the desktop together.
+fn span(shown: &[DisplayShown]) -> Rect {
     let areas = shown.iter().map(DisplayShown::clear);
-    let whole = areas
+    areas
         .reduce(|whole, area| whole.union(area))
-        .unwrap_or(Rect::ZERO);
-    let raster = shown
-        .iter()
-        .map(|shown| shown.size.pixels_per_point)
-        .fold(0.0, f32::max);
-    (whole, raster)
+        .unwrap_or(Rect::ZERO)
 }
 
-fn pixels(area: Rect, raster: f32) -> (u32, u32) {
-    let side = |length: f32| ((length * raster).round() as u32).max(1);
-    (side(area.width()), side(area.height()))
+/// What a dock over `whole` is drawn on: a surface on each display `shown`, at its own scale, laid
+/// out once at the lowest of them.
+fn canvas(shown: &[DisplayShown], whole: Rect) -> Canvas {
+    let scales = shown.iter().map(|shown| shown.size.pixels_per_point);
+    let raster = scales.reduce(f32::min).unwrap_or(1.0);
+    let parts = shown.iter().map(|shown| CanvasPart {
+        surface: dock_surface(shown.window),
+        area: shown.clear().translate(-whole.min.to_vec2()),
+        raster: shown.size.pixels_per_point,
+    });
+    let all = CanvasPart {
+        surface: DOCK_SURFACE,
+        area: whole,
+        raster,
+    };
+    Canvas {
+        size: all.size(),
+        raster,
+        parts: parts.collect(),
+    }
 }
 
 /// The areas of `shown` from the corner of `whole`, by the displays' numbers.
@@ -163,11 +178,23 @@ impl RootDock {
         around: Around,
         input: Option<&ScreenInputState>,
     ) {
-        let (whole, raster) = span(shown);
-        let size = pixels(whole, raster);
+        let whole = span(shown);
         self.at = whole.min;
-        if self.surface.size() != (size, raster) {
-            self.surface.resize(size, raster);
+        let canvas = canvas(shown, whole);
+        let parts = canvas.parts.iter().zip(shown);
+        self.pieces = parts
+            .map(|(part, shown)| Piece {
+                window: shown.window,
+                surface: part.surface,
+                size: part.size(),
+                area: Rect::from_min_size(
+                    Pos2::ZERO + part.area.min.to_vec2() * canvas.raster,
+                    part.area.size() * canvas.raster,
+                ),
+            })
+            .collect();
+        if *self.surface.canvas() != canvas {
+            self.surface.show_on(canvas);
         }
         let held = self.around;
         if held.with_untracked(|held| *held != around) {
@@ -347,8 +374,13 @@ impl RootDock {
         self.surface.next()
     }
 
-    pub(super) fn painted(&self) -> Option<(u64, Painting)> {
-        Some((u64::from(DOCK_SURFACE), self.surface.painting()?))
+    pub(super) fn painted(&self) -> Vec<(u64, Painting)> {
+        self.surface.paintings()
+    }
+
+    /// What each window shows of its surface.
+    pub(super) fn pieces(&self) -> Vec<Piece> {
+        self.pieces.clone()
     }
 
     /// The input method's area while `layer`, showing it, has the focus.
@@ -401,7 +433,7 @@ impl Root {
 
     /// What the root's dock goes by while the session `hosted` shows on `shown`.
     fn around(&self, hosted: &Hosted, shown: &[DisplayShown]) -> Around {
-        let (whole, _) = span(shown);
+        let whole = span(shown);
         Around {
             displays: within(shown, whole),
             corner: whole.min + self.displays.borrow().origin(),
@@ -422,13 +454,13 @@ impl Root {
         let around = self.around(hosted, shown);
         let waker = self.waker.clone();
         let held = Rc::new(Held::default());
-        let (whole, raster) = span(shown);
+        let whole = span(shown);
         let made = Rc::new(Cell::new(None));
         let (making, desk) = (Rc::clone(&made), Rc::clone(&held));
-        let mut surface = BeuiSurface::new(
+        let mut surface = BeuiSurface::over(
             beui,
-            OwnSurface::new(DOCK_SURFACE, pixels(whole, raster)),
-            raster,
+            DOCK_SURFACE,
+            canvas(shown, whole),
             move || waker.wake(),
             move || {
                 let heard = create_trigger();
@@ -453,6 +485,7 @@ impl Root {
             at: whole.min,
             watched: WatchedScreen::default(),
             trapped: false,
+            pieces: Vec::new(),
         })
     }
 
@@ -470,9 +503,7 @@ impl Root {
         };
         let around = self.around(hosted, shown);
         dock.show_on(shown, around, self.screen_input.borrow().as_ref());
-        dock.surface
-            .frame()
-            .expect("the root draws its dock with beui");
+        dock.surface.frame();
         for (of, id) in dock.held.picked.take() {
             if let ActionOf::DockTab(tab) = of {
                 children.pick_docked(&hosted.app, tab.tab, id);

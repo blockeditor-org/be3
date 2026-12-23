@@ -391,9 +391,7 @@ impl Root {
         let mut layers = Vec::new();
         for held in self.panels.borrow_mut().iter_mut() {
             // A panel that cannot be drawn shows nothing in its place.
-            if held.surface.frame().is_err() {
-                continue;
-            }
+            held.surface.frame();
             let id = held.surface.id();
             layers.push((
                 held.key,
@@ -563,7 +561,8 @@ impl Root {
         };
         let mut surface = BeuiSurface::new(
             &beui,
-            OwnSurface::new(id, pixels),
+            id,
+            pixels,
             place.raster,
             move || waker.wake(),
             move || match panel {
@@ -738,7 +737,7 @@ impl Root {
         self.panels
             .borrow()
             .iter()
-            .filter_map(|held| Some((u64::from(held.surface.id()), held.surface.painting()?)))
+            .flat_map(|held| held.surface.paintings())
             .collect()
     }
 }

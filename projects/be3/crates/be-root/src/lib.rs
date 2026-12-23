@@ -192,6 +192,12 @@ pub const DOCK_LAYER: LayerId = LayerId(12);
 /// dock on, whose tabs, windows and bars show the session's editor's views through it.
 pub const DOCK_SURFACE: u32 = 13;
 
+/// The surface `DOCK_SURFACE` is drawn on in `window`, by the root's id for it, none for the
+/// host's own.
+pub fn dock_surface(window: Option<u64>) -> u32 {
+    window.map_or(14, |window| (1 << 30) + window as u32)
+}
+
 /// A surface of the root's own the size of the window that beui draws the session's notice on:
 /// its app loading, or why it stopped.
 pub const SESSION_NOTICE_SURFACE: u32 = 11;

@@ -65,7 +65,7 @@
 mod camera;
 mod children;
 mod desktop;
-pub use desktop::DisplayWindow;
+pub use desktop::{DisplayWindow, Piece};
 mod embedded;
 mod floating;
 pub use floating::{DisplayRoom, WindowRoom};
@@ -458,6 +458,13 @@ impl Embedding {
     /// this is called the host's own window is the only one, and its points the space's.
     pub fn show_in(&mut self, windows: Vec<DisplayWindow>) {
         self.desktop.show_in(windows);
+    }
+
+    /// The root's surface `whole` is drawn in `pieces` from now on, one for each window showing
+    /// part of it: its layers go on naming it, and so input reaches it whole, but its host shows
+    /// the pieces. Whole again with none.
+    pub fn show_pieces(&mut self, whole: u32, pieces: Vec<Piece>) {
+        self.desktop.show_pieces(whole, pieces);
     }
 
     /// Where the windows its apps open are kept from now on, which moves those it keeps out of
@@ -1688,7 +1695,7 @@ impl Embedding {
     }
 
     /// Takes in the trees of the root's own surfaces, `own`: every surface it has now with what
-    /// its frames changed (`BeuiSurface::take_description`), each kept whether its layer shows or
+    /// its frames changed (`BeuiSurface::take_descriptions`), each kept whether its layer shows or
     /// not, for `describe` to graft in the windows showing them.
     pub fn own_described(&mut self, own: Vec<OwnTree>) {
         use be_sdk_app_host::accessibility::Graft;
@@ -1752,18 +1759,18 @@ impl Embedding {
         let origin = self.origin(window);
         // A surface drawn in several layers is all in the window of its first.
         let mut told = be_lib_stable_hash::HashSet::default();
-        let layers: Vec<Layer> = self
+        let layers: Vec<(bool, Layer)> = self
             .windows
             .layers(space)
             .iter()
             .filter(|layer| layer.shown && self.windows.keyable(space, layer.id))
             .filter(|layer| told.insert(layer.surface))
             .filter(|layer| !self.desktop.shows(window) || self.desktop.describes(window, layer))
-            .cloned()
-            .map(|mut layer| {
-                layer.transform.x -= origin.x;
-                layer.transform.y -= origin.y;
-                layer
+            .map(|layer| {
+                let mut shown = self.desktop.pieced(window, layer);
+                shown.transform.x -= origin.x;
+                shown.transform.y -= origin.y;
+                (focused == Some(layer.surface), shown)
             })
             .collect();
         let mut nodes = Vec::new();
@@ -1777,7 +1784,7 @@ impl Embedding {
         // graft's focus counts only while its screen has the keyboard, `has_keyboard`): of
         // those, the one grafted last, drawn over the rest, holds it.
         let mut inner = None;
-        for layer in &layers {
+        for (focused, layer) in &layers {
             // A surface's pixel (0, 0) is drawn at its layer's origin: each screen and each of
             // the root's own surfaces is a surface of its own.
             let placing = Placing {
@@ -1790,7 +1797,7 @@ impl Embedding {
             let grafted = match layer.surface {
                 Surface::Root(surface) => self.own_trees.get_mut(&surface).map(|(_, graft)| {
                     let full = left_out || !graft.grafted_yet();
-                    graft.grafted(placing, focused == Some(layer.surface), full)
+                    graft.grafted(placing, *focused, full)
                 }),
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     self.apps
@@ -1810,7 +1817,7 @@ impl Embedding {
             );
             children.push(grafted.root);
             nodes.extend(grafted.nodes);
-            if focused == Some(layer.surface) {
+            if *focused {
                 focus = grafted.focus.or(Some(grafted.root));
             }
             inner = grafted.focus.or(inner);
@@ -1867,10 +1874,12 @@ impl Embedding {
         for layer in layers {
             match layer.surface {
                 Surface::Root(surface) => {
-                    let mapped = self
-                        .own_trees
-                        .get(&surface)
-                        .and_then(|(_, graft)| graft.app_request(request.clone()));
+                    let pieces = self.desktop.pieces(layer.surface).iter();
+                    let mapped = pieces
+                        .map(|piece| piece.surface)
+                        .chain([surface])
+                        .filter_map(|shown| self.own_trees.get(&shown))
+                        .find_map(|(_, graft)| graft.app_request(request.clone()));
                     if let Some(mapped) = mapped {
                         let told = take_keyboard(self, &layer);
                         return Acted::Own(surface, mapped, told);

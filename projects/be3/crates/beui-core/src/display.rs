@@ -179,6 +179,25 @@ impl Display {
         })
     }
 
+    /// This display with `shapes` for its own, each at the place of the one it stands for, and
+    /// what `child` gives for its children.
+    pub(crate) fn redrawn(
+        &self,
+        shapes: Rc<[Shape]>,
+        child: &impl Fn(NodeId) -> Option<Rc<Display>>,
+    ) -> Self {
+        let parts = rechilded(&self.parts, child).unwrap_or_else(|| copied(&self.parts));
+        Self {
+            document: self.document,
+            node: self.node,
+            key: self.key,
+            shapes,
+            bounds: bounds_of(&parts),
+            count: self.count,
+            parts,
+        }
+    }
+
     pub fn children(&self) -> Vec<(NodeId, Vec2, &Rc<Display>)> {
         let mut children = Vec::new();
         collect_children(&self.parts, &mut children);

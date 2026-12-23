@@ -17,7 +17,7 @@ use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
 use be_sdk_api::Fonts;
 use be_sdk_beui_root::{BeuiRoot, BeuiSurface};
-use be_sdk_root::{Delivery, Embedding, OwnSurface, Wants};
+use be_sdk_root::{Delivery, Embedding, Wants};
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_host_types::Notice;
 use be_wasm_ops::guest::{Executor, LocalFuture};
@@ -50,12 +50,12 @@ use beui::{
 use crate::{
     ADD_ACCOUNT_TITLE, AGENTS_TITLE, CARRIED_LAYER, CARRIED_SURFACE, CLOCK_AHEAD_TOAST,
     CONTACTS_TITLE, DIALOG_LAYER, DIALOG_SURFACE, DISCARD_TITLE, DISCARD_UNSENT_TITLE, DOCK_LAYER,
-    FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON, MENU_LAYER,
-    MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE, PAIRING_TITLE,
-    PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE, REMOVE_CONTACT_TITLE, REMOVE_MEMBER_TITLE,
-    ROOT_LAYER, ROOT_SURFACE, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE, SIGN_IN_TITLE, SLOW_SAVE,
-    SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER, TOAST_SURFACE, UNSENT_TITLE,
-    lock_layer, lock_surface,
+    DOCK_SURFACE, FAILURE_TITLE, INVITATIONS_TITLE, KEEP_DISPLAY_TITLE, MEMBERS_TITLE, MENU_BUTTON,
+    MENU_LAYER, MENU_SURFACE, ONBOARDING_LAYER, ONBOARDING_SURFACE, ORGANIZATIONS_TITLE,
+    PAIRING_TITLE, PALETTE_LAYER, REAUTH_TITLE, RECOVERY_TITLE, REMOVE_CONTACT_TITLE,
+    REMOVE_MEMBER_TITLE, ROOT_LAYER, ROOT_SURFACE, SESSION_NOTICE_SURFACE, SHARE_LINK_TITLE,
+    SIGN_IN_TITLE, SLOW_SAVE, SLOW_SAVE_TITLE, SLOW_SAVE_TOAST, STATISTICS_TITLE, TOAST_LAYER,
+    TOAST_SURFACE, UNSENT_TITLE, lock_layer, lock_surface,
 };
 
 mod arguments;
@@ -713,7 +713,8 @@ impl Root {
         let backdrop = Rc::clone(&self.backdrop);
         let mut own = BeuiSurface::new(
             &beui,
-            OwnSurface::new(ROOT_SURFACE, window.whole()),
+            ROOT_SURFACE,
+            window.whole(),
             window.pixels_per_point,
             move || waker.wake(),
             move || {
@@ -739,7 +740,8 @@ impl Root {
         };
         let mut toasts = BeuiSurface::new(
             &beui,
-            OwnSurface::new(TOAST_SURFACE, window.whole()),
+            TOAST_SURFACE,
+            window.whole(),
             window.pixels_per_point,
             move || waker.wake(),
             move || {
@@ -776,7 +778,8 @@ impl Root {
         let parts = self.menu_parts(MENU_SURFACE);
         let mut menu = BeuiSurface::new(
             &beui,
-            OwnSurface::new(MENU_SURFACE, window.whole()),
+            MENU_SURFACE,
+            window.whole(),
             window.pixels_per_point,
             move || waker.wake(),
             move || {
@@ -795,7 +798,8 @@ impl Root {
         let reload = Rc::clone(&self.session_reload);
         let mut notice = BeuiSurface::new(
             &beui,
-            OwnSurface::new(SESSION_NOTICE_SURFACE, window.whole()),
+            SESSION_NOTICE_SURFACE,
+            window.whole(),
             window.pixels_per_point,
             move || waker.wake(),
             move || {
@@ -1484,7 +1488,8 @@ impl Root {
         let closes = closing.clone();
         let mut surface = BeuiSurface::new(
             &beui,
-            OwnSurface::new(ONBOARDING_SURFACE, self.window.get().whole()),
+            ONBOARDING_SURFACE,
+            self.window.get().whole(),
             self.window.get().pixels_per_point,
             move || waker.wake(),
             move || {
@@ -1597,7 +1602,8 @@ impl Root {
         let state = state.clone();
         let mut surface = BeuiSurface::new(
             beui,
-            OwnSurface::new(lock_surface(window.window), window.size.whole()),
+            lock_surface(window.window),
+            window.size.whole(),
             window.size.pixels_per_point,
             move || waker.wake(),
             move || {
@@ -2132,7 +2138,8 @@ impl Root {
         let dismissing = Rc::clone(&closed);
         let mut surface = BeuiSurface::new(
             &beui,
-            OwnSurface::new(DIALOG_SURFACE, self.window.get().whole()),
+            DIALOG_SURFACE,
+            self.window.get().whole(),
             self.window.get().pixels_per_point,
             move || waker.wake(),
             move || {
@@ -2689,8 +2696,7 @@ impl frames::exports::Guest for Root {
                 .borrow_mut()
                 .as_mut()
                 .map(|own| {
-                    own.frame()
-                        .expect("the root draws its own surface with beui");
+                    own.frame();
                     own.layer(ROOT_LAYER, pos2(0.0, 0.0))
                 })
                 .expect("the root made its own surface");
@@ -2708,34 +2714,23 @@ impl frames::exports::Guest for Root {
             root.palette_frame();
             root.settle_carried();
             if let Some(toasts) = &mut *root.toasts.borrow_mut() {
-                toasts.frame().expect("the root draws its toasts with beui");
+                toasts.frame();
             }
             if let Some(menu) = &mut *root.menu.borrow_mut() {
-                menu.frame().expect("the root draws its menu with beui");
+                menu.frame();
             }
             if let Some(notice) = &mut *root.session_notice.borrow_mut() {
-                notice
-                    .frame()
-                    .expect("the root draws its session's notice with beui");
+                notice.frame();
             }
             if let Some(dialog) = &mut *root.dialog.borrow_mut() {
-                dialog
-                    .surface
-                    .frame()
-                    .expect("the root draws its dialog with beui");
+                dialog.surface.frame();
             }
             if let Some(accounts) = &mut *root.onboarding.borrow_mut() {
-                accounts
-                    .surface
-                    .frame()
-                    .expect("the root draws its accounts with beui");
+                accounts.surface.frame();
             }
             if let Some(locked) = &mut *root.lock.borrow_mut() {
                 for screen in &mut locked.screens {
-                    screen
-                        .surface
-                        .frame()
-                        .expect("the root draws its lock screen with beui");
+                    screen.surface.frame();
                 }
             }
             // The dialog's own actions closed it: gone from this frame already.
@@ -2853,6 +2848,10 @@ impl frames::exports::Guest for Root {
             root.embedding.borrow_mut().intercept_for(interceptor);
             let dock = root.dock.borrow().as_ref().map(dock::RootDock::interceptor);
             root.embedding.borrow_mut().intercept_by(dock);
+            let pieces = root.dock.borrow().as_ref().map(dock::RootDock::pieces);
+            root.embedding
+                .borrow_mut()
+                .show_pieces(DOCK_SURFACE, pieces.unwrap_or_default());
             let mut own = Vec::new();
             root.each_surface(&mut |surface| own.push((surface.id(), surface.serial())));
             let told = root.embedding.borrow_mut().own_surfaces(own);
@@ -3175,17 +3174,11 @@ impl Root {
     }
 
     /// What each surface of its own changed of its tree since last asked, by its id and serial
-    /// (`BeuiSurface::take_description`): every one there is, so the trees of those that went
+    /// (`BeuiSurface::take_descriptions`): every one there is, so the trees of those that went
     /// are let go (`Embedding::describe`).
     fn described(&self) -> Vec<be_sdk_root::OwnTree> {
         let mut trees = Vec::new();
-        self.each_surface(&mut |surface| {
-            trees.push(be_sdk_root::OwnTree {
-                surface: surface.id(),
-                serial: surface.serial(),
-                update: surface.take_description(),
-            });
-        });
+        self.each_surface(&mut |surface| trees.extend(surface.take_descriptions()));
         trees
     }
 }
@@ -3219,7 +3212,7 @@ impl paintings::exports::Guest for Root {
             };
             (u64::from(own.id()), painting)
         });
-        let painted = |surface: &BeuiSurface| Some((u64::from(surface.id()), surface.painting()?));
+        let painted = |surface: &BeuiSurface| surface.paintings().into_iter().next();
         // Its toasts only while one shows, as its layer list shows them.
         let toasts = self
             .toasts
@@ -3258,7 +3251,11 @@ impl paintings::exports::Guest for Root {
             Some(_) => self.session_notice.borrow().as_ref().and_then(painted),
             None => None,
         };
-        let dock = self.dock.borrow().as_ref().and_then(|dock| dock.painted());
+        let dock = self.dock.borrow();
+        let dock = dock
+            .as_ref()
+            .map(dock::RootDock::painted)
+            .unwrap_or_default();
         let session = self.session_screens();
         let pictures = self.session_pictures();
         let panels = self.panels_painted();
