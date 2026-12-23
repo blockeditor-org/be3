@@ -326,10 +326,10 @@ pub struct RootShell {
     origin: Option<Instant>,
     /// When the root wants its next frame, in its time, as its last frame said.
     next: Option<Duration>,
-    /// Once the system stops it, when it closes whatever is still unsaved and when it asks the
-    /// root again, on the frame clock (`stopped_by_the_system`).
+    /// Once the system stops it, when on the frame clock it closes whatever is still unsaved
+    /// (`stopped_by_the_system`).
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    closes_by: Option<(Duration, Duration)>,
+    closes_by: Option<Duration>,
     /// What the root owes now, as its last frame said (`frame-done.owes`): be-host is busy
     /// while it names something.
     owes: Vec<String>,
@@ -1828,27 +1828,31 @@ impl RootShell {
     fn unsaved_here(&self) -> bool {
         self.in_step.as_ref().is_some_and(|said| said.unsaved)
     }
+
+    /// Whether what a person just did may not have reached what the root runs yet, so nothing says
+    /// it is unsaved: input the root's next frame takes, or work the root or its apps have left.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn in_flight(&mut self) -> bool {
+        let unsettled = |root: &Root| root.apps_unsettled().is_some();
+        !self.window_input().is_empty()
+            || !self.owes.is_empty()
+            || self.root.as_ref().is_some_and(unsettled)
+    }
 }
 
 impl RootShell {
-    /// Whether the window closes at `time`, as the system stops be-host: the root, asked every
-    /// `stopping::ASK`, closes it once everything is saved (`host-command.close`), and has
-    /// `stopping::WAIT` to. Asked once, it would wait for the person where an edit was still on
-    /// its way.
+    /// Whether the window closes at `time`, as the system stops be-host: the root, told so once,
+    /// closes it once everything is saved (`host-command.close`), and has `stopping::WAIT` to.
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     fn stopped_by_the_system(&mut self, context: &beui::native::Context, time: Duration) -> bool {
         let Some(root) = &mut self.root else {
             return true;
         };
-        let (by, asks) = self
-            .closes_by
-            .get_or_insert((time + crate::stopping::WAIT, time));
-        if time >= *asks {
-            *asks = time + crate::stopping::ASK;
-            root.ask_close();
-        }
-        let (by, next) = (*by, (*by).min(*asks));
-        context.request_repaint_after(next.saturating_sub(time));
+        let by = *self.closes_by.get_or_insert_with(|| {
+            root.stopping();
+            time + crate::stopping::WAIT
+        });
+        context.request_repaint_after(by.saturating_sub(time));
         time >= by
     }
 
@@ -2270,12 +2274,18 @@ impl beui::native::Program for RootShell {
         None
     }
 
-    /// While what the root runs has changes not saved yet (`unsaved_here`), the root asks the
+    /// While what the root runs has changes not saved yet (`unsaved_here`), or something a person
+    /// did may still be on its way to make some (`in_flight`), the root asks the
     /// person about them, and closes the host once they answer (`host.close-asked`,
     /// `host-command.close`). Else the platform decides (`Platform::close_requested`), as with no
-    /// root running, so the page, whose tab's close must answer at once, answers then.
+    /// root running. The page, whose tab's close must answer at once, answers by what is unsaved
+    /// alone.
     fn close_requested(&mut self) -> bool {
-        let asks = self.unsaved_here() && !self.core.leaving();
+        #[cfg(not(target_arch = "wasm32"))]
+        let asks = self.unsaved_here() || self.in_flight();
+        #[cfg(target_arch = "wasm32")]
+        let asks = self.unsaved_here();
+        let asks = asks && !self.core.leaving();
         match &mut self.root {
             Some(root) if asks => {
                 eprintln!("be-host: closing asks the root, which counts what is unsaved");

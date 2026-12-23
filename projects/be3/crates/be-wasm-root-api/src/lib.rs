@@ -253,6 +253,17 @@ pub mod host {
         OpenInspector,
     }
 
+    /// How a host was asked to close (`close-asked`).
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct CloseAsked {
+        /// How many times it was: never 0 once asked.
+        pub times: u64,
+        /// Whether the system stops it, so nobody can answer: the root asks nothing, and closes
+        /// it once everything is saved.
+        pub stopping: bool,
+    }
+
     /// Display settings that just changed, which the person keeps or reverts:
     /// the platform's, so a capability of its own.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -542,13 +553,12 @@ pub mod host {
         /// The person chose `action` on the lock screen, which the host does if
         /// the session is locked and offers it.
         async fn lock_power(action: PowerAction);
-        /// How many times the host was asked to close (its window's close, a
-        /// login session's log out), once it differs from `seen`: the root
+        /// How the host was asked to close (its window's close, a login
+        /// session's log out), once its times differ from `seen`: the root
         /// asks the person to discard the changes not saved yet, if any
-        /// (`saving`), and closes it (`host-command.close`). Never 0 once
-        /// asked.
+        /// (`saving`), and closes it (`host-command.close`).
         #[standing]
-        async fn close_asked(seen: u64) -> u64;
+        async fn close_asked(seen: u64) -> CloseAsked;
         /// Whether the host asks the person to keep display settings, once it
         /// differs from the generation `seen`, as `notices` answers: at once for
         /// any other generation, such as 0.

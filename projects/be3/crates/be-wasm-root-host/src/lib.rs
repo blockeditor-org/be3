@@ -257,10 +257,10 @@ struct Core<G> {
     window_watchers: Vec<Reply<be_wasm_root_api::ProgramWindows>>,
     /// The windows the root asked to close (`host.close-window`), until the host takes them.
     window_closes: Vec<u64>,
-    /// How many times the host was asked to close, which `host.close-asked` answers.
-    close_asked: u64,
+    /// How the host was asked to close, which `host.close-asked` answers.
+    close_asked: be_wasm_root_api::host::CloseAsked,
     /// The root's `host.close-asked` calls waiting for it to change from what they saw.
-    close_watchers: Vec<Reply<u64>>,
+    close_watchers: Vec<Reply<be_wasm_root_api::host::CloseAsked>>,
     /// Whether the host asks to keep display settings, which `host.displays` answers.
     displays: be_wasm_root_api::DisplayState,
     /// The root's `host.displays` calls waiting for it to change from what they saw.
@@ -565,7 +565,7 @@ impl<G: Inline> Core<G> {
             },
             window_watchers: Vec::new(),
             window_closes: Vec::new(),
-            close_asked: 0,
+            close_asked: be_wasm_root_api::host::CloseAsked::default(),
             close_watchers: Vec::new(),
             displays: be_wasm_root_api::DisplayState {
                 generation: 1,
@@ -878,10 +878,11 @@ impl<G: Inline> Core<G> {
     }
 
     /// Tells the root the host was asked to close (`host.close-asked`), which it answers by
-    /// asking the person about unsaved changes and closing it. Answers whether a root's call
-    /// waited for it.
-    fn ask_close(&mut self) -> bool {
-        self.close_asked += 1;
+    /// asking the person about unsaved changes, unless the system stops the host (`stopping`),
+    /// and closing it. Answers whether a root's call waited for it.
+    fn ask_close(&mut self, stopping: bool) -> bool {
+        self.close_asked.times += 1;
+        self.close_asked.stopping |= stopping;
         let watching = std::mem::take(&mut self.close_watchers);
         let answered = !watching.is_empty();
         for reply in watching {
@@ -1895,7 +1896,7 @@ impl<G: Inline> Core<G> {
                 }
                 reply.send(&mut self.connection, &());
             }
-            host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked {
+            host::embed::Call::CloseAsked { seen, reply } => match seen == self.close_asked.times {
                 true => self.close_watchers.push(reply),
                 false => reply.send(&mut self.connection, &self.close_asked),
             },

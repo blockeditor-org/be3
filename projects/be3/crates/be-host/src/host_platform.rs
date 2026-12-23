@@ -371,6 +371,8 @@ impl Platform {
     #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
     pub(crate) fn stopped(&mut self, (): ()) {
         self.stopping = true;
+        #[cfg(target_os = "linux")]
+        self.power.stop();
         host::request_repaint();
     }
 
