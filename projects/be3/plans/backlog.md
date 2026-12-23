@@ -80,14 +80,14 @@ Each fails a whole `./scripts/verify` when it flakes.
 ## 61. The search index's commits
 
 - **Each commit lists every object of the index again.** A publish writes a `commit_objects` row
-  for every object of its commit, deletes those of the commit it replaces in its retention slot
-  (`thin_history`), and sums the sizes of the whole one before for the index's size cap
-  (`commit_bytes`), so a block indexed costs the server as much as its search index has parts,
-  whatever it changed: about 530 objects in a folder of 2,000 blocks, where the server's work for
-  one block made alone was 23 ms, 11 ms more than at 25 blocks (release build, December 2026).
-  Parked until measured to hurt. Done when: a publish writes only what differs between its commit
-  and the ones it adds to and replaces, with a test that bounds the rows written per publish by
-  what the publish changed.
+  for every object of its commit and deletes those of the commit it replaces in its retention slot
+  (`thin_history`), whatever it changed. For an index of 457 objects in an organization of 2,000
+  blocks that is about 4.5 ms of a publish's 20 ms, and at 20,000 blocks 7 of 27 (release build,
+  December 2026), where writing four rows takes 0.2 ms. It needs a commit to take over the rows of
+  the one it replaces, so the retention planned before anything is written, and rows keyed by
+  something both commits name. Parked until measured to hurt. Done when: a publish writes only what
+  differs between its commit and the ones it adds to and replaces, with a test that bounds the
+  rows written per publish by what the publish changed.
 
 ## 62. The canvas's fitted region
 
