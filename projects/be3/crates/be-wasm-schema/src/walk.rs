@@ -172,6 +172,11 @@ fn dump_value(value: Value<'_>, indent: usize, out: &mut String) -> Result<(), E
             dump_fields(value, indent + 2, out)?;
             let _ = writeln!(out, "{:indent$}}}", "");
         }
+        // As in `levels`.
+        Value::List(items) if items.wire == Wire::Empty => {
+            let _ = writeln!(out, ": [{} {:?}]", items.count, items.wire);
+            ItemsReader::any(items)?.finish()?;
+        }
         Value::List(items) => {
             let _ = writeln!(out, ": [{} {:?}", items.count, items.wire);
             let mut items = ItemsReader::any(items)?;
@@ -242,6 +247,9 @@ impl Typed<'_> {
             return dump_value(value, indent, self.out);
         };
         match (shape, value) {
+            (_, Value::List(items)) if items.wire == Wire::Empty => {
+                dump_value(value, indent, self.out)
+            }
             (Shape::Named(path), _) => match self.descriptor.definitions.get(path) {
                 Some(Definition::Struct { fields, .. }) => {
                     self.out.push_str(": {\n");
