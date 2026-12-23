@@ -1,5 +1,6 @@
 use super::*;
 
+mod a_dev_workspace_shows_a_new_accounts_phrase_unless_a_token_signed_it_in;
 mod a_guests_settings_at_the_root_are_its_own;
 mod a_link_the_host_was_opened_at_opens_as_its_address_names;
 mod a_run_ended_mid_work_starts_on_the_account_list;

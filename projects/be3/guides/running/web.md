@@ -24,7 +24,7 @@ again reopens the same organization, which is how to pick up a rebuild.
 
 The launcher opens `/?dev-workspace&automation`, and both parameters work on any page serving
 the bundle: `dev-workspace` signs in through the ordinary portal (the launcher completes the
-portal flow; by hand you would), always against the page's own server, as a link that names
+portal flow and types the recovery phrase's words back; by hand you would), always against the page's own server, as a link that names
 another (`dev-workspace=URL`) opens nothing, and `automation` answers `drive` through the bundle's
 `automate` export.
 

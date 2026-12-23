@@ -90,6 +90,9 @@ pub struct StackState {
     /// The organizations each saved account last listed.
     pub workspaces: workspaces::WorkspaceCache,
     pub dev_workspace: bool,
+    /// The token the dev workspace was handed to sign in with, as an unattended device is: the
+    /// phrase of an account signed in with it is saved without being shown to anyone.
+    dev_token: Option<String>,
     pub resumed: bool,
     /// Whether the account store marks this run clean (`keep_clean_mark`), as last written:
     /// none while no account is active.
@@ -269,6 +272,7 @@ impl StackState {
             resumed: false,
             marked_clean: signed_in.then_some(false),
             dev_workspace: false,
+            dev_token: None,
             workspaces: workspaces::WorkspaceCache::default(),
             store,
             book: accounts::Book::new(accounts),
@@ -753,7 +757,8 @@ impl StackState {
                 if self.keys.needs_recovery() {
                     // A local account's key sits in plaintext beside its database, so
                     // there is nothing to lose and no phrase to make the user save.
-                    if self.dev_workspace || self.account.server == ServerLocation::Local {
+                    let unattended = self.dev_token.as_ref() == Some(&self.account.token);
+                    if unattended || self.account.server == ServerLocation::Local {
                         self.keys.skip_confirmation(
                             self.server_url.clone(),
                             self.account.token.clone(),
@@ -1121,6 +1126,7 @@ impl StackState {
             return;
         }
         self.add_account_open = remote_url.is_some() && token.is_none();
+        self.dev_token.clone_from(&token);
         self.begin_account_request(
             AccountForm {
                 remote: remote_url.is_some(),
