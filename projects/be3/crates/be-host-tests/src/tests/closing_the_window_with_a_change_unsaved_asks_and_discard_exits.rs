@@ -1,7 +1,5 @@
 use super::*;
 
-const DISCARD: &str = "AlertDialog \"Discard unsaved changes?\"";
-
 #[test]
 fn closing_the_window_with_a_change_unsaved_asks_and_discard_exits() {
     // Closing the window (drive's `close`, as its close button) while a change typed just

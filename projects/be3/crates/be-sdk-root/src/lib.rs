@@ -82,9 +82,10 @@ mod windows;
 
 pub use children::{
     ALREADY_OPEN_ABOVE, Around, Children, Escaping, KeyboardMove, NOT_SHOWN_YET, PanelPlace,
-    PanelReport, Spawning, apps_in_use, child_screen, display_screen, embed_pooled, framing_screen,
-    let_go_of_apps, main_screen, preview_screen, preview_screen_of, release_pooled,
-    set_host_popups, set_memory_pressure, set_window, settle_pictures, stop_idle_apps, warm_app,
+    PanelReport, Spawning, apps_in_use, child_screen, closes_answered, display_screen,
+    embed_pooled, framing_screen, let_go_of_apps, main_screen, preview_screen, preview_screen_of,
+    release_pooled, set_host_popups, set_memory_pressure, set_window, settle_pictures,
+    stop_idle_apps, warm_app,
 };
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants, describing,
@@ -127,6 +128,9 @@ pub struct StoppedApp {
     pub name: String,
     /// Why it stopped.
     pub why: String,
+    /// Whether an editor of it the root closed had yet to answer that, so its last changes may be
+    /// lost.
+    pub lost_a_close: bool,
 }
 
 impl StoppedApp {
@@ -137,6 +141,7 @@ impl StoppedApp {
             instance: app.instance(),
             name: app.name().unwrap_or_else(|| app.app()),
             why,
+            lost_a_close: app.closes_any(),
         })
     }
 }
