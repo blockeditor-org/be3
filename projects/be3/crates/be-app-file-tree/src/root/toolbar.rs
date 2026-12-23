@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use be_lib_stable_hash::HashSet;
 
 use be_sdk_beui::beui::icons::{
     ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS,

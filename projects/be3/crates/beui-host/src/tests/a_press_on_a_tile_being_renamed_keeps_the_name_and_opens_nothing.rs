@@ -17,7 +17,7 @@ fn a_press_on_a_tile_being_renamed_keeps_the_name_and_opens_nothing() {
                     ..CollectionItem::default()
                 }}
                 editing
-                on_open={move |_: (usize, u32)| opened.update(|opened| *opened += 1)}
+                on_open={move |_: CollectionOpen<usize>| opened.update(|opened| *opened += 1)}
                 on_rename={move |(_, name): (usize, String)| {
                     renamed.set(Some(name));
                     editing.set(None);

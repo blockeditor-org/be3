@@ -26,7 +26,7 @@ fn a_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
                     on_paste={move |(key, clip): (usize, ClipItem)| {
                         pasted.update(|pasted| pasted.push((key, clip.as_text().unwrap_or_default())))
                     }}
-                    on_open={move |(key, _): (usize, u32)| opened.update(|opened| opened.push(key))}
+                    on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| opened.update(|opened| opened.push(key))}
                 >||
                     <CollectionGrid
                         keys={(0usize..7).collect::<Vec<_>>()}

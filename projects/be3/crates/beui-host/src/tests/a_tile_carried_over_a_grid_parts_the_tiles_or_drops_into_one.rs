@@ -38,9 +38,9 @@ fn a_tile_carried_over_a_grid_parts_the_tiles_or_drops_into_one() {
             <Frame width={width} height={Size::Custom(600.0)}>
                 <Collection
                     item={|key: usize| CollectionItem { label: format!("tile {key}"), ..CollectionItem::default() }}
-                    drag={|key: usize| Some(crate::drag::Carry::new(key))}
+                    drag={|keys: Vec<usize>| Some(crate::drag::Carry::new(keys[0]))}
                     drops={vec![drops.clone()]}
-                    on_open={move |(key, _): (usize, u32)| selected.update(|selected| selected.push(key))}
+                    on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| selected.update(|selected| selected.push(key))}
                 >||
                     <CollectionGrid
                         keys={keys}

@@ -4,7 +4,7 @@ use be_sdk_test::DocumentTest;
 use be_sdk_test::prelude::*;
 use beui::dock::DockKey;
 use beui::reactive::untrack;
-use beui::{Input, Modifiers, Vec2};
+use beui::{PointerButton, Vec2};
 
 use super::{Person, PullRequest, State, scratch};
 use crate::LauncherProgram;
@@ -48,14 +48,15 @@ fn close(model: Model, number: u64) -> String {
     format!("dock.tab.{}.close", tab.key())
 }
 
-fn click(test: &mut DocumentTest, number: u64, modifiers: Modifiers) {
-    test.frame(vec![Input::Modifiers(modifiers)]);
-    test.click(format!("launcher.pull_request.{number}"));
-    test.frame(vec![Input::Modifiers(Modifiers::NONE)]);
+fn click(test: &mut DocumentTest, number: u64, button: PointerButton) {
+    let row = format!("launcher.pull_request.{number}");
+    test.down(row.clone(), button);
+    test.up(row, button);
+    test.frame(Vec::new());
 }
 
 #[test]
-fn pull_requests_open_in_place_of_the_one_shown_unless_ctrl_is_held() {
+fn pull_requests_open_in_place_of_the_one_shown_unless_middle_clicked() {
     let (sender, events) = channel();
     let tasks = Tasks::new(scratch("tabs"), sender);
     let session = Session::new().expect("a terminal");
@@ -78,28 +79,28 @@ fn pull_requests_open_in_place_of_the_one_shown_unless_ctrl_is_held() {
         tab(model, number).is_some_and(|tab| test.shown(&format!("dock.tab.{}.close", tab.key())))
     };
 
-    click(&mut test, 1, Modifiers::NONE);
+    click(&mut test, 1, PointerButton::Primary);
     assert!(is_open(&test, 1), "a click opens the pull request in a tab");
 
-    click(&mut test, 2, Modifiers::NONE);
+    click(&mut test, 2, PointerButton::Primary);
     assert!(
         is_open(&test, 2) && !is_open(&test, 1),
         "the next click shows its pull request in the same tab"
     );
 
-    click(&mut test, 3, Modifiers::CTRL);
+    click(&mut test, 3, PointerButton::Middle);
     assert!(
         is_open(&test, 2) && is_open(&test, 3),
-        "Ctrl and a click opens a tab of its own"
+        "a middle click opens a tab of its own"
     );
 
-    click(&mut test, 2, Modifiers::NONE);
+    click(&mut test, 2, PointerButton::Primary);
     assert!(
         is_open(&test, 2) && is_open(&test, 3),
         "a click on a pull request that is open shows its tab"
     );
 
-    click(&mut test, 1, Modifiers::NONE);
+    click(&mut test, 1, PointerButton::Primary);
     assert!(
         is_open(&test, 1) && is_open(&test, 3) && !is_open(&test, 2),
         "and the next click replaces the one shown last"

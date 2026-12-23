@@ -3794,6 +3794,7 @@ pub(crate) fn TreePage() -> NodeId {
                     tree_ancestors::SOURCE,
                     has_children::SOURCE,
                     visible_tree_rows::SOURCE,
+                    moved_tree_rows::SOURCE,
                     moved_tree_row::SOURCE,
                 ]}
             >
@@ -4120,17 +4121,22 @@ fn ProjectTree() -> NodeId {
         (None, Some(row)) => format!("{} is open", name(row)),
         (None, None) => "Nothing is open".to_owned(),
     });
-    // A row lifts its own key, which the tree takes back wherever moving it there changes it.
+    // The rows carried are lifted by their keys, which the tree takes back wherever moving them
+    // there changes it.
     let drops = RowDrops::new(
-        move |&row: &usize| {
+        move |rows: &Vec<usize>| {
+            let rows = rows.clone();
             move |drop: &RowDrop<usize>| {
-                nodes.with(|nodes| moved_tree_row(nodes, row, drop).is_some())
+                nodes.with(|nodes| moved_tree_rows(nodes, &rows, drop).is_some())
             }
         },
-        move |row: usize, drop: RowDrop<usize>| {
-            let moved = nodes.with_untracked(|nodes| moved_tree_row(nodes, row, &drop));
+        move |rows: Vec<usize>, drop: RowDrop<usize>| {
+            let moved = nodes.with_untracked(|nodes| moved_tree_rows(nodes, &rows, &drop));
             if let Some(moved) = moved {
-                chosen.set(Some(format!("Moved {}", name(row))));
+                chosen.set(Some(match &rows[..] {
+                    [row] => format!("Moved {}", name(*row)),
+                    rows => format!("Moved {} rows", rows.len()),
+                }));
                 nodes.set(moved);
             }
         },
@@ -4138,7 +4144,7 @@ fn ProjectTree() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Arrow keys walk the tree; a click or Enter selects a row, and opens a file, which stays marked while a folder is selected; the left of a row, or an arrow key, opens and closes a folder; a row's menu opens from its button, a right click or a long press; F2 or Rename edits a name in place, Enter or clicking away keeps it and Escape puts it back; drag a row between two others to move it there, or onto the middle of a folder to move it inside; Ctrl+Shift and an arrow, or Move in the palette, move the focused row the same way"
+                "Arrow keys walk the tree; a click or Enter selects a row, and opens a file, which stays marked while a folder is selected; Ctrl or Shift and a click, or Shift and an arrow, select several rows, which are dragged together; the left of a row, or an arrow key, opens and closes a folder; a row's menu opens from its button, a right click or a long press; F2 or Rename edits a name in place, Enter or clicking away keeps it and Escape puts it back; drag a row between two others to move it there, or onto the middle of a folder to move it inside; Ctrl+Shift and an arrow, or Move in the palette, move the focused row the same way"
             </Text>
             <LabelledSwitch
                 @test_id="demo.tree.comfortable"
@@ -4150,7 +4156,7 @@ fn ProjectTree() -> NodeId {
                     item={move |row: usize| nodes.with(|nodes| tree_item(nodes, row, &name(row), &collapsed.get()))}
                     current={open}
                     editing
-                    drag={|row: usize| Some(beui::drag::Carry::new(row))}
+                    drag={|rows: Vec<usize>| Some(beui::drag::Carry::new(rows))}
                     drops={vec![drops.clone()]}
                     menu={move |row: usize| Some(ItemMenu {
                         items: view! {
@@ -4178,7 +4184,7 @@ fn ProjectTree() -> NodeId {
                         chosen.set(Some(format!("Kept {}", name(row))));
                         editing.set(None);
                     }}
-                    on_open={move |(row, _): (usize, u32)| {
+                    on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<usize>| {
                         // A folder is selected and nothing more: what is open stays so.
                         chosen.set(None);
                         if !nodes.with_untracked(|nodes| has_children(nodes, row)) {
@@ -4306,6 +4312,38 @@ fn subtree_end(nodes: &[(usize, usize)], at: usize) -> usize {
             .iter()
             .take_while(|(_, below)| *below > depth)
             .count()
+}
+
+/// The tree once `moved` go where `drop` says, one after the other: none where one would go beneath
+/// itself, or nothing changes.
+#[sample]
+fn moved_tree_rows(
+    nodes: &[(usize, usize)],
+    moved: &[usize],
+    drop: &RowDrop<usize>,
+) -> Option<Vec<(usize, usize)>> {
+    let beneath = |row: usize| {
+        let above = tree_ancestors(nodes, row);
+        above.iter().any(|above| moved.contains(above))
+    };
+    let into = match drop {
+        RowDrop::Into(folder) => Some(*folder),
+        RowDrop::Among { parent, .. } => *parent,
+    };
+    if into.is_some_and(|into| moved.contains(&into) || beneath(into)) {
+        return None;
+    }
+    let (mut placed, mut drop) = (nodes.to_vec(), drop.clone());
+    // What is beneath another of them goes with it.
+    for row in moved.iter().filter(|row| !beneath(**row)) {
+        if let Some(moved) = moved_tree_row(&placed, *row, &drop) {
+            placed = moved;
+        }
+        if let RowDrop::Among { after, .. } = &mut drop {
+            *after = Some(*row);
+        }
+    }
+    (placed != nodes).then_some(placed)
 }
 
 #[sample]

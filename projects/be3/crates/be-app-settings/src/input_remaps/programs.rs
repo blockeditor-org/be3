@@ -396,7 +396,7 @@ fn ProgramList(
                     }
                 }}
                 current={chosen}
-                on_open={move |(key, _): (String, u32)| {
+                on_open={move |CollectionOpen { key, .. }: CollectionOpen<String>| {
                     if let Some(item) = untrack(|| find(&key)) {
                         choose.call(item);
                     }

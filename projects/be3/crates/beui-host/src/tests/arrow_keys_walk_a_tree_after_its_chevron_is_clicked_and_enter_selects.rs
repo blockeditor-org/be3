@@ -26,7 +26,7 @@ fn arrow_keys_walk_a_tree_after_its_chevron_is_clicked_and_enter_selects() {
             <Collection
                 api=tree
                 item
-                on_open={move |(key, _): (usize, u32)| chosen.update(|chosen| chosen.push(key))}
+                on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| chosen.update(|chosen| chosen.push(key))}
             >||
                 <CollectionTree
                     keys

@@ -19,7 +19,7 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
                 <Frame height={Size::Custom(200.0)}>
                     <Collection
                         item={|key: usize| CollectionItem { label: format!("row {key}"), ..CollectionItem::default() }}
-                        on_open={move |(key, _): (usize, u32)| opened.update(|opened| opened.push(format!("row {key}")))}
+                        on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| opened.update(|opened| opened.push(format!("row {key}")))}
                     >||
                         <CollectionTree
                             keys={rows}
@@ -32,7 +32,7 @@ fn a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away() {
                 <Frame width={Size::Custom(400.0)} height={Size::Custom(200.0)}>
                     <Collection
                         item={|key: usize| CollectionItem { label: format!("tile {key}"), ..CollectionItem::default() }}
-                        on_open={move |(key, _): (usize, u32)| opened.update(|opened| opened.push(format!("tile {key}")))}
+                        on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| opened.update(|opened| opened.push(format!("tile {key}")))}
                     >||
                         <CollectionGrid
                             keys={tiles}

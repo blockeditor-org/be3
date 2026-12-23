@@ -364,6 +364,7 @@ mod a_menu_item_shows_its_icon_and_detail_and_runs_its_click_in_a_dropdown_and_a
 mod a_menu_opened_by_the_keyboard_starts_on_its_first_item;
 mod a_menu_opened_from_a_zoomed_text_area_opens_where_it_was_asked_for;
 mod a_menu_row_with_a_submenu_shows_an_arrow_the_leaf_rows_do_not;
+mod a_middle_click_and_ctrl_enter_open_an_item_beside_and_select_nothing;
 mod a_middle_click_on_a_dock_tab_closes_it;
 mod a_middle_drag_on_a_pan_zoom_in_a_scroll_pans_it_rather_than_autoscrolling;
 mod a_modal_dock_dialog_blocks_its_parent_until_it_closes;
@@ -1126,7 +1127,9 @@ mod selecting_a_leaf_item_in_a_nested_context_menu_closes_the_whole_menu_stack;
 mod selecting_a_node_lists_its_properties_in_the_inspector;
 mod setting_a_scroll_offset_during_a_fling_stops_the_fling;
 mod setting_the_bound_value_of_a_text_input_shows_it;
+mod several_items_of_a_collection_are_selected_and_dragged_together;
 mod shared_springs_remain_stable_across_long_frames;
+mod shift_and_the_arrows_select_from_where_the_focus_was;
 mod shift_arrow_selects_the_character_that_typing_then_replaces;
 mod shift_f10_opens_the_context_menu_around_the_focused_control;
 mod shift_scrolling_a_horizontal_scroll_moves_it_sideways;
@@ -2084,6 +2087,96 @@ pub(crate) fn PlainScroll(
         >|_: crate::unstyled::ScrollHandle|
             <unstyled::ScrollViewport>{content}</unstyled::ScrollViewport>
         </unstyled::Scroll>
+    }
+}
+
+/// A collection of six rows, and what it says of them.
+pub(crate) struct CollectionRows {
+    pub(crate) harness: Harness,
+    pub(crate) selected: Signal<Vec<usize>>,
+    opened: Signal<Vec<CollectionOpen<usize>>>,
+    lifted: Signal<Vec<usize>>,
+}
+
+impl CollectionRows {
+    pub(crate) fn new() -> Self {
+        let selected = create_signal(Vec::new());
+        let opened = create_signal(Vec::new());
+        let lifted = create_signal(Vec::new());
+        let document = build_node(move || {
+            view! {
+                <Collection
+                    item={|key: usize| CollectionItem {
+                        label: format!("row {key}"),
+                        ..CollectionItem::default()
+                    }}
+                    on_select={selected}
+                    on_open={move |open: CollectionOpen<usize>| opened.update(|opened| opened.push(open))}
+                    drag={move |keys: Vec<usize>| {
+                        lifted.set(keys.clone());
+                        Some(crate::drag::Carry::new(keys))
+                    }}
+                    drops={vec![RowDrops::new(
+                        |_: &Vec<usize>| |_: &RowDrop<usize>| true,
+                        |_: Vec<usize>, _: RowDrop<usize>| {},
+                    )]}
+                >||
+                    <CollectionList
+                        keys={(0usize..6).collect::<Vec<_>>()}
+                        entry_test_id={|key: usize| format!("row.{key}")}
+                    >|row: CollectionEntryHandle<usize>|
+                        <Text>{format!("row {}", row.key)}</Text>
+                    </CollectionList>
+                </Collection>
+            }
+        });
+        let mut harness = Harness::new(document);
+        harness.settle();
+        Self {
+            harness,
+            selected,
+            opened,
+            lifted,
+        }
+    }
+
+    pub(crate) fn at(&self, row: usize) -> Pos2 {
+        self.harness
+            .center(self.harness.find(&format!("row.{row}")))
+    }
+
+    pub(crate) fn click(&mut self, row: usize, held: Modifiers) -> Vec<usize> {
+        let at = self.at(row);
+        self.harness.frame(vec![crate::Input::Modifiers(held)]);
+        self.harness.click(at);
+        self.harness
+            .frame(vec![crate::Input::Modifiers(Modifiers::NONE)]);
+        self.selected.get_untracked()
+    }
+
+    pub(crate) fn key(&mut self, key: Key, held: Modifiers) -> Vec<usize> {
+        self.harness.key(key, held);
+        self.harness.frame(Vec::new());
+        self.selected.get_untracked()
+    }
+
+    pub(crate) fn drag(&mut self, row: usize) -> Vec<usize> {
+        let from = self.at(row);
+        self.harness.down(from, PointerButton::Primary);
+        self.harness.hover(from + Vec2::new(0.0, 20.0));
+        self.harness
+            .up(from + Vec2::new(0.0, 20.0), PointerButton::Primary);
+        self.harness.settle();
+        self.lifted.get_untracked()
+    }
+
+    pub(crate) fn opened(&self) -> Vec<(usize, bool)> {
+        let opened = self.opened.get_untracked();
+        self.opened.set(Vec::new());
+        opened
+            .into_iter()
+            .map(|open| (open.key, open.beside))
+            .collect()
     }
 }
 

@@ -1,5 +1,5 @@
+use be_lib_stable_hash::HashSet;
 use beui::Overflow;
-use std::collections::HashSet;
 
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
 use be_sdk_beui::be_block_content::{BlockMetadata, Root};
@@ -20,7 +20,7 @@ use uuid::Uuid;
 use super::arrange::{Arrangements, Display, Sort};
 use super::hits::{ContentHits, content_hits};
 use super::icons::IconGrid;
-use super::menu::{RowMenu, RowTools, paste_into};
+use super::menu::{RowMenu, RowTools, Several, paste_into};
 use super::rename::Renaming;
 use super::rows::{
     Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, size_label,
@@ -57,6 +57,18 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             .with(|focus| focus.as_ref().and_then(|focus| focus.row.id))
             .map_or(Display::Tree, |id| arrangements.of(id).display)
     });
+    let selection = create_signal(Vec::<RowKey>::new());
+    let many = move || selection.with(|selection| selection.len() > 1);
+    let several = Several {
+        keys: create_set_selector(move || match many() {
+            true => selection.with(|selection| selection.iter().cloned().collect()),
+            false => HashSet::default(),
+        }),
+        rows: create_memo(move || match many() {
+            true => carried_rows(tree, &selection.get()),
+            false => Vec::new(),
+        }),
+    };
     let tools = RowTools {
         editor,
         tree,
@@ -68,6 +80,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         renaming,
         collection,
         arrangements,
+        several,
     };
     let focused_block = editor.focused_block();
     let focused = create_memo(move || focused_block.with(focused_key));
@@ -149,25 +162,26 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         });
     });
 
-    let drag: RowDrag<RowKey> = Func::new(move |key: RowKey| {
-        let row = tree.find(&key)?;
-        let carried = Carried {
-            id: row.id?,
-            block_type: row.block_type,
-            source: row.source,
-            is_reference: row.is_reference,
-            key,
-            can_reorder: row.can_reorder,
+    let drag: RowDrag<RowKey> = Func::new(move |keys: Vec<RowKey>| {
+        let rows = carried_rows(tree, &keys);
+        let named = match &rows[..] {
+            [] => return None,
+            [row] => row.label.clone(),
+            rows => format!("{} blocks", rows.len()),
         };
-        let blocks = Blocks {
-            blocks: vec![ClipBlock {
-                id: carried.id,
+        let blocks = rows.iter().filter_map(|row| {
+            Some(ClipBlock {
+                id: row.id?,
                 organization: None,
-                block_type: carried.block_type,
+                block_type: row.block_type,
                 title: row.label.clone(),
-            }],
+            })
+        });
+        let blocks = Blocks {
+            blocks: blocks.collect(),
         };
-        Some(Carry::new(carried).leaves_as(vec![blocks.to_item()], row.label))
+        let carried = Carried(rows.into_iter().filter_map(CarriedRow::of).collect());
+        Some(Carry::new(carried).leaves_as(vec![blocks.to_item()], named))
     });
 
     let narrow = phone_layout();
@@ -245,7 +259,8 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                             on_paste={move |(key, pasted): (RowKey, ClipItem)| {
                                                 paste_into(editor, tree.find(&key), pasted)
                                             }}
-                                            on_open={move |(key, _): (RowKey, u32)| open(key)}
+                                            on_open={move |CollectionOpen { key, .. }: CollectionOpen<RowKey>| open(key)}
+                                            on_select={selection}
                                             on_edit={move |key: RowKey| renaming.start(key)}
                                             on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
                                             on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
@@ -835,8 +850,12 @@ fn RowActions(
     }
 }
 
+/// The rows carried, in their order.
 #[derive(Clone)]
-pub(crate) struct Carried {
+pub(crate) struct Carried(Vec<CarriedRow>);
+
+#[derive(Clone)]
+struct CarriedRow {
     id: Uuid,
     block_type: Uuid,
     source: BlockParent,
@@ -845,13 +864,42 @@ pub(crate) struct Carried {
     can_reorder: bool,
 }
 
+impl CarriedRow {
+    fn of(row: Row) -> Option<Self> {
+        Some(Self {
+            id: row.id?,
+            block_type: row.block_type,
+            source: row.source,
+            is_reference: row.is_reference,
+            key: row.key,
+            can_reorder: row.can_reorder,
+        })
+    }
+
+    /// Whether it is one of the children listed in `parent`.
+    fn is_child_of(&self, parent: &RowKey) -> bool {
+        container_key(&self.key).as_ref() == Some(parent)
+    }
+}
+
+/// The rows of `keys` that show a block, but for those beneath another of them, which go where it
+/// goes.
+fn carried_rows(tree: FileTree, keys: &[RowKey]) -> Vec<Row> {
+    let among: HashSet<&RowKey> = keys.iter().collect();
+    keys.iter()
+        .filter(|key| !ancestors(key).iter().any(|above| among.contains(above)))
+        .filter_map(|key| tree.find(key))
+        .filter(|row| row.id.is_some())
+        .collect()
+}
+
 /// What the files take: their own rows, into folders and among a folder's children, and blocks
 /// carried in from elsewhere, into folders.
 fn row_drops(editor: Editor, tree: FileTree) -> Vec<RowDrops<RowKey>> {
     vec![
         RowDrops::new(
             move |carried: &Carried| allows(tree, carried.clone()),
-            move |carried: Carried, drop| land(editor, tree, &carried, drop),
+            move |carried: Carried, drop| land(editor, tree, carried, drop),
         ),
         RowDrops::new(
             move |arrival: &Arrival| {
@@ -944,38 +992,82 @@ fn takes(row: &Row, id: Uuid, source: BlockParent) -> bool {
     })
 }
 
-/// Where a row carried from here may go, as the rows are now: somewhere it is not already.
-fn allows(tree: FileTree, carried: Carried) -> impl Fn(&RowDrop<RowKey>) -> bool {
-    let home = container_key(&carried.key);
-    // The block it is after where it is.
-    let previous = tree.outline().with_untracked(|outline| {
-        let siblings = outline.iter().filter(|row| container_key(&row.key) == home);
-        siblings
+/// The blocks listed in the row of `parent`, in order.
+fn children_of(tree: FileTree, parent: &RowKey) -> Vec<Uuid> {
+    tree.outline().with_untracked(|outline| {
+        outline
+            .iter()
+            .filter(|row| container_key(&row.key).as_ref() == Some(parent))
             .filter_map(|row| row.id)
-            .take_while(|sibling| *sibling != carried.id)
-            .last()
-    });
+            .collect()
+    })
+}
+
+/// Where the rows carried from here may go, as the rows are now: where one of them is not already.
+fn allows(tree: FileTree, Carried(carried): Carried) -> impl Fn(&RowDrop<RowKey>) -> bool {
+    let moved: Vec<Uuid> = carried.iter().map(|row| row.id).collect();
+    // The container they are all listed in, and its blocks.
+    let home = carried
+        .first()
+        .and_then(|row| container_key(&row.key))
+        .filter(|home| carried.iter().all(|row| row.is_child_of(home)))
+        .map(|home| {
+            let listed = children_of(tree, &home);
+            (home, listed)
+        });
     move |drop| {
-        let takes = |row: &Row| takes(row, carried.id, carried.source);
         let (parent, after) = match drop {
-            RowDrop::Into(key) => return tree.find(key).is_some_and(|row| takes(&row)),
+            RowDrop::Into(key) => {
+                return tree.find(key).is_some_and(|folder| {
+                    let there = |row: &CarriedRow| {
+                        folder
+                            .id
+                            .is_some_and(|id| row.source == BlockParent::Block(id))
+                    };
+                    let may = |row: &CarriedRow| takes(&folder, row.id, row.source);
+                    carried.iter().any(may) && carried.iter().all(|row| may(row) || there(row))
+                });
+            }
             RowDrop::Among { parent, after } => (parent, after),
         };
         let Some(parent) = parent.as_ref().and_then(|parent| tree.find(parent)) else {
             return false;
         };
-        if !carried.can_reorder
-            || !parent.orders_children
+        if !parent.orders_children
             || !matches!(parent.key, RowKey::Block(_))
+            || !carried.iter().all(|row| {
+                row.can_reorder
+                    && (row.is_child_of(&parent.key) || takes(&parent, row.id, row.source))
+            })
         {
             return false;
         }
-        if home.as_ref() != Some(&parent.key) {
-            return takes(&parent);
+        match &home {
+            Some((home, listed)) if *home == parent.key => {
+                let after = place_after(listed, &moved, block_after(tree, after.as_ref()));
+                let mut placed = listed.clone();
+                placed.retain(|block| !moved.contains(block));
+                let at = after.map_or(0, |after| {
+                    let before = placed.iter().position(|block| *block == after);
+                    before.map_or(placed.len(), |before| before + 1)
+                });
+                placed.splice(at..at, moved.iter().copied());
+                placed != *listed
+            }
+            _ => true,
         }
-        let after = block_after(tree, after.as_ref());
-        after != Some(carried.id) && after != previous
     }
+}
+
+/// The block of `listed` that what goes after `after` is after, once those `moved` are gone.
+fn place_after(listed: &[Uuid], moved: &[Uuid], after: Option<Uuid>) -> Option<Uuid> {
+    let after = after?;
+    if !moved.contains(&after) {
+        return Some(after);
+    }
+    let at = listed.iter().position(|block| *block == after)?;
+    let before = listed[..at].iter().rev();
+    before.copied().find(|block| !moved.contains(block))
 }
 
 /// The block a place among a container's children is after, if any.
@@ -984,28 +1076,34 @@ fn block_after(tree: FileTree, after: Option<&RowKey>) -> Option<Uuid> {
     row.id.filter(|_| matches!(row.key, RowKey::Block(_)))
 }
 
-/// Puts a row carried from here where it was dropped (`allows`).
-fn land(editor: Editor, tree: FileTree, carried: &Carried, drop: RowDrop<RowKey>) {
+/// Puts the rows carried from here where they were dropped (`allows`), one after the other.
+fn land(editor: Editor, tree: FileTree, Carried(carried): Carried, drop: RowDrop<RowKey>) {
     let host = editor.host();
-    let (parent, among) = match &drop {
+    let (parent, among) = match drop {
         RowDrop::Into(parent) => (Some(parent), None),
-        RowDrop::Among { parent, after } => (parent.as_ref(), Some(after.as_ref())),
+        RowDrop::Among { parent, after } => (parent, Some(after)),
     };
-    let row = parent.and_then(|parent| tree.find(parent));
-    let Some(id) = row.and_then(|row| row.id) else {
+    let row = parent.and_then(|parent| tree.find(&parent));
+    let Some((parent, id)) = row.and_then(|row| Some((row.key, row.id?))) else {
         return;
     };
-    if among.is_none() || container_key(&carried.key).as_ref() != parent {
-        host.move_block(
-            carried.id,
-            carried.block_type,
-            carried.source,
-            id,
-            carried.is_reference,
-        );
-    }
-    if let Some(after) = among {
-        host.reorder_block(carried.id, id, block_after(tree, after));
+    let moved: Vec<Uuid> = carried.iter().map(|row| row.id).collect();
+    let mut after = among.as_ref().and_then(|after| {
+        let listed = children_of(tree, &parent);
+        place_after(&listed, &moved, block_after(tree, after.as_ref()))
+    });
+    for row in carried {
+        let there = match among {
+            Some(_) => row.is_child_of(&parent),
+            None => row.source == BlockParent::Block(id),
+        };
+        if !there {
+            host.move_block(row.id, row.block_type, row.source, id, row.is_reference);
+        }
+        if among.is_some() {
+            host.reorder_block(row.id, id, after);
+            after = Some(row.id);
+        }
     }
 }
 
@@ -1099,7 +1197,7 @@ fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
     if filter.is_empty() {
         return Found { keys, hits: 0 };
     }
-    let mut kept = HashSet::new();
+    let mut kept = HashSet::default();
     let mut above: Vec<(usize, &RowKey)> = Vec::new();
     let mut hits = 0;
     for key in &keys {

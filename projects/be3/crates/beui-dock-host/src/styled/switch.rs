@@ -2,7 +2,9 @@ use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
 use beui_components_styled::row::RowSize;
 use beui_components_styled::text::{Icon, Text, TextColor};
 use beui_components_styled::tokens::{Size, Space};
-use beui_components_styled::{Collection, CollectionEntryHandle, CollectionItem, CollectionList};
+use beui_components_styled::{
+    Collection, CollectionEntryHandle, CollectionItem, CollectionList, CollectionOpen,
+};
 use beui_dock::TabId;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -38,7 +40,7 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
                     ..CollectionItem::default()
                 }}
                 current={chosen}
-                on_open={move |(tab, _): (TabId, u32)| pick.call(tab)}
+                on_open={move |CollectionOpen { key: tab, .. }: CollectionOpen<TabId>| pick.call(tab)}
             >||
                 <CollectionList
                     keys={tabs}
