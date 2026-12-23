@@ -5,7 +5,8 @@ use super::*;
 /// app takes a step for the key.
 #[test]
 fn a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace() {
-    let mut host = HostTest::start(Options::default());
+    let server = server();
+    let mut host = HostTest::device(&server.account("Dev"));
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.type_text("Notes");
@@ -14,9 +15,13 @@ fn a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace() {
     host.type_text("a second line");
     host.run(&["clock", "stop"]);
     host.run(&["step", "on"]);
-    host.run(&["settle"]);
+    // What the typing and the click before it set going (a tooltip's wait) runs out first.
+    host.pause(2_000);
+    host.synced();
     host.run(&["frames"]);
     host.type_text("x");
+    host.pause(2_000);
+    host.synced();
     let frames = host.run(&["frames"]);
     let stepped: Vec<&str> = frames
         .lines()
@@ -31,5 +36,12 @@ fn a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace() {
     );
     host.run(&["step", "off"]);
     host.run(&["clock", "run"]);
+
+    // The key was saved while the steps were counted: another device reads it.
+    let mut other = host.another_device();
+    other.synced();
+    other.click("TreeItem \"Notes\"");
+    other.wait("a second linex");
+    other.close();
     host.close();
 }
