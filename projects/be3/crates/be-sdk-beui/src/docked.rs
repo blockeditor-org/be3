@@ -193,7 +193,7 @@ impl DockedTabs {
             declaring: OwnedSignal::new(false),
             saving: saved::Saving::default(),
             menued: RefCell::default(),
-            joining: RefCell::default(),
+            held: RefCell::default(),
         });
         self.links.borrow_mut().push(Rc::clone(&link));
         let menus = link.menus.handle();
@@ -303,9 +303,6 @@ impl DockedTabs {
         })
     }
 
-    /// Forgets the windows of the tabs `gone` says are gone for good, in the document too
-    /// (`Document::forget_window`): a tab's window keeps its id, and the focus it had, only
-    /// while the tab is in the dock.
     /// Forgets the windows of the tabs the dock of `view` no longer holds, as the host says it
     /// holds it (`kept`, its tabs and what else stays the dock's): one it said it held and now
     /// lets go of (an editor whose dock no longer joins, `DockUpdate::Hosted` with none) holds
@@ -333,6 +330,9 @@ impl DockedTabs {
         });
     }
 
+    /// Forgets the windows of the tabs `gone` says are gone for good, in the document too
+    /// (`Document::forget_window`): a tab's window keeps its id, and the focus it had, only
+    /// while the tab is in the dock.
     fn forget_windows(&self, gone: impl Fn(u64) -> bool) {
         let forgotten: Vec<beui::WindowId> = {
             let mut windows = self.windows.borrow_mut();
@@ -405,9 +405,8 @@ struct ProtocolLink {
     declaring: OwnedSignal<bool>,
     saving: saved::Saving,
     menued: RefCell<Vec<ViewId>>,
-    /// The tabs whose body hosts a joined dock, and those whose body did till the host has the
-    /// tab itself again.
-    joining: RefCell<Vec<TabId>>,
+    /// The tabs the host last said it holds.
+    held: RefCell<Vec<TabId>>,
 }
 
 impl ProtocolLink {
@@ -417,18 +416,20 @@ impl ProtocolLink {
         declared.is_some_and(|declared| declared.bar(tab).is_some())
     }
 
-    /// Whether `tab` is one of this dock's: a tab, a dialog, a bar, an empty pane's body, or a
-    /// tab gone from what is declared whose panel stays (`kept_tabs`).
-    fn has(&self, tab: TabId) -> bool {
+    /// Whether `tab` is a tab, a dialog, a bar or an empty pane's body of what is declared.
+    fn declares(&self, tab: TabId) -> bool {
         let declared = self.declared.borrow();
         let declares = declared.as_ref().is_some_and(|declared| {
             declared.tabs.iter().any(|held| held.tab == tab)
                 || declared.dialogs.iter().any(|dialog| dialog.tab == tab)
         });
-        declares
-            || self.declares_bar(tab)
-            || self.empty_key(tab).is_some()
-            || self.panels.borrow().contains_key(&tab)
+        declares || self.declares_bar(tab) || self.empty_key(tab).is_some()
+    }
+
+    /// Whether `tab` is one of this dock's: one it declares, or one gone from what is declared
+    /// whose panel stays (`keep`).
+    fn has(&self, tab: TabId) -> bool {
+        self.declares(tab) || self.panels.borrow().contains_key(&tab)
     }
 
     fn empty_body(&self, key: &str) -> u64 {
@@ -621,11 +622,11 @@ impl ProtocolLink {
         }
     }
 
-    /// The tabs a dock holding `tabs` keeps a panel for: those, the ones a joined dock shows in
-    /// place of (`joining`), the dialogs and bars it declared, and its empty panes'.
-    fn kept_tabs(&self, tabs: &[TabId]) -> Vec<TabId> {
-        let mut tabs = tabs.to_vec();
-        tabs.extend(self.joining.borrow().iter().copied());
+    /// The tabs that stay this dock's while the host holds `held`: those, the ones that still have
+    /// a panel (`keep`), the dialogs and bars it declared, and its empty panes'.
+    fn kept_tabs(&self, held: &[TabId]) -> Vec<TabId> {
+        let mut tabs = held.to_vec();
+        tabs.extend(self.panels.borrow().keys().copied());
         if let Some(declaration) = self.declared.borrow().as_ref() {
             tabs.extend(declaration.dialogs.iter().map(|dialog| dialog.tab));
             tabs.extend(declaration.bars.iter().map(|bar| bar.tab));
@@ -634,37 +635,27 @@ impl ProtocolLink {
         tabs
     }
 
-    /// Takes in which tabs' bodies host a joined dock now. One whose child withdrew its dock is
-    /// declared as a tab of its own again, which the host, holding `tabs`, has yet to hear: its
-    /// body stays, or the child would go with it.
-    fn keep_joining(&self, tabs: &[TabId]) {
+    /// Drops the panels of the tabs the host let go of, now that it holds `held`, and of those no
+    /// longer declared. A tab declared that the host has yet to say it holds keeps its panel, whose
+    /// body may show first, and so does one whose body hosts a joined dock, which the host holds
+    /// the tabs of in its place.
+    fn keep(&self, held: &[TabId]) {
+        let before = self.held.replace(held.to_vec());
         let hosts = match self.bodies.borrow().as_ref() {
             Some(bodies) => bodies.hosts.get_untracked(),
             None => Vec::new(),
         };
-        let declared = self.declared.borrow();
-        let awaited = |tab: &TabId| {
-            !tabs.contains(tab)
-                && !hosts.contains(tab)
-                && declared
-                    .as_ref()
-                    .is_some_and(|declared| declared.tabs.iter().any(|held| held.tab == *tab))
+        let gone: Vec<TabId> = {
+            let panels = self.panels.borrow();
+            panels
+                .keys()
+                .filter(|tab| !held.contains(tab) && !hosts.contains(tab))
+                .filter(|tab| before.contains(tab) || !self.declares(**tab))
+                .copied()
+                .collect()
         };
-        let mut joining = self.joining.borrow_mut();
-        joining.retain(awaited);
-        joining.extend(hosts);
-    }
-
-    fn keep(&self, tabs: &[TabId]) {
-        self.keep_joining(tabs);
-        let tabs = self.kept_tabs(tabs);
         let dropped: Vec<Panel> = {
             let mut panels = self.panels.borrow_mut();
-            let gone: Vec<TabId> = panels
-                .keys()
-                .filter(|tab| !tabs.contains(tab))
-                .copied()
-                .collect();
             gone.into_iter()
                 .filter_map(|tab| panels.remove(&tab))
                 .collect()
