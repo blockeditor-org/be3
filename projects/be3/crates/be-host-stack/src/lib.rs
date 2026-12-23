@@ -232,6 +232,8 @@ pub struct UnsentEdit {
     pub aside: Option<be_block_client::Aside>,
     /// Edits kept on this device that never became a commit (`UnsentBlock::kept_edits`).
     pub kept_edits: usize,
+    /// Entries of its log that were refused (`UnsentBlock::entries`).
+    pub entries: usize,
 }
 
 /// Why the server refused to make a block, in words for the person; its code goes to the log.
@@ -1961,6 +1963,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
                     row.since = row.since.min(unsent.since);
                     row.offerable &= unsent.offerable;
                     row.kept_edits += unsent.kept_edits;
+                    row.entries += unsent.entries;
                     if own {
                         row.name = row.name.take().or_else(|| unsent.name.clone());
                         row.aside = unsent.refused.or(row.aside);
@@ -1979,6 +1982,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
                     refused: unsent.refused.map(aside),
                     aside: unsent.refused,
                     kept_edits: unsent.kept_edits,
+                    entries: unsent.entries,
                 }),
             }
         }

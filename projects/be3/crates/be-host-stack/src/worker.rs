@@ -2894,14 +2894,14 @@ pub(crate) fn reach_may_change(shared: &Arc<Mutex<Shared>>, block: Uuid) {
         .insert(block);
 }
 
-/// Lets go of the unsent edits too old to keep, and their blocks' cached content: answers the
+/// Lets go of the unsent edits too old to keep, but never of what the server refused, and their blocks' cached content: answers the
 /// blocks let go of (`Shared::reach_dirty`).
 pub(super) fn expire_unsent(peer: &Peer<Store>, now: i64) -> Vec<Uuid> {
     let company = peer.kind() == be_block_protocol::OrganizationKind::Company;
     let choice = crate::offline_choice::choice(Uuid::nil());
     let expired = expired_unsent(&peer.unsent(), company, &choice, now);
     for block in &expired {
-        let _ = peer.discard_unsent(*block);
+        let _ = peer.expire_unsent(*block);
         let _ = peer.forget_cached(*block);
     }
     expired
@@ -2952,7 +2952,8 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .next()
         .map(|refused| refused.told.clone())
         .or_else(|| {
-            let (block, why) = not_appended?;
+            let (block, kept) = not_appended?;
+            let why = kept.why;
             let named = named_block(peer, block);
             Some(format!(
                 "Something written in {named} was not sent: {why}. Open it to send it again, or discard it among the unsent edits."
