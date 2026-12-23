@@ -466,7 +466,7 @@ impl Root {
     /// the changes not saved yet and closes the host (`host-command.close`). If the root waits
     /// on it, it is stepped for it.
     pub fn ask_close(&self) {
-        if self.shared.core.borrow_mut().ask_close() {
+        if self.shared.core.borrow_mut().ask_close(false) {
             ring(self.shared.id);
         }
     }

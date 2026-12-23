@@ -69,11 +69,14 @@ pub(crate) struct Power {
     abilities: LogindAbilities,
     logged_in: bool,
     ending: Option<Ending>,
+    /// Whether the system stops be-host (`crate::stopping`), which may be stopping the session's
+    /// programs too: the session ends whatever the person says.
+    stopped: bool,
 }
 
 impl Power {
     pub(crate) fn availability(&self) -> PowerAvailability {
-        let idle = self.ending.is_none();
+        let idle = !self.stopped && self.ending.is_none();
         PowerAvailability {
             lock: false,
             suspend: idle && self.abilities.suspend,
@@ -81,8 +84,11 @@ impl Power {
             power_off: idle && self.abilities.power_off,
             log_out: idle && self.logged_in,
             session: self.logged_in,
-            ending: self.ending.map(|ending| ending.end),
-            too_late: self.ending.is_some_and(|ending| ending.called),
+            ending: match self.ending {
+                Some(ending) => Some(ending.end),
+                None => self.stopped.then(|| self.closes()),
+            },
+            too_late: self.stopped || self.ending.is_some_and(|ending| ending.called),
         }
     }
 
@@ -129,11 +135,21 @@ impl Power {
         if control.windows() == 0 {
             return true;
         }
-        self.begin(match self.logged_in {
+        self.begin(self.closes());
+        false
+    }
+
+    /// How the session ends as its window closes.
+    fn closes(&self) -> SessionEnd {
+        match self.logged_in {
             true => SessionEnd::LogOut,
             false => SessionEnd::Close,
-        });
-        false
+        }
+    }
+
+    /// The system stops be-host: the desktop keeps the place of each program that goes meanwhile.
+    pub(crate) fn stop(&mut self) {
+        self.stopped = true;
     }
 
     /// Whether the session is ending: its programs' windows asked to close, then its own.

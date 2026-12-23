@@ -290,6 +290,10 @@ impl InProcess {
         self.done(Job::Stop)
     }
 
+    pub(crate) fn type_and_close(&mut self, text: &str) -> Result<(), String> {
+        self.done(Job::TypeAndClose(text.to_owned()))
+    }
+
     pub(crate) fn start_again(&mut self) -> Result<(), String> {
         self.done(Job::StartAgain(self.frames))
     }
@@ -414,6 +418,9 @@ enum Job {
     Lock,
     /// Stops it as the system does (`be_host::testing::InProcess::stop`).
     Stop,
+    /// Types into it and asks it to close at once
+    /// (`be_host::testing::InProcess::type_and_close`).
+    TypeAndClose(String),
     /// Waits for it to exit on its own, and starts it again.
     StartAgain(usize),
     /// Opens with a share sheet from its next start on.
@@ -554,6 +561,10 @@ fn run(
                     host.stop();
                     Ok(())
                 }
+                None => Err("the host is not running".to_owned()),
+            }),
+            Job::TypeAndClose(text) => Answer::Done(match &mut host {
+                Some(host) => host.type_and_close(&text),
                 None => Err("the host is not running".to_owned()),
             }),
             Job::StartAgain(frames) => Answer::Done(match host.take() {

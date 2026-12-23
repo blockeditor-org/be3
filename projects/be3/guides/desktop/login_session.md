@@ -99,7 +99,8 @@ the console) and the seat, in that order.
 
 A shutdown be-host did not ask for (`systemctl poweroff`, another session's) comes as SIGTERM: it
 closes as the system stopping it does (projects/be3/guides/apps/runtime.md, `stopping`), with no
-ending and no question.
+question. The programs may be stopped with it, so it publishes an ending that is too late to cancel
+(`Power::stop`), and the shell keeps their places.
 
 ## The lock screen
 

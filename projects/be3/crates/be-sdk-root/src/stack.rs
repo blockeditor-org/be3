@@ -238,7 +238,7 @@ impl Stack {
     /// Answers once it did all it was sent until now, what the apps sent it over the grants of
     /// their editors too, which nothing orders the root's own calls of it against: a call that
     /// must count an app's last edits is made after. It says nothing of input an app has yet to take
-    /// in: what a key pressed just before would have changed may be missed.
+    /// in, which `input_taken` waits for.
     pub async fn settled(&self) {
         // One that stopped has nothing left to do.
         let _ = self.0.instance.settled().await;
