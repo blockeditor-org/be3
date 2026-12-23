@@ -366,7 +366,7 @@ fn TreePanel(
                             api=tree
                             item={move |key: Key| item(&entries, key)}
                             current={selected}
-                            on_open={move |(key, _): (Key, u32)| state.value().select_row(key)}
+                            on_open={move |CollectionOpen { key, .. }: CollectionOpen<Key>| state.value().select_row(key)}
                         >||
                             <CollectionTree
                                 keys

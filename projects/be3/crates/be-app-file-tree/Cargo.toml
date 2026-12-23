@@ -8,6 +8,7 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }

@@ -143,7 +143,7 @@ mod the_arrow_keys_move_across_a_menu_grid_and_on_to_the_rows_below;
 mod the_backdrop_sample_dims_the_window_behind_its_panel;
 mod the_bar_chart_sample_stacks_each_frame_and_picks_one;
 mod the_catalog_is_locked_to_its_pane_until_unlocked_from_its_grip;
-mod the_catalog_shows_a_page_in_place_of_the_one_shown_unless_ctrl_is_held;
+mod the_catalog_shows_a_page_in_place_of_the_one_shown_unless_middle_clicked;
 mod the_code_of_a_sample_can_be_selected;
 mod the_command_palette_ticks_what_a_menu_ticks;
 mod the_demo_leaves_a_pane_saying_nothing_is_open;
@@ -248,6 +248,14 @@ fn drop_bar(test: &mut DocumentTest, from: Pos2, to: Pos2) {
 }
 
 fn open(test: &mut DocumentTest, page: Page) {
+    press_page(test, page, beui::PointerButton::Primary);
+}
+
+fn open_beside(test: &mut DocumentTest, page: Page) {
+    press_page(test, page, beui::PointerButton::Middle);
+}
+
+fn press_page(test: &mut DocumentTest, page: Page, button: beui::PointerButton) {
     let row = format!("demo.catalog.{}", page.title());
     if !test.shown(&row) && test.document().find_test_id("dock.back").is_some() {
         test.click("dock.back");
@@ -256,19 +264,14 @@ fn open(test: &mut DocumentTest, page: Page) {
         let bottom = test.size().y;
         let shown = test.shown(&row) && test.rect_of(&row).bottom() <= bottom;
         if shown {
-            test.click(&row);
+            test.down(row.as_str(), button);
+            test.up(row.as_str(), button);
             test.frame(Vec::new());
             return;
         }
         test.scroll(pos2(CATALOG_X, bottom / 2.0), Vec2::new(0.0, REVEAL_STEP));
     }
     panic!("the catalog never showed {}", page.title());
-}
-
-fn open_beside(test: &mut DocumentTest, page: Page) {
-    test.frame(vec![Input::Modifiers(beui::Modifiers::CTRL)]);
-    open(test, page);
-    test.frame(vec![Input::Modifiers(beui::Modifiers::NONE)]);
 }
 
 fn reveal(test: &mut DocumentTest, test_id: &str) {

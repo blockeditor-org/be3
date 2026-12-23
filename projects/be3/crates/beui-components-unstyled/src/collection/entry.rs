@@ -5,7 +5,7 @@ use std::rc::Rc;
 use accesskit::Role;
 
 use super::drops::DraggedRow;
-use super::{CollectionItem, CollectionRoot};
+use super::{CollectionItem, CollectionRoot, commanded};
 use crate::menu_popup::{Menu, MenuPopup};
 use crate::menu_trigger::MenuTrigger;
 use crate::parting::PartingEntry;
@@ -46,7 +46,8 @@ pub struct CollectionEntryHandle<K> {
 pub(super) struct CollectionEntryRoot {
     pub(super) item: Memo<CollectionItem>,
     pub(super) toggle: Callback<()>,
-    choose: Callback<u32>,
+    click: Callback<PointerPress>,
+    open_beside: Callback<()>,
     editing: Memo<bool>,
     /// Whether the press under way dragged the entry, so its release is no click.
     dragged: StoredCell<bool>,
@@ -93,7 +94,10 @@ where
     let editing = root.editing.memo(named.clone());
     let buries_current = arrangement.buried.memo(named.clone());
     let landing = arrangement.landing.memo(named);
-    let choose = Callback::new(move |clicks| root.choose(&key.value(), clicks));
+    let click = Callback::new(move |press: PointerPress| {
+        root.click(&key.value(), press.clicks, press.modifiers);
+    });
+    let open_beside = Callback::new(move |()| root.open(&key.value(), 1, true));
     let toggle = Callback::new(move |()| {
         let key = key.with(K::clone);
         root.focus(key.clone());
@@ -103,10 +107,10 @@ where
         }
     });
     // Its name being typed, it stays where it is: a drag there selects the text.
-    let drag = root.drag.map(|drag| {
-        Func::new(move |key: K| match editing.get_untracked() {
+    let lift = root.drag.map(|drag| {
+        Func::new(move |()| match editing.get_untracked() {
             true => None,
-            false => drag.call(key),
+            false => untrack(|| root.lift(drag, &key.value())),
         })
     });
     let dragged = StoredCell::new(false);
@@ -116,7 +120,8 @@ where
     provide_context(CollectionEntryRoot {
         item,
         toggle,
-        choose,
+        click,
+        open_beside,
         editing,
         dragged,
         hovered,
@@ -129,7 +134,7 @@ where
     let handle_key = entry_key.clone();
     let parting_key = entry_key.clone();
     let shown = view! {
-        <DraggedRow row_key={entry_key.clone()} drag dragged>
+        <DraggedRow lift dragged>
             <CompositeEntry
                 roving
                 item_key={entry_key.clone()}
@@ -144,16 +149,28 @@ where
                 expanded={move || item.with(|item| item.expandable.then_some(item.expanded))}
                 level={move || tree.then(|| item.with(|item| item.depth + 1))}
                 press_clicks=false
-                on_click={move || choose.call(1)}
-                on_activate={move || choose.call(2)}
+                on_click={move || root.choose(&key.value(), 1)}
+                on_activate={move || root.choose(&key.value(), 2)}
                 on_key={move |press: KeyPress| {
                     let key = key.with(K::clone);
+                    let held = press.modifiers;
+                    if press.key == Key::Enter && commanded(held) && !held.shift && !held.alt {
+                        if press.pressed && !press.repeat {
+                            root.open(&key, 2, true);
+                        }
+                        return true;
+                    }
                     let edits = press.key == Key::F2
-                        && !press.modifiers.ctrl
-                        && !press.modifiers.alt
+                        && !held.ctrl
+                        && !held.alt
                         && !root.on_edit.is_empty();
                     if !edits {
-                        return arrangement.key_press.call((key, press));
+                        let pressed = press.pressed;
+                        let taken = arrangement.key_press.call((key.clone(), press));
+                        if taken && pressed && held.shift {
+                            root.select_as_moved(&key);
+                        }
+                        return taken;
                     }
                     if press.pressed {
                         root.on_edit.call(key);
@@ -191,11 +208,12 @@ where
     }
 }
 
-/// The part of the [`CollectionEntry`] it is placed in where a press selects and opens it.
+/// The part of the [`CollectionEntry`] it is placed in where a press selects it, and opens it.
 #[component]
 pub fn CollectionEntryArea(children: Child) -> NodeId {
     let CollectionEntryRoot {
-        choose,
+        click,
+        open_beside,
         editing,
         dragged,
         hovered,
@@ -207,7 +225,12 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
     let press = crate::Press::new()
         .on_click_at(move |press: PointerPress| {
             if !dragged.get() && !renaming.get() {
-                choose.call(press.clicks);
+                click.call(press);
+            }
+        })
+        .on_middle_click(move || {
+            if !editing.get_untracked() {
+                open_beside.call(());
             }
         })
         .on_pressed_change(move |now: bool| {

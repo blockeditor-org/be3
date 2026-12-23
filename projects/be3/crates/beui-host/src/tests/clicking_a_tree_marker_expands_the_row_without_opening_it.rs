@@ -24,7 +24,7 @@ fn clicking_a_tree_marker_expands_the_row_without_opening_it() {
         view! {
             <Collection
                 item
-                on_open={move |(key, _): (usize, u32)| opened.update(|opened| opened.push(key))}
+                on_open={move |CollectionOpen { key, .. }: CollectionOpen<usize>| opened.update(|opened| opened.push(key))}
             >||
                 <CollectionTree
                     keys

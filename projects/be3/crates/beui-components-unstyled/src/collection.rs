@@ -1,7 +1,7 @@
 //! Items a person picks from, each addressed by its key: what does not depend on how they are
 //! laid out. A [`Collection`] holds the selection, renaming, menus, pastes, dragging and opening;
-//! an arrangement placed in it ([`CollectionTree`], [`CollectionGrid`], [`CollectionList`]) holds the keys, their
-//! layout and the arrow keys, and a [`CollectionEntry`] is one item.
+//! an arrangement placed in it ([`CollectionTree`], [`CollectionGrid`], [`CollectionList`]) holds
+//! the keys, their layout and the arrow keys, and a [`CollectionEntry`] is one item.
 
 use std::hash::Hash;
 
@@ -10,8 +10,9 @@ use be_lib_stable_hash::HashSet;
 
 use crate::parting::Parting;
 use crate::roving::{ItemMenus, Roving};
+use beui_view::drag::Carry;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, KeyPress};
+use beui_view::types::{Direction, KeyPress, Modifiers};
 
 mod drops;
 mod entry;
@@ -50,6 +51,24 @@ pub struct CollectionEntriesHandle<K: 'static> {
     pub entries: Option<ForEachRef<K, NodeId>>,
 }
 
+/// An item asked to be opened.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CollectionOpen<K> {
+    pub key: K,
+    /// How many clicks asked: two for a double click and for Enter, which mean the same.
+    pub clicks: u32,
+    /// Whether it is to open beside what is shown (a middle click, Ctrl+Enter) rather than in its
+    /// place.
+    pub beside: bool,
+}
+
+/// What was last selected: from the entry chosen up to the one Shift reached.
+#[derive(Clone, PartialEq)]
+struct Range<K> {
+    from: K,
+    to: K,
+}
+
 pub(crate) struct CollectionRoot<K: 'static> {
     item: Func<K, CollectionItem>,
     current: Memo<Option<K>>,
@@ -60,10 +79,14 @@ pub(crate) struct CollectionRoot<K: 'static> {
     editing: Selector<Option<K>>,
     menu: Option<ItemMenus<K>>,
     drag: Option<RowDrag<K>>,
+    /// What is selected of the entries shown, in their order.
+    picked: Memo<Vec<K>>,
+    /// The entries last selected from and up to.
+    range: Signal<Option<Range<K>>>,
     drops: Stored<Vec<RowDrops<K>>>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
-    on_open: Callback<(K, u32)>,
+    on_open: Callback<CollectionOpen<K>>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
@@ -193,10 +216,12 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             }
         });
         roving.listen_pastes(list, self.pastes, self.on_paste);
-        component_accessibility(Node::new(match on_expand {
+        let mut list_node = Node::new(match on_expand {
             Some(_) => Role::Tree,
             None => Role::ListBox,
-        }));
+        });
+        list_node.set_multiselectable();
+        component_accessibility(list_node);
         let built = face.call(CollectionEntriesHandle {
             keys: roving.keys(),
             entries: parting.map(|parting| parting.rows),
@@ -226,29 +251,120 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         }
     }
 
+    fn open(self, key: &K, clicks: u32, beside: bool) {
+        self.on_open.call(CollectionOpen {
+            key: key.clone(),
+            clicks,
+            beside,
+        });
+    }
+
+    fn select(self, selected: HashSet<K>, from: &K, to: &K) {
+        self.selected.set(selected);
+        self.range.set(Some(Range {
+            from: from.clone(),
+            to: to.clone(),
+        }));
+    }
+
+    fn select_only(self, key: &K) {
+        self.select(HashSet::from_iter([key.clone()]), key, key);
+    }
+
     /// What a plain click, Space and Enter do.
     fn choose(self, key: &K, clicks: u32) {
         self.focus(key.clone());
-        self.selected.set(HashSet::from_iter([key.clone()]));
-        self.on_open.call((key.clone(), clicks));
+        self.select_only(key);
+        self.open(key, clicks, false);
+    }
+
+    /// What a click does with `held` down.
+    fn click(self, key: &K, clicks: u32, held: Modifiers) {
+        let adding = commanded(held);
+        if !held.shift && !adding {
+            return self.choose(key, clicks);
+        }
+        self.focus(key.clone());
+        if held.shift {
+            let from = self.range.get_untracked().map(|range| range.from);
+            return self.select_to(from.as_ref().unwrap_or(key), key, adding);
+        }
+        let mut selected = self.selected.get_untracked();
+        if !selected.remove(key) {
+            selected.insert(key.clone());
+        }
+        self.select(selected, key, key);
+    }
+
+    /// Selects the entries shown from `from` to `to`, with those selected already where `adding`.
+    fn select_to(self, from: &K, to: &K, adding: bool) {
+        let Some(arrangement) = self.arranged.get_untracked() else {
+            return;
+        };
+        let keys = arrangement.roving.keys().get_untracked();
+        let at = |key: &K| keys.iter().position(|shown| shown == key);
+        let Some(end) = at(to) else {
+            return;
+        };
+        // The entry selected from may be shown no more.
+        let start = at(from).unwrap_or(end);
+        let mut selected = match adding {
+            true => self.selected.get_untracked(),
+            false => HashSet::default(),
+        };
+        selected.extend(keys[start.min(end)..=start.max(end)].iter().cloned());
+        self.select(selected, &keys[start], to);
+    }
+
+    /// Selects as far as the keyboard moved the focus from `key`, with Shift held: on from what it
+    /// was selecting up to `key`, or anew from there.
+    fn select_as_moved(self, key: &K) {
+        let focused = self
+            .arranged
+            .get_untracked()
+            .and_then(|arrangement| arrangement.roving.focused());
+        if let Some(to) = focused.filter(|to| to != key) {
+            let range = self.range.get_untracked().filter(|range| range.to == *key);
+            let from = range.map_or_else(|| key.clone(), |range| range.from);
+            self.select_to(&from, &to, false);
+        }
+    }
+
+    /// Lifts what a drag of the entry of `key` carries.
+    fn lift(self, drag: RowDrag<K>, key: &K) -> Option<Carry> {
+        if self.chosen.is_selected(key) {
+            return drag.call(self.picked.get_untracked());
+        }
+        let carry = drag.call(vec![key.clone()])?;
+        self.select_only(key);
+        Some(carry)
     }
 }
 
-/// Items addressed by their keys: the caller places an arrangement of them, a
-/// [`CollectionTree`], a [`CollectionGrid`] or a [`CollectionList`], with a [`CollectionEntry`] for each, and may place a
-/// [`CollectionReveal`] after it. One arrangement may take another's place: what is selected and a
+/// Whether what is held asks for the other thing a click or Enter does: Ctrl, or Command.
+fn commanded(held: Modifiers) -> bool {
+    held.ctrl || held.logo
+}
+
+/// Items addressed by their keys: the caller places an arrangement of them, a [`CollectionTree`],
+/// a [`CollectionGrid`] or a [`CollectionList`], with a [`CollectionEntry`] for each, and may
+/// place a [`CollectionReveal`] after it. One arrangement may take another's place: what is selected and a
 /// name being edited stay.
 ///
-/// It selects one way. A plain click, Space and Enter select an item and open it (`on_open`, with
-/// how many clicks that was: two for a double click and for Enter, which mean the same). The
-/// arrow keys, Home, End and typing move the focus alone. `current` is the item that is open, which
-/// is what is selected whenever it changes.
+/// It selects one way. A plain click, Space and Enter select an item and open it (`on_open`). A
+/// click with Ctrl (Command) adds an item to what is selected or takes it out, one with Shift
+/// selects from the item last chosen up to it, and Shift with the keys that move the focus
+/// selects as far as they move it: none of them opens anything. A middle click and Ctrl+Enter
+/// open an item beside what is shown and select nothing. The arrow keys, Home, End and typing
+/// move the focus alone. `current` is the item that is open, which is what is selected whenever
+/// it changes. `on_select` hears what is selected of the items shown, in their order.
 ///
 /// F2 reports `on_edit`, and the item `editing` names has its name edited, in the
 /// [`CollectionEntryRename`] its face places. The collection takes the clipboard formats `pastes`
 /// names for the focused item and reports a paste as `on_paste` with its key. Given `drag`, a
-/// press that travels a few pixels lifts what it gives for the item, a carry on the drag board,
-/// and drops its click. What `drops` names lands into an item from its middle, or among the
+/// press that travels a few pixels lifts what it gives for the items carried, a carry on the drag
+/// board, and drops its click: all that is selected where the item pressed is, else that item,
+/// which is then what is selected. What `drops` names lands into an item from its middle, or among the
 /// items, which part for it.
 #[component]
 pub fn Collection<K>(
@@ -261,7 +377,8 @@ pub fn Collection<K>(
     #[prop(default = Vec::new())] drops: Vec<RowDrops<K>>,
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
-    on_open: Callback<(K, u32)>,
+    on_open: Callback<CollectionOpen<K>>,
+    on_select: Callback<Vec<K>>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
@@ -272,7 +389,32 @@ where
 {
     let current = create_memo(move || current.get());
     let selected = create_signal(HashSet::from_iter(current.get_untracked()));
-    create_effect(move || selected.set(HashSet::from_iter(current.get())));
+    let range = create_signal(None);
+    create_effect(move || {
+        let current = current.get();
+        selected.set(HashSet::from_iter(current.clone()));
+        range.set(current.map(|key| Range {
+            from: key.clone(),
+            to: key,
+        }));
+    });
+    let arranged = create_signal(None::<Arrangement<K>>);
+    let picked = create_memo(move || {
+        let Some(arrangement) = arranged.get() else {
+            return Vec::new();
+        };
+        selected.with(|selected| {
+            arrangement.roving.keys().with(|keys| {
+                keys.iter()
+                    .filter(|key| selected.contains(key))
+                    .cloned()
+                    .collect()
+            })
+        })
+    });
+    if !on_select.is_empty() {
+        create_effect(move || on_select.call(picked.get()));
+    }
     let root = CollectionRoot {
         item,
         current,
@@ -282,6 +424,8 @@ where
         editing: create_selector(move || editing.get()),
         menu,
         drag,
+        picked,
+        range,
         drops: store(drops),
         pastes,
         on_paste,
@@ -289,7 +433,7 @@ where
         on_edit,
         on_rename,
         on_cancel_edit,
-        arranged: create_signal(None),
+        arranged,
     };
     api.fill(CollectionApi(root));
     provide_context(root);

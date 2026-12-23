@@ -7,7 +7,8 @@ list boxes projects/be3/plans/beui_unstyled_parts.md leaves out.
 A collection's selection, renaming, menus, pastes and dragging are `Collection`'s, whichever
 arrangement is in it, as projects/be3/guides/beui/overlays.md ("Collections") describes: the tree and the grid
 are done, and the files pane switches between them on one collection; flat lists are in the third
-arrangement. What is left is selecting several items, and the lists too long to build whole.
+arrangement, and in each of them several items are selected and act together. What is left is the
+lists too long to build whole.
 
 ## The shape
 
@@ -33,6 +34,7 @@ arrangement. What is left is selecting several items, and the lists too long to 
   - a plain click selects one item and opens it (`on_open`), as Space and Enter do,
     with how many clicks that was, as Enter and a double click take an item in a picker;
   - control (command) and shift clicks, and shift with the arrows, only select;
+  - a middle click and control (command) with Enter open an item beside what is shown;
   - plain arrow keys move the focus and select nothing;
   - a drag that starts on a selected item carries the whole selection; one that starts on another
     carries only that item, and selects it.
@@ -52,16 +54,12 @@ arrangement. What is left is selecting several items, and the lists too long to 
 
 ## Done means
 
-- Multiple selection works in every arrangement: shift and control (command) clicks, shift with
-  the arrows, and dragging several items.
 - The files pane's host tests and the drop tests keep passing; the large-icon tiles' thumbnails
   (projects/be3/guides/blocks/host.md, "Thumbnails") build on the icon face.
 - The database's list and board are collections.
 
 ## Steps
 
-4. **Multiple selection** in the root, for every arrangement: the gestures above, and the files pane
-   acting on all that is selected.
 5. **The database's list and board.** Their rows are chosen one at a time but stay `ListRow`s in a
    `Reorder`: a `VirtualList` hands a row from key to key, where a `CollectionEntry` keeps the key it
    was built for, and group headers stand between the rows. An entry that follows its key and

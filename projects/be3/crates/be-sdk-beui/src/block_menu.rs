@@ -27,6 +27,17 @@ pub struct MenuBlock {
     pub can_delete: bool,
 }
 
+impl MenuBlock {
+    /// Whether it may be taken out of where it is listed and put elsewhere: moved or cut.
+    pub fn can_move(&self) -> bool {
+        self.access.can_edit() && self.can_delete
+    }
+
+    fn is_in(&self, container: Uuid) -> bool {
+        self.source.block() == Some(container)
+    }
+}
+
 /// The toast that says why a rename was refused, one at a time.
 pub const RENAME_REFUSED: u64 = 0x6669_6c65_7472_6565;
 
@@ -191,22 +202,25 @@ pub fn ExportAs(exporter: Exporter, block: Memo<Option<MenuBlock>>, named: Strin
     }
 }
 
-/// "Move to", with an item for each of `destinations` (a workspace's id and name) that `block`
-/// is not already in; `named` names it for tests, and `{named}.{id}` each. A block that may not be taken out of where it
-/// is, or not edited, stays.
+/// "Move to", with an item for each of `destinations` (a workspace's id and name) that one of
+/// `blocks` is not already in; `named` names it for tests, and `{named}.{id}` each. Where one may
+/// not be taken out of where it is, or not edited, they all stay.
 #[component]
 pub fn MoveTo(
     editor: Editor,
-    block: Memo<Option<MenuBlock>>,
+    blocks: Memo<Vec<MenuBlock>>,
     destinations: Memo<Vec<(Uuid, String)>>,
     named: String,
 ) -> MenuItem {
     let shown = create_memo(move || {
-        let here = block.with(|block| block.as_ref().and_then(|block| block.source.block()));
+        let elsewhere = |target: Uuid| {
+            blocks
+                .with(|blocks| blocks.is_empty() || blocks.iter().any(|block| !block.is_in(target)))
+        };
         destinations.with(|shown| {
             shown
                 .iter()
-                .filter(|(id, _)| Some(*id) != here)
+                .filter(|(id, _)| elsewhere(*id))
                 .cloned()
                 .collect::<Vec<_>>()
         })
@@ -214,13 +228,7 @@ pub fn MoveTo(
     let keys = create_memo(move || {
         shown.with(|shown| shown.iter().map(|(id, _)| *id).collect::<Vec<_>>())
     });
-    let rooted = move || {
-        !block.with(|block| {
-            block
-                .as_ref()
-                .is_some_and(|block| block.access.can_edit() && block.can_delete)
-        })
-    };
+    let rooted = move || !blocks.with(|blocks| all(blocks, MenuBlock::can_move));
     let prefix = named.clone();
     view! {
         <MenuItem label="Move to" glyph=ICON_MOVE_UP disabled={rooted} @test_id={named}>
@@ -239,7 +247,10 @@ pub fn MoveTo(
                         label={label}
                         @test_id={format!("{prefix}.{target}")}
                         on_click={move || {
-                            if let Some(block) = block.get_untracked() {
+                            for block in blocks.get_untracked() {
+                                if block.is_in(target) {
+                                    continue;
+                                }
                                 editor.host().move_block(
                                     block.id,
                                     block.block_type,
@@ -256,19 +267,20 @@ pub fn MoveTo(
     }
 }
 
-/// "Delete", or "Remove link" for a link: takes `block` out of where it is listed, into Recently
-/// Deleted unless it is only a link.
+/// "Delete", or "Remove link" for links alone: takes `blocks` out of where they are listed, into
+/// Recently Deleted but for a link.
 #[component]
-pub fn DeleteBlock(editor: Editor, block: Memo<Option<MenuBlock>>) -> MenuItem {
-    let label =
-        move || match block.with(|block| block.as_ref().is_some_and(|block| block.is_reference)) {
+pub fn DeleteBlocks(editor: Editor, blocks: Memo<Vec<MenuBlock>>) -> MenuItem {
+    let label = move || {
+        blocks.with(|blocks| match all(blocks, |block| block.is_reference) {
+            true if blocks.len() > 1 => "Remove links".to_owned(),
             true => "Remove link".to_owned(),
             false => "Delete".to_owned(),
-        };
-    let disabled =
-        move || !block.with(|block| block.as_ref().is_some_and(|block| block.can_delete));
+        })
+    };
+    let disabled = move || !blocks.with(|blocks| all(blocks, |block| block.can_delete));
     let delete = move || {
-        if let Some(block) = block.get_untracked() {
+        for block in blocks.get_untracked() {
             editor
                 .host()
                 .delete_block(block.id, block.block_type, block.source);
@@ -283,4 +295,9 @@ pub fn DeleteBlock(editor: Editor, block: Memo<Option<MenuBlock>>) -> MenuItem {
             on_click={delete}
         />
     }
+}
+
+/// Whether there are blocks and each of them `may`.
+fn all(blocks: &[MenuBlock], may: impl Fn(&MenuBlock) -> bool) -> bool {
+    !blocks.is_empty() && blocks.iter().all(may)
 }
