@@ -62,7 +62,7 @@ use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
-use beui_types::{Color32, Modifiers, Preferences, Rect, Vec2, WindowId, vec2};
+use beui_types::{ActionInfo, Color32, Modifiers, Preferences, Rect, Vec2, WindowId, vec2};
 
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
@@ -497,6 +497,20 @@ impl BeuiSurface {
     /// window's platform hands beui one, at its next frame, which is due at once.
     pub fn act(&mut self, request: beui_core::accesskit::ActionRequest) {
         self.runner.accessibility_action(request);
+        self.due = Some(Duration::ZERO);
+        (self.wake)();
+    }
+
+    /// The actions of its document that answer where its focus is, for the root's palette.
+    pub fn actions(&self) -> Vec<ActionInfo> {
+        let groups = self.runner.context().actions().every_document_action();
+        let actions = groups.into_iter().flat_map(|group| group.actions);
+        actions.filter(|action| action.live).collect()
+    }
+
+    /// Runs its document's action `id` at its next frame, which is due at once.
+    pub fn run_action(&mut self, id: String) {
+        self.runner.context().actions().request(id);
         self.due = Some(Duration::ZERO);
         (self.wake)();
     }
