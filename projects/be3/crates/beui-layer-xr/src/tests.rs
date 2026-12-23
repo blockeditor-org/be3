@@ -23,13 +23,13 @@ const FRAMES: u64 = 30;
 /// The tests share one Monado service directory (`XDG_RUNTIME_DIR`), so each holds this lock.
 static MONADO: Mutex<()> = Mutex::new(());
 
-struct Monado {
+pub(crate) struct Monado {
     service: Child,
     socket: PathBuf,
 }
 
 impl Monado {
-    fn directory(name: &str) -> (MutexGuard<'static, ()>, PathBuf) {
+    pub(crate) fn directory(name: &str) -> (MutexGuard<'static, ()>, PathBuf) {
         let held = MONADO
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -46,7 +46,7 @@ impl Monado {
     /// this returns is queued until the service accepts it. The service binding its own socket
     /// would leave a moment, between its `bind` and `listen`, in which the file is there but a
     /// client is refused.
-    fn start(directory: &Path) -> Self {
+    pub(crate) fn start(directory: &Path) -> Self {
         let socket = directory.join("monado_comp_ipc");
         let _ = std::fs::remove_file(&socket);
         let listening = UnixListener::bind(&socket).expect("Monado's socket listens");
@@ -94,7 +94,7 @@ fn log(directory: &Path) -> String {
         .concat()
 }
 
-fn remove(directory: &Path) {
+pub(crate) fn remove(directory: &Path) {
     let _ = std::fs::remove_dir_all(directory);
 }
 
