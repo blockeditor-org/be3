@@ -235,6 +235,28 @@ impl KeyboardState {
         std::mem::take(&mut self.typed)
     }
 
+    /// What the keyboard leaves of `window`, whose content fills `rect`, showing in `document`'s
+    /// windows as it is open now.
+    pub(crate) fn room(
+        &mut self,
+        document: &Document,
+        ctx: &Context,
+        window: WindowId,
+        rect: Rect,
+    ) -> Rect {
+        match self.place(document, ctx, rect) {
+            Some((over, Spot::Screen(keyboard), _)) if over == window => {
+                trim_bottom(rect, keyboard.height()).0
+            }
+            _ => rect,
+        }
+    }
+
+    pub(crate) fn follow(&mut self, area: Option<ImeArea>, stays: bool) {
+        self.area = area;
+        self.decide(stays);
+    }
+
     fn decide(&mut self, stays: bool) -> bool {
         let before = self.opened;
         if self.toggles != self.applied_toggles {
@@ -266,13 +288,11 @@ impl KeyboardState {
         document: &Document,
         ctx: &Context,
         rect: Rect,
-        host: Option<&mut Box<dyn KeyboardHost>>,
     ) -> Option<(WindowId, Spot, Rect)> {
-        if self.opened == Opened::Closed || !self.enabled {
+        if self.opened == Opened::Closed || !self.enabled || !document.has_keyboard_host() {
             return None;
         }
-        host?;
-        if ctx.windows().opens_windows() && ctx.windows().keyboard_in_a_window() {
+        if ctx.windows().keyboard_stays() {
             let window = *self.own.get_or_insert_with(WindowId::next);
             return Some((window, Spot::Window(window), rect));
         }
@@ -352,12 +372,10 @@ pub fn show_with_keyboard(
     rect: Rect,
     show: impl FnOnce(&mut Document, Rect),
 ) {
-    let mut host = document.take_keyboard_host();
     let (placed, changed, moved, uncovered, left, hidden) = ctx.keyboard(|state| {
-        let changed =
-            state.decide(ctx.windows().opens_windows() && ctx.windows().keyboard_in_a_window());
+        let changed = state.decide(ctx.windows().keyboard_stays());
         let shown = state.rect.is_some() || state.shown_in.is_some();
-        let placed = state.place(document, ctx, rect, host.as_mut());
+        let placed = state.place(document, ctx, rect);
         let before = (state.window, state.rect);
         let (rect, window, own) = match placed {
             Some((window, Spot::Screen(keyboard), _)) => (Some(keyboard), window, None),
@@ -382,6 +400,7 @@ pub fn show_with_keyboard(
             shown && placed.is_none(),
         )
     });
+    let mut host = document.take_keyboard_host();
     for window in moved
         .into_iter()
         .flatten()

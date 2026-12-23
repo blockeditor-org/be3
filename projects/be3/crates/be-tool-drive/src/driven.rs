@@ -312,7 +312,7 @@ fn backtrace_line(line: &str) -> bool {
 /// Where a program writes its logs (every start's) when set, rather than beside its data, so a
 /// run that fails or is killed keeps them whole: a test's failure carries only the end of the
 /// last one. `stress` sets it for each run, and removes it for a run that passed.
-const KEEP_LOGS: &str = "BE_DRIVE_KEEP_LOGS";
+pub const KEEP_LOGS: &str = "BE_DRIVE_KEEP_LOGS";
 
 impl Drop for Driven {
     fn drop(&mut self) {

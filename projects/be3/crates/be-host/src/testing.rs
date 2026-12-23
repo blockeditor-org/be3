@@ -15,6 +15,7 @@ use std::{
     time::Duration,
 };
 
+pub use be_lib_window_system::window::WindowSize;
 pub use beui_host::native::testing::Stepped;
 
 pub use crate::root::RootShell;
@@ -37,13 +38,15 @@ pub struct Seams {
     pub advance: Box<dyn FnMut(Duration)>,
     /// What the wall clock reads, since the epoch, as the virtual clock starts.
     pub wall: Duration,
-    /// The window's size in points, a pixel to a point.
-    pub window: beui::Vec2,
+    /// The window's size in points and its scale.
+    pub window: WindowSize,
     /// The screen's size in points, which a window that goes fullscreen takes; none for a
     /// screen the size of the window.
     pub screen: Option<beui::Vec2>,
     /// Whether the window has a share sheet, which the root asks as it starts.
     pub share_sheet: bool,
+    /// Whether it is an e-paper tablet with no keyboard (`Simulation::be_epaper`).
+    pub epaper: bool,
     /// Whether the window is drawn, on the machine's GPU (lavapipe, where a test gives it no
     /// other), whose device the root and its apps draw on; else they are given a stand-in for
     /// one, which draws nothing. Each guest's gpu is paced (`be_wasm_gpu_host::Gpu::pace`), so
@@ -150,11 +153,11 @@ pub fn press_memory(pressed: Option<bool>) {
     let _ = pressed;
 }
 
-/// What draws a window of `size` offscreen, as be-host's headless window is drawn.
-fn offscreen(size: beui::Vec2) -> Result<beui_renderer_wgpu::offscreen::OffscreenSurface, String> {
+/// What draws `window` offscreen, as be-host's headless window is drawn.
+fn offscreen(window: WindowSize) -> Result<beui_renderer_wgpu::offscreen::OffscreenSurface, String> {
     beui_host_window::block_on(beui_renderer_wgpu::offscreen::OffscreenSurface::new(
-        size.x as u32,
-        size.y as u32,
+        (window.size.x * window.scale) as u32,
+        (window.size.y * window.scale) as u32,
         beui_renderer_wgpu::present::OpenDevice::default(),
     ))
     .map_err(|why| format!("no GPU draws the window: {why}"))
@@ -213,6 +216,9 @@ fn start(
         crate::root::headless(shell, seams.window, seams.screen, Some(origin), renderer);
     if let Some(window) = stepped.simulation() {
         window.share_sheet = seams.share_sheet;
+        if seams.epaper {
+            window.be_epaper();
+        }
     }
     stepped.clock_moved_by_drive_alone();
     stepped.frames_between_commands();

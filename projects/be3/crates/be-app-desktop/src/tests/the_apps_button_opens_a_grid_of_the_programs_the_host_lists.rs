@@ -15,18 +15,22 @@ fn the_apps_button_opens_a_grid_of_the_programs_the_host_lists() {
     let mut fixture = Fixture::new();
     fixture.settle();
     assert!(!fixture.test.shown("desktop.apps.panel"));
-
-    fixture.test.click("desktop.apps");
-    fixture.settle();
-    assert!(
+    let lists = |fixture: &mut Fixture| {
         matches!(
             fixture
                 .test
                 .take_host_calls(be_sdk_test::requested::program)[..],
             [ProgramAction::List { icon_size: 32 }]
-        ),
-        "opening the panel asks the host to list the programs, with icons at its scale"
+        )
+    };
+    assert!(
+        lists(&mut fixture),
+        "the host lists the programs before the panel opens, with icons at its scale"
     );
+
+    fixture.test.click("desktop.apps");
+    fixture.settle();
+    assert!(lists(&mut fixture), "and again as it opens");
     assert!(
         fixture.test.wants_keyboard(),
         "the open panel asks the host for the keyboard"

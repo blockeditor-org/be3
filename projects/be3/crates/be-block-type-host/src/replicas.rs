@@ -8294,9 +8294,18 @@ impl<H: Host> Replicas<H> {
             } => {
                 let peer = Arc::clone(peer);
                 let app = self.modules.name(module).to_owned();
+                let io = self.io.clone();
                 self.answer_later(replica, module, async move {
                     let appended = match peer.append(block, &app, &bytes, along).await {
                         Ok(be_block_client::Appended::Logged { id, seq, arrival }) => {
+                            // A server tells the log's followers of it, this device among them
+                            // (`Event::Appended`); a local account has none to.
+                            if peer.is_local()
+                                && let Ok(read) = peer.read_log(block, seq, 1).await
+                            {
+                                let items = log_items(&peer, block, &app, read.entries).await;
+                                let _ = io.send(Io::Logged { block, items });
+                            }
                             Ok(be_sdk_type_api::host::Appended {
                                 id,
                                 place: Some(be_sdk_type_api::host::LogPlace { seq, arrival }),

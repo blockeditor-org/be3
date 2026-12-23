@@ -22,22 +22,33 @@ pub(crate) struct Programs {
 
 impl Programs {
     pub(crate) fn new(editor: Editor) -> Self {
-        Self {
+        let programs = Self {
             editor,
             scale: pixels_per_point(),
             query: create_signal(String::new()),
             highlighted: create_signal(None),
             catalog: editor.watch::<ProgramsWatch>(),
             offered: editor.offered::<ProgramsWatch>(),
-        }
+        };
+        // Listed before the panel first opens, which then shows them in its first frame.
+        create_effect(move || {
+            if programs.offered.get() {
+                untrack(|| programs.list());
+            }
+        });
+        programs
     }
 
+    /// The panel opens with the programs last listed, and they are listed again.
     pub(crate) fn opened(&self) {
         self.query.set(String::new());
         self.highlighted.set(None);
-        if !self.offered.get_untracked() {
-            return;
+        if self.offered.get_untracked() {
+            self.list();
         }
+    }
+
+    fn list(&self) {
         let icon_size = (ICON_POINTS * self.scale.get_untracked()).ceil() as u32;
         self.editor.act(move || {
             desktop::programs::guest::request(ProgramAction::List { icon_size }).detach()

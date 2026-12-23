@@ -18,6 +18,7 @@ be-host-root = { path = "../be-host-root" }
 be-host-server = { path = "../be-host-server" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-type-api = { path = "../be-sdk-type-api" }
+be-sim = { path = "../be-sim" }
 be-sim-host = { path = "../be-sim-host" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }

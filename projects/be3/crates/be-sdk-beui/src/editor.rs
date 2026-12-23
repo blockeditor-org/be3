@@ -10,6 +10,7 @@ use be_sdk_api::{
 use be_sdk_ui::BlockCatalog;
 use beui::native::Document;
 use beui::native::EmbedSlot;
+use beui::native::WindowFit;
 use beui::native::try_with_document;
 use beui::reactive::*;
 use beui::{CanvasView, Pos2, Rect, Vec2};
@@ -347,6 +348,7 @@ impl OwnedEditor {
         let frame_children = create_signal(Vec::<(u64, Memo<Vec<MenuNode>>)>::new());
         let picking = create_signal(None::<crate::picking::Picking>);
         let popped = create_signal(None::<crate::popover::Popped>);
+        let fitted = create_signal(WindowFit::Content);
         let zoom = create_signal(None);
         let fit = create_signal(None);
         let notices = create_signal(Vec::new());
@@ -375,7 +377,7 @@ impl OwnedEditor {
             popped,
             next_pick: Cell::new(0),
             picker_size: Cell::new(None),
-            fitted: Cell::new(None),
+            fitted,
             pushed,
             frame_children,
             zoom,
@@ -407,6 +409,11 @@ impl std::ops::Deref for OwnedEditor {
     }
 }
 
+/// What fits an editor whose content wants `size`.
+fn sized_to(size: Option<Vec2>) -> WindowFit {
+    size.map_or(WindowFit::Content, WindowFit::Size)
+}
+
 struct EditorState {
     _scope: Scope,
     /// Where what its views read in common is made, on the first read (the settings it
@@ -429,7 +436,8 @@ struct EditorState {
     popped: Signal<Option<crate::popover::Popped>>,
     next_pick: Cell<u64>,
     picker_size: Cell<Option<Vec2>>,
-    fitted: Cell<Option<NodeRef>>,
+    /// What its view is sized to where it is placed to fit its content.
+    fitted: Signal<WindowFit>,
     pushed: Rc<Mirror>,
     frame_children: Signal<Vec<(u64, Memo<Vec<MenuNode>>)>>,
     /// The frame's zoom actions, while the manifest declares `pan_and_zoom` (`zoom.rs`).
@@ -905,15 +913,22 @@ impl Editor {
     }
 
     pub fn fit_to(&self, node: Option<NodeRef>) {
-        self.state().fitted.set(node);
+        let fit = match node {
+            Some(node) => WindowFit::Node(node),
+            None => sized_to(self.intrinsic_size()),
+        };
+        self.state().fitted.set(fit);
     }
 
-    pub(crate) fn fitted_node(&self) -> Option<beui::NodeId> {
-        self.state().fitted.get().and_then(|node| node.try_get())
+    pub(crate) fn fitted(&self) -> WindowFit {
+        self.state().fitted.get()
     }
 
     pub(crate) fn fit_intrinsic(&self, document: &mut Document, context: &beui::native::Context) {
-        let Some(node) = self.state().fitted.get().and_then(|node| node.try_get()) else {
+        let WindowFit::Node(node) = self.state().fitted.get_untracked() else {
+            return;
+        };
+        let Some(node) = node.try_get() else {
             return;
         };
         let node = document.content_of_overlay(node).unwrap_or(node);
@@ -928,7 +943,11 @@ impl Editor {
     }
 
     pub fn set_intrinsic_size(&self, size: Option<Vec2>) {
-        self.state().core.set_intrinsic_size(size);
+        let state = self.state();
+        state.core.set_intrinsic_size(size);
+        if !matches!(state.fitted.get_untracked(), WindowFit::Node(_)) {
+            state.fitted.set(sized_to(size));
+        }
     }
 
     pub fn intrinsic_size(&self) -> Option<Vec2> {

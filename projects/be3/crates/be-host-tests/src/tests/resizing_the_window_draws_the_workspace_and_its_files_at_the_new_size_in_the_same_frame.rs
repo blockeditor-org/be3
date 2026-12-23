@@ -1,6 +1,7 @@
 use super::*;
 
-const UNDRAWN: &str = "shows a view at a size it has yet to draw";
+/// Laid out by the workspace's app in the middle of what the window leaves its editors.
+const MIDDLE: &str = "Heading \"No file open\"";
 
 #[test]
 fn resizing_the_window_draws_the_workspace_and_its_files_at_the_new_size_in_the_same_frame() {
@@ -9,14 +10,19 @@ fn resizing_the_window_draws_the_workspace_and_its_files_at_the_new_size_in_the_
     host.run(&["move", "#file-tree.unfiled.row"]);
     host.run(&["settle"]);
 
+    let mut before = host.place(MIDDLE);
     for size in ["1000x640", "1180x760"] {
         host.run(&["--no-settle", "resize", size]);
-        let state = host.run(&["state"]);
-        assert!(
-            !state.contains(UNDRAWN),
-            "the workspace and the files it places are drawn at {size} in the frame the window takes it:\n{state}"
-        );
+        // The frame that takes the size.
+        host.run(&["state"]);
+        let first = host.place(MIDDLE);
+        assert_ne!(first, before, "the window's size moves it");
         host.run(&["settle"]);
+        before = host.place(MIDDLE);
+        assert_eq!(
+            first, before,
+            "the workspace is laid out at {size} in the frame the window takes it"
+        );
     }
     host.close();
 }

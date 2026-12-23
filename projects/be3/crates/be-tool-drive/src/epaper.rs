@@ -11,7 +11,13 @@
 //!   flashes one place twice in a row;
 //! - short-lived: what a heavy frame drew is drawn over again within `SOON`, a state that
 //!   should not have been shown at all;
-//! - for a pen stroke, how many frames and milliseconds pass before ink covers each sample.
+//! - for a pen stroke, how many frames and milliseconds pass before ink covers each sample, and
+//!   late ink: a sample no frame of its own inked.
+//!
+//! Frames of one moment were recorded under a stopped clock (`drive clock stop`), where what a
+//! frame waited for took no time. It may take any, so such a frame counts as come once the panel
+//! settled after the frame before it: a gesture whose work lands in more than one frame is
+//! reported however fast the machine is, and the same run gives the same report.
 //!
 //! `--strips` writes `problem-N.png` beside the recording for each problem: the area before,
 //! in the frame, and after.
@@ -41,9 +47,21 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         [dir, flag] | [flag, dir] if flag == "--strips" => (dir, true),
         _ => return Err("usage: drive epaper DIR [--strips], DIR from `drive record`".to_owned()),
     };
-    let recording = Recording::read(Path::new(dir))?;
-    print!("{}", recording.report(strips.then_some(Path::new(dir)))?);
+    print!("{}", report(Path::new(dir), strips)?.text);
     Ok(())
+}
+
+/// What an e-paper panel would draw of a recording.
+pub struct Report {
+    /// As `drive epaper` prints it.
+    pub text: String,
+    /// How many problems it lists.
+    pub problems: usize,
+}
+
+/// Reads the recording in `dir`, writing a picture of each problem beside it when `strips`.
+pub fn report(dir: &Path, strips: bool) -> Result<Report, String> {
+    Recording::read(dir)?.report(strips.then_some(dir))
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -167,11 +185,14 @@ impl Recording {
         Ok(Self { ticks, frames })
     }
 
-    pub(crate) fn report(&self, strips: Option<&Path>) -> Result<String, String> {
+    pub(crate) fn report(&self, strips: Option<&Path>) -> Result<Report, String> {
         let mut out = String::new();
         if self.frames.len() < 2 {
             out.push_str("nothing changed after the first frame\n");
-            return Ok(out);
+            return Ok(Report {
+                text: out,
+                problems: 0,
+            });
         }
         let masks: Vec<Option<Mask>> = (0..self.frames.len())
             .map(|frame| {
@@ -179,7 +200,8 @@ impl Recording {
             })
             .collect();
         let (updates, fast) = self.pace(&masks);
-        out.push_str(&self.latency());
+        let (latency, late) = self.latency();
+        out.push_str(&latency);
         let heavy = self.frames.len() - 1 - fast.len();
         let settles = updates
             .iter()
@@ -205,6 +227,13 @@ impl Recording {
         }
         out.push_str("\nProblems:\n");
         let mut problems = 0;
+        if late > 0 {
+            problems += 1;
+            let _ = writeln!(
+                out,
+                "  #{problems} late ink: {late} samples are inked only in a later frame than theirs"
+            );
+        }
         let name = |update: &Update| {
             update
                 .frame
@@ -293,7 +322,10 @@ impl Recording {
         if problems == 0 {
             out.push_str("  none\n");
         }
-        Ok(out)
+        Ok(Report {
+            text: out,
+            problems,
+        })
     }
 
     fn frame_times(&self) -> Vec<f64> {
@@ -315,7 +347,14 @@ impl Recording {
         let mut quiet: f64 = 0.0;
         let mut drawn_fast: Option<Mask> = None;
         let start = self.ticks.iter().position(|tick| tick.frame == Some(0));
+        let mut before = f64::NEG_INFINITY;
         for tick in self.ticks.iter().skip(start.map_or(0, |start| start + 1)) {
+            // A stopped clock's: what it waited for may have taken past the quiet. A further turn
+            // of a wheel waited for nothing.
+            if tick.ms == before && !tick.turned {
+                quiet = quiet.min(tick.ms);
+            }
+            before = tick.ms;
             if tick.released {
                 quiet = quiet.max(tick.ms + QUIET);
             }
@@ -367,13 +406,13 @@ impl Recording {
     }
 
     /// For each pen sample, how many frames until the pixels under it differ from the last
-    /// frame before the stroke.
-    fn latency(&self) -> String {
+    /// frame before the stroke, and how many samples a frame after their own inked.
+    fn latency(&self) -> (String, usize) {
         let Some(first) = self.ticks.iter().position(|tick| !tick.pen.is_empty()) else {
-            return String::new();
+            return (String::new(), 0);
         };
         let Some(before) = self.ticks[..first].iter().rev().find_map(|tick| tick.frame) else {
-            return String::new();
+            return (String::new(), 0);
         };
         let base = &self.frames[before];
         let mut frames: BTreeMap<usize, usize> = BTreeMap::new();
@@ -403,12 +442,14 @@ impl Recording {
             .iter()
             .map(|(after, count)| format!("{count} after {after}"))
             .collect();
-        format!(
+        let late = waits.len() - frames.get(&0).copied().unwrap_or_default();
+        let text = format!(
             "Pen: {samples} samples; frames until inked: {}; median {:.0} ms, longest {:.0} ms; never inked: {never}\n\n",
             counts.join(", "),
             waits.get(waits.len() / 2).copied().unwrap_or_default(),
             waits.last().copied().unwrap_or_default(),
-        )
+        );
+        (text, late)
     }
 
     fn strip(

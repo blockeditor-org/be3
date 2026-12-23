@@ -5,7 +5,7 @@ pub mod hosted;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WindowFit {
     Content,
-    Node(beui_types::NodeId),
+    Node(beui_types::NodeRef),
     Size(beui_types::Vec2),
 }
 

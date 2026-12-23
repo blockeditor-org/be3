@@ -117,7 +117,7 @@ pub fn nanos(time: Duration) -> u64 {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn headless(
     shell: RootShell,
-    size: beui::Vec2,
+    window: be_lib_window_system::window::WindowSize,
     screen: Option<beui::Vec2>,
     clock: Option<Instant>,
     renderer: Option<beui_renderer_wgpu::offscreen::OffscreenSurface>,
@@ -127,7 +127,6 @@ pub(crate) fn headless(
     if let Some(origin) = clock {
         context.clock().set(origin);
     }
-    let window = be_lib_window_system::window::WindowSize { size, scale: 1.0 };
     match renderer {
         Some(renderer) => Stepped::drawn_by(Box::new(renderer), context, shell, window, screen),
         None => Stepped::new(context, shell, window, screen),
@@ -150,7 +149,11 @@ pub(crate) fn run_background(
     for ask in asks {
         shell.ask_push(ask);
     }
-    let mut stepped = headless(shell, beui::vec2(1.0, 1.0), None, None, None);
+    let window = be_lib_window_system::window::WindowSize {
+        size: beui::vec2(1.0, 1.0),
+        scale: 1.0,
+    };
+    let mut stepped = headless(shell, window, None, None, None);
     let until = Instant::now() + BACKGROUND_PATIENCE;
     let mut answers = Vec::new();
     loop {
@@ -187,7 +190,7 @@ pub(crate) const SHOWN: &str = "root";
 /// The most times one host frame steps the root (`RootShell::frame`): its frame, then again while
 /// serving it left the root answers to take in, so an app that answers every answer with another
 /// call cannot hold the frame.
-const ROOT_PASSES: usize = 3;
+const ROOT_PASSES: usize = 8;
 
 /// Whether one host frame steps the root again after `passes` passes: while serving sent it
 /// something to take in (`served`), up to `ROOT_PASSES`, and when another pass would end before
@@ -1123,6 +1126,9 @@ impl RootShell {
         if self.over.is_some() && !context.clock().stopped() {
             let started = since(Instant::now());
             if let Some(window) = self.step_compositor(context, time, area, deadline) {
+                if !self.edits(context, &window) {
+                    return;
+                }
                 self.show_window(context, window);
             }
             self.publish_trees(context, area);
@@ -1135,6 +1141,7 @@ impl RootShell {
             let mut passes = 0;
             let mut until = deadline;
             let mut longest_work = Duration::ZERO;
+            let mut made_room = false;
             let window = loop {
                 let pass_started = Instant::now();
                 let Some(root) = &mut self.root else {
@@ -1165,6 +1172,9 @@ impl RootShell {
                 let Some(window) = self.served(context, time, done) else {
                     return;
                 };
+                if !self.edits(context, &window) {
+                    return;
+                }
                 passes += 1;
                 let took = pass_started.elapsed();
                 self.passes.add(took);
@@ -1207,7 +1217,21 @@ impl RootShell {
                         another_root_pass(served, passes, (Instant::now(), longest_work), deadline)
                     }
                 };
-                if !again {
+                // What the root edits now opened the on-screen keyboard or closed it: this frame
+                // shows its windows in the room that leaves, so it is drawn again in it, apps
+                // and all, as if the frame had begun with it. Once: a field that lets go of the
+                // keyboard for the room it leaves is followed by the next frame.
+                let windows = self.shown_windows(context, area);
+                let changed = windows != request.windows;
+                let moved = changed && !made_room;
+                if moved {
+                    made_room = true;
+                    passes = 0;
+                    request.windows = windows;
+                } else if changed {
+                    context.request_repaint();
+                }
+                if !again && !moved {
                     break window;
                 }
                 if let Some(root) = &mut self.root
@@ -1215,7 +1239,10 @@ impl RootShell {
                 {
                     return self.stopped(&why);
                 }
-                until = Instant::now();
+                until = match moved {
+                    true => deadline,
+                    false => Instant::now(),
+                };
             };
             self.show_window(context, window);
             self.publish_trees(context, area);
@@ -1286,6 +1313,9 @@ impl RootShell {
                 until = Instant::now();
             };
             if let Some(window) = shown {
+                if !self.edits(context, &window) {
+                    return;
+                }
                 self.show_window(context, window);
             }
             // While a frame is still being drawn, the window's tree holds the root's as its last
@@ -1346,6 +1376,30 @@ impl RootShell {
         }]
     }
 
+    /// The windows the root's frame is drawn in while it is shown in the host's, the host's own
+    /// first, each with the room the on-screen keyboard leaves of it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn shown_windows(
+        &self,
+        context: &beui::native::Context,
+        area: beui::Rect,
+    ) -> Vec<be_wasm_root_api::ShownWindow> {
+        let main = self.host_window(context, area).remove(0);
+        let mut windows = self.surfaces.windows(main);
+        for shown in &mut windows {
+            let whole = beui::Rect::from_min_size(
+                beui::Pos2::ZERO,
+                beui::vec2(shown.size.width, shown.size.height),
+            );
+            let window = shown.window.map_or(WindowId::MAIN, WindowId::from_raw);
+            let room = context
+                .software_keyboard()
+                .room(&self.document, window, whole);
+            shown.size.height = room.height();
+        }
+        windows
+    }
+
     /// A frame at `time` in `windows`, the host's own first.
     fn request_in(
         &self,
@@ -1389,8 +1443,7 @@ impl RootShell {
             None => {
                 self.window_reports
                     .extend(self.surfaces.take_reports(&mut self.document));
-                let main = request.windows.remove(0);
-                request.windows = self.surfaces.windows(main);
+                request.windows = self.shown_windows(context, area);
                 request.host_popups = self.surfaces.host_popups();
                 request.displays = self.surfaces.displays();
             }
@@ -1658,8 +1711,29 @@ impl RootShell {
         })
     }
 
-    /// Shows what the root's frame asks of the window: the platform's input method where its
-    /// focused surface edits, and its layer list.
+    /// Has the platform's input method, or the on-screen keyboard, follow what the root's focused
+    /// surface edits, and answers whether the root still runs.
+    fn edits(&mut self, context: &beui::native::Context, window: &RootWindow) -> bool {
+        if self.platform.holds_back(&self.core) {
+            return true;
+        }
+        let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
+            Ok(ime) => ime.map(|area| beui::ImeArea {
+                rect: window.ime_in.bounds(area.rect),
+                cursor: window.ime_in.bounds(area.cursor),
+                ..area
+            }),
+            Err(why) => {
+                self.stopped(&why);
+                return false;
+            }
+        };
+        context.text_input().set_ime_area(ime);
+        context.software_keyboard().follow();
+        true
+    }
+
+    /// Shows the layer list of the root's frame.
     fn show_window(&mut self, context: &beui::native::Context, window: RootWindow) {
         if self.platform.holds_back(&self.core) {
             return;
@@ -1667,15 +1741,6 @@ impl RootShell {
         let Some(root) = &mut self.root else {
             return;
         };
-        let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
-            Ok(ime) => ime.map(|area| beui::ImeArea {
-                rect: window.ime_in.bounds(area.rect),
-                cursor: window.ime_in.bounds(area.cursor),
-                ..area
-            }),
-            Err(why) => return self.stopped(&why),
-        };
-        context.text_input().set_ime_area(ime);
         let list = match LayerList::decode(&window.layers) {
             Ok(list) => list,
             Err(why) => return self.stopped(&format!("its layer list cannot be read: {why}")),

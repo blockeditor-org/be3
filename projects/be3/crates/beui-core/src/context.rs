@@ -1136,6 +1136,27 @@ impl SoftwareKeyboard<'_> {
         self.context.inner.keyboard.borrow().rect()
     }
 
+    /// Opens or closes the keyboard for what the frame edits (`TextInput::set_ime_area`), as the
+    /// document shown next does: for a program that lays its windows out before it shows the
+    /// document the keyboard is in, and gives them the `room` it leaves in the same frame.
+    pub fn follow(&self) {
+        let area = self.context.text_input().ime_area();
+        let stays = self.context.windows().keyboard_stays();
+        self.context.keyboard(|state| state.follow(area, stays));
+    }
+
+    /// What the keyboard, showing in `document`'s windows, leaves of `window`, whose content
+    /// fills `rect`.
+    pub fn room(
+        &self,
+        document: &crate::document::Document,
+        window: WindowId,
+        rect: Rect,
+    ) -> Rect {
+        self.context
+            .keyboard(|state| state.room(document, self.context, window, rect))
+    }
+
     /// Who hears `input`, one of the platform's in `window`'s points, by where the keyboard shows:
     /// asked once of each, in order, before a program may take it (`Program::input`).
     pub fn route(

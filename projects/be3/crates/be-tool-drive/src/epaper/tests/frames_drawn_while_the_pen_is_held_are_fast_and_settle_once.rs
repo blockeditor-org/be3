@@ -29,7 +29,7 @@ fn frames_drawn_while_the_pen_is_held_are_fast_and_settle_once() {
             picture(&block(2, 2, 12)),
         ],
     };
-    let report = recording.report(None).unwrap();
+    let report = recording.report(None).unwrap().text;
     assert!(
         report.contains("2 changing frames: 2 fast, 0 heavy; 1 settles"),
         "{report}"

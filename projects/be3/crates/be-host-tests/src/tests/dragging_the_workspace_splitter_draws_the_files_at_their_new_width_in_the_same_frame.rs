@@ -1,7 +1,8 @@
 use super::*;
 
 const SPLITTER: &str = "#dock.splitter.workspace";
-const UNDRAWN: &str = "shows a view at a size it has yet to draw";
+/// Laid out by the files' app at the width it is given.
+const ROW: &str = "#file-tree.unfiled.row";
 
 fn at(x: f32, y: f32) -> String {
     format!("{x:.0},{y:.0}")
@@ -11,22 +12,26 @@ fn at(x: f32, y: f32) -> String {
 fn dragging_the_workspace_splitter_draws_the_files_at_their_new_width_in_the_same_frame() {
     let mut host = HostTest::start(Options::default());
     host.wait(SPLITTER);
-    host.wait("#file-tree.unfiled.row");
+    host.wait(ROW);
     host.run(&["settle"]);
 
     let (x, y, width, height) = host.place(SPLITTER);
     let middle = (x + width / 2.0, y + height / 2.0);
     host.run(&["down", &at(middle.0, middle.1)]);
+    let mut row = host.place(ROW);
     for step in 1..=3 {
         host.run(&[
             "--no-settle",
             "move",
             &at(middle.0 + 24.0 * step as f32, middle.1),
         ]);
-        let state = host.run(&["state"]);
-        assert!(
-            !state.contains(UNDRAWN),
-            "the files are drawn at the width the splitter gives them in the frame that moves it, step {step}:\n{state}"
+        let first = host.place(ROW);
+        assert!(first.2 > row.2, "the splitter widens the files");
+        host.run(&["settle"]);
+        row = host.place(ROW);
+        assert_eq!(
+            first, row,
+            "the files are laid out at the width the splitter gives them in the frame that moves it, step {step}"
         );
     }
     host.run(&["up"]);

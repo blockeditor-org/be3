@@ -12,7 +12,7 @@ fn a_frame_redrawn_soon_after_in_four_greys_is_reported() {
             picture(&block(4, 2, 8)),
         ],
     };
-    let report = recording.report(None).unwrap();
+    let report = recording.report(None).unwrap().text;
     assert!(
         report.contains("2 changing frames: 0 fast, 2 heavy"),
         "{report}"

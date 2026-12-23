@@ -402,15 +402,8 @@ impl<A: BeuiRoot> Shown for Parts<A> {
     }
 
     fn fit(&self) -> beui::native::WindowFit {
-        let views = self.views.borrow();
-        let Some(editor) = views.editor.as_deref() else {
-            return beui::native::WindowFit::Content;
-        };
-        match (editor.fitted_node(), editor.intrinsic_size()) {
-            (Some(node), _) => beui::native::WindowFit::Node(node),
-            (None, Some(size)) => beui::native::WindowFit::Size(size),
-            (None, None) => beui::native::WindowFit::Content,
-        }
+        let editor = self.views.borrow().editor.as_deref().copied();
+        editor.map_or(beui::native::WindowFit::Content, |editor| editor.fitted())
     }
 
     fn window_id(&self, view: ShownView) -> Option<WindowId> {
