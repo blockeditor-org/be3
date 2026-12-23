@@ -113,10 +113,19 @@ impl Over {
     pub(super) fn start(
         &mut self,
         granted: std::path::PathBuf,
+        device: be_wasm_root_api::Device,
         sim: Option<&super::Sim>,
     ) -> Result<(), String> {
-        let (root, display) =
-            window::start(&self.app, granted, None, Vec::new(), Vec::new(), sim, false)?;
+        let (root, display) = window::start(
+            &self.app,
+            granted,
+            device,
+            be_host_root::Arguments::default(),
+            Vec::new(),
+            Vec::new(),
+            sim,
+            false,
+        )?;
         *self = Self {
             root: Some(root.showing_compositor()),
             display,

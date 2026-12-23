@@ -1,5 +1,5 @@
-//! A thumbnail's picture as it is kept (projects/be3/guides/blocks/host.md, "Thumbnails"): PNG, which every
-//! platform decodes, from and to the RGBA a preview's surface is read back as.
+//! The pictures the root keeps: PNG, which every platform decodes, from and to the RGBA a surface
+//! is read back as.
 
 use std::io::Cursor;
 
@@ -14,10 +14,10 @@ pub(super) fn png_of(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     Some(png)
 }
 
-/// The pixels of a PNG `png`, in rows of RGBA, with its width and height. None for bytes that
-/// are no PNG, or a picture more than a picture passes along a side (`MAX_PICTURE_SIDE`): a thumbnail is anyone's
-/// who may edit its block to write, so its size is read from its header before anything is
-/// decoded or allocated for it.
+/// The pixels of a PNG `png`, in rows of RGBA, with its width and height. None for bytes that are
+/// no PNG, or a picture more than a picture passes along a side (`MAX_PICTURE_SIDE`): the root may
+/// have it from anyone, so its size is read from its header before anything is decoded or
+/// allocated for it.
 pub(in crate::root) fn pixels_of(png: &[u8]) -> Option<be_wasm_gpu_host::Pixels> {
     let side = be_wasm_sandbox_host::MAX_PICTURE_SIDE;
     let mut reader = image::ImageReader::with_format(Cursor::new(png), image::ImageFormat::Png);

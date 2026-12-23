@@ -33,33 +33,20 @@ pub mod host {
 
     use super::input::DroppedFile;
 
-    /// What the host says the block stack's instance starts with (`stack-start`), in its own
-    /// terms: the device's facts and the dev workspace to open. The root says it to the instance
-    /// in the stack's (be3:stack's `start`), with the apps staged and the build, which it reads
-    /// itself (`read-file`).
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct StackStart {
-        /// The dev workspace to open, if any (be-host's `--dev-workspace`).
-        pub dev_workspace: Option<DevWorkspace>,
-        /// The kind of device the host runs on.
-        pub device: DeviceClass,
-        /// Whether the host runs as a desktop (be-host's `--desktop`), whose session's editor
-        /// shows the windows its programs open.
-        pub desktop: bool,
-        /// The name the host gives the device ("Desktop", "Phone", or "Browser" on the web).
-        pub device_name: String,
-        /// The offset of the person's time zone from UTC, in seconds.
-        pub utc_offset: i32,
-    }
-
-    /// A dev workspace to open: its server, a test's, else a local account named Dev, and the
-    /// token a test's server issues.
+    /// The device the host runs on (`device`).
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct DevWorkspace {
-        pub server: Option<String>,
-        pub token: Option<String>,
+    pub struct Device {
+        pub class: DeviceClass,
+        /// The name the host gives it ("Desktop", "Phone", or "Browser" on the web).
+        pub name: String,
+        /// Whether the host runs as a desktop (be-host's `--desktop`), whose programs open their
+        /// windows in it.
+        pub desktop: bool,
+        /// The offset of the person's time zone from UTC, in seconds.
+        pub utc_offset: i32,
+        /// The origin of the page the host runs in, on the web.
+        pub origin: Option<String>,
     }
 
     /// The kind of device the host runs on.
@@ -241,9 +228,12 @@ pub mod host {
     }
 
     /// What the person asked of the host itself (`ask-host`).
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum HostCommand {
+        /// Stop, as the root cannot run as it was started (`arguments`), for this reason, which
+        /// the host's process says as it exits with a failure.
+        Refuse(String),
         /// Start the host again after it failed.
         Restart,
         /// Quit, deleting everything kept on this device, the host's own and what the root's
@@ -263,16 +253,7 @@ pub mod host {
         /// Open the host's inspector over its window, as its menu's Inspector
         /// does.
         OpenInspector,
-        /// Ask to keep what this device holds where the host keeps it in a
-        /// browser's storage (`kept-in-browser`), which the browser may delete
-        /// when it runs short of space: a local account lives there alone. The
-        /// root asks as a local account opens, and with `tell` as one is made,
-        /// when the person hears it if the browser refused.
-        KeepStorage { tell: bool },
     }
-
-    // The editors the host opens in apps the root spawned, as the stack's instance names them
-    // (`be3:stack`), which defines them.
 
     /// Display settings that just changed, which the person keeps or reverts:
     /// the platform's, so a capability of its own.
@@ -312,9 +293,7 @@ pub mod host {
         pub pressed: bool,
     }
 
-    /// A preview's picture the host read back and offered its placer
-    /// (`keep-picture`), which the root keeps as its block's thumbnail through
-    /// the stack's instance.
+    /// A picture the host read back and offered its placer (`keep-picture`), for the root to keep.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct KeptPicture {
@@ -324,8 +303,8 @@ pub mod host {
         pub picture: Vec<u8>,
     }
 
-    /// What the host's platform asks of the block stack for this device's pushes
-    /// (`push-asks`), by the id the root answers it by (`answer-push`).
+    /// What the host's platform asks of the root for this device's pushes (`push-asks`), by the id
+    /// the root answers it by (`answer-push`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PushAsk {
@@ -333,21 +312,21 @@ pub mod host {
         pub ask: PushAskKind,
     }
 
-    /// What a `PushAsk` asks: each the stack's call of the same name (`be3:stack`), answered as
-    /// it answers.
+    /// What a `PushAsk` asks, which are Web Push's (RFC 8030, 8291 and 8292), the server the
+    /// root's.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PushAskKind {
-        /// The server's key a subscription is made with (`push-key`): `PushAnswer::Key`.
+        /// The server's key a subscription is made with: `PushAnswer::Key`.
         Key,
-        /// Registers the endpoint the browser subscribed (`register-push`): `PushAnswer::Done`.
+        /// Registers the endpoint the browser subscribed: `PushAnswer::Done`.
         Register(PushEndpoint),
-        /// Forgets the endpoint at this address (`unregister-push`): `PushAnswer::Done`.
+        /// Forgets the endpoint at this address: `PushAnswer::Done`.
         Unregister(String),
-        /// The address a distributor gave this device, or none once it took it back
-        /// (`set-push-address`): `PushAnswer::Done`.
+        /// The address a distributor gave this device, or none once it took it back:
+        /// `PushAnswer::Done`.
         Address(Option<String>),
-        /// Opens a push this device received (`open-push`): `PushAnswer::Shown`.
+        /// Opens a push this device received: `PushAnswer::Shown`.
         Open(ReceivedPush),
         /// The person pressed a notification the root had shown: its `opens`, as the root gave it
         /// (`ShownNotification`), which the root acts on: `PushAnswer::Done`.
@@ -369,7 +348,7 @@ pub mod host {
         Ended(Result<(), String>),
     }
 
-    /// How the stack answered a `PushAsk` (`answer-push`).
+    /// How the root answered a `PushAsk` (`answer-push`).
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum PushAnswer {
@@ -430,14 +409,11 @@ pub mod host {
         /// the system has none for them, as on the web. One face each, none
         /// twice in an answer.
         async fn fallbacks(characters: Vec<char>) -> Option<Vec<u8>>;
-        /// The host's own notices, as the stack's instance shapes its own
-        /// (`be3:stack`, which defines them): the root does what they offer
-        /// with its own host (copying a report, `open-page` for a link).
-        /// They come once they differ from those of the generation
-        /// `seen`: at once for any other generation, such as 0, which no
-        /// notices are, so a root asks with 0 first and then with the generation
-        /// each answer gave, and hears each change as it happens rather than
-        /// asking again for it.
+        /// The host's own notices: the root does what they offer with its own host (copying a
+        /// report, `open-page` for a link). They come once they differ from those of the
+        /// generation `seen`: at once for any other generation, such as 0, which no notices are,
+        /// so a root asks with 0 first and then with the generation each answer gave, and hears
+        /// each change as it happens rather than asking again for it.
         #[standing]
         async fn notices(seen: u64) -> ShownNotices;
         /// The person dismissed the notice `id`, or did what it offered (copied
@@ -445,12 +421,10 @@ pub mod host {
         /// and which ends it too. A notice already gone changes nothing. It
         /// answers at once; the change reaches `notices`.
         async fn dismiss_notice(id: u64);
-        /// The clipboard calls below are the root's alone: the host trusts its
-        /// own root with the person's clipboard, as it never trusts an app (an
-        /// app reads a paste only as the input the host delivers it). What an app
-        /// it embeds copies the root relays to the stack's instance (`be3:stack`'s
-        /// `tell-shell`, `copy`), which renders each representation through the
-        /// editor it serves and hands them back to put here (`copy`).
+        /// The clipboard calls below are the root's alone: the host trusts its own root with the
+        /// person's clipboard, as it never trusts an app (an app reads a paste only as the input
+        /// the host delivers it). What an app it embeds copies the root has rendered before it
+        /// puts it here (`copy`).
         ///
         /// Puts `items` on the platform's clipboard in place of what it held:
         /// representations of the same content, richest first, each the app
@@ -488,16 +462,19 @@ pub mod host {
         /// once.
         async fn draws() -> bool;
         /// Whether the host runs the root without a UI (Android's push receiver, background
-        /// sync): the root starts the block stack's instance and relays what the host asks of it
+        /// sync): the root relays what the host asks of it
         /// (`push-asks`, `lifecycle`), and makes no surface, answering its frames with no layer.
         /// The same every call: a root asks once, on its first frame.
         async fn background() -> bool;
-        /// What the block stack's instance starts with, on a host that grants it what it needs
-        /// (the network, timers, its own files and type modules), so the root spawns it and
-        /// reaches the stack through it from then on: the time zone, the kind of device and the dev workspace to open, which the root says to the
-        /// instance (`be3:stack`'s `start`). None on a host that cannot, where the root reaches
-        /// no stack. The same every call: a root asks once.
-        async fn stack_start() -> Option<StackStart>;
+        /// The device the host runs on. The same every call.
+        async fn device() -> Device;
+        /// What the host was started with that it does not know itself, unread: its command
+        /// line's arguments, or on the web its page's query, each parameter as `--NAME` or
+        /// `--NAME=VALUE`. The same every call.
+        async fn arguments() -> Vec<String>;
+        /// The secret the host was started with for the root (be-host's `BE_ROOT_SECRET`), if
+        /// any, unread. The same every call.
+        async fn secret() -> Option<Password>;
         /// What the program running the root without a UI has it do (`be BLOCK host`), if
         /// anything: a value of the two's own that the host only carries, which may hold
         /// secrets. The root says how it stands with `task-said`. The same every call.
@@ -510,10 +487,9 @@ pub mod host {
         #[standing]
         async fn task_ends();
         /// The apps in use when the root last said (`frame-done.apps-in-use`), which the root
-        /// starts ahead of their first use, as be-host warmed the apps a restored workspace
-        /// would need (projects/be3/decisions/host_startup_overlaps_app_loading.md), as it named
-        /// them: the root leaves out those no longer staged. The same every call: a root asks
-        /// once.
+        /// starts ahead of their first use,
+        /// (projects/be3/decisions/host_startup_overlaps_app_loading.md), as it named them: the
+        /// root leaves out those no longer staged. The same every call: a root asks once.
         async fn warm_apps() -> Vec<String>;
         /// Whether the host's system is short of memory, once it differs from
         /// the generation `seen`, as `notices` answers: while it is, the root
@@ -585,18 +561,12 @@ pub mod host {
         /// answer to a round it does not ask now is dropped. It answers at once;
         /// the change reaches `displays`.
         async fn answer_display(round: u64, keep: bool);
-        /// What the host and its block stack show the person, once it differs
-        /// from the generation `seen`, as `notices` answers: at once for any
-        /// other generation, such as 0.
+        /// What the host shows the person of itself, once it differs from the generation `seen`,
+        /// as `notices` answers: at once for any other generation, such as 0.
         #[standing]
         async fn core(seen: u64) -> HostView;
-        /// The person asked `command` of the host itself, which it does. It
-        /// answers at once; what changes reaches `core`. A command naming what
-        /// `core` no longer lists (a session, a profile, a hosted block) changes
-        /// nothing. The host does every `ask-core` command it took before the
-        /// `ask-host` commands it took with them, so a root that opens an
-        /// organization (`open-organization`) and then chooses its session
-        /// (`choose-session`) has it open first.
+        /// The person asked `command` of the host itself, which it does. It answers at once; what
+        /// changes reaches `core`.
         async fn ask_host(command: HostCommand);
         /// Opens the page at `url` in the person's browser, with the host's own capability: one
         /// the browser blocked it offers in a notice of its own, and why it could not open one
@@ -634,31 +604,26 @@ pub mod host {
         /// the root started: empty for nothing.
         async fn kept() -> Vec<u8>;
         /// Keeps `kept` on this device in place of what it kept, for the root to read as it next
-        /// starts, before it reaches the block stack: the host never reads it. It answers at
-        /// once.
+        /// starts: the host never reads it. It answers at once.
         async fn keep(kept: Vec<u8>);
         /// What happened to the app since this was last answered, in order, as the platform told
         /// the host (`Lifecycle`: backgrounded, back in the foreground or the network changed, a
-        /// hurried frame), once there is some, a change the same as the one before it told once:
-        /// a root that reaches the stack through its instance tells it (`be3:stack`'s
-        /// `lifecycle`), as the host tells its own stack.
+        /// hurried frame), once there is some, a change the same as the one before it told once.
         #[standing]
         async fn lifecycle() -> Vec<Lifecycle>;
-        /// What the host's platform asked of the block stack for this device's pushes since
-        /// this was last answered (the web page's subscription, Android's distributor, a push
-        /// received), oldest first, once there are some: the root asks each of the stack's
-        /// instance it reaches and answers it (`answer-push`), or answers that it reaches none.
+        /// What the host's platform asked of the root for this device's pushes since this was last
+        /// answered (the web page's subscription, Android's distributor, a push received), oldest
+        /// first, once there are some: the root answers each (`answer-push`).
         #[standing]
         async fn push_asks() -> Vec<PushAsk>;
-        /// Answers the push ask `id` with how the stack answered it. It answers at once.
+        /// Answers the push ask `id`. It answers at once.
         async fn answer_push(id: u64, answer: PushAnswer);
-        /// Tells the host when its platform should do something of its pushes (`PushSync`), as
-        /// the stack the root reaches changes. It answers at once.
+        /// Tells the host when its platform should do something of its pushes (`PushSync`). It
+        /// answers at once.
         async fn sync_push(sync: PushSync);
-        /// The links the host was opened at since this was last answered, oldest first, once
-        /// there are some: an invitation's, a share's or a contact's, as a page's address names
-        /// one. Each is a bearer secret, so a `password`. A root that reaches the stack through
-        /// its instance asks it to open each (`core-command.open-link`).
+        /// The links the host was opened at since this was last answered, oldest first, once there
+        /// are some: an invitation's, a share's or a contact's, as a page's address names one.
+        /// Each is a bearer secret, so a `password`.
         #[standing]
         async fn opened_links() -> Vec<Password>;
         /// Asks the person to pick a file (be-sdk-api's `FileFilter`, in the app protocol's
@@ -675,6 +640,10 @@ pub mod host {
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
+        /// Asks the browser a host keeps what this device holds in (`kept-in-browser`) not to
+        /// delete it when it runs short of space, and answers whether it will not. True on a
+        /// host that keeps it in files of its own.
+        async fn keep_storage() -> bool;
         /// Reads the file at `path` among those shipped with the host, a relative path of plain
         /// names, or says why not: how the root finds the apps staged and what each says and
         /// holds. The modules among them it spawns by the same paths (`be3:sandbox`'s
@@ -691,16 +660,13 @@ pub mod host {
         /// which the platform does: answered once done, or why not (a platform that cannot show
         /// them). Whether they are on the host tells as `Lifecycle::PushDevice`.
         async fn set_push_device(instance: u64, on: bool) -> Result<(), String>;
-        /// Offers the root's `placer` instance, as `image`, the picture `png`
-        /// (a block's kept thumbnail the root read): its size, or none where it
-        /// could not be decoded or offered.
+        /// Offers the root's `placer` instance, as `image`, the picture `png`: its size, or none
+        /// where it could not be decoded or offered.
         async fn offer_png(placer: u64, image: u64, png: Vec<u8>) -> Option<PictureSize>;
-        /// Reads back and offers the root's `placer` instance as `image` the
-        /// preview view a render painted, as `keep-thumbnail` does, for a root
-        /// that keeps it through the stack's instance (its `keep-thumbnail`):
-        /// the `width` by `height` pixels at the top left of the surface
-        /// `surface` of the root's `instance`. Answers the picture, or why it
-        /// was not offered.
+        /// Reads back and offers the root's `placer` instance as `image` the view a render
+        /// painted, for the root to keep: the `width` by `height` pixels at the top left of the
+        /// surface `surface` of the root's `instance`. Answers the picture, or why it was not
+        /// offered.
         async fn keep_picture(
             placer: u64,
             instance: u64,
@@ -720,10 +686,9 @@ pub mod host {
             placer: u64,
             image: u64,
         ) -> Option<PictureSize>;
-        /// Withdraws the picture offered to the root's `placer` instance as
-        /// `image` (by `offer-picture`, or as `thumbnail`, `offer-thumbnail`,
-        /// `keep-thumbnail` or `keep-picture` answered), which no preview shows
-        /// any more: the root says which pictures each app holds.
+        /// Withdraws the picture offered to the root's `placer` instance as `image`
+        /// (`offer-picture`, `offer-png`, `keep-picture`), which no preview shows any more: the
+        /// root says which pictures each app holds.
         async fn withdraw_picture(placer: u64, image: u64);
         /// The program windows the host shows, each by its id with what it says of itself
         /// (`window-state`), once they differ from those of the generation `seen`: at once for
@@ -883,10 +848,9 @@ pub mod input {
         /// is input for, and steps the root through it with that frame, or with
         /// the frame being drawn if one is.
         async fn deliver(window: Option<u64>, scale: f32, events: Vec<u8>);
-        /// Hands the root files dragged over `window` from outside it, which it
-        /// carries to the view under the pointer that takes a drag, as an editor's
-        /// dragged block is carried (`surface-event.drag`, its items a `Files`
-        /// clip): it answers once it has.
+        /// Hands the root files dragged over `window` from outside it, which it carries to the
+        /// view under the pointer that takes a drag, as what an editor drags is carried
+        /// (`surface-event.drag`, its items a `Files` clip): it answers once it has.
         async fn drag_files(window: Option<u64>, drag: FileDrag);
         /// An assistive technology's action (a screen reader's, drive's `a11y`)
         /// on a node of the root's accessibility tree for `window`
@@ -1265,8 +1229,8 @@ impl FrameDone {
     }
 }
 pub use host::{
-    CoreFailure, DevWorkspace, DeviceClass, DisplayQuestion, DisplayState, HostCommand,
-    HostStatistics, HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure,
-    PowerAction, ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync,
-    ShownNotification, StackStart, StatisticRow, TaskSaid, ViewRect,
+    CoreFailure, Device, DeviceClass, DisplayQuestion, DisplayState, HostCommand, HostStatistics,
+    HostView, KeptPicture, LockState, MemoryMinutes, MemoryPoint, MemoryPressure, PowerAction,
+    ProgramWindow, ProgramWindows, PushAnswer, PushAsk, PushAskKind, PushSync, ShownNotification,
+    StatisticRow, TaskSaid, ViewRect,
 };

@@ -4,7 +4,9 @@ use std::collections::BTreeSet;
 
 const SIGNAL_WRITES: [&str; 3] = ["set", "update", "set_unconditionally"];
 
-const PRIMITIVE_USERS: [&str; 15] = [
+const PRIMITIVE_USERS: [&str; 16] = [
+    // It shows its root's surfaces and draws no UI, so it links no components.
+    "projects/be3/crates/be-host/",
     "projects/be3/crates/beui/",
     "projects/be3/crates/beui-documents/",
     "projects/be3/crates/beui-host/",
@@ -28,7 +30,7 @@ const UNSTYLED_USERS: [&str; 1] = ["projects/be3/crates/be-sdk-beui/src/popover.
 
 /// Outside beui's own crates, only these use `beui::canvas`
 /// (projects/be3/decisions/beui_outside_crates_use_only_the_styled_layer.md).
-const CANVAS_USERS: [&str; 26] = [
+const CANVAS_USERS: [&str; 25] = [
     // They draw their own content.
     "projects/be3/crates/be-app-database/",
     "projects/be3/crates/be-app-deterministic-game/",
@@ -45,7 +47,6 @@ const CANVAS_USERS: [&str; 26] = [
     "projects/be3/crates/be-sdk-terminal/",
     "projects/be3/crates/be-tool-paint-review/",
     // They show what other programs draw, and carry input to them.
-    "projects/be3/crates/be-host/",
     "projects/be3/crates/be-host-desktop/",
     "projects/be3/crates/be-host-wayland/",
     "projects/be3/crates/be-root/",

@@ -8,6 +8,7 @@ pub fn interfaces() -> Vec<&'static [be_wasm_ops::Method]> {
     let mut interfaces = be_sdk_api::editor_app::interfaces();
     interfaces.extend([
         be_wasm_root_api::host::METHODS,
+        be_wasm_root_api::compositor::METHODS,
         be_wasm_root_api::input::METHODS,
         be_wasm_root_api::frames::METHODS,
         be_wasm_root_api::status::METHODS,

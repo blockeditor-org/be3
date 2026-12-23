@@ -10,7 +10,7 @@ fn a_seed_that_failed_is_reported_with_the_calls_it_held() {
     fs::write(
         &log,
         format!(
-            "panicked at a test\n{SIM_HELD}be3.stack be3:root/host#stack_start 2 1\nnoise\n{SIM_HELD}be3.triangle 0x7777 1 1\n"
+            "panicked at a test\n{SIM_HELD}be3.stack be3:root/host#read_file 2 1\nnoise\n{SIM_HELD}be3.triangle 0x7777 1 1\n"
         ),
     )
     .expect("the log is written");
@@ -18,7 +18,7 @@ fn a_seed_that_failed_is_reported_with_the_calls_it_held() {
     assert_eq!(
         held,
         [
-            "be3.stack be3:root/host#stack_start 2 1",
+            "be3.stack be3:root/host#read_file 2 1",
             "be3.triangle 0x7777 1 1"
         ]
     );
@@ -37,7 +37,7 @@ fn a_seed_that_failed_is_reported_with_the_calls_it_held() {
     assert_eq!(
         seeds_report(&failures),
         format!(
-            "  seed 3 ({SIM_SEED}=3) held: nothing\n  seed 5 ({SIM_SEED}=5) held:\n    be3.stack be3:root/host#stack_start 2 1\n    be3.triangle 0x7777 1 1\n"
+            "  seed 3 ({SIM_SEED}=3) held: nothing\n  seed 5 ({SIM_SEED}=5) held:\n    be3.stack be3:root/host#read_file 2 1\n    be3.triangle 0x7777 1 1\n"
         )
     );
     let _ = fs::remove_dir_all(&directory);

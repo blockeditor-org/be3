@@ -348,6 +348,7 @@ pub fn generate(inputs: &Inputs) -> Result<BTreeMap<String, String>, String> {
             if !kinds.contains("proc-macro") && unit["platform"].as_str() != triple {
                 continue;
             }
+            let has_library = !entry["library"].is_null();
             let platforms = entry["platforms"]
                 .as_object_mut()
                 .expect("platforms is an object");
@@ -372,9 +373,11 @@ pub fn generate(inputs: &Inputs) -> Result<BTreeMap<String, String>, String> {
             }
             let features = strings(&unit["features"]);
             let name = text(&unit["target"], "name").to_owned();
-            if !named.is_empty() && !is_library(&kinds) {
+            // A program is passed the names its library is (defs.bzl's cargo_binary).
+            let of_library = is_library(&kinds) || kinds.contains("bin") && has_library;
+            if !named.is_empty() && !of_library {
                 return Err(format!(
-                    "{id}'s {name} renames a dependency, which only a library and its tests may"
+                    "{id}'s {name} renames a dependency, which only a library, its tests and its programs may"
                 ));
             }
             if is_library(&kinds) && mode == "build" {

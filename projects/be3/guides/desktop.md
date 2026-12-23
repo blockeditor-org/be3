@@ -166,12 +166,10 @@ placeholders (`Workspace::keep_through_ending`), so nothing open when a restart 
 Window ids never repeat across runs, so a saved record is only adopted by its own window. Programs'
 arguments are not saved (projects/be3/decisions/kept_windows_store_no_program_arguments.md).
 
-**Drawing.** be-host-desktop's `PlacedWindow` draws a placed window child: the platform's
-`WindowSurface` inside `WindowBody` (`window_body.rs`), which fades where the program's buffer
-overhangs the rect, fills with the theme's background what the buffer does not cover yet (a window
-being resized before the program draws the new size), says "Too small for" below the program's least size, and draws the "not
-responding" Wait and Force close. Window drawings paint (`Paints` on `WindowDraw`), so paintings and
-`drive paint` show what programs drew. The root asks the host to close a program window its
+**Drawing.** `RootShell` draws a placed window child from the desktop host's picture of it
+(`DesktopHost::picture`), in its layer's place. Window pictures paint, so paintings and `drive
+paint` show what programs drew. Windows' desktop host makes no picture yet, so a program window
+shows nothing there (projects/be3/plans/host_as_platform_adapter.md, step 40). The root asks the host to close a program window its
 session's editor placed (`close-child`, be-sdk-root's `children`, `host.close-window`).
 
 ## Displays

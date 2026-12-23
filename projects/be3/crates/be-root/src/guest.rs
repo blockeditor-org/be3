@@ -56,6 +56,7 @@ use crate::{
     lock_surface,
 };
 
+mod arguments;
 mod dialogs;
 mod displays;
 mod lock;
@@ -157,7 +158,7 @@ struct Root {
     /// a copy of its field apart from it.
     core: Rc<RefCell<RootView>>,
     /// The local account the root last asked its host to keep the storage of
-    /// (`HostCommand::KeepStorage`), so it asks once as each opens.
+    /// (`host.keep-storage`), so it asks once as each opens.
     storage_kept_for: Rc<RefCell<Option<String>>>,
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
@@ -816,6 +817,11 @@ impl Root {
     /// window opens. Without a UI (`host.background`) it relays only the host's pushes and
     /// what happened to the app, and does the task its host has for it (`host.task`).
     async fn begin(self) {
+        let device = host::device().await.unwrap_or_default();
+        let dev_workspace = match arguments::read(&device).await {
+            Ok(dev_workspace) => dev_workspace,
+            Err(why) => return ask_host(HostCommand::Refuse(why)),
+        };
         let background = self.in_background().await;
         be_sdk_root::stack::relay_lifecycle();
         be_sdk_root::stack::relay_push();
@@ -841,18 +847,29 @@ impl Root {
         // What it spawns from here on it finds among the files shipped with its host.
         while let Err(why) = be_sdk_root::staged::read().await {
             if background {
-                eprintln!("be-root: the staged apps could not be read: {why}");
+                self.fail_stack("The apps could not be found", &why);
                 break;
             }
             self.retry_failure("The apps could not be found", &why)
                 .await;
         }
-        be_wasm_ops::guest::spawn(self.clone().run_stack());
+        be_wasm_ops::guest::spawn(self.clone().run_stack(device, dev_workspace));
         if background {
             be_wasm_ops::guest::spawn(self.clone().end_task());
         } else {
             be_wasm_ops::guest::spawn(self.clone().hear_memory_pressure());
             be_wasm_ops::guest::spawn(self.warm_apps());
+        }
+    }
+
+    /// Asks the browser to keep a local account as it is made, and says so if it would not.
+    async fn keep_storage(self) {
+        if host::keep_storage().await == Ok(false) {
+            self.toast_failure(
+                "This browser may delete your local account",
+                "It did not agree to keep this site's data, so it may delete the account and \
+                 everything in it when it runs short of space.",
+            );
         }
     }
 
@@ -878,22 +895,29 @@ impl Root {
         background
     }
 
-    /// Spawns the block stack's instance where its host grants it what it needs
-    /// (`host.stack-start`), starts it and reaches the stack through it, and spawns another in
-    /// place of one that stops, saying why it stopped. One that did not start, or stopped soon
+    /// Spawns the block stack's instance, starts it on `device` opening `dev_workspace` and
+    /// reaches the stack through it, and spawns another in place of one that stops, saying why
+    /// it stopped. One that did not start, or stopped soon
     /// after it started (`be_sdk_root::stack::respawns`), is not spawned again, as the next
-    /// would most likely stop the same way: the root says so once. On a host that cannot grant
-    /// it, the root reaches its host's stack.
-    async fn run_stack(self) {
-        let Ok(Some(config)) = host::stack_start().await else {
+    /// would most likely stop the same way: the root says so once. A host that ships no app ships
+    /// no stack either.
+    async fn run_stack(
+        self,
+        device: be_wasm_root_api::Device,
+        dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
+    ) {
+        if !be_sdk_root::staged::any() {
             return;
-        };
+        }
         let background = self.in_background().await;
         let mut hearing_links = false;
         loop {
             let stack = be_sdk_root::stack::Stack::spawn_staged();
             if let Err(why) = stack
-                .start(be_sdk_root::stack::start_config(config.clone()))
+                .start(be_sdk_root::stack::start_config(
+                    device.clone(),
+                    dev_workspace.clone(),
+                ))
                 .await
             {
                 self.fail_stack("The block stack did not start", &why);
@@ -1313,7 +1337,9 @@ impl Root {
         if view.host.kept_in_browser && local.is_some() && *self.storage_kept_for.borrow() != local
         {
             *self.storage_kept_for.borrow_mut() = local;
-            ask_host(HostCommand::KeepStorage { tell: false });
+            be_wasm_ops::guest::spawn(async {
+                let _ = host::keep_storage().await;
+            });
         }
         self.menus_show(Some(&view), None);
         let clock_ahead = session::clock_ahead_toast(&view);
@@ -2021,6 +2047,7 @@ impl Root {
         let core = self.core.borrow().clone();
         let core_shown = Rc::clone(&self.core_shown);
         let closing_shown = Rc::clone(&self.closing_shown);
+        let guest = self.clone();
         let presented = Presented::of(&opening);
         let dismissing = Rc::clone(&closed);
         let surface = BeuiSurface::new(
@@ -2065,8 +2092,16 @@ impl Root {
                             .collect();
                         let core = create_signal(core);
                         core_shown.set(Some(core));
+                        let keep_storage = Callback::new(move |()| {
+                            be_wasm_ops::guest::spawn(guest.clone().keep_storage());
+                        });
                         view! {
-                            <AddAccountDialog core={core} known done={done} />
+                            <AddAccountDialog
+                                core={core}
+                                known
+                                keep_storage={keep_storage}
+                                done={done}
+                            />
                         }
                     }
                     Asking::Host(HostAsks::Reauth) => {

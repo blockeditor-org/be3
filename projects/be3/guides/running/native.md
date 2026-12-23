@@ -5,14 +5,18 @@ guide is for what that does not cover.
 
 ## be-host's flags
 
+An argument be-host does not know goes to its root unread (`host.arguments`): `--dev-workspace` is
+be-root's (projects/be3/crates/be-root/src/guest/arguments.rs), and one be-root does not know either
+ends be-host with an error.
+
 - `--dev-workspace`: sign in to the first local account, making one named Dev if there is none
   (a local account has no server: projects/be3/guides/hosting.md, Local accounts and the default server),
   and open its organization on its My files workspace. `:dev` passes it.
 - `--dev-workspace=URL`: the same on the server at URL: the first account saved for it, or else
-  a sign-in with the token in `BE_DEV_TOKEN`, or through the browser without one. A device whose
+  a sign-in with the token in `BE_ROOT_SECRET`, or through the browser without one. A device whose
   account already has a phrase waits on the unlock screen. As without a URL, it saves the first
-  device's recovery phrase without asking, on a real server too. `main` takes the token
-  out of the environment, so the programs be-host starts do not inherit it. projects/be3/crates/be-host-tests'
+  device's recovery phrase without asking, on a real server too. be-host takes the
+  secret out of the environment and hands it to the root (`host.secret`), so the programs be-host starts do not inherit it. projects/be3/crates/be-host-tests'
   devices start this way (projects/be3/guides/testing_a_gui.md, 6).
 - `--desktop` (every native platform): the desktop shell in a window; with `BEUI_PLATFORM=drm`
   (Linux), a login session on the displays themselves (projects/be3/guides/desktop/linux.md). `BEUI_PLATFORM=drm`
@@ -30,8 +34,7 @@ accounts, workspaces and caches.
 One be-host runs on a data directory at a time: it holds an advisory lock on `instance.lock` there
 (`src/instance.rs`), which the OS drops when it exits or crashes, and listens on localhost for a
 second be-host, whose port and token it writes to `instance`. A second be-host on the same data
-hands over to it (the running one opens the dev workspace if `--dev-workspace` asked and raises its
-window, beui's `Context::raise_window`) and exits; a second `--desktop` or login session refuses
+hands over to it (the running one raises its window, beui's `Context::raise_window`) and exits; a second `--desktop` or login session refuses
 with an error instead. To run two, give each its own `XDG_DATA_HOME`, as `drive` and the host
 tests do.
 

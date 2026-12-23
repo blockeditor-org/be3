@@ -266,8 +266,8 @@ An app's tests are compiled to wasm32-wasip1, single-threaded as the app is, and
 the same V8 runtime (be-wasm-host) be-host opens apps with, against the libraries the app ships with
 (projects/be3/guides/app_libraries.md, Tests), so what they paint is what the shipped app paints
 (projects/be3/decisions/app_tests_run_as_wasm_guests.md). A native build or test of an editor package
-checks something that never ships. The host's own crates (be-host and its desktop and
-accounts crates, beui-layer-space) paint natively with `cargo_test(snapshots = True)`. Each crate's
+checks something that never ships. The host's own crates (be-host and its desktop crates,
+beui-layer-space) paint natively with `cargo_test(snapshots = True)`. Each crate's
 tests run in exactly one of these places.
 
     ./scripts/test //projects/be3/crates/be-app-checklist:test               # compare

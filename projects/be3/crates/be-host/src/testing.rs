@@ -49,9 +49,8 @@ pub struct Seams {
     /// one, which draws nothing. Each guest's gpu is paced (`be_wasm_gpu_host::Gpu::pace`), so
     /// drawing changes nothing of when a guest hears what.
     pub gpu: bool,
-    /// The dev workspace the block stack's instance the root spawns opens: an account on the
-    /// test's server, signed in with its token. None opens none.
-    pub dev_workspace: Option<be_wasm_root_api::DevWorkspace>,
+    /// What the root is started with, as be-host's process hands it on.
+    pub arguments: be_host_root::Arguments,
 }
 
 /// be-host stepped in process (`root`), which drive's commands reach (`Stepped::drive`).
@@ -186,7 +185,7 @@ fn start(
         crate::host_platform::Platform::open(seams.data_dir).map_err(|why| why.to_string())?;
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(seams.app, core, Rc::clone(&stopped));
-    shell.dev_workspace = seams.dev_workspace;
+    shell.arguments = seams.arguments;
     if let Some(over) = &seams.over {
         shell.show_in(over);
     }

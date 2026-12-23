@@ -133,12 +133,12 @@ impl InProcess {
     /// server's address does, in a world of its own, drawn as `options` says.
     pub(crate) fn start(options: &Options) -> Result<Self, String> {
         let world = World::new()?;
-        let workspace = be_wasm_root_api::DevWorkspace {
-            server: None,
-            token: None,
+        let arguments = be_host_root::Arguments {
+            given: vec!["--dev-workspace".to_owned()],
+            secret: None,
         };
         let net = world.seams.net().clone();
-        Self::open(world, net, None, BE_ROOT, Some(workspace), options)
+        Self::open(world, net, None, BE_ROOT, arguments, options)
     }
 
     /// Starts be-host's root path with no workspace, on no account, in a world of its own, its
@@ -146,7 +146,7 @@ impl InProcess {
     pub(crate) fn root(app: &str, options: &Options) -> Result<Self, String> {
         let world = World::new()?;
         let net = world.seams.net().clone();
-        Self::open(world, net, None, app, None, options)
+        Self::open(world, net, None, app, Default::default(), options)
     }
 
     /// Starts a device of `account` on its server, in the server's world, signed in with a
@@ -157,9 +157,9 @@ impl InProcess {
     ) -> Result<Self, String> {
         let world = World::of(&account.server)
             .ok_or("the account's server was not made in process: make it with server()")?;
-        let workspace = be_wasm_root_api::DevWorkspace {
-            server: Some(account.server.url()),
-            token: Some(account.server.token(account.id)),
+        let arguments = be_host_root::Arguments {
+            given: vec![format!("--dev-workspace={}", account.server.url())],
+            secret: Some(account.server.token(account.id)),
         };
         let link = account.server.link();
         let net = world.seams.net_through(Arc::clone(&link));
@@ -167,14 +167,7 @@ impl InProcess {
             gpu,
             ..Options::default()
         };
-        Self::open(
-            world,
-            net,
-            Some(link),
-            BE_ROOT,
-            Some(workspace),
-            &options,
-        )
+        Self::open(world, net, Some(link), BE_ROOT, arguments, &options)
     }
 
     fn open(
@@ -182,7 +175,7 @@ impl InProcess {
         net: be_lib_net::Native,
         link: Option<Arc<be_host_server::testing::Link>>,
         app: &str,
-        workspace: Option<be_wasm_root_api::DevWorkspace>,
+        arguments: be_host_root::Arguments,
         options: &Options,
     ) -> Result<Self, String> {
         let opening = Opening {
@@ -191,7 +184,7 @@ impl InProcess {
             pacer: world.seams.pacer(),
             advance: Arc::new(Mutex::new(Box::new(world.seams.advance()))),
             app: app.to_owned(),
-            workspace,
+            arguments,
             gpu: options.gpu,
             over: options.space.map(str::to_owned),
             share_sheet: false,
@@ -332,7 +325,7 @@ struct Opening {
     /// The module the root is.
     app: String,
     /// The dev workspace it opens; none for no account.
-    workspace: Option<be_wasm_root_api::DevWorkspace>,
+    arguments: be_host_root::Arguments,
     /// The root that shows its windows in space (`Options::space`).
     over: Option<String>,
     /// Whether its window is drawn (`Options::gpu`).
@@ -363,7 +356,7 @@ impl Opening {
             screen: Some(beui::vec2(SCREEN.0, SCREEN.1)),
             share_sheet: self.share_sheet,
             gpu: self.gpu,
-            dev_workspace: self.workspace.clone(),
+            arguments: self.arguments.clone(),
         })?;
         // While a command runs on it, every other host runs the frames it wants beside it.
         let others = Arc::clone(&self.others);

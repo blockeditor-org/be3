@@ -147,8 +147,7 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   behind, so `be_lib_sqlite_schema::open` uses the `unix-none` VFS on WASI; the `block-files`
   Web Lock keeps one tab as owner (a second tab waits for it).
 - The page runs no block stack: the root's stack instance does, as a guest of its own. The
-  host's own files (`host.sqlite3`, `accounts.sqlite3` and the organizations each account last
-  listed) are kept from start-up by the host's worker, `web/be-worker.js` (be-host's
+  host's own state (`host.sqlite3`) is kept from start-up by the host's worker, `web/be-worker.js` (be-host's
   `host_files`, started through `host_worker`): the module instantiated again on a memory of the
   worker's own, which shares nothing with the page's. A first instance makes that memory and
   stays idle as its main thread; a second on it runs the work on an 8 MiB stack, since
@@ -194,8 +193,8 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
 - Push notifications (projects/be3/plans/deferred/notifications_on_a_device.md). The browser decrypts a Web Push payload before
   `sw.js` sees it, so the worker holds a `PushMessage`'s bytes, never a key.
   - *Showing.* The worker asks every open window to open the push (`web/push.js`, bound in
-    `host.js` to the module's `push_open`, which runs `Peer::open_notification` and names the
-    sender and block from the host's contacts and graph, `be-host/src/web_push.rs`) and shows the
+    `host.js` to the module's `push_open`, `be-host/src/web_push.rs`, which asks the root: the
+    stack's instance runs `Peer::open_notification` and names the sender and block) and shows the
     first answer, or "New message" after 3 s, with no window or without the key.
   - *Repeats.* A hash of the sealed bytes and the block it was about, never its text, is kept
     in IndexedDB. A repeat is not opened again: what is on screen stays, and one dismissed or

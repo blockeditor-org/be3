@@ -1592,7 +1592,7 @@ dependencies = [
  "be-wasm-sandbox-host",
  "be-wasm-schema",
  "be-wasm-threads",
- "beui",
+ "beui-documents",
  "beui-host",
  "beui-host-window",
  "beui-platform-drm",

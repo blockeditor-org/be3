@@ -17,8 +17,8 @@ pub const BE_ROOT: &str = "be_root.wasm";
 pub const BE_SPACE: &str = "be_space.wasm";
 
 /// The directory under a host's data directory that holds the directories the root grants the
-/// instances it spawns, one per name: the block stack's instance's own (`stack`) among them. On
-/// the web it is a directory of the origin private file system beside be-host's own files.
+/// instances it spawns, one per name. On the web it is a directory of the origin private file
+/// system beside be-host's own files.
 pub const GRANTED_FILES: &str = "granted";
 
 /// How many instances a root may have at once, those they spawn included, and the most bytes
@@ -85,6 +85,15 @@ pub fn root_holds(granted: std::path::PathBuf) -> Holds {
     }
 }
 
+/// What a host was started with that it does not know itself, which it hands its root unread.
+#[derive(Clone, Default)]
+pub struct Arguments {
+    /// Its command line's arguments (`host.arguments`).
+    pub given: Vec<String>,
+    /// The secret for the root (`host.secret`).
+    pub secret: Option<String>,
+}
+
 /// What a root may grant the instances it spawns, and what it draws on.
 #[cfg(not(target_arch = "wasm32"))]
 pub struct RootStart {
@@ -104,8 +113,10 @@ pub struct RootStart {
     /// Makes the platform's published interfaces, which it grants an app whose manifest names
     /// them.
     pub platform: be_wasm_sandbox_host::Platform,
-    /// How the block stack's instance it spawns starts, if the host says.
-    pub stack_start: Option<be_wasm_root_api::StackStart>,
+    /// The device the host runs on (`host.device`).
+    pub device: be_wasm_root_api::Device,
+    /// What the host was started with that it does not know itself.
+    pub arguments: Arguments,
     /// The apps it starts ahead of their first use (`host.warm-apps`): those in use last time.
     pub warm_apps: Vec<String>,
     /// What it last had its host keep on the device (`host.kept`).
@@ -126,11 +137,14 @@ pub fn start_root(root: &str, start: RootStart) -> Result<be_wasm_root_host::Roo
     let module = host
         .with_clock(holds.clock.clone())
         .load_from(root, be_host_shipped::open)?;
-    let mut root = be_wasm_root_host::Root::start(module, holds)?
+    Ok(be_wasm_root_host::Root::start(module, holds)?
         .with_fonts(root_fonts())
-        .with_fallbacks(root_fallbacks);
-    if let Some(stack_start) = start.stack_start {
-        root = root.with_stack_start(stack_start);
-    }
-    Ok(root.with_warm_apps(start.warm_apps).with_kept(start.kept))
+        .with_fallbacks(root_fallbacks)
+        .with_device(start.device)
+        .with_arguments(
+            start.arguments.given,
+            start.arguments.secret.map(Into::into),
+        )
+        .with_warm_apps(start.warm_apps)
+        .with_kept(start.kept))
 }

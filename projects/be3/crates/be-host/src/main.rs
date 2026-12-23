@@ -53,11 +53,10 @@ fn run_options() -> beui_host_window::RunOptions {
 
 #[cfg(target_arch = "wasm32")]
 const WEB_DATA_DIR: &str = "/be-host";
-/// The variable holding the token `--dev-workspace=URL` signs in with, which the stack's instance
-/// the root spawns opens the dev workspace with; `main` takes it out of the environment as it
-/// starts.
+/// The variable holding a secret for the root (`host.secret`), such as the token be-root's
+/// `--dev-workspace=URL` signs in with; `main` takes it out of the environment as it starts.
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-pub const DEV_TOKEN: &str = "BE_DEV_TOKEN";
+pub const ROOT_SECRET: &str = "BE_ROOT_SECRET";
 
 #[cfg(not(target_arch = "wasm32"))]
 fn storage_dir() -> Option<PathBuf> {
@@ -69,7 +68,7 @@ beui_host_window::main! {
     async fn main() -> Result<(), Box<dyn Error>> {
         be_host_base::ops::install_method_names([]);
         #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-        return run(take_dev_token()).await;
+        return run(take_root_secret()).await;
         #[cfg(target_os = "android")]
         return Err("on Android be-host starts from android_main".into());
         #[cfg(target_arch = "wasm32")]
@@ -77,23 +76,23 @@ beui_host_window::main! {
     }
 }
 
-/// Takes the dev workspace's token out of the environment, so the programs and terminals
+/// Takes the root's secret out of the environment, so the programs and terminals
 /// be-host starts do not inherit it, and asks for backtraces. No other thread runs yet.
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-fn take_dev_token() -> Option<String> {
-    let dev_token = std::env::var(DEV_TOKEN)
+fn take_root_secret() -> Option<String> {
+    let root_secret = std::env::var(ROOT_SECRET)
         .ok()
-        .filter(|token| !token.is_empty());
+        .filter(|secret| !secret.is_empty());
     // unsafe(env)
     unsafe {
         std::env::set_var("RUST_BACKTRACE", "1");
-        std::env::remove_var(DEV_TOKEN);
+        std::env::remove_var(ROOT_SECRET);
     };
-    dev_token
+    root_secret
 }
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-async fn run(dev_token: Option<String>) -> Result<(), Box<dyn Error>> {
+async fn run(root_secret: Option<String>) -> Result<(), Box<dyn Error>> {
     #[cfg(target_os = "linux")]
     if let Ok(path) = std::env::var(sessions::SESSIONS) {
         return sessions::serve(&path).await;
@@ -116,14 +115,14 @@ async fn run(dev_token: Option<String>) -> Result<(), Box<dyn Error>> {
     #[cfg(target_os = "linux")]
     if arguments.drm {
         let console = login_session::start_log();
-        let ran = run_host(arguments, dev_token, true).await;
+        let ran = run_host(arguments, root_secret, true).await;
         if let (Err(error), Some(mut console)) = (&ran, console) {
             use std::io::Write;
             let _ = writeln!(console, "be-host: the login session ended: {error}");
         }
         return ran;
     }
-    run_host(arguments, dev_token, true).await
+    run_host(arguments, root_secret, true).await
 }
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
@@ -131,7 +130,7 @@ async fn run(dev_token: Option<String>) -> Result<(), Box<dyn Error>> {
 /// over to one already running there; a session (`sessions`) runs on data of its own, unclaimed.
 async fn run_host(
     arguments: arguments::Arguments,
-    dev_token: Option<String>,
+    root_secret: Option<String>,
     claim: bool,
 ) -> Result<(), Box<dyn Error>> {
     panic_guard::install();
@@ -145,19 +144,10 @@ async fn run_host(
         },
         false => None,
     };
-    // be-host keeps the platform alone: the root reaches the block stack through the stack's
-    // instance it spawns.
     let mut core = host_platform::Platform::open(data_dir).map_err(|error| error.to_string())?;
     if let Some(instance) = instance {
         core.hear_handoffs(instance);
     }
-    // The stack's instance the root spawns opens it, signed in with the token.
-    let dev_workspace = arguments
-        .dev_workspace
-        .then(|| be_wasm_root_api::DevWorkspace {
-            server: arguments.dev_server.clone(),
-            token: dev_token,
-        });
     core.login_session_mode = arguments.drm;
     #[cfg(target_os = "linux")]
     if arguments.drm {
@@ -168,7 +158,11 @@ async fn run_host(
     if arguments.desktop {
         core.run_as_desktop();
     }
-    root::run(core, dev_workspace, None, native_options()).await
+    let arguments = be_host_root::Arguments {
+        given: arguments.unknown,
+        secret: root_secret,
+    };
+    root::run(core, arguments, None, native_options()).await
 }
 
 /// How be-host opens its window natively: on the displays themselves too (`BEUI_PLATFORM=drm`),
@@ -325,7 +319,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
     let address = location.href().map_err(thrown)?;
     let page = web_sys::Url::new(&address).map_err(thrown)?;
     // A link the page was opened at (an invitation's, a share's or a contact's), a bearer secret:
-    // taken out of the address so a reload does not open it again, and handed to the stack.
+    // taken out of the address so a reload does not open it again, and handed to the root.
     let hash = location.hash().map_err(thrown)?;
     let opened_link = ["#invite/", "#share/", "#contact/"]
         .iter()
@@ -335,21 +329,31 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         page.set_hash("");
         location.replace(&page.href()).map_err(thrown)?;
     }
-    // be-host keeps the platform alone, as natively: the root reaches the block stack through
-    // the stack's instance it spawns, which opens the dev workspace on the page's own server,
-    // signing in through the browser.
     let mut platform = host_platform::Platform::new(host_state);
     platform.data_dir = PathBuf::from(WEB_DATA_DIR);
     platform._unkept = Some(unkept);
     be_host_base::push_device::publish();
-    let dev_workspace = match page.search_params().has("dev-workspace") {
-        true => Some(be_wasm_root_api::DevWorkspace {
-            server: Some(location.origin().map_err(thrown)?),
-            token: None,
-        }),
-        false => None,
+    // What the page's query says that the host does not know (`automation`) is the root's, as the
+    // command line's is. None of it is logged, as an address may hold what is not meant for one.
+    let mut given = Vec::new();
+    let parameters = web_sys::js_sys::try_iter(&page.search_params()).map_err(thrown)?;
+    for parameter in parameters.into_iter().flatten() {
+        let parameter = web_sys::js_sys::Array::from(&parameter.map_err(thrown)?);
+        let part = |at| parameter.get(at).as_string();
+        let (Some(name), Some(value)) = (part(0), part(1)) else {
+            continue;
+        };
+        match (name.as_str(), value.as_str()) {
+            ("automation", _) => {}
+            (name, "") => given.push(format!("--{name}")),
+            (name, value) => given.push(format!("--{name}={value}")),
+        }
+    }
+    let arguments = be_host_root::Arguments {
+        given,
+        secret: None,
     };
-    root::run(platform, dev_workspace, opened_link, options).await
+    root::run(platform, arguments, opened_link, options).await
 }
 
 // unsafe(ffi)
@@ -379,8 +383,7 @@ fn android_main(android: beui_host_window::AndroidApp) {
         .and_then(|data_dir| host_platform::Platform::open(data_dir).map_err(|e| e.to_string()))
         .map_err(|error| error.to_string())
         .and_then(|core| {
-            // Android has no dev workspace for the stack's instance to open.
-            beui_host_window::block_on(root::run(core, None, None, run_options()))
+            beui_host_window::block_on(root::run(core, Default::default(), None, run_options()))
                 .map_err(|error| error.to_string())
         }) {
         Ok(()) => 0,
@@ -393,8 +396,8 @@ fn android_main(android: beui_host_window::AndroidApp) {
     std::process::exit(exit_code);
 }
 
-/// The name the host gives the device it runs on, which a device profile and a session the stack's
-/// instance makes for it take (`host.stack-start`): its class's, or "Browser" on the page.
+/// The name the host gives the device it runs on, as the root is told it (`host.device`): its
+/// class's, or "Browser" on the page.
 fn device_name(class: be_wasm_root_api::DeviceClass) -> &'static str {
     if cfg!(target_arch = "wasm32") {
         return "Browser";

@@ -44,7 +44,7 @@ be-lib-net = { path = "../be-lib-net" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-host-grants = { path = "../be-host-grants" }
 be-wasm-panic = { path = "../be-wasm-panic" }
-beui = { path = "../beui" }
+beui = { path = "../beui-documents", package = "beui-documents" }
 be-host-base = { path = "../be-host-base" }
 # The sound output the root grants its apps (`be3:capabilities`' `audio`), natively.
 be-host-audio = { path = "../be-host-audio" }

@@ -62,13 +62,12 @@ impl Hosting {
                 net: Arc::new(be_lib_net::Native::default()),
                 audio: Arc::new(be_wasm_host::capabilities::NoOutput),
                 platform: Arc::new(|_, _, _| None),
-                stack_start: Some(be_wasm_root_api::StackStart {
-                    dev_workspace: None,
-                    device: be_wasm_root_api::DeviceClass::Desktop,
-                    desktop: false,
-                    device_name: "be".to_owned(),
+                device: be_wasm_root_api::Device {
+                    name: "be".to_owned(),
                     utc_offset: be_host_base::platform::utc_offset(),
-                }),
+                    ..Default::default()
+                },
+                arguments: Default::default(),
                 warm_apps: Vec::new(),
                 kept: Vec::new(),
             },
