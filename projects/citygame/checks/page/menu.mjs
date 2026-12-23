@@ -1,7 +1,7 @@
 // Pausing, the menu, the sound and the identify tool, with a real mouse and keyboard.
 export default async (p, report) => {
 const W=ms=>p.waitForTimeout(ms),S=()=>p.evaluate(()=>({paused,clk:+clk.toFixed(3),menu:!document.querySelector('#set').hidden,audio:sound.a&&sound.a.state,lock:locked(),t:game.time})),L=()=>{};
-const ok=(n,c)=>report(n,!!c);
+const ok=(n,c,seen)=>report(n,!!c,seen);
 await p.context().grantPermissions(['clipboard-read','clipboard-write']);
 await p.evaluate(()=>{post.render=()=>{game.drawn=(game.drawn||0)+1}});
 await p.click('#sopen');
@@ -55,12 +55,14 @@ await p.click('#ssound');
 await p.click('#sclose');
 await W(1700);a=await S();
 ok('sound on',a.audio==='running');
+if(!(await S()).lock)await p.mouse.click(480,270),await W(300);
+await p.mouse.move(480,270);await p.evaluate(()=>{P.pitch=-1.2});
 await p.keyboard.press('KeyI');
 await p.waitForFunction(()=>insp.hit,null,{timeout:15000}).catch(()=>0);
-const nm=await p.evaluate(()=>insp.hit&&insp.hit.name);if(!(await S()).lock)await p.mouse.click(480,270),await W(300);
+const nm=await p.evaluate(()=>insp.hit&&insp.hit.name);
 await p.mouse.click(480,270);
 let c='';for(let k=0;k<30&&!c.includes('ref:');k++){await W(500);c=await p.evaluate(()=>navigator.clipboard.readText().catch(e=>'ERR '+e))}L('copied',c);
-ok('copies',c.includes(nm)&&c.includes('ref:'));
+ok('copies',c.includes(nm)&&c.includes('ref:'),[nm,(await S()).lock,c.slice(0,90)]);
 const fb=await p.evaluate(async()=>{navigator.clipboard.writeText=()=>Promise.reject(1);let t='';document.addEventListener('copy',()=>{t=document.activeElement.value||''},{once:true});
 await copyInspect();return[t.slice(0,40),insp.note]});L('fallback',fb);
 await p.keyboard.press('KeyI');
