@@ -53,6 +53,7 @@ mod a_document_hands_back_what_its_save_wrote;
 mod a_documents_parts_cross_the_type_protocol_in_their_shape;
 mod a_drag_begun_before_the_last_ones_commit_lands_leaves_that_commit_showing;
 mod a_drain_of_an_earlier_seal_leaves_an_edit_kept_after_it_sending;
+mod a_failed_merge_whose_next_try_cannot_start_is_tried_again;
 mod a_file_maps_to_a_block_and_back;
 mod a_gesture_is_one_undo_step_and_quick_edits_absorb;
 mod a_head_written_offline_merges_once_its_replica_opens;
@@ -729,6 +730,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     fail_reads: usize,
     /// Loads answered `LoadError::NotYet`, as a host answers one of a commit not to be had yet.
     not_yet_loads: usize,
+    /// Asks what to resume from answered with an error.
+    fail_resumes: usize,
     /// Publishes answered with an error, as a device's seal fails offline when its block's key
     /// is not on it; and how many were.
     fail_publishes: usize,
@@ -827,6 +830,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             fail_puts: 0,
             fail_reads: 0,
             not_yet_loads: 0,
+            fail_resumes: 0,
             fail_publishes: 0,
             failed_publishes: 0,
             refuse_publishes: false,
@@ -1916,6 +1920,12 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 restarts,
             } => {
                 self.resumed[device] += 1;
+                if self.fail_resumes > 0 {
+                    self.fail_resumes -= 1;
+                    let result: Result<Resume, String> =
+                        Err("the server is unreachable".to_owned());
+                    return self.to(device, |host| reply.send(host, &result));
+                }
                 let resume = self.resume(local, on, self.head, (sealed, restarts));
                 self.end_unnoted = false;
                 match self.stalled_resumes {

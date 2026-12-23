@@ -1704,8 +1704,9 @@ where
     /// When the holder commits what it owes: after a quiet spell, at most `COMMIT_INTERVAL`
     /// after it started owing, or at once when the order grew past `JOURNAL_BYTES`.
     fn commit_at(&self) -> Option<u64> {
-        // No due seal while a merge cannot be made or published: it would publish on the old base and be
-        // rejected at each tick until the merge's timer fires. The work stays in the journal.
+        // No due seal while a merge cannot be made or published: it would publish on the old base
+        // and be rejected at each tick until the merge's timer fires. The work stays in the
+        // journal.
         // Nor one the server refused as it stands (`seal_refused`).
         if self.merge_failures > 0 || self.seal_refused_at == Some(self.applied) {
             return None;
@@ -2712,6 +2713,9 @@ where
                         // Its editors are told it will not open rather than left loading.
                         self.resnapshot = true;
                     }
+                    Then::Merge { .. } | Then::FastForwardMerge { .. } => {
+                        self.merge_not_begun(error)
+                    }
                     _ => self.error(error),
                 }
             }
@@ -2928,7 +2932,8 @@ where
 
     /// A merge that could not have its parts, or be published, is dropped, so the replica goes
     /// on, and tried again on a timer that doubles up to a ceiling (a `Job::Reconcile`): it
-    /// resolves only with its parts, and is done only once it is published. The failure is reported once, not at each try.
+    /// resolves only with its parts, and is done only once it is published. The failure is
+    /// reported once, not at each try.
     fn merge_failed(&mut self, error: String) {
         if self.merge_failures == 0 {
             self.error(error);
@@ -2936,6 +2941,15 @@ where
         let wait = (MERGE_RETRY_INTERVAL << self.merge_failures.min(4)).min(MERGE_RETRY_CEILING);
         self.merge_failures = self.merge_failures.saturating_add(1);
         self.merge_retry_at = Some(self.now + wait);
+    }
+
+    /// What to merge, or a commit of it, could not be read. A merge that failed before waits for
+    /// its next try, as seals wait for it (`commit_at`); else the next seal asks again.
+    fn merge_not_begun(&mut self, error: String) {
+        match self.merge_failures {
+            0 => self.error(error),
+            _ => self.merge_failed(error),
+        }
     }
 
     /// A part the merge asked for was read, or could not be: a read that failed is tried again,
@@ -3210,7 +3224,7 @@ where
         self.waiting = None;
         let resume = match result {
             Ok(resume) => resume,
-            Err(error) => return self.error(error),
+            Err(error) => return self.merge_not_begun(error),
         };
         let unsealed = self.has_unsealed_work();
         // A resume that needs no merge settles any merge that was failing.
