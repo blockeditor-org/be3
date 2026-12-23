@@ -2,13 +2,19 @@
 
 A container's padding is offered to its children as insets, and a `Frame` with `takes_insets`
 reaches out over them (projects/be3/guides/beui/core.md, Insets). Styled `Scroll` takes them
-always. What is left is the rows and the window.
+always. What is left is the rows, the window, and what a scroll reveals.
 
 ## Rows
 
 A row whose highlight reaches the sides of its panel while its text lines up with the panel's
 padding repeats that padding today. With insets it takes the horizontal ones for its highlight
 and pads its text by them.
+
+## What a scroll reveals
+
+An item the keyboard or a program scrolls to (`reveal`) stops flush with the edge of the scroll,
+which is now the surface's edge, so it lies in the padding. It should stop clear of the insets the
+scroll took.
 
 ## The window
 
@@ -41,3 +47,5 @@ Done means:
    window interface the host serves the root guest (`be3:root`,
    projects/be3/guides/apps/runtime.md), whose window reports carry the safe area as the platform
    reports it, in no beui terms, for the root to offer.
+6. **Reveals clear of the insets.** A scroll that took insets stops what it reveals short of them,
+   on both cores.
