@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::rc::{Rc, Weak};
 
+use be_lib_stable_hash::HashMap;
 use beui_html::Node;
 use beui_reactive::{Get, ReadSignal, Set, Signal, create_signal, on_cleanup};
 use beui_tree::callback::Callback;
@@ -86,7 +87,8 @@ pub(crate) fn work_out() -> bool {
         takers.retain(|taker| taker.strong_count() > 0);
         takers.iter().filter_map(Weak::upgrade).collect()
     });
-    let mut offers = Offers::new(&Page);
+    let page = Page::default();
+    let mut offers = Offers::new(&page);
     let mut moved = Vec::new();
     for taker in takers {
         let Some(element) = element(taker.frame) else {
@@ -132,7 +134,12 @@ impl Hash for At {
     }
 }
 
-struct Page;
+/// The page's elements, with which of them show something where they are placed, of those asked
+/// about in this working out.
+#[derive(Default)]
+struct Page {
+    shown: RefCell<HashMap<At, bool>>,
+}
 
 impl InsetTree for Page {
     type Node = At;
@@ -159,7 +166,7 @@ impl InsetTree for Page {
             }
             Role::List(direction) => {
                 let shown = |child: At| {
-                    let shows = shows(&child.0);
+                    let shows = self.shows(&child.0);
                     (child, shows)
                 };
                 pass_along(direction, offered, children.map(shown), offer);
@@ -179,19 +186,31 @@ impl InsetTree for Page {
     }
 }
 
-/// Whether anything is shown where `element` is placed, as nothing is of an overlay or of what
-/// holds only overlays.
-fn shows(element: &Node) -> bool {
-    let any_child = || element.children().iter().any(shows);
-    let Some(shared) = shared_of(element) else {
-        return slot_holds(element).is_none() || any_child();
-    };
-    let shared = shared.borrow();
-    match shared.insets {
-        _ if shared.collapsed() => false,
-        Role::Apart => false,
-        Role::Passes | Role::List(_) => any_child(),
-        _ => true,
+impl Page {
+    /// Whether anything is shown where `element` is placed, as nothing is of an overlay or of what
+    /// holds only overlays.
+    fn shows(&self, element: &Node) -> bool {
+        let at = At(element.clone());
+        if let Some(known) = self.shown.borrow().get(&at) {
+            return *known;
+        }
+        let shows = self.works_out_shows(element);
+        self.shown.borrow_mut().insert(at, shows);
+        shows
+    }
+
+    fn works_out_shows(&self, element: &Node) -> bool {
+        let any_child = || element.children().iter().any(|child| self.shows(child));
+        let Some(shared) = shared_of(element) else {
+            return slot_holds(element).is_none() || any_child();
+        };
+        let shared = shared.borrow();
+        match shared.insets {
+            _ if shared.collapsed() => false,
+            Role::Apart => false,
+            Role::Passes | Role::List(_) => any_child(),
+            _ => true,
+        }
     }
 }
 

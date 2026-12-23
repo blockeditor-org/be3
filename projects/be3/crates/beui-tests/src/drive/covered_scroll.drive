@@ -1,0 +1,10 @@
+# What covers the ends of a scroll (its card's padding, 12 at either) is no part of a page of it, and
+# a sticky header stops clear of it.
+clock stop
+wait 'Header 12 in, option none focused'
+click '#covered.0'
+wait 'Header 12 in, option 0 focused'
+key pagedown
+wait 'Header 12 in, option 4 focused'
+key pagedown
+wait 'Header 12 in, option 8 focused'

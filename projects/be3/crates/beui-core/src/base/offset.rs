@@ -29,8 +29,6 @@ pub struct OffsetNode {
     /// placed, so code outside the Offset does not read it for that.
     pub offset: f32,
     pub fits: bool,
-    /// How far in from its edges what a reveal brings into view stops.
-    insets: Sides,
     pub position: Option<ScrollPosition>,
     anchored: bool,
     kept: Option<(u64, Option<OffsetAnchor>)>,
@@ -56,7 +54,6 @@ impl OffsetNode {
             child: Some(child),
             offset: 0.0,
             fits: false,
-            insets: Sides::ZERO,
             position: None,
             anchored: false,
             kept: None,
@@ -116,11 +113,12 @@ impl OffsetNode {
         });
     }
 
-    fn settled(&self, main: f32, content: f32) -> ScrollPosition {
+    fn settled(&self, main: f32, content: f32, covered: (f32, f32)) -> ScrollPosition {
         ScrollPosition {
             offset: self.offset,
             content,
             viewport: main,
+            covered,
         }
     }
 
@@ -255,7 +253,7 @@ impl OffsetNode {
                 start + self.direction.main(extent.max - rect.min) / scale,
             ),
         };
-        let (before, after) = self.insets.along(self.direction);
+        let (before, after) = doc.offset_insets(host).along(self.direction);
         let shown = revealed_offset(start - before, end + after, self.offset, main);
         let Some(revealed) = shown else {
             return 0.0;
@@ -373,7 +371,8 @@ impl Element for OffsetNode {
         if snapping {
             self.offset = self.end(main, content);
         }
-        let position = self.settled(main, content);
+        let covered = doc.offset_insets(host).along(self.direction);
+        let position = self.settled(main, content, covered);
         let outer = doc.take_anchor_shift();
         let invalidated = doc.invalidated_after_layout();
         let pinned = doc.replace_pinned_to_end(snapping.then_some(self.direction));
@@ -503,9 +502,7 @@ impl Document {
     }
 
     pub fn set_offset_insets(&mut self, offset: NodeOf<OffsetNode>, insets: Sides) {
-        if self.arena.get_as::<OffsetNode>(offset).insets != insets {
-            self.arena.touch_mut_as::<OffsetNode>(offset).insets = insets;
-        }
+        self.cover_offset(offset.id(), insets);
     }
 
     pub fn offset_value(&self, offset: NodeOf<OffsetNode>) -> f32 {
@@ -676,6 +673,22 @@ impl Document {
             let vertical = self.arena.get_as::<OffsetNode>(offset).direction == Direction::Vertical;
             vertical.then(|| self.offset_position(offset)).flatten()
         })
+    }
+
+    /// What of the window the `Offset`s around `node` leave clear, if any is covered
+    /// (`set_offset_insets`). They are placed before what they hold is laid out.
+    pub(crate) fn clear_around(&self, node: NodeId) -> Option<Rect> {
+        if !self.covers_offsets() {
+            return None;
+        }
+        let viewers = self.enclosing_viewers(node).into_iter();
+        viewers
+            .filter_map(|viewer| {
+                let insets = self.offset_insets(viewer);
+                let covered = insets != Sides::ZERO;
+                Some(insets.inside(self.node_rect(viewer).filter(|_| covered)?))
+            })
+            .reduce(|clear, shown| clear.intersect(shown))
     }
 
     /// Leaves a request on each enclosing `Offset`, which resolves it inside its own layout.

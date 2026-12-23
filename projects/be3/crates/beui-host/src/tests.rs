@@ -537,6 +537,7 @@ mod a_scroll_takes_one_part_to_show_overscroll;
 mod a_scroll_that_holds_the_focus_lays_out_only_the_rows_near_the_view;
 mod a_scroll_that_shifts_to_keep_its_anchor_reports_once_from_where_it_ends;
 mod a_scroll_thrown_back_in_through_its_end_coasts_on;
+mod a_scroll_under_the_bars_pages_sticks_and_shows_its_bar_clear_of_them;
 mod a_scroll_with_a_button_atop_its_text_is_scrolled_from_the_button;
 mod a_scroll_with_nothing_to_scroll_is_not_a_tab_stop;
 mod a_scroll_with_nothing_to_show_overscroll_stops_at_its_end;
@@ -703,6 +704,7 @@ mod a_value_wrapped_in_a_list_item_takes_its_sizing;
 mod a_vertical_separator_rules_down_the_row_it_sits_in;
 mod a_vertical_wheel_scrolls_a_horizontal_scroll_unless_something_around_it_scrolls_vertically;
 mod a_virtual_list_builds_its_overscan_beyond_the_window;
+mod a_virtual_list_builds_the_rows_that_show_under_the_bars;
 mod a_virtual_list_estimates_unmeasured_rows_from_the_ones_it_measured;
 mod a_virtual_list_handle_knows_repeats_and_empties_when_the_list_goes;
 mod a_virtual_list_handle_places_every_key_and_holds_only_built_rows;
@@ -2448,7 +2450,7 @@ pub(crate) fn scrollbar_of(harness: &Harness, scroll: NodeId) -> NodeId {
 
 pub(crate) fn track_within(harness: &Harness, bar: NodeId) -> Rect {
     let document = harness.document();
-    let interactive = document.children(bar)[0];
+    let interactive = document.children(document.children(bar)[0])[0];
     // The bar's `Interactive` lifts its thumb, so its content sits in the carried face: a
     // raised frame, its layers, and last the frame that moves it.
     let face = document.children(document.children(interactive)[0])[0];

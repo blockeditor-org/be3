@@ -242,6 +242,9 @@ pub fn Fixture(name: String) -> Root {
         "swipe_row" => view! {
             <rows::SwipeRowFixture />
         },
+        "covered_scroll" => view! {
+            <rows::CoveredScrollFixture />
+        },
         "reveal" => view! {
             <rows::RevealFixture />
         },

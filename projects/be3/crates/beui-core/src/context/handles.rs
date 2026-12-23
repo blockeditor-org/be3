@@ -620,15 +620,16 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.safe_area.set(area)
     }
 
-    /// What the safe area leaves of the program's own window `rect`.
-    pub fn clear_of(&self, rect: Rect) -> Rect {
+    /// Shows the program in its own window `rect`: what the safe area leaves of it, which
+    /// `insets_beside` measures from.
+    pub(crate) fn show_in(&self, rect: Rect) -> Rect {
         let clear = self.safe_area().inside(rect);
         self.context.inner.windows.cleared.set((rect, clear));
         clear
     }
 
     /// What the window keeps clear beside `rect`: on each side of it that lies at the edge of
-    /// what `clear_of` left.
+    /// what `show_in` left.
     pub(crate) fn insets_beside(&self, rect: Rect) -> Sides {
         let (window, clear) = self.context.inner.windows.cleared.get();
         let beside = |at: f32, clear: f32, window: f32| match at == clear {

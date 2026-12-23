@@ -56,6 +56,7 @@ mod canvas;
 mod canvas_scrolled;
 mod carry;
 mod choices;
+mod covered_scroll;
 mod covering;
 mod dates;
 mod described;
