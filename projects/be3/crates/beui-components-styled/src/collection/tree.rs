@@ -1,6 +1,6 @@
 use std::hash::Hash;
 
-use super::{OUTLINE_WIDTH, RenameField, highlight, part_id};
+use super::{MenuButtonFace, OUTLINE_WIDTH, RenameField, highlight, part_id};
 use crate::button::{Button, ButtonVariant};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::{List, Spacer};
@@ -20,7 +20,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::TextAlign;
 use beui_view::types::icons::{
-    ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT, ICON_ELLIPSIS,
+    ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT,
 };
 use beui_view::types::{Align, Direction};
 
@@ -222,7 +222,11 @@ where
                     <unstyled::CollectionEntryMenuButton
                         @test_id={more}
                     >|handle: PopupTriggerHandle|
-                        <RowMenuFace handle sized={sized} />
+                        <MenuButtonFace
+                            handle
+                            extent={move || Size::Custom(sized.get().menu)}
+                            glyph={move || sized.get().glyph}
+                        />
                     </unstyled::CollectionEntryMenuButton>
                 </List>
             }
@@ -263,41 +267,6 @@ fn LeadingAnd(leading: Children<ListItem>, children: Child) -> NodeId {
             {leading}
             <ListItem grow=1.0>{children}</ListItem>
         </List>
-    }
-}
-
-#[component]
-fn RowMenuFace(handle: PopupTriggerHandle, sized: Memo<Metrics>) -> NodeId {
-    let PopupTriggerHandle {
-        open,
-        button:
-            ButtonHandle {
-                hovered,
-                active,
-                focused,
-                tooltip,
-                ..
-            },
-    } = handle;
-    let fill = create_memo(move || match (active.get() || open.get(), hovered.get()) {
-        (true, _) => ColorRole::State(StateShade::Pressed),
-        (false, true) => ColorRole::State(StateShade::Hover),
-        (false, false) => ColorRole::None,
-    });
-    let color = create_memo(move || match hovered.get() || active.get() || open.get() {
-        true => TextColor::Default,
-        false => TextColor::Muted,
-    });
-    let extent = create_memo(move || Size::Custom(sized.get().menu));
-    let glyph_size = create_memo(move || sized.get().glyph);
-    view! {
-        <Tooltip label={tooltip}>
-            <Frame width={extent} height={extent} fill={fill} focus={focused} radius=CHEVRON_RADIUS>
-                <Text size={glyph_size} color={color} align=TextAlign::Center>
-                    <Icon glyph=ICON_ELLIPSIS />
-                </Text>
-            </Frame>
-        </Tooltip>
     }
 }
 

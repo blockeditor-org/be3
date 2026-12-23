@@ -10,8 +10,6 @@ projects/be3/plans/deferred/beui_collections.md.
 
 ## Steps
 
-6. **The presentation's filmstrip.** Its slides are picked one at a time and reordered, with one
-   shown.
 7. **The settings' sections.** Their links (projects/be3/crates/be-app-settings/src/root/ui.rs) pick
    the one page shown. Some are disabled, which `CollectionItem` does not say yet.
 8. **A game's moves.** The table of moves (`be-app-deterministic-game`'s moves.rs) shows the one the

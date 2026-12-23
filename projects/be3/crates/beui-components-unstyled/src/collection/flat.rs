@@ -13,8 +13,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         self,
         keys: Memo<Vec<K>>,
         container: Memo<Option<K>>,
-        along: Direction,
-        walked: RovingLayout,
+        walked: Memo<RovingLayout>,
         face: Render<CollectionEntriesHandle<K>, NodeId>,
     ) -> NodeId {
         let current = self.current;
@@ -22,7 +21,10 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         self.arrange(
             Layout {
                 roving,
-                along,
+                along: create_memo(move || match walked.get() {
+                    RovingLayout::Column => Direction::Vertical,
+                    _ => Direction::Horizontal,
+                }),
                 parts: keys,
                 ends: Func::new(move |keys: Vec<K>| ends(container.get_untracked(), &keys)),
                 gap: Func::new(move |drop| keys.with(|keys| gap_before(keys, &drop))),
@@ -36,7 +38,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
                         .filter(|current| keys.with(|keys| keys.contains(current)))
                 }),
                 key_press: Func::new(move |(key, press): (K, KeyPress)| {
-                    roving.navigate(&key, &press, Navigation::new(walked))
+                    roving.navigate(&key, &press, Navigation::new(walked.get_untracked()))
                 }),
                 on_expand: None,
             },
