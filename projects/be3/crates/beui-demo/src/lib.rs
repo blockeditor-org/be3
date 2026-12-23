@@ -66,7 +66,6 @@ const PAGE_SHARE: f32 = 0.76;
 const SHELL_PADDING: Space = Space::Md;
 const TOOLBAR_SPACING: Space = Space::Md;
 const CATALOG_PADDING: Space = Space::Xs;
-const CATALOG_SPACING: Space = Space::Md;
 const CATALOG_GROUP_PADDING: Space = Space::Lg;
 const PAGE_PADDING: Space = Space::Xl;
 const PAGE_SPACING: Space = Space::Xl3;
@@ -569,7 +568,7 @@ fn switch_tabs_with_alt_q(layout: DockHostLayout) {
 fn DemoShell() -> NodeId {
     let dialogs = DemoDialogs::new();
     let pages = Pages::new(dialogs);
-    let active = create_selector(move || pages.active());
+    let active = create_memo(move || pages.active());
     let layout = pages.layout;
     let host = pages.host;
     switch_tabs_with_alt_q(host);
@@ -838,7 +837,7 @@ fn DemoToolbar(pages: Pages) -> NodeId {
 }
 
 #[component]
-fn CatalogPanel(pages: Pages, active: Selector<Option<Page>>) -> NodeId {
+fn CatalogPanel(pages: Pages, active: Memo<Option<Page>>) -> NodeId {
     view! {
         <Scroll>
             <Frame padding=CATALOG_PADDING>
@@ -876,8 +875,9 @@ fn CatalogGroup(
     summary: &'static str,
     listed: Vec<Page>,
     pages: Pages,
-    active: Selector<Option<Page>>,
+    active: Memo<Option<Page>>,
 ) -> NodeId {
+    let modifiers = held_modifiers();
     view! {
         <List spacing=Space::None>
             <Frame padding=CATALOG_GROUP_PADDING>
@@ -886,39 +886,38 @@ fn CatalogGroup(
                     <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{summary}</Text>
                 </List>
             </Frame>
-            <ForEach value={listed}>|page: Page| {
-                let selected = active.memo(Some(page));
-                view! {
-                    <CatalogRow page pages selected />
-                }
-            }</ForEach>
-        </List>
-    }
-}
-
-#[component]
-fn CatalogRow(page: Page, pages: Pages, selected: Memo<bool>) -> NodeId {
-    let modifiers = held_modifiers();
-    let open = move || {
-        let held = modifiers.get_untracked();
-        pages.open(page, held.ctrl || held.logo);
-    };
-    view! {
-        <ListRow @test_id={format!("demo.catalog.{}", page.title())} selected on_click={open}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=CATALOG_SPACING>
-                <Text align=TextAlign::Center>
-                    <Icon glyph={page.icon()} />
-                </Text>
-                <ListItem grow=1.0>
+            <Collection
+                item={|page: Page| CollectionItem {
+                    label: page.title().to_owned(),
+                    description: page.summary().to_owned(),
+                    ..CollectionItem::default()
+                }}
+                current={active}
+                on_open={move |(page, _): (Page, u32)| {
+                    let held = modifiers.get_untracked();
+                    pages.open(page, held.ctrl || held.logo);
+                }}
+            >||
+                <CollectionList
+                    keys={listed}
+                    entry_test_id={|page: Page| format!("demo.catalog.{}", page.title())}
+                    leading={|row: CollectionEntryHandle<Page>| {
+                        Children::from([into_segment(view! {
+                            <Text align=TextAlign::Center>
+                                <Icon glyph={row.key.icon()} />
+                            </Text>
+                        })])
+                    }}
+                >|row: CollectionEntryHandle<Page>|
                     <List spacing=Space::None>
-                        <Text>{page.title()}</Text>
+                        <Text>{row.key.title()}</Text>
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
-                            {page.summary()}
+                            {row.key.summary()}
                         </Text>
                     </List>
-                </ListItem>
-            </List>
-        </ListRow>
+                </CollectionList>
+            </Collection>
+        </List>
     }
 }
 

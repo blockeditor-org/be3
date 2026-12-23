@@ -37,10 +37,9 @@ radius, border, translate, rotate, opacity):
 ## Done means
 
 - New semantic components replace what apps rebuild, and the app code that rebuilt them is gone:
-  - for the list-row role, `ItemList` and `Item` (label, detail, glyph, an accessory: check,
-    value; `on_activate`), replacing `ListRow`. A selectable `ItemList` is a `Collection` in its
-    `CollectionList` arrangement (projects/be3/plans/beui_collections.md): one selection model, with the
-    styled list as its face. An `Item` outside one stands alone and acts as a button;
+  - for the list-row role, `Item` (label, detail, glyph, an accessory: check, value;
+    `on_activate`), replacing `ListRow`: a row that stands alone and acts as a button. A list one
+    of whose rows is chosen is a `Collection` around a `CollectionList`;
   - for the action-row role, one `ActionRow` (label, detail, glyph, an accessory: chevron,
     value, switch; a role such as destructive; `on_click`), absorbing `SettingsLink` (a
     whole-row button with a chevron and a modified mark) if that fits the code;
@@ -69,21 +68,19 @@ radius, border, translate, rotate, opacity):
 
 ## Steps
 
-5. **Rows by role.** `ItemList` and `Item` on `CollectionList`, `Item` alone for the rows that act as
-   buttons, and the action row with its
+5. **Rows by role.** `Item` for the rows that act as buttons, and the action row with its
    accessories and grouped `Section`s. Move every app; delete `ListRow` (styled's and unstyled's), `SettingsLink` (if
    merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
-   projects/be3/plans/beui_collections.md step 3.
+   projects/be3/plans/beui_collections.md step 5, for the database's rows.
 7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
    and the toolbar; every app moves. `SegmentedControl` and
    `RadioGroup` stay, on the shared parts of `unstyled::Choice`.
 8. **Semantic anchors.** Popups anchor to a node, at the pointer or at a canvas point.
 9. **Settings.** Move be-app-settings onto the settings components left. Depends on: step 5.
 
-Order: 7; projects/be3/plans/beui_collections.md steps 1 to 3;
-5; the rest. Each step updates the guides for what it changes.
+Order: 7; projects/be3/plans/beui_collections.md; 5; the rest. Each step updates the guides for what it changes.
 
 ## Kept
 
-- `Frame` and `List` stay in styled for layout `Page`, `Section`, `Form` and `ItemList` do not
+- `Frame` and `List` stay in styled for layout `Page`, `Section` and `Form` do not
   cover. Lists keep their props (projects/be3/decisions/beui_list_props_over_row_column_aliases.md).

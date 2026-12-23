@@ -3,7 +3,7 @@ use super::*;
 /// What is selected is the collection's, so it stays as its arrangement changes; the arrows and a
 /// paste are heard in either.
 #[test]
-fn one_collection_shows_as_a_tree_or_as_icons() {
+fn one_collection_shows_as_a_tree_a_list_or_icons() {
     // Tall enough to show the sample without scrolling the page.
     let mut test = alone(Vec2::new(1100.0, 1100.0), Page::Tree);
     test.frame(Vec::new());
@@ -13,6 +13,12 @@ fn one_collection_shows_as_a_tree_or_as_icons() {
     test.click("demo.disk.0.row");
     test.frame(Vec::new());
     test.snapshot("a_collection_as_a_tree");
+    test.click("demo.disk.list");
+    test.settle();
+    test.click("demo.disk.4");
+    press_key(&mut test, beui::Key::ArrowDown);
+    test.snapshot("a_collection_as_a_list");
+    test.click("demo.disk.0");
     test.click("demo.disk.small");
     test.settle();
     test.snapshot("a_collection_as_small_icons");

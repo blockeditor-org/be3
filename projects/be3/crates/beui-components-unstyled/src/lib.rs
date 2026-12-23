@@ -96,8 +96,8 @@ pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, Choice
 pub use collection::{
     Collection, CollectionApi, CollectionEntriesHandle, CollectionEntry, CollectionEntryArea,
     CollectionEntryHandle, CollectionEntryMenuButton, CollectionEntryRename, CollectionGrid,
-    CollectionItem, CollectionReveal, CollectionRevealHandle, CollectionTree, CollectionTreeToggle,
-    CollectionTreeToggleHandle, RowDrag, RowDrop, RowDrops,
+    CollectionItem, CollectionList, CollectionReveal, CollectionRevealHandle, CollectionTree,
+    CollectionTreeToggle, CollectionTreeToggleHandle, RowDrag, RowDrop, RowDrops,
 };
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
 pub use color_picker::{

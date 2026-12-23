@@ -16,16 +16,10 @@ use super::{DockState, State, TabId};
 pub struct DockSwitchHandle {
     pub tabs: Memo<Vec<TabId>>,
     pub chosen: Memo<Option<TabId>>,
-    pub row: Func<TabId, DockSwitchRowHandle>,
-}
-
-pub struct DockSwitchRowHandle {
-    pub tab: TabId,
-    pub test_key: String,
-    pub title: Memo<String>,
-    pub icon: Memo<Option<Glyph>>,
-    pub chosen: Memo<bool>,
-    pub pick: Callback<()>,
+    pub test_key: Func<TabId, String>,
+    pub title: Func<TabId, String>,
+    pub icon: Func<TabId, Option<Glyph>>,
+    pub pick: Callback<TabId>,
 }
 
 impl State {
@@ -52,16 +46,15 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
     });
     let chosen =
         create_memo(move || switch.with(|switch| switch.as_ref().map(|switch| switch.chosen)));
-    let row = Func::new(move |tab: TabId| DockSwitchRowHandle {
-        tab,
-        test_key: dock.test_key(tab),
-        title: create_memo(move || dock.title(tab)),
-        icon: create_memo(move || dock.icon(tab)),
-        chosen: create_memo(move || chosen.get() == Some(tab)),
-        pick: Callback::new(move |()| dock.pick_switch(tab)),
-    });
     let body = move || match &dock.switch {
-        Some(render) => render.call(DockSwitchHandle { tabs, chosen, row }),
+        Some(render) => render.call(DockSwitchHandle {
+            tabs,
+            chosen,
+            test_key: Func::new(move |tab| dock.test_key(tab)),
+            title: Func::new(move |tab| dock.title(tab)),
+            icon: Func::new(move |tab| dock.icon(tab)),
+            pick: Callback::new(move |tab| dock.pick_switch(tab)),
+        }),
         None => view! {
             <Frame />
         },

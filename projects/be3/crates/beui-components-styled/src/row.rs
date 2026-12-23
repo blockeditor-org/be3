@@ -27,7 +27,7 @@ pub enum RowSize {
 }
 
 impl RowSize {
-    fn padding(self) -> Padding {
+    pub(crate) fn padding(self) -> Padding {
         match self {
             RowSize::Compact => Padding::symmetric(Space::Md, Space::Xs),
             RowSize::Regular => Padding::symmetric(Space::Lg, Space::Md),
@@ -36,7 +36,7 @@ impl RowSize {
         }
     }
 
-    fn spacing(self) -> Space {
+    pub(crate) fn spacing(self) -> Space {
         match self {
             RowSize::Compact => Space::Md,
             RowSize::Regular => Space::Xl,
@@ -44,14 +44,14 @@ impl RowSize {
         }
     }
 
-    fn height(self) -> Length {
+    pub(crate) fn height(self) -> Length {
         match self {
             RowSize::Touch => Length::Size(Size::TouchRow),
             _ => Length::INTRINSIC,
         }
     }
 
-    fn leading(self) -> Size {
+    pub(crate) fn leading(self) -> Size {
         match self {
             RowSize::Large => Size::Lg,
             _ => Size::Custom(TextSize::Base.icon_px()),
@@ -215,7 +215,7 @@ pub(crate) fn RowFace(
 }
 
 #[component]
-fn RowLabel(
+pub(crate) fn RowLabel(
     size: RowSize,
     label: Prop<String>,
     detail: Prop<String>,
