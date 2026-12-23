@@ -47,8 +47,8 @@ type Answer<T> = Box<dyn FnOnce(&T) -> (OpId, Outcome)>;
 
 type Frames = Result<Vec<Vec<u8>>, String>;
 
-/// The most pixels along a side of a picture offered from pixels (`Sandbox::offer_pixels`): a
-/// block's thumbnail's (be-block's `THUMBNAIL_PIXELS`).
+/// The most pixels along a side of a picture that crosses between the GPU and the host's memory
+/// (`Sandbox::offer_pixels`, `Sandbox::read_surface`).
 pub const MAX_PICTURE_SIDE: u32 = 384;
 
 /// What the host serves of a grant: its implementation natively, and nothing to say of it on the
@@ -505,9 +505,9 @@ impl Server {
     }
 
     /// Offers the instance with the op `to` a picture of `width` by `height` pixels, `rgba` in
-    /// rows of RGBA, sRGB, as the image `image` (a block's kept thumbnail). Answers whether it
-    /// was offered: not without a display or such an instance, nor for a picture more than
-    /// `MAX_PICTURE_SIDE` pixels along a side.
+    /// rows of RGBA, sRGB, as the image `image`. Answers whether it was offered: not without a
+    /// display or such an instance, nor for a picture more than `MAX_PICTURE_SIDE` pixels along a
+    /// side.
     pub fn offer_pixels(&self, to: OpId, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
         let Some(target) = self.drawing(to) else {
             return false;
@@ -541,10 +541,10 @@ impl Server {
 
     /// Reads what the surface `surface` of the instance with the op `from` shows now in the
     /// `width` by `height` pixels at its top left (what was painted on it, which may be smaller
-    /// than the surface) back from the GPU: the one place a picture leaves it, to be kept (a
-    /// block's thumbnail). `take_read` answers it by `id`. It waits for the copy, a few hundred
-    /// pixels across. None without a display, such a surface, or a format it reads, or for a
-    /// painting over `MAX_PICTURE_SIDE` along a side, which is refused, not cut down.
+    /// than the surface) back from the GPU: the one place a picture leaves it, to be kept.
+    /// `take_read` answers it by `id`. It waits for the copy, a few hundred pixels across. None
+    /// without a display, such a surface, or a format it reads, or for a painting over
+    /// `MAX_PICTURE_SIDE` along a side, which is refused, not cut down.
     pub fn read_surface(&mut self, id: u64, from: OpId, surface: u32, width: u32, height: u32) {
         let drawing = match width.max(height) <= MAX_PICTURE_SIDE {
             true => self.drawing(from),

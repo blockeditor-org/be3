@@ -139,9 +139,27 @@ LAYER_DENY = {
 # them and for the crates of families that may reach it which they depend on.
 LAYER_DENY_REACHING = {crate: HOST_PLATFORM_DENY for crate in HOST_PLATFORM + ["be-sdk-api", "be-sdk-descriptors"]}
 
+# Who may build UI of beui's components, by themselves or with the facade that holds them: every
+# family that may use beui but be-host's, as the host shows its root and draws no UI of its own
+# (projects/be3/plans/host_as_platform_adapter.md, step 31a, which says what the crates of its
+# family named here still draw).
+COMPONENT_USERS = [
+    "be-app",
+    "be-host-desktop",
+    "be-host-wayland",
+    "be-root",
+    "be-sdk",
+    "be-server-portal-ui",
+    "be-space",
+    "beui",
+]
+
 # Who may depend on what only some may: the block stack's interface is for the stack, what
 # serves it, and the roots that reach it.
 LAYER_USERS = {
+    "beui": COMPONENT_USERS,
+    "beui-components-styled": COMPONENT_USERS,
+    "beui-components-unstyled": COMPONENT_USERS,
     "be-wasm-stack-api": ["be-host", "be-root", "be-sdk", "be-sim", "be-tool"],
 }
 

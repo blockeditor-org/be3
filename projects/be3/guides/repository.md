@@ -70,8 +70,9 @@ families (`be-tool-*`, `be-lib-*`), and be3's crates may use them. A binary may 
 
 Which family may depend on which is checked when a crate's BUCK file loads; the rules (be-wasm
 at the base, under be-lib) are in projects/be3/buck/layers.bzl, and what be-host's platform crates may
-not reach at any depth. Fix a violation by moving code or
-renaming the crate into the family it belongs to, not by adding an exception.
+not reach at any depth. be-host's crates implement be-sdk-api's interfaces, the ones it grants
+apps, on purpose: they are its contract with its guests and know no GUI framework. Fix a violation
+by moving code or renaming the crate into the family it belongs to, not by adding an exception.
 
 ## Games and demos
 

@@ -1,4 +1,4 @@
-//! The host's own state (`host.sqlite3`), before and beside any block stack.
+//! The host's own state (`host.sqlite3`).
 //!
 //! The host reads it from the copy it holds (`HostStateStore`), and each change goes to the copy
 //! at once and to where it is kept. A native host keeps it itself, in this process. On the web

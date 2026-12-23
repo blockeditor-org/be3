@@ -140,12 +140,12 @@ fn run(
     }
     set.push(environment::DRIVE_LISTENER.to_owned());
     writeln!(stream, "started")?;
-    let dev_token = std::env::var(crate::DEV_TOKEN)
+    let root_secret = std::env::var(crate::ROOT_SECRET)
         .ok()
-        .filter(|token| !token.is_empty());
+        .filter(|secret| !secret.is_empty());
     // unsafe(env)
     unsafe {
-        std::env::remove_var(crate::DEV_TOKEN);
+        std::env::remove_var(crate::ROOT_SECRET);
     }
     let platform = std::env::var(environment::PLATFORM).ok();
     let arguments = crate::arguments::parse(
@@ -161,7 +161,7 @@ fn run(
         .name("be_host".to_owned())
         .stack_size(SESSION_STACK)
         .spawn(move || {
-            beui_host_window::block_on(crate::run_host(arguments, dev_token, false))
+            beui_host_window::block_on(crate::run_host(arguments, root_secret, false))
                 .map_err(|error| error.to_string())
         })?
         .join()

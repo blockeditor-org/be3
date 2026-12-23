@@ -6,11 +6,10 @@
 use be_lib_ui_types::DisplayConfig;
 use be_wasm_schema::Schema;
 
-/// Something a host or the stack tells the person of its own: that
-/// something failed, or why something they asked for was refused. The
-/// root shows it however it shows such things (a toast) until the person
-/// dismisses it or does what it offers, which the root does with its own
-/// host: copying `report`, opening `link` (`be3:root`'s `open-page`).
+/// Something a host, or an instance the root runs, tells the person of its own: that something
+/// failed, or why something they asked for was refused. The root shows it however it shows such
+/// things (a toast) until the person dismisses it or does what it offers, which the root does with
+/// its own host: copying `report`, opening `link` (`be3:root`'s `open-page`).
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Notice {
@@ -39,33 +38,31 @@ pub struct ShownNotices {
     pub shown: Vec<Notice>,
 }
 
-/// What happened to the app the stack runs in, as its platform says, which the stack acts
-/// on (`lifecycle`).
+/// What happened to the app, as its platform says, which what the root runs acts on (`lifecycle`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Lifecycle {
-    /// It went to the background, where it may be suspended: the stack saves what its open
-    /// blocks hold now, as closing would.
+    /// It went to the background, where it may be suspended: what is open is saved now, as closing
+    /// would.
     Background,
-    /// It came back to the foreground, took the focus, or found the network changed: the
-    /// stack reconnects now rather than when its wait ends.
+    /// It came back to the foreground, took the focus, or found the network changed: connections
+    /// are made again now rather than when a wait ends.
     Foreground,
-    /// A hurried stretch began (a driven run that seals at once, drive's `hurry`): from now
-    /// on the stack seals what its open blocks owe as each of its steps ends, so little is
-    /// left to lose, and an owed seal is work to wait for rather than a timer.
+    /// A hurried stretch began (a driven run that seals at once, drive's `hurry`): from now on
+    /// what is open is saved as each step ends, so little is left to lose, and an owed save is
+    /// work to wait for rather than a timer.
     Hurried,
-    /// The hurried stretch ended: the stack seals after a quiet spell again.
+    /// The hurried stretch ended: saving waits for a quiet spell again.
     Unhurried,
-    /// What the platform can tell of the device now, for work that waits until it would
-    /// bother no one (the search index's idle compaction): whether the person is away, and
-    /// whether it runs on mains power. Until told, the stack takes both as true.
+    /// What the platform can tell of the device now, for work that waits until it would bother no
+    /// one (the search index's idle compaction): whether the person is away, and whether it runs
+    /// on mains power. Until told, both are taken as true.
     Rest { away: bool, on_power: bool },
     /// Whether this device shows the account's notifications, as its platform says
     /// (Settings' push switch shows it): until told, it cannot.
     PushDevice(PushDeviceState),
-    /// Whether the device's storage is held, as a slow disk holds it (drive's `store hold`,
-    /// a test's fault): while it is, the stack takes no command in, so what the person
-    /// changes waits unsaved until it is released.
+    /// Whether the device's storage is held, as a slow disk holds it (drive's `store hold`, a
+    /// test's fault): while it is, what the person changes waits unsaved until it is released.
     SavesHeld(bool),
 }
 
@@ -209,10 +206,10 @@ pub enum PushService {
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum ReceivedPush {
-    /// Its payload as the browser decrypted it, with the subscription's keys it holds (the
-    /// web): be-block-protocol's `PushMessage`, encoded.
+    /// Its payload as the browser decrypted it, with the subscription's keys it holds (the web),
+    /// for the root to read.
     Opened(Vec<u8>),
-    /// Its body as the distributor handed it (Android's UnifiedPush), sealed to this device's
-    /// own keys (`set-push-address`), which the stack opens (RFC 8291).
+    /// Its body as the distributor handed it (Android's UnifiedPush), sealed to this device's own
+    /// keys (`set-push-address`), which the root opens (RFC 8291).
     Sealed(Vec<u8>),
 }

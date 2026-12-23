@@ -64,6 +64,10 @@ impl Inline for App {
         let read = (core.sandbox.host().shipped)(path).and_then(be_wasm_host::Stored::into_bytes);
         reply.send(&mut core.connection, &read);
     }
+
+    fn keep_storage(core: &mut Core<Self>, reply: crate::Reply<bool>) {
+        reply.send(&mut core.connection, &true);
+    }
 }
 
 /// How far a frame got without waiting (`Root::poll_frame`).
@@ -152,10 +156,9 @@ impl Root {
         })
     }
 
-    /// Steps the root before its first frame, until it waits on what has not come: what it
-    /// does as it starts (it spawns the block stack's instance and the apps in use, which load
-    /// and link on their own threads) goes out while the host still opens its window, whose
-    /// device its `display` is connected to once it exists.
+    /// Steps the root before its first frame, until it waits on what has not come: what it does as
+    /// it starts (it spawns instances, which load and link on their own threads) goes out while
+    /// the host still opens its window, whose device its `display` is connected to once it exists.
     pub fn prepare(&mut self) -> Result<(), String> {
         // Under `sim` the instances it spawns step in the rounds, as in a frame.
         match self.pacer.clone() {
@@ -164,8 +167,8 @@ impl Root {
         }
     }
 
-    /// Runs the root without a UI (`host.background`): it starts the block stack's instance and
-    /// relays what the host asks of it, and makes no surface.
+    /// Runs the root without a UI (`host.background`): it answers what the host asks of it, and
+    /// makes no surface.
     pub fn in_background(mut self) -> Self {
         self.core.background = true;
         self
@@ -233,8 +236,8 @@ impl Root {
     }
 
     /// When the soonest sleep of the instances the root spawned to serve it between its passes
-    /// (the block stack's) falls due (`Server::pending_sleeps_between_passes`): their own next
-    /// due work, which drive's `synced` moves a stopped clock to, not to an editor's timer.
+    /// falls due (`Server::pending_sleeps_between_passes`): their own next due work, which drive's
+    /// `synced` moves a stopped clock to, not to an editor's timer.
     pub fn guests_due(&self) -> Option<std::time::Instant> {
         self.core
             .sandbox
@@ -278,10 +281,17 @@ impl Root {
         self.core.share_sheet = sheet;
     }
 
-    /// What the block stack's instance starts with, on a host that grants it what it needs
-    /// (`host.stack-start`): none unless set, so the root reaches its host's stack.
-    pub fn with_stack_start(mut self, config: be_wasm_root_api::StackStart) -> Self {
-        self.core.stack_start = Some(config);
+    /// The device the host runs on (`host.device`): an unnamed desktop at UTC unless set.
+    pub fn with_device(mut self, device: be_wasm_root_api::Device) -> Self {
+        self.core.device = device;
+        self
+    }
+
+    /// What the host was started with that it does not know itself (`host.arguments`,
+    /// `host.secret`): nothing unless set.
+    pub fn with_arguments(mut self, arguments: Vec<String>, secret: Option<Password>) -> Self {
+        self.core.arguments = arguments;
+        self.core.secret = secret;
         self
     }
 
@@ -417,8 +427,8 @@ impl Root {
         self.core.take_window_closes()
     }
 
-    /// Shows the root what the host and its block stack show the person (`host.core`), its
-    /// generation the host's to count. If the root waits on it and it changed, it is stepped for it.
+    /// Shows the root what the host shows the person of itself (`host.core`), its generation the
+    /// host's to count. If the root waits on it and it changed, it is stepped for it.
     pub fn show_core(&mut self, shown: be_wasm_root_api::HostView) {
         let answered = self.core.show_core(shown);
         if answered {
@@ -544,9 +554,9 @@ impl Root {
         self.core.take_dropped_let_go()
     }
 
-    /// Asks the block stack the root reaches for this device's pushes (`host.push-asks`), as the
-    /// host's platform asks: answered by the id this answers with (`take_push_answers`). If the
-    /// root waits on it, it is stepped for it.
+    /// Asks the root `ask` of this device's pushes (`host.push-asks`), as the host's platform
+    /// asks: answered by the id this answers with (`take_push_answers`). If the root waits on it,
+    /// it is stepped for it.
     pub fn ask_push(&mut self, ask: be_wasm_root_api::PushAskKind) -> u64 {
         let (id, waited) = self.core.ask_push(ask);
         if waited {
@@ -604,9 +614,8 @@ impl Root {
         self.core.lifecycle_watcher.is_some()
     }
 
-    /// Tells the root what happened to the app (`host.lifecycle`), as the platform said, which
-    /// it tells the stack's instance it reaches. If the root waits on it, it is stepped for it.
-    /// Answers whether it waited.
+    /// Tells the root what happened to the app (`host.lifecycle`), as the platform said. If the
+    /// root waits on it, it is stepped for it. Answers whether it waited.
     pub fn tell_lifecycle(&mut self, change: be_wasm_host_types::Lifecycle) -> bool {
         let waited = self.core.tell_lifecycle(change);
         if waited {
@@ -615,8 +624,7 @@ impl Root {
         waited
     }
 
-    /// Hands the root a link the host was opened at (`host.opened-links`), which it asks the
-    /// stack's instance it reaches to open.
+    /// Hands the root a link the host was opened at (`host.opened-links`).
     pub fn open_link(&mut self, link: be_wasm_root_api::host::Password) {
         if self.core.open_link(link) {
             self.bell.ring();
@@ -631,10 +639,10 @@ impl Root {
 
     /// The pictures the root asked to keep (`host.keep-picture`) that were read back since the last
     /// call, each with its pixels, or none if they could not be, answered by its id with `answer_keep`.
-    pub fn take_thumbnail_keeps(
+    pub fn take_picture_keeps(
         &mut self,
-    ) -> Vec<(crate::ThumbnailKeep, Option<be_wasm_gpu_host::Pixels>)> {
-        self.core.take_thumbnail_keeps()
+    ) -> Vec<(crate::PictureKeep, Option<be_wasm_gpu_host::Pixels>)> {
+        self.core.take_picture_keeps()
     }
 
     /// Answers the root's `host.keep-picture` of `id` with the picture read back and offered, or
@@ -844,10 +852,11 @@ impl Root {
         }
         let clock_stopped = request.clock_stopped;
         self.core.begin(request, deadline)?;
-        // With the clock stopped, what the block stack's instance sent before this pass is taken
-        // in as it starts, and what it sends during the pass waits for the next
-        // (`Server::pass_starts`), as be-host served the root between passes: so an answer of
-        // the stack's never reaches an app part way through its frame, by how fast the stack ran.
+        // With the clock stopped, what an instance that serves the root between its passes sent
+        // before this one is taken in as it starts, and what it sends during the pass waits for
+        // the next (`Server::pass_starts`), as be-host served the root between passes: so an
+        // answer of such an instance's never reaches an app part way through its frame, by how
+        // fast it ran.
         let core = &mut self.core;
         core.unstepped |= core
             .sandbox
@@ -1030,10 +1039,10 @@ impl Root {
     }
 
     /// Whether an instance the root spawned owes it something after its frame: still stepping on
-    /// what the frame sent it, or with frames the root has yet to take in
-    /// (`Server::owes_guest`). With a stopped clock, be-host steps the root again in the same
-    /// host frame then (`RootShell::frame`), as for what it served the root itself, so the
-    /// block stack's instance's answer to an app reaches the app in the frame the app asked.
+    /// what the frame sent it, or with frames the root has yet to take in (`Server::owes_guest`).
+    /// With a stopped clock, be-host steps the root again in the same host frame then
+    /// (`RootShell::frame`), as for what it served the root itself, so one instance's answer to
+    /// another reaches the app in the frame the app asked.
     pub fn instances_owe(&mut self) -> bool {
         self.core.sandbox.owes_guest()
     }
@@ -1075,7 +1084,7 @@ impl Root {
     }
 
     /// Offers the instance with the op `to` a picture from pixels, as the image `image`
-    /// (be-wasm-sandbox-host's `Sandbox::offer_pixels`): a block's kept thumbnail.
+    /// (be-wasm-sandbox-host's `Sandbox::offer_pixels`).
     pub fn offer_pixels(&self, to: u64, image: u64, rgba: &[u8], width: u32, height: u32) -> bool {
         self.core
             .sandbox

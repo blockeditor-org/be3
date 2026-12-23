@@ -240,14 +240,6 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 
 Each step lands on its own.
 
-10. **Without a UI.** be-root runs without a UI where its host says so (`host.background`), and
-    Android's push receiver asks the stack's instance through it (`android_push::ask`): through
-    the activity's root while it runs, else a root run without a UI for the ask
-    (`root::run_background`). Left:
-    - Background sync has no caller until a platform schedules one.
-
-
-
 30. **Space as a guest, and the host's OpenXR part, with late latching.**
     Depends on projects/be3/plans/be3_gpu_is_wasi_webgpu.md and projects/be3/plans/beui_platforms_stand_alone.md.
     Space (`beui-layer-space`) moves into a guest of its own: while it is on, it is the root and
@@ -256,31 +248,39 @@ Each step lands on its own.
     straight into its swapchain image (other panels are pictures the host composites), with the latest poses latched into the root's GPU work. The detail is
     projects/be3/plans/space_in_a_guest.md.
 
-31. **Strip the host.** In three parts.
+31. **Strip the host.** In two parts.
 
-   31a. **What beui be-host still links.** Depends on step 30,
-   and projects/be3/plans/beui_platforms_stand_alone.md, which leave the platform adapters
-   carrying no beui and Space in a guest. Dropping beui from be-host is not a
-   goal of its own, and no work is done only for it: what beui be-host no longer uses after
-   those plans goes from its dependencies, and what it still uses (its compositing pass, say)
-   stays. A rule in projects/monorepo/buck/rust/layers.bzl (projects/be3/guides/repository.md) keeps
-   `beui-components-*` and beui's text and fonts out of be-host and the be-host-* crates, so no
-   UI is built in the host again. Touches be-host and the be-host-* crates.
+   31a. **What beui be-host still links.** Dropping beui from be-host is not a goal of its own,
+   and no work is done only for it: what beui be-host no longer uses once Space is a guest and the
+   platform adapters carry no beui (step 30 and projects/be3/plans/beui_platforms_stand_alone.md)
+   goes from its dependencies, and what it still uses (its compositing pass, say) stays. be-host
+   and the be-host-* crates do not depend on beui's components or on the facade that holds them
+   (`COMPONENT_USERS`, projects/be3/buck/layers.bzl), so no UI is built in the host again. Left:
+   - be-host-desktop and be-host-wayland do, for the UI no one shows any more (step 40), and go
+     from `COMPONENT_USERS` once it is gone.
+   - be-host links the components still through beui-host and beui-host-window. Once step 30 and
+     projects/be3/plans/beui_platforms_stand_alone.md are done, hold the rule at any depth
+     (`LAYER_DENY_REACHING`).
 
-   31c. **The decisions and guides.** Depends on step 31a. Rewrite
-   projects/be3/decisions/beui_facade_excludes_the_engine.md (the app runtime uses beui-host's engine),
-   projects/be3/decisions/app_tests_run_as_wasm_guests.md (the host's own crates paint natively) and
-   projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's panels).
-   Update projects/be3/guides/apps/runtime.md, projects/be3/guides/desktop.md, projects/be3/guides/running/web.md,
-   projects/be3/guides/running/drive.md, projects/be3/guides/beui/space.md, projects/be3/guides/pan_and_zoom.md and
-   projects/be3/guides/testing_a_gui.md.
+   31c. **Space's decisions and guides.** Depends on step 30. Rewrite
+   projects/be3/decisions/beui_space_keeps_one_renderer_per_texture.md (the host composites Space's
+   panels) and update projects/be3/guides/beui/space.md.
 
-38. **Audit.** Depends on every other step. Check the goal, not a list: be-host knows nothing of
-    blocks or of be3. It opens a window and runs the root wasm; its job is to run a wasm file
-    and give it the system functions it needs: opening windows, spawning other wasms with the
-    access each is granted, and the like. Read be-host and every crate it links, and the host's
-    interfaces to its guests (`be3:root`, `be3:sandbox`, the capabilities), and ask of each part
-    whether a host that runs any root, one that never heard of be3, would have it. Whatever
-    would not is a finding, whether or not an earlier step named it. Done when: each finding has
-    a step of its own here, and those steps have landed, or the audit finds nothing and the plan
-    is removed.
+39. **The block stack's half of be-host-base.** What only the stack's instance uses moves to the
+    stack's crates (be-host-core, be-host-stack): the notices of an account (`notices`'
+    `account`, `account_notices` and what the server keeps dismissed), what the stack publishes of
+    its watches (`watches`' `STACK_OWNED` and `publish_stack`) and the server a new account is
+    offered (`platform::default_account_server`). `STACK_OWNED` first: whether the host needs to
+    know who owns a watch at all.
+
+40. **Program windows on Windows through `picture`, and the native UI no one shows.** Nothing calls
+    be-host-desktop's `PlacedWindow` since the root shows program windows by the host's `picture`
+    and hands their input to `deliver`. Linux's `DesktopHost` has both. Windows' (`Win32`) has
+    neither, nor `place_windows`, so under the root a captured program's window is not drawn there.
+    - Give `Win32` `picture`, `place_windows` and `deliver`, from what `WindowSurface`,
+      `EntryOverlay` and `CapturedContent` do.
+    - Then delete the UI: `PlacedWindow`, `WindowSurface`, `WindowBody` and `NotResponding`
+      (`WindowStatus` stays), `HostItem` and `HostItemFace`, `carrier.rs`, Linux's
+      `WindowActions`, and be-host-wayland's `WindowView`, whose tests then read the compositor's
+      pictures instead. Update projects/be3/guides/desktop.md (Drawing) and
+      projects/be3/guides/desktop/windows.md, which describe it.

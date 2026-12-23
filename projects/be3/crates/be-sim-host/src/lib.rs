@@ -64,9 +64,9 @@ pub struct Setup {
     /// The platform's published interfaces the root grants an app whose manifest names them,
     /// as be-host grants them (be-host-grants' `platform_grant`); none unless set.
     pub platform: be_wasm_sandbox_host::Platform,
-    /// What the block stack's instance the root spawns starts with (`host.stack-start`), as
-    /// be-host says it; none unless set.
-    pub stack_start: Option<be_wasm_root_api::StackStart>,
+    /// What the root is started with (`host.arguments`), as be-host hands it on; nothing unless
+    /// set.
+    pub arguments: Vec<String>,
 }
 
 impl Default for Setup {
@@ -78,7 +78,7 @@ impl Default for Setup {
             within_frame: false,
             seed: 1,
             platform: Arc::new(|_, _, _| None),
-            stack_start: None,
+            arguments: Vec::new(),
         }
     }
 }
@@ -290,7 +290,11 @@ impl SimHost {
                     net: Arc::new(seams.net.clone()),
                     audio: Arc::new(be_wasm_host::capabilities::NoOutput),
                     platform: setup.platform,
-                    stack_start: setup.stack_start,
+                    device: be_wasm_root_api::Device::default(),
+                    arguments: be_host_root::Arguments {
+                        given: setup.arguments,
+                        secret: None,
+                    },
                     warm_apps: Vec::new(),
                     kept: Vec::new(),
                 },

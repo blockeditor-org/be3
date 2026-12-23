@@ -1,12 +1,12 @@
-//! The file dialogs a root asks of its host for an editor of its stack's instance
-//! (`host.pick-file`, `host.save-file`, projects/be3/guides/apps/host_services.md, "Platform services through
-//! the root"): each for the app the host runs in the root's instance it names, refused for one
-//! it runs none in, opened as be-host's own editors' are, and answered to the root it was asked
-//! for alone, since another root counts its asks anew.
+//! The file dialogs a root asks of its host for an editor in one of its instances
+//! (`host.pick-file`, `host.save-file`, projects/be3/guides/apps/host_services.md, "Platform
+//! services through the root"): each for the app the host runs in the root's instance it names,
+//! refused for one it runs none in, opened as be-host's own editors' are, and answered to the root
+//! it was asked for alone, since another root counts its asks anew.
 //!
-//! TODO: the instance a dialog is for is the stack's instance's word, which the root passes on
-//! unchecked. Once a dialog names the app it is for, the root must check that `instance` is one
-//! its stack's instance opened an editor in before it asks.
+//! TODO: the root passes on unchecked which instance a dialog is for, as another of its instances
+//! named it. Once a dialog names the app it is for, the root must check that `instance` runs that
+//! app before it asks.
 
 use std::sync::{Arc, Mutex, PoisonError};
 

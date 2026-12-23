@@ -1,6 +1,6 @@
 # An app's tests run as the wasm guest it ships as
 
-An editor's tests, and those of beui-demo and the other crates that paint as apps do, are compiled to wasm32-wasip1 and run through projects/be3/crates/be-sdk-test-runner, the same wasmtime runtime be-host opens an app with, with the app's own imports linked. Each crate's BUCK runs its tests in exactly one place: `app_tests` as wasm for these crates, `cargo_test(paints = True)` natively for the host's own crates, whose paintings are what the host draws. See projects/be3/guides/testing_a_gui.md, 5.
+An editor's tests, and those of beui-demo and the other crates that paint as apps do, are compiled to wasm32-wasip1 and run through projects/be3/crates/be-sdk-test-runner, the same runtime be-host opens an app with, with the app's own imports linked. Each crate's BUCK runs its tests in exactly one place: `app_tests` as wasm for these crates, `cargo_test(snapshots = True)` natively for the crates that run natively (be-host and its desktop, beui's engine), whose paintings show what they put on the screen: be-host's, how it composites a root's surfaces and the programs' windows, as it draws no UI of its own. See projects/be3/guides/testing_a_gui.md, 5.
 
 ## Why
 

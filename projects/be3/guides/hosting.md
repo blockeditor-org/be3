@@ -267,9 +267,9 @@ platform, the web too. Having nothing to sign out of, the account picker offers 
 account…" instead of "Log out", and what needs a server (sharing, members, contacts, agents,
 invitations) answers that a local account has none. On the web it lives only in that origin's
 browser storage, which clearing site data or a private window loses with no phrase to recover
-it; making one there says so. Each time one starts there, the host asks the browser to keep
-the origin's storage rather than evict it, unless it already does (`platform::keep_storage`,
-`navigator.storage.persisted()` then `persist()`), with a notice when it will not as the account
+it; making one there says so. Each time one starts there, be-root has its host ask the browser to
+keep the origin's storage rather than evict it, unless it already does (`host.keep-storage`:
+`navigator.storage.persisted()` then `persist()`), with a toast when it will not as the account
 is made. Its editors offer no Share and no viewing access (`opening.offers-share`,
 `EditorHost::offers_share`), its files show no Shared with me, and its host menu no contacts or
 share links; a contact or share link it is handed (a page opened at one) is refused with a

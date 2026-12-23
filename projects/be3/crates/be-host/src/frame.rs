@@ -74,7 +74,7 @@ pub(crate) fn preference_sources(
 
 /// Opens the file dialogs asked for in a frame (`host::pick_file`, `host::save_file`), each
 /// answered at the start of the frame after the person closes it (`begin`): be-host's own apps'
-/// editors', a root's editors' it serves, and the root's for the stack's instance's.
+/// editors', and those the root asks for.
 pub(crate) fn open_file_dialogs(
     context: &beui::native::Context,
     picks: Vec<(be_sdk_api::FileFilter, host::PickSlot)>,

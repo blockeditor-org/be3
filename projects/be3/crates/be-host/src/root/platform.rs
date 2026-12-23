@@ -268,10 +268,10 @@ fn serve_displays(
     revert
 }
 
-/// What the host's platform asks of the block stack for this device's pushes, relayed through
-/// the root (`host.push-asks`): asks made before the root runs wait for it, each by the id the
-/// platform asked it by, and how the root answered them and what it told the platform to do
-/// (`host.sync-push`) wait for the platform to take them.
+/// What the host's platform asks of the root for this device's pushes (`host.push-asks`): asks
+/// made before the root runs wait for it, each by the id the platform asked it by, and how the
+/// root answered them and what it told the platform to do (`host.sync-push`) wait for the platform
+/// to take them.
 #[derive(Default)]
 pub(super) struct PushRelay {
     next: u64,
@@ -337,18 +337,28 @@ impl PushRelay {
 }
 
 /// Does what the root asked of the host itself since the last frame: the pages it opens
-/// (`host.open-page`) and its commands of the host (`ask-host`).
-pub(super) fn serve_host(core: &mut Platform, root: &mut Root, context: &beui::native::Context) {
+/// (`host.open-page`) and its commands of the host (`ask-host`). Why the root refuses to run, if
+/// it does.
+pub(super) fn serve_host(
+    core: &mut Platform,
+    root: &mut Root,
+    context: &beui::native::Context,
+) -> Option<String> {
+    let mut refused = None;
     for page in root.take_pages() {
         core.open_root_page(&page);
     }
     for command in root.take_host_commands() {
-        core.ask_host(context, command);
+        match command {
+            be_wasm_root_api::HostCommand::Refuse(why) => refused = Some(why),
+            command => core.ask_host(context, command),
+        }
     }
+    refused
 }
 
-/// What the root is shown of the host itself (`host.core`): its failure, its About and whether
-/// it closes. The block stack's part is the instance's, which the root reads there.
+/// What the root is shown of the host itself (`host.core`): its failure, its About and whether it
+/// closes.
 pub(super) fn host_view(core: &Platform) -> HostView {
     HostView {
         generation: 0,

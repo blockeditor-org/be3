@@ -1097,7 +1097,7 @@ impl StackState {
         }
     }
 
-    /// Opens the dev workspace (be-host's `--dev-workspace`): the account of this device on
+    /// Opens the dev workspace (be-root's `--dev-workspace`): the account of this device on
     /// `remote_url`'s server, or a local one, named Dev and added if the device keeps none,
     /// signed in with `token` if given, opens on its first organization. An organization
     /// resumed already is the one it asks for: one chosen later is the person's to choose.
