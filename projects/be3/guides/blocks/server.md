@@ -402,8 +402,8 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
   its settings' `storage_quota` bytes; an upload, publish or hold that would
   pass either is refused with `OverQuota` before anything is written, and
   nothing that frees space is ever refused. A publish of the organization's
-  policies by whoever may edit them passes the organization's quota
-  (`sets_quota`), as it is how a full organization's is raised. Each object
+  policies in force by whoever may edit them passes the organization's quota
+  (`quota_for`), as it is how a full organization's is raised. Each object
   `Op::ReserveUploads` reserves (`reserve_uploads`) or `publish` carries is a row in `object_uploads` (per
   organization, account and object, with its payer) charged to the payer as
   `pending`, once per payer and object, until one of the uploader's own
