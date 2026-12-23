@@ -22,8 +22,8 @@ orientation.
 ## E-paper
 
 `epaper.rs` in beui-platform-drm finds the panel by driver name and switches the driver's default
-hint: four greys while the screen is still, dithered black and white while anything animates or
-a finger, pen or button is held, then settles back with a frame that redraws what was drawn fast.
+hint: four greys while the screen is still, dithered black and white while anything animates,
+a finger, pen or button is held or a wheel turns, then settles back with a frame that redraws what was drawn fast.
 Its doc comments say when and why. pinenote-dist's per-window hints (pinenote-service and its
 sway bridge) are not used.
 

@@ -5,7 +5,8 @@
 //! window's pixels. Every frame, drawn or not, gets a line in `frames.tsv`: the kept frame's
 //! number (`-` when nothing changed), its time on the program's clock since the recording
 //! started, whether the program was animating (`Frame::animating`), whether a button, finger or
-//! the pen tip was held during it and whether one was let go (what the panel's pacing reads),
+//! the pen tip was held during it, whether one was let go and whether a wheel turned (what the
+//! panel's pacing reads),
 //! how many cells changed from the frame before (in sixteen greys, as the panel has), the box
 //! around them, and where the pen touched in its input.
 
@@ -39,6 +40,7 @@ pub(crate) struct Recording {
     /// anything was let go.
     held: bool,
     released: bool,
+    turned: bool,
     /// Where the pen touched in this frame's input, in pixels.
     pen: Vec<(f32, f32, bool)>,
     scale: f32,
@@ -49,6 +51,7 @@ struct Next {
     animating: bool,
     held: bool,
     released: bool,
+    turned: bool,
     pen: Vec<(f32, f32, bool)>,
 }
 
@@ -66,7 +69,7 @@ impl Recording {
         let mut log = BufWriter::new(log);
         let _ = writeln!(
             log,
-            "frame\tms\tanimating\theld\treleased\tchanged\tleft\ttop\tright\tbottom\tpen"
+            "frame\tms\tanimating\theld\treleased\tturned\tchanged\tleft\ttop\tright\tbottom\tpen"
         );
         Ok(Self {
             dir,
@@ -79,6 +82,7 @@ impl Recording {
             pressed: Vec::new(),
             held: false,
             released: false,
+            turned: false,
             pen: Vec::new(),
             scale: 1.0,
         })
@@ -112,6 +116,10 @@ impl Recording {
                         continue;
                     }
                 },
+                Input::Scroll(_) => {
+                    self.turned = true;
+                    continue;
+                }
                 Input::PointersCancelled => {
                     self.released |= !self.pressed.is_empty();
                     self.pressed.clear();
@@ -138,6 +146,7 @@ impl Recording {
     pub(crate) fn framed(&mut self, now: Instant, animating: bool, scale: f32) {
         let held = std::mem::take(&mut self.held) || !self.pressed.is_empty();
         let released = std::mem::take(&mut self.released);
+        let turned = std::mem::take(&mut self.turned);
         let pen = std::mem::take(&mut self.pen);
         self.scale = scale;
         // A frame not captured (nothing drawn) still counts for when input was held and let go.
@@ -149,6 +158,7 @@ impl Recording {
             animating,
             held,
             released,
+            turned,
             pen,
         });
     }
@@ -176,11 +186,12 @@ impl Recording {
             .collect();
         let _ = writeln!(
             self.log,
-            "{}\t{ms:.1}\t{}\t{}\t{}\t{changed}\t{}\t{}\t{}\t{}\t{}",
+            "{}\t{ms:.1}\t{}\t{}\t{}\t{}\t{changed}\t{}\t{}\t{}\t{}\t{}",
             kept.map_or("-".to_owned(), |kept| kept.to_string()),
             u8::from(next.animating),
             u8::from(next.held),
             u8::from(next.released),
+            u8::from(next.turned),
             left * SCALE,
             top * SCALE,
             right * SCALE,
