@@ -38,7 +38,7 @@ function steer(dt, emit) {
     // and nobody hurries back to the line they were on
     w.calm = Math.max(0, w.calm - dt); const off = Math.hypot(w.ox, w.oz), back = m.rem < 5 ? 1.1 : w.calm > 0 ? .02 : .1 + .5 * Math.max(0, off / m.max - .6); let ax = -w.ox * back - hz * w.side, az = -w.oz * back + hx * w.side;
     if (!quick && !far) { const n = m.fresh ? 5 : 1; for (let q = 0; q < n; q++) { const X = m.x + w.ox, Z = m.z + w.oz; if (q) { ax = 0; az = 0; } for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const e of CELL.get(cellKey(X, Z) + a * 8192 + b) || []) {
-      if (e[6] === m.c || Math.abs(e[1] - m.y) > 1.1) continue; const rx = e[0] - X, rz = e[2] - Z, d = Math.hypot(rx, rz), R2 = .32 + e[5]; if (d > 3.2) continue;
+      if (e[6] === m.c || Math.abs(e[1] - m.y) > 1.1) continue; const rx = e[0] - X, rz = e[2] - Z, d = Math.hypot(rx, rz), R2 = (m.c.segs[m.c.i].with && m.c.segs[m.c.i].with === e[6].segs?.[e[6].i].with ? .1 : .32) + e[5]; if (d > 3.2) continue;
       if (d < R2) { const k = (R2 - d) * 9 / (d || 1), s = d < .02 ? (m.c.id & 1 ? 1 : -1) : 0; ax -= rx * k + s * hz; az -= rz * k - s * hx; continue; } if (m.fresh || m.v < .1) continue;
       const ux = vx - e[3], uz = vz - e[4], u2 = ux * ux + uz * uz; if (u2 < .04) continue; const T2 = (rx * ux + rz * uz) / u2; if (T2 < 0 || T2 > 2.4) continue; const mx = rx - ux * T2, mz = rz - uz * T2, dm = Math.hypot(mx, mz), need = R2 + .1; if (dm >= need) continue; let nx = hz * -1, nz = hx; const at = mx * nx + mz * nz; if (at > .05 || Math.abs(at) <= .05 && e[3] * hx + e[4] * hz > .1 && m.c.id & 1) { nx = -nx; nz = -nz; } const k = (need - dm) / need * (1 - T2 / 2.6) * 2.6; ax += nx * k; az += nz * k; }
       if (m.fresh) { w.ox += ax * .12; w.oz += az * .12; } } }

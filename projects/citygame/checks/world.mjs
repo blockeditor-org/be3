@@ -17,8 +17,8 @@ const label = [basename(script, ".js"), ...args].join(" ");
 // In the order index.html loads them.
 const LAYERS = {
     city: ["city/build", "city/space", "city/rooms", "city/layout", "city/giant", "city/upper", "city/skyway", "tables/flow", "city/uses", "city/ways", "city/houses", "city/city", "city/place", "city/raise"],
-    days: ["days/people", "days/rails", "tables/busy", "days/lifts", "days/economy", "days/home"],
-    life: ["life/looks", "life/gestures", "life/walk", "life/things", "life/access"],
+    days: ["days/people", "days/rails", "days/ties", "tables/busy", "days/lifts", "days/economy", "days/home"],
+    life: ["life/looks", "life/gestures", "life/walk", "life/together", "life/things", "life/access"],
     player: ["player/player", "player/bodies", "player/live"],
 };
 const names = Object.keys(LAYERS);
