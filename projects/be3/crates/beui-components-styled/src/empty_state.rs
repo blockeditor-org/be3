@@ -12,7 +12,7 @@ use crate::tokens::{Padding, Space};
 const PADDING: Padding = Padding::all(Space::Lg);
 const SPACING: Space = Space::Md;
 const TEXT_SPACING: Space = Space::Xs;
-const GRACE: Duration = Duration::from_millis(300);
+const GRACE: Duration = Duration::from_secs(1);
 
 /// What a place that has nothing to show says instead: `title` that there is nothing, `message`
 /// what would be there or how to get it, and a button for that, if one does it. In the middle of

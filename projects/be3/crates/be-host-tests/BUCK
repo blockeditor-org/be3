@@ -104,6 +104,7 @@ APPS = {
         "//projects/be3/crates/be-wasm-painter-testing",
         "//projects/be3/crates/be-wasm-root-testing",
     ],
+    "a_root_that_never_settles_holds_no_frame_past_its_passes": ["//projects/be3/crates/be-wasm-root-testing"],
     "a_second_click_on_a_zoomed_workspaces_add_button_closes_its_menu": [],
     "a_second_finger_turns_a_pen_stroke_into_a_pinch": ["infinite-canvas"],
     "a_second_session_beside_one_with_a_text_open_settles": ["desktop", "text"],

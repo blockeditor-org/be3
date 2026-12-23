@@ -158,7 +158,7 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
         if wanted.is_some() && !sized.get_untracked() {
             sized.set(true);
         }
-        let carded = state.said.card && !sheet;
+        let carded = state.card && !sheet;
         card.set(carded);
         if let Some(error) = state.error.clone() {
             return editor.finish_pick(serial, Err(Failure::Failed(error)));

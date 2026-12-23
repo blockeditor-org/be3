@@ -93,6 +93,7 @@ mod a_root_opens_a_window_of_its_own_draws_into_it_and_closes_it;
 mod a_root_shows_its_own_surface_with_an_apps_screen_over_it;
 mod a_root_that_describes_a_tree_that_is_not_one_stops_be_host_with_it;
 mod a_root_that_locks_its_session_leaves_nothing_of_it_to_a_root_in_space;
+mod a_root_that_never_settles_holds_no_frame_past_its_passes;
 mod a_second_click_on_a_zoomed_workspaces_add_button_closes_its_menu;
 mod a_second_finger_turns_a_pen_stroke_into_a_pinch;
 mod a_second_session_beside_one_with_a_text_open_settles;
@@ -641,6 +642,29 @@ fn tap(host: &mut HostTest, target: &str) {
     host.run(&["tap", target]);
 }
 
+/// The frames the program ran, and the passes of the root in them, for what `does` until it
+/// settled, with the clock stopped and `step on`, so each frame runs only once what the last asked
+/// of the apps and the block store is done. Under `step on`, drive runs one frame of its own for
+/// `frames`, which is not the gesture's.
+fn frames_for(host: &mut HostTest, does: impl FnOnce(&mut HostTest)) -> (u32, u32) {
+    const DRIVES_OWN: u32 = 1;
+    host.run(&["frames"]);
+    does(host);
+    let frames = host.run(&["frames"]);
+    let counted = |name: &str| -> u32 {
+        frames
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
+            .and_then(|rest| rest.split(' ').next())
+            .and_then(|count| count.parse().ok())
+            .unwrap_or_else(|| panic!("drive counts {name}:\n{frames}"))
+    };
+    (
+        counted("window").saturating_sub(DRIVES_OWN),
+        counted("root passes").saturating_sub(DRIVES_OWN),
+    )
+}
+
 /// The e-paper tablet in process, under the schedule of `seed`, or else the test's own. What a
 /// schedule holds back lands within its frame: an app that answers a frame late is drawn late.
 fn epaper(seed: Option<u64>) -> HostTest {
@@ -661,8 +685,7 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the block picker opening", |host| {
         tap(host, NEW_IN_MY_FILES);
     });
-    tap(host, "MenuItem \"Text\"");
-    host.wait("TextInput \"Name\" value=\"Text\" focused");
+    host.settles_at_once("a text made", |host| tap(host, "MenuItem \"Text\""));
     host.key("Enter");
     host.wait("TreeItem \"Text\"");
     host.settles_at_once("a tap into the text", |host| tap(host, "#text.surface"));
@@ -687,17 +710,18 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the text closing", |host| {
         tap(host, "Button \"Close tab\"");
     });
+    host.settles_at_once("the text opening", |host| tap(host, "TreeItem \"N\""));
 }
 
 /// What a person does with a chat and in the files pane, each settling at once on an e-paper
 /// panel.
 fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     open_add_to_my_files(host);
-    tap(host, "#picker.more");
-    host.wait("#picker.search");
+    host.settles_at_once("the card of block types opening", |host| {
+        tap(host, "#picker.more")
+    });
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
-    tap(host, "ListBoxOption \"Chat\"");
-    host.wait("TextInput \"Name\" value=\"Chat\" focused");
+    host.settles_at_once("a chat made", |host| tap(host, "ListBoxOption \"Chat\""));
     host.key("Enter");
     host.wait("TreeItem \"Chat\"");
     host.settles_at_once("a tap into the message", |host| tap(host, "#chat.draft"));
@@ -717,12 +741,20 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     host.settles_at_once("a tap into the files' filter", |host| {
         tap(host, "TextInput \"Filter files\"");
     });
+    tap(host, "Button \"Close tab\"");
+    host.settles_at_once("the chat opening", |host| tap(host, "TreeItem \"Talk\""));
 }
 
 /// What a person does with a pen and their fingers on a canvas, each settling at once on an
 /// e-paper panel, with the ink of each pen sample in the frame that delivers it.
 fn work_on_a_canvas(host: &mut HostTest) {
-    add_to_my_files(host, "Canvas");
+    open_add_to_my_files(host);
+    host.settles_at_once("a canvas made", |host| tap(host, "MenuItem \"Canvas\""));
+    host.key("Enter");
+    tap(host, "Button \"Close tab\"");
+    host.settles_at_once("the canvas opening", |host| {
+        tap(host, "TreeItem \"Canvas\"")
+    });
     let (x, y, width, height) = host.place("#infinite-canvas.canvas");
     let at = |across: f32, down: f32| format!("{:.0},{:.0}", x + width * across, y + height * down);
     let tool = |name: &str| format!("#infinite-canvas.dock.tool.{name}");

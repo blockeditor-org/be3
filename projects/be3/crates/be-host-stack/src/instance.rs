@@ -25,6 +25,8 @@ use be_wasm_stack_api::{
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
+use crate::Device;
+
 /// Where the instance keeps what the device keeps beside its blocks: its accounts, and the
 /// organizations each last listed.
 pub const DATA: &str = "/data";
@@ -66,7 +68,7 @@ pub trait Editors {
         after: Option<PlacedAfter>,
         shell: Option<Shell>,
     ) -> Option<Result<EditorApp, String>>;
-    /// Opens `shown`'s editor in the root's `instance`, for the device `client`, serving it over
+    /// Opens `shown`'s editor in the root's `instance`, for `device`, serving it over
     /// the grant `grant` until that ends, or says why
     /// not; none while the stack may yet list its block, as `editor_of`. The `shell`, the
     /// session's editor, shows the dialogs editors ask for.
@@ -75,7 +77,7 @@ pub trait Editors {
         instance: u64,
         shown: &Shown,
         grant: &str,
-        client: Uuid,
+        device: Device,
         shell: Option<Shell>,
     ) -> Option<Result<OpenedEditor, String>>;
     fn tell_shell(&mut self, instance: u64, editor: u64, messages: Vec<u8>);
@@ -105,14 +107,14 @@ pub trait Editors {
     /// The editors it wants the root to run with no view (`headless`): the host components of
     /// the blocks this device hosts.
     fn headless(&self) -> Vec<HeadlessEditor>;
-    /// Opens the headless editor `key` in the root's `instance`, for the device `client`
+    /// Opens the headless editor `key` in the root's `instance`, for `device`
     /// (`open-headless`).
     fn open_headless(
         &mut self,
         instance: u64,
         key: u64,
         grant: &str,
-        client: Uuid,
+        device: Device,
     ) -> Result<OpenedEditor, String>;
     /// Takes in that the headless editor `key` failed, for `why` (`headless-failed`).
     fn headless_failed(&mut self, key: u64, why: String);
@@ -165,8 +167,8 @@ pub trait Core {
     /// Takes in what the step brought it (its requests' answers), handing over through `answer`
     /// the secrets made since.
     fn step(&mut self, answer: &mut Answer<'_>);
-    /// This device's id among its account's devices, which an editor opens with.
-    fn client(&self) -> Result<Uuid, String>;
+    /// This device, as an editor opens for it.
+    fn device(&self) -> Result<Device, String>;
     /// The browser sign-in pages it asked to open since this was last called, oldest first
     /// (`sign-in-pages`).
     fn sign_in_pages(&mut self) -> Vec<String>;
@@ -822,9 +824,9 @@ impl Stack {
         answered
     }
 
-    /// This device's id among its account's devices, which an editor opens with.
-    fn client(&self) -> Result<Uuid, String> {
-        self.with_core(|core| core.client()).unwrap_or_else(|| {
+    /// This device, as an editor opens for it.
+    fn device(&self) -> Result<Device, String> {
+        self.with_core(|core| core.device()).unwrap_or_else(|| {
             Err(self
                 .0
                 .unread
@@ -962,11 +964,11 @@ impl stack::Guest for Stack {
         key: u64,
         grant: String,
     ) -> LocalFuture<Result<OpenedEditor, String>> {
-        let opened = self.client().and_then(|client| {
+        let opened = self.device().and_then(|device| {
             self.0
                 .editors
                 .borrow_mut()
-                .open_headless(instance, key, &grant, client)
+                .open_headless(instance, key, &grant, device)
         });
         Box::pin(async move { opened })
     }
@@ -1133,15 +1135,15 @@ impl stack::Guest for Stack {
         shown: Shown,
         grant: String,
     ) -> LocalFuture<Result<OpenedEditor, String>> {
-        let client = match self.client() {
-            Ok(client) => client,
+        let device = match self.device() {
+            Ok(device) => device,
             Err(why) => return Box::pin(async move { Err(why) }),
         };
         let stack = self.clone();
         let opened = self.0.asks.ask(move || {
             let shell = stack.shell();
             let mut editors = stack.0.editors.borrow_mut();
-            editors.open_editor(instance, &shown, &grant, client, shell)
+            editors.open_editor(instance, &shown, &grant, device.clone(), shell)
         });
         Box::pin(async move { opened.await.unwrap_or_else(|| Err(STOPPED.to_owned())) })
     }

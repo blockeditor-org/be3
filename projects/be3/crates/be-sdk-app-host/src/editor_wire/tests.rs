@@ -80,6 +80,7 @@ fn opening() -> Opening {
         account_id: [4; 16],
         organization_id: [5; 16],
         client_id: [6; 16],
+        settings: Vec::new(),
         offers_share: true,
         context: Default::default(),
         kind: be_sdk_api::OpeningKind::Creation(be_sdk_api::OpenCreation {

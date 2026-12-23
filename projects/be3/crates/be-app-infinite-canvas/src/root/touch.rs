@@ -5,35 +5,33 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{CanvasTouch, NodeId};
 use be_sdk_beui::{Editor, LayeredSettings};
 
+/// The choice whether fingers draw, asked for by its action and written once the settings it is kept
+/// in were read.
 #[derive(Clone, Copy)]
 pub(crate) struct TouchChoice {
-    write: Signal<Option<Callback<CanvasTouch>>>,
+    asked: Signal<Option<CanvasTouch>>,
 }
 
 impl TouchChoice {
     pub(crate) fn new() -> Self {
         Self {
-            write: create_signal(None),
+            asked: create_signal(None),
         }
     }
 
     pub(crate) fn action(self) -> Action {
         let preferences = use_preferences();
-        let write = self.write;
         Action::new("canvas.ignore-touch", "Ignore touch", move || {
-            let flipped = match preferences.get_untracked().canvas_touch {
-                CanvasTouch::On => CanvasTouch::Off,
-                CanvasTouch::Off => CanvasTouch::On,
-            };
-            if let Some(write) = write.get_untracked() {
-                write.call(flipped);
-            }
+            self.asked
+                .set(Some(match preferences.get_untracked().canvas_touch {
+                    CanvasTouch::On => CanvasTouch::Off,
+                    CanvasTouch::Off => CanvasTouch::On,
+                }));
         })
         .glyph(ICON_POINTER_OFF)
         .checked(create_memo(move || {
             preferences.get().canvas_touch == CanvasTouch::Off
         }))
-        .enabled(move || write.with(Option::is_some))
         .register()
     }
 }
@@ -58,10 +56,10 @@ fn TouchWriter(editor: Editor, choice: TouchChoice) -> NodeId {
     let ready = settings.ready();
     let set = settings.setter(&DisplaySettings::canvas_touch_setting());
     create_effect(move || {
-        let write = ready
-            .get()
-            .then(|| Callback::new(move |chosen: CanvasTouch| set.call(Some(chosen))));
-        choice.write.set_unconditionally(write);
+        if let Some(chosen) = choice.asked.get().filter(|_| ready.get()) {
+            choice.asked.set(None);
+            set.call(Some(chosen));
+        }
     });
     view! {
         <Frame />

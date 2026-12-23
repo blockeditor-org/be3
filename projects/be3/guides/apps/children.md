@@ -16,8 +16,8 @@ that node was laid out in into one placement per frame.
 
 The subtree between `ChildBlock`'s tags is drawn inside the rectangle and is
 handed a `ChildBlockHandle` whose `ReadSignal<ChildState>` says what the host
-made of the child: whether it is available (a block already open above this
-editor is refused, with `error` saying so), its intrinsic size, aspect ratio,
+made of the child: whether it is available (its editor opened and has its content; a block already
+open above this editor is refused, with `error` saying so), its intrinsic size, aspect ratio,
 manifest `interaction`, capabilities and resize rules, and for a program
 window its title, icon and attention counters. A placeholder is a frame
 whose visibility follows that signal, not a branch in the view. `on_state`

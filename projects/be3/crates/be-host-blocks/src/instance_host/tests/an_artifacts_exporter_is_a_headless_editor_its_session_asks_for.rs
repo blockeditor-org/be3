@@ -64,7 +64,7 @@ fn an_artifacts_exporter_is_a_headless_editor_its_session_asks_for() {
         ArtifactStatus::Starting
     ));
     let opened = headless
-        .open(&mut served, 9, 7, Uuid::nil(), |app| {
+        .open(&mut served, 9, 7, Device::default(), |app| {
             ServedApp::with_host(
                 app,
                 InstanceHost::new(
