@@ -472,7 +472,8 @@ use an editor extension's rust-analyzer: the toolchain's panics on this workspac
   ("not a binary rule"). To apply one package's fixes without verify, run `./scripts/buck build
   -M all //projects/<project>/crates/NAME:fix --show-full-output`. The output it prints is a directory: copy the files
   under its `changed/` over the checkout at the same paths, and delete the paths its `deleted`
-  file lists.
+  file lists. One that fails prints only `BUILD FAILED`: add `--build-report FILE`, which holds
+  what it said.
 - **`UNAUTHENTICATED`** from the server is a wrong or missing key, which buck2 reports as failing
   to reach it.
 - **Downloads** go through third-party/dependencies.bzl (projects/monorepo/guides/dependencies.md), which gives
