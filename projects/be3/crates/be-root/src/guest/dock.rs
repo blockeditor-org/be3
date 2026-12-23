@@ -302,12 +302,7 @@ impl RootDock {
     }
 
     pub(super) fn layer(&self) -> Layer {
-        let mut layer = self.surface.layer(DOCK_LAYER, self.at);
-        layer.input = LayerInput {
-            hit: Area::Whole,
-            ..LayerInput::default()
-        };
-        layer
+        self.surface.layer(DOCK_LAYER, self.at)
     }
 
     /// When it wants its next frame.

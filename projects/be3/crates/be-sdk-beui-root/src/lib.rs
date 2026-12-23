@@ -62,7 +62,7 @@ use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
-use beui_types::{Color32, Preferences, Rect, Vec2, WindowId, vec2};
+use beui_types::{Color32, Modifiers, Preferences, Rect, Vec2, WindowId, vec2};
 
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
@@ -258,8 +258,8 @@ pub struct BeuiSurface {
     /// The frame clock's time the document wants its next frame at: none until it hears
     /// input or is woken.
     due: Option<Duration>,
-    /// Where its overlays took the pointer in its last frame, in its points.
-    overlays: Rc<RefCell<Vec<Rect>>>,
+    /// Where its document took input in its last frame.
+    areas: Rc<RefCell<Areas>>,
     /// Whether the root asks it for its accessibility tree (`set_describing`).
     describing: bool,
     /// What its frames changed of its tree since the root last took it (`take_description`).
@@ -352,14 +352,26 @@ impl PlatformHandle for Window {
 /// A program that shows one document, filling its window.
 struct Showing {
     document: beui_core::document::Document,
-    /// Where the document's overlays took the pointer in its last frame, in its points.
-    overlays: Rc<RefCell<Vec<Rect>>>,
+    areas: Rc<RefCell<Areas>>,
+}
+
+/// Where a document took input in its last frame, in its points.
+#[derive(Default)]
+struct Areas {
+    /// Its overlays (`BeuiSurface::overlay_area`).
+    overlays: Vec<Rect>,
+    /// Where it takes a press while the modifiers are held, ahead of what is placed over it
+    /// (`LayerInput::claims`).
+    claims: Vec<(Modifiers, Rect)>,
 }
 
 impl Program for Showing {
     fn update(&mut self, context: &Context, rect: Rect) {
         self.document.show(context, rect);
-        *self.overlays.borrow_mut() = self.document.overlay_rects(WindowId::MAIN);
+        *self.areas.borrow_mut() = Areas {
+            overlays: self.document.overlay_rects(WindowId::MAIN),
+            claims: self.document.press_claims(WindowId::MAIN),
+        };
     }
 }
 
@@ -383,12 +395,12 @@ impl BeuiSurface {
         // Built at the host's time, so a timer the document starts counts from it.
         root.pin(&context);
         let document = beui_host::native::build(build);
-        let overlays = Rc::<RefCell<Vec<Rect>>>::default();
+        let areas = Rc::<RefCell<Areas>>::default();
         let mut runner = Runner::new(
             context,
             Box::new(Showing {
                 document,
-                overlays: Rc::clone(&overlays),
+                areas: Rc::clone(&areas),
             }),
         );
         runner.windows()[0].reports.resized(width, height);
@@ -441,7 +453,7 @@ impl BeuiSurface {
             woken,
             wake,
             due: Some(Duration::ZERO),
-            overlays,
+            areas,
             describing: false,
             described: None,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
@@ -626,18 +638,22 @@ impl BeuiSurface {
     /// or while it shows none.
     pub fn overlay_area(&self) -> Area {
         let rects: Vec<Rect> = self
-            .overlays
+            .areas
             .borrow()
+            .overlays
             .iter()
-            .map(|rect| {
-                let pixels = |at: Pos2| Pos2::new(at.x * self.raster, at.y * self.raster);
-                Rect::from_min_max(pixels(rect.min), pixels(rect.max))
-            })
+            .map(|rect| self.pixels(*rect))
             .collect();
         match rects.is_empty() {
             true => Area::Nowhere,
             false => Area::Region(rects),
         }
+    }
+
+    /// `rect` of the document in the surface's pixels.
+    fn pixels(&self, rect: Rect) -> Rect {
+        let pixels = |at: Pos2| Pos2::new(at.x * self.raster, at.y * self.raster);
+        Rect::from_min_max(pixels(rect.min), pixels(rect.max))
     }
 
     /// The input method's area in the window `layer` shows the surface in, in its points: where
@@ -701,7 +717,13 @@ impl BeuiSurface {
     /// The layer `id` showing the whole surface with its top left at `origin` in its window's
     /// points. It takes input over all of it.
     pub fn layer(&self, id: LayerId, origin: Pos2) -> Layer {
-        self.drawn.surface.borrow().layer(id, origin, self.raster)
+        let mut layer = self.drawn.surface.borrow().layer(id, origin, self.raster);
+        let areas = self.areas.borrow();
+        let claims = areas.claims.iter();
+        layer.input.claims = claims
+            .map(|(modifiers, rect)| (*modifiers, self.pixels(*rect)))
+            .collect();
+        layer
     }
 
     /// What the document painted in its last frame, in the surface's pixels, as beui-paint-format

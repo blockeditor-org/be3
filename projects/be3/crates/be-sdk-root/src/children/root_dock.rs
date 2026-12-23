@@ -162,7 +162,7 @@ impl Children {
     }
 
     /// The view of the editors these are the children of that `layer` shows something placed in:
-    /// the body of a joined dock's tab, a panel of the host's, or a child.
+    /// the body of a joined dock's tab, a panel of the host's, a program's window, or a child.
     fn view_placing(&self, layer: LayerId) -> Option<ViewId> {
         let shows = |body: &&TabAsk| {
             self.owner(body.editor, &body.via).is_some_and(|owner| {
@@ -176,12 +176,12 @@ impl Children {
             })
         };
         let body = self.bodies.iter().find(shows).map(|body| body.view);
-        let panel = || self.panel_of(layer).map(|place| place.view);
+        let surface = || self.surface_of(layer).map(|(_, view, _)| view);
         let child = || {
             let child = self.shown.iter().find(|child| child.holds(layer))?;
             Some(child.view)
         };
-        body.or_else(panel).or_else(child)
+        body.or_else(surface).or_else(child)
     }
 
     /// Where the root's dock's ask for the keyboard moves it.

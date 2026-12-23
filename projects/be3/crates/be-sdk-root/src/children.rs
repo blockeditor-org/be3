@@ -1440,6 +1440,15 @@ impl WindowPlace {
             ("window popup", self.window.0, at),
         ))
     }
+
+    /// Whether `layer` shows it or one of its popups.
+    fn shows(&self, layer: LayerId) -> bool {
+        let popups = HOST_POPUPS.with_borrow(|held| {
+            let of_window = held.iter().filter(|(window, _)| *window == self.window.0);
+            of_window.count()
+        });
+        layer == self.layer() || (0..popups).any(|at| layer == self.popup_layer(at))
+    }
 }
 
 /// Whether `shown` is an artifact's settings (`ChildContent::ArtifactSettings`), a dialog its
@@ -2691,12 +2700,13 @@ impl Children {
             if traps(ask.editor) {
                 continue;
             }
-            // A host panel the root draws takes it in the layer of its own surface, once drawn.
+            // A host panel the root draws, or a program's window, takes it in the layer of its
+            // own surface, once drawn.
             // Until then the ask waits, and the keyboard stays where it is rather than leaving
-            // the placer's screen (`KeyboardMove::Out`): the panel is the root's own and shows at
-            // the next frame, where a child's app may take long to start.
-            if let Some(panel) = self.panel_layer(ask.editor, ask.child) {
-                match panel.filter(|layer| drawn(*layer)) {
+            // the placer's screen (`KeyboardMove::Out`): it shows at the next frame, where a
+            // child's app may take long to start.
+            if let Some(surface) = self.surface_layer(ask.editor, ask.child) {
+                match surface.filter(|layer| drawn(*layer)) {
                     Some(layer) => moved = moved.or(Some(KeyboardMove::Into(layer))),
                     None => self.asks.push(ask),
                 }
@@ -2836,8 +2846,8 @@ impl Children {
 
     /// Of the view `layer` shows, if one of these children's editors': the child that fills it,
     /// as be-host finds it (`filling_child`): the one child placed live with a frame of its own, or
-    /// the one body of its joined dock's (a text's tab in the workspace's dock) or host panel,
-    /// showing over at least four fifths of the view.
+    /// the one body of its joined dock's (a text's tab in the workspace's dock), host panel or
+    /// program's window, showing over at least four fifths of the view.
     fn filling(&self, layer: LayerId) -> Option<(EditorInstanceId, ChildId)> {
         let (_, editor, view) = *self.placers.iter().find(|(placer, ..)| *placer == layer)?;
         let size = self
@@ -2867,9 +2877,15 @@ impl Children {
             .iter()
             .filter(|(place, ..)| placed_here(place))
             .map(|(place, placement, _)| (place.child, placement));
+        let windows = self
+            .windows
+            .iter()
+            .filter(|(place, _)| (place.editor, place.view) == (editor, view))
+            .map(|(_, placement)| (placement.child, placement));
         let live: Vec<_> = children
             .chain(bodies)
             .chain(panels)
+            .chain(windows)
             .filter(|(_, placement)| placement.mode == ChildMode::Live)
             .collect();
         let [(child, placement)] = live[..] else {
@@ -2886,9 +2902,9 @@ impl Children {
         self.placers
             .iter()
             .any(|(placer, shows, _)| *shows == editor && *placer == layer)
-            || self.panels.iter().any(|(place, _, shown)| {
-                place.editor == editor && shown.as_ref().is_some_and(|shown| shown.id == layer)
-            })
+            || self
+                .surface_of(layer)
+                .is_some_and(|(placer, ..)| placer == editor)
             || self
                 .shown
                 .iter()
@@ -2898,33 +2914,45 @@ impl Children {
     /// Whether `layer` shows a view of the app these are the children of, or of a child of it.
     fn holds(&self, layer: LayerId) -> bool {
         self.placers.iter().any(|(placer, ..)| *placer == layer)
-            || self.panel_of(layer).is_some()
+            || self.surface_of(layer).is_some()
             || self.shown.iter().any(|child| child.holds(layer))
     }
 
-    /// Of the host panel `editor` placed as `child`, at this level: the layer of the root's
-    /// surface showing it, once handed one (`show_panels`). None for a child that is no panel.
-    fn panel_layer(&self, editor: EditorInstanceId, child: ChildId) -> Option<Option<LayerId>> {
-        self.panels
-            .iter()
-            .find(|(place, ..)| place.editor == editor && place.child == child)
+    /// Of the host panel or program's window `editor` placed as `child`, at this level: the layer
+    /// showing it, a panel's once the root's surface was handed one (`show_panels`). None for a
+    /// child that is neither.
+    fn surface_layer(&self, editor: EditorInstanceId, child: ChildId) -> Option<Option<LayerId>> {
+        let mut panels = self.panels.iter();
+        let panel = panels.find(|(place, ..)| (place.editor, place.child) == (editor, child));
+        let mut windows = self.windows.iter();
+        let window = windows
+            .find(|(place, placement)| (place.editor, placement.child) == (editor, child))
+            .map(|(place, _)| Some(place.layer()));
+        panel
             .map(|(.., shown)| shown.as_ref().map(|shown| shown.id))
+            .or(window)
     }
 
-    /// The host panel at this level that the root's surface shows in `layer`.
-    fn panel_of(&self, layer: LayerId) -> Option<&PanelPlace> {
-        self.panels
-            .iter()
+    /// The host panel or program's window at this level that `layer` shows: its placer, its view
+    /// and its id there.
+    fn surface_of(&self, layer: LayerId) -> Option<(EditorInstanceId, ViewId, ChildId)> {
+        let mut panels = self.panels.iter();
+        let panel = panels
             .find(|(.., shown)| shown.as_ref().is_some_and(|shown| shown.id == layer))
-            .map(|(place, ..)| place)
+            .map(|(place, ..)| place.key());
+        let mut windows = self.windows.iter();
+        let window = windows
+            .find(|(place, _)| place.shows(layer))
+            .map(|(place, placement)| (place.editor, place.view, placement.child));
+        panel.or(window)
     }
 
     /// The children the keyboard went into when it went to the layer `layer`: for each placer
     /// from the innermost out, the handle of its app, the editor and the child of it that holds
     /// the layer. Empty for a layer that shows none of these children.
     pub fn focused_into(&self, layer: LayerId) -> Vec<(u64, EditorInstanceId, ChildId)> {
-        if let Some(place) = self.panel_of(layer) {
-            return vec![(self.instance, place.editor, place.child)];
+        if let Some((editor, _, child)) = self.surface_of(layer) {
+            return vec![(self.instance, editor, child)];
         }
         for child in &self.shown {
             let mut into = match child.shows(layer) {
