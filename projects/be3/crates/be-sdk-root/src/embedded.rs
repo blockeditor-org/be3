@@ -3154,7 +3154,7 @@ impl State {
             if opened {
                 self.opening |= self.asked.iter().any(|screen| {
                     screen.instance == instance
-                        && screen.placement == ViewPlacement::Parent(ParentView::Main)
+                        && screen.placement == ViewPlacement::Parent(be_sdk_api::ParentView::Main)
                 });
                 self.presenting.forget(instance);
                 let views = self.view_states.keys().copied();
