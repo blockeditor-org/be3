@@ -68,6 +68,10 @@ struct ViewSize
   1 width
   2 height
 
+struct WindowGrabAsk
+  1 asked
+  2 edge
+
 struct WindowIcon
   1 width
   2 height
@@ -90,3 +94,4 @@ struct WindowState
   9 menu_asked
   10 intrinsic
   11 asks
+  12 grab_asked

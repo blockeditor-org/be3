@@ -202,6 +202,7 @@ struct HostInput
   1 surface
   2 events
   3 over
+  4 files
 
 struct HostKeepArgs
   1 kept
