@@ -163,6 +163,8 @@ struct Root {
     /// The core's view its open dialog shows, while that dialog shows the core's (the unsent
     /// edits, adding an account).
     core_shown: Rc<Cell<Option<Signal<RootView>>>>,
+    /// The app its dialog says closing the host waits for, while that dialog shows.
+    closing_shown: Rc<Cell<Option<Signal<Option<String>>>>>,
     /// Its accounts, while the block stack waits for the person to open or add one.
     onboarding: Rc<RefCell<Option<Onboarding>>>,
     /// The core's view its accounts show, while they show.
@@ -174,7 +176,7 @@ struct Root {
     /// (`ask_close`).
     close_discards: Rc<Cell<bool>>,
     /// While a close it was asked for waits on the apps, then on the answer it asked of the
-    /// stack's instance (`ask_close`), or on its host closing: it owes a frame meanwhile, as that
+    /// stack's instance (`ask_close`): it owes a frame meanwhile, as that
     /// answer comes through a standing call, which holds up no settle of its own.
     close_waits: Rc<RefCell<Option<CloseWait>>>,
     /// Whether its menu's Close was picked since its last frame, which asks to close
@@ -406,8 +408,8 @@ enum DiscardReason {
 enum HostAsks {
     /// Signing in again to an account whose sign-in ended.
     Reauth,
-    /// Closing the host before the app of this instance finished closing an editor.
-    Closing(u64),
+    /// Closing the host before what it waits for was done (`ask_close`).
+    Closing,
     /// Discarding unsaved changes, for this.
     Discard(DiscardReason),
     /// Leaving the block of this id, which an editor asked to leave.
@@ -533,6 +535,7 @@ impl Root {
             core: Rc::new(RefCell::new(RootView::default())),
             storage_kept_for: Rc::default(),
             core_shown: Rc::default(),
+            closing_shown: Rc::default(),
             onboarding: Rc::default(),
             onboarding_shown: Rc::default(),
             onboarding_losing: Rc::default(),
@@ -1182,20 +1185,20 @@ impl Root {
     /// to the stack the root reaches (`saving`) and every editor closed before finished closing
     /// (`be_sdk_root::closes_answered`), else once they discard the rest (`close_discards`).
     ///
-    /// Asked again while it waits, it goes on waiting. `settle_dialog` says what it waits for once
-    /// that takes a while, and offers to close without (`stop_waiting`).
+    /// Asked again while it waits, it goes on waiting. `settle_dialog` takes the answer, says what
+    /// it waits for once that takes a while, and offers to close without.
     fn ask_close(&self) {
         if self.close_waits.borrow().is_some() {
             return;
         }
         let waits = CloseWait::default();
-        let stops = waits.stops.clone();
+        let (stops, unsaved) = (waits.stops.clone(), Rc::clone(&waits.unsaved));
         *self.close_waits.borrow_mut() = Some(waits);
-        let root = self.clone();
+        let waker = self.waker.clone();
         be_wasm_ops::guest::spawn(async move {
             // The stack takes the editors' last edits before it counts what is unsaved, those of
             // the ones being closed too.
-            let unsaved = stops.unless_closed(async {
+            let answer = stops.unless_closed(async {
                 let closed = be_sdk_root::closes_answered().await;
                 if let Some(stack) = be_sdk_root::stack::reach() {
                     stack.settled().await;
@@ -1203,30 +1206,20 @@ impl Root {
                 let saving = be_sdk_root::stack::reached(|stack| stack.saving(0)).await;
                 !closed || saving.is_ok_and(|saving| saving.unsaved)
             });
-            match unsaved.await {
-                // Stopped (`stop_waiting`).
-                None => return,
-                Some(true) => root.close_discards.set(true),
-                // A host that cannot hear it has stopped, which the root hears from its frames.
-                Some(false) => {
-                    let _ = host::ask_host(HostCommand::Close).await;
-                }
-            }
-            root.close_waits.take();
-            root.waker.wake();
+            unsaved.set(answer.await);
+            waker.wake();
         });
         self.waker.wake();
     }
 
-    /// The app that closing the host waits for, by its instance, once that takes a while
-    /// (`CLOSE_WAIT`).
-    fn late_to_close(&self) -> Option<u64> {
-        let waits = self.close_waits.borrow();
-        let since = &waits.as_ref()?.since;
-        let now = be_sdk_root::now();
-        since.set(since.get().or(Some(now)));
-        let (instance, _) = be_sdk_root::closing_app()?;
-        (since.get()? + CLOSE_WAIT <= now).then_some(instance)
+    /// Whether closing the host has waited for a while (`CLOSE_WAIT`).
+    fn late_to_close(&self) -> bool {
+        self.close_waits.borrow().as_ref().is_some_and(|waits| {
+            let now = be_sdk_root::now();
+            let since = waits.since.get().unwrap_or(now);
+            waits.since.set(Some(since));
+            since + CLOSE_WAIT <= now
+        })
     }
 
     /// When on the frame clock its dialog says what closing the host waits for, if it is yet to.
@@ -1235,11 +1228,14 @@ impl Root {
         (shows > be_sdk_root::now()).then_some(shows)
     }
 
-    /// Stops waiting to close the host (`ask_close`).
-    fn stop_waiting(&self) {
+    /// Waits to close the host no more, and asks nothing about it (`ask_close`): it does
+    /// `command`, as the person answered.
+    fn answer_close(&self, command: HostCommand) {
         if let Some(waits) = self.close_waits.take() {
             waits.stops.close();
         }
+        self.close_discards.set(false);
+        ask_host(command);
     }
 
     /// Keeps whether its host asks to keep display settings as each change of it comes, for
@@ -1761,6 +1757,27 @@ impl Root {
             .borrow()
             .as_ref()
             .and_then(|dialog| dialog.host_asks);
+        // What the person answers about closing the host goes before what it waited for, whichever
+        // of the two came first since the last frame.
+        let asks_close = matches!(
+            open_host,
+            Some(HostAsks::Closing | HostAsks::Discard(DiscardReason::Close))
+        );
+        let waited = self
+            .close_waits
+            .borrow()
+            .as_ref()
+            .and_then(|waits| waits.unsaved.get());
+        if asks_close && matches!(closed, Some(Closed::Confirmed)) {
+            self.answer_close(HostCommand::Close);
+        } else if asks_close && (closed.is_some() || asked == Some(Asked::Close)) {
+            self.answer_close(HostCommand::StayOpen);
+        } else if waited == Some(false) {
+            self.answer_close(HostCommand::Close);
+        } else if waited == Some(true) {
+            self.close_waits.take();
+            self.close_discards.set(true);
+        }
         let (reauthenticating, signing_in, discarding, leaving, pairing) = {
             let core = self.core.borrow();
             let dismissed = self.pairing_dismissed.borrow();
@@ -1785,11 +1802,18 @@ impl Root {
         // just did.
         let host_asks = self
             .late_to_close()
-            .map(HostAsks::Closing)
+            .then_some(HostAsks::Closing)
             .or(discarding.map(HostAsks::Discard))
             .or(leaving.map(HostAsks::Leave))
             .or(pairing.map(HostAsks::Pairing))
             .or(reauthenticating.then_some(HostAsks::Reauth));
+        if let (Some(dialog), Some(shown)) =
+            (&mut *self.dialog.borrow_mut(), self.closing_shown.get())
+        {
+            dialog
+                .surface
+                .enter(|| shown.set(be_sdk_root::closing_app()));
+        }
         // A secret the host answered with goes to the invitations that asked, or is dropped.
         if let Some(secret) = self.secret.borrow_mut().take()
             && let Some(dialog) = &mut *self.dialog.borrow_mut()
@@ -1812,14 +1836,6 @@ impl Root {
                 }
             }
             Some(Closed::Confirmed) => match open_host {
-                Some(HostAsks::Closing(_)) => {
-                    self.stop_waiting();
-                    ask_host(HostCommand::Close);
-                }
-                Some(HostAsks::Discard(DiscardReason::Close)) => {
-                    self.close_discards.set(false);
-                    ask_host(HostCommand::Close);
-                }
                 Some(HostAsks::Discard(DiscardReason::SwitchOrganization)) => {
                     ask_core(CoreCommand::ConfirmDiscard)
                 }
@@ -1896,8 +1912,6 @@ impl Root {
         // account for the accounts.
         if closing && !replaced && !withdrawn && !matches!(closed, Some(Closed::Confirmed)) {
             match open_host {
-                Some(HostAsks::Closing(_)) => self.stop_waiting(),
-                Some(HostAsks::Discard(DiscardReason::Close)) => self.close_discards.set(false),
                 Some(HostAsks::Discard(DiscardReason::SwitchOrganization)) => {
                     ask_core(CoreCommand::CancelDiscard)
                 }
@@ -1950,6 +1964,7 @@ impl Root {
         };
         dialog.closing.close();
         self.core_shown.set(None);
+        self.closing_shown.set(None);
         self.secret_shown.set(None);
         self.embedding.borrow_mut().intercept(chords(false));
     }
@@ -2009,6 +2024,7 @@ impl Root {
         }
         let core = self.core.borrow().clone();
         let core_shown = Rc::clone(&self.core_shown);
+        let closing_shown = Rc::clone(&self.closing_shown);
         let presented = Presented::of(&opening);
         let dismissing = Rc::clone(&closed);
         let surface = BeuiSurface::new(
@@ -2105,10 +2121,11 @@ impl Root {
                             <DiscardDialog reason done={done} />
                         }
                     }
-                    Asking::Host(HostAsks::Closing(_)) => {
-                        let (_, app) = be_sdk_root::closing_app().unwrap_or_default();
+                    Asking::Host(HostAsks::Closing) => {
+                        let app = create_signal(be_sdk_root::closing_app());
+                        closing_shown.set(Some(app));
                         view! {
-                            <ClosingDialog app done={done} />
+                            <ClosingDialog app={app} done={done} />
                         }
                     }
                     Asking::Invitations | Asking::Invite => {
@@ -2234,7 +2251,7 @@ impl Presented {
             Asking::ForgetAccount { .. } => alert(DIALOG_WIDTH),
             Asking::Host(HostAsks::Reauth) => alert(points(460.0)),
             Asking::Host(HostAsks::Pairing(_)) => alert(points(340.0)),
-            Asking::Host(HostAsks::Leave(_) | HostAsks::Closing(_) | HostAsks::Discard(_)) => {
+            Asking::Host(HostAsks::Leave(_) | HostAsks::Closing | HostAsks::Discard(_)) => {
                 alert(DIALOG_WIDTH)
             }
             Asking::Invitations => dialog(points(520.0), DialogSize::Large),
@@ -2355,11 +2372,13 @@ fn secret_asker(
 struct CloseWait {
     /// The frame clock's time of the first frame since.
     since: Cell<Option<Duration>>,
+    /// Whether anything is unsaved, once that is known, until the root's next frame.
+    unsaved: Rc<Cell<Option<bool>>>,
     /// Rung as the person stops it.
     stops: Closing,
 }
 
-/// How long closing the host waits for an app before the root says so.
+/// How long closing the host waits before the root says what for.
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 
 /// Rung once, as a dialog closes, waking whatever waits for it.

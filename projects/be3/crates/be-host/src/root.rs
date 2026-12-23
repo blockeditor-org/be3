@@ -1935,8 +1935,8 @@ impl beui::native::Program for RootShell {
         // routes to the focus when it arrives. A native window delivers no paste of its own: the
         // root reads its pastes itself (`host.paste`).
         context.requests().accept_pastes(&self.pastes);
-        // The core closes the window once the session it was asked to end has ended (its
-        // programs' windows closed first, `close_requested`). Its frames come as the root's do,
+        // The core asks to close the window once the programs' windows of the session it was asked
+        // to end have closed. Its frames come as the root's do,
         // and as what it waits on wakes it (`host::wake`): the repaints it asks for are not the
         // root's, which asks for its own (`next`).
         let output = be_host_base::host::finish();
@@ -1946,7 +1946,7 @@ impl beui::native::Program for RootShell {
         if output.raise {
             context.windows().raise();
         }
-        if self.stopped.borrow().is_some() || output.close {
+        if self.stopped.borrow().is_some() || output.close && self.close_requested() {
             context.windows().close();
             return;
         }
@@ -2116,33 +2116,20 @@ impl beui::native::Program for RootShell {
         None
     }
 
-    /// The root asks the person about the changes not saved yet, and closes
-    /// the host once they answer (`host.close-asked`, `host-command.close`); with no root running,
-    /// the platform decides (`Platform::close_requested`). The login session's power is asked next
-    /// on every close, whose log out closes the session's programs (`closing::close_answer`). It closes at once when the
-    /// root last said nothing is unsaved (`unsaved_here`), which is how the web, whose
-    /// tab close must answer at once, answers.
+    /// While what the root runs has changes not saved yet (`unsaved_here`), the root asks the
+    /// person about them, and closes the host once they answer (`host.close-asked`,
+    /// `host-command.close`). Else the platform decides (`Platform::close_requested`), as with no
+    /// root running, so the page, whose tab's close must answer at once, answers then.
     fn close_requested(&mut self) -> bool {
-        if self.root.is_none() {
-            return self.core.close_requested();
-        }
-        let discard_answered = std::mem::take(&mut self.core.discard_answered);
-        let unsaved = self.unsaved_here();
-        match crate::closing::close_answer(
-            || self.core.power_allows_close(),
-            discard_answered,
-            || unsaved,
-        ) {
-            crate::closing::CloseAnswer::Wait => false,
-            crate::closing::CloseAnswer::Close => true,
-            crate::closing::CloseAnswer::Ask => {
+        let asks = self.unsaved_here() && !self.core.leaving();
+        match &mut self.root {
+            Some(root) if asks => {
                 eprintln!("be-host: closing asks the root, which counts what is unsaved");
-                if let Some(root) = self.root.as_mut() {
-                    root.ask_close();
-                }
-                self.core.stay_open();
+                root.ask_close();
+                be_host_base::host::request_repaint();
                 false
             }
+            _ => self.core.close_requested(),
         }
     }
 

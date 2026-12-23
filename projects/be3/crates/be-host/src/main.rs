@@ -4,7 +4,6 @@ mod android_activity;
 mod android_push;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod arguments;
-mod closing;
 mod display;
 mod frame;
 mod host_files;

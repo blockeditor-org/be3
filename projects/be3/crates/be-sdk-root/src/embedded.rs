@@ -1026,18 +1026,19 @@ impl Embedded {
     }
 
     /// Answers once it has no close left to answer (`closes_any`), whether it answered them all:
-    /// one that stopped, or that the root gave up on (`give_up_closes`), did not.
-    pub(crate) async fn closes_answered(&self) -> bool {
-        let given_up = self.state.borrow().given_up;
-        std::future::poll_fn(|context| {
-            let mut state = self.state.borrow_mut();
+    /// one that stopped, or that the root gave up on since this was called (`give_up_closes`), did
+    /// not.
+    pub(crate) fn closes_answered(&self) -> impl Future<Output = bool> + use<> {
+        let state = Rc::clone(&self.state);
+        let given_up = state.borrow().given_up;
+        std::future::poll_fn(move |context| {
+            let mut state = state.borrow_mut();
             if state.failure.is_some() || state.closing.is_empty() {
                 return Poll::Ready(state.closing.is_empty() && state.given_up == given_up);
             }
             state.waiting.push(context.waker().clone());
             Poll::Pending
         })
-        .await
     }
 
     /// Lets go of each editor it has yet to answer the close of `IDLE_TIMEOUT` after that was

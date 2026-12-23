@@ -11,7 +11,6 @@ use super::*;
 fn the_roots_close_goes_through_the_hosts_own_close() {
     let mut platform =
         Platform::new(HostStateStore::open(":memory:").expect("the host state opens"));
-    platform.discard_answered = true;
     let context = Context::new(SkrifaFonts::default());
 
     let output = context.run(|context| {
@@ -21,9 +20,5 @@ fn the_roots_close_goes_through_the_hosts_own_close() {
     assert!(
         output.close_requested,
         "with no login session to log out of, the window closes"
-    );
-    assert!(
-        !platform.discard_answered,
-        "the next close asks again, as a log out cancelled would"
     );
 }
