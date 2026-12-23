@@ -4,6 +4,7 @@ const W=ms=>p.waitForTimeout(ms),S=()=>p.evaluate(()=>({paused,clk:+clk.toFixed(
 const ok=(n,c,seen)=>report(n,!!c,seen);
 await p.context().grantPermissions(['clipboard-read','clipboard-write']);
 await p.evaluate(()=>{post.render=()=>{game.drawn=(game.drawn||0)+1}});
+const late=await p.evaluate(()=>{const had=new Set(Object.keys(signs));B.forEach((b,i)=>{if(i%4===0)for(let f=b.lo;f<=b.hi;f+=5)buildChunk(b,f);});return Object.keys(signs).filter(k=>!had.has(k)).slice(0,8);});ok('every sign indoors was on the texture from the start',!late.length,late);
 const room=await p.evaluate(()=>atlas.height-ay-66);ok('all signs fit on their texture',room>800/* signs are added while playing, and fonts differ in width */,room);
 await p.click('#sopen');
 ok('title settings',await p.evaluate(()=>!document.querySelector('#set').hidden&&document.querySelector('#shome').offsetParent===null&&document.querySelector('#stitle').textContent==='Settings'));
