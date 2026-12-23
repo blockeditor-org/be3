@@ -155,6 +155,14 @@ FIXUPS = {
             "src/util/device.rs": "overlays/wgpu/util/device.rs",
         }
     },
+    # wgpu-core 30 waits for the GPU (`Device::poll`) holding a lock that every
+    # other call on the device takes, so one app's wait stalls every app: the
+    # overlay waits before it takes the lock. Drop it once wgpu-core does.
+    "wgpu-core": {
+        "overlay": {
+            "src/device/resource.rs": "overlays/wgpu-core/device/resource.rs",
+        }
+    },
     # Windows API imports as raw-dylib, which rustc turns into import stubs
     # itself, rather than through the import library windows_<arch>_msvc
     # vendors. That library is needed by every final link, and a build
