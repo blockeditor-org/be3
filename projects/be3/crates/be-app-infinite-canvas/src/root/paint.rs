@@ -12,7 +12,8 @@ use be_type_infinite_canvas::{
 
 use crate::geometry::*;
 
-use super::sketch::{Ink, Mark, Sketch};
+use super::sketch::{Ink, Mark, Sketch, rough_reach};
+use super::text::path_label_reach;
 
 pub(crate) const SELECTION: Color32 = Color32::from_rgb(140, 200, 255);
 const PLACEHOLDER: Color32 = Color32::from_rgb(35, 35, 35);
@@ -148,7 +149,10 @@ impl EntityPaint {
                 Mark::Stroke(..) => part.ink == Ink::Fill || !solid,
             });
         if solid {
-            turned.rect_stroke(rect, radius, width, color);
+            // Centred on the edge and joined round, as every other outline is: `rect_stroke`
+            // draws within its rect.
+            let half = width / 2.0;
+            turned.rect_stroke(rect.expand(half), radius + half, width, color);
         }
     }
 
@@ -300,6 +304,35 @@ pub(crate) fn path_stroke(style: CanvasStrokeStyle, width: f32) -> Stroke {
 
 pub(crate) fn arrowhead_size(stroke_width: f32) -> f32 {
     (stroke_width * 4.0).max(8.0)
+}
+
+/// How far from the line it ends an arrowhead's wings are drawn, with the width of their stroke.
+fn arrowhead_reach(style: &CanvasStyle) -> f32 {
+    let size = arrowhead_size(style.stroke_width);
+    size * ARROW_SPREAD + style.stroke_width.max(size * 0.25) * 0.5
+}
+
+/// What an entity draws: its shape's bounds, and what reaches past them, its stroke, arrowheads,
+/// hand-drawn wobble and a line's label. An export and a preview cover this.
+pub(crate) fn drawn_bounds(entity: &CanvasEntity) -> WorldRect {
+    let style = &entity.style;
+    let half = style.stroke_width.max(0.0) * 0.5;
+    let past = match entity.shape {
+        CanvasShape::Rectangle | CanvasShape::Ellipse | CanvasShape::Diamond => half,
+        CanvasShape::Freehand => half * MOST_PRESSED_WIDTH,
+        CanvasShape::Path => {
+            match [style.start_arrowhead, style.end_arrowhead].contains(&CanvasArrowhead::Arrow) {
+                true => arrowhead_reach(style),
+                false => half,
+            }
+        }
+        _ => 0.0,
+    };
+    let bounds = entity_bounds(entity).expanded(past + rough_reach(entity));
+    match entity.text.is_empty() || !entity.shape.has_points() {
+        true => bounds,
+        false => bounds.union(path_label_reach(entity)),
+    }
 }
 
 pub(crate) fn arrow_ends(style: &CanvasStyle, line: &[Pos2]) -> Vec<(Pos2, Vec2, f32)> {

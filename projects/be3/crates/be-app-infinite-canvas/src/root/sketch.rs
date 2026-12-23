@@ -12,7 +12,7 @@ use be_type_infinite_canvas::{
 
 use crate::freehand;
 use crate::geometry::{flattened, outline_points};
-use crate::rough::{Rough, Segment, hachure};
+use crate::rough::{self, Rough, Segment, hachure};
 
 use super::paint::{arrow_ends, arrow_wings, path_stroke};
 
@@ -428,17 +428,18 @@ fn flatten(segments: &[Segment]) -> Vec<Pos2> {
     points
 }
 
+/// How far past its shape a hand-drawn entity's lines stray.
 pub(crate) fn rough_reach(entity: &CanvasEntity) -> f32 {
     let style = entity.style;
-    let rough = matches!(
-        entity.shape,
-        CanvasShape::Rectangle | CanvasShape::Ellipse | CanvasShape::Diamond | CanvasShape::Path
-    ) && style.look == CanvasLook::HandDrawn;
-    match rough {
-        true => {
-            let size = entity.transform.size;
-            style.roughness.clamp(0.0, 10.0) * (3.0 + 0.05 * size.x.abs().max(size.y.abs()))
+    let size = entity.transform.size;
+    match (style.look, entity.shape) {
+        (CanvasLook::HandDrawn, CanvasShape::Ellipse) => {
+            rough::ellipse_reach(style.roughness, size.x.abs().max(size.y.abs()))
         }
-        false => 0.0,
+        (
+            CanvasLook::HandDrawn,
+            CanvasShape::Rectangle | CanvasShape::Diamond | CanvasShape::Path,
+        ) => rough::line_reach(style.roughness, size.x.hypot(size.y)),
+        _ => 0.0,
     }
 }

@@ -7,10 +7,12 @@ use be_sdk_beui::be_block_content::be_block_model::Place;
 use be_sdk_beui::be_block_content::{ObjectId, Touched};
 use be_sdk_beui::beui::reactive::*;
 use be_type_infinite_canvas::{
-    Canvas, CanvasEntity, CanvasPoint, CanvasRaster, CanvasShape, CanvasTransform, Entity,
+    Canvas, CanvasEntity, CanvasPoint, CanvasRaster, CanvasShape, CanvasStyle, CanvasTransform,
+    Entity,
 };
 use uuid::Uuid;
 
+use super::paint::drawn_bounds;
 use crate::geometry::{WorldRect, entity_bounds};
 use be_type_infinite_canvas::CanvasContent;
 
@@ -64,8 +66,8 @@ pub(crate) struct Entities {
 struct Listed {
     frame: bool,
     embeds: bool,
-    bounds: WorldRect,
-    reach: WorldRect,
+    /// What it draws (`drawn_bounds`).
+    drawn: WorldRect,
     targets: Vec<Uuid>,
 }
 
@@ -216,10 +218,21 @@ fn outline(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
         block: None,
         scale: 1.0,
         pressures: Vec::new(),
-        text: Default::default(),
+        text: match shape {
+            CanvasShape::Path => content.field(object, Entity::TEXT),
+            _ => Default::default(),
+        },
         placeholder: String::new(),
         text_style: Default::default(),
-        style: Default::default(),
+        style: CanvasStyle {
+            stroke_width: content.field(object, Entity::STROKE_WIDTH),
+            look: content.field(object, Entity::LOOK),
+            roughness: content.field(object, Entity::ROUGHNESS),
+            text_size: content.field(object, Entity::TEXT_SIZE),
+            start_arrowhead: content.field(object, Entity::START_ARROWHEAD),
+            end_arrowhead: content.field(object, Entity::END_ARROWHEAD),
+            ..Default::default()
+        },
         hidden: false,
         group_id: None,
         locked: false,
@@ -259,8 +272,8 @@ impl Catalog {
             self.framing.remove(id);
             self.embedders.remove(id);
             if let Some(was) = &was {
-                self.edges.remove(was.bounds);
-                self.cells.remove(*id, was.reach);
+                self.edges.remove(was.drawn);
+                self.cells.remove(*id, was.drawn);
                 for target in &was.targets {
                     if let Some(followers) = self.bound_by.get_mut(target) {
                         followers.remove(id);
@@ -279,13 +292,10 @@ impl Catalog {
             };
             self.visited += 1;
             entity.follow(|target| outline(content, target));
-            let bounds = entity_bounds(&entity);
-            let stroke: f32 = content.field(ObjectId::from_uuid(*id), Entity::STROKE_WIDTH);
             let listed = Listed {
                 frame: entity.is_frame(),
                 embeds: entity.shape.embeds_block(),
-                bounds,
-                reach: bounds.expanded(stroke.max(0.0) * 0.5),
+                drawn: drawn_bounds(&entity),
                 targets: entity
                     .bindings
                     .iter()
@@ -301,8 +311,8 @@ impl Catalog {
             if listed.embeds {
                 self.embedders.insert(*id);
             }
-            self.edges.add(listed.bounds);
-            self.cells.add(*id, listed.reach);
+            self.edges.add(listed.drawn);
+            self.cells.add(*id, listed.drawn);
             for target in &listed.targets {
                 self.bound_by.entry(*target).or_default().insert(*id);
             }
@@ -524,7 +534,7 @@ impl Entities {
         let mut near = self.slots.value().catalog.borrow().cells.near(rect);
         self.draft.with_untracked(|draft| {
             if let Some(draft) = draft
-                && touches(entity_bounds(draft), rect)
+                && touches(drawn_bounds(draft), rect)
             {
                 near.insert(draft.id);
             }
@@ -550,9 +560,9 @@ impl Entities {
         )
     }
 
-    /// What the entities cover, the draft's box among them.
+    /// What the entities draw, the draft among them (`drawn_bounds`).
     fn extent(&self) -> Option<WorldRect> {
-        let drafted = self.draft.with(|draft| draft.as_ref().map(entity_bounds));
+        let drafted = self.draft.with(|draft| draft.as_ref().map(drawn_bounds));
         match (self.extent.get(), drafted) {
             (Some(extent), Some(drafted)) => Some(extent.union(drafted)),
             (extent, drafted) => extent.or(drafted),
