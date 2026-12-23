@@ -369,7 +369,7 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
                 <Button
                     label="Where it applies"
                     glyph={Some(ICON_PENCIL)}
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     disabled={edits.read_only}
                     @test_id={format!("input-remaps.group.{group}.scope")}
                     on_click={move || edits.scoping.set(Some(Scoping::Group(group)))}
@@ -378,7 +378,7 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
                     label="Remove group"
                     glyph={Some(ICON_TRASH)}
                     icon_only=true
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     disabled={edits.read_only}
                     @test_id={format!("input-remaps.group.{group}.remove")}
                     on_click={move || edits.change.call(Change::RemoveGroup(group))}

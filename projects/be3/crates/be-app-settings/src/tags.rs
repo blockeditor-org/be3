@@ -193,7 +193,7 @@ fn TaggedBlock(editor: Editor, block: Uuid) -> NodeId {
         <SettingsRow label={label} compact=true>
             <Button
                 label="Open"
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 @test_id={format!("tags.block.{block}")}
                 on_click={open}
             />

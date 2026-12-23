@@ -24,7 +24,7 @@ fn a_driver_answers_a_save_dialog_by_writing_the_file() {
         };
         view! {
             <List spacing=8.0>
-                <Button label="Export" variant=ButtonVariant::Primary on_click=export />
+                <Button label="Export" role=ButtonRole::Primary on_click=export />
                 <Text>{heard}</Text>
             </List>
         }

@@ -206,12 +206,7 @@ fn PdfToolbar(controls: Controls) -> NodeId {
                 @test_id={"pdf.next"}
                 on_click={move || forward.call(())}
             />
-            <Button
-                label="Fit view"
-                variant=ButtonVariant::Secondary
-                @test_id={"pdf.fit"}
-                on_click={move || fit.call(())}
-            />
+            <Button label="Fit view" @test_id={"pdf.fit"} on_click={move || fit.call(())} />
         </DockBarSurface>
     }
 }

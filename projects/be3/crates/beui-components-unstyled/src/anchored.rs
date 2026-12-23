@@ -66,10 +66,14 @@ pub enum SheetWhen {
 /// stay in sight: a desktop's bar keeps them on its own display and clear of itself. Provide it as
 /// a context; anywhere else they have the whole window.
 #[derive(Clone, Copy)]
-pub struct PopupArea(pub Memo<Option<Rect>>);
+pub struct PopupArea {
+    pub area: Memo<Option<Rect>>,
+    /// Which side of what opened them menus and popovers go.
+    pub placement: Memo<Placement>,
+}
 
 pub(crate) fn popup_area() -> Prop<Option<Rect>> {
-    use_context::<PopupArea>().map_or(Prop::Static(None), |PopupArea(area)| area.into_prop())
+    use_context::<PopupArea>().map_or(Prop::Static(None), |place| place.area.into_prop())
 }
 
 /// What every popup is: a dropdown placed by `placement` beside `anchor` (or at the point `at`,

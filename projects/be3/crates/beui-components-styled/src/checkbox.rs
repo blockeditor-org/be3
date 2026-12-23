@@ -24,23 +24,12 @@ pub fn Checkbox(
     #[prop(default = String::new())] label: Prop<String>,
     checked: Binding<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = false)] capture_presses: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
-    #[prop(default = true)] press_focus: Prop<bool>,
     #[prop(default = TextSize::Base)] size: Prop<TextSize>,
     #[prop(default = String::new())] name: Prop<String>,
 ) -> NodeId {
     view! {
-        <Toggle
-            api
-            checked
-            label
-            disabled
-            name
-            capture_presses
-            tab_stop
-            press_focus
-        >|handle: ToggleHandle|
+        <Toggle api checked label disabled name tab_stop>|handle: ToggleHandle|
             <CheckboxFace handle size />
         </Toggle>
     }

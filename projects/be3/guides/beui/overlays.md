@@ -61,9 +61,8 @@ content in that room, and content can size itself to it before it opens.
 `Placement::Menu`, which menus (`MenuPopup`, context menus) use,
 instead covers its anchor when neither side has room, as low as the window
 allows, and shrinks only when it is taller than the window
-(`layer::resolve_rect`). In a `PopupArea` a menu opens
-`BELOW_START` instead: a dock bar's grip and the desktop bar's own menus, which must not hide the
-bar. The HTML core places a `Menu` and a `Beside` from its
+(`layer::resolve_rect`). In a `PopupArea` menus and popovers go to its
+`placement` instead: the desktop bar's own, which must not hide the bar. The HTML core places a `Menu` and a `Beside` from its
 measured size through `layer::resolve_rect`, as the native core does: CSS
 anchor positioning cannot cover an anchor, and its fallbacks re-align a box
 instead of shifting it and ignore the margin. So an open one there moves only
@@ -244,7 +243,7 @@ layer, as `unstyled::layer_policy::targets` says, the same on both cores:
   nested in, so a menu's rows stay pressable under its submenu. A mouse asks on
   press, a finger on tap, so a scroll starting outside leaves it open.
 - A press that goes on to the `trigger` of a layer is left to that trigger, so
-  a `MenuButton` or `Select` closes on a second click instead of reopening.
+  a `Button`'s menu or a `Select` closes on a second click instead of reopening.
   Every component whose button opens an overlay names the button as `trigger`
   and toggles on click. A root closes its apps' anchored views by the same rule
   (be-sdk-app-host's `anchored::dismissed_by_press`, which be-sdk-root runs on a press).
@@ -526,8 +525,8 @@ finger scrolls.
 
 ## Claiming presses
 
-`capture_presses` on `unstyled::Button` wins a press from a pressable surface
-around it (a tab's close cross). An `Interactive` with `claims` takes every
+`capture_presses` on an `Interactive` around a control wins its presses from a
+pressable surface around it (a tab's close cross). An `Interactive` with `claims` takes every
 press in an area while given modifiers are held, before `capture_presses` and
 outermost first, and the press never reaches a forwarding catcher beneath: that
 is how the window manager takes Super+drag from apps and Wayland programs.

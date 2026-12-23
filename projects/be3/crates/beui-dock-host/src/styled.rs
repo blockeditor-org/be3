@@ -22,7 +22,7 @@ use crate::unstyled::{
 use beui_components_styled::Picture;
 use beui_components_styled::action_bar::{ActionBar, ActionLabels};
 use beui_components_styled::backdrop::Backdrop;
-use beui_components_styled::button::{Button, ButtonSize, ButtonVariant};
+use beui_components_styled::button::{Button, ButtonRole, ButtonSize};
 use beui_components_styled::card::BEAK;
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
@@ -32,7 +32,7 @@ use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_H
 use beui_components_styled::tokens::{Movement, Padding, Size, Space, Stroke};
 use beui_components_styled::tool_pill::BAND_FILL;
 use beui_components_styled::tooltip::Tooltip;
-use beui_components_styled::{Length, List, MenuButton, MenuNodes, Scroll, Separator};
+use beui_components_styled::{Length, List, MenuNodes, Scroll, Separator};
 use beui_components_unstyled::Container;
 use beui_components_unstyled::PopupHandle;
 use beui_dock::{DockEdge, DockHostLink, DockMode, Entry};
@@ -215,7 +215,6 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
                 <Button
                     label="Leave full screen"
                     glyph=ICON_MINIMIZE
-                    variant=ButtonVariant::Secondary
                     @test_id="dock.away.leave"
                     on_click={move || leave.call(())}
                 />
@@ -455,14 +454,10 @@ fn DockTabChrome(
                     />
                 </Show>
                 <Show value={closable}>
-                    <Button
-                        icon_only=true
-                        @test_id={close_test_id.clone()}
-                        glyph=ICON_X
+                    <CloseButton
+                        named={close_test_id.clone()}
                         label="Close tab"
                         size=ButtonSize::Inline
-                        variant=ButtonVariant::Ghost
-                        capture_presses=true
                         on_click={close}
                     />
                 </Show>
@@ -636,14 +631,10 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
                                     <Text color={label} overflow=Overflow::Ellipsis>{title}</Text>
                                 </ListItem>
                                 {closable.then(|| view! {
-                                    <Button
-                                        icon_only=true
-                                        @test_id={format!("dock.dialog.{}.close", tab.value())}
-                                        glyph=ICON_X
+                                    <CloseButton
+                                        named={format!("dock.dialog.{}.close", tab.value())}
                                         label="Close"
                                         size=ButtonSize::Inline
-                                        variant=ButtonVariant::Ghost
-                                        capture_presses=true
                                         on_click={close}
                                     />
                                 })}
@@ -920,18 +911,19 @@ fn AllTabs(menu: Memo<Vec<MenuNode>>, apart: Padding, id: String) -> NodeId {
     let items = id.clone();
     view! {
         <Frame padding={apart}>
-            <MenuButton
-                icon_only=true
-                variant=ButtonVariant::Ghost
-                @test_id={id}
-                label="All tabs"
-                glyph=ICON_CHEVRON_DOWN
-                size=ButtonSize::Toolbar
-                capture_presses=true
-                items={view! {
-                    <MenuNodes nodes={menu} test_prefix={items} />
-                }}
-            />
+            <Interactive capture_presses=true>
+                <Button
+                    icon_only=true
+                    role=ButtonRole::Quiet
+                    @test_id={id}
+                    label="All tabs"
+                    glyph=ICON_CHEVRON_DOWN
+                    size=ButtonSize::Toolbar
+                    menu={view! {
+                        <MenuNodes nodes={menu} test_prefix={items} />
+                    }}
+                />
+            </Interactive>
         </Frame>
     }
 }
@@ -964,6 +956,30 @@ pub(crate) fn DockMenu(menu: Memo<Vec<MenuNode>>, room: BarRoom, test_prefix: St
     }
 }
 
+/// A button that closes the tab, dialog or pane whose bar it is in, without the bar hearing the
+/// press.
+#[component]
+fn CloseButton(
+    named: String,
+    label: &'static str,
+    size: ButtonSize,
+    on_click: Callback<()>,
+) -> NodeId {
+    view! {
+        <Interactive capture_presses=true>
+            <Button
+                @test_id={named}
+                icon_only=true
+                glyph=ICON_X
+                label
+                size
+                role=ButtonRole::Quiet
+                on_click
+            />
+        </Interactive>
+    }
+}
+
 #[component]
 fn DockClose(
     closable: Memo<bool>,
@@ -972,14 +988,10 @@ fn DockClose(
 ) -> DynamicSegment<ListItem> {
     view! {
         <Show value={closable}>
-            <Button
-                icon_only=true
-                @test_id={format!("{test_prefix}.close")}
-                glyph=ICON_X
+            <CloseButton
+                named={format!("{test_prefix}.close")}
                 label="Close pane"
                 size=ButtonSize::Toolbar
-                variant=ButtonVariant::Ghost
-                capture_presses=true
                 on_click={close}
             />
         </Show>

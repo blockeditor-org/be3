@@ -189,12 +189,7 @@ fn FocusRow(editor: Editor, index: usize, selected: Signal<Option<usize>>) -> No
         editor.reveal(card.rect());
     };
     view! {
-        <Button
-            label={card.name}
-            variant=ButtonVariant::Secondary
-            on_click={focus}
-            @test_id={format!("pan_zoom.focus.{index}")}
-        />
+        <Button label={card.name} on_click={focus} @test_id={format!("pan_zoom.focus.{index}")} />
     }
 }
 

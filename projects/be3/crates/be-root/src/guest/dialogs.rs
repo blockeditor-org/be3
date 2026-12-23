@@ -129,7 +129,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                                         </ListItem>
                                         <Button
                                             label="Restore"
-                                            variant=ButtonVariant::Primary
+                                            role=ButtonRole::Primary
                                             disabled={move || edit.with(|edit| !restorable(edit))}
                                             @test_id={format!("unsent.{id}.restore")}
                                             on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
@@ -461,7 +461,6 @@ pub(super) fn InvitationsDialog(
                                     <Show value={has_link}>
                                         <Button
                                             label="Show link"
-                                            variant=ButtonVariant::Secondary
                                             disabled={pending}
                                             on_click={move || ask.call(SecretCommand::InvitationLink(id))}
                                         />
@@ -469,7 +468,6 @@ pub(super) fn InvitationsDialog(
                                     <Show value={open}>
                                         <Button
                                             label="Revoke"
-                                            variant=ButtonVariant::Secondary
                                             on_click={move || ask_core(CoreCommand::RevokeInvitation(id))}
                                         />
                                     </Show>
@@ -642,7 +640,6 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                                     </ListItem>
                                     <Button
                                         label={role_label}
-                                        variant=ButtonVariant::Secondary
                                         disabled={fixed}
                                         @test_id={format!("host.members.role.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
                                         on_click={change}
@@ -918,7 +915,6 @@ pub(super) fn ContactsDialog(
                             </ListItem>
                             <Button
                                 label="Open"
-                                variant=ButtonVariant::Secondary
                                 disabled={cannot_open}
                                 @test_id={"host.contacts.open"}
                                 on_click={open_link}
@@ -1071,7 +1067,6 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
                         </ListItem>
                         <Button
                             label="Open"
-                            variant=ButtonVariant::Secondary
                             disabled={cannot_open}
                             @test_id={"host.share-link.open"}
                             on_click={open_link}

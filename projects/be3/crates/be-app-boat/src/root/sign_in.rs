@@ -173,7 +173,7 @@ pub(super) fn SignIn(state: State) -> NodeId {
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                         <Button
                             label="Connect"
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             disabled={unchecked}
                             busy={checking}
                             @test_id="boat.sign-in.connect"

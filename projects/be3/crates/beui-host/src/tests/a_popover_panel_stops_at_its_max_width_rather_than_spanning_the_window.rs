@@ -13,11 +13,11 @@ fn a_popover_panel_stops_at_its_max_width_rather_than_spanning_the_window() {
     let document = build_node(move || {
         view! {
             <List spacing=0.0>
-                <Popover label="Filters">|_: PopupHandle|
+                <Button label="Filters">|_: PopupHandle|
                     <Frame @node_ref={&content}>
                         <Checkbox label="Only starred" checked=false />
                     </Frame>
-                </Popover>
+                </Button>
             </List>
         }
     });

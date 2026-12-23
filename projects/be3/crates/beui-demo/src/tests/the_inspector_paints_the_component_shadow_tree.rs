@@ -1,5 +1,5 @@
 use super::*;
-use beui::styled::{self, ButtonVariant, TextColor, TextSize, Weight};
+use beui::styled::{self, ButtonRole, TextColor, TextSize, Weight};
 use beui_inspector::{Inspector, InspectorTab, InspectorTools, scale};
 
 fn inspector(test: &DocumentTest) -> &Inspector {
@@ -82,7 +82,7 @@ fn the_inspector_paints_the_component_shadow_tree() {
                                 <styled::Button
                                     @test_id="example.publish"
                                     label="Publish release"
-                                    variant=ButtonVariant::Primary
+                                    role=ButtonRole::Primary
                                 />
                             </styled::List>
                         </styled::Card>

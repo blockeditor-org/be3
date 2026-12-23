@@ -274,7 +274,7 @@ fn NetworkRow(
                 <Show value={connected}>
                     <Button
                         label="Disconnect"
-                        variant=ButtonVariant::Ghost
+                        role=ButtonRole::Quiet
                         @test_id={disconnect_id.clone()}
                         on_click={move || editor.act(move || desktop::wifi::guest::request(WifiRequest::Disconnect).detach())}
                     />
@@ -333,7 +333,7 @@ fn PasswordEntry(
             </ListItem>
             <Button
                 label="Connect"
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 disabled={unusable}
                 @test_id={format!("{id}.connect")}
                 on_click={connect}
@@ -451,7 +451,7 @@ fn HiddenEntry(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) ->
                 </ListItem>
                 <Button
                     label="Connect"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     disabled={move || !ready.get()}
                     @test_id={"desktop.wifi.hidden.connect"}
                     on_click={join}

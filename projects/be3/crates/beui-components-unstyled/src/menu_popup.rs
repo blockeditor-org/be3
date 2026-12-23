@@ -1,4 +1,5 @@
 use crate::anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
+use crate::button::Trigger;
 use crate::menu::{Level, MenuItem, MenuLevel, MenuThen};
 use crate::registered::Placed;
 use crate::sheet::SheetGone;
@@ -21,7 +22,7 @@ pub(crate) struct MenuRoot {
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
     /// Whether that is a trigger, whose presses toggle the menu themselves.
-    pub(crate) triggered: Placed,
+    triggered: Placed,
     /// Whether the open menu takes the focus.
     pub(crate) focusing: Signal<bool>,
     pub(crate) overlay: NodeRef,
@@ -52,6 +53,14 @@ impl MenuRoot {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a menu"))
     }
 
+    pub(crate) fn trigger(&self) -> Trigger {
+        self.triggered.add();
+        Trigger {
+            open: self.open,
+            node: self.anchor,
+        }
+    }
+
     /// The menu's own items as a level, whose list has the keyboard while `active`.
     fn level(&self, active: Prop<bool>) -> Level {
         let open = self.open;
@@ -65,7 +74,7 @@ impl MenuRoot {
 }
 
 /// The root of a menu of `items`, which lays out nothing itself. Among what it builds are a
-/// `MenuTrigger` and a [`MenuPopup`], whose face places a `MenuContent`; or, for a menu laid out in
+/// `Button` that `opens` it and a [`MenuPopup`], whose face places a `MenuContent`; or, for a menu laid out in
 /// place, the `MenuContent` itself, which has the keyboard while `open`.
 ///
 /// Opened `at` a point, the popup lies there rather than beside the trigger. Choosing an item
@@ -94,7 +103,7 @@ pub fn Menu(
 #[component]
 pub fn MenuPopup(
     anchor: Option<Prop<OverlayAnchor>>,
-    /// Over what it opened from, unless given: in a `PopupArea` (a bar's) clear of it instead.
+    /// Over what it opened from, unless given: in a `PopupArea` (a bar's) where that says.
     placement: Option<Prop<Placement>>,
     #[prop(default = SheetWhen::Touched)] sheet: Prop<SheetWhen>,
     /// Filled with the popup's overlay while the menu is built.
@@ -114,9 +123,8 @@ pub fn MenuPopup(
     let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(root.anchor)));
     let trigger = create_memo(move || triggered.any().then_some(root.anchor));
     let placement = placement.unwrap_or_else(|| {
-        Prop::Static(match use_context::<PopupArea>() {
-            Some(_) => Placement::BELOW_START,
-            None => Placement::Menu,
+        use_context::<PopupArea>().map_or(Prop::Static(Placement::Menu), |place| {
+            place.placement.into_prop()
         })
     });
     create_effect(move || {

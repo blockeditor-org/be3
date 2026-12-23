@@ -294,7 +294,7 @@ fn PressTab(
             <Button
                 label="Start listening"
                 glyph={Some(ICON_KEYBOARD)}
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 @test_id={"input-remaps.picker.listen"}
                 on_click={move || listening.set(true)}
             />
@@ -327,7 +327,7 @@ fn PressTab(
                         </List>
                         <Button
                             label="Stop listening"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             @test_id={"input-remaps.picker.stop"}
                             on_click={move || listening.set(false)}
                         />
@@ -476,7 +476,7 @@ fn TypedKey(
                     </ListItem>
                     <Button
                         label="Use"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         disabled={unusable}
                         @test_id={"input-remaps.picker.use"}
                         on_click={use_it}

@@ -18,7 +18,7 @@ fn a_shortcut_outside_an_open_dialog_does_not_hear_keys_typed_in_it() {
         view! {
             <List spacing=0.0>
                 <Dialog open={open} on_dismiss={|| {}}>
-                    <Button @node_ref=&inside variant=ButtonVariant::Primary label="Inside" />
+                    <Button @node_ref=&inside role=ButtonRole::Primary label="Inside" />
                 </Dialog>
             </List>
         }

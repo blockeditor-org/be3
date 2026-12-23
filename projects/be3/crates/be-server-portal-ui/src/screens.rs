@@ -142,7 +142,7 @@ fn Footer(page: Shown) -> NodeId {
             })}
             {shows_sign_out.then(|| view! {
                 <PortalForm action="/auth/logout" csrf={page.csrf()} code={page.code()}>
-                    <Submit label="Sign out" variant=ButtonVariant::Ghost wide=false />
+                    <Submit label="Sign out" role=ButtonRole::Quiet wide=false />
                 </PortalForm>
             })}
         </List>
@@ -548,7 +548,7 @@ fn CodeEntry(csrf: String, code: Signal<String>, lead: String) -> NodeId {
                         autocomplete="off"
                         value={code}
                     />
-                    <Submit label="Continue with code" variant=ButtonVariant::Secondary />
+                    <Submit label="Continue with code" role=ButtonRole::Secondary />
                 </PortalForm>
             </List>
         </Frame>
@@ -624,7 +624,7 @@ fn Approve(page: Shown) -> NodeId {
                         <Submit label="Sign in again" />
                     </PortalForm>
                     <PortalForm action="/auth/deny" csrf={page.csrf()} code={page.code()}>
-                        <Submit label="Deny" variant=ButtonVariant::Secondary />
+                        <Submit label="Deny" role=ButtonRole::Secondary />
                     </PortalForm>
                 </List>
             </Card>
@@ -663,7 +663,7 @@ fn Approve(page: Shown) -> NodeId {
                     <Submit label="Approve sign-in" />
                 </PortalForm>
                 <PortalForm action="/auth/deny" csrf={page.csrf()} code={page.code()}>
-                    <Submit label="Deny" variant=ButtonVariant::Secondary />
+                    <Submit label="Deny" role=ButtonRole::Secondary />
                 </PortalForm>
                 <Separator />
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
@@ -671,11 +671,7 @@ fn Approve(page: Shown) -> NodeId {
                         <Text style=TextStyle::CAPTION>"Not your account?"</Text>
                     </ListItem>
                     <PortalForm action="/auth/logout" csrf={page.csrf()} code={page.code()}>
-                        <Submit
-                            label="Use another account"
-                            variant=ButtonVariant::Ghost
-                            wide=false
-                        />
+                        <Submit label="Use another account" role=ButtonRole::Quiet wide=false />
                     </PortalForm>
                 </List>
             </List>
@@ -806,7 +802,7 @@ fn Settings(page: Shown) -> Children<ListItem> {
                     value={name}
                     problem={page.problem(Named::DisplayName)}
                 />
-                <Submit label="Save name" variant=ButtonVariant::Secondary />
+                <Submit label="Save name" role=ButtonRole::Secondary />
             </PortalForm>
         </Section>
         <Section title="Email address" description={email_lead}>
@@ -819,7 +815,7 @@ fn Settings(page: Shown) -> Children<ListItem> {
                     value={email}
                     problem={page.problem(Named::Email)}
                 />
-                <Submit label="Send verification link" variant=ButtonVariant::Secondary />
+                <Submit label="Send verification link" role=ButtonRole::Secondary />
             </PortalForm>
         </Section>
     }
@@ -865,7 +861,7 @@ fn Sessions(page: Shown) -> Children<ListItem> {
         </List>
         {(others && fresh).then(|| view! {
             <PortalForm action="/auth/sessions/others" csrf={page.csrf()}>
-                <Submit label="Sign out all other sessions" variant=ButtonVariant::Danger />
+                <Submit label="Sign out all other sessions" role=ButtonRole::Destructive />
             </PortalForm>
         })}
         {(others && !fresh).then(|| view! {
@@ -900,7 +896,7 @@ fn SessionRow(session: Session, csrf: String) -> NodeId {
                 csrf={csrf.clone()}
                 hidden={vec![("session", session.id.clone())]}
             >
-                <Submit label="Sign out" variant=ButtonVariant::Secondary wide=false />
+                <Submit label="Sign out" role=ButtonRole::Secondary wide=false />
             </PortalForm>
         </List>
     }
@@ -943,7 +939,7 @@ fn Proof(page: Shown, fresh: bool, doing: String) -> Option<NodeId> {
         <Section title="Confirm it is you" description={lead}>
             {emailed.then(|| view! {
                 <PortalForm action="/auth/proof" csrf={page.csrf()}>
-                    <Submit label="Email me a code" variant=ButtonVariant::Secondary />
+                    <Submit label="Email me a code" role=ButtonRole::Secondary />
                 </PortalForm>
             })}
             {passkey.map(|offer| view! {
@@ -1001,7 +997,7 @@ fn IdentityLine(identity: IdentityRow, csrf: String, fresh: bool) -> NodeId {
                     csrf={csrf.clone()}
                     hidden={vec![("identity", identity.id.clone())]}
                 >
-                    <Submit label="Remove" variant=ButtonVariant::Secondary wide=false />
+                    <Submit label="Remove" role=ButtonRole::Secondary wide=false />
                 </PortalForm>
             })}
         </List>

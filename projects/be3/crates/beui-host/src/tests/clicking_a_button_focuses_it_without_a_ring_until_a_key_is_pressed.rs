@@ -7,10 +7,10 @@ fn clicking_a_button_focuses_it_without_a_ring_until_a_key_is_pressed() {
     let (document, [first, second]) = toolbar_of(|| {
         [
             view! {
-                <Button label="First" variant=styled::ButtonVariant::Primary />
+                <Button label="First" role=styled::ButtonRole::Primary />
             },
             view! {
-                <Button label="Second" variant=styled::ButtonVariant::Primary />
+                <Button label="Second" role=styled::ButtonRole::Primary />
             },
         ]
     });

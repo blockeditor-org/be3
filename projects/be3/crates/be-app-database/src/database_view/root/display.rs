@@ -111,7 +111,6 @@ pub fn DisplayOptions(data: Data) -> NodeId {
                 <Button
                     glyph=ICON_TABLE_PROPERTIES
                     label="Edit fields"
-                    variant=ButtonVariant::Secondary
                     @test_id={"database-view.columns"}
                     on_click={fields_open}
                 />

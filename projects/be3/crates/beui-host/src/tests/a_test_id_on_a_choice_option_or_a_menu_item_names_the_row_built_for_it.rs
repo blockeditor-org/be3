@@ -21,10 +21,10 @@ fn a_test_id_on_a_choice_option_or_a_menu_item_names_the_row_built_for_it() {
                 />
             },
             view! {
-                <MenuButton
+                <Button
                     @node_ref=&button
                     label="Sort"
-                    items={view! {
+                    menu={view! {
                         <MenuItem
                             label="By name"
                             @test_id="sort.name"

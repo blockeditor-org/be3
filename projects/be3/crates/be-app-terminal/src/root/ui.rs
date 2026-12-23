@@ -97,15 +97,15 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                                 <Text style=TextStyle::CAPTION @test_id={"terminal.offline"}>
                                     "No machine is running this terminal"
                                 </Text>
-                                <Popover
+                                <Button
                                     label="How to start one"
                                     glyph={ICON_INFO.to_owned()}
-                                    variant=ButtonVariant::Ghost
-                                    max_width=SETUP_WIDTH
+                                    role=ButtonRole::Quiet
+                                    popover_width=SETUP_WIDTH
                                     @test_id={"terminal.setup"}
                                 >|_|
                                     <SetupSteps editor={editor} />
-                                </Popover>
+                                </Button>
                             </List>
                         }}
                     >

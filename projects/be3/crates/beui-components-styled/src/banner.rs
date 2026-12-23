@@ -2,7 +2,7 @@ use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
-use crate::button::{Button, ButtonSize, ButtonVariant};
+use crate::button::{Button, ButtonSize};
 use crate::frame::{ColorRole, Frame};
 use crate::list::List;
 use crate::text::{Text, TextColor};
@@ -54,7 +54,6 @@ fn BannerBar(
                         <Button
                             label={dismiss_label}
                             size=ButtonSize::Compact
-                            variant=ButtonVariant::Secondary
                             @test_id={dismiss_id}
                             on_click={on_dismiss}
                         />

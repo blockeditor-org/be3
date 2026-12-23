@@ -10,7 +10,7 @@ fn styled_buttons_and_a_checkbox_on_the_html_core() {
                 <Frame padding={Padding::all(Space::Lg)}>
                     <List spacing=Space::Md>
                         <List direction={crate::Direction::Horizontal} spacing=Space::Sm>
-                            <Button label="Save" variant=ButtonVariant::Primary />
+                            <Button label="Save" role=ButtonRole::Primary />
                             <Button label="Cancel" />
                             <Button label="Off" disabled=true />
                         </List>

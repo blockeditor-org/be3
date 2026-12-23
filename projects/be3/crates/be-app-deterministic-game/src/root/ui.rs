@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use be_sdk_beui::Fit;
 use be_sdk_beui::beui::NodeId;
+use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, use_dock_bar};
@@ -554,15 +555,16 @@ fn Banner(anchor: NodeRef, table: Memo<Table>) -> NodeId {
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <Text size=TextSize::Lg weight=Weight::Bold color={color}>{text}</Text>
-                        <Button
-                            icon_only=true
-                            glyph=ICON_X
-                            label="Close"
-                            size=ButtonSize::Small
-                            capture_presses=true
-                            @test_id={"game.banner.close"}
-                            on_click={move || dismissed.set(true)}
-                        />
+                        <Interactive capture_presses=true>
+                            <Button
+                                icon_only=true
+                                glyph=ICON_X
+                                label="Close"
+                                size=ButtonSize::Small
+                                @test_id={"game.banner.close"}
+                                on_click={move || dismissed.set(true)}
+                            />
+                        </Interactive>
                     </List>
                 </Frame>
             </Frame>
@@ -586,18 +588,13 @@ fn ChoiceButtons(play: Play) -> NodeId {
                 view! {
                     <Button
                         label={action.label.clone()}
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         @test_id={format!("game.choice.{index}")}
                         on_click={move || play.choose(&action)}
                     />
                 }
             }</ForEach>
-            <Button
-                label="Cancel"
-                variant=ButtonVariant::Secondary
-                @test_id={"game.choice.cancel"}
-                on_click={cancel}
-            />
+            <Button label="Cancel" @test_id={"game.choice.cancel"} on_click={cancel} />
         </List>
     }
 }
@@ -677,22 +674,22 @@ pub(crate) fn GameCreation(
             <List spacing=Space::Md align=Align::Start>
                 <ForEach value={games}>|game: StagedChoice| {
                     let index = game.index;
-                    let (variant, disabled, caption) = match &game.state {
-                        StagedState::Loading => (ButtonVariant::Secondary, true, String::new()),
+                    let (role, disabled, caption) = match &game.state {
+                        StagedState::Loading => (ButtonRole::Secondary, true, String::new()),
                         StagedState::Ready { chosen: true } => {
-                            (ButtonVariant::Primary, false, String::new())
+                            (ButtonRole::Primary, false, String::new())
                         }
                         StagedState::Ready { chosen: false } => {
-                            (ButtonVariant::Secondary, false, String::new())
+                            (ButtonRole::Secondary, false, String::new())
                         }
-                        StagedState::Failed(error) => (ButtonVariant::Secondary, true, error.clone()),
+                        StagedState::Failed(error) => (ButtonRole::Secondary, true, error.clone()),
                     };
                     let failed = !caption.is_empty();
                     view! {
                         <List spacing=Space::Xs2 align=Align::Start>
                             <Button
                                 label={game.name.clone()}
-                                variant
+                                role
                                 disabled
                                 @test_id={format!("game.staged.{index}")}
                                 on_click={move || creation.value().choose_staged(index)}
@@ -707,7 +704,6 @@ pub(crate) fn GameCreation(
                 }</ForEach>
                 <Button
                     label="Choose game module…"
-                    variant=ButtonVariant::Secondary
                     @test_id={"game.choose"}
                     on_click={move || creation.value().choose_module()}
                 />

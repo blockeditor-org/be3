@@ -8,7 +8,7 @@ use crate::text_input::TextInput;
 use crate::tokens::{Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{ButtonHandle, HexText, PopupHandle, PopupTriggerHandle, ValueDrag};
+use beui_components_unstyled::{ButtonHandle, HexText, Opens, PopupHandle, ValueDrag};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Color32;
@@ -38,9 +38,14 @@ pub fn ColorInput(
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
             <unstyled::Popover label={picker_label} disabled={disabled}>||
                 <List spacing=Space::None>
-                    <unstyled::PopoverTrigger icon_only=true>|handle: PopupTriggerHandle|
+                    <unstyled::Button
+                        opens=Opens::Popover
+                        label={picker_label}
+                        disabled={disabled}
+                        icon_only=true
+                    >|handle: ButtonHandle|
                         <SwatchTrigger handle color={shown} />
-                    </unstyled::PopoverTrigger>
+                    </unstyled::Button>
                     <unstyled::PopoverPopup>|popup: PopupHandle|
                         <PopupFace popup>||
                             <unstyled::PopoverContent>
@@ -64,10 +69,10 @@ pub fn ColorInput(
 }
 
 #[component]
-fn SwatchTrigger(handle: PopupTriggerHandle, color: Memo<Color32>) -> NodeId {
+fn SwatchTrigger(handle: ButtonHandle, color: Memo<Color32>) -> NodeId {
     let ButtonHandle {
         focused, tooltip, ..
-    } = handle.button;
+    } = handle;
     view! {
         <Tooltip label={tooltip}>
             <FocusRing focused radius=Radius::Md offset=Stroke::Focus>

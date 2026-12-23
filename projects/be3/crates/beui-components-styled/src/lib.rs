@@ -29,7 +29,6 @@ pub mod key_cap;
 pub mod link;
 pub mod list;
 pub mod list_row;
-pub mod menu_button;
 pub mod number_input;
 pub(crate) mod overscroll;
 pub mod page;
@@ -50,7 +49,6 @@ pub mod settings;
 pub mod sheet;
 pub mod shortcut;
 pub mod slider;
-pub mod split_button;
 pub mod stack;
 pub mod state_shade;
 pub mod swatch_button;
@@ -91,9 +89,10 @@ pub use beui_components_unstyled::{
 };
 pub use beui_components_unstyled::{
     ChoiceItem, CollectionApi, CollectionEntryHandle, CollectionItem, CollectionOpen, Container,
-    DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuThen, PointerLock,
-    PointerLockHandle, PointerOver, Prose, ProseLine, RemoteTextCursor, RowDrag, RowDrop, RowDrops,
-    RowPlaces, ScrollAnchor, SliderScale, TextAreaState, TextWidget, container_size, narrower_than,
+    DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuThen, MouseActions,
+    PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine, RemoteTextCursor, RowDrag,
+    RowDrop, RowDrops, RowPlaces, ScrollAnchor, SliderScale, TextAreaState, TextWidget,
+    container_size, narrower_than,
 };
 pub use beui_components_unstyled::{CommandPaletteItem, CommandPaletteItems};
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
@@ -113,7 +112,7 @@ pub use beui_view::primitives::{
 };
 pub use beui_view::window::{WindowHandle, opens_windows, use_window};
 pub use border::Separator;
-pub use button::{Button, ButtonSize, ButtonVariant};
+pub use button::{Button, ButtonRole, ButtonSize};
 pub use calendar::Calendar;
 pub use card::{BEAK, Card};
 pub use checkbox::Checkbox;
@@ -140,11 +139,10 @@ pub use key_cap::KeyCap;
 pub use link::Link;
 pub use list::{Grid, List, Spacer};
 pub use list_row::ListRow;
-pub use menu_button::MenuButton;
 pub use number_input::NumberInput;
 pub use page::{Page, Section};
 pub use picture::Picture;
-pub use popover::{Popover, PopoverPopup};
+pub use popover::PopoverPopup;
 pub use pressable::Pressable;
 pub use progress::{INLINE_PROGRESS_WIDTH, Progress};
 pub use reorder::{LIFT_DROP, Reorder, ReorderEntry};
@@ -159,7 +157,6 @@ pub use settings::{SettingsLink, SettingsRow};
 pub use sheet::{Detent, ModalSheet};
 pub use shortcut::Shortcut;
 pub use slider::Slider;
-pub use split_button::SplitButton;
 pub use stack::Stack;
 pub use swatch_button::SwatchButton;
 pub use switch::Switch;

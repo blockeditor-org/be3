@@ -118,7 +118,6 @@ pub(crate) fn LinkedBar(
                             <Button
                                 @test_id={"workspace.linked.original"}
                                 label="Go to original"
-                                variant=ButtonVariant::Secondary
                                 on_click={move || {
                                     let Some(id) = info
                                         .with(|info| info.as_ref().map(|info| info.item.id))
@@ -132,7 +131,6 @@ pub(crate) fn LinkedBar(
                                 @test_id={"workspace.linked.unlink"}
                                 label="Unlink"
                                 glyph=ICON_UNLINK
-                                variant=ButtonVariant::Secondary
                                 disabled={move || !permission.get()}
                                 on_click={move || {
                                     let Some(info) = info.get_untracked() else {
@@ -196,11 +194,11 @@ pub(crate) fn ReferenceMenu(
     });
     let button = NodeRef::new();
     view! {
-        <MenuButton
+        <Button
             @node_ref=&button
             @test_id={named}
             label={label}
-            items={view! {
+            menu={view! {
                 <ForEach
                     value={indices}
                     fallback={move || view! {

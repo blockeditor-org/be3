@@ -6,7 +6,7 @@ use beui_view::types::ScrollPosition;
 use beui_view::types::icons::Glyph;
 
 use crate::border::Separator;
-use crate::button::{ButtonFace, ButtonVariant};
+use crate::button::{ButtonFace, ButtonRole};
 use crate::list::{Grid, List};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
@@ -242,7 +242,7 @@ fn SelectionToolbar() -> DynamicSegment<ListItem> {
 #[component]
 fn ToolbarButton(handle: ButtonHandle) -> NodeId {
     view! {
-        <ButtonFace handle variant=ButtonVariant::Ghost />
+        <ButtonFace handle role=ButtonRole::Quiet />
     }
 }
 

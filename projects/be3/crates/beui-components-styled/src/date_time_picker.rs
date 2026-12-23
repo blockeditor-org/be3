@@ -2,7 +2,7 @@ use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
-use crate::button::{Button, ButtonVariant};
+use crate::button::Button;
 use crate::calendar::{CALENDAR_WIDTH, Calendar};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
@@ -18,8 +18,8 @@ use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ButtonHandle, ChoiceItem, DateTimeParts, DateTimePickerCalendarHandle,
     DateTimePickerContentHandle, DateTimePickerFieldHandle, DateTimePickerPage,
-    DateTimePickerSegmentHandle, DateTimePickerTimesHandle, PopupHandle, PopupTriggerHandle,
-    TimeListHandle, TimeListOptionHandle, narrower_than,
+    DateTimePickerSegmentHandle, DateTimePickerTimesHandle, PopupHandle, TimeListHandle,
+    TimeListOptionHandle, narrower_than,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -59,7 +59,7 @@ pub fn DateTimePicker(
             <List spacing=Space::None>
                 <PickerField
                     trigger={view! {
-                        <unstyled::DateTimePickerTrigger icon_only=true>|handle: PopupTriggerHandle|
+                        <unstyled::DateTimePickerTrigger icon_only=true>|handle: ButtonHandle|
                             <PickerTrigger handle parts />
                         </unstyled::DateTimePickerTrigger>
                     }}
@@ -170,28 +170,27 @@ fn SegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
 }
 
 #[component]
-fn PickerTrigger(handle: PopupTriggerHandle, parts: DateTimeParts) -> NodeId {
-    let PopupTriggerHandle {
-        open,
-        button:
-            ButtonHandle {
-                hovered,
-                active,
-                focused,
-                disabled,
-                tooltip,
-                ..
-            },
+fn PickerTrigger(handle: ButtonHandle, parts: DateTimeParts) -> NodeId {
+    let ButtonHandle {
+        hovered,
+        active,
+        focused,
+        disabled,
+        tooltip,
+        ..
     } = handle;
-    let fill =
-        create_memo(
-            move || match (disabled.get(), active.get() || open.get(), hovered.get()) {
-                (true, _, _) => ColorRole::None,
-                (false, true, _) => ColorRole::State(StateShade::Pressed),
-                (false, false, true) => ColorRole::State(StateShade::Hover),
-                (false, false, false) => ColorRole::None,
-            },
-        );
+    let fill = create_memo(move || {
+        match (
+            disabled.get(),
+            active.get() || handle.is_open(),
+            hovered.get(),
+        ) {
+            (true, _, _) => ColorRole::None,
+            (false, true, _) => ColorRole::State(StateShade::Pressed),
+            (false, false, true) => ColorRole::State(StateShade::Hover),
+            (false, false, false) => ColorRole::None,
+        }
+    });
     let ink = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
@@ -255,7 +254,7 @@ fn PickerPanel(
                     justify=Justify::SpaceBetween
                     spacing=Space::Md
                 >
-                    <Button label=now_label variant=ButtonVariant::Secondary on_click={now} />
+                    <Button label=now_label on_click={now} />
                 </List>
             </List>
         </Frame>

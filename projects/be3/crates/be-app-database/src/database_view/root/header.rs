@@ -64,14 +64,14 @@ fn WideHeader(data: Data) -> NodeId {
                         <FilterBar data={data} />
                     </ListItem>
                     <Text style=TextStyle::CAPTION>{count}</Text>
-                    <Popover
+                    <Button
                         label="Display"
                         glyph=ICON_SLIDERS_HORIZONTAL
-                        max_width=DISPLAY_WIDTH
+                        popover_width=DISPLAY_WIDTH
                         @test_id={"database-view.display"}
                     >|_|
                         <DisplayOptions data={data} />
-                    </Popover>
+                    </Button>
                 </List>
             </List>
         </Frame>
@@ -109,7 +109,6 @@ fn NarrowHeader(data: Data) -> NodeId {
                     <Button
                         label={filtered}
                         glyph=ICON_SLIDERS_HORIZONTAL
-                        variant=ButtonVariant::Secondary
                         @node_ref={&opener}
                         @test_id={"database-view.filter-and-display"}
                         on_click={open}
@@ -173,7 +172,7 @@ fn ViewTabs(data: Data) -> NodeId {
                 icon_only=true
                 glyph=ICON_PLUS
                 label="New view"
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 disabled={read_only}
                 @test_id={"database-view.views.new"}
                 on_click={create}
@@ -213,7 +212,7 @@ fn NewRow(data: Data, compact: bool) -> NodeId {
                 icon_only=true
                 glyph=ICON_PLUS
                 label="New"
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 disabled={disabled}
                 @test_id={"database-view.new"}
                 on_click={add}
@@ -223,7 +222,7 @@ fn NewRow(data: Data, compact: bool) -> NodeId {
             <Button
                 label="New"
                 glyph=ICON_PLUS
-                variant=ButtonVariant::Primary
+                role=ButtonRole::Primary
                 disabled={disabled}
                 @test_id={"database-view.new"}
                 on_click={add}

@@ -24,7 +24,7 @@ fn a_driver_shows_what_a_press_would_reach() {
                 <CanvasItem x=0.0 y=150.0 width=120.0 height=40.0>
                     <Button
                         label="Save"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         @test_id={"save"}
                         on_click={|| {}}
                     />

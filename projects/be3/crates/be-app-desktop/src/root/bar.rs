@@ -31,7 +31,7 @@ use super::rotate::RotateButton;
 use super::status::{Status, StatusButton};
 use super::tray::TrayItems;
 use super::windows::{DeskWindows, WindowChips};
-use beui::{Align, Direction};
+use beui::{Align, Direction, Placement};
 use uuid::Uuid;
 
 pub(crate) const PROGRAMS_PLACE: DockBarPlacement =
@@ -250,6 +250,18 @@ fn bar_bounds() -> Memo<Option<Rect>> {
     })
 }
 
+/// Keeps the popups of the bar this is called in on its display, beside the bar.
+fn keep_popups_clear() {
+    let direction = bar_direction();
+    provide_context(PopupArea {
+        area: bar_bounds(),
+        placement: create_memo(move || match direction.get() {
+            Direction::Horizontal => Placement::BELOW_START,
+            Direction::Vertical => Placement::RIGHT_START,
+        }),
+    });
+}
+
 fn beside_bar(area: Rect, bar: Rect, direction: Direction) -> Rect {
     let (mut before, mut after) = (area, area);
     let before_is_larger = match direction {
@@ -346,7 +358,7 @@ impl Shell {
 
 #[component]
 pub(crate) fn ProgramsBar(shell: Shell, display: u32, layout: DockingLayout<TabId>) -> NodeId {
-    provide_context(PopupArea(bar_bounds()));
+    keep_popups_clear();
     let bar = use_dock_bar();
     let shown = create_memo(move || bar.is_none_or(|bar| !bar.is_hidden()));
     view! {
@@ -361,7 +373,7 @@ pub(crate) fn ProgramsBar(shell: Shell, display: u32, layout: DockingLayout<TabI
 
 #[component]
 pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
-    provide_context(PopupArea(bar_bounds()));
+    keep_popups_clear();
     let direction = bar_direction();
     view! {
         <DockBarSurface @test_id={"desktop.bar.windows"}>
@@ -375,7 +387,7 @@ pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
 
 #[component]
 pub(crate) fn StatusBar(shell: Shell, display: u32) -> NodeId {
-    provide_context(PopupArea(bar_bounds()));
+    keep_popups_clear();
     view! {
         <DockBarSurface @test_id={"desktop.bar.status"}>
             <DockBarGrip />
@@ -424,7 +436,7 @@ fn StatusItems(shell: Shell, display: u32) -> NodeId {
                     icon_only=true
                     glyph=ICON_KEYBOARD
                     label="On-screen keyboard"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     @test_id={"desktop.keyboard"}
                     on_click={toggle_keyboard}
                 />
@@ -437,7 +449,7 @@ fn StatusItems(shell: Shell, display: u32) -> NodeId {
                     icon_only=true
                     glyph=ICON_REFRESH_CW
                     label="Refresh the screen"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     @test_id={"desktop.refresh"}
                     on_click={refresh}
                 />

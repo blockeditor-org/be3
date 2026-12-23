@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use beui_view::primitives::Interactive;
 use beui_view::types::icons::Glyph;
 
 use crate::context_menu::TextMenuParts;
@@ -141,28 +142,28 @@ fn TextInputFrame(
                     <ListItem grow=1.0>{field}</ListItem>
                     <Show value={move || clearable.get() && !empty.get()}>
                         <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
-                            <Button
-                                icon_only=true
-                                glyph=ICON_X
-                                label="Clear"
-                                size=ButtonSize::Small
-                                press_focus=false
-                                capture_presses=true
-                                on_click={clear}
-                            />
+                            <Interactive capture_presses=true press_focus=false>
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Clear"
+                                    size=ButtonSize::Small
+                                    on_click={clear}
+                                />
+                            </Interactive>
                         </Frame>
                     </Show>
                     <Show value={copyable}>
                         <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
-                            <Button
-                                icon_only=true
-                                glyph=ICON_COPY
-                                label={copy_label}
-                                size=ButtonSize::Small
-                                press_focus=false
-                                capture_presses=true
-                                on_click={copy}
-                            />
+                            <Interactive capture_presses=true press_focus=false>
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_COPY
+                                    label={copy_label}
+                                    size=ButtonSize::Small
+                                    on_click={copy}
+                                />
+                            </Interactive>
                         </Frame>
                     </Show>
                 </List>

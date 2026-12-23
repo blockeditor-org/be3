@@ -1,10 +1,9 @@
 use crate::layer_policy::LayerPolicy;
 use crate::presence::use_modal;
-use accesskit::{HasPopup, Node, Role};
-use beui_view::types::icons::Glyph;
+use accesskit::{Node, Role};
 
-use crate::anchored::{Anchored, PopupHandle, SheetWhen};
-use crate::popup_trigger::{PopupTrigger, PopupTriggerHandle};
+use crate::anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
+use crate::button::Trigger;
 use crate::registered::Placed;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -14,27 +13,34 @@ use beui_view::types::Placement;
 
 /// What the parts of one `Popover` share, found through context.
 #[derive(Clone, Copy)]
-struct PopoverRoot {
+pub(crate) struct PopoverRoot {
     open: Binding<bool>,
     label: Memo<String>,
-    disabled: Memo<bool>,
     trigger: NodeRef,
-    /// Whether a [`PopoverTrigger`] is placed.
+    /// Whether a `Button` that opens it is placed.
     triggered: Placed,
 }
 
 impl PopoverRoot {
-    fn of(part: &str) -> Self {
+    pub(crate) fn of(part: &str) -> Self {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `Popover`"))
+    }
+
+    pub(crate) fn trigger(&self) -> Trigger {
+        self.triggered.add();
+        Trigger {
+            open: self.open,
+            node: self.trigger,
+        }
     }
 }
 
 /// The root of a popover, which lays out nothing itself: among what it builds are a
-/// [`PopoverTrigger`] and, after it, a [`PopoverPopup`] whose face places its content in a
+/// `Button` that `opens` it and, after it, a [`PopoverPopup`] whose face places its content in a
 /// [`PopoverContent`]. Without a trigger there is no button: the popup hangs from its `anchor`,
 /// something outside the popover, and opens and closes only through `open`.
 ///
-/// `label` names the trigger and the panel; while `disabled` it is closed.
+/// `label` names the panel; while `disabled` it is closed.
 #[component]
 pub fn Popover(
     #[prop(default = ComponentRef::new())] api: ComponentRef<PopoverApi>,
@@ -52,43 +58,12 @@ pub fn Popover(
     let root = PopoverRoot {
         open,
         label: create_memo(move || label.get()),
-        disabled,
         trigger: NodeRef::new(),
         triggered: Placed::new(),
     };
     api.fill(PopoverApi(root));
     provide_context(root);
     content.call()
-}
-
-/// The button of the [`Popover`] it is placed in: a press opens and closes it.
-#[component]
-pub fn PopoverTrigger(
-    #[prop(default = None)] glyph: Prop<Option<Glyph>>,
-    #[prop(default = false)] icon_only: Prop<bool>,
-    #[prop(children)] face: Render<PopupTriggerHandle, NodeId>,
-) -> NodeId {
-    let PopoverRoot {
-        open,
-        label,
-        disabled,
-        trigger,
-        triggered,
-        ..
-    } = PopoverRoot::of("PopoverTrigger");
-    triggered.add();
-    view! {
-        <PopupTrigger
-            @node_ref=&trigger
-            open
-            popup=HasPopup::Dialog
-            label={label}
-            glyph
-            icon_only
-            disabled={disabled}
-            face
-        />
-    }
 }
 
 /// What the [`Popover`] it is placed in opens, as `Anchored` places it beside `anchor` (the
@@ -102,7 +77,8 @@ pub fn PopoverTrigger(
 #[component]
 pub fn PopoverPopup(
     anchor: Option<Prop<OverlayAnchor>>,
-    #[prop(default = Placement::BELOW_START)] placement: Prop<Placement>,
+    /// Below what it hangs from, unless given or its `PopupArea` says otherwise.
+    placement: Option<Prop<Placement>>,
     #[prop(default = false)] beak: Prop<bool>,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
@@ -114,6 +90,11 @@ pub fn PopoverPopup(
     } = PopoverRoot::of("PopoverPopup");
     let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Node(trigger)));
     let held = anchor.clone();
+    let placement = placement.unwrap_or_else(|| {
+        use_context::<PopupArea>().map_or(Prop::Static(Placement::BELOW_START), |place| {
+            place.placement.into_prop()
+        })
+    });
     let pressed = create_memo(move || match triggered.any() {
         true => Some(trigger),
         false => held.get().node(),

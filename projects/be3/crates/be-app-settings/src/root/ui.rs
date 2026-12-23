@@ -483,7 +483,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                     <Show value={move || !used.get() && !blocked.get()}>
                         <Button
                             label="Use on this device"
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             @test_id={"settings-profile.use"}
                             on_click={move || {
                                 if let Some(settings) = parent.get_untracked() {

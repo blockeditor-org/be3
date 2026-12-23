@@ -16,9 +16,9 @@ fn a_press_on_a_tab_that_closes_a_popover_in_another_shows_the_tab() {
                 <dock::Docking layout>
                     <DockPane id="tabs">
                         <DockTab id=1u64 title="One">
-                            <Popover @node_ref=&popover label="Tools">|_: PopupHandle|
+                            <Button @node_ref=&popover label="Tools">|_: PopupHandle|
                                 <Text @test_id="tools" color=Color32::WHITE>"Tools"</Text>
-                            </Popover>
+                            </Button>
                         </DockTab>
                         <DockTab id=2u64 title="Two">
                             <Text @test_id="two" color=Color32::WHITE>"Two"</Text>

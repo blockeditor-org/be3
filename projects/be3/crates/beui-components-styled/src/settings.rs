@@ -1,4 +1,4 @@
-use crate::button::ButtonVariant;
+use crate::button::{Button, ButtonRole};
 use crate::form::Labelled;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::row::{RowFace, RowSize, RowTrailing};
@@ -6,7 +6,6 @@ use beui_view::types::icons::ICON_ELLIPSIS;
 
 use crate::border::Separator;
 use crate::button::ButtonSize;
-use crate::menu_button::MenuButton;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
 use beui_view::reactive::NodeId;
@@ -52,15 +51,15 @@ pub fn SettingsRow(
                 padding={Padding::vertical(ROW_PADDING_VERTICAL).right(MENU_INSET)}
                 align={Align2::new(Align::Center, Align::Center)}
             >
-                <MenuButton
+                <Button
                     icon_only=true
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     label="More"
                     glyph=ICON_ELLIPSIS
                     size=ButtonSize::Small
                     disabled={locked}
                     @test_id={menu_test_id}
-                    items={menu}
+                    menu={menu}
                 />
             </Frame>
         }

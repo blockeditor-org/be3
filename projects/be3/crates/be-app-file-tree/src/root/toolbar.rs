@@ -50,7 +50,7 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
                             @node_ref={&account}
                             glyph=ICON_CIRCLE_USER_ROUND
                             label="Account and settings"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             @test_id={"file-tree.host-menu"}
                             on_click={move || editor.show_host_menu(account)}
                         />
@@ -180,7 +180,7 @@ fn NewButton(adding: Adding) -> NodeId {
     };
     let menu = move || {
         view! {
-            <MenuButton
+            <Button
                 @node_ref={&menu_button}
                 label="New"
                 icon_only=true
@@ -197,7 +197,7 @@ fn NewButton(adding: Adding) -> NodeId {
                         </Text>
                     </List>
                 }}
-                items={view! {
+                menu={view! {
                     <ForEach value={workspaces}>|id: Uuid| {
                         let row = tree.row(RowKey::Block(vec![id]));
                         view! {
@@ -235,7 +235,7 @@ fn NewButton(adding: Adding) -> NodeId {
                         @node_ref={&here}
                         glyph=ICON_PLUS
                         label="New"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         @test_id={"file-tree.new"}
                         on_click={move || add_here(id.get_untracked())}
                     />
@@ -327,14 +327,14 @@ fn ViewButton(arrangements: Arrangements, id: Memo<Option<Uuid>>) -> NodeId {
         Some(display.unwrap_or_default().glyph())
     });
     view! {
-        <MenuButton
+        <Button
             label="View"
             icon_only=true
             glyph={glyph}
-            variant=ButtonVariant::Ghost
+            role=ButtonRole::Quiet
             size=ButtonSize::Compact
             @test_id={"file-tree.view"}
-            items={view! {
+            menu={view! {
                 <ArrangeItems arrangements id on_display={|_: Display| {}} />
             }}
         />

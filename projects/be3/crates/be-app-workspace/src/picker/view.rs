@@ -611,7 +611,7 @@ fn SurfaceHeader(
                     @test_id={"picker.back"}
                     glyph=ICON_ARROW_LEFT
                     label="Back to the menu"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     on_click={move || act.call(PickAction::Stage(Stage::Menu))}
                 />
                 <ListItem grow=1.0>

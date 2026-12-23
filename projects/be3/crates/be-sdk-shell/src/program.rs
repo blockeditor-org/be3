@@ -1091,9 +1091,9 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                 .filter(|program_id| !program_id.is_empty())
         })
     });
-    let open_variant = create_memo(move || match picks.get() {
-        true => ButtonVariant::Secondary,
-        false => ButtonVariant::Primary,
+    let open_role = create_memo(move || match picks.get() {
+        true => ButtonRole::Secondary,
+        false => ButtonRole::Primary,
     });
     let title = create_memo(move || {
         record.with(|record| record.as_ref().map(window_title).unwrap_or_default())
@@ -1123,10 +1123,10 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                 <Text style=TextStyle::CAPTION>{title}</Text>
                 <List direction=Direction::Horizontal align=Align::Center spacing=BUTTON_SPACING>
                     <Show value={picks}>
-                        <Popover
+                        <Button
                             label="Pick its window"
                             glyph={Some(ICON_APP_WINDOW)}
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             @test_id={format!("workspace.placeholder.{}.pick", tab.value())}
                         >|handle: PopupHandle| {
                             let close = handle.close;
@@ -1141,13 +1141,13 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                                     />
                                 </Scroll>
                             }
-                        }</Popover>
+                        }</Button>
                     </Show>
                     <Button
                         label="Open"
                         glyph=ICON_EXTERNAL_LINK
                         icon_only={picks}
-                        variant={open_variant}
+                        role={open_role}
                         disabled={move || !openable.get()}
                         @test_id={format!("workspace.placeholder.{}.open", tab.value())}
                         on_click={move || workspace.open_placeholder(tab)}
@@ -1156,7 +1156,6 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                         label="Dismiss"
                         glyph={move || picks.get().then_some(ICON_X)}
                         icon_only={picks}
-                        variant=ButtonVariant::Secondary
                         @test_id={format!("workspace.placeholder.{}.dismiss", tab.value())}
                         on_click={move || workspace.dismiss(tab)}
                     />

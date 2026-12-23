@@ -76,7 +76,8 @@ under another desktop that owns the watcher, it registers with that one as a hos
   the menu when an item it just activated turns `item_is_menu`, so the first click shows it.
 - Click points (`TrayClick`) are desktop points, which are also X11 screen coordinates.
 
-The desktop app's `root/tray.rs` shows every item that is not `Passive` as a `MenuButton`. To try
+The desktop app's `root/tray.rs` shows every item that is not `Passive` as a `Button`
+with a `menu`. To try
 it, run an indicator program against the bus with the compositor's socket, such as a Python script
 using `gir1.2-ayatanaappindicator3-0.1`: `DBUS_SESSION_BUS_ADDRESS=ADDRESS drive exec python3
 indicator.py`.

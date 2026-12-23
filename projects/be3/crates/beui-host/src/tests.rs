@@ -29,6 +29,7 @@ mod a_beak_follows_its_pointer_frame_when_the_panel_changes_size;
 mod a_blocking_window_of_its_own_is_left_out_of_the_cover_its_window_reports;
 mod a_break_in_rich_text_ends_the_line_but_holds_no_bytes;
 mod a_button_hidden_while_hovered_is_not_hovered_when_it_comes_back;
+mod a_button_in_a_collections_entry_keeps_its_press_from_the_entry;
 mod a_button_that_leaves_focus_alone_keeps_the_keyboard_on_the_text;
 mod a_calendar_jumps_to_a_month_from_its_months_view;
 mod a_calendar_keeps_its_focus_from_its_first_day_on;
@@ -797,6 +798,7 @@ mod an_escaped_overlay_under_a_moved_opener_is_described_where_it_is_shown;
 mod an_exiting_runner_lets_its_program_go_while_its_renderers_are_still_there;
 mod an_icon_in_rich_text_takes_room_and_spacing_but_no_bytes;
 mod an_icon_is_as_tall_as_the_text_it_sits_with;
+mod an_icon_only_button_with_an_action_opens_its_menu_at_a_right_click;
 mod an_idle_frame_describes_no_accessibility_nodes_and_one_changed_row_describes_few;
 mod an_ime_composition_is_written_as_it_is_composed_and_holds_the_keys_meanwhile;
 mod an_ime_composition_pushes_the_text_after_the_caret_along;
@@ -3081,12 +3083,7 @@ fn reopens_after(close: impl Fn(&mut Harness)) {
     let document = build_node(move || {
         view! {
             <List spacing=0.0>
-                <Button
-                    label="Programs"
-                    variant=ButtonVariant::Secondary
-                    @test_id={"reopen"}
-                    on_click={move || open.set(true)}
-                />
+                <Button label="Programs" @test_id={"reopen"} on_click={move || open.set(true)} />
                 <CommandPalette
                     open={Binding::new(open, move |value: bool| {
                         if !value {

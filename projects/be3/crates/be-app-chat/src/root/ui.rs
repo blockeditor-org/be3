@@ -657,7 +657,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                     label="Remove the attachment"
                     glyph=ICON_X
                     icon_only=true
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     size=ButtonSize::Small
                     @test_id={format!("chat.attaching.{id}.remove")}
                     on_click={move || {
@@ -755,7 +755,6 @@ pub fn Chat(editor: Editor) -> NodeId {
                                     <Button
                                         label="Earlier messages"
                                         glyph=ICON_ARROW_UP
-                                        variant=ButtonVariant::Secondary
                                         size=ButtonSize::Small
                                         @test_id={"chat.older"}
                                         on_click={load_older}
@@ -787,7 +786,6 @@ pub fn Chat(editor: Editor) -> NodeId {
                                     count => format!("{count} new messages"),
                                 }}
                                 glyph=ICON_ARROW_DOWN
-                                variant=ButtonVariant::Secondary
                                 size=ButtonSize::Small
                                 @test_id={"chat.unread"}
                                 on_click={move || scroll.get().scroll_to_end()}
@@ -805,7 +803,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 label="Cancel the reply"
                                 glyph=ICON_X
                                 icon_only=true
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 size=ButtonSize::Small
                                 @test_id={"chat.reply.cancel"}
                                 on_click={move || composer.replying.set(None)}
@@ -821,7 +819,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 label="Cancel the edit"
                                 glyph=ICON_X
                                 icon_only=true
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 size=ButtonSize::Small
                                 @test_id={"chat.edit.cancel"}
                                 on_click={move || {
@@ -852,7 +850,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                             label="Attach a block"
                             glyph=ICON_PAPERCLIP
                             icon_only=true
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             disabled={editing}
                             @node_ref={&attach_button}
                             @test_id={"chat.attach"}
@@ -874,7 +872,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 false => "Send".to_owned(),
                             }}
                             glyph=ICON_SEND
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             @test_id={"chat.send"}
                             on_click={move || send()}
                         />
@@ -1351,7 +1349,7 @@ fn MessageRow(
                 label
                 glyph
                 icon_only=true
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 size=ButtonSize::Small
                 @test_id={format!("chat.message.{key}.react.{reaction}")}
                 on_click={move || {
@@ -1423,14 +1421,14 @@ fn MessageRow(
                                 >
                                     <Button
                                         label="Send again"
-                                        variant=ButtonVariant::Ghost
+                                        role=ButtonRole::Quiet
                                         size=ButtonSize::Small
                                         @test_id={format!("chat.message.{key}.retry")}
                                         on_click={move || let_go(true)}
                                     />
                                     <Button
                                         label="Discard"
-                                        variant=ButtonVariant::Ghost
+                                        role=ButtonRole::Quiet
                                         size=ButtonSize::Small
                                         @test_id={format!("chat.message.{key}.discard")}
                                         on_click={move || let_go(false)}
@@ -1463,7 +1461,7 @@ fn MessageRow(
                                 label="Reply"
                                 glyph=ICON_REPLY
                                 icon_only=true
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 size=ButtonSize::Small
                                 @test_id={format!("chat.message.{key}.reply")}
                                 on_click={move || {
@@ -1478,7 +1476,7 @@ fn MessageRow(
                                 label="React"
                                 glyph=ICON_STICKER
                                 icon_only=true
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 size=ButtonSize::Small
                                 @test_id={format!("chat.message.{key}.react")}
                                 on_click={move || {
@@ -1495,7 +1493,7 @@ fn MessageRow(
                                     label="Edit"
                                     glyph=ICON_PENCIL
                                     icon_only=true
-                                    variant=ButtonVariant::Ghost
+                                    role=ButtonRole::Quiet
                                     size=ButtonSize::Small
                                     @test_id={format!("chat.message.{key}.edit")}
                                     on_click={move || {
@@ -1509,7 +1507,7 @@ fn MessageRow(
                                 label="Delete"
                                 glyph=ICON_TRASH
                                 icon_only=true
-                                variant=ButtonVariant::Ghost
+                                role=ButtonRole::Quiet
                                 size=ButtonSize::Small
                                 @test_id={format!("chat.message.{key}.delete")}
                                 on_click={move || {
@@ -1561,7 +1559,7 @@ fn MessageRow(
                         </Text>
                         <Button
                             label="Dismiss"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             size=ButtonSize::Small
                             @test_id={format!("chat.message.{key}.dismiss")}
                             on_click={dismiss_undone}

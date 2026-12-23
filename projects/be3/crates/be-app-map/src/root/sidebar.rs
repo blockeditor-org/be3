@@ -109,18 +109,13 @@ fn RegionInspector(state: MapState) -> NodeId {
                     >
                         <Button
                             label="Use current view"
-                            variant=ButtonVariant::Secondary
                             @test_id={"map.capture-region"}
                             on_click={move || {
                                 let region = Some(state.visible_region.get_untracked());
                                 state.record(Map::set_preview_region(region));
                             }}
                         />
-                        <Button
-                            label="Zoom to region"
-                            variant=ButtonVariant::Secondary
-                            on_click={move || state.request_fit()}
-                        />
+                        <Button label="Zoom to region" on_click={move || state.request_fit()} />
                     </List>
                 </List>
             </Show>
@@ -379,7 +374,6 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Button
                     label="Edit"
-                    variant=ButtonVariant::Secondary
                     disabled={move || block.with(Option::is_none)}
                     on_click={move || {
                         if let Some(target) = block.get_untracked() {

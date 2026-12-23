@@ -30,7 +30,7 @@ fn accessibility_updates_leave_the_tree_a_fresh_build_would_make() {
                 <Text>{create_memo(move || title.get())}</Text>
                 <ForEach value={rows}>|row: u32|
                     <styled::Button
-                        variant=styled::ButtonVariant::Primary
+                        role=styled::ButtonRole::Primary
                         label={format!("Row {row}")}
                         on_click={|| {}}
                     />
@@ -39,7 +39,7 @@ fn accessibility_updates_leave_the_tree_a_fresh_build_would_make() {
                     <List spacing=0.0>
                         <Text>"Details"</Text>
                         <styled::Button
-                            variant=styled::ButtonVariant::Primary
+                            role=styled::ButtonRole::Primary
                             label="Archive"
                             on_click={|| {}}
                         />

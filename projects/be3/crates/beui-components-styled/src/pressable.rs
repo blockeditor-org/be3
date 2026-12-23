@@ -1,4 +1,4 @@
-use crate::button::ButtonVariant;
+use crate::button::ButtonRole;
 use crate::focus_ring::FocusRing;
 use crate::frame::{Frame, Radius};
 use crate::tokens::Padding;
@@ -7,7 +7,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
 /// Content of the caller's own made pressable: a button whose face is that content, inside
-/// the focus ring and the hover and press fill a ghost button shows. For what no control
+/// the focus ring and the hover and press fill a quiet button shows. For what no control
 /// fits (a row that expands, a picture that enlarges, a breadcrumb); the content may take
 /// the button's state (`|handle: ButtonHandle|`) to show more of it.
 #[component]
@@ -36,7 +36,7 @@ pub fn Pressable(
                 disabled,
                 ..
             } = handle;
-            let fill = move || ButtonVariant::Ghost.fill(disabled.get(), hovered.get(), active.get());
+            let fill = move || ButtonRole::Quiet.fill(disabled.get(), hovered.get(), active.get());
             view! {
                 <FocusRing focused radius>
                     <Frame fill={fill} radius padding>{content.call(handle)}</Frame>

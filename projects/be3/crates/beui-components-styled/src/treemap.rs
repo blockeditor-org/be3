@@ -7,7 +7,7 @@ use beui_view::types::icons::ICON_CORNER_LEFT_UP;
 use beui_view::types::{Align, Direction, Overflow, TextAlign};
 use std::hash::Hash;
 
-use crate::button::{Button, ButtonSize, ButtonVariant};
+use crate::button::{Button, ButtonRole, ButtonSize};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::text::{Text, TextColor, TextSize};
@@ -71,7 +71,7 @@ where
                             label="Up"
                             glyph=ICON_CORNER_LEFT_UP
                             icon_only=true
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             size=ButtonSize::Small
                             disabled={at_top}
                             on_click={up}

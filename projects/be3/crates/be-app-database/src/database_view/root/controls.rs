@@ -47,18 +47,17 @@ pub fn ChoicePicker(
     let option_id = picker_id.clone();
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <MenuButton
+            <Button
                 label={label}
                 disabled={disabled}
-                variant=ButtonVariant::Ghost
+                role=ButtonRole::Quiet
                 size=ButtonSize::Compact
-                arrow=false
                 placeholder={move || option.with(Option::is_none)}
                 leading={view! {
                     <ChoiceMark option={option} size=MARK />
                 }}
                 @test_id={picker_id.clone()}
-                items={view! {
+                menu={view! {
                     <ForEach value={keys}>|id: Uuid| {
                         let shown = create_memo(move || {
                             field.with(|field| field.as_ref()?.option(id).cloned())

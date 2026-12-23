@@ -51,7 +51,6 @@ pub fn World(editor: Editor) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button
                     label="New world"
-                    variant=ButtonVariant::Secondary
                     disabled={move || !editable.get()}
                     @test_id={"hunt.new-world"}
                     on_click={new_world}

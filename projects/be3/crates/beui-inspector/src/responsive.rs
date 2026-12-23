@@ -177,7 +177,7 @@ fn ResponsiveToolbar(
                         @test_id={"inspector.responsive.rotate"}
                         glyph=ICON_ROTATE_CW_SQUARE
                         label="Rotate"
-                        variant=ButtonVariant::Ghost
+                        role=ButtonRole::Quiet
                         on_click={move || state.value().update_screen(ScreenSimulation::rotated)}
                     />
                     <Frame width=ZOOM_WIDTH>
@@ -206,7 +206,7 @@ fn ResponsiveToolbar(
                         @test_id={"inspector.responsive.close"}
                         glyph=ICON_X
                         label="Close responsive design mode"
-                        variant=ButtonVariant::Ghost
+                        role=ButtonRole::Quiet
                         on_click={move || state.value().simulate_screen(None)}
                     />
                 </List>

@@ -5,7 +5,7 @@ use beui_view::types::icons::ICON_X;
 use beui_view::types::text::Phrase;
 
 use crate::backdrop::Backdrop;
-use crate::button::{Button, ButtonSize, ButtonVariant};
+use crate::button::{Button, ButtonRole, ButtonSize};
 use crate::scroll::Scroll;
 use crate::sheet::{Detent, ModalSheet};
 use crate::text::{Text, TextColor, TextStyle};
@@ -222,7 +222,7 @@ fn DialogBodyFace(
                                     icon_only=true
                                     glyph=ICON_X
                                     label="Close"
-                                    variant=ButtonVariant::Ghost
+                                    role=ButtonRole::Quiet
                                     size=ButtonSize::Inline
                                     @test_id={named(id, "close")}
                                     on_click={dismiss}
@@ -284,11 +284,11 @@ fn DialogFooter(handle: DialogContentHandle, id: Memo<String>) -> NodeId {
     }
 }
 
-fn variant(role: ActionRole) -> ButtonVariant {
+fn button_role(role: ActionRole) -> ButtonRole {
     match role {
-        ActionRole::Primary => ButtonVariant::Primary,
-        ActionRole::Destructive => ButtonVariant::Danger,
-        ActionRole::Secondary | ActionRole::Cancel => ButtonVariant::Secondary,
+        ActionRole::Primary => ButtonRole::Primary,
+        ActionRole::Destructive => ButtonRole::Destructive,
+        ActionRole::Secondary | ActionRole::Cancel => ButtonRole::Secondary,
     }
 }
 
@@ -303,7 +303,7 @@ fn ActionButton(handle: DialogContentHandle, index: usize, id: Memo<String>) -> 
         <Button
             label={action.label}
             wide={narrow}
-            variant={variant(action.role)}
+            role={button_role(action.role)}
             disabled={action.disabled}
             busy={action.busy}
             focus_request={focused}

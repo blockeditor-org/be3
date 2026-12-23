@@ -5,6 +5,7 @@ use crate::unstyled::{
 };
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled as unstyled;
+use beui_view::primitives::Interactive;
 use beui_view::primitives::Layers;
 use beui_view::reactive::*;
 use beui_view::types::icons;
@@ -86,15 +87,16 @@ fn KeyboardBar() -> NodeId {
             justify=Justify::End
             align=Align::Center
         >
-            <Button
-                icon_only=true
-                @test_id="keyboard.close"
-                glyph=icons::ICON_KEYBOARD_OFF
-                label="Close the keyboard"
-                size=ButtonSize::Toolbar
-                press_focus=false
-                on_click={close_keyboard}
-            />
+            <Interactive press_focus=false>
+                <Button
+                    icon_only=true
+                    @test_id="keyboard.close"
+                    glyph=icons::ICON_KEYBOARD_OFF
+                    label="Close the keyboard"
+                    size=ButtonSize::Toolbar
+                    on_click={close_keyboard}
+                />
+            </Interactive>
         </List>
     }
 }

@@ -38,7 +38,7 @@ fn a_described_view_finds_what_overflows_only_when_the_host_asks() {
     let asked = Rc::new(Cell::new(0));
     let shown = Windowed::new(|_| {
         view! {
-            <styled::Button variant=styled::ButtonVariant::Primary label="Save" />
+            <styled::Button role=styled::ButtonRole::Primary label="Save" />
         }
     })
     .reporting()

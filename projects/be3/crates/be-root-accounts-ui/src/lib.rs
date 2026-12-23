@@ -62,12 +62,7 @@ pub fn AccountsScreen(
                         <AccountCard account on_open on_choose_organization on_log_out />
                     }
                 }</ForEach>
-                <Button
-                    label="Add account"
-                    glyph=ICON_PLUS
-                    variant=ButtonVariant::Secondary
-                    on_click={move || on_add.call(())}
-                />
+                <Button label="Add account" glyph=ICON_PLUS on_click={move || on_add.call(())} />
                 <ErrorText text={error} />
             </List>
         </Page>
@@ -90,13 +85,12 @@ fn AccountCard(
                     <ListItem grow=1.0>
                         <Text size=TextSize::Lg>{name}</Text>
                     </ListItem>
-                    <MenuButton
+                    <Button
                         label="Account options"
                         glyph=ICON_ELLIPSIS
                         icon_only=true
-                        arrow=false
                         @test_id={format!("account.options.{}", name.get_untracked())}
-                        items={view! {
+                        menu={view! {
                             <MenuItem
                                 label={move || leave_label(account.get().local).to_owned()}
                                 on_click={move || on_log_out.call(key.get_untracked())}
@@ -119,7 +113,7 @@ fn AccountCard(
                     >
                         <Button
                             label="Open"
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             @test_id={format!("account.open.{}", name.get_untracked())}
                             on_click={move || on_open.call(key.get_untracked())}
                         />

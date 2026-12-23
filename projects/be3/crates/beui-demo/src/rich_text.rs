@@ -117,7 +117,6 @@ fn RichTextEditor() -> NodeId {
                 <Button
                     @test_id="demo.rich.clear"
                     label="Clear formatting"
-                    variant=ButtonVariant::Secondary
                     on_click={move || {
                         state.execute(EditorCommand::Transform(clear_formatting));
                         state.focus();

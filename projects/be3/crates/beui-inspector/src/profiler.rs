@@ -119,7 +119,6 @@ pub fn FrameProfiler(frames: Prop<Frames>, paused: Binding<bool>) -> NodeId {
                 <Button
                     @test_id={"inspector.performance.pause"}
                     label={pause_label}
-                    variant=ButtonVariant::Secondary
                     on_click={move || paused.set(!paused.get_untracked())}
                 />
             </List>

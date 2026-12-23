@@ -148,7 +148,7 @@ fn GoneTerminals(state: State) -> DynamicSegment<ListItem> {
                 </ListItem>
                 <Button
                     label="Remove"
-                    variant=ButtonVariant::Ghost
+                    role=ButtonRole::Quiet
                     @test_id={format!("boat.gone.{block}.remove")}
                     on_click={move || state.disconnect_terminal(block)}
                 />
@@ -258,7 +258,7 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
                     <Show value={retryable}>
                         <Button
                             label="Retry"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             @test_id={part("retry")}
                             on_click={retry}
                         />
@@ -267,7 +267,7 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
                         <Button
                             label="Disconnect"
                             glyph=ICON_UNPLUG
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             @test_id={part("disconnect")}
                             on_click={disconnect}
                         />
@@ -320,7 +320,7 @@ fn KeyNotice(state: State) -> DynamicSegment<ListItem> {
                     </ListItem>
                     <Button
                         label="Reconnect"
-                        variant=ButtonVariant::Primary
+                        role=ButtonRole::Primary
                         @test_id="boat.reconnect"
                         on_click={move || state.reconnecting.set(true)}
                     />
@@ -460,13 +460,13 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                         </ListItem>
                         <Button
                             label="Start"
-                            variant=ButtonVariant::Primary
+                            role=ButtonRole::Primary
                             @test_id={row_id("confirm")}
                             on_click={start}
                         />
                         <Button
                             label="Cancel"
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             @test_id={row_id("cancel")}
                             on_click={move || confirming.set(false)}
                         />

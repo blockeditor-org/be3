@@ -15,8 +15,8 @@ use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, CollectionEntryHandle, CollectionItem, ItemMenu, PopupHandle, PopupTriggerHandle,
-    TextInputHandle, TextRowHandle,
+    ButtonHandle, CollectionEntryHandle, CollectionItem, ItemMenu, PopupHandle, TextInputHandle,
+    TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -156,31 +156,28 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
 #[component]
 pub fn CollectionEntryMenuButton() -> NodeId {
     view! {
-        <unstyled::CollectionEntryMenuButton>|handle: PopupTriggerHandle|
+        <unstyled::CollectionEntryMenuButton>|handle: ButtonHandle|
             <MenuButtonFace handle />
         </unstyled::CollectionEntryMenuButton>
     }
 }
 
 #[component]
-fn MenuButtonFace(handle: PopupTriggerHandle) -> NodeId {
-    let PopupTriggerHandle {
-        open,
-        button:
-            ButtonHandle {
-                hovered,
-                active,
-                focused,
-                tooltip,
-                ..
-            },
+fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
+    let ButtonHandle {
+        hovered,
+        active,
+        focused,
+        tooltip,
+        ..
     } = handle;
-    let fill = create_memo(move || match (active.get() || open.get(), hovered.get()) {
+    let held = create_memo(move || active.get() || handle.is_open());
+    let fill = create_memo(move || match (held.get(), hovered.get()) {
         (true, _) => ColorRole::State(StateShade::Pressed),
         (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
-    let color = create_memo(move || match hovered.get() || active.get() || open.get() {
+    let color = create_memo(move || match hovered.get() || held.get() {
         true => TextColor::Default,
         false => TextColor::Muted,
     });

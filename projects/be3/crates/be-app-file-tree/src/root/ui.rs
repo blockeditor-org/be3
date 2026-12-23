@@ -783,10 +783,9 @@ fn RowButton(
             icon_only=true
             glyph={glyph}
             label={label}
-            variant=ButtonVariant::Ghost
+            role=ButtonRole::Quiet
             size=ButtonSize::Small
             tab_stop={move || row_focused.get() || focused.get()}
-            capture_presses=true
             on_focus_change={focused}
             on_click={on_click}
         />

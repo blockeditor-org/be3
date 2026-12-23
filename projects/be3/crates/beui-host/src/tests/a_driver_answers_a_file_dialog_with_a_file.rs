@@ -23,7 +23,7 @@ fn a_driver_answers_a_file_dialog_with_a_file() {
             <List spacing=8.0>
                 <Button
                     label="Open"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || picker.open(FileFilter::new("Notes", &["txt"], &[]))}
                 />
                 <Text>{picked}</Text>

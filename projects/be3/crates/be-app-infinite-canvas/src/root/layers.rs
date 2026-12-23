@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::{ICON_EYE, ICON_EYE_OFF};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -97,16 +98,17 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
         >|_: ReorderEntryHandle|
             <Frame fill={fill} radius=ROW_RADIUS>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                    <Button
-                        icon_only=true
-                        glyph={glyph}
-                        label={toggle_label}
-                        size=ButtonSize::Small
-                        variant=ButtonVariant::Ghost
-                        capture_presses=true
-                        @test_id={format!("infinite-canvas.layer.{id}.visibility")}
-                        on_click={toggle}
-                    />
+                    <Interactive capture_presses=true>
+                        <Button
+                            icon_only=true
+                            glyph={glyph}
+                            label={toggle_label}
+                            size=ButtonSize::Small
+                            role=ButtonRole::Quiet
+                            @test_id={format!("infinite-canvas.layer.{id}.visibility")}
+                            on_click={toggle}
+                        />
+                    </Interactive>
                     <ListItem grow=1.0>
                         <Frame
                             padding={Padding::vertical(ROW_PADDING)}

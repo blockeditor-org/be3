@@ -2,8 +2,9 @@ use crate::Action;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
-use beui_view::types::icons::Glyph;
+use beui_view::types::icons::{Glyph, ICON_CHEVRON_DOWN};
 
+use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
@@ -11,14 +12,20 @@ use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
+use beui_components_unstyled::{ButtonHandle, MenuItem, Opens, PopupHandle};
 
 use crate::picture::Picture;
+use crate::popover::{PANEL_MAX_WIDTH, PopupFace};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
 use beui_view::types::Image;
 use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction, Justify};
+
+mod split;
+
+use split::{MainFace, SplitFrame};
 
 const GLYPH_SPACING: Space = Space::Sm;
 const MIN_HIT: Size = Size::Custom(24.0);
@@ -95,36 +102,41 @@ impl ButtonSize {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ButtonVariant {
+/// What pressing a button means, which decides how it looks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonRole {
+    /// What its place is for: at most one there.
     Primary,
+    #[default]
     Secondary,
-    Danger,
-    Ghost,
+    /// Takes something away for good.
+    Destructive,
+    /// One of many beside what they act on, drawn as its label alone until pointed at.
+    Quiet,
 }
 
-impl ButtonVariant {
+impl ButtonRole {
     pub(crate) fn fill(self, disabled: bool, hovered: bool, active: bool) -> ColorRole {
         if disabled {
             return match self {
-                ButtonVariant::Primary => ColorRole::AccentSoft,
-                ButtonVariant::Danger => ColorRole::DangerSoft,
-                ButtonVariant::Secondary | ButtonVariant::Ghost => ColorRole::None,
+                ButtonRole::Primary => ColorRole::AccentSoft,
+                ButtonRole::Destructive => ColorRole::DangerSoft,
+                ButtonRole::Secondary | ButtonRole::Quiet => ColorRole::None,
             };
         }
         match (self, hovered, active) {
-            (ButtonVariant::Primary, _, true) => ColorRole::State(StateShade::AccentActive),
-            (ButtonVariant::Primary, true, false) => ColorRole::State(StateShade::AccentHover),
-            (ButtonVariant::Primary, false, false) => ColorRole::Accent,
-            (ButtonVariant::Danger, _, true) => ColorRole::State(StateShade::DangerFillActive),
-            (ButtonVariant::Danger, true, false) => ColorRole::State(StateShade::DangerFillHover),
-            (ButtonVariant::Danger, false, false) => ColorRole::DangerFill,
-            (ButtonVariant::Secondary, _, true) => ColorRole::State(StateShade::Pressed),
-            (ButtonVariant::Secondary, true, false) => ColorRole::State(StateShade::Hover),
-            (ButtonVariant::Secondary, false, false) => ColorRole::Surface,
-            (ButtonVariant::Ghost, _, true) => ColorRole::State(StateShade::Pressed),
-            (ButtonVariant::Ghost, true, false) => ColorRole::State(StateShade::Hover),
-            (ButtonVariant::Ghost, false, false) => ColorRole::None,
+            (ButtonRole::Primary, _, true) => ColorRole::State(StateShade::AccentActive),
+            (ButtonRole::Primary, true, false) => ColorRole::State(StateShade::AccentHover),
+            (ButtonRole::Primary, false, false) => ColorRole::Accent,
+            (ButtonRole::Destructive, _, true) => ColorRole::State(StateShade::DangerFillActive),
+            (ButtonRole::Destructive, true, false) => ColorRole::State(StateShade::DangerFillHover),
+            (ButtonRole::Destructive, false, false) => ColorRole::DangerFill,
+            (ButtonRole::Secondary, _, true) => ColorRole::State(StateShade::Pressed),
+            (ButtonRole::Secondary, true, false) => ColorRole::State(StateShade::Hover),
+            (ButtonRole::Secondary, false, false) => ColorRole::Surface,
+            (ButtonRole::Quiet, _, true) => ColorRole::State(StateShade::Pressed),
+            (ButtonRole::Quiet, true, false) => ColorRole::State(StateShade::Hover),
+            (ButtonRole::Quiet, false, false) => ColorRole::None,
         }
     }
 
@@ -133,18 +145,22 @@ impl ButtonVariant {
             return TextColor::Muted;
         }
         match self {
-            ButtonVariant::Primary => TextColor::OnAccent,
-            ButtonVariant::Danger => TextColor::OnDanger,
-            ButtonVariant::Secondary | ButtonVariant::Ghost => TextColor::Default,
+            ButtonRole::Primary => TextColor::OnAccent,
+            ButtonRole::Destructive => TextColor::OnDanger,
+            ButtonRole::Secondary | ButtonRole::Quiet => TextColor::Default,
         }
     }
 }
 
+/// A button, which may open a `menu` or, given children, a popover of them. One with an
+/// `on_click` and a `menu` shows the menu's arrow beside its action, called `menu_label`; an
+/// `icon_only` one has no room for it, and a right click or a finger held still opens the menu.
+/// The one with the arrow has one `size`, and is not `wide`.
 #[component]
 pub fn Button(
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
-    #[prop(default = ButtonVariant::Secondary)] variant: Prop<ButtonVariant>,
+    #[prop(default = ButtonRole::Secondary)] role: Prop<ButtonRole>,
     #[prop(default = ButtonSize::Regular)] size: ButtonSize,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = false)] icon_only: Prop<bool>,
@@ -155,10 +171,7 @@ pub fn Button(
     /// when it becomes false while the button holds it.
     #[prop(default = false)]
     focus_request: Prop<bool>,
-    #[prop(default = false)] capture_presses: Prop<bool>,
-    #[prop(default = true)] press_focus: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
-    #[prop(default = true)] revealed: Prop<bool>,
     #[prop(default = false)] submit: bool,
     /// Shows the button held down while true, and says it is pressed, for a state owned
     /// elsewhere (a window chip for the focused window); a click only calls `on_click`. A
@@ -170,95 +183,152 @@ pub fn Button(
     /// A picture in place of the glyph.
     #[prop(default = None)]
     image: Prop<Option<Image>>,
+    /// Anything else in place of the glyph.
+    leading: Option<Child>,
     /// Mutes the label, for a button standing in for something not there yet.
     #[prop(default = false)]
     placeholder: Prop<bool>,
     action: Option<Action>,
+    menu: Children<MenuItem>,
+    #[prop(default = String::from("More options"))] menu_label: Prop<String>,
+    #[prop(children)] popover: Option<RenderFn<PopupHandle, NodeId>>,
+    #[prop(default = PANEL_MAX_WIDTH)] popover_width: Prop<Size>,
+    /// Whether the menu or popover is open.
+    #[prop(default = false)]
+    open: Binding<bool>,
     on_click: Callback<()>,
     on_focus_change: Callback<bool>,
 ) -> NodeId {
+    let role = create_memo(move || role.get());
+    let label = unstyled::action_label(action.as_ref(), label);
     let busy = create_memo(move || busy.get());
     let disabled = create_memo(move || disabled.get() || busy.get());
     let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
-    let pressed = move || toggled.is_some_and(|toggled| toggled.get());
-    view! {
-        <unstyled::Button
-            label
-            description
-            glyph
-            icon_only
-            action
-            disabled
-            focus_request
-            capture_presses
-            press_focus
-            tab_stop
-            submit
-            toggled={toggled.map(|toggled| Prop::dynamic(move || toggled.get()))}
-            status
-            on_click={on_click}
-            on_focus_change={on_focus_change}
-        >|handle|
-            <ButtonFace
-                handle
-                variant
-                size
-                busy
-                wide
-                revealed
-                image
-                placeholder
-                pressed={pressed}
-            />
-        </unstyled::Button>
+    let icon_only = create_memo(move || icon_only.get());
+    let pressed = toggled.map_or(Prop::Static(false), IntoProp::into_prop);
+    let opens = match (menu.is_empty(), &popover) {
+        (true, None) => None,
+        (false, None) => Some(Opens::Menu),
+        (true, Some(_)) => Some(Opens::Popover),
+        (false, Some(_)) => panic!("a `Button` opens a menu or a popover, not both"),
+    };
+    let acts = action.is_some() || !on_click.is_empty();
+    let split = acts && opens == Some(Opens::Menu) && !icon_only.get_untracked();
+    let opens = opens.filter(|_| !split);
+    let arrow = match opens {
+        Some(Opens::Menu) => Prop::dynamic(move || {
+            (!icon_only.get() && role.get() != ButtonRole::Quiet).then_some(ICON_CHEVRON_DOWN)
+        }),
+        _ => Prop::Static(None),
+    };
+    let named = label.clone();
+    let button = move || {
+        view! {
+            <unstyled::Button
+                label
+                description
+                glyph
+                icon_only={icon_only}
+                action
+                disabled={disabled}
+                focus_request
+                tab_stop
+                submit
+                toggled={toggled.map(IntoProp::into_prop)}
+                status
+                opens
+                on_click={on_click}
+                on_focus_change={on_focus_change}
+            >|handle: ButtonHandle| {
+                match split {
+                    true => view! {
+                        <MainFace handle role pressed busy image placeholder leading />
+                    },
+                    false => view! {
+                        <ButtonFace
+                            handle
+                            role={role}
+                            size
+                            trailing_glyph=arrow
+                            image
+                            pressed
+                            busy={busy}
+                            wide
+                            placeholder
+                            leading
+                        />
+                    },
+                }
+            }</unstyled::Button>
+        }
+    };
+    if split {
+        return view! {
+            <SplitFrame label=named role disabled menu menu_label open main={button} />
+        };
+    }
+    match opens {
+        None => button(),
+        Some(Opens::Menu) => view! {
+            <unstyled::Menu items=menu open>||
+                <List spacing=Space::None>
+                    {button()}
+                    <unstyled::MenuPopup>|popup: PopupHandle|
+                        <MenuFace popup />
+                    </unstyled::MenuPopup>
+                </List>
+            </unstyled::Menu>
+        },
+        Some(Opens::Popover) => {
+            let content = popover.expect("a button opening a popover has one");
+            let max_width = create_memo(move || Some(popover_width.get()));
+            view! {
+                <unstyled::Popover label=named disabled={disabled} open>||
+                    <List spacing=Space::None>
+                        {button()}
+                        <unstyled::PopoverPopup>|popup: PopupHandle|
+                            <PopupFace popup max_width={max_width}>||
+                                <unstyled::PopoverContent>
+                                    {content.call(popup)}
+                                </unstyled::PopoverContent>
+                            </PopupFace>
+                        </unstyled::PopoverPopup>
+                    </List>
+                </unstyled::Popover>
+            }
+        }
     }
 }
 
 #[component]
 pub fn ButtonFace(
-    handle: unstyled::ButtonHandle,
-    #[prop(default = ButtonVariant::Secondary)] variant: Prop<ButtonVariant>,
+    handle: ButtonHandle,
+    #[prop(default = ButtonRole::Secondary)] role: Prop<ButtonRole>,
     #[prop(default = ButtonSize::Regular)] size: ButtonSize,
     #[prop(default = None)] trailing_glyph: Prop<Option<Glyph>>,
     #[prop(default = None)] image: Prop<Option<Image>>,
     #[prop(default = false)] pressed: Prop<bool>,
     #[prop(default = false)] busy: Prop<bool>,
     #[prop(default = false)] wide: Prop<bool>,
-    #[prop(default = true)] revealed: Prop<bool>,
     #[prop(default = false)] placeholder: Prop<bool>,
     leading: Option<Child>,
 ) -> NodeId {
-    let unstyled::ButtonHandle {
+    let ButtonHandle {
         hovered,
         active,
         focused,
         disabled,
-        label,
-        glyph,
         icon_only,
         tooltip,
         ..
     } = handle;
-    let revealed = create_memo(move || revealed.get());
+    let role = create_memo(move || role.get());
     let fill_color = create_memo(move || {
-        let held = active.get() || pressed.get();
-        match revealed.get() {
-            true => variant.get().fill(disabled.get(), hovered.get(), held),
-            false => ColorRole::None,
-        }
+        let held = active.get() || pressed.get() || handle.is_open();
+        role.get().fill(disabled.get(), hovered.get(), held)
     });
-    let label_color = create_memo(move || match (revealed.get(), placeholder.get()) {
-        (true, true) => TextColor::Muted,
-        (true, false) => variant.get().label(disabled.get()),
-        (false, _) => TextColor::None,
-    });
-    let border = create_memo(move || {
-        (revealed.get() && variant.get() == ButtonVariant::Secondary).then_some(Border::DEFAULT)
-    });
-    // The Copy handle the closures below share: an `Image` prop is not `Copy`.
-    let image = create_memo(move || image.get());
-    let pictured = create_memo(move || image.with(Option::is_some));
-    let has_leading = leading.is_some();
+    let border =
+        create_memo(move || (role.get() == ButtonRole::Secondary).then_some(Border::DEFAULT));
     let justify = create_memo(move || match wide.get() || icon_only.get() {
         true => Justify::Center,
         false => Justify::Start,
@@ -266,8 +336,6 @@ pub fn ButtonFace(
     let padding = create_memo(move || size.padding(icon_only.get()));
     let width = create_memo(move || size.width(icon_only.get()));
     let height = create_memo(move || size.height(icon_only.get()));
-    let text = size.text();
-    let picture = Size::Custom(text.icon_px());
     view! {
         <Tooltip label={tooltip}>
             <FocusRing focused radius={size.radius()} offset={size.focus_ring_offset()}>
@@ -280,48 +348,86 @@ pub fn ButtonFace(
                     align={size.align()}
                     padding={padding}
                 >
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
+                    <ButtonContent
+                        handle
+                        role
+                        text={size.text()}
+                        trailing_glyph
+                        image
+                        busy
                         justify={justify}
-                        spacing=GLYPH_SPACING
-                    >
-                        <Show value={busy}>
-                            <Progress width=INLINE_PROGRESS_WIDTH />
-                        </Show>
-                        {leading}
-                        <Show value={pictured}>
-                            <Frame width=picture height=picture>
-                                <Picture image />
-                            </Frame>
-                        </Show>
-                        <Show
-                            value={move || !has_leading && !pictured.get() && glyph.with(Option::is_some)}
-                        >
-                            <Text size=text color={label_color} align=TextAlign::Center>
-                                <Icon glyph={glyph} />
-                            </Text>
-                        </Show>
-                        <Show value={move || !icon_only.get()}>
-                            <ListItem shrink=1.0>
-                                <Text
-                                    size=text
-                                    color={label_color}
-                                    align=TextAlign::Center
-                                    overflow=Overflow::Ellipsis
-                                >
-                                    {label}
-                                </Text>
-                            </ListItem>
-                        </Show>
-                        <Show value={move || trailing_glyph.with(Option::is_some)}>
-                            <Text size=text color={label_color} align=TextAlign::Center>
-                                <Icon glyph={trailing_glyph} />
-                            </Text>
-                        </Show>
-                    </List>
+                        placeholder
+                        leading
+                    />
                 </Frame>
             </FocusRing>
         </Tooltip>
+    }
+}
+
+/// What a button holds: its picture, label and arrow.
+#[component]
+fn ButtonContent(
+    handle: ButtonHandle,
+    role: Memo<ButtonRole>,
+    #[prop(default = TextSize::Base)] text: TextSize,
+    #[prop(default = None)] trailing_glyph: Prop<Option<Glyph>>,
+    image: Prop<Option<Image>>,
+    busy: Prop<bool>,
+    #[prop(default = Justify::Start)] justify: Prop<Justify>,
+    placeholder: Prop<bool>,
+    leading: Option<Child>,
+) -> NodeId {
+    let ButtonHandle {
+        disabled,
+        label,
+        glyph,
+        icon_only,
+        ..
+    } = handle;
+    let label_color = create_memo(move || match placeholder.get() {
+        true => TextColor::Muted,
+        false => role.get().label(disabled.get()),
+    });
+    // The Copy handles the closures below share.
+    let image = create_memo(move || image.get());
+    let trailing_glyph = create_memo(move || trailing_glyph.get());
+    let pictured = create_memo(move || image.with(Option::is_some));
+    let has_leading = leading.is_some();
+    let picture = Size::Custom(text.icon_px());
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
+            <Show value={busy}>
+                <Progress width=INLINE_PROGRESS_WIDTH />
+            </Show>
+            {leading}
+            <Show value={pictured}>
+                <Frame width=picture height=picture>
+                    <Picture image />
+                </Frame>
+            </Show>
+            <Show value={move || !has_leading && !pictured.get() && glyph.with(Option::is_some)}>
+                <Text size=text color={label_color} align=TextAlign::Center>
+                    <Icon glyph={glyph} />
+                </Text>
+            </Show>
+            <Show value={move || !icon_only.get()}>
+                <ListItem shrink=1.0>
+                    <Text
+                        size=text
+                        color={label_color}
+                        align=TextAlign::Center
+                        overflow=Overflow::Ellipsis
+                    >
+                        {label}
+                    </Text>
+                </ListItem>
+            </Show>
+            <Show value={move || trailing_glyph.with(Option::is_some)}>
+                <Text size=text color={label_color} align=TextAlign::Center>
+                    <Icon glyph={trailing_glyph} />
+                </Text>
+            </Show>
+        </List>
     }
 }

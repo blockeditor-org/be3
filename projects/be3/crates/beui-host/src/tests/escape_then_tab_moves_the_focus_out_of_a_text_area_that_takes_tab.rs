@@ -20,7 +20,7 @@ fn escape_then_tab_moves_the_focus_out_of_a_text_area_that_takes_tab() {
                 <Frame height=100.0>
                     <TextArea @node_ref=&area state={state} />
                 </Frame>
-                <Button label="After" variant=ButtonVariant::Secondary />
+                <Button label="After" />
             </List>
         }
     });

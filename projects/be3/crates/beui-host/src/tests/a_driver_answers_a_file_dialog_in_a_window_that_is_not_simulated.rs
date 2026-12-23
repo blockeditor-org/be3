@@ -23,7 +23,7 @@ fn a_driver_answers_a_file_dialog_in_a_window_that_is_not_simulated() {
             <List spacing=8.0>
                 <Button
                     label="Open"
-                    variant=ButtonVariant::Primary
+                    role=ButtonRole::Primary
                     on_click={move || picker.open(FileFilter::new("Notes", &["txt"], &[]))}
                 />
                 <Text>{picked}</Text>

@@ -12,11 +12,7 @@ fn a_click_outside_an_open_color_input_closes_it_and_lands_on_what_was_clicked()
     let (document, [button, input]) = toolbar_of(|| {
         [
             view! {
-                <Button
-                    label="Elsewhere"
-                    variant=ButtonVariant::Secondary
-                    on_click={move || clicks.update(|clicks| *clicks += 1)}
-                />
+                <Button label="Elsewhere" on_click={move || clicks.update(|clicks| *clicks += 1)} />
             },
             view! {
                 <ColorInput value={Color32::from_rgb(0x11, 0x22, 0x33)} label="Fill" />

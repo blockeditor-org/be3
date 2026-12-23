@@ -118,7 +118,7 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
                         />
                         <Button
                             label={readout}
-                            variant=ButtonVariant::Ghost
+                            role=ButtonRole::Quiet
                             on_click={move || {
                                 reset.run();
                             }}

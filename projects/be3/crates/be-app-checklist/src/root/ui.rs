@@ -90,7 +90,7 @@ pub fn Checklist(editor: Editor) -> NodeId {
                             </ListItem>
                             <Button
                                 label="Add task"
-                                variant=ButtonVariant::Primary
+                                role=ButtonRole::Primary
                                 @test_id={"checklist.add"}
                                 on_click={move || {
                                     add_item(&checklist, draft, draft.get());
@@ -123,7 +123,6 @@ pub fn Checklist(editor: Editor) -> NodeId {
                             </ListItem>
                             <Button
                                 label="Clear completed"
-                                variant=ButtonVariant::Secondary
                                 disabled={move || done_count.get() == 0}
                                 @test_id={"checklist.clear-done"}
                                 on_click={move || {
@@ -189,7 +188,6 @@ fn ChecklistRow(checklist: List, id: ObjectId) -> NodeId {
                 </ListItem>
                 <Button
                     label="Remove"
-                    variant=ButtonVariant::Secondary
                     @test_id={format!("checklist.item.{id}.remove")}
                     on_click={move || checklist.operate(ChecklistModel::remove(id))}
                 />
