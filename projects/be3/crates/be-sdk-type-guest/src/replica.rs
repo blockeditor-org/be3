@@ -526,9 +526,9 @@ struct Sent<C: LiveEdit> {
     submitted_at: u64,
     /// How many seals it had heard as it last went (`Replica::seals_heard`).
     seals_heard: u64,
-    /// The order does not hold it: it was refused for now, or failed before it was sent. It goes
-    /// again (`Replica::submit_not_taken`).
-    not_taken: bool,
+    /// Due while the order does not hold it, as it was refused for now or failed before it was
+    /// sent: it goes again (`Replica::submit_not_taken`).
+    not_taken: Retry,
 }
 
 /// An edit of the tentative layer: made in an open tentative gesture, or one that committed and
@@ -874,8 +874,6 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     resuming_past_seal: bool,
     /// The content of a heard seal that could not be read.
     seal_read_retry: Retry,
-    /// Submits again what the order did not take (`submit_not_taken`).
-    submit_retry: Retry,
     /// Asks to be opened again on the server's journal (`rejoin`), from the first until it is.
     rejoin_retry: Retry,
     /// The head this replica last published, whose content it holds.
@@ -1228,9 +1226,7 @@ where
         }
         // Read again as the jobs run (`run`).
         self.seal_read_retry.take_due(self.now);
-        if self.submit_retry.take_due(self.now) {
-            self.submit_not_taken(true);
-        }
+        self.submit_not_taken(false);
         if self.rejoin_retry.take_due(self.now) {
             self.rejoin();
         }
@@ -1271,7 +1267,7 @@ where
             .chain(self.start_over_retry.at)
             .chain(self.merge_retry.at)
             .chain(self.seal_read_retry.at)
-            .chain(self.submit_retry.at)
+            .chain(self.pending.iter().filter_map(|sent| sent.not_taken.at))
             .chain(self.rejoin_retry.at)
             .chain(self.closing.map(|since| since + CLOSING_PATIENCE))
             .min()
@@ -1447,7 +1443,6 @@ where
             heard_seals: VecDeque::new(),
             resuming_past_seal: false,
             seal_read_retry: Retry::default(),
-            submit_retry: Retry::default(),
             rejoin_retry: Retry::default(),
             published: None,
             reconcile_after_restart: false,
@@ -5165,7 +5160,7 @@ where
         self.pending.push_back(Sent {
             submitted_at: self.now,
             seals_heard: self.seals_heard,
-            not_taken: false,
+            not_taken: Retry::default(),
             id: submission.id,
             operation: Some(operation),
             through,
@@ -5216,7 +5211,7 @@ where
         self.pending.push_back(Sent {
             submitted_at: self.now,
             seals_heard: self.seals_heard,
-            not_taken: false,
+            not_taken: Retry::default(),
             id,
             operation: Some(operation),
             through,
@@ -5291,7 +5286,7 @@ where
         self.pending.push_back(Sent {
             submitted_at: self.now,
             seals_heard: self.seals_heard,
-            not_taken: false,
+            not_taken: Retry::default(),
             id,
             operation: None,
             through,
@@ -5382,7 +5377,7 @@ where
         self.pending.push_back(Sent {
             submitted_at: self.now,
             seals_heard: self.seals_heard,
-            not_taken: false,
+            not_taken: Retry::default(),
             id,
             operation: None,
             through: local,
@@ -5401,14 +5396,19 @@ where
 
     /// Submits again, each under its id, what the order did not take (`Sent::not_taken`): what
     /// went before the last seal heard, as that seal trimmed the journal, which may have been
-    /// full, or all of it with `due`, as nothing else may tell that its cause passed (a write to
-    /// the device or the server's store that failed, say).
-    fn submit_not_taken(&mut self, due: bool) {
+    /// full, and what waited its time, as nothing else may tell that its cause passed (a write to
+    /// the device or the server's store that failed, say); or, `at_once`, all of it.
+    fn submit_not_taken(&mut self, at_once: bool) {
         for sent in &mut self.pending {
-            if !sent.not_taken || !(due || sent.seals_heard < self.seals_heard) {
+            let sealed = sent.seals_heard < self.seals_heard;
+            if !sent
+                .not_taken
+                .at
+                .is_some_and(|at| at_once || sealed || self.now >= at)
+            {
                 continue;
             }
-            sent.not_taken = false;
+            sent.not_taken.at = None;
             sent.seals_heard = self.seals_heard;
             let submission = Submission {
                 id: sent.id,
@@ -5461,11 +5461,6 @@ where
             self.jobs.push_back(Job::Unblocked);
             return;
         }
-        if matches!(outcome, Outcome::Held | Outcome::Kept)
-            && !self.pending.iter().any(|sent| sent.not_taken)
-        {
-            self.submit_retry.settled();
-        }
         match outcome {
             Outcome::Held => self.lacking.held(counter),
             Outcome::Kept => {}
@@ -5475,8 +5470,7 @@ where
                     .iter_mut()
                     .find(|sent| sent.id.counter == counter)
                 {
-                    sent.not_taken = true;
-                    self.submit_retry.failed(self.now);
+                    sent.not_taken.failed(self.now);
                 }
                 self.error(format!("an edit did not reach the session: {error}"));
                 self.submit_not_taken(false);

@@ -201,7 +201,7 @@ host owes a replica (be-sdk-type-api documents each call):
 - **The order.** `submit` hands the session's order a submission and answers `held` once the server
   numbered it, `kept` when this device numbered it offline, `not-taken` when the server refused it
   for now (a full journal) or it failed before it was sent, so the replica sends it again once a
-  seal trims the journal, once the device goes offline, or after a while (`submit_retry`, as nothing
+  seal trims the journal, once the device goes offline, or after a while (`Sent::not_taken`, as nothing
   else may tell that the cause passed), `unanswered` when
   nothing says whether the order holds it (the connection went before the answer), so it waits until
   the replica opens again, or `refused` when this account may not edit the block, which the replica
