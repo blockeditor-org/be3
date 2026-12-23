@@ -2301,7 +2301,8 @@ fn keep_file(
 }
 
 /// What the files the root gave a program by id (`host-input.files`) do over it, as the platform
-/// said: one is let go of here, the program's own from now on.
+/// said: one is let go of here, the program's own from now on. A drop of none a program can open
+/// is called off.
 fn given(
     files: &mut std::collections::HashMap<u64, beui::DroppedFile>,
     drag: &be_wasm_root_api::input::FileDrag,
@@ -2311,10 +2312,17 @@ fn given(
     match drag {
         FileDrag::Hovered => vec![Said::Hovered],
         FileDrag::Cancelled => vec![Said::Cancelled],
-        FileDrag::Dropped(dropped) => (dropped.iter())
-            .filter_map(|file| files.remove(&file.id))
-            .map(Said::Dropped)
-            .collect(),
+        FileDrag::Dropped(dropped) => {
+            let mut said: Vec<Said> = (dropped.iter())
+                .filter_map(|file| files.remove(&file.id))
+                .filter(|file| file.path.is_some())
+                .map(Said::Dropped)
+                .collect();
+            if said.is_empty() {
+                said.push(Said::Cancelled);
+            }
+            said
+        }
     }
 }
 
