@@ -10,7 +10,9 @@ use crate::menu_popup::{Menu, MenuPopup};
 use crate::menu_trigger::MenuTrigger;
 use crate::parting::PartingEntry;
 use crate::popup_trigger::PopupTriggerHandle;
-use crate::roving::{CompositeEntry, CompositeEntryHandle, ItemContextMenu, WithMenu, menu_of};
+use crate::roving::{
+    CompositeEntry, CompositeEntryHandle, ItemContextMenu, WithMenu, items_while, menu_of,
+};
 use crate::text_input::{TextInput, TextInputHandle};
 use crate::{TextAreaGeometry, TextRowHandle};
 use beui_view::primitives::*;
@@ -160,6 +162,19 @@ where
                         }
                         return true;
                     }
+                    if root.many && commanded(held) && !held.shift && !held.alt {
+                        let select: Option<fn(CollectionRoot<K>, &K)> = match press.key {
+                            Key::Space => Some(CollectionRoot::toggle),
+                            Key::A => Some(|root, _| root.select_all()),
+                            _ => None,
+                        };
+                        if let Some(select) = select {
+                            if press.pressed && !press.repeat {
+                                select(root, &key);
+                            }
+                            return true;
+                        }
+                    }
                     let edits = press.key == Key::F2
                         && !held.ctrl
                         && !held.alt
@@ -167,7 +182,7 @@ where
                     if !edits {
                         let pressed = press.pressed;
                         let taken = arrangement.key_press.call((key.clone(), press));
-                        if taken && pressed && held.shift {
+                        if taken && pressed && held.shift && root.many {
                             root.select_as_moved(&key);
                         }
                         return taken;
@@ -260,8 +275,9 @@ pub fn CollectionEntryMenuButton(
         .menu
         .with(Option::clone)
         .expect("a `CollectionEntryMenuButton` is placed in an entry that has a menu");
+    let built = create_signal(false);
     view! {
-        <Menu items={Children::from(items)}>||
+        <Menu items={items_while(built, items)} built>||
             <List spacing=0.0>
                 <MenuTrigger
                     label="More actions"

@@ -37,6 +37,7 @@ const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 #[component]
 pub fn Collection<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::CollectionApi<K>>,
+    #[prop(default = String::new())] label: Prop<String>,
     item: Func<K, CollectionItem>,
     #[prop(default = None)] current: Prop<Option<K>>,
     #[prop(default = None)] editing: Prop<Option<K>>,
@@ -59,6 +60,7 @@ where
     view! {
         <unstyled::Collection
             api
+            label
             item
             current
             editing

@@ -886,6 +886,7 @@ fn CatalogGroup(
                 </List>
             </Frame>
             <Collection
+                label={title}
                 item={|page: Page| CollectionItem {
                     label: page.title().to_owned(),
                     description: page.summary().to_owned(),

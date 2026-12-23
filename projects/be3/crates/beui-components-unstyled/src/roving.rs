@@ -778,17 +778,23 @@ impl<K> Clone for ItemMenus<K> {
 
 impl<K> Copy for ItemMenus<K> {}
 
-/// What an item's menu holds, as its collection's `menu` gives it.
-pub struct ItemMenu {
-    pub items: Children<MenuItem>,
+/// An item's menu, as its collection's `menu` gives it: what builds its items, which are built as
+/// it opens and dropped once it has closed.
+#[derive(Clone, Copy)]
+pub struct ItemMenu(BuildFn<Children<MenuItem>>);
+
+impl ItemMenu {
+    pub fn new(items: impl Fn() -> Children<MenuItem> + 'static) -> Self {
+        Self(BuildFn::new(items))
+    }
 }
 
 impl ChildValue for ItemMenu {}
 
-/// One item's menu, built: what its context menu and a More button open.
-#[derive(Clone)]
+/// One item's menu: what its context menu and a More button open.
+#[derive(Clone, Copy)]
 pub struct ItemContextMenu {
-    pub(crate) items: Run<MenuItem>,
+    pub(crate) items: ItemMenu,
     pub(crate) popup: RenderFn<PopupHandle, NodeId>,
 }
 
@@ -798,11 +804,18 @@ pub(crate) fn menu_of<K: Clone + 'static>(
     key: &K,
 ) -> Option<ItemContextMenu> {
     let menus = menus?;
-    let ItemMenu { items } = menus.menu.call(key.clone())?;
     Some(ItemContextMenu {
-        items: items.into_run(),
+        items: menus.menu.call(key.clone())?,
         popup: menus.popup,
     })
+}
+
+/// The items of `menu` while a menu of them is `built`.
+pub(crate) fn items_while(built: Signal<bool>, ItemMenu(items): ItemMenu) -> Children<MenuItem> {
+    let shown = view! {
+        <Show value={built}>|| { items.call() }</Show>
+    };
+    shown.into()
 }
 
 /// `face` with `menu` as its context menu, if it has one.
@@ -810,13 +823,16 @@ pub(crate) fn menu_of<K: Clone + 'static>(
 pub(crate) fn WithMenu(face: NodeId, menu: Option<ItemContextMenu>) -> NodeId {
     match menu {
         None => face,
-        Some(ItemContextMenu { items, popup }) => view! {
-            <ContextMenu items={Children::from(items)}>||
-                <List spacing=0.0>
-                    {face}
-                    <MenuPopup face=popup />
-                </List>
-            </ContextMenu>
-        },
+        Some(ItemContextMenu { items, popup }) => {
+            let built = create_signal(false);
+            view! {
+                <ContextMenu items={items_while(built, items)} built>||
+                    <List spacing=0.0>
+                        {face}
+                        <MenuPopup face=popup />
+                    </List>
+                </ContextMenu>
+            }
+        }
     }
 }

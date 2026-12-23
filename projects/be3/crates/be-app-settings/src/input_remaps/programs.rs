@@ -4,7 +4,7 @@
 
 use be_lib_remap::rules::exe_name;
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::icons::{ICON_APP_WINDOW, ICON_LAYOUT_GRID, ICON_SEARCH};
+use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_LAYOUT_GRID, ICON_SEARCH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::desktop;
@@ -292,7 +292,7 @@ pub(super) fn ProgramDialog(
                         <Show value={any_running}>
                             <ProgramList
                                 title="Open now"
-                                kind="open"
+                                glyph=ICON_APP_WINDOW
                                 listed={running}
                                 chosen={chosen}
                                 choose={choose}
@@ -301,7 +301,7 @@ pub(super) fn ProgramDialog(
                         <Show value={any_installed}>
                             <ProgramList
                                 title="Installed"
-                                kind="installed"
+                                glyph=ICON_LAYOUT_GRID
                                 listed={shown}
                                 chosen={chosen}
                                 choose={choose}
@@ -363,7 +363,7 @@ pub(super) fn ProgramDialog(
 #[component]
 fn ProgramList(
     title: &'static str,
-    kind: &'static str,
+    glyph: Glyph,
     listed: Memo<Vec<Listed>>,
     chosen: Signal<Option<String>>,
     choose: Callback<Listed>,
@@ -379,14 +379,11 @@ fn ProgramList(
     let find = move |key: &String| {
         listed.with(|listed| listed.iter().find(|item| item.key == *key).cloned())
     };
-    let glyph = match kind {
-        "open" => ICON_APP_WINDOW,
-        _ => ICON_LAYOUT_GRID,
-    };
     view! {
         <List spacing=FIELD_SPACING>
             <Text style=TextStyle::CAPTION>{title}</Text>
             <Collection
+                label={title}
                 item={move |key: String| {
                     let item = find(&key);
                     CollectionItem {
@@ -404,10 +401,7 @@ fn ProgramList(
             >||
                 <CollectionList
                     keys={keys}
-                    entry_test_id={move |key: String| {
-                        let at = keys.with_untracked(|keys| keys.iter().position(|shown| *shown == key));
-                        format!("input-remaps.programs.{kind}.{}", at.unwrap_or_default())
-                    }}
+                    entry_test_id={|key: String| format!("input-remaps.programs.{key}")}
                     leading={move |_| {
                         Children::from([into_segment(view! {
                             <Text color=TextColor::Muted align=TextAlign::Center>

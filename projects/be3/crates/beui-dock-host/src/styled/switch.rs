@@ -35,6 +35,7 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
             padding=PANEL_PADDING
         >
             <Collection
+                label="Recent tabs"
                 item={move |tab: TabId| CollectionItem {
                     label: title.call(tab),
                     ..CollectionItem::default()
@@ -49,11 +50,15 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
                     entry_test_id={move |tab: TabId| format!("dock.switch.{}", test_key.call(tab))}
                     leading={move |row: CollectionEntryHandle<TabId>| {
                         let glyph = create_memo(move || icon.call(row.key));
-                        Children::from([into_segment(view! {
-                            <Text color=TextColor::Accent align=TextAlign::Center>
-                                <Icon glyph={glyph} />
-                            </Text>
-                        })])
+                        let some = create_memo(move || glyph.with(Option::is_some));
+                        let shown = view! {
+                            <Show value={some}>
+                                <Text color=TextColor::Accent align=TextAlign::Center>
+                                    <Icon glyph={glyph} />
+                                </Text>
+                            </Show>
+                        };
+                        Children::from(shown)
                     }}
                 />
             </Collection>

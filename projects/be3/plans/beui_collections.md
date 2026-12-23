@@ -8,7 +8,7 @@ A collection's selection, renaming, menus, pastes and dragging are `Collection`'
 arrangement is in it, as projects/be3/guides/beui/overlays.md ("Collections") describes: the tree and the grid
 are done, and the files pane switches between them on one collection; flat lists are in the third
 arrangement, and in each of them several items are selected and act together. What is left is the
-lists too long to build whole.
+lists too long to build whole, and the ones that pick a page, a slide or a move.
 
 ## The shape
 
@@ -30,10 +30,11 @@ lists too long to build whole.
   - typeahead and opening;
   - scrolling to and revealing the current item;
   - what is dragged and what is taken (`RowDrag`, `RowDrops`).
-- **The collection behaves one way, with no props for it:**
+- **The collection behaves one way, and selects several only where `on_select` hears of it:**
   - a plain click selects one item and opens it (`on_open`), as Space and Enter do,
     with how many clicks that was, as Enter and a double click take an item in a picker;
-  - control (command) and shift clicks, and shift with the arrows, only select;
+  - where several are selected, control (command) and shift clicks, control with space or A, and
+    shift with the arrows, only select; elsewhere a control click opens an item beside;
   - a middle click and control (command) with Enter open an item beside what is shown;
   - plain arrow keys move the focus and select nothing;
   - a drag that starts on a selected item carries the whole selection; one that starts on another
@@ -56,7 +57,7 @@ lists too long to build whole.
 
 - The files pane's host tests and the drop tests keep passing; the large-icon tiles' thumbnails
   (projects/be3/guides/blocks/host.md, "Thumbnails") build on the icon face.
-- The database's list and board are collections.
+- The database's list and board are collections, and so is every list that picks one of its rows.
 
 ## Steps
 
@@ -64,6 +65,13 @@ lists too long to build whole.
    `Reorder`: a `VirtualList` hands a row from key to key, where a `CollectionEntry` keeps the key it
    was built for, and group headers stand between the rows. An entry that follows its key and
    `Collection`'s own dragging take the `Reorder`'s place.
+6. **The presentation's filmstrip.** Its slides are picked one at a time and reordered, with one
+   shown.
+7. **The settings' sections.** Their links (projects/be3/crates/be-app-settings/src/root/ui.rs) pick
+   the one page shown. Some are disabled, which `CollectionItem` does not say yet.
+8. **A game's moves.** The table of moves (`be-app-deterministic-game`'s moves.rs) shows the one the
+   board is at, with every move a Tab stop.
+9. **Selecting several by touch.** Ctrl, Shift and dragging need a mouse or a keyboard.
 
 ## Later
 

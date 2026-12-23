@@ -66,6 +66,7 @@ fn refused(text: &str) -> bool {
 mod a_block_placed_before_the_graph_lists_it_is_checked_once_it_does;
 mod a_placement_that_waits_too_long_for_its_block_is_dropped;
 mod a_queued_move_is_checked_again_when_it_runs;
+mod a_reorder_waits_for_the_block_it_goes_after_to_arrive;
 mod a_transfer_that_moves_a_block_the_account_may_not_edit_is_refused;
 mod a_transfer_the_account_may_not_make_is_refused_up_front;
 mod another_unfiled_than_the_accounts_own_is_not_its_own_to_edit;

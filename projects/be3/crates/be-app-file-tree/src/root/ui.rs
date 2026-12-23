@@ -1,4 +1,6 @@
-use be_lib_stable_hash::HashSet;
+use std::collections::hash_map::Entry;
+
+use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
 
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
@@ -20,7 +22,7 @@ use uuid::Uuid;
 use super::arrange::{Arrangements, Display, Sort};
 use super::hits::{ContentHits, content_hits};
 use super::icons::IconGrid;
-use super::menu::{RowMenu, RowTools, Several, paste_into};
+use super::menu::{RowTools, paste_into, row_menu};
 use super::rename::Renaming;
 use super::rows::{
     Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, size_label,
@@ -58,17 +60,6 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             .map_or(Display::Tree, |id| arrangements.of(id).display)
     });
     let selection = create_signal(Vec::<RowKey>::new());
-    let many = move || selection.with(|selection| selection.len() > 1);
-    let several = Several {
-        keys: create_set_selector(move || match many() {
-            true => selection.with(|selection| selection.iter().cloned().collect()),
-            false => HashSet::default(),
-        }),
-        rows: create_memo(move || match many() {
-            true => carried_rows(tree, &selection.get()),
-            false => Vec::new(),
-        }),
-    };
     let tools = RowTools {
         editor,
         tree,
@@ -80,7 +71,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         renaming,
         collection,
         arrangements,
-        several,
+        selection,
     };
     let focused_block = editor.focused_block();
     let focused = create_memo(move || focused_block.with(focused_key));
@@ -103,7 +94,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         }
     };
 
-    let open = move |key: RowKey| {
+    let open = move |CollectionOpen { key, beside, .. }: CollectionOpen<RowKey>| {
         let Some(row) = tree.find(&key) else {
             return;
         };
@@ -113,7 +104,10 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             return;
         }
         if zooms(&row) {
-            zoom.enter(key);
+            // The files show one block at a time, so there is nowhere beside it to show another.
+            if !beside {
+                zoom.enter(key);
+            }
             return;
         }
         // A block this account may only join opens as a Join member (projects/be3/guides/blocks/hosted.md).
@@ -163,7 +157,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     });
 
     let drag: RowDrag<RowKey> = Func::new(move |keys: Vec<RowKey>| {
-        let rows = carried_rows(tree, &keys);
+        let rows = each_once(topmost(tree, &keys));
         let named = match &rows[..] {
             [] => return None,
             [row] => row.label.clone(),
@@ -244,9 +238,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                             api=collection
                                             item={item}
                                             current={focused}
-                                            menu={move |key: RowKey| view! {
-                                                <RowMenu tools key />
-                                            }}
+                                            menu={move |key: RowKey| row_menu(tools, key)}
                                             editing={renaming.editing()}
                                             drag={drag}
                                             drops={row_drops(editor, tree)}
@@ -259,7 +251,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                             on_paste={move |(key, pasted): (RowKey, ClipItem)| {
                                                 paste_into(editor, tree.find(&key), pasted)
                                             }}
-                                            on_open={move |CollectionOpen { key, .. }: CollectionOpen<RowKey>| open(key)}
+                                            on_open={open}
                                             on_select={selection}
                                             on_edit={move |key: RowKey| renaming.start(key)}
                                             on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
@@ -884,13 +876,31 @@ impl CarriedRow {
 
 /// The rows of `keys` that show a block, but for those beneath another of them, which go where it
 /// goes.
-fn carried_rows(tree: FileTree, keys: &[RowKey]) -> Vec<Row> {
+pub(crate) fn topmost(tree: FileTree, keys: &[RowKey]) -> Vec<Row> {
     let among: HashSet<&RowKey> = keys.iter().collect();
     keys.iter()
         .filter(|key| !ancestors(key).iter().any(|above| among.contains(above)))
         .filter_map(|key| tree.find(key))
         .filter(|row| row.id.is_some())
         .collect()
+}
+
+/// `rows` with each block once: a block listed in several places moves out of the one it lives in,
+/// where that is among them, rather than one that links to it.
+pub(crate) fn each_once(rows: Vec<Row>) -> Vec<Row> {
+    let mut once: Vec<Row> = Vec::new();
+    let mut places = HashMap::default();
+    for row in rows {
+        match places.entry(row.id) {
+            Entry::Vacant(place) => {
+                place.insert(once.len());
+                once.push(row);
+            }
+            Entry::Occupied(place) if !row.is_reference => once[*place.get()] = row,
+            Entry::Occupied(_) => {}
+        }
+    }
+    once
 }
 
 /// What the files take: their own rows, into folders and among a folder's children, and blocks

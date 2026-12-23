@@ -14,6 +14,8 @@ use beui_view::types::Pos2;
 #[derive(Clone)]
 pub(crate) struct MenuRoot {
     pub(crate) items: Run<MenuItem>,
+    /// Whether what it opens is built.
+    built: Signal<bool>,
     pub(crate) open: Binding<bool>,
     pub(crate) at: Binding<Option<Pos2>>,
     /// What the popup hangs from: the trigger, or what a context menu opens over.
@@ -29,11 +31,13 @@ pub(crate) struct MenuRoot {
 impl MenuRoot {
     pub(crate) fn new(
         items: Children<MenuItem>,
+        built: Signal<bool>,
         open: Binding<bool>,
         at: Binding<Option<Pos2>>,
     ) -> Self {
         Self {
             items: items.into_run(),
+            built,
             open,
             at,
             anchor: NodeRef::new(),
@@ -69,11 +73,15 @@ impl MenuRoot {
 #[component]
 pub fn Menu(
     items: Children<MenuItem>,
+    /// Whether what it opens is built, from its opening until its close has finished leaving, for
+    /// items that are built only then.
+    #[prop(default = create_signal(false))]
+    built: Signal<bool>,
     #[prop(default = false)] open: Binding<bool>,
     #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let root = MenuRoot::new(items, open, at);
+    let root = MenuRoot::new(items, built, open, at);
     provide_context(root.level(open.into_prop()));
     provide_context(root);
     content.call()
@@ -99,6 +107,7 @@ pub fn MenuPopup(
         at,
         triggered,
         focusing,
+        built,
         ..
     } = root;
     let overlay = overlay.unwrap_or(root.overlay);
@@ -110,7 +119,6 @@ pub fn MenuPopup(
             None => Placement::Menu,
         })
     });
-    let built = create_signal(false);
     create_effect(move || {
         if open.get() {
             untrack(|| built.set(true));

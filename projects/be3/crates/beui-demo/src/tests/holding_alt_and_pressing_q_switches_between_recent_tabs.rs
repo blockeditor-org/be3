@@ -22,8 +22,6 @@ fn holding_alt_and_pressing_q_switches_between_recent_tabs() {
     let mut test = demo(WIDE);
     open(&mut test, Page::Text);
     open_beside(&mut test, Page::Buttons);
-    // A click in the catalog, unlike a middle click, takes the keyboard there.
-    open(&mut test, Page::Buttons);
     assert!(test.shown(BUTTONS_PAGE) && !test.shown(TEXT_PAGE));
     let alt = Modifiers::ALT;
 

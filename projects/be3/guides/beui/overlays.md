@@ -458,23 +458,29 @@ places its parts, which find it through context: a `CollectionEntryArea` where a
 `CollectionEntryMenuButton`. `CollectionReveal` goes after a tree. Styled's arrangements are given
 `leading` and `content` for an entry, each called with its `CollectionEntryHandle`.
 
-A collection behaves one way, whatever its arrangement, with no props for it:
+A collection behaves one way, whatever its arrangement:
 
 - A click, Space and Enter select an item alone and open it (`on_open`).
-- A click with Ctrl (Command) puts an item in what is selected or takes it out, one with Shift
-  selects from the item last chosen up to it (with both, adding to what is selected), and Shift
-  with a key that moves the focus selects as far as it went. None of them opens anything.
 - A middle click and Ctrl+Enter open an item `beside` what is shown and select nothing, and a
   middle click leaves the keyboard where it was.
 - The arrows, Home, End and typing move the focus alone.
+
+One given `on_select` selects several, which is all that tells it to; any other picks one item, and
+in it a click with Ctrl (Command) opens an item beside, as a middle click does, and Shift changes
+nothing. Where several are selected, none of these opens anything:
+
+- A click with Ctrl and Ctrl+Space put an item in what is selected or take it out.
+- A click with Shift selects from the item last chosen up to it (with Ctrl too, adding to what is
+  selected), and Shift with a key that moves the focus selects as far as it went.
+- Ctrl+A selects every item shown.
 
 `on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many
 `clicks` it was, two for a double click and for Enter, by which the link picker takes the item it
 selects on one. `current` is the item that is open, which is not the selection: it is what gets
 selected when it changes, and an entry that is current and not selected shows it apart. `on_select`
-reports what is selected of the entries shown, in their order, for what acts on all of it: the files
-pane gives each of several selected rows one menu for them all, and the link picker links only one.
-F2 asks to rename (`on_edit`), leaving the field keeps the name and Escape does not. The file tree
+reports what is selected of the entries shown, in their order, for what acts on all of it, as the
+menu of any of several selected rows does in the files pane. An item's `menu` is an `ItemMenu`, which
+builds its items as it opens. `label` names the collection to a screen reader. F2 asks to rename (`on_edit`), leaving the field keeps the name and Escape does not. The file tree
 and the beui inspector are the full examples.
 
 The collection takes the clipboard formats `pastes` names for the focused item's key and

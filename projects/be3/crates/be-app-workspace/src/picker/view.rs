@@ -746,13 +746,9 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             .map(|row| row.key)
             .collect::<Vec<_>>()
     });
-    // One block is linked at a time: with several selected, none is.
-    let picked = create_signal(Vec::<TreeKey>::new());
     let selected = create_memo(move || {
-        picked.with(|picked| match &picked[..] {
-            [key] => rows.with(|rows| rows.iter().find(|row| row.key == *key).cloned()),
-            _ => None,
-        })
+        let key = held.with(|held| held.as_ref().and_then(|held| held.selected.clone()))?;
+        rows.with(|rows| rows.iter().find(|row| row.key == key).cloned())
     });
     let chosen = create_memo(move || selected.get().filter(|row| row.enabled));
     let unready = create_memo(move || chosen.get().is_none());
@@ -816,7 +812,6 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                 <Collection
                     item
                     current={selected_key}
-                    on_select={picked}
                     on_open={move |CollectionOpen { key, clicks, .. }: CollectionOpen<TreeKey>| {
                         act.call(PickAction::Select(key.clone()));
                         let row = rows.with_untracked(|rows| {

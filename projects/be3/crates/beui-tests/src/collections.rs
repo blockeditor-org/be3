@@ -57,12 +57,10 @@ pub fn TreeFixture() -> NodeId {
                         ..CollectionItem::default()
                     }}
                     current={selected}
-                    menu={|_: usize| Some(ItemMenu {
-                        items: view! {
-                            <MenuItem label="Rename" />
-                            <MenuItem label="Delete" />
-                        },
-                    })}
+                    menu={|_: usize| Some(ItemMenu::new(move || view! {
+                        <MenuItem label="Rename" />
+                        <MenuItem label="Delete" />
+                    }))}
                     on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<usize>| selected.set(Some(row))}
                 >||
                     <CollectionTree
