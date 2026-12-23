@@ -81,6 +81,18 @@ impl DockState {
         None
     }
 
+    /// The pane whose bar says it has the focus: the focused one or, while that is bare, the one
+    /// its group is in, if any.
+    pub fn focused_bar(&self) -> Option<LeafId> {
+        let mut leaf = self.focused_leaf()?;
+        while self.is_bare(leaf)
+            && let Some(Tree::Group(group)) = self.tree_of(leaf)
+        {
+            leaf = self.holder(group)?.0;
+        }
+        Some(leaf)
+    }
+
     pub fn outside(&self) -> &[DockOutside] {
         &self.outside
     }

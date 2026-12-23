@@ -2618,7 +2618,7 @@ fn arranged(shape: &DockShape, area: Rect, thickness: f32, reach: f32) -> Vec<(u
 #[component]
 fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId {
     let state = dock.state;
-    let focused = create_memo(move || state.with(|state| state.focused_leaf() == Some(leaf)));
+    let focused = create_memo(move || state.with(|state| state.focused_bar() == Some(leaf)));
     let surface = state
         .with_untracked(|state| state.surface_of(leaf))
         .unwrap_or_else(|| state.with_untracked(DockState::main));
