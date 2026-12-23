@@ -1,6 +1,6 @@
 use std::hash::Hash;
 
-use super::{MenuButtonFace, OUTLINE_WIDTH, RenameField, highlight, part_id};
+use super::{CollectionEntryMenuButton, OUTLINE_WIDTH, RenameField, highlight, part_id};
 use crate::button::{Button, ButtonVariant};
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::{List, Spacer};
@@ -13,7 +13,7 @@ use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ButtonHandle, CollectionEntriesHandle, CollectionEntryHandle, CollectionItem,
-    CollectionRevealHandle, CollectionTreeToggleHandle, Edge, PopupTriggerHandle,
+    CollectionRevealHandle, CollectionTreeToggleHandle, Edge,
 };
 use beui_view::primitives::{KeepAlive, Kept};
 use beui_view::reactive::NodeId;
@@ -36,7 +36,6 @@ struct Metrics {
     indent: f32,
     spacing: f32,
     chevron: f32,
-    menu: f32,
     glyph: TextSize,
 }
 
@@ -49,7 +48,6 @@ fn metrics(density: Density) -> Metrics {
             indent: INDENT.px(),
             spacing: SPACING.px(),
             chevron: Size::Xs.px(),
-            menu: Size::Sm.px(),
             glyph: TextSize::Xs,
         },
         Density::Comfortable => Metrics {
@@ -57,7 +55,6 @@ fn metrics(density: Density) -> Metrics {
             indent: Space::Xl.px(),
             spacing: Space::Md.px(),
             chevron: Size::Lg.px(),
-            menu: Size::Xl.px(),
             glyph: TextSize::Lg,
         },
     }
@@ -219,15 +216,7 @@ where
             view! {
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <ListItem grow=1.0>{named_field}</ListItem>
-                    <unstyled::CollectionEntryMenuButton
-                        @test_id={more}
-                    >|handle: PopupTriggerHandle|
-                        <MenuButtonFace
-                            handle
-                            extent={move || Size::Custom(sized.get().menu)}
-                            glyph={move || sized.get().glyph}
-                        />
-                    </unstyled::CollectionEntryMenuButton>
+                    <CollectionEntryMenuButton @test_id={more} />
                 </List>
             }
         }

@@ -568,6 +568,14 @@ pub enum Direction {
 }
 
 impl Direction {
+    /// The other one.
+    pub fn across(self) -> Self {
+        match self {
+            Direction::Horizontal => Direction::Vertical,
+            Direction::Vertical => Direction::Horizontal,
+        }
+    }
+
     pub fn axes(self, main: f32, cross: f32) -> Vec2 {
         match self {
             Direction::Horizontal => vec2(main, cross),

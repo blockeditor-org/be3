@@ -114,13 +114,7 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
                     @test_id={"infinite-canvas.dock.block"}
                     on_click={add_block}
                 />
-                <Separator
-                    direction={move || match direction.get() {
-                        Direction::Horizontal => Direction::Vertical,
-                        Direction::Vertical => Direction::Horizontal,
-                    }}
-                    length=Size::Md
-                />
+                <Separator direction={move || direction.get().across()} length=Size::Md />
                 <ToggleButton
                     icon_only=true
                     action={actions.ignore_touch.clone()}

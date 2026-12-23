@@ -10,6 +10,7 @@ use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
+use crate::theme::{Density, use_density};
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -150,9 +151,19 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
     (fill, border)
 }
 
-/// The button an entry shows for its menu.
+/// The button for the menu of the entry whose content it is placed in, which has one: a tree's
+/// rows place it at their end themselves. Under `Density::Comfortable` it is large enough to tap.
 #[component]
-fn MenuButtonFace(handle: PopupTriggerHandle, extent: Prop<Size>, glyph: Prop<TextSize>) -> NodeId {
+pub fn CollectionEntryMenuButton() -> NodeId {
+    view! {
+        <unstyled::CollectionEntryMenuButton>|handle: PopupTriggerHandle|
+            <MenuButtonFace handle />
+        </unstyled::CollectionEntryMenuButton>
+    }
+}
+
+#[component]
+fn MenuButtonFace(handle: PopupTriggerHandle) -> NodeId {
     let PopupTriggerHandle {
         open,
         button:
@@ -173,7 +184,17 @@ fn MenuButtonFace(handle: PopupTriggerHandle, extent: Prop<Size>, glyph: Prop<Te
         true => TextColor::Default,
         false => TextColor::Muted,
     });
-    let extent = create_memo(move || extent.get());
+    let density = use_density();
+    let (extent, glyph) = (
+        create_memo(move || match density.get() {
+            Density::Compact => Size::Sm,
+            Density::Comfortable => Size::Xl,
+        }),
+        create_memo(move || match density.get() {
+            Density::Compact => TextSize::Xs,
+            Density::Comfortable => TextSize::Lg,
+        }),
+    );
     view! {
         <Tooltip label={tooltip}>
             <Frame width={extent} height={extent} fill={fill} focus={focused} radius=Radius::Sm>

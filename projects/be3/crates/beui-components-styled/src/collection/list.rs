@@ -1,7 +1,7 @@
 use std::hash::Hash;
 
 use super::groups::Header;
-use super::{MenuButtonFace, RenameField, highlight, part_id};
+use super::{RenameField, highlight, part_id};
 use crate::Length;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
@@ -9,9 +9,7 @@ use crate::row::{RowLabel, RowSize};
 use crate::text::TextColor;
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{
-    CollectionEntriesHandle, CollectionEntryHandle, PopupTriggerHandle,
-};
+use beui_components_unstyled::{CollectionEntriesHandle, CollectionEntryHandle};
 use beui_view::primitives::VirtualList;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -19,11 +17,10 @@ use beui_view::types::{Align, Direction};
 
 /// The [`Collection`](super::Collection) it is placed in as rows along `direction`, down a column
 /// or side by side: the face of unstyled's `CollectionList`, which says how they are walked. A row
-/// is `size` large and shows its `leading`, boxed as large as a row's icon, its `content`, or
-/// without one its item's label over its description, and a button for its menu if the collection
-/// gives it one. It has no `Scroll` of its own: it goes among other things in one. Given an
-/// `item_size`, about how long a row is along `direction`, it builds only the rows in view, for a
-/// list too long to build whole.
+/// is `size` large and shows its `leading`, boxed as large as a row's icon, and its `content`, or
+/// without one its item's label over its description. It has no `Scroll` of its own: it goes among
+/// other things in one. Given an `item_size`, about how long a row is along `direction`, it builds
+/// only the rows in view, for a list too long to build whole.
 #[component]
 pub fn CollectionList<K>(
     keys: Prop<Vec<K>>,
@@ -154,9 +151,9 @@ where
                 };
             }
             let named = entry_test_id.call(handle.key.clone());
-            let (renaming, more) = (part_id(&named, "rename"), part_id(&named, "more"));
+            let renaming = part_id(&named, "rename");
             let face = view! {
-                <EntryFace handle renaming more size leading content />
+                <EntryFace handle renaming size leading content />
             };
             match margin {
                 None => face,
@@ -172,7 +169,6 @@ where
 fn EntryFace<K>(
     handle: CollectionEntryHandle<K>,
     renaming: String,
-    more: String,
     size: RowSize,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
@@ -183,13 +179,6 @@ where
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
     let renaming = store(renaming);
-    let more = handle.has_menu.then(|| {
-        view! {
-            <unstyled::CollectionEntryMenuButton @test_id={more}>|handle: PopupTriggerHandle|
-                <MenuButtonFace handle extent={size.menu()} glyph={size.menu_glyph()} />
-            </unstyled::CollectionEntryMenuButton>
-        }
-    });
     let leading = leading.map(|leading| leading.call(handle.clone()).into_run());
     view! {
         <unstyled::CollectionEntryArea>
@@ -243,7 +232,6 @@ where
                             />
                         </Show>
                     </ListItem>
-                    {more}
                 </List>
             </Frame>
         </unstyled::CollectionEntryArea>
