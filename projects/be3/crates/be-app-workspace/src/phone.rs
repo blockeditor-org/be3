@@ -7,7 +7,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockInfo, BlockParent};
+use be_sdk_beui::{BlockInfo, BlockParent, PickAnchor};
 use uuid::Uuid;
 
 use be_sdk_beui::beui::TextAlign;
@@ -124,7 +124,13 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
         };
         sheet.set(PhoneSheet::Closed);
         if let Some(reference) = workspace.info(id) {
-            apply(&workspace, &reference, container, action, None);
+            apply(
+                &workspace,
+                &reference,
+                container,
+                action,
+                PickAnchor::Centre,
+            );
         }
     };
     let new_here = move || {

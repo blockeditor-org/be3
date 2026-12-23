@@ -29,10 +29,7 @@ radius, border, translate, rotate, opacity):
   surface;
 - 3 single choices: `RadioGroup`, `SegmentedControl`, `Select`.
 
-**Geometry and states in public props:**
-- `SearchList`'s `list_height: f32`;
-- `Popover`'s `at: Pos2`;
-- Button's `capture_presses` and `press_focus`.
+**States in public props:** Button's `capture_presses` and `press_focus`.
 
 ## Done means
 
@@ -55,14 +52,7 @@ radius, border, translate, rotate, opacity):
 - `SegmentedControl` and `RadioGroup` stay components of their own, on the parts of
   `unstyled::Choice`, and there is no styled `Tabs`: more views than fit in segments are rows that
   open pages (projects/be3/decisions/beui_segments_do_not_collapse.md).
-- Semantic forms replace the geometry where a concept has one:
-  - popovers, tooltips, selects and context menus are anchored to a node or open at the pointer
-    that opened them, with no coordinates; a popover on a spot in a canvas takes a point in that
-    canvas's coordinates;
-  - a search list fills or takes a `Size`;
-  - interaction state is never a prop (Button's `capture_presses` and `press_focus`).
-
-  Props whose number is the honest value stay as they are.
+- Interaction state is never a prop (Button's `capture_presses` and `press_focus`).
 - Spacing keeps its sizes: `Page`, `Section` and `Form` decide the spacing that matters, and the
   rest is an app's own layout.
 
@@ -75,7 +65,6 @@ radius, border, translate, rotate, opacity):
 7. **One `Button` and one `Toolbar`.** The button with a role and an optional menu or popover,
    and the toolbar; every app moves. `SegmentedControl` and
    `RadioGroup` stay, on the shared parts of `unstyled::Choice`.
-8. **Semantic anchors.** Popups anchor to a node, at the pointer or at a canvas point.
 9. **Settings.** Move be-app-settings onto the settings components left. Depends on: step 5.
 
 Order: 7; projects/be3/plans/beui_collections.md; 5; the rest. Each step updates the guides for what it changes.

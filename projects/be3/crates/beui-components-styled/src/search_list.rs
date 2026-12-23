@@ -18,7 +18,7 @@ use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::tokens::{Padding, Size, Space};
 use crate::tooltip::Tooltip;
 
-const LIST_HEIGHT: f32 = 360.0;
+const LIST_HEIGHT: Size = Size::Custom(360.0);
 const SPACING: Space = Space::Sm;
 const TILE_PADDING: Space = Space::Sm;
 const TILE_SPACING: Space = Space::Xs;
@@ -32,7 +32,7 @@ pub fn SearchList(
     #[prop(default = create_signal(None))] highlighted: Signal<Option<String>>,
     #[prop(default = 1)] columns: Prop<usize>,
     #[prop(default = false)] focused: Prop<bool>,
-    #[prop(default = LIST_HEIGHT)] list_height: Prop<f32>,
+    #[prop(default = LIST_HEIGHT)] list_height: Prop<Size>,
     #[prop(default = false)] fill_height: Prop<bool>,
     #[prop(default = "Search".to_owned())] placeholder: Prop<String>,
     #[prop(default = "Search".to_owned())] label: Prop<String>,
@@ -46,7 +46,7 @@ pub fn SearchList(
     });
     let columns = create_memo(move || columns.get().max(1));
     let gridded = create_memo(move || columns.get() > 1);
-    let list_height = create_memo(move || list_height.get());
+    let list_height = create_memo(move || list_height.get().px());
     view! {
         <CommandPaletteList
             api

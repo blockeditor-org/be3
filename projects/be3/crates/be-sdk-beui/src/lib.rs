@@ -44,7 +44,7 @@ pub use docked::SavedDockLayout;
 pub use drags::Arrival;
 pub use editor::{
     Artifacts, Creation, Editor, KindsAbove, OrganizationLayers, OwnedEditor, SetKind,
-    ViewStateHandle, node_anchor,
+    ViewStateHandle,
 };
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
 pub use file_chooser::{ContentFileCreation, ContentFileReplace, FileChooser};

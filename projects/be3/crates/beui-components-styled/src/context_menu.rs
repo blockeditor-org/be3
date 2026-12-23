@@ -20,13 +20,13 @@ use beui_components_unstyled::{
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
 use beui_view::reactive::*;
-use beui_view::types::Pos2;
 use beui_view::types::TextAlign;
 use beui_view::types::Track;
 use beui_view::types::icons::{
     ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_DOT,
 };
 use beui_view::types::{Align, Align2, Direction};
+use beui_view::types::{Pos2, Vec2};
 
 const PADDING_HORIZONTAL: Space = Space::Lg;
 const PADDING_VERTICAL: Space = Space::Sm;
@@ -79,13 +79,14 @@ pub(crate) fn TextMenuParts(grow: Prop<f32>, children: Child) -> NodeId {
     }
 }
 
-/// A menu of its own beside `anchor`, or, without one, filling the window it is the menu of.
+/// A menu of its own beside `anchor`, or at the point `at` of it, in its own coordinates; without
+/// one, filling the window it is the menu of.
 #[component]
 pub fn MenuPopup(
     items: Children<MenuItem>,
-    anchor: Option<Prop<OverlayAnchor>>,
+    anchor: Option<NodeRef>,
+    #[prop(default = None)] at: Prop<Option<Vec2>>,
     #[prop(default = false)] open: Binding<bool>,
-    #[prop(default = None)] at: Binding<Option<Pos2>>,
     #[prop(default = false)] sheet: Prop<bool>,
     overlay: Option<NodeRef>,
 ) -> NodeId {
@@ -97,7 +98,13 @@ pub fn MenuPopup(
         true => Placement::Menu,
         false => Placement::Fill,
     };
-    let anchor = anchor.unwrap_or(Prop::Static(OverlayAnchor::Point(Pos2::ZERO)));
+    let at = create_memo(move || {
+        let at = at.get()?;
+        let shown = measure(anchor?.try_get()?).get()?;
+        Some(shown.rect.min + at)
+    });
+    let at = Binding::new(at, Callback::empty());
+    let anchor = anchor.map_or(OverlayAnchor::Point(Pos2::ZERO), OverlayAnchor::Node);
     view! {
         <unstyled::Menu items open at>||
             <List spacing=Space::None>

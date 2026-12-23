@@ -3205,7 +3205,7 @@ fn ProgramGrid() -> NodeId {
                     items={programs()}
                     query
                     columns
-                    list_height=240.0
+                    list_height=Size::Custom(240.0)
                     placeholder="Search programs"
                     label="Search programs"
                     id="demo.programs"

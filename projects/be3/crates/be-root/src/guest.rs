@@ -218,9 +218,6 @@ struct Root {
     /// The host's time zone as its last frame said it, in seconds east of UTC, which the lock
     /// screen's clock shows the time at.
     utc_offset: Rc<Cell<i32>>,
-    /// The area the toasts' document anchors them in, its whole surface, which follows the
-    /// window.
-    toast_area: Rc<Cell<Option<Signal<Rect>>>>,
     /// Its dialog, while it is open.
     dialog: Rc<RefCell<Option<Dialog>>>,
     /// What its input asked of the dialog, done with the next frame.
@@ -574,7 +571,6 @@ impl Root {
             secret: Rc::default(),
             secret_shown: Rc::default(),
             window: Rc::new(Cell::new(Window::default())),
-            toast_area: Rc::default(),
             utc_offset: Rc::default(),
             dialog: Rc::default(),
             asked: Rc::default(),
@@ -641,11 +637,6 @@ impl Root {
             if let Some(surface) = &mut *surface.borrow_mut() {
                 window.fill(surface);
             }
-        }
-        if let Some(toasts) = &mut *self.toasts.borrow_mut()
-            && let Some(area) = self.toast_area.get()
-        {
-            toasts.enter(|| area.set(window.clear()));
         }
         if let Some(dialog) = &mut *self.dialog.borrow_mut() {
             window.fill(&mut dialog.surface);
@@ -730,7 +721,6 @@ impl Root {
         let saved = Rc::clone(&self.saving);
         let clock_shown = Rc::clone(&self.clock_ahead);
         let clock_ahead = session::clock_ahead_toast(&self.core.borrow());
-        let toast_area = Rc::clone(&self.toast_area);
         let own_toasts = Rc::clone(&self.own_toasts);
         let cached = notices::Cached {
             host: Rc::clone(&self.host_notices),
@@ -742,8 +732,6 @@ impl Root {
             window.pixels_per_point,
             move || waker.wake(),
             move || {
-                let area = create_signal(window.clear());
-                toast_area.set(Some(area));
                 let toasts = create_signal(Vec::<Notice>::new());
                 shown.set(Some(toasts));
                 let own = create_signal(Vec::<OwnToast>::new());
@@ -767,7 +755,6 @@ impl Root {
                             own={own}
                             saving={saving}
                             clock_ahead={clock}
-                            area={area}
                         />
                     </Root>
                 }
