@@ -1236,6 +1236,11 @@ struct Open {
     /// The operations it submitted online or carried over a restart of the order, which may not
     /// have gone yet (`went`), oldest first, while they hold edits of `replay`
     /// (`refs::OpenEdits::submissions`): one opened again submits them as they were.
+    ///
+    /// One comes in as it is submitted online (`Replicas::submit`), as its replica carries it over
+    /// a restart (`Call::KeepCarried`), or from the device as the block opens. It goes once its
+    /// edits are in what the replica opens on (`given_up`), or as the order restarts past it, when
+    /// its replica carries what it held (`restarts`); never for how it was answered.
     submissions: Vec<be_block_client::KeptSubmission>,
     /// Whether one of `submissions` is not kept on the device yet: the next submission writes
     /// them ahead even if it submits no edit past those kept.
@@ -1433,7 +1438,7 @@ impl Open {
     /// this counter or another: the server may hold them, though it may have refused them, so
     /// this device numbers them in no order of its own, and the join, which says, has them given
     /// again. `submissions` does not say so, as it holds edits carried over a restart before
-    /// they go anywhere (`Call::KeepCarried`).
+    /// they go anywhere.
     fn went(&self, through: u64) -> bool {
         through <= self.submitted_through
     }
@@ -1846,6 +1851,9 @@ pub struct Replicas<H: Host> {
     /// (`ClientError::Locked` from `Peer::seal`), so a test can make a seal really fail.
     #[cfg(test)]
     pub(crate) failing_seals: usize,
+    /// How many writes ahead of a submission to come fail, as on a full disk.
+    #[cfg(test)]
+    pub(crate) failing_keeps: usize,
     /// Every rejoin is answered as one the connection failed.
     #[cfg(test)]
     pub(crate) failing_rejoins: bool,
@@ -1969,6 +1977,8 @@ impl<H: Host> Replicas<H> {
             flush_waits: false,
             #[cfg(test)]
             failing_seals: 0,
+            #[cfg(test)]
+            failing_keeps: 0,
             #[cfg(test)]
             failing_rejoins: false,
             #[cfg(test)]
@@ -7304,11 +7314,24 @@ impl<H: Host> Replicas<H> {
     }
 
     /// Hands a replica's submission to the block's order (`Peer::submit`), answering the replica
-    /// once the server numbered it, or at once when offline or when it fails. One refused for a
-    /// key this device does not hold yet (a share's grant reached it before the key, or before
-    /// the contact that sealed it) is held unanswered and the block taken for locked, until keys
-    /// arrive (`unlock`): the session is fine, so nothing would open the replica again to give
-    /// it again. Keys that arrived while it was refused submit it again at once.
+    /// once the server numbered it, or at once when offline or when it fails. The answer says who
+    /// sends its edits next:
+    ///
+    /// - `Held`, `Kept`: no one. The server's order holds them, or this device's own, whose seal
+    ///   the outbox takes.
+    /// - `NotTaken` (the server refused it, or it failed before it was sent): the replica, the
+    ///   same submission again, once it hears a seal, its timer fires or the device goes offline.
+    /// - `Unanswered` (the connection went before the answer, or before now with the edits sent
+    ///   (`Open::went`), or the block's edits were discarded): the opening the next join makes,
+    ///   unless the order it joins holds them.
+    /// - `Refused` (this account may not edit the block): no one; the replica gives them up.
+    /// - None, as its replica opened again since: that opening, which was given its edits.
+    ///
+    /// One refused for a key this device does not hold yet (a share's grant reached it before the
+    /// key, or before the contact that sealed it) is held unanswered and the block taken for
+    /// locked, until keys arrive (`unlock`) and the host submits it again: the session is fine, so
+    /// nothing would open the replica again to give it again. Keys that arrived while it was
+    /// refused submit it again at once.
     #[allow(clippy::too_many_arguments)]
     async fn submit(
         &mut self,
@@ -7336,6 +7359,10 @@ impl<H: Host> Replicas<H> {
             )
         });
         let through = submitted.map_or(0, |submitted| submitted.through);
+        let sent_before = self
+            .open
+            .get(&replica)
+            .map_or(0, |open| open.submitted_through);
         if online && let Some(open) = self.open.get_mut(&replica) {
             if through > open.submitted_through {
                 open.submitted_through = through;
@@ -7376,20 +7403,29 @@ impl<H: Host> Replicas<H> {
             && (open.unkept_submissions || open.submitted_through > open.kept_submitted_through)
         {
             kept = open.keep(peer).await.map(|_| ());
+            #[cfg(test)]
+            if let Some(left) = self.failing_keeps.checked_sub(1) {
+                self.failing_keeps = left;
+                kept = Err(ClientError::Store(be_block_store::StoreError::Io(
+                    std::io::Error::other("a test"),
+                )));
+            }
             if kept.is_ok() {
                 open.edits_changed = false;
             }
         }
         let submitted = match kept {
-            Err(error) if !matches!(error, ClientError::Locked(_)) => {
-                let unsent = be_sdk_type_api::host::Submitted::Unanswered(error.to_string());
-                self.modules
-                    .call(module, |connection| reply.send(connection, &unsent));
-                return;
-            }
             Ok(()) => peer.submit(block, tag, submission.clone(), online).await,
             Err(error) => Err(error),
         };
+        // It never went (`Open::went`): should the device go offline, it numbers these edits.
+        if submitted.is_err()
+            && let Some(open) = self.open.get_mut(&replica)
+            && open.submitted_through != sent_before
+        {
+            open.submitted_through = sent_before;
+            open.edits_changed = true;
+        }
         match submitted {
             Ok(be_block_client::peer::Submitted::Server(answer)) => {
                 self.relaying += 1;
@@ -7469,7 +7505,14 @@ impl<H: Host> Replicas<H> {
                 }
             }
             Err(error) => {
-                let unsent = be_sdk_type_api::host::Submitted::Unanswered(error.to_string());
+                let unsent = match error {
+                    // This device keeps none of the block's edits until a join says the account
+                    // may edit it again, which opens the replica again without this one.
+                    ClientError::Discarded(_) => {
+                        be_sdk_type_api::host::Submitted::Unanswered(error.to_string())
+                    }
+                    _ => be_sdk_type_api::host::Submitted::NotTaken(error.to_string()),
+                };
                 if !unreachable(&error) {
                     H::record(shared, error);
                 }

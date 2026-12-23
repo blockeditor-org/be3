@@ -103,6 +103,8 @@ mod an_edit_ordered_after_a_seal_is_given_once_to_a_restarted_replica;
 mod an_edit_sealed_beside_a_commit_waiting_in_the_outbox_is_merged_with_it;
 mod an_edit_sent_after_its_replica_made_a_clean_status_is_given_again_on_joining;
 mod an_edit_submitted_before_its_edits_were_kept_by_an_idle_pass_is_known_after_a_crash;
+mod an_edit_that_failed_before_it_was_sent_goes_again_while_connected;
+mod an_edit_that_failed_before_it_was_sent_is_numbered_offline;
 mod an_edit_typed_while_a_device_with_offline_edits_joins_reaches_the_server_once;
 mod an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once;
 mod an_editor_attached_when_its_replica_reopens_is_sent_the_content_again;
@@ -1165,6 +1167,33 @@ async fn carry_an_edit_over_a_restart(
     );
 
     (block, added)
+}
+
+/// Opens a new counter online and adds 1 in it as editor 7, whose submission fails as it is
+/// written ahead.
+async fn edit_that_failed_before_it_was_sent(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) -> Uuid {
+    use be_type_example_counter::CounterContent;
+    let block = peer
+        .create::<CounterContent>(BlockParent::Root)
+        .await
+        .expect("the counter is made");
+    replicas
+        .open((peer, shared), block, CounterContent::CONTENT_TYPE, true)
+        .await
+        .expect("the block opens");
+    replicas.pump((peer, shared)).await;
+    replicas.attach(block, 7, true);
+    replicas.failing_keeps = 1;
+    add_to_counter(replicas, block, 7, 1);
+    step_until_replicas(peer, shared, replicas, "failed the edit", |_, shared| {
+        shared.lock().unwrap().errors == ["store io failed: a test"]
+    })
+    .await;
+    block
 }
 
 /// On a device with no connection, restarts the order of a new `Tally` (a seal of a session state

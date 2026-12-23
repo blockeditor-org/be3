@@ -310,13 +310,13 @@ the connection a stopping stack closed.
   was lost is never made twice. The same holds across a stop or crash: the host
   keeps each open block's origin, `given_up`, the last edit it submitted online
   (`Open::submitted_through`), the editors' frames in `replay`, and each
-  operation submitted online that holds some of them, with its counter, `through`
-  and payload (`Open::submissions`) (`refs::OpenEdits`, sealed, written as they
+  operation submitted online, or carried over a restart to be, that holds some of them, with its
+  counter, `through` and payload (`Open::submissions`) (`refs::OpenEdits`, sealed, written as they
   change by `Replicas::keep_edits`, and before any submission that holds an edit
   past the `submitted_through` last written, or names a submission not kept yet
   (`Open::unkept_submissions`), goes out; a write that fails fails the
-  submission, except for a block's key not on the device yet, when the
-  submission waits and is written ahead when it goes again), and a replica
+  submission, which its replica sends again (`Submitted::NotTaken`), except for a block's key
+  not on the device yet, when the submission waits and is written ahead when it goes again), and a replica
   opened later is given them under that origin.
 
   Once joined, a replica submits the edits a kept submission holds as exactly
@@ -469,7 +469,8 @@ the connection a stopping stack closed.
   (`Open::went`) is never numbered offline, though the server may have refused it: it is
   answered `Submitted::Unanswered` and waits, and is given again once the replica joins, on what the
   order holds then (`an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once`). One
-  carried over a restart (`host.keep-carried`) that never went is numbered as any other.
+  carried over a restart (`host.keep-carried`) that never went is numbered as any other, as is one
+  that failed before it was sent. `Replicas::submit` says for each answer who sends the edits next.
 - **Draining on connect.** The worker drains the outbox in a task
   (`Tasks::sync`), merges each `Diverged` block (`Replicas::merge_diverged`:
   `Peer::reconcile`, then the module's three-way merge, published with the

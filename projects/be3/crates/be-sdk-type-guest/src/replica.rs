@@ -526,8 +526,8 @@ struct Sent<C: LiveEdit> {
     submitted_at: u64,
     /// How many seals it had heard as it last went (`Replica::seals_heard`).
     seals_heard: u64,
-    /// The server refused it for now: it goes again once a seal trims the journal, which may have
-    /// been full (`Replica::submit_not_taken`).
+    /// The order does not hold it: it was refused for now, or failed before it was sent. It goes
+    /// again (`Replica::submit_not_taken`).
     not_taken: bool,
 }
 
@@ -871,6 +871,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     resuming_past_seal: bool,
     /// The content of a heard seal that could not be read.
     seal_read_retry: Retry,
+    /// Submits again what the order did not take (`submit_not_taken`).
+    submit_retry: Retry,
     /// Asks to be opened again on the server's journal (`rejoin`), from the first until it is.
     rejoin_retry: Retry,
     /// The head this replica last published, whose content it holds.
@@ -1223,6 +1225,9 @@ where
         }
         // Read again as the jobs run (`run`).
         self.seal_read_retry.take_due(self.now);
+        if self.submit_retry.take_due(self.now) {
+            self.submit_not_taken(true);
+        }
         if self.rejoin_retry.take_due(self.now) {
             self.rejoin();
         }
@@ -1263,6 +1268,7 @@ where
             .chain(self.start_over_retry.at)
             .chain(self.merge_retry.at)
             .chain(self.seal_read_retry.at)
+            .chain(self.submit_retry.at)
             .chain(self.rejoin_retry.at)
             .chain(self.closing.map(|since| since + CLOSING_PATIENCE))
             .min()
@@ -1438,6 +1444,7 @@ where
             heard_seals: VecDeque::new(),
             resuming_past_seal: false,
             seal_read_retry: Retry::default(),
+            submit_retry: Retry::default(),
             rejoin_retry: Retry::default(),
             published: None,
             reconcile_after_restart: false,
@@ -2600,6 +2607,8 @@ where
                 self.seal_refused_at = None;
                 if self.state.is_made_up() {
                     self.drop_restarts();
+                    // What never went is numbered by this device, at once.
+                    self.submit_not_taken(true);
                 }
                 self.flush();
             }
@@ -2612,7 +2621,7 @@ where
                 self.heard_seals.push_back(seal);
                 self.resuming_past_seal = false;
                 self.take_heard_seal();
-                self.submit_not_taken();
+                self.submit_not_taken(false);
                 self.flush();
             }
             Input::Claim => self.claim(),
@@ -5386,11 +5395,13 @@ where
         });
     }
 
-    /// Submits again, each under its id, what the server did not take (`Sent::not_taken`), once a
-    /// seal was heard since it went.
-    fn submit_not_taken(&mut self) {
+    /// Submits again, each under its id, what the order did not take (`Sent::not_taken`): what
+    /// went before the last seal heard, as that seal trimmed the journal, which may have been
+    /// full, or all of it with `due`, as nothing else may tell that its cause passed (a write to
+    /// the device or the server's store that failed, say).
+    fn submit_not_taken(&mut self, due: bool) {
         for sent in &mut self.pending {
-            if !sent.not_taken || sent.seals_heard == self.seals_heard {
+            if !sent.not_taken || !(due || sent.seals_heard < self.seals_heard) {
                 continue;
             }
             sent.not_taken = false;
@@ -5446,6 +5457,11 @@ where
             self.jobs.push_back(Job::Unblocked);
             return;
         }
+        if matches!(outcome, Outcome::Held | Outcome::Kept)
+            && !self.pending.iter().any(|sent| sent.not_taken)
+        {
+            self.submit_retry.settled();
+        }
         match outcome {
             Outcome::Held => self.lacking.held(counter),
             Outcome::Kept => {}
@@ -5456,9 +5472,10 @@ where
                     .find(|sent| sent.id.counter == counter)
                 {
                     sent.not_taken = true;
+                    self.submit_retry.failed(self.now);
                 }
                 self.error(format!("an edit did not reach the session: {error}"));
-                self.submit_not_taken();
+                self.submit_not_taken(false);
             }
             // The order may hold it: the host opens the replica again once it is back in the
             // session, giving it again what this one had not had numbered. (One refused for a

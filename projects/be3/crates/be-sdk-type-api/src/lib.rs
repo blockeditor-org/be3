@@ -342,10 +342,10 @@ pub mod types {
 pub mod host {
     use super::types::ByteRange;
     use super::types::Description;
+    use super::types::JournalStart;
     use super::types::KeptSubmission;
     use super::types::LoadError;
     use super::types::Loaded;
-    use super::types::JournalStart;
     use super::types::Merging;
     use super::types::Recipients;
     use super::types::Status;
@@ -437,8 +437,8 @@ pub mod host {
         /// Numbered in this device's own order, offline: the server lacks it
         /// until a commit that holds it reaches it.
         Kept,
-        /// The server refused it for now (its journal is full, say), so the order
-        /// lacks it: the replica may submit it again.
+        /// The order lacks it: the server refused it for now (its journal is full,
+        /// say), or it failed before it was sent. The replica submits it again.
         NotTaken(String),
         /// Nothing says whether the order holds it: the connection went before the
         /// server answered, say. Submitted again it might be numbered twice, so it
