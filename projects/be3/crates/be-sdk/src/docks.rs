@@ -29,6 +29,11 @@ impl EditorHost {
         self.changed_docks();
     }
 
+    pub(crate) fn declares_dock(&self, view: ViewId) -> bool {
+        let docks = self.docks.borrow();
+        docks.declared.get(&view).is_some_and(Option::is_some)
+    }
+
     pub fn request_dock(&self, view: ViewId, request: DockRequest) {
         let mut docks = self.docks.borrow_mut();
         docks.used = true;

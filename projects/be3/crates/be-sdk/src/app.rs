@@ -133,6 +133,8 @@ pub struct ShownView {
     pub windows: bool,
     pub fit: bool,
     pub docked: bool,
+    /// The host draws over it: the dock it declares is hosted there.
+    pub covered: bool,
     pub host_place: Option<String>,
     pub anchor_space: Option<AnchorSpace>,
     pub origin: Option<Pos2>,

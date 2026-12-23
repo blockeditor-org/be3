@@ -881,6 +881,7 @@ impl EditorSession {
             windows: state.is_some_and(|state| state.windows),
             fit: state.is_some_and(|state| state.fit),
             docked: state.is_some_and(|state| state.docked),
+            covered: state.is_some_and(|state| state.docked) && self.host.declares_dock(view),
             host_place: state.and_then(|state| state.host_place.clone()),
             anchor_space: state.and_then(|state| state.anchor_space),
             origin: state.and_then(|state| state.origin),

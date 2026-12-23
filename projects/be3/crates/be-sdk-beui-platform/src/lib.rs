@@ -304,7 +304,7 @@ impl ModuleRunner {
                     self.runner.context(),
                     window,
                     region.anchor_space,
-                    region.docked,
+                    region.covered,
                     ratio,
                 );
                 let raster = match region.raster.is_finite() && region.raster > 0.0 {
