@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use be_sdk_beui::{
     AppEditor, BeuiRoot, ChildBlock, ChildBlockHandle, ChildContent, ChildMode, ChildState,
     ChildTarget, Editor, EditorHost, OwnedEditor,
@@ -61,6 +63,7 @@ mod ctrl_z_undoes_the_block_through_the_frames_undo;
 mod dragging_a_popped_out_bars_grip_lifts_it_out_of_its_window_and_opens_no_menu;
 mod edits_from_elsewhere_land_in_order;
 mod every_failure_an_editor_reports_reaches_the_host_in_order;
+mod instances_whose_docks_hold_other_tabs_do_not_go_on_following_each_other;
 mod keep_hosting_is_in_the_frame_menu_while_this_device_hosts_the_block;
 mod narrowing_one_kind_of_block_watch_keeps_the_others;
 mod offline_the_peers_are_gone_and_back_online_nothing_is_left_to_send;

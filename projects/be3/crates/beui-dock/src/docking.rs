@@ -1557,7 +1557,7 @@ pub fn Docking(
             (link, true, slot.is_local())
         }
     };
-    let keeper = match local {
+    let keeper = match nests {
         true => use_context::<DockKeeper>().and_then(|keeper| keeper.claim()),
         false => None,
     };
@@ -1674,11 +1674,16 @@ pub fn Docking(
         });
     }
     if let Some(keep) = keeper {
-        keep(DockKept {
-            layout: create_memo(move || layout.state_snapshot()),
+        keep(local.then(|| DockKept {
+            layout: create_memo(move || {
+                hosted.with(|hosted| match hosted {
+                    Some(hosted) => hosted.state.clone(),
+                    None => layout.state_snapshot(),
+                })
+            }),
             keys: create_memo(move || found.with(|found| found.own_keys())),
             restore: Callback::new(move |state: DockState| layout.keep_state(state)),
-        });
+        }));
     }
     let inner = layout.inner;
     let withdrawing = Rc::clone(&link);
