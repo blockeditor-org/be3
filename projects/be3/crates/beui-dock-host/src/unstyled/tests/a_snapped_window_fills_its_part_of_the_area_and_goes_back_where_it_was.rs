@@ -1,4 +1,5 @@
 use super::*;
+use beui_dock::DockSnap;
 
 #[test]
 fn a_snapped_window_fills_its_part_of_the_area_and_goes_back_where_it_was() {

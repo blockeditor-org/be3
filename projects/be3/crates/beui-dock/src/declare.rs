@@ -13,6 +13,7 @@ use beui_view::types::{Direction, Image, Rect, Vec2};
 #[derive(Clone, Copy)]
 pub(crate) struct DialogParts {
     pub(crate) title: Memo<String>,
+    pub(crate) notice: Memo<Option<String>>,
     pub(crate) icon: Memo<Option<Glyph>>,
     pub(crate) size: Memo<Vec2>,
     pub(crate) modal: Memo<bool>,
@@ -24,6 +25,7 @@ pub(crate) struct DialogParts {
 impl DialogParts {
     pub(crate) fn alive(&self) -> bool {
         self.title.is_alive()
+            && self.notice.is_alive()
             && self.icon.is_alive()
             && self.size.is_alive()
             && self.modal.is_alive()
@@ -245,9 +247,11 @@ pub(crate) enum EntryKind {
         unread: Memo<u32>,
         on_close: Option<Callback<()>>,
         back_closes: bool,
+        may_fullscreen: Memo<bool>,
         see_through: bool,
         bare: bool,
         group: Memo<Option<String>>,
+        notice: Memo<Option<String>>,
         content: BuildFn<NodeId>,
     },
     Group {
@@ -350,12 +354,13 @@ pub fn DockWindow(
 /// not part of the `DockState`, is never dragged and never saved; a key declared both as a dialog
 /// and as a tab is only a dialog. `modal` blocks only the parent's panel: a press there flashes the
 /// innermost modal dialog, unless `dismiss_on_outside_press` closes it, and the parent's tab label
-/// shows a waiting dot.
+/// shows a waiting dot. While there is a `notice`, its header shows that in place of the title.
 #[component]
 pub fn DockDialog<K>(
     id: K,
     parent: Prop<K>,
     title: Prop<String>,
+    #[prop(default = None)] notice: Prop<Option<String>>,
     #[prop(default = None)] icon: Prop<Option<Glyph>>,
     size: Prop<Vec2>,
     #[prop(default = false)] modal: Prop<bool>,
@@ -372,6 +377,7 @@ where
             parent: create_memo(move || DockId::of(&parent.get())),
             parts: DialogParts {
                 title: create_memo(move || title.get()),
+                notice: create_memo(move || notice.get()),
                 icon: create_memo(move || icon.get()),
                 size: create_memo(move || size.get()),
                 modal: create_memo(move || modal.get()),
@@ -423,7 +429,10 @@ where
 /// the program). `see_through` shows what is drawn under the dock, so nothing fills behind it and it
 /// never floats into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen
-/// reader) when it is not zero: what is unread in a tab's block. `picture` is not carried across apps.
+/// reader) when it is not zero: what is unread in a tab's block. `notice` shows in place
+/// of the title while there is one, such as how to come back from what the tab does with the
+/// pointer. `may_fullscreen` adds Full screen / Leave full screen to the tab's menu; the dock binds
+/// no key to leave it, so content that enters it some other way offers its own way out.
 #[component]
 pub fn DockTab(
     id: Option<DockId>,
@@ -433,9 +442,11 @@ pub fn DockTab(
     #[prop(default = 0)] unread: Prop<u32>,
     on_close: Option<Callback<()>>,
     #[prop(default = true)] back_closes: bool,
+    #[prop(default = false)] may_fullscreen: Prop<bool>,
     #[prop(default = false)] see_through: bool,
     #[prop(default = false)] bare: bool,
     #[prop(default = None)] group: Prop<Option<String>>,
+    #[prop(default = None)] notice: Prop<Option<String>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockEntry {
     DockEntry {
@@ -447,9 +458,11 @@ pub fn DockTab(
             unread: create_memo(move || unread.get()),
             on_close,
             back_closes,
+            may_fullscreen: create_memo(move || may_fullscreen.get()),
             see_through,
             bare,
             group: create_memo(move || group.get()),
+            notice: create_memo(move || notice.get()),
             content,
         },
     }

@@ -21,6 +21,8 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
         back_closes: true,
         unread: 0,
         group: None,
+        notice: None,
+        may_fullscreen: false,
     };
     let declare = |name: &str, held: DockDeclaredTab| {
         let declaration = DockDeclaration {
@@ -75,6 +77,9 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
             fullscreen: None,
             mode: DockMode::Tiled,
             covers: Vec::new(),
+            area: None,
+            windows: Vec::new(),
+            called: None,
             state,
         },
         &paths,

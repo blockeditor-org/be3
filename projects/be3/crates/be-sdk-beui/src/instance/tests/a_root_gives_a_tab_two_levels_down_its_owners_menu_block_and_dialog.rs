@@ -61,6 +61,10 @@ fn one(key: &str, tab: u64, menu: &[&str]) -> DockDeclaration {
             closable: false,
             back_closes: true,
             unread: 0,
+            group: None,
+            notice: None,
+            picture: None,
+            may_fullscreen: false,
             view,
         }],
         dialogs: Vec::new(),
@@ -84,6 +88,7 @@ fn a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog() {
         size: Vec2 { x: 160.0, y: 90.0 },
         modal: false,
         dismiss_on_outside_press: false,
+        notice: None,
         closable: true,
     });
     let mut middle = one("middle", 6, &[]);

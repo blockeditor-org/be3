@@ -10,7 +10,7 @@ use beui_view::types::icons::{
 };
 use beui_view::types::{Pos2, Rect, Vec2};
 
-use super::{DockHostLayout, DockSnap, DockState, TabId, standing_in};
+use super::{DockHostLayout, DockSnap, DockState, DockWindowPlace, TabId, standing_in};
 use beui_dock_state::SurfaceId;
 
 pub struct DockWindowActions {
@@ -146,6 +146,96 @@ impl DockHostLayout {
         if let Some(snap) = snap {
             self.snap_window(tab, snap, to);
         }
+    }
+
+    /// The display `display` in the dock's coordinates: whole, for a dock given no areas.
+    fn display(&self, display: u32) -> Option<DockArea> {
+        match self.areas.with(Vec::is_empty) {
+            true => (display == 0).then(|| DockArea {
+                screen: Rect::from_min_size(Pos2::ZERO, self.area().max.to_vec2()),
+                work: self.area(),
+            }),
+            false => self
+                .areas
+                .with(|areas| areas.get(display as usize).copied()),
+        }
+    }
+
+    /// Puts the window of `tab` at `place` (`DockRequest::PlaceWindow`), inside the display's work
+    /// area. A display there is none of leaves it where it is.
+    pub(crate) fn put_window(&self, tab: TabId, place: DockWindowPlace) {
+        let display = |display| untrack(|| self.display(display));
+        match place {
+            DockWindowPlace::Hidden => self.hide_window(tab),
+            DockWindowPlace::Snapped {
+                snap,
+                display: number,
+            } => {
+                let Some(area) = display(number) else {
+                    return;
+                };
+                self.show(tab);
+                if untrack(|| self.area_of_window(tab)) != Some(number as usize) {
+                    self.move_to_area(tab, number as usize);
+                }
+                self.snap_window(tab, snap, area.work);
+            }
+            DockWindowPlace::At {
+                rect,
+                display: number,
+            } => {
+                let Some(area) = display(number) else {
+                    return;
+                };
+                self.show(tab);
+                let rect = rect.translate(area.screen.min.to_vec2());
+                let size = rect.size().min(area.work.size());
+                let room = area.work.max - size;
+                let min = Pos2::new(
+                    rect.min.x.min(room.x).max(area.work.min.x),
+                    rect.min.y.min(room.y).max(area.work.min.y),
+                );
+                self.place_window(tab, Rect::from_min_size(min, size));
+            }
+        }
+    }
+
+    /// Where the floating window of each tab in one is (`DockHosted::windows`).
+    pub(crate) fn window_places(&self) -> Vec<(TabId, DockWindowPlace)> {
+        let windows: Vec<(Vec<TabId>, bool)> = self.state.with(|state| {
+            state
+                .windows()
+                .into_iter()
+                .map(|window| (state.surface_tabs(window), state.is_hidden(window)))
+                .collect()
+        });
+        let mut places = Vec::new();
+        for (tabs, hidden) in windows {
+            let place = match hidden {
+                true => Some(DockWindowPlace::Hidden),
+                false => self.shown_place(&tabs),
+            };
+            places.extend(
+                place
+                    .into_iter()
+                    .flat_map(|place| tabs.iter().map(move |tab| (*tab, place))),
+            );
+        }
+        places
+    }
+
+    fn shown_place(&self, tabs: &[TabId]) -> Option<DockWindowPlace> {
+        let first = *tabs.first()?;
+        let rect = self.window_rect(first)?;
+        let display = self.area_of_window(first)? as u32;
+        if let Some(snap) = tabs.iter().find_map(|tab| self.window_snap(*tab)) {
+            return Some(DockWindowPlace::Snapped { snap, display });
+        }
+        let corner = self.display(display)?.screen.min;
+        Some(DockWindowPlace::At {
+            rect: rect.translate(-corner.to_vec2()),
+            display,
+        })
     }
 
     pub fn step_area(&self, tab: TabId, backwards: bool) {

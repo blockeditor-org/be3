@@ -13,6 +13,7 @@ fn the_root_places_a_descendants_dialog_and_empty_pane_bodies() {
         size: Vec2 { x: 200.0, y: 100.0 },
         modal: false,
         dismiss_on_outside_press: false,
+        notice: None,
         closable: true,
     });
     if let DockItemKind::Pane(pane) = &mut inner.tree.items[0].kind {

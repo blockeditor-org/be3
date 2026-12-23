@@ -29,6 +29,9 @@ fn a_hosted_state_waiting_for_the_editor_is_replaced_by_the_latest() {
                 },
                 covers: Vec::new(),
                 restored: 0,
+                area: None,
+                windows: Vec::new(),
+                called: None,
             }),
         })
     };
