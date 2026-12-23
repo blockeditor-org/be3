@@ -706,6 +706,8 @@ pub struct EditorHost {
     module: Rc<RefCell<std::rc::Weak<crate::module::ModuleState>>>,
     saved_settings: Rc<RefCell<Vec<u8>>>,
     pub(crate) docks: Rc<RefCell<crate::docks::Docks>>,
+    /// The docks of the children it placed.
+    pub(crate) child_docks: Rc<RefCell<be_sdk_api::ChildDocks>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

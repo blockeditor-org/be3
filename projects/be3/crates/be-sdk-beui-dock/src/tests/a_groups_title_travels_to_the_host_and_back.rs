@@ -1,4 +1,7 @@
 use super::*;
+use beui::dock::{
+    DockDeclaredGroup, DockDeclaredTab, DockSpec, DockSpecEntry, DockSpecNode, DockSpecPane,
+};
 
 fn pane(key: &str, entries: Vec<DockSpecEntry>) -> DockSpecNode {
     DockSpecNode::Pane(DockSpecPane {

@@ -1,0 +1,14 @@
+[package]
+name = "be-sdk-beui-dock"
+description = "beui's dock across the app protocol: its declarations, requests and reports as be-sdk-api's, and hosting in a beui dock what a child declares"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+be-sdk-api = { path = "../be-sdk-api" }
+beui = { path = "../beui" }
+
+[lints]
+workspace = true
