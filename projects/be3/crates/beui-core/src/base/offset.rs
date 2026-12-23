@@ -205,8 +205,10 @@ impl OffsetNode {
         for _ in 0..ANCHOR_DEPTH {
             match above.filter(|above| *above != host) {
                 Some(node) => {
-                    let by = doc.arena.get(node).scroll_anchor_shift();
-                    shift += by.map_or(0.0, |by| self.direction.main(by));
+                    let element = doc.arena.get(node);
+                    let by = element.scroll_anchor_shift().unwrap_or(Vec2::ZERO);
+                    let inset = element.scroll_anchor_inset();
+                    shift += self.direction.main(by + inset);
                     above = doc.arena.parent(node);
                 }
                 None => break,
@@ -265,7 +267,7 @@ impl OffsetNode {
             return None;
         }
         let mut anchor = self.child?;
-        let mut shift = 0.0;
+        let (mut shift, mut insets) = (0.0, 0.0);
         for _ in 0..ANCHOR_DEPTH {
             if doc.is_culled(anchor) {
                 break;
@@ -284,14 +286,17 @@ impl OffsetNode {
                     })
             });
             match next {
-                Some(next) => (anchor, shift) = (next, within),
+                Some(next) => {
+                    insets += self.direction.main(element.scroll_anchor_inset());
+                    (anchor, shift) = (next, within);
+                }
                 None => break,
             }
         }
         self.content_start(out, host, anchor)
             .map(|start| OffsetAnchor {
                 id: anchor,
-                start: start - shift,
+                start: start - shift - insets,
             })
     }
 }
