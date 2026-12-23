@@ -41,7 +41,7 @@ function atLocker() { const j = game.job; if (!P.train && P.in === j.b && Math.r
 const liftRows = b => { const n = b.hi - b.lo + 1, cols = n > 13 ? 2 : 1, per = Math.ceil(n / cols), rh = Math.min(74, 920 / per), cw = 1040 / cols; return { n, cols, per, rh, cw, cell: f => { const i = b.hi - f; return [24 + (i / per | 0) * cw, 150 + (i % per) * rh]; } }; };
 let hover = null;
 function aim(nx = 0, ny = 0) { // floor under the crosshair or under a tap, in normalised device coordinates
-  if (!lift.riding || game.map) return null; const m = disp.liftMesh; carMesh.updateMatrixWorld(true); const o = camera.position.clone(), d = new THREE.Vector3(nx, ny, .5).unproject(camera).sub(o).normalize(), inv = m.matrixWorld.clone().invert(); o.applyMatrix4(inv); d.transformDirection(inv); if (d.z >= -.01) return null;
+  if (!lift.riding || game.map) return null; const m = disp.liftMesh; carMesh.updateMatrixWorld(true); camera.updateMatrixWorld(); /* the car has moved since the last picture */ const o = camera.position.clone(), d = new THREE.Vector3(nx, ny, .5).unproject(camera).sub(o).normalize(), inv = m.matrixWorld.clone().invert(); o.applyMatrix4(inv); d.transformDirection(inv); if (d.z >= -.01) return null;
   const t = -o.z / d.z, px = (o.x + d.x * t) / 1.36 + .5, py = .5 - (o.y + d.y * t) / 1.36; if (t > 3 || t < 0 || px < 0 || px > 1 || py < 0 || py > 1) return null; const L = liftRows(lift.b), X = px * 1088, Y = py * 1088, c = Math.floor((X - 24) / L.cw), r = Math.floor((Y - 150) / L.rh); if (c < 0 || c >= L.cols || r < 0 || r >= L.per) return null; const f = lift.b.hi - (c * L.per + r); return f < lift.b.lo ? null : f;
 }
 function drawLift() {
