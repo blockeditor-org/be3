@@ -4342,6 +4342,9 @@ pub mod desktop {
             pub program: Option<String>,
             pub command: Vec<String>,
             pub launch: Option<u64>,
+            /// Whether something else started the program, so that ending it (`end-program`)
+            /// only closes its windows and it may run on.
+            pub foreign: bool,
         }
 
         /// What an entry is: a program's window, or one whole display.

@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::os::fd::OwnedFd;
 use std::process::{Command as Process, Stdio};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -467,25 +468,19 @@ impl Compositor {
             .into_iter()
             .any(|other| state.client_pid(other) == pid && state.responding(other));
         if let Some(pid) = pid.and_then(rustix::process::Pid::from_raw)
+            && let Some(process) = state.client_process(id)
             && !shared
         {
-            self.end_launched(pid);
+            self.end_launched(pid, &process);
         }
         self.server.state.disconnect(id);
         self.forced = true;
     }
 
-    fn end_launched(&self, pid: rustix::process::Pid) -> bool {
-        let Ok(process) = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty())
-        else {
-            return false;
-        };
-        self.launched(pid)
-            && rustix::process::pidfd_send_signal(&process, rustix::process::Signal::KILL).is_ok()
-    }
-
-    fn launched(&self, pid: rustix::process::Pid) -> bool {
+    /// Kills `process`, which is `pid`, where the compositor launched it.
+    fn end_launched(&self, pid: rustix::process::Pid, process: &OwnedFd) -> bool {
         self.launch_of(pid).is_some()
+            && rustix::process::pidfd_send_signal(process, rustix::process::Signal::KILL).is_ok()
     }
 
     fn launch_of(&self, pid: rustix::process::Pid) -> Option<Option<u64>> {
@@ -508,8 +503,10 @@ impl Compositor {
             .state
             .client_pid(id)
             .and_then(rustix::process::Pid::from_raw);
+        let launch = pid.and_then(|pid| self.launch_of(pid));
         let origin = Origin {
-            launch: pid.and_then(|pid| self.launch_of(pid)).flatten(),
+            foreign: launch.is_none(),
+            launch: launch.flatten(),
             command: pid.map(command_line).unwrap_or_default(),
         };
         self.origins.borrow_mut().insert(id, origin.clone());
@@ -541,6 +538,7 @@ impl Compositor {
                     icon: state.icon(id),
                     inhibits_shortcuts: state.inhibits_shortcuts(id),
                     pointer: state.held_pointer(id),
+                    foreign: origin.foreign,
                     launch: origin.launch,
                     command: origin.command,
                 })
@@ -1241,6 +1239,7 @@ impl Compositor {
 
 #[derive(Clone)]
 struct Origin {
+    foreign: bool,
     launch: Option<u64>,
     command: Vec<String>,
 }

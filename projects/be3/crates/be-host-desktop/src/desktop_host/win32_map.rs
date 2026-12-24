@@ -335,6 +335,7 @@ pub fn known_window(
             program: entry.origin.program.clone(),
             command: entry.origin.command.clone(),
             launch: entry.origin.launch,
+            foreign: false,
         },
         note: told(snapshot, entry, notes),
         menu: None,

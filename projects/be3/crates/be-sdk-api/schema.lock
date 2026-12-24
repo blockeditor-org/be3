@@ -2651,6 +2651,7 @@ struct WindowOrigin
   1 program
   2 command
   3 launch
+  4 foreign
 
 struct WindowOver
   1 view

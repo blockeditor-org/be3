@@ -46,6 +46,7 @@ pub fn WorkspaceDialogs(workspace: Workspace) -> NodeId {
             <ExportDialog workspace />
             <UnlinkDialog workspace />
             <UnreadableLayoutDialog workspace />
+            <EndProgramDialog workspace />
         </List>
     }
 }
@@ -119,10 +120,9 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
     }
 }
 
-/// Asks whether to end a program that stopped answering (`Workspace::ask_to_end_program`), for a
-/// shell that shows program windows.
+/// Asks whether to end a program that stopped answering (`Workspace::ask_to_end_program`).
 #[component]
-pub fn EndProgramDialog(workspace: Workspace) -> NodeId {
+fn EndProgramDialog(workspace: Workspace) -> NodeId {
     let dialog = workspace.dialog;
     let tab = create_memo(move || match dialog.get() {
         Some(OpenDialog::EndProgram(tab)) => Some(tab),
@@ -143,6 +143,17 @@ pub fn EndProgramDialog(workspace: Workspace) -> NodeId {
         let name = tab.get().and_then(|tab| workspace.program_title(tab));
         format!("End {}?", name.as_deref().unwrap_or("this program"))
     });
+    let lost = create_memo(move || {
+        match tab.get().is_some_and(|tab| workspace.program_foreign(tab)) {
+            true => {
+                "It isn't responding. Its windows close, but it may go on running: it wasn't started from here."
+            }
+            false => {
+                "It isn't responding. Ending it closes all its windows, and whatever it hasn't saved is lost."
+            }
+        }
+        .to_owned()
+    });
     view! {
         <Dialog
             open={move || tab.with(Option::is_some)}
@@ -161,9 +172,7 @@ pub fn EndProgramDialog(workspace: Workspace) -> NodeId {
             ]}
             on_dismiss={move || workspace.close_dialog()}
         >
-            <DialogMessage
-                text="It isn't responding. Ending it closes all its windows, and whatever it hasn't saved is lost."
-            />
+            <DialogMessage text={lost} />
         </Dialog>
     }
 }

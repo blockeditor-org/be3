@@ -1,8 +1,10 @@
 use std::time::{Duration, Instant};
 
 use be_lib_ui_types::KeyboardConfig;
+use rustix::process::{PidfdFlags, pidfd_open};
 use smithay::backend::renderer::utils::{RendererSurfaceStateUserData, on_commit_buffer_handler};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -178,6 +180,19 @@ fn rectangle(rect: beui::Rect) -> Rectangle<i32, Logical> {
 #[derive(Default)]
 pub struct ClientState {
     pub compositor: CompositorClientState,
+    /// The process that connected, held so that its number is never taken for another's.
+    process: Option<OwnedFd>,
+}
+
+impl ClientState {
+    pub(crate) fn connected(stream: &UnixStream) -> Self {
+        let process = rustix::net::sockopt::socket_peercred(stream)
+            .and_then(|peer| pidfd_open(peer.pid, PidfdFlags::empty()));
+        Self {
+            compositor: CompositorClientState::default(),
+            process: process.ok(),
+        }
+    }
 }
 
 impl ClientData for ClientState {
@@ -936,6 +951,13 @@ impl State {
         }
         let client = self.client(id)?;
         Some(client.get_credentials(&self.handle).ok()?.pid)
+    }
+
+    /// The process that connected as the client of `id`: none for an X11 program's window.
+    pub(crate) fn client_process(&self, id: WindowId) -> Option<OwnedFd> {
+        let client = self.client(id)?;
+        let process = client.get_data::<ClientState>()?.process.as_ref()?;
+        process.try_clone().ok()
     }
 
     pub fn disconnect(&mut self, id: WindowId) {
