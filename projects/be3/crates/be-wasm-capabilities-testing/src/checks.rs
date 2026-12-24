@@ -5,8 +5,10 @@
 //! spawns.
 
 use std::{
+    cell::RefCell,
     future::{Future, poll_fn},
     pin::pin,
+    rc::Rc,
     task::Poll,
 };
 
@@ -71,6 +73,11 @@ pub fn command(name: &str, below: u32, given: &Given) -> Vec<u8> {
     [crate::RUN, crate::CHECK, words.as_bytes(), &given.module].concat()
 }
 
+thread_local! {
+    /// The instance that runs the checks for one asked to have a child do it, the same for each.
+    static CHILD: RefCell<Option<Rc<Instance>>> = const { RefCell::new(None) };
+}
+
 /// Runs what `command` asked, `words` being what follows `CHECK`.
 pub(crate) async fn asked(words: &[u8]) -> Result<String, String> {
     let mut parts = words.splitn(5, |byte| *byte == b'\n');
@@ -89,7 +96,14 @@ pub(crate) async fn asked(words: &[u8]) -> Result<String, String> {
     match below.checked_sub(1) {
         None => run(&name, given).await?,
         Some(below) => {
-            let child = Instance::new(Module::Named(ENTRY.to_owned()), config(below));
+            let child = CHILD.with_borrow_mut(|child| {
+                Rc::clone(child.get_or_insert_with(|| {
+                    Rc::new(Instance::new(
+                        Module::Named(ENTRY.to_owned()),
+                        config(below),
+                    ))
+                }))
+            });
             let report = reported(&child, command(&name, below, &given)).await?;
             if report != PASSED {
                 return Err(report);

@@ -60,37 +60,52 @@ const PATIENT: Duration = Duration::from_secs(30);
 pub async fn run(group: String) -> Result<String, JsValue> {
     be_wasm_threads::initialize_page();
     let mut passed = Vec::new();
+    // Each by its name, which a page that runs out of time is failed with (`began`).
+    macro_rules! checks {
+        ($($check:ident),* $(,)?) => {{
+            $(
+                began(stringify!($check));
+                passed.push($check().await?);
+            )*
+        }};
+    }
     match group.as_str() {
-        "rest" => {
-            passed.push(a_frame_waits_for_its_child_and_shows_it().await?);
-            passed.push(a_frame_past_its_deadline_draws_without_the_child_it_waits_for().await?);
-            passed.push(a_root_with_something_to_step_between_frames_wakes_its_page().await?);
-            passed.push(a_root_that_keeps_waking_itself_stops_at_its_patience().await?);
-            passed.push(a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks().await?);
-            passed.push(a_module_that_imports_more_than_a_pure_guest_may_runs_as_none().await?);
-            passed.push(a_module_that_cannot_be_fetched_fails_to_start().await?);
-            passed.push(a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively().await?);
-            passed.push(a_guest_that_breaks_the_abi_is_stopped_with_why().await?);
-            passed.push(an_instance_granted_timers_sleeps_on_its_workers_clock().await?);
-            passed.push(a_crashed_instance_lets_go_of_its_sockets().await?);
-            passed.push(an_instance_granted_the_network_reaches_it_from_its_worker().await?);
-            passed.push(an_instance_granted_sound_plays_it_through_the_page().await?);
-            passed.push(a_running_instance_is_granted_sound_and_has_it_taken_back().await?);
-            passed.push(a_request_its_instance_lets_go_of_is_aborted().await?);
-            passed.push(
-                an_instance_granted_files_keeps_them_in_the_origin_private_file_system().await?,
-            );
-            passed.push(
-                two_live_instances_granted_the_same_files_write_and_read_each_others().await?,
-            );
-            passed.push(a_second_linked_root_waits_for_the_first_to_go().await?);
-        }
+        "rest" => checks![
+            a_frame_waits_for_its_child_and_shows_it,
+            a_frame_past_its_deadline_draws_without_the_child_it_waits_for,
+            a_root_with_something_to_step_between_frames_wakes_its_page,
+            a_root_that_keeps_waking_itself_stops_at_its_patience,
+            a_root_that_keeps_waking_itself_lets_the_page_run_its_tasks,
+            a_module_that_imports_more_than_a_pure_guest_may_runs_as_none,
+            a_module_that_cannot_be_fetched_fails_to_start,
+            a_module_from_bytes_is_answered_a_pure_guests_wasi_as_natively,
+            a_guest_that_breaks_the_abi_is_stopped_with_why,
+            an_instance_granted_timers_sleeps_on_its_workers_clock,
+            a_crashed_instance_lets_go_of_its_sockets,
+            an_instance_granted_the_network_reaches_it_from_its_worker,
+            an_instance_granted_sound_plays_it_through_the_page,
+            a_running_instance_is_granted_sound_and_has_it_taken_back,
+            a_request_its_instance_lets_go_of_is_aborted,
+            an_instance_granted_files_keeps_them_in_the_origin_private_file_system,
+            two_live_instances_granted_the_same_files_write_and_read_each_others,
+            a_second_linked_root_waits_for_the_first_to_go,
+        ],
         "root" => passed.push(a_sandbox_passes_every_check(0).await?),
         "app" => passed.push(a_sandbox_passes_every_check(1).await?),
         "child" => passed.push(a_sandbox_passes_every_check(2).await?),
         _ => return Err(format!("no checks are named {group:?}").into()),
     }
     Ok(passed.join("; "))
+}
+
+/// Tells page-test.mjs which check the page is in.
+fn began(check: &str) {
+    let global = js_sys::global();
+    if let Ok(began) = js_sys::Reflect::get(&global, &"began".into())
+        && let Ok(began) = began.dyn_into::<Function>()
+    {
+        let _ = began.call1(&global, &check.into());
+    }
 }
 
 /// What the page gives its root: the files of the bundle, room for what any root spawns, timers,
@@ -482,6 +497,7 @@ async fn a_sandbox_passes_every_check(below: u32) -> Result<String, JsValue> {
             guest::Instance::new(Module::Named(ENTRY.to_owned()), checks::config(below))
         });
         for name in CHECKS {
+            began(name);
             let checked = match &holder {
                 None => checks::run(name, given.clone()).await,
                 Some(holder) => {

@@ -4,7 +4,8 @@
 //   node page-test.mjs DIR
 //
 // DIR is served as it is, and its index.html sets globalThis.outcome to a
-// promise of { passed: true, message } or { error }. The browser is BE3_CHROME
+// promise of { passed: true, message } or { error }. `began(check)` says which of its checks it
+// is in from now on, which a page that runs out of time is failed with. The browser is BE3_CHROME
 // when set, else Playwright's Chromium, as for projects/be3/buck/program/web-test.mjs.
 // `await deliverPush(text)` delivers a push whose
 // payload is `text` to its service worker, as a push service would (DevTools
@@ -27,6 +28,21 @@ const temporary = await mkdtemp("/tmp/be3-page-test-");
 // Sound plays without the gesture a person's browser waits for.
 const browser = await launch({ args: ["--autoplay-policy=no-user-gesture-required"], temporary });
 let failed = true;
+// Each check the page began, and when.
+const begun = [];
+
+// Which check the page is in and how long each before it took, which tells a hang from a slow run.
+function progress() {
+    const now = performance.now();
+    const took = begun.map(({ check, at }, index) => {
+        const ended = begun[index + 1]?.at ?? now;
+        return `${((ended - at) / 1000).toFixed(1)}s ${check}`;
+    });
+    const running = took.pop();
+    if (!running) return "";
+    return `, ${running} (still running)${took.length > 0 ? `; before it: ${took.join(", ")}` : ""}`;
+}
+
 try {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -65,15 +81,15 @@ try {
                 throw new Error(`putInput does not know ${words}`);
         }
     });
+    await page.exposeFunction("began", (check) => void begun.push({ check, at: performance.now() }));
     await page.goto(`${origin}/`);
-    const outcome = await page.evaluate(
-        (timeout) =>
-            Promise.race([
-                globalThis.outcome,
-                new Promise((resolve) => setTimeout(() => resolve({ error: "timed out" }), timeout)),
-            ]),
-        TIMEOUT,
-    );
+    // Timed here, so a page whose thread hangs is stopped too.
+    let timer;
+    const late = new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ error: `timed out${progress()}` }), TIMEOUT);
+    });
+    const outcome = await Promise.race([page.evaluate(() => globalThis.outcome), late]);
+    clearTimeout(timer);
     if (outcome?.passed === true) {
         console.log(outcome.message ?? "the page passed");
         failed = false;
