@@ -9,9 +9,10 @@ use beui_view::reactive::*;
 use beui_view::types::icons::ICON_ELLIPSIS_VERTICAL;
 
 use crate::border::Separator;
-use crate::button::{Button, ButtonFace, ButtonRole, ButtonSize};
+use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
+use crate::place::{AtPlace, Place};
 use crate::tokens::{Padding, Size, Space};
 use beui_view::types::{Align, Direction};
 
@@ -32,36 +33,44 @@ pub fn Toolbar(
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
     #[prop(default = false)] wrap: Prop<bool>,
-    children: Children<ListItem>,
+    #[prop(children)] children: Option<Build<Children<ListItem>>>,
     actions: Option<Prop<Vec<MenuNode>>>,
     #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
     #[prop(default = String::from("actions"))] test_prefix: String,
 ) -> NodeId {
+    let outer = Place::here();
     let direction = create_memo(move || direction.get());
     let room = create_memo(move || room.get());
-    let size = create_memo(move || match room.get() {
-        ToolbarRoom::Phone => ButtonSize::Regular,
-        ToolbarRoom::Wide | ToolbarRoom::Narrow => ButtonSize::Toolbar,
+    // A line of tools in a row is no taller than the row lets its buttons be.
+    let place = create_memo(move || match (outer, room.get()) {
+        (Place::Row, _) => Place::Row,
+        (_, ToolbarRoom::Phone) => Place::Line,
+        (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
+    provide_context(place.get_untracked());
     view! {
         <Interactive press_focus=false>
             <unstyled::Toolbar label direction={direction}>
                 <List direction={direction} align=Align::Center spacing={spacing} wrap>
-                    {children}
+                    {children.map_or_else(Children::default, Build::call)}
                     {actions.map(|actions| view! {
                         <unstyled::ToolbarActions
                             actions
                             direction={direction}
                             room={room}
                         >|handle: ToolbarActionsHandle|
-                            <Dynamic value={size}>|size: ButtonSize|
-                                <ToolbarActionsFace
-                                    handle
-                                    direction
-                                    size
-                                    test_prefix={test_prefix.clone()}
-                                />
-                            </Dynamic>
+                            <Dynamic value={place}>|place: Place| {
+                                let test_prefix = test_prefix.clone();
+                                view! {
+                                    <AtPlace place>||
+                                        <ToolbarActionsFace
+                                            handle
+                                            direction
+                                            test_prefix={test_prefix.clone()}
+                                        />
+                                    </AtPlace>
+                                }
+                            }</Dynamic>
                         </unstyled::ToolbarActions>
                     })}
                 </List>
@@ -74,7 +83,6 @@ pub fn Toolbar(
 fn ToolbarActionsFace(
     handle: ToolbarActionsHandle,
     direction: Memo<Direction>,
-    size: ButtonSize,
     test_prefix: String,
 ) -> NodeId {
     let ToolbarActionsHandle {
@@ -97,7 +105,7 @@ fn ToolbarActionsFace(
             .with_untracked(|actions| actions.iter().find(|action| action.key() == key).cloned());
         match action {
             Some(action) => view! {
-                <ActionPin toolbar=handle action labelled size prefix={prefix.clone()} />
+                <ActionPin toolbar=handle action labelled prefix={prefix.clone()} />
             },
             None => view! {
                 <Frame />
@@ -126,11 +134,9 @@ fn ToolbarActionsFace(
             <Show value={move || overflow.with(|items| !items.is_empty())}>
                 <Button
                     icon_only=true
-                    role=ButtonRole::Quiet
                     @test_id={menu_id.clone()}
                     label="More"
                     glyph=ICON_ELLIPSIS_VERTICAL
-                    size
                     focus_request={inherits_focus}
                     on_focus_change={move |focused: bool| {
                         if !focused {
@@ -151,14 +157,13 @@ fn ActionPin(
     toolbar: ToolbarActionsHandle,
     action: Action,
     labelled: Memo<bool>,
-    size: ButtonSize,
     prefix: String,
 ) -> NodeId {
     let id = format!("{prefix}.pin.{}", action.id());
     let key = action.key();
     let role = create_memo(move || match labelled.get() {
         true => ButtonRole::Primary,
-        false => ButtonRole::Quiet,
+        false => ButtonRole::Secondary,
     });
     let icon_only = create_memo(move || !labelled.get());
     let padding = create_memo(move || match labelled.get() {
@@ -200,12 +205,12 @@ fn ActionPin(
                     open: None,
                 };
                 view! {
-                    <ButtonFace handle={face} role={role} size pressed={checked} />
+                    <ButtonFace handle={face} role={role} pressed={checked} />
                 }
             }</unstyled::Toggle>
         },
         None => view! {
-            <Button icon_only={icon_only} @test_id={id} action={action} role={role} size />
+            <Button icon_only={icon_only} @test_id={id} action={action} role={role} />
         },
     };
     view! {

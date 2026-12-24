@@ -190,12 +190,12 @@ pub fn FilterBar(data: Data) -> NodeId {
             .with(|items| items.iter().map(|(id, _)| *id).collect::<Vec<ObjectId>>())
     });
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING wrap=true>
+        <Toolbar spacing=SPACING wrap=true>||
             <ForEach value={keys}>|id: ObjectId|
                 <FilterChip data={data} id={id} />
             </ForEach>
             <AddFilter data={data} />
-        </List>
+        </Toolbar>
     }
 }
 
@@ -221,8 +221,6 @@ fn FilterChip(data: Data, id: ObjectId) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                 <Button
                     label={text}
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Compact
                     popover_width=EDITOR_POPOVER_WIDTH
                     @test_id={format!("database-view.filter.{}", id.as_uuid())}
                 >|_: PopupHandle|
@@ -232,8 +230,6 @@ fn FilterChip(data: Data, id: ObjectId) -> NodeId {
                     icon_only=true
                     glyph=ICON_X
                     label="Remove filter"
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Small
                     disabled={read_only}
                     @test_id={format!("database-view.filter.{}.remove", id.as_uuid())}
                     on_click={remove}
@@ -258,8 +254,6 @@ fn AddFilter(data: Data) -> NodeId {
         <Button
             label="Filter"
             glyph=ICON_LIST_FILTER
-            role=ButtonRole::Quiet
-            size=ButtonSize::Compact
             disabled={read_only}
             popover_width=EDITOR_POPOVER_WIDTH
             @test_id={"database-view.filters.add"}
@@ -654,15 +648,16 @@ pub fn FilterList(data: Data) -> NodeId {
                         <ListItem grow=1.0>
                             <FilterEditor data={data} id={id} />
                         </ListItem>
-                        <Button
-                            icon_only=true
-                            glyph=ICON_X
-                            label="Remove filter"
-                            role=ButtonRole::Quiet
-                            disabled={read_only}
-                            @test_id={format!("database-view.filter.{}.remove", id.as_uuid())}
-                            on_click={remove}
-                        />
+                        <Toolbar>||
+                            <Button
+                                icon_only=true
+                                glyph=ICON_X
+                                label="Remove filter"
+                                disabled={read_only}
+                                @test_id={format!("database-view.filter.{}.remove", id.as_uuid())}
+                                on_click={remove}
+                            />
+                        </Toolbar>
                     </List>
                 }
             }</ForEach>

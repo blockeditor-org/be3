@@ -5,7 +5,6 @@ use crate::unstyled::{
 };
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled as unstyled;
-use beui_view::primitives::Interactive;
 use beui_view::primitives::Layers;
 use beui_view::reactive::*;
 use beui_view::types::icons;
@@ -13,11 +12,12 @@ use beui_view::types::{Key, Overflow, Rect};
 
 use beui_components_styled::List;
 use beui_components_styled::border::Separator;
-use beui_components_styled::button::{Button, ButtonSize};
+use beui_components_styled::button::Button;
 use beui_components_styled::frame::{ColorRole, Frame, Radius};
 use beui_components_styled::scroll::Scroll;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
+use beui_components_styled::toolbar::Toolbar;
 use beui_view::types::{Align, Align2, Direction, Justify};
 
 pub const BAR_HEIGHT: f32 = 32.0;
@@ -87,16 +87,15 @@ fn KeyboardBar() -> NodeId {
             justify=Justify::End
             align=Align::Center
         >
-            <Interactive press_focus=false>
+            <Toolbar>||
                 <Button
                     icon_only=true
                     @test_id="keyboard.close"
                     glyph=icons::ICON_KEYBOARD_OFF
                     label="Close the keyboard"
-                    size=ButtonSize::Toolbar
                     on_click={close_keyboard}
                 />
-            </Interactive>
+            </Toolbar>
         </List>
     }
 }

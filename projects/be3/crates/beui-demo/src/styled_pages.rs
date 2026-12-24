@@ -815,12 +815,13 @@ fn ButtonsOnShade() -> NodeId {
         <Frame fill=ColorRole::Shade radius=Radius::Md padding=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button label="Secondary" on_click={|| {}} @test_id="buttons.shade.secondary" />
-                <Button
-                    label="Ghost"
-                    role=ButtonRole::Quiet
-                    on_click={|| {}}
-                    @test_id="buttons.shade.ghost"
-                />
+                <Toolbar>||
+                    <Button
+                        label="In a toolbar"
+                        on_click={|| {}}
+                        @test_id="buttons.shade.toolbar"
+                    />
+                </Toolbar>
             </List>
         </Frame>
     }
@@ -871,16 +872,10 @@ fn ButtonRoles() -> NodeId {
                     on_click={move || clicked.set("Clicked Danger".to_owned())}
                 />
                 <Button
-                    label="Ghost"
-                    role=ButtonRole::Quiet
-                    on_click={move || clicked.set("Clicked Ghost".to_owned())}
-                />
-                <Button
                     label="With an icon"
                     glyph=ICON_PLAY
                     on_click={move || clicked.set("Clicked With an icon".to_owned())}
                 />
-                <Button label="Compact" size=ButtonSize::Compact />
                 <Button label="Disabled" role=ButtonRole::Primary disabled=true />
             </List>
             <Text style=TextStyle::CAPTION>{clicked}</Text>
@@ -945,17 +940,7 @@ fn IconButtons() -> NodeId {
                     icon_only=true
                     glyph=ICON_TRASH
                     label="Delete"
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Small
                     on_click={move || clicked.set("Clicked Delete".to_owned())}
-                />
-                <Button
-                    icon_only=true
-                    glyph=ICON_UNDO_2
-                    label="Undo"
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Toolbar
-                    on_click={move || clicked.set("Clicked Undo".to_owned())}
                 />
                 <Button icon_only=true glyph=ICON_PENCIL label="Edit" disabled=true />
             </List>
@@ -1034,27 +1019,18 @@ fn ZoomControls() -> NodeId {
     let readout = create_memo(move || format!("{}%", zoom.get()));
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
-            <Toolbar @test_id="demo.toolbar-sample">
+            <Toolbar @test_id="demo.toolbar-sample">||
                 <Button
                     icon_only=true
                     glyph=ICON_ZOOM_OUT
                     label="Zoom out"
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Toolbar
                     on_click={move || zoom.update(|zoom| *zoom = (*zoom - 25).max(25))}
                 />
-                <Button
-                    label={readout}
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Toolbar
-                    on_click={move || zoom.set(100)}
-                />
+                <Button label={readout} on_click={move || zoom.set(100)} />
                 <Button
                     icon_only=true
                     glyph=ICON_ZOOM_IN
                     label="Zoom in"
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Toolbar
                     @test_id="demo.toolbar-sample.zoom-in"
                     on_click={move || zoom.update(|zoom| *zoom += 25)}
                 />
@@ -2212,15 +2188,13 @@ fn TrayIcons() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+            <Toolbar spacing=Space::Md>||
                 <MouseActions
                     on_middle_click={move || outcome.set("Middle-clicked Chat".to_owned())}
                     on_scroll={move |_: ScrollGesture| outcome.set("Scrolled over Chat".to_owned())}
                 >
                     <Button
                         icon_only=true
-                        role=ButtonRole::Quiet
-                        size=ButtonSize::Compact
                         label="Chat"
                         image={Some(badge(Color32::from_rgb(0x58, 0x65, 0xf2)))}
                         menu={view! {
@@ -2239,8 +2213,6 @@ fn TrayIcons() -> NodeId {
                 </MouseActions>
                 <Button
                     icon_only=true
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Compact
                     label="Sync"
                     open={sync_open}
                     glyph=ICON_BLOCKS
@@ -2249,7 +2221,7 @@ fn TrayIcons() -> NodeId {
                     }}
                     on_click={move || sync_open.update(|open| *open = !*open)}
                 />
-            </List>
+            </Toolbar>
             <Text style=TextStyle::CAPTION>
                 "A picture, or a glyph without one. Chat activates on a click and shows \
                  its menu on a right click; Sync shows its menu on either."
@@ -2299,7 +2271,6 @@ fn SortMenus() -> NodeId {
                     label="More"
                     glyph=ICON_MENU
                     icon_only=true
-                    role=ButtonRole::Quiet
                     menu={view! {
                         <MenuItem
                             label="Reverse the order"
@@ -2309,7 +2280,6 @@ fn SortMenus() -> NodeId {
                 />
                 <Button
                     label={status}
-                    role=ButtonRole::Quiet
                     leading={view! {
                         <Frame
                             width=Size::Track
@@ -2326,7 +2296,6 @@ fn SortMenus() -> NodeId {
                 <Button
                     label={priority_label}
                     placeholder={unset}
-                    role=ButtonRole::Quiet
                     menu={view! {
                         <MenuItem label="High" on_click={move || priority.set(Some("High"))} />
                         <MenuItem label="Low" on_click={move || priority.set(Some("Low"))} />
@@ -4778,7 +4747,7 @@ fn PlanetTable() -> NodeId {
                     <TableRow
                         label={name.to_owned()}
                         @test_id={format!("table.{}", name.to_lowercase())}
-                    >
+                    >||
                         <TableCell
                             text={year.to_owned()}
                             color=TextColor::Muted
@@ -4824,7 +4793,7 @@ fn SettingsSections() -> NodeId {
                     label="Sounds"
                     description="Play a sound when something finishes."
                     compact=true
-                >
+                >||
                     <Switch label="Sounds" on={sounds} />
                 </SettingsRow>
                 <SettingsRow
@@ -4838,7 +4807,7 @@ fn SettingsSections() -> NodeId {
                             on_click={move || volume.set(DEFAULT_VOLUME)}
                         />
                     }}
-                >
+                >||
                     <ListItem grow=1.0>
                         <Slider value={volume} min=0.0 max=1.0 label="Volume" />
                     </ListItem>
@@ -4854,7 +4823,7 @@ fn SettingsSections() -> NodeId {
                             on_click={move || size.set(Some("medium"))}
                         />
                     }}
-                >
+                >||
                     <ListItem grow=1.0>
                         <Select
                             width={Extent::fraction(1.0)}
@@ -4887,7 +4856,7 @@ fn SettingsSections() -> NodeId {
                             on_click={move || haptics.set(false)}
                         />
                     }}
-                >
+                >||
                     <Switch label="Vibrate" on={haptics} />
                 </SettingsRow>
                 <SettingsLink
@@ -5722,7 +5691,7 @@ fn DemoToolBar(name: &'static str, tools: Vec<(&'static str, Glyph)>) -> NodeId 
         name => format!("bars.{name}.grip"),
     };
     view! {
-        <DockBarSurface @test_id={format!("bars.{name}")}>
+        <DockBarSurface @test_id={format!("bars.{name}")}>||
             <Frame @test_id={grip}>
                 <DockBarGrip />
             </Frame>
@@ -5732,8 +5701,6 @@ fn DemoToolBar(name: &'static str, tools: Vec<(&'static str, Glyph)>) -> NodeId 
                     label
                     glyph={Some(glyph)}
                     icon_only=true
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Toolbar
                 />
             </ForEach>
         </DockBarSurface>

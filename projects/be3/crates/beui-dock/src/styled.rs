@@ -1,4 +1,4 @@
-use beui_components_styled::button::{Button, ButtonRole, ButtonSize};
+use beui_components_styled::button::Button;
 use beui_components_styled::frame::{Border, ColorRole, Frame as PanelFrame, Radius};
 use beui_components_styled::list::List as PanelList;
 use beui_components_styled::scroll::Scroll;
@@ -35,7 +35,7 @@ pub const BAND_FILL: ColorRole = ColorRole::Surface;
 #[component]
 pub fn DockBarSurface(
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
-    children: Children<ListItem>,
+    #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
     let bar = use_dock_bar();
     let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
@@ -143,8 +143,6 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
                         })
                     }}
                     icon_only=true
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Toolbar
                     open
                     on_click={move || {
                         if !moved.get() {

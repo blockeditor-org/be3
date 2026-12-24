@@ -35,7 +35,7 @@ impl BeuiRoot for PoppedOverRoot {
                                 origin: pos2(220.0, 180.0),
                             }}
                         >
-                            <DockBarSurface @test_id={"bar"}>
+                            <DockBarSurface @test_id={"bar"}>||
                                 <Button label="Bar" />
                             </DockBarSurface>
                         </DockBar>

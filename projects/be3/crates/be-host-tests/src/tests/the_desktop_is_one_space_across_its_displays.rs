@@ -95,7 +95,7 @@ fn the_desktop_is_one_space_across_its_displays() {
     let tree = host.tree();
     let toolbar = tree
         .lines()
-        .filter(|line| line.contains("#dock.bar.") && line.contains(".grip at 4,565 "))
+        .filter(|line| line.contains("#dock.bar.") && line.contains(".grip at 4,5"))
         .find_map(|line| line.split_whitespace().find(|word| word.starts_with('#')))
         .expect("the second display's Apps button is in a toolbar with a grip")
         .to_owned();

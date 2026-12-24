@@ -300,11 +300,7 @@ pub(super) fn UnlockCard(
             </Section>
             <be_root_accounts_ui::ErrorText text={error} />
             <List direction=Direction::Horizontal spacing=Space::Md>
-                <Button
-                    label="Switch account"
-                    role=ButtonRole::Quiet
-                    on_click={|| ask_core(CoreCommand::SwitchAccount)}
-                />
+                <Button label="Switch account" on_click={|| ask_core(CoreCommand::SwitchAccount)} />
             </List>
         </Page>
     }
@@ -353,11 +349,7 @@ pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId
                 <Show value={deletes}>
                     <Button label="Delete device data..." on_click={move || asking.set(true)} />
                 </Show>
-                <Button
-                    label="Exit"
-                    role=ButtonRole::Quiet
-                    on_click={|| ask_host(HostCommand::Exit)}
-                />
+                <Button label="Exit" on_click={|| ask_host(HostCommand::Exit)} />
             </List>
             <Show value={create_memo(move || !deletes.get())}>
                 <Text style=TextStyle::CAPTION>
@@ -749,7 +741,6 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                 <Button
                     label="New settings profile"
                     glyph=ICON_PLUS
-                    role=ButtonRole::Quiet
                     disabled={loading}
                     @test_id={"sessions.new-profile"}
                     on_click={|| ask_core(CoreCommand::NewProfile)}
@@ -805,13 +796,11 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button
                     label="Keep the current session"
-                    role=ButtonRole::Quiet
                     @test_id={"sessions.keep"}
                     on_click={|| ask_core(CoreCommand::CloseSessions)}
                 />
                 <Button
                     label="Back to organizations"
-                    role=ButtonRole::Quiet
                     on_click={|| ask_core(CoreCommand::SwitchOrganization)}
                 />
             </List>
@@ -1192,14 +1181,15 @@ pub(super) fn AddAccountDialog(
                                                     {code}
                                                 </Text>
                                             </ListItem>
-                                            <Button
-                                                icon_only=true
-                                                label="Copy code"
-                                                glyph=ICON_COPY
-                                                role=ButtonRole::Quiet
-                                                @test_id="account.copy-code"
-                                                on_click={move || copy(code.get_untracked())}
-                                            />
+                                            <Toolbar>||
+                                                <Button
+                                                    icon_only=true
+                                                    label="Copy code"
+                                                    glyph=ICON_COPY
+                                                    @test_id="account.copy-code"
+                                                    on_click={move || copy(code.get_untracked())}
+                                                />
+                                            </Toolbar>
                                         </List>
                                     </List>
                                     <Separator />
@@ -1218,14 +1208,15 @@ pub(super) fn AddAccountDialog(
                                                     {link}
                                                 </Text>
                                             </ListItem>
-                                            <Button
-                                                icon_only=true
-                                                label="Copy link"
-                                                glyph=ICON_COPY
-                                                role=ButtonRole::Quiet
-                                                @test_id="account.copy-link"
-                                                on_click={move || copy(link.get_untracked())}
-                                            />
+                                            <Toolbar>||
+                                                <Button
+                                                    icon_only=true
+                                                    label="Copy link"
+                                                    glyph=ICON_COPY
+                                                    @test_id="account.copy-link"
+                                                    on_click={move || copy(link.get_untracked())}
+                                                />
+                                            </Toolbar>
                                         </List>
                                     </List>
                                 </List>

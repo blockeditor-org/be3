@@ -342,8 +342,6 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
                         true => "Expand".to_owned(),
                         false => "Collapse".to_owned(),
                     }}
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Small
                     @test_id={format!("database-view.group.{test_key}.toggle")}
                     on_click={toggle}
                 />
@@ -359,8 +357,6 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: GroupKey) -> NodeId {
                     icon_only=true
                     glyph=ICON_PLUS
                     label="Add a row to this group"
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Small
                     disabled={read_only}
                     @test_id={format!("database-view.group.{test_key}.add")}
                     on_click={add}

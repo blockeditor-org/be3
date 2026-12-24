@@ -392,22 +392,23 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) 
             <ListItem grow=1.0>
                 <Text overflow=Overflow::Ellipsis>{name}</Text>
             </ListItem>
-            {(!current).then(|| view! {
+            <Toolbar>||
+                {(!current).then(|| view! {
+                    <Button
+                        label="Combine into this"
+                        glyph=ICON_GIT_MERGE
+                        disabled={blocked}
+                        @test_id=merge_test_id
+                        on_click={move || editor.version(VersionCommand::Merge { branch: merged.clone() })}
+                    />
+                })}
                 <Button
-                    label="Combine into this"
-                    glyph=ICON_GIT_MERGE
-                    role=ButtonRole::Quiet
-                    disabled={blocked}
-                    @test_id=merge_test_id
-                    on_click={move || editor.version(VersionCommand::Merge { branch: merged.clone() })}
+                    label={label}
+                    disabled={move || blocked.get() || current}
+                    @test_id=switch_test_id
+                    on_click={move || editor.version(VersionCommand::Switch { branch: switched.clone() })}
                 />
-            })}
-            <Button
-                label={label}
-                disabled={move || blocked.get() || current}
-                @test_id=switch_test_id
-                on_click={move || editor.version(VersionCommand::Switch { branch: switched.clone() })}
-            />
+            </Toolbar>
         </List>
     }
 }

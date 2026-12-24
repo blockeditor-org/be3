@@ -169,8 +169,6 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
         >
             <Button
                 icon_only=true
-                role=ButtonRole::Quiet
-                size=ButtonSize::Compact
                 label
                 image
                 glyph=ICON_BLOCKS

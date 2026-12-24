@@ -184,7 +184,6 @@ pub(crate) fn StylePopover(state: CanvasState) -> NodeId {
             label="Style"
             glyph=ICON_PALETTE
             icon_only=true
-            role=ButtonRole::Quiet
             @test_id={"infinite-canvas.style"}
         >|_|
             <StyleControls state={state} />

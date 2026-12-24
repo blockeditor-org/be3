@@ -13,7 +13,7 @@ fn enter_activates_a_list_row_and_space_selects_it() {
             <ListRow
                 on_click={move || clicks.update(|clicks| *clicks += 1)}
                 on_activate={move || activations.update(|activations| *activations += 1)}
-            >
+            >||
                 <Text color=Color32::WHITE>"Row"</Text>
             </ListRow>
         }]

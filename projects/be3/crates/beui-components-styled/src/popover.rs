@@ -1,4 +1,5 @@
 use crate::card::Card;
+use crate::place::Place;
 use crate::sheet::AnchoredSheet;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{Anchored, LayerPolicy, PopupHandle};
@@ -45,6 +46,7 @@ pub(crate) fn PopupFace(
     #[prop(default = None)] max_width: Prop<Option<Size>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
+    provide_context(Place::Page);
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=PANEL_PADDING content />

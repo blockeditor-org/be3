@@ -7,6 +7,7 @@ use beui_view::types::icons::{Glyph, ICON_CHEVRON_DOWN};
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::place::Place;
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
@@ -30,66 +31,56 @@ use split::{ArrowFace, MainFace, SplitFrame};
 const GLYPH_SPACING: Space = Space::Sm;
 const MIN_HIT: Size = Size::Custom(24.0);
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub enum ButtonSize {
-    Inline,
-    Small,
-    Compact,
-    #[default]
-    Regular,
-    Toolbar,
-}
-
-impl ButtonSize {
-    fn padding(self, icon_only: bool) -> Padding {
+/// How a button measures at each place.
+impl Place {
+    pub(crate) fn padding(self, icon_only: bool) -> Padding {
         let (horizontal, vertical) = match (self, icon_only) {
-            (ButtonSize::Inline | ButtonSize::Small, true) => (Space::Xs2, Space::Xs2),
-            (ButtonSize::Inline | ButtonSize::Small, false) => (Space::Sm, Space::Xs2),
-            (ButtonSize::Compact, true) => (Space::Sm, Space::Sm),
-            (ButtonSize::Compact, false) => (Space::Lg, Space::Sm),
-            (ButtonSize::Regular, true) => (Space::Md, Space::Md),
-            (ButtonSize::Regular, false) => (Space::Xl, Space::Md),
-            (ButtonSize::Toolbar, true) => (Space::None, Space::None),
-            (ButtonSize::Toolbar, false) => (Space::Md, Space::None),
+            (Place::Row, true) => (Space::Xs2, Space::Xs2),
+            (Place::Row, false) => (Space::Sm, Space::Xs2),
+            (Place::Bar, true) => (Space::Xs, Space::Xs),
+            (Place::Bar, false) => (Space::Md, Space::None),
+            (_, true) => (Space::Md, Space::Md),
+            (_, false) => (Space::Xl, Space::Md),
         };
         Padding::symmetric(horizontal, vertical)
     }
 
-    fn width(self, icon_only: bool) -> Length {
+    pub(crate) fn width(self, icon_only: bool) -> Length {
         match (self, icon_only) {
-            (ButtonSize::Toolbar, true) => Length::Size(Size::Toolbar),
-            (ButtonSize::Inline, _) => Length::INTRINSIC,
-            (_, true) => Length::AtLeast(MIN_HIT),
+            (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
+            (Place::Row, true) => Length::AtLeast(MIN_HIT),
+            (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
             (_, false) => Length::INTRINSIC,
         }
     }
 
-    fn height(self, icon_only: bool) -> Length {
+    pub(crate) fn height(self, icon_only: bool) -> Length {
         match (self, icon_only) {
-            (ButtonSize::Toolbar, _) => Length::Size(Size::Toolbar),
-            (ButtonSize::Inline, _) => Length::INTRINSIC,
-            (_, true) => Length::AtLeast(MIN_HIT),
+            (Place::Bar, false) => Length::Size(Size::Toolbar),
+            (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
+            (Place::Row, true) => Length::AtLeast(MIN_HIT),
+            (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
             (_, false) => Length::INTRINSIC,
         }
     }
 
-    fn align(self) -> Align2 {
+    pub(crate) fn align(self) -> Align2 {
         match self {
-            ButtonSize::Toolbar => Align2::CENTER,
+            Place::Bar => Align2::CENTER,
             _ => Align2::STRETCH,
         }
     }
 
-    fn radius(self) -> Radius {
+    pub(crate) fn radius(self) -> Radius {
         match self {
-            ButtonSize::Inline | ButtonSize::Small | ButtonSize::Regular => Radius::Md,
-            ButtonSize::Compact | ButtonSize::Toolbar => Radius::Tab,
+            Place::Bar => Radius::Tab,
+            _ => Radius::Md,
         }
     }
 
-    fn text(self) -> TextSize {
+    pub(crate) fn text(self) -> TextSize {
         match self {
-            ButtonSize::Inline | ButtonSize::Small => TextSize::Xs,
+            Place::Row => TextSize::Xs,
             _ => TextSize::Base,
         }
     }
@@ -98,22 +89,21 @@ impl ButtonSize {
     /// above and below both.
     fn split_padding(self) -> (Space, Space, Space) {
         match self {
-            ButtonSize::Inline | ButtonSize::Small => (Space::Xs, Space::Xs2, Space::None),
-            ButtonSize::Compact => (Space::Md, Space::Xs, Space::Xs),
-            ButtonSize::Regular => (Space::Lg, Space::Xs, Space::Sm),
-            ButtonSize::Toolbar => (Space::Sm, Space::Xs2, Space::None),
+            Place::Row => (Space::Xs, Space::Xs2, Space::None),
+            Place::Page | Place::Line => (Space::Lg, Space::Xs, Space::Sm),
+            Place::Bar => (Space::Sm, Space::Xs2, Space::None),
         }
     }
 
-    fn focus_ring_offset(self) -> Stroke {
+    pub(crate) fn focus_ring_offset(self) -> Stroke {
         match self {
-            ButtonSize::Inline | ButtonSize::Small => Stroke::Hairline,
+            Place::Row => Stroke::Hairline,
             _ => Stroke::Focus,
         }
     }
 }
 
-/// What pressing a button means, which decides how it looks.
+/// What pressing a button means, which decides how it looks with the [`Place`] it is in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonRole {
     /// What its place is for: at most one there.
@@ -122,17 +112,21 @@ pub enum ButtonRole {
     Secondary,
     /// Takes something away for good.
     Destructive,
-    /// One of many beside what they act on, drawn as its label alone until pointed at.
-    Quiet,
 }
 
 impl ButtonRole {
-    pub(crate) fn fill(self, disabled: bool, hovered: bool, active: bool) -> ColorRole {
+    pub(crate) fn fill(
+        self,
+        place: Place,
+        disabled: bool,
+        hovered: bool,
+        active: bool,
+    ) -> ColorRole {
         if disabled {
             return match self {
                 ButtonRole::Primary => ColorRole::AccentSoft,
                 ButtonRole::Destructive => ColorRole::DangerSoft,
-                ButtonRole::Secondary | ButtonRole::Quiet => ColorRole::None,
+                ButtonRole::Secondary => ColorRole::None,
             };
         }
         match (self, hovered, active) {
@@ -144,11 +138,15 @@ impl ButtonRole {
             (ButtonRole::Destructive, false, false) => ColorRole::DangerFill,
             (ButtonRole::Secondary, _, true) => ColorRole::State(StateShade::Pressed),
             (ButtonRole::Secondary, true, false) => ColorRole::State(StateShade::Hover),
-            (ButtonRole::Secondary, false, false) => ColorRole::Surface,
-            (ButtonRole::Quiet, _, true) => ColorRole::State(StateShade::Pressed),
-            (ButtonRole::Quiet, true, false) => ColorRole::State(StateShade::Hover),
-            (ButtonRole::Quiet, false, false) => ColorRole::None,
+            (ButtonRole::Secondary, false, false) => match place.plain() {
+                true => ColorRole::None,
+                false => ColorRole::Surface,
+            },
         }
+    }
+
+    pub(crate) fn border(self, place: Place) -> Option<Border> {
+        (self == ButtonRole::Secondary && !place.plain()).then_some(Border::DEFAULT)
     }
 
     pub fn label(self, disabled: bool) -> TextColor {
@@ -158,12 +156,13 @@ impl ButtonRole {
         match self {
             ButtonRole::Primary => TextColor::OnAccent,
             ButtonRole::Destructive => TextColor::OnDanger,
-            ButtonRole::Secondary | ButtonRole::Quiet => TextColor::Default,
+            ButtonRole::Secondary => TextColor::Default,
         }
     }
 }
 
-/// A button, which may open a `menu` or, given children, a popover of them. One with an
+/// A button, plain in a bar, a row or beside a field, which are full of them, and outlined on its
+/// own ([`Place`]). It may open a `menu` or, given children, a popover of them. One with an
 /// `on_click` too shows an arrow beside its action that opens them, called `menu_label`; an
 /// `icon_only` one has no room for it, and opens them as a context menu opens. Whether such a
 /// button is `icon_only` does not change.
@@ -172,7 +171,6 @@ pub fn Button(
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] description: Prop<String>,
     #[prop(default = ButtonRole::Secondary)] role: Prop<ButtonRole>,
-    #[prop(default = ButtonSize::Regular)] size: ButtonSize,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = false)] icon_only: Prop<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
@@ -210,6 +208,7 @@ pub fn Button(
     on_click: Callback<()>,
     on_focus_change: Callback<bool>,
 ) -> NodeId {
+    let place = Place::here();
     let role = create_memo(move || role.get());
     let label = unstyled::action_label(action.as_ref(), label);
     let busy = create_memo(move || busy.get());
@@ -237,9 +236,9 @@ pub fn Button(
         });
     }
     let arrow = match opens {
-        Some(Opens::Menu) => Prop::dynamic(move || {
-            (!icon_only.get() && role.get() != ButtonRole::Quiet).then_some(ICON_CHEVRON_DOWN)
-        }),
+        Some(Opens::Menu) => {
+            Prop::dynamic(move || (!icon_only.get() && !place.plain()).then_some(ICON_CHEVRON_DOWN))
+        }
         _ => Prop::Static(None),
     };
     let named = label.clone();
@@ -263,13 +262,12 @@ pub fn Button(
             >|handle: ButtonHandle| {
                 match split {
                     true => view! {
-                        <MainFace handle role size pressed busy wide image placeholder leading />
+                        <MainFace handle role place pressed busy wide image placeholder leading />
                     },
                     false => view! {
                         <ButtonFace
                             handle
                             role={role}
-                            size
                             trailing_glyph=arrow
                             image
                             pressed
@@ -327,7 +325,7 @@ pub fn Button(
                 disabled={disabled}
                 tab_stop={tab_stop}
             >|handle: ButtonHandle|
-                <ArrowFace handle role size />
+                <ArrowFace handle role place />
             </unstyled::Button>
         }
     });
@@ -335,7 +333,7 @@ pub fn Button(
         <SplitFrame
             label=group
             role
-            size
+            place
             disabled
             wide
             main={button.call()}
@@ -348,7 +346,6 @@ pub fn Button(
 pub fn ButtonFace(
     handle: ButtonHandle,
     #[prop(default = ButtonRole::Secondary)] role: Prop<ButtonRole>,
-    #[prop(default = ButtonSize::Regular)] size: ButtonSize,
     #[prop(default = None)] trailing_glyph: Prop<Option<Glyph>>,
     #[prop(default = None)] image: Prop<Option<Image>>,
     #[prop(default = false)] pressed: Prop<bool>,
@@ -366,36 +363,36 @@ pub fn ButtonFace(
         tooltip,
         ..
     } = handle;
+    let place = Place::here();
     let role = create_memo(move || role.get());
     let fill_color = create_memo(move || {
         let held = active.get() || pressed.get() || handle.is_open();
-        role.get().fill(disabled.get(), hovered.get(), held)
+        role.get().fill(place, disabled.get(), hovered.get(), held)
     });
-    let border =
-        create_memo(move || (role.get() == ButtonRole::Secondary).then_some(Border::DEFAULT));
+    let border = create_memo(move || role.get().border(place));
     let justify = create_memo(move || match wide.get() || icon_only.get() {
         true => Justify::Center,
         false => Justify::Start,
     });
-    let padding = create_memo(move || size.padding(icon_only.get()));
-    let width = create_memo(move || size.width(icon_only.get()));
-    let height = create_memo(move || size.height(icon_only.get()));
+    let padding = create_memo(move || place.padding(icon_only.get()));
+    let width = create_memo(move || place.width(icon_only.get()));
+    let height = create_memo(move || place.height(icon_only.get()));
     view! {
         <Tooltip label={tooltip}>
-            <FocusRing focused radius={size.radius()} offset={size.focus_ring_offset()}>
+            <FocusRing focused radius={place.radius()} offset={place.focus_ring_offset()}>
                 <Frame
                     fill={fill_color}
                     border={border}
-                    radius={size.radius()}
+                    radius={place.radius()}
                     width={width}
                     height={height}
-                    align={size.align()}
+                    align={place.align()}
                     padding={padding}
                 >
                     <ButtonContent
                         handle
                         role
-                        text={size.text()}
+                        text={place.text()}
                         trailing_glyph
                         image
                         busy

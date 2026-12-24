@@ -175,6 +175,17 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
 }
 
 #[component]
+fn Disconnect(editor: Editor, named: String) -> NodeId {
+    let disconnect =
+        move || editor.act(|| desktop::wifi::guest::request(WifiRequest::Disconnect).detach());
+    view! {
+        <Toolbar>||
+            <Button label="Disconnect" @test_id={named} on_click={disconnect} />
+        </Toolbar>
+    }
+}
+
+#[component]
 fn NetworkRow(
     editor: Editor,
     status: Memo<WifiStatus>,
@@ -246,7 +257,7 @@ fn NetworkRow(
         <List spacing=ROW_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
                 <ListItem grow=1.0>
-                    <ListRow @test_id={id.clone()} label disabled={unreachable} on_click={choose}>
+                    <ListRow @test_id={id.clone()} label disabled={unreachable} on_click={choose}>||
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                             <Text size=TextSize::Lg>
                                 <Icon glyph />
@@ -272,12 +283,7 @@ fn NetworkRow(
                     </ListRow>
                 </ListItem>
                 <Show value={connected}>
-                    <Button
-                        label="Disconnect"
-                        role=ButtonRole::Quiet
-                        @test_id={disconnect_id.clone()}
-                        on_click={move || editor.act(move || desktop::wifi::guest::request(WifiRequest::Disconnect).detach())}
-                    />
+                    <Disconnect editor named={disconnect_id.clone()} />
                 </Show>
             </List>
             <Show value={asked}>
@@ -347,7 +353,7 @@ fn OtherNetwork(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) -
     let open = move || other.set(!other.get_untracked());
     view! {
         <List spacing=ROW_SPACING>
-            <ListRow label="Other network…" @test_id={"desktop.wifi.other"} on_click={open}>
+            <ListRow label="Other network…" @test_id={"desktop.wifi.other"} on_click={open}>||
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <Text size=TextSize::Lg>
                         <Icon glyph=ICON_PLUS />

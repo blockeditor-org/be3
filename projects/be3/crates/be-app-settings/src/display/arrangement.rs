@@ -279,7 +279,7 @@ pub(super) fn ArrangementRow(
         <SettingsRow
             label="Arrangement"
             description="Drag a display to where it stands. Displays meet edge to edge, and the pointer crosses where they meet."
-        >
+        >||
             <Frame
                 @node_ref=&area
                 @test_id={"display.arrangement"}

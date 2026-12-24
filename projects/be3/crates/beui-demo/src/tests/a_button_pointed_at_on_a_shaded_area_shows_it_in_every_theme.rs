@@ -12,7 +12,7 @@ fn a_button_pointed_at_on_a_shaded_area_shows_it_in_every_theme() {
     ] {
         let mut test = demo_in(WIDE, theme);
         open(&mut test, Page::Buttons);
-        reveal(&mut test, "buttons.shade.ghost");
+        reveal(&mut test, "buttons.shade.secondary");
         test.hover("buttons.shade.secondary");
         test.frame(Vec::new());
         test.settle();

@@ -1,6 +1,6 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::place::{AtPlace, Place};
 
-use crate::button::ButtonSize;
 use crate::button::{Button, ButtonRole};
 use crate::list::List;
 use crate::picture::Picture;
@@ -165,14 +165,15 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
                     </ListItem>
                     {dismissable.then(|| view! {
                         <Interactive press_focus=false>
-                            <Button
-                                icon_only=true
-                                @test_id={format!("toast.{id}.dismiss")}
-                                glyph=ICON_X
-                                label="Dismiss"
-                                size=ButtonSize::Small
-                                on_click={dismiss}
-                            />
+                            <AtPlace place=Place::Row>||
+                                <Button
+                                    icon_only=true
+                                    @test_id={format!("toast.{id}.dismiss")}
+                                    glyph=ICON_X
+                                    label="Dismiss"
+                                    on_click={dismiss}
+                                />
+                            </AtPlace>
                         </Interactive>
                     })}
                 </List>
