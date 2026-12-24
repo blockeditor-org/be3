@@ -711,6 +711,15 @@ input aimed at a screen the host just took back can follow the screens that
 dropped it: the app ignores it (`be_sdk::session::ClientSession`), and refuses
 input for a screen it was never given.
 
+### What an opening editor shows
+
+An editor's first word is followed by more: its placer's header takes its menu, its dock joins
+the placer's, and it draws its tabs and bars in the room those leave. No frame waits for that, as
+everything else in the window would wait with it, input included. What keeps it to few frames is
+that an app is told and tells at once what goes together: it opens knowing its settings' blocks
+(`opening.settings`), declares a bar with its measured size, says a card with its size
+(`view-size.card`), and its first word waits for its content.
+
 ### Settling
 
 After laying out, the root sends each app its views' new sizes and places,

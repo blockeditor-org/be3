@@ -74,6 +74,7 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
             account_id: [3; 16],
             organization_id: [4; 16],
             client_id: [5; 16],
+            settings: Vec::new(),
             offers_share: true,
             context: be_sdk_api::EditorContext {
                 editable: true,

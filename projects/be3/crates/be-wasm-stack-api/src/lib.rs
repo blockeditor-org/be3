@@ -1428,6 +1428,8 @@ pub mod types {
         /// once it drew, in its placer's view's points, which its placer reads
         /// as the size it wants (`editor-state.intrinsic`).
         pub room: Option<ViewSize>,
+        /// Whether its editor drew a card in `room` (`view-size.card`).
+        pub card: bool,
         /// For a child that takes its placer's frame (placed active or live,
         /// not taken back), the state of the view whose chrome is drawn there,
         /// that of the innermost child taking it in turn (the app protocol's

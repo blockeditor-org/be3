@@ -35,7 +35,7 @@ fn the_apps_button_opens_a_grid_of_the_programs_the_host_lists() {
         fixture.test.wants_keyboard(),
         "the open panel asks the host for the keyboard"
     );
-    fixture.test.pause(std::time::Duration::from_millis(400));
+    fixture.test.pause(std::time::Duration::from_millis(1100));
     assert!(
         loading(&fixture),
         "the panel says the programs are coming until the host lists them"

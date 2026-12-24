@@ -113,7 +113,9 @@ The app:
 1. starts `held.constructor` with that name, on its own connection. The call is not answered: it
    is what the editor's other calls are made under, and it ends when they do;
 2. calls `shell.opening`, its parent that `held`, which answers what to open: the block or the
-   dialog, its view block, and whether it may be edited.
+   dialog, its view block, whether it may be edited, and the blocks the account's settings on this
+   device are read from (`opening.settings`), so an editor that reads settings reads them all at
+   once rather than each to learn of the next.
 
 The app draws the editor once it has the `opening`, and until then answers a `draw` with what else
 it shows.
@@ -1045,7 +1047,7 @@ view (above) hung from the control that asked, placing the child sized to its
 content (`child-placement.fit`, below) with the room the card may take and
 sizing the card around the size the picker reports, or in one attached to the
 bottom edge of its bounds filling them for touch; it frames the child with its card and beak while the
-picker says it shows a card (`editor-state.card`), and a press outside the view
+picker says it is as large as a card (`view-size.card`, `child-status.card`), and a press outside the view
 answers the pick with none. The host runs the child in
 the editor whose manifest accepts `pick` (the workspace's `picker`), opened as
 `opening-kind.picker`; that editor reads the block graph for itself, so the
@@ -1072,7 +1074,9 @@ that replaces the one before it. An instance says what it is now as one
 The first `editor-report` of an editor since it opened is always sent, even when all of it
 is as the default, with `opened` set: the host then forgets what it heard of an earlier
 opening of the same instance (one closed and opened again between View and Join) and of its
-views, and takes a view that has said nothing since as its default. An app that sends only
+views, and takes a view that has said nothing since as its default. An editor of a block sends it
+once its content is in: until then its placer shows the child as opening, and with it all the
+editor said. An app that sends only
 differences, without that first one, leaves the host with the old state;
 an app of no screens answers a `draw` with such a commit too. The host relays
 an editor's to whoever placed it as it is, in that child's status. The other way, the

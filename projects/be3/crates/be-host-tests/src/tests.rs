@@ -724,12 +724,18 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     host.settles_at_once("a tap into the files' filter", |host| {
         tap(host, "TextInput \"Filter files\"");
     });
+    tap(host, "Button \"Close tab\"");
+    host.settles_at_once("the chat opening", |host| tap(host, "TreeItem \"Talk\""));
 }
 
 /// What a person does with a pen and their fingers on a canvas, each settling at once on an
 /// e-paper panel, with the ink of each pen sample in the frame that delivers it.
 fn work_on_a_canvas(host: &mut HostTest) {
     add_to_my_files(host, "Canvas");
+    tap(host, "Button \"Close tab\"");
+    host.settles_at_once("the canvas opening", |host| {
+        tap(host, "TreeItem \"Canvas\"")
+    });
     let (x, y, width, height) = host.place("#infinite-canvas.canvas");
     let at = |across: f32, down: f32| format!("{:.0},{:.0}", x + width * across, y + height * down);
     let tool = |name: &str| format!("#infinite-canvas.dock.tool.{name}");

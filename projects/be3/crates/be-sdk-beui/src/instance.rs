@@ -311,6 +311,7 @@ impl<A: BeuiRoot> Parts<A> {
             editor.end_frame(document, window);
             editor.fit_intrinsic(document, context);
         }
+        self.docked.measure_bars(document, context);
         let fitted = document.fitted_window_size(window);
         let rect = beui::Rect::from_min_size(beui::Pos2::ZERO, fitted.unwrap_or(view.size));
         let report = Report {

@@ -388,7 +388,7 @@ struct State {
     last_backdrop: Option<Color>,
     /// The room each screen asked for to fit its content (`screen-request.fit`) used, in its
     /// points, as its layouts said (`layout-commit.sizes`).
-    used: HashMap<ScreenId, Vec2>,
+    used: HashMap<ScreenId, ViewSize>,
     /// How each view the app anchored hangs (`frame-report.anchored`), by the screen it opened
     /// for it, as its last layout's report said: it closes once a layout no longer lists it.
     anchored: HashMap<ScreenId, Hanging>,
@@ -1107,6 +1107,23 @@ impl Embedded {
         std::mem::take(&mut self.state.borrow_mut().docks)
     }
 
+    /// Those of `take_docks` that `editors` said.
+    pub fn take_docks_of(&self, editors: &[EditorInstanceId]) -> Vec<DockMessage> {
+        let mut state = self.state.borrow_mut();
+        let docks = std::mem::take(&mut state.docks);
+        let (said, others) = docks.into_iter().partition(|message| {
+            let editor = match message {
+                DockMessage::Declare(declare) => declare.view.instance,
+                DockMessage::Request(request) => request.view.instance,
+                DockMessage::Host(host) => host.child.instance,
+                DockMessage::Close(close) => close.child.instance,
+            };
+            editors.contains(&editor)
+        });
+        state.docks = others;
+        said
+    }
+
     /// What its editors began to drag out of themselves since the last call, or took back.
     pub(crate) fn take_drags(&self) -> Vec<(EditorInstanceId, Option<DragStart>)> {
         std::mem::take(&mut self.state.borrow_mut().drags)
@@ -1245,7 +1262,12 @@ impl Embedded {
     /// The room its screen `screen`, asked for to fit its content (`screen-request.fit`), used,
     /// in its points, as its last layout said.
     pub fn used(&self, screen: ScreenId) -> Option<Vec2> {
-        self.state.borrow().used.get(&screen).copied()
+        (self.state.borrow().used.get(&screen)).map(|size| vec2(size.logical.x, size.logical.y))
+    }
+
+    /// Whether a picker's card is that large (`view-size.card`).
+    pub(crate) fn card(&self, screen: ScreenId) -> bool {
+        (self.state.borrow().used.get(&screen)).is_some_and(|size| size.card)
     }
 
     /// The size its editor `editor`'s content wants, as it last said.
@@ -3439,8 +3461,8 @@ impl State {
     fn hear_sizes(&mut self, sizes: Vec<ViewSize>) {
         let mut changed = false;
         for size in sizes {
-            let used = vec2(size.logical.x, size.logical.y);
-            changed |= self.used.insert(size.screen, used) != Some(used);
+            let before = self.used.insert(size.screen, size);
+            changed |= before != Some(size);
         }
         // A Running Apps panel lists the room each screen used.
         if changed {
