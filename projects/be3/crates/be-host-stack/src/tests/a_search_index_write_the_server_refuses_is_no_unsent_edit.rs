@@ -23,7 +23,6 @@ fn a_search_index_write_the_server_refuses_is_no_unsent_edit() {
     let harness = Harness::relayed();
     let shared = SharedWorkspace::new(&harness, true);
     let workspace = shared.block;
-    shared.heard(Access::Edit);
     let note = |text: &str| {
         let block = Uuid::new_v4();
         create(

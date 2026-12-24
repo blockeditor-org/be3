@@ -173,8 +173,9 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   destination's scope, and each block listed below the moved one), making a
   block a scope of its own, and rotating (the top's scope or parent, and each
   block listed below, one log each, `Peer::placed_under`); a block whose
-  creation waits in the outbox lies where this device's own record placed it,
-  and nothing inside a block whose owner-only key it holds counts as under a
+  creation waits in the outbox lies where this device's own record placed it
+  (a rotation leaves it out, as the server takes no keys of a block it does not
+  have), and nothing inside a block whose owner-only key it holds counts as under a
   scope above it. Otherwise it fails with
   `ClientError::Forged`, wrapping nothing: the server's tree alone never puts
   a block's keys where someone else reads them. Where the logs cannot be read
