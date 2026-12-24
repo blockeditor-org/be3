@@ -92,7 +92,7 @@ fn ShellDock(shell: Shell, display: u32) -> NodeId {
                 </DockDialog>
             </ForEach>
             <DockBar id={BARS + u64::from(display)} placement=foot>
-                <DockBarSurface @test_id={format!("bar.{display}")}>||
+                <DockBarSurface label="Tools" @test_id={format!("bar.{display}")}>||
                     <DockBarGrip />
                     <Text>"A bar"</Text>
                     <Button

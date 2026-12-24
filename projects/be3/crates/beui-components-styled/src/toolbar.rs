@@ -12,7 +12,7 @@ use crate::border::Separator;
 use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
-use crate::place::{AtPlace, Place};
+use crate::place::Place;
 use crate::tokens::{Padding, Size, Space};
 use beui_view::types::{Align, Direction};
 
@@ -27,7 +27,8 @@ const LABEL_MARGIN: Space = Space::Xs2;
 /// lies on is its place's to draw.
 #[component]
 pub fn Toolbar(
-    /// What its tools are for, where a page has more than one.
+    /// What its tools are for, which every one that is a set of tools says; as on
+    /// `unstyled::Toolbar`, it is nothing to assistive technology without.
     #[prop(default = String::new())]
     label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
@@ -38,16 +39,14 @@ pub fn Toolbar(
     #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
     #[prop(default = String::from("actions"))] test_prefix: String,
 ) -> NodeId {
-    let outer = Place::here();
     let direction = create_memo(move || direction.get());
     let room = create_memo(move || room.get());
     // A line of tools in a row is no taller than the row lets its buttons be.
-    let place = create_memo(move || match (outer, room.get()) {
+    provide_context(match (Place::here(), room.get_untracked()) {
         (Place::Row, _) => Place::Row,
         (_, ToolbarRoom::Phone) => Place::Line,
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
-    provide_context(place.get_untracked());
     view! {
         <Interactive press_focus=false>
             <unstyled::Toolbar label direction={direction}>
@@ -59,18 +58,11 @@ pub fn Toolbar(
                             direction={direction}
                             room={room}
                         >|handle: ToolbarActionsHandle|
-                            <Dynamic value={place}>|place: Place| {
-                                let test_prefix = test_prefix.clone();
-                                view! {
-                                    <AtPlace place>||
-                                        <ToolbarActionsFace
-                                            handle
-                                            direction
-                                            test_prefix={test_prefix.clone()}
-                                        />
-                                    </AtPlace>
-                                }
-                            }</Dynamic>
+                            <ToolbarActionsFace
+                                handle
+                                direction
+                                test_prefix={test_prefix.clone()}
+                            />
                         </unstyled::ToolbarActions>
                     })}
                 </List>

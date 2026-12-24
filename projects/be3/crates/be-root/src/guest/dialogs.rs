@@ -127,20 +127,22 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                                                 <Text style=TextStyle::CAPTION>{detail}</Text>
                                             </List>
                                         </ListItem>
-                                        <Button
-                                            label="Restore"
-                                            role=ButtonRole::Primary
-                                            disabled={move || edit.with(|edit| !restorable(edit))}
-                                            @test_id={format!("unsent.{id}.restore")}
-                                            on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
-                                        />
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_TRASH
-                                            label="Discard"
-                                            @test_id={format!("unsent.{id}.discard")}
-                                            on_click={move || discarding.set(Some(block))}
-                                        />
+                                        <Toolbar label="Unsent edits">||
+                                            <Button
+                                                label="Restore"
+                                                role=ButtonRole::Primary
+                                                disabled={move || edit.with(|edit| !restorable(edit))}
+                                                @test_id={format!("unsent.{id}.restore")}
+                                                on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
+                                            />
+                                            <Button
+                                                icon_only=true
+                                                glyph=ICON_TRASH
+                                                label="Discard"
+                                                @test_id={format!("unsent.{id}.discard")}
+                                                on_click={move || discarding.set(Some(block))}
+                                            />
+                                        </Toolbar>
                                     </List>
                                 }
                             }</ForEach>
@@ -638,20 +640,22 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                                             </Show>
                                         </List>
                                     </ListItem>
-                                    <Button
-                                        label={role_label}
-                                        disabled={fixed}
-                                        @test_id={format!("host.members.role.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
-                                        on_click={change}
-                                    />
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_USER_MINUS
-                                        label="Remove member"
-                                        disabled={kept}
-                                        @test_id={format!("host.members.ask-remove.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
-                                        on_click={move || removing.set(Some(account))}
-                                    />
+                                    <Toolbar label="Member">||
+                                        <Button
+                                            label={role_label}
+                                            disabled={fixed}
+                                            @test_id={format!("host.members.role.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
+                                            on_click={change}
+                                        />
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_USER_MINUS
+                                            label="Remove member"
+                                            disabled={kept}
+                                            @test_id={format!("host.members.ask-remove.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(account))}
+                                            on_click={move || removing.set(Some(account))}
+                                        />
+                                    </Toolbar>
                                 </List>
                             }
                         }</ForEach>
@@ -863,12 +867,14 @@ pub(super) fn ContactsDialog(
                                             <Text style=TextStyle::CAPTION>{detail}</Text>
                                         </List>
                                     </ListItem>
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_TRASH
-                                        label="Remove contact"
-                                        on_click={move || removing.set(Some(account))}
-                                    />
+                                    <Toolbar>||
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_TRASH
+                                            label="Remove contact"
+                                            on_click={move || removing.set(Some(account))}
+                                        />
+                                    </Toolbar>
                                 </List>
                             }
                         }</ForEach>
@@ -1259,13 +1265,15 @@ pub(super) fn AgentsDialog(
                                     <ListItem grow=1.0>
                                         <Text overflow=Overflow::Ellipsis>{label}</Text>
                                     </ListItem>
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_TRASH
-                                        label="Remove agent"
-                                        disabled={busy}
-                                        on_click={move || ask_core(CoreCommand::RemoveAgent(account))}
-                                    />
+                                    <Toolbar>||
+                                        <Button
+                                            icon_only=true
+                                            glyph=ICON_TRASH
+                                            label="Remove agent"
+                                            disabled={busy}
+                                            on_click={move || ask_core(CoreCommand::RemoveAgent(account))}
+                                        />
+                                    </Toolbar>
                                 </List>
                             }
                         }</ForEach>

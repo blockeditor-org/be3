@@ -81,7 +81,7 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                             compact=true
                             locked={read_only}
                             id={"display.rotate-in-bar".to_owned()}
-                        >
+                        >||
                             <Switch
                                 on={Binding::new(in_bar, move |on: bool| show_in_bar.call(Some(on)))}
                                 label="Rotate button in the bar"
@@ -99,7 +99,7 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                             compact=true
                             locked={read_only}
                             id={"display.keyboard-in-bar".to_owned()}
-                        >
+                        >||
                             <Switch
                                 on={Binding::new(keyboard_shown, move |on: bool| show_keyboard.call(Some(on)))}
                                 label="Keyboard button in the bar"

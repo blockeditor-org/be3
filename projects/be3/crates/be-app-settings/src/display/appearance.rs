@@ -69,7 +69,7 @@ pub(super) fn AppearanceSection(
                 locked={read_only}
                 overridden={move || developer.get().theme.is_some()}
                 id={"display.theme".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <ThemeSelect
                         chosen={chosen_theme}
@@ -88,7 +88,7 @@ pub(super) fn AppearanceSection(
                 locked={read_only}
                 overridden={move || developer.get().motion.is_some()}
                 id={"display.motion".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <MotionSelect
                         chosen={chosen_motion}
@@ -106,7 +106,7 @@ pub(super) fn AppearanceSection(
                 separated=true
                 locked={read_only}
                 id={"display.scale".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
@@ -140,7 +140,7 @@ pub(super) fn AppearanceSection(
                 separated=true
                 locked={read_only}
                 id={"display.keyboard".to_owned()}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}

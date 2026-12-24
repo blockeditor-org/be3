@@ -46,7 +46,7 @@ pub(crate) fn SelectionTools(
             padding=Space::Sm
             @test_id={"infinite-canvas.selection-bar"}
         >
-            <List direction={direction} align=Align::Center spacing=Space::Xs>
+            <Toolbar label="Selection" direction={direction} spacing=Space::Xs>||
                 <Show value={prototyping}>
                     <StylePopover state={state} />
                 </Show>
@@ -110,7 +110,7 @@ pub(crate) fn SelectionTools(
                         on_click={tune}
                     />
                 </Show>
-            </List>
+            </Toolbar>
         </Frame>
     }
 }

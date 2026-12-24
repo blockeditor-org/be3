@@ -119,30 +119,32 @@ pub(crate) fn ArtifactBar(
                             <Show value={running}>
                                 <Text style=TextStyle::CAPTION>"Regenerating…"</Text>
                             </Show>
-                            <Button
-                                icon_only=true
-                                @test_id={"workspace.artifact.settings"}
-                                glyph=ICON_SETTINGS
-                                label="Settings"
-                                disabled={move || !editable.get()}
-                                on_click={settings}
-                            />
-                            <Button
-                                icon_only=true
-                                @test_id={"workspace.artifact.regenerate"}
-                                glyph=ICON_REFRESH_CW
-                                label="Regenerate"
-                                disabled={move || !editable.get() || running.get() || !described.get()}
-                                on_click={regenerate}
-                            />
-                            <Button
-                                icon_only=true
-                                @test_id={"workspace.artifact.unlink"}
-                                glyph=ICON_UNLINK
-                                label="Unlink from the source block"
-                                disabled={move || !editable.get() || running.get()}
-                                on_click={unlink}
-                            />
+                            <Toolbar label="Artifact">||
+                                <Button
+                                    icon_only=true
+                                    @test_id={"workspace.artifact.settings"}
+                                    glyph=ICON_SETTINGS
+                                    label="Settings"
+                                    disabled={move || !editable.get()}
+                                    on_click={settings}
+                                />
+                                <Button
+                                    icon_only=true
+                                    @test_id={"workspace.artifact.regenerate"}
+                                    glyph=ICON_REFRESH_CW
+                                    label="Regenerate"
+                                    disabled={move || !editable.get() || running.get() || !described.get()}
+                                    on_click={regenerate}
+                                />
+                                <Button
+                                    icon_only=true
+                                    @test_id={"workspace.artifact.unlink"}
+                                    glyph=ICON_UNLINK
+                                    label="Unlink from the source block"
+                                    disabled={move || !editable.get() || running.get()}
+                                    on_click={unlink}
+                                />
+                            </Toolbar>
                         </List>
                     </List>
                     <Show value={described}>

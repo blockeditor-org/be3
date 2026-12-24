@@ -136,7 +136,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                     @test_id={"database-view.detail.title"}
                                 />
                             </ListItem>
-                            <Toolbar>||
+                            <Toolbar label="Row">||
                                 <Button
                                     icon_only=true
                                     glyph=ICON_CHEVRON_UP

@@ -29,6 +29,8 @@ mod split;
 use split::{ArrowFace, MainFace, SplitFrame};
 
 const GLYPH_SPACING: Space = Space::Sm;
+/// Beside the label of a filled button in a bar, whose sides show.
+const FILLED_IN_BAR: Space = Space::Lg;
 const MIN_HIT: Size = Size::Custom(24.0);
 
 /// How a button measures at each place.
@@ -58,9 +60,9 @@ impl Place {
         match (self, icon_only) {
             (Place::Bar, false) => Length::Size(Size::Toolbar),
             (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
-            (Place::Row, true) => Length::AtLeast(MIN_HIT),
+            (Place::Row, _) => Length::AtLeast(MIN_HIT),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
-            (_, false) => Length::INTRINSIC,
+            (Place::Page | Place::Line, false) => Length::INTRINSIC,
         }
     }
 
@@ -143,6 +145,11 @@ impl ButtonRole {
                 false => ColorRole::Surface,
             },
         }
+    }
+
+    /// Whether it is drawn as a button at `place` with nothing pointing at it.
+    pub(crate) fn filled(self, place: Place) -> bool {
+        self != ButtonRole::Secondary || !place.plain()
     }
 
     pub(crate) fn border(self, place: Place) -> Option<Border> {
@@ -236,9 +243,9 @@ pub fn Button(
         });
     }
     let arrow = match opens {
-        Some(Opens::Menu) => {
-            Prop::dynamic(move || (!icon_only.get() && !place.plain()).then_some(ICON_CHEVRON_DOWN))
-        }
+        Some(Opens::Menu) => Prop::dynamic(move || {
+            (!icon_only.get() && role.get().filled(place)).then_some(ICON_CHEVRON_DOWN)
+        }),
         _ => Prop::Static(None),
     };
     let named = label.clone();
@@ -374,7 +381,12 @@ pub fn ButtonFace(
         true => Justify::Center,
         false => Justify::Start,
     });
-    let padding = create_memo(move || place.padding(icon_only.get()));
+    let padding = create_memo(move || match (place, icon_only.get()) {
+        (Place::Bar, false) if role.get().filled(place) => {
+            Padding::symmetric(FILLED_IN_BAR, Space::None)
+        }
+        (place, icon_only) => place.padding(icon_only),
+    });
     let width = create_memo(move || place.width(icon_only.get()));
     let height = create_memo(move || place.height(icon_only.get()));
     view! {

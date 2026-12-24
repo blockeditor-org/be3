@@ -460,7 +460,7 @@ fn DisplayChoice(
             separated=true
             locked={read_only}
             id={"input.pointer.display".to_owned()}
-        >
+        >||
             <ListItem grow=1.0>
                 <Select
                     width={Extent::fraction(1.0)}
@@ -536,7 +536,7 @@ fn TextSetting(
             separated={separated}
             locked={read_only}
             id={format!("input.{id}")}
-        >
+        >||
             <ListItem grow=1.0>
                 <TextInput
                     value={Binding::new(shown, move |text: String| {
@@ -593,7 +593,7 @@ fn SliderSetting(
             separated={separated}
             locked={read_only}
             id={format!("input.{id}")}
-        >
+        >||
             <ListItem grow=1.0>
                 <Slider
                     value={held.value}
@@ -635,7 +635,7 @@ fn SwitchSetting(
             compact=true
             locked={read_only}
             id={format!("input.{id}")}
-        >
+        >||
             <Switch
                 on={Binding::new(on, move |on: bool| on_change.call(Some(on)))}
                 indeterminate={mixed}

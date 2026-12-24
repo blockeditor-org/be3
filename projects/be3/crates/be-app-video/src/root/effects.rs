@@ -90,17 +90,19 @@ fn ClipInspector(state: VideoState, clip: ReadSignal<VideoClip>) -> NodeId {
                 <Text>"Attached to"</Text>
                 <Text style=TextStyle::CAPTION color={parent_color}>{parent_name}</Text>
                 <Show value={hanging}>
-                    <Button
-                        icon_only=true
-                        glyph=ICON_UNLINK
-                        label="Move this clip onto the base track"
-                        @test_id={"video.detach"}
-                        on_click={move || {
-                            let mut clip = clip.get_untracked();
-                            clip.attachment = None;
-                            state.update_clip(clip);
-                        }}
-                    />
+                    <Toolbar>||
+                        <Button
+                            icon_only=true
+                            glyph=ICON_UNLINK
+                            label="Move this clip onto the base track"
+                            @test_id={"video.detach"}
+                            on_click={move || {
+                                let mut clip = clip.get_untracked();
+                                clip.attachment = None;
+                                state.update_clip(clip);
+                            }}
+                        />
+                    </Toolbar>
                 </Show>
             </List>
             <Show value={hanging}>

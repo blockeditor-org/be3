@@ -147,7 +147,7 @@ pub fn PanZoom(editor: Editor) -> NodeId {
 fn ReopenBar(open: Signal<bool>) -> NodeId {
     let show = move || open.set(true);
     view! {
-        <DockBarSurface>||
+        <DockBarSurface label="Zoom">||
             <DockBarGrip />
             <Button
                 icon_only=true
