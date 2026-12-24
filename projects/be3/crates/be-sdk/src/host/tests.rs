@@ -3,4 +3,5 @@ use super::*;
 mod a_preview_is_not_drawn_through_the_frames_view;
 mod a_watched_value_that_changes_wakes_the_editor_to_draw_it;
 mod an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_step;
+mod an_editor_waits_for_its_content_until_it_arrives_or_is_said_not_to;
 mod renaming_a_listed_block_tells_its_readers_and_not_the_listings;
