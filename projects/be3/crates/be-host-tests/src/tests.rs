@@ -114,6 +114,7 @@ mod a_slides_canvas_bar_shares_the_top_band_with_the_presentation_toolbar;
 mod a_slides_preview_catches_up_with_quick_changes_after_a_pause;
 mod a_slow_save_shows_its_toast_until_it_is_dismissed_or_saved;
 mod a_sound_dropped_on_a_canvas_becomes_an_audio_block;
+mod a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped;
 mod a_tab_dragged_over_an_open_editor_shows_where_it_lands_above_it;
 mod a_tab_keeps_its_view_through_a_resize;
 mod a_text_in_a_session_keeps_its_tabs_close_and_its_row_shows_it;
@@ -859,4 +860,13 @@ fn work_on_a_canvas(host: &mut HostTest) {
         tap(host, "#infinite-canvas.dock.block");
     });
     host.settles_at_once("the block picker closing", |host| host.key("Escape"));
+}
+
+/// The apps stepped since this was last asked: one steps for all it is sent.
+fn stepped(host: &mut HostTest) -> Vec<String> {
+    let frames = host.run(&["frames"]);
+    let apps = frames.lines().filter_map(|line| line.split_once(": "));
+    apps.map(|(app, _)| app.to_owned())
+        .filter(|app| app.starts_with("be3."))
+        .collect()
 }

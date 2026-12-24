@@ -389,6 +389,9 @@ struct State {
     /// The floating window being dragged or resized, and where it is. The state hears of it once it
     /// is let go, so a drag moves the window and wakes nobody else.
     dragged_window: Signal<Option<(SurfaceId, Rect)>>,
+    /// How many of its parts move panes about for now (`counts_moving`): the carry of a tab or
+    /// pane, and each tree whose panes spring.
+    moving: Signal<usize>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
 
@@ -1416,6 +1419,26 @@ impl State {
             .find(|dragged| !matches!(dragged, DockDragged::Bar(_)))
     }
 
+    /// Counts one more part that moves panes about while `moves` holds.
+    fn counts_moving(&self, moves: Memo<bool>) {
+        let moving = self.moving;
+        let counted = StoredCell::new(false);
+        let count = move |moves: bool| {
+            if counted.get() != moves && moving.is_alive() {
+                counted.set(moves);
+                moving.update(|moving| match moves {
+                    true => *moving += 1,
+                    false => *moving -= 1,
+                });
+            }
+        };
+        create_effect(move || {
+            let moves = moves.get();
+            untrack(|| count(moves));
+        });
+        on_cleanup(move || count(false));
+    }
+
     /// Whether the board carries `dragged` of this dock; tracked.
     fn carries(&self, dragged: DockDragged) -> bool {
         drag_board().carries(&self.carry(dragged))
@@ -1688,6 +1711,7 @@ pub(crate) struct DockConfig {
     pub(crate) works: Signal<HashMap<usize, Rect>>,
     pub(crate) areas: Memo<Vec<DockArea>>,
     pub(crate) dragged_window: Signal<Option<(SurfaceId, Rect)>>,
+    pub(crate) moving: Signal<usize>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
@@ -1757,6 +1781,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         works,
         areas,
         dragged_window,
+        moving,
         bars_away,
         bars_lent,
         bar_key,
@@ -1882,6 +1907,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
         lifting: Lifting::new(state, names, carried_bar),
         dragged_window,
+        moving,
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
         reach: splitter_reach,
@@ -1959,6 +1985,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         }),
     };
     dock.bring_forward_when_shown();
+    dock.counts_moving(create_memo(move || dock.carried().is_some()));
     dock.forget_content_keyboard_when_taken();
     api.fill(DockApi(dock));
     dock.put_down_when_gone();
@@ -2644,6 +2671,7 @@ fn DockTreeCanvas(
     // While a carried tab or pane is over a place, the panes are laid out as the drop there
     // would leave them, and spring between that and where they were drawn.
     let parting = fluid::Parting::new();
+    dock.counts_moving(create_memo(move || !parting.moving().is_empty()));
     let target = create_memo(move || {
         let after = dock.previewed()?;
         tree_shape(&after, tree)
@@ -2685,6 +2713,7 @@ fn DockTreeCanvas(
             <ForEach value={leaves}>|leaf: LeafId| {
                 let dock = dock;
                 let hoisted = hoisted == Some(leaf);
+                provide_context(fluid::Springing::new(parting, leaf));
                 view! {
                     <CanvasItem arranged={leaf_key(leaf)}>
                         <DockPanelView dock tree leaf hoisted />

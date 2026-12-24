@@ -311,7 +311,11 @@ as the place's state would (`State::previewed`) and springs every rect from wher
 (`Parting`, as `provide_settle` says): a pane that would close shrinks into its edge away from the
 neighbour taking its room, and a pane that only the drop makes is left open, empty. A pane's panel
 keeps the size it was laid out at while the dock carries anything (`DockHeldSize`), clipped by
-the pane as it moves, so no app or program in it lays out again until the drop commits; a panel
+the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
+spring there (`Springing`). Its bars keep their size, and what they cover of it, until all is at
+rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,
+`Embedding::place_carried`). So no app or program in it lays out or draws until the drop commits, and
+once then; a panel
 dropped into another pane moves there through its `Kept`, built once, and an app in it is placed
 at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only then too); its
 docked tool bars are the pane's and move with it. The carried tab is drawn the size of where it
