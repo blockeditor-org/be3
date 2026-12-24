@@ -37,15 +37,22 @@ vec3 lampC(float x){float p=platOf(x);return ${PS.slice(1).map(p => `p>${p - .5}
 `;
 const GLSL_SUN = `
 uniform highp sampler2DShadow uS,uDS; uniform mat4 uSM,uDM; uniform float uTx;
+/** How deep a flat surface with normal n lies, per step across a shadow map: without it every texel compares a whole patch of a
+ * slanting wall with the depth at its middle, and the wall shades itself in stripes. */
+vec2 slope(mat4 m,vec3 n){vec3 a=vec3(m[0][0],m[1][0],m[2][0]),b=vec3(m[0][1],m[1][1],m[2][1]),c=vec3(m[0][2],m[1][2],m[2][2]);float k=dot(n,c),l=length(c);k=(k<0.?-1.:1.)*max(abs(k),l*.07);return -vec2(dot(n,a),dot(n,b))/k*l*l/dot(a,a);}
+/** Three by three texels, smoothly weighted, each compared with where the surface itself is at the middle of that texel. */
+float soft(highp sampler2DShadow S,vec3 c,vec2 dz,float N,vec2 o,vec2 k,float bias){
+  vec2 p=c.xy*N,b=floor(p)+.5,f=p-b,w0=.5*(.5-f)*(.5-f),w1=.75-f*f,w2=.5*(.5+f)*(.5+f);float s=0.,z=c.z-bias-(abs(dz.x)+abs(dz.y))/N*.12;
+  for(int j=0;j<3;j++)for(int i=0;i<3;i++){vec2 q=b+vec2(i-1,j-1);float w=(i==0?w0.x:i==1?w1.x:w2.x)*(j==0?w0.y:j==1?w1.y:w2.y);s+=w*texture(S,vec3((q/N+o)*k,z+dot(dz,(q-p)/N)));}
+  return s;}
+/** Sunlight past everything that stands still. n: how the surface really lies, not how it is shaded. */
 float shadow(vec3 w,vec3 n){
-  float pl=platOf(w.x); vec3 c=(uSM*vec4(w-vec3(platX(pl),0,0)+n*.17,1.)).xyz*.5+.5;
+  float pl=platOf(w.x); vec3 c=(uSM*vec4(w-vec3(platX(pl),0,0),1.)).xyz*.5+.5;
   if(c.x<.002||c.y<.002||c.x>.998||c.y>.998||c.z>1.) return 1.;
-  c.x=(c.x+pl)/PLN; c.z-=.0006; float s=0.; vec2 t=vec2(uTx/PLN,uTx)*1.1;
-  s+=texture(uS,c)*2.; s+=texture(uS,c+vec3(t.x,t.y*.4,0)); s+=texture(uS,c+vec3(-t.x*.4,t.y,0)); s+=texture(uS,c+vec3(-t.x,-t.y*.4,0)); s+=texture(uS,c+vec3(t.x*.4,-t.y,0));
-  return s/6.;}
+  return soft(uS,c,slope(uSM,n),1./uTx,vec2(pl,0),vec2(1./PLN,1),.00022);}
 float shadow1(vec3 w){float pl=platOf(w.x);vec3 c=(uSM*vec4(w-vec3(platX(pl),0,0),1.)).xyz*.5+.5;if(c.x<.002||c.y<.002||c.x>.998||c.y>.998||c.z>1.)return 1.;c.x=(c.x+pl)/PLN;c.z-=.0006;return texture(uS,c);}
-float shadowD(vec3 w,vec3 n){vec3 c=(uDM*vec4(w+n*.04,1.)).xyz*.5+.5;vec2 e=abs(c.xy-.5);if(max(e.x,e.y)>.495||c.z>1.)return 1.;c.z-=.0004;float t=.0007;
-  return mix((texture(uDS,c+vec3(t,t*.4,0))+texture(uDS,c+vec3(-t*.4,t,0))+texture(uDS,c+vec3(-t,-t*.4,0))+texture(uDS,c+vec3(t*.4,-t,0)))*.25,1.,smoothstep(.42,.49,max(e.x,e.y)));}
+float shadowD(vec3 w,vec3 n){vec3 c=(uDM*vec4(w+n*.03,1.)).xyz*.5+.5;vec2 e=abs(c.xy-.5);if(max(e.x,e.y)>.495||c.z>1.)return 1.;
+  return mix(soft(uDS,c,slope(uDM,n),float(textureSize(uDS,0).x),vec2(0),vec2(1),.0003),1.,smoothstep(.42,.49,max(e.x,e.y)));}
 `;
 const GLSL_LAMPS = `
 uniform highp usampler3D uLC; uniform highp sampler2D uLD;
@@ -97,8 +104,14 @@ void main(){
   vec4 w=vec4(p,1.);
 #ifdef USE_INSTANCING
   w=instanceMatrix*w; n=mat3(instanceMatrix)*n; n=normalize(n);
+  // patterns stick to the thing itself, in its own size, wherever it is carried
+  vP=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz)); vL=anrm;
+#elif defined(NPC)
+  vP=position*lk(0).a; vL=anrm;
+#else
+  vP=w.xyz; vL=n;
 #endif
-  vP=w.xyz; vL=n; w=modelMatrix*w; vV=transpose(mat3(modelMatrix))*(uEye-w.xyz); vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vC=c; vR=int(rm+.5);
+  w=modelMatrix*w; vV=transpose(mat3(modelMatrix))*(uEye-w.xyz); vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vC=c; vR=int(rm+.5);
 #if defined(NPC)
   float cr=riseHere(iP.xyz,platOf(iP.x),0).y; float up2=risen(iP.xyz+vec3(0,cr>.5?0.:.5,0),cr).y; vH=0.;
 #elif defined(USE_INSTANCING)
@@ -131,7 +144,7 @@ float relief(int m,vec2 q,float e){
 void main(){
   vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(uEye-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; float ag=vM>=224?0.:float(vM>>5)/6.; vec3 p=vP; if(vH>.01){float u=mod(vW.y,4.);if(u>3.7)p.y+=vH*(u-3.7)/.3;} /* the deep band keeps the size of its pattern */
   vec3 qT,qB=vec3(0,1,0),dl=fwidth(ln),dp=fwidth(p); bool curved=dl.x+dl.y+dl.z>.03*(dp.x+dp.y+dp.z)+.002; vec2 q; if(a.y>.6){q=p.xz;qT=vec3(1,0,0);qB=vec3(0,0,1);}else if(a.x>a.z){q=p.zy;qT=vec3(0,0,1);}else{q=p.xy;qT=vec3(1,0,0);}
-  if(a.y<.99&&!curved&&(m==16||max(a.x,a.z)<.985&&a.y<.6)){vec2 t=normalize(vec2(ln.z,-ln.x)+1e-5);float ys=m==16?1.5:1.;q=vec2(dot(p.xz,t),p.y*ys);qT=vec3(t.x,0,t.y);qB=vec3(0,ys,0);} if(m==18){vec2 c=vec2(p.x-platX(platOf(p.x)),p.z);float r=length(c),k=floor(r/1.6)*1.6+.8;q=vec2(atan(c.y,c.x)*k,r);c/=r;qT=vec3(-c.y,0,c.x);qB=vec3(c.x,0,c.y);} vec2 g=m==18?dp.xz:fwidth(q); gw2=g; float fw=max(g.x,g.y)*1.2+1e-4, far=clamp(.05/fw,0.,1.), gl=.04;
+  if(a.y<.99&&!curved&&(m==16||max(a.x,a.z)<.985&&a.y<.6)){vec2 t=normalize(vec2(ln.z,-ln.x)+1e-5);float ys=m==16?1.5:1.;q=vec2(dot(p.xz,t),p.y*ys);qT=vec3(t.x,0,t.y);qB=vec3(0,ys,0);} if(m==18){vec2 c=vec2(p.x-platX(platOf(p.x)),p.z);float r=length(c),k=floor(r/1.6)*1.6+.8;q=vec2(atan(c.y,c.x)*k,r);c/=r;qT=vec3(-c.y,0,c.x);qB=vec3(c.x,0,c.y);} vec2 g=m==18?dp.xz:fwidth(q); gw2=g; vec3 wx=dFdx(vW),wy=dFdy(vW); vec2 qx=dFdx(q),qy=dFdy(q); float fw=max(g.x,g.y)*1.2+1e-4, far=clamp(.05/fw,0.,1.), gl=.04;
   if(m==0) alb*=.96+.08*vn(q*7.)*far;
   else if(m==1){vec2 s=vec2(2.74,1.0);alb*=.93+.12*h21(floor(q/s-.5))*clamp(1.5/(fw*6.),0.,1.);alb*=1.-.4*grid(q,s,.012,fw);alb*=.92+.1*vn(q*.6);}
   else if(m==2){vec2 s=vec2(1.2,.6);alb*=.8+.3*h21(floor(q/s-.5))*far+.1*vn(q*.35);alb*=1.-.45*grid(q,s,.012,fw);gl=.1;}
@@ -157,8 +170,15 @@ void main(){
     float h=fract(p.y/4.),run=vn(vec2(q.x*1.9,q.y*.17)+7.),pat=vn(q*.19+3.); if(m==17){float k=smoothstep(.0,.03,vn(q*.5+11.)+.22*vn(q*4.)-1.13+.2*ag);if(k>0.){float rw=floor(q.y/.15);vec2 u=vec2(q.x+mod(rw,2.)*.22,q.y),s=vec2(.44,.15),e=abs(fract(u/s)-.5)*s;vec3 bk=vec3(.30,.105,.06)*(.7+.5*h21(floor(u/s)));bk=mix(bk,vec3(.36,.32,.27),step(min(s.x*.5-e.x,s.y*.5-e.y),.008));alb=mix(alb,bk,k*.9);}}
     alb=mix(alb,vec3(dot(alb,vec3(.3,.6,.1)))*vec3(1.05,.98,.86),.22*ag); alb*=1.-ag*(.34*smoothstep(.45,.9,run)*(.4+.6*h)+.24*smoothstep(.45,.8,pat)+.22*smoothstep(.72,.93,h));}
   if(m==1||m==2||m==3||m==5||m==15||m==16||m==18||m==19){ // joints and grain catch the light
-float k=clamp(.03/fw-.05,0.,1.);if(k>0.){float e=max(fw*.5,.002),b=max(fw,.006),h=relief(m,q,b);vec3 gr=((relief(m,q+vec2(e,0),b)-h)*qT+(relief(m,q+vec2(0,e),b)-h)*qB)/e*k;vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
-  vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN); float sun=max(dot(n,uSunD),0.)*step(0.,dot(gn,uSunD)); float s=sun*uDay>0.?shadow(vW,gn):0.; if(s>0.)s*=shadowD(vW,gn);
+float k=clamp(.03/fw-.05,0.,1.);if(k>0.){float e=max(fw*.5,.002),b=max(fw,.006),h=relief(m,q,b);vec2 hq=vec2(relief(m,q+vec2(e,0),b)-h,relief(m,q+vec2(0,e),b)-h)/e*k;
+#if defined(NPC)||defined(INST)
+vec3 r1=cross(wy,n),r2=cross(n,wx);float dt=dot(wx,r1);vec3 gr=(r1*dot(hq,qx)+r2*dot(hq,qy))*sign(dt)/max(abs(dt),1e-12);
+#else
+vec3 gr=hq.x*qT+hq.y*qB;
+#endif
+vec3 bn=normalize(n-(gr-n*dot(gr,n)));if(dot(bn,V)>0.)n=bn;}}
+  // round things are made of flat pieces, and those are what the shadow map has seen
+  vec3 L=vec3(0),spc=vec3(0); vec3 gn=normalize(vN),fn=curved?normalize(cross(wx,wy)):gn; float sun=max(dot(n,uSunD),0.)*smoothstep(0.,.07,dot(gn,uSunD)); float s=sun*uDay>0.?shadow(vW,fn):0.; if(s>0.)s*=shadowD(vW,fn*sign(dot(fn,gn)+1e-4));
   Vol v=vol(vW+gn*1.25); vec3 I=irr(v,n); float oc=clamp(dot(v.a*dayA()+v.b*lampK(),vec3(.33))*2.5,0.,1.);
   if(vR==0){
     vec3 sp; vec3 D=lamps(vW,n,V,gl,sp); float vs=v.vis*lampK(); L+=I+D*vs; spc+=sp*vs;
@@ -183,9 +203,11 @@ float k=clamp(.03/fw-.05,0.,1.);if(k>0.){float e=max(fw*.5,.002),b=max(fw,.006),
       ao*=1.-.45*k.x*exp(-d0.x*2.6);ao*=1.-.45*k.x*exp(-d1.x*2.6);ao*=1.-.45*k.z*exp(-d0.z*2.6);ao*=1.-.45*k.z*exp(-d1.z*2.6);ao*=1.-.5*k.y*exp(-d0.y*2.6);ao*=1.-.25*k.y*exp(-d1.y*3.);
       float ht=clamp(d0.y/max(B.y-A.y,.1),0.,1.); float e=n.y>.5?.8:n.y<-.5?.62:mix(.62,.7,ht)+.08*n.x;
       L+=K*(e*.2*ao+dir*.8*mix(ao,1.,.4)) + v.a*dayA()*max(1.+.667*dot(v.da,n),.12)*.4*ao;
+#if !defined(NPC)&&!defined(INST)
       if(n.y>.9&&gl>.09){ vec3 r=reflect(-normalize(vV),ln); float t=(d1.y)/max(r.y,.05); vec2 h=(p+r*t).xz, sz=B.xz-A.xz, nn=max(floor(sz/3.+.5),1.), ce=sz/nn;
         vec2 f=abs(fract((h-A.xz)/ce)-.5)*ce; float bl=.06+t*.05; float lm=(1.-smoothstep(.35-bl,.35+bl,f.x))*(1.-smoothstep(.35-bl,.35+bl,f.y));
         vec2 inr=step(A.xz,h)*step(h,B.xz); em+=K*lm*inr.x*inr.y*gl*(.2+pow(1.-max(dot(V,n),0.),3.)*2.2);}
+#endif
     } else L+=C.rgb*A.w*mix(.9,.4,uDay)*(.6+.4*n.y)+I;
   }
   L+=SUNC*.66*uDay*sun*s; if(s>0.&&gl>.03){float q=mix(16.,260.,gl);spc+=SUNC*uDay*s*sun*pow(max(dot(n,normalize(uSunD+V)),0.),q)*(q+8.)*.02*gl;}
@@ -195,10 +217,10 @@ float k=clamp(.03/fw-.05,0.,1.);if(k>0.){float e=max(fw*.5,.002),b=max(fw,.006),
   o=vec4(min(col,vec3(30.)),1./gl_FragCoord.w);
 }`;
 // Windows: opaque lit panes far away, real transparent glass up close.
-const GVS = GLSL_COMMON + GLSL_RISE + `in vec3 anrm; in vec4 acol; out vec3 vW,vN; out vec4 vC;
-void main(){vW=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*anrm;vC=acol;gl_Position=projectionMatrix*viewMatrix*vec4(vW+vec3(0,risen(vW,0.).y*uUp,0),1.);}`;
-const GFS = GLSL_COMMON + GLSL_VOL + `in vec3 vW,vN; in vec4 vC; out vec4 o;
-void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; vec3 n=normalize(vN); if(dot(v,n)>0.)n=-n;
+const GVS = GLSL_COMMON + GLSL_RISE + `in vec3 anrm; in vec4 acol; out vec3 vW,vN,vP,vL; out vec4 vC;
+void main(){vP=position;vL=anrm;vW=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*anrm;vC=acol;gl_Position=projectionMatrix*viewMatrix*vec4(vW+vec3(0,risen(vW,0.).y*uUp,0),1.);}`;
+const GFS = GLSL_COMMON + GLSL_VOL + `in vec3 vW,vN,vP,vL; in vec4 vC; out vec4 o;
+void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; vec3 n=normalize(vN),ln=normalize(vL); if(dot(v,n)>0.){n=-n;ln=-ln;}
 #ifdef FAR
   if(t<1.)discard;
 #else
@@ -207,7 +229,7 @@ void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; ve
   float f=.05+.95*pow(1.-abs(dot(v,n)),5.); vec3 rd=reflect(v,n),r=skyRefl(rd);
 #ifndef FAR
   // what stands before the pane is mirrored faintly, blurred to its light; streaks of wiping catch the light and slide past as one walks
-  vec3 th=vec3(n.z,0,-n.x);vec2 g=vec2(dot(vW,th),vW.y);Vol V=vol(vW+rd*2.2);vec3 near=irr(V,rd)*.16;float hz=step(abs(n.y),.7),sl=g.x+g.y*.55+dot(v,th)*1.3,
+  vec3 th=vec3(n.z,0,-n.x);vec2 g=vec2(dot(vP,vec3(ln.z,0,-ln.x)),vP.y);Vol V=vol(vW+rd*2.2);vec3 near=irr(V,rd)*.16;float hz=step(abs(n.y),.7),sl=g.x+g.y*.55+dot(v,th)*1.3,
     band=(smoothstep(.0,.05,fract(sl*.37))*smoothstep(.20,.13,fract(sl*.37))+.6*smoothstep(.26,.28,fract(sl*.37))*smoothstep(.34,.31,fract(sl*.37)))*hz,wipe=vn(vec2(g.x*2.1+g.y*.7,g.y*.5-g.x*.3))*vn(g*9.);
   float body=.06+.04*band+.02*wipe; vec3 bodyC=near*(1.+.7*band+.4*wipe)+vec3(.012,.02,.022);
 #endif
@@ -269,22 +291,25 @@ void main(){
   o0=vec4(la,1.)*val;o1=vec4(ga*3./max(dot(la,vec3(.33)),1e-4),sv/su)*val;o2=vec4(lb,1.)*val;o3=vec4(gb*3./max(dot(lb,vec3(.33)),1e-4),sv)*val;
 }`;
 // ---------- screen: contact shade (alpha) and light caught in the air (colour), at half size
-const GLSL_DEPTH = `uniform highp sampler2D uZ; uniform vec2 uNF;
-/** How far away: near by from the depth buffer, since the picture's own depth has only 11 bits and would show as ripples; beyond that, and for one's own hands, from the picture. */
-float dz(vec2 u){float z=textureLod(uT,u,0.).a,d=textureLod(uZ,u,0.).r;return z<=0.?4000.:d<1.&&z>.9?uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x)):z;}
+const GLSL_DEPTH = `uniform highp sampler2D uZ; uniform vec3 uNF;
+/** Which point of the picture a place falls on; most places asked for lie right between two of them. */
+ivec2 px(vec2 u){ivec2 z=textureSize(uT,0);return clamp(ivec2(u*vec2(z)+.01),ivec2(0),z-1);}
+/** How far away, from the depth buffer: the picture's own depth has only 11 bits and shows as ripples, so it is good for hands alone. See post.draw for the shares. */
+float dz(vec2 u){ivec2 p=px(u);float z=texelFetch(uT,p,0).a,d=texelFetch(uZ,p,0).r;if(z<=0.)return 4000.;if(d<.05||d>=1.)return z;bool far=d>=.5;vec2 r=far?vec2(40.,uNF.z):uNF.xy;return r.x*r.y/(r.y-(far?d*2.-1.:(d-.05)/.45)*(r.y-r.x));}
 /** How 1/depth changes from one step e to the next. On a flat surface it is the same all over, so a neighbour that lies on the same slanted wall can be told from one behind it. */
 vec2 slope(vec2 u,vec2 e){float c=1./dz(u),l=c-1./dz(u-vec2(e.x,0)),r=1./dz(u+vec2(e.x,0))-c,d=c-1./dz(u-vec2(0,e.y)),t=1./dz(u+vec2(0,e.y))-c;return vec2(abs(l)<abs(r)?l:r,abs(d)<abs(t)?d:t);}
 `;
 const FX_FS = GLSL_COMMON + GLSL_VOL + GLSL_SUN + `
 uniform highp sampler2D uT; uniform vec2 uP,uTan; uniform mat4 uCM; uniform vec3 uCP; in vec2 vU; out vec4 o;
-${GLSL_DEPTH}vec3 vp(vec2 u,float z){return vec3((u*2.-1.)*uTan,-1.)*z;}
+${GLSL_DEPTH}/** The very point seen there: depth and direction of the same point of the picture. */
+vec3 seen(vec2 u){return vec3(((vec2(px(u))+.5)/vec2(textureSize(uT,0))*2.-1.)*uTan,-1.)*dz(u);}
 void main(){
-  float z=dz(vU);vec3 P=vp(vU,z);float ao=1.;ivec2 ip=ivec2(gl_FragCoord.xy)&3;float bay=float(((ip.x^ip.y)&1)*8+(ip.y&1)*4+(((ip.x^ip.y)>>1)&1)*2+((ip.y>>1)&1))/16.+.03;
+  float z=dz(vU);vec3 P=seen(vU);float ao=1.;ivec2 ip=ivec2(gl_FragCoord.xy)&3;float bay=float(((ip.x^ip.y)&1)*8+(ip.y&1)*4+(((ip.x^ip.y)>>1)&1)*2+((ip.y>>1)&1))/16.+.03;
   if(z>.8&&z<90.){
     vec2 e=uP*1.5;
-    vec3 xa=vp(vU+vec2(e.x,0),dz(vU+vec2(e.x,0)))-P,xb=P-vp(vU-vec2(e.x,0),dz(vU-vec2(e.x,0))),ya=vp(vU+vec2(0,e.y),dz(vU+vec2(0,e.y)))-P,yb=P-vp(vU-vec2(0,e.y),dz(vU-vec2(0,e.y)));
+    vec3 xa=seen(vU+vec2(e.x,0))-P,xb=P-seen(vU-vec2(e.x,0)),ya=seen(vU+vec2(0,e.y))-P,yb=P-seen(vU-vec2(0,e.y));
     vec3 n=normalize(cross(abs(xa.z)<abs(xb.z)?xa:xb,abs(ya.z)<abs(yb.z)?ya:yb));float s=0.;const int N=12;
-    for(int i=0;i<N;i++){float q=(float(i)+bay)/float(N),a=(float(i)*2.4+bay*6.283),R=mix(.06,1.5,q*q);vec2 u=vU+vec2(cos(a),sin(a))*min(R/(z*uTan)*.5,vec2(.22));vec3 v=vp(u,dz(u))-P;float d=dot(v,v);s+=max(dot(v,n)-.008-z*mix(.0006,.002,smoothstep(34.,42.,z)),0.)/(d+.012)*smoothstep(2.6,.4,d)*mix(.25,1.,q);}
+    for(int i=0;i<N;i++){float q=(float(i)+bay)/float(N),a=(float(i)*2.4+bay*6.283),R=mix(.06,1.5,q*q);vec2 u=vU+vec2(cos(a),sin(a))*min(R/(z*uTan)*.5,vec2(.22));vec3 v=seen(u)-P;float d=dot(v,v);s+=max(dot(v,n)-.008-z*.0006,0.)/(d+.012)*smoothstep(2.6,.4,d)*mix(.25,1.,q);}
     ao=clamp(1.-s*1.9/float(N),0.,1.);ao=mix(ao*ao*.5+ao*.5,1.,smoothstep(50.,90.,z));}
   vec3 D=mat3(uCM)*vec3((vU*2.-1.)*uTan,-1.);float ln=length(D);D/=ln;float len=min(z*ln,95.);vec3 S=vec3(0);
   if(z>.8&&abs(uCP.x-platX(platOf(uCP.x)))<150.){const int M=14;float cs=dot(D,uSunD),ph=.022+.10*pow(max(cs*.5+.5,0.),7.),ds=len/float(M);
