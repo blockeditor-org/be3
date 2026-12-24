@@ -333,17 +333,17 @@ impl HeldLog {
         }
     }
 
-    /// The last places missing between those held.
-    fn gap(&self) -> Option<std::ops::Range<u64>> {
-        let mut after = *self.items.last_key_value()?.0;
-        loop {
-            let missing = (0..after).next_back()?;
-            if !self.holds(missing) {
-                let (before, _) = self.items.range(..missing).next_back()?;
-                return Some(before + 1..after);
-            }
-            after = missing;
-        }
+    /// The places missing between those held, in order.
+    pub(crate) fn gaps(&self) -> Vec<std::ops::Range<u64>> {
+        let before = self.items.keys().copied();
+        let after = self.items.keys().copied().skip(1);
+        let between = before.zip(after).filter_map(|(before, after)| {
+            let missing = before + 1..after;
+            let start = missing.clone().find(|seq| !self.skipped.contains(seq))?;
+            let end = missing.rev().find(|seq| !self.skipped.contains(seq))?;
+            Some(start..end + 1)
+        });
+        between.collect()
     }
 
     /// Keeps only the latest `count` entries, and every one from where the editor paged back to.
@@ -434,7 +434,8 @@ pub struct EditorMirror<C: LiveEdit> {
     log: HeldLog,
     /// The log's length as last read, none before it was.
     log_size: Option<u64>,
-    /// Whether the log could not be read as last asked (`LogPage::size`).
+    /// Whether the log could not be read as last asked (`LogPage::size`), and nothing was heard of
+    /// it since.
     log_unread: bool,
     /// What each `append` not answered yet appends, by token.
     appending: BTreeMap<u64, Vec<u8>>,
@@ -643,11 +644,11 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         self.log.items.values()
     }
 
-    /// The last places of the log missing between the entries this editor holds, none if none are:
-    /// a device that was away longer than a page hears the newest alone, and what lies between
-    /// comes as it is read (`read_log`).
-    pub fn log_gap(&self) -> Option<std::ops::Range<u64>> {
-        self.log.gap()
+    /// The places of the log missing between the entries this editor holds, in order: each time a
+    /// device was away longer than a page it hears the newest alone, and what lies between comes as
+    /// it is read (`read_log`).
+    pub fn log_gaps(&self) -> Vec<std::ops::Range<u64>> {
+        self.log.gaps()
     }
 
     /// The log's length as this editor last heard it, none until it heard of its log at all.
@@ -704,10 +705,11 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         self.revision += 1;
     }
 
-    /// Whether the log could not be read, and this editor heard nothing of it since: the host
-    /// reads it once it can, and this hears it as entries appended (`ToEditor::Logged`).
+    /// Whether the log could not be read as last asked, and this editor heard nothing of it since.
+    /// The newest of it the host reads once it can, and this hears it as entries appended
+    /// (`ToEditor::Logged`); any other page is to be asked for again.
     pub fn log_unread(&self) -> bool {
-        self.log_unread && self.log_size.is_none()
+        self.log_unread
     }
 
     fn take_log(&mut self, size: Option<u64>, items: Vec<be_block_content::LogItem>) {
@@ -911,21 +913,25 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                 None
             }
             ToEditor::Logged { size, items } => {
+                self.log_unread = false;
                 self.take_log(Some(size), items);
                 None
             }
             ToEditor::LogRead { token: _, result } => {
-                if let Ok(page) = result {
-                    self.log_unread = page.size.is_none();
-                    // The device's outbox as it was read: what is no longer in it was taken.
-                    self.kept = page
-                        .kept
-                        .into_iter()
-                        .filter(|kept| !self.log.holds_id(kept.id))
-                        .collect();
-                    self.take_refused(page.refused);
-                    self.take_log(page.size, page.items);
-                }
+                let Ok(page) = result else {
+                    self.log_unread = true;
+                    self.revision += 1;
+                    return None;
+                };
+                self.log_unread = page.size.is_none();
+                // The device's outbox as it was read: what is no longer in it was taken.
+                self.kept = page
+                    .kept
+                    .into_iter()
+                    .filter(|kept| !self.log.holds_id(kept.id))
+                    .collect();
+                self.take_refused(page.refused);
+                self.take_log(page.size, page.items);
                 None
             }
             ToEditor::Lacking {

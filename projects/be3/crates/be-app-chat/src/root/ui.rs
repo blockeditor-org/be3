@@ -1,5 +1,6 @@
 use be_type_image::BlobFile as _;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 
 use be_sdk_beui::be_block_content::be_block_model::BlockRef;
@@ -45,7 +46,8 @@ enum RowKey {
     Logged(u64),
     /// A message of the history an import brought, by its place in the block it was written in.
     History(u64),
-    /// Messages not loaded between those shown, by the place of the first loaded after them.
+    /// Messages not loaded between those shown, by the first place of them, which stays as
+    /// they are read from the last on.
     Gap(u64),
     Kept(Uuid),
     Refused(u64),
@@ -396,23 +398,29 @@ fn PendingChip(editor: Editor, pending: Pending, link_id: String) -> NodeId {
     }
 }
 
-/// Reads the last page of the places `missing` from what the chat holds of its log.
-fn load_before(chat: Chat, missing: std::ops::Range<u64>) {
-    let from = missing.end.saturating_sub(PAGE).max(missing.start);
-    chat.read_log(Some(from), (missing.end - from) as u32);
-}
-
-/// Loads messages from before the row it stands over.
+/// Reads the last page of the places missing from what the chat holds of its log, `missing` as it
+/// is pressed, before the row it stands over; `failed` where it could not.
 #[component]
-fn EarlierMessages(id: &'static str, on_click: Callback<()>) -> NodeId {
+fn EarlierMessages(
+    chat: Chat,
+    id: String,
+    missing: Memo<Option<Range<u64>>>,
+    failed: Prop<bool>,
+    on_ask: Callback<()>,
+) -> NodeId {
+    let ask = move || {
+        if let Some(missing) = missing.get_untracked() {
+            let from = missing.end.saturating_sub(PAGE).max(missing.start);
+            on_ask.call(());
+            chat.read_log(Some(from), (missing.end - from) as u32);
+        }
+    };
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-            <Button
-                label="Earlier messages"
-                glyph=ICON_ARROW_UP
-                @test_id={id}
-                on_click={move || on_click.call(())}
-            />
+            <Button label="Earlier messages" glyph=ICON_ARROW_UP @test_id={id} on_click={ask} />
+            <Show value={failed}>
+                <Text style=TextStyle::CAPTION>"The messages couldn't be loaded"</Text>
+            </Show>
         </List>
     }
 }
@@ -449,19 +457,15 @@ pub fn Chat(editor: Editor) -> NodeId {
             untrack(|| chat.read_log(None, PAGE as u32));
         }
     });
-    let has_older = create_memo(move || first.get().is_some_and(|first| first > 0));
-    let load_older = move || {
-        if let Some(first) = first.get_untracked() {
-            load_before(chat, 0..first);
-        }
-    };
-    // What came while this device was away longer than a page, between what it held and the newest.
-    let gap = create_memo(move || chat.log_gap());
-    let load_gap = move || {
-        if let Some(gap) = gap.get_untracked() {
-            load_before(chat, gap);
-        }
-    };
+    let older = create_memo(move || first.get().filter(|first| *first > 0).map(|first| 0..first));
+    let has_older = create_memo(move || older.with(Option::is_some));
+    // What came each time this device was away longer than a page, between what it held and what
+    // was then the newest.
+    let gaps = create_memo(move || chat.log_gaps());
+    // Where missing messages were last asked for, by the first place missing.
+    let asked_at = create_signal(None::<u64>);
+    let failed_at =
+        move |start: u64| create_memo(move || chat.log_unread() && asked_at.get() == Some(start));
 
     let rows: KeyedStore<RowKey, Row> = KeyedStore::new();
     create_effect(move || {
@@ -515,13 +519,17 @@ pub fn Chat(editor: Editor) -> NodeId {
     });
     let ids = rows.keys();
     let shown_ids = create_memo(move || {
-        let mut ids = ids.get();
-        if let Some(gap) = gap.get() {
-            let after = |id: &RowKey| !matches!(id, RowKey::Logged(seq) if *seq < gap.end);
-            let at = ids.iter().position(after).unwrap_or(ids.len());
-            ids.insert(at, RowKey::Gap(gap.end));
+        let mut shown = Vec::new();
+        let mut gaps = gaps.get().into_iter().peekable();
+        for id in ids.get() {
+            let over = |gap: &Range<u64>| !matches!(id, RowKey::Logged(seq) if seq < gap.end);
+            while let Some(gap) = gaps.next_if(over) {
+                shown.push(RowKey::Gap(gap.start));
+            }
+            shown.push(id);
         }
-        ids
+        shown.extend(gaps.map(|gap| RowKey::Gap(gap.start)));
+        shown
     });
     let empty = create_memo(move || ids.with(Vec::is_empty));
     // The history an import brought: read-only, as the file says it was written, with no
@@ -553,7 +561,7 @@ pub fn Chat(editor: Editor) -> NodeId {
         Some(importer) => format!("Imported by {} from an export", names.name(importer)),
         None => String::new(),
     });
-    let unloaded = create_memo(move || chat.log_unread());
+    let unloaded = create_memo(move || chat.log_unread() && chat.log_size().is_none());
     // Said only once the log was heard to hold none: until then its messages are on their way.
     let nothing =
         create_memo(move || empty.get() && !has_history.get() && chat.log_size().is_some());
@@ -756,14 +764,27 @@ pub fn Chat(editor: Editor) -> NodeId {
     };
     let message_rows = {
         move |key: RowKey| {
-            if let RowKey::Gap(_) = key {
+            if let RowKey::Gap(start) = key {
+                let missing = create_memo(move || {
+                    gaps.with(|gaps| gaps.iter().find(|gap| gap.start == start).cloned())
+                });
                 return view! {
-                    <EarlierMessages id="chat.gap" on_click={load_gap} />
+                    <ListItem rows_missing=true>
+                        <EarlierMessages
+                            chat={chat}
+                            id={format!("chat.gap.{start}")}
+                            missing
+                            failed={failed_at(start)}
+                            on_ask={move |()| asked_at.set(Some(start))}
+                        />
+                    </ListItem>
                 };
             }
             let shown = rows.get(&key);
             view! {
-                <MessageRow chat={chat} editor me names key row={shown} composer log attached />
+                <ListItem>
+                    <MessageRow chat={chat} editor me names key row={shown} composer log attached />
+                </ListItem>
             }
         }
     };
@@ -790,7 +811,15 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 <EmptyState title="No messages yet" message="Say hello below." />
                             </Show>
                             <Show value={has_older}>
-                                <EarlierMessages id="chat.older" on_click={load_older} />
+                                <ListItem rows_missing=true>
+                                    <EarlierMessages
+                                        chat={chat}
+                                        id={"chat.older".to_owned()}
+                                        missing={older}
+                                        failed={failed_at(0)}
+                                        on_ask={move |()| asked_at.set(Some(0))}
+                                    />
+                                </ListItem>
                             </Show>
                             <Show value={has_history}>
                                 <Text style=TextStyle::CAPTION @test_id={"chat.history"}>

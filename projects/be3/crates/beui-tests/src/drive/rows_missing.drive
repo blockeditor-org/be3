@@ -1,0 +1,22 @@
+# Rows that come in where a list says some are missing go above what is read: in view, what is shown
+# after the place stays where it is, not the place itself or what is before it.
+#web css '* { overflow-anchor: none !important; }'
+clock stop
+wait 'Offset 60, 0 read'
+click '#missing.read'
+wait 'Offset 150, 3 read'
+# Nothing after the place is shown: what is before it stays.
+click '#missing.above'
+wait 'Offset 45, 3 read'
+click '#missing.read'
+wait 'Offset 45, 6 read'
+# The last of the rows come in, and the place goes with them.
+click '#missing.both'
+wait 'Offset 60, 6 read'
+click '#missing.read'
+wait 'Offset 120, 9 read'
+# At the very start, where a browser anchors nothing.
+click '#missing.first'
+wait 'Offset 0, 0 read'
+click '#missing.read'
+wait 'Offset 90, 3 read'
