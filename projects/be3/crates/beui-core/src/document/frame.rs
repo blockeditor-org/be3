@@ -370,7 +370,6 @@ impl Document {
             ctx.report_overflows(self.out_of_bounds.as_deref().unwrap_or_default());
         }
         self.requests.send_file_dialogs(ctx);
-        let regrouped = self.escapes.take_regrouped();
         FrameMeasurement::measure(&mut measurement.timings.accessibility, || {
             if !ctx.accessibility().active() {
                 let mut tree = self.accessibility_tree.borrow_mut();
@@ -380,7 +379,7 @@ impl Document {
                 }
                 return;
             }
-            let full = !ctx.accessibility().known(self.accessibility_id) || regrouped;
+            let full = !ctx.accessibility().known(self.accessibility_id);
             if let Some(fragment) = self.accessibility_update(full) {
                 ctx.accessibility().publish(self.accessibility_id, fragment);
             }

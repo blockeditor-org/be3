@@ -513,8 +513,27 @@ impl AccessibilityTree {
         }
     }
 
-    pub(crate) fn describes(&self, id: NodeId) -> bool {
-        self.entries.contains_key(&id)
+    /// Tells of `overlays` again, each now in another view, and of what lists each: what an
+    /// overlay holds follows it there (`Document::split_into_views`).
+    pub(crate) fn regroup(&mut self, overlays: &[NodeId]) {
+        for overlay in overlays {
+            if !self.entries.contains_key(overlay) {
+                continue;
+            }
+            self.changed.push(SpaceId::of(*overlay));
+            // A node may be described by its own node, by that of a space in it, or by neither.
+            let mut above = self.parents.get(overlay).copied();
+            while let Some(id) = above {
+                let inside = (1..SPACE_SLOTS).map(|slot| SpaceId::inside(id, slot as u8));
+                let mut described: Vec<SpaceId> = inside.chain([SpaceId::of(id)]).collect();
+                described.retain(|key| self.entry(*key).is_some());
+                if !described.is_empty() {
+                    self.changed.extend(described);
+                    break;
+                }
+                above = self.parents.get(&id).copied();
+            }
+        }
     }
 
     pub fn take_inspected(&mut self) -> bool {
