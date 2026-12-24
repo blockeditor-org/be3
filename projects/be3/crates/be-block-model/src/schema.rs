@@ -50,6 +50,24 @@ pub enum Shape {
     },
 }
 
+impl Shape {
+    /// Whether `value` is of the kind a field of this shape holds.
+    pub(crate) fn holds(&self, value: &Value) -> bool {
+        matches!(
+            (self, value),
+            (Self::Register { .. }, Value::Register(_))
+                | (Self::Count, Value::Count(_))
+                | (Self::Text, Value::Text(_))
+                | (Self::Rich, Value::Rich(_))
+                | (Self::List(_), Value::List(_))
+                | (Self::Map, Value::Map(_))
+                | (Self::Grid, Value::Grid(_))
+                | (Self::Latest, Value::Latest(_))
+                | (Self::Series { .. }, Value::Series(_))
+        )
+    }
+}
+
 pub(crate) fn accepts<T: for<'a> Decode<'a>>(bytes: &[u8]) -> bool {
     stored::decode::<T>(bytes).is_some()
 }

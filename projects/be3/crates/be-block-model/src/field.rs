@@ -268,9 +268,9 @@ impl<M, F: Register> FieldRef<M, F> {
     /// settles a field as part of the insert, so the value lands exactly when the insert does.
     /// An object without the field is left as it is.
     pub fn set_in(self, object: &mut Object, value: &F) {
-        if let Some(field) = object.fields.get_mut(usize::from(self.index)) {
-            *field = Value::Register(encode(value));
-        }
+        object
+            .fields
+            .set(usize::from(self.index), Value::Register(encode(value)));
     }
 }
 

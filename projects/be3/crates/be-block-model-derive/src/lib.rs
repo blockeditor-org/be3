@@ -150,18 +150,18 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             }
 
             fn read(tree: &::be_block_model::Tree, id: ::be_block_model::ObjectId) -> Self {
-                let fields = tree.fields::<Self>(id);
-                let _ = &fields;
+                let fields = tree.fields(id);
+                let _ = fields;
                 Self {
-                    #(#idents: <#types as ::be_block_model::Field>::read(tree, &*fields[#positions]),)*
+                    #(#idents: <#types as ::be_block_model::Field>::read(tree, &::be_block_model::Fields::read_as::<#types>(fields, #positions)),)*
                 }
             }
 
             fn reread(self, tree: &::be_block_model::Tree, id: ::be_block_model::ObjectId) -> Self {
-                let fields = tree.fields::<Self>(id);
-                let _ = &fields;
+                let fields = tree.fields(id);
+                let _ = fields;
                 Self {
-                    #(#idents: <#types as ::be_block_model::Field>::reread(self.#idents, tree, &*fields[#positions]),)*
+                    #(#idents: <#types as ::be_block_model::Field>::reread(self.#idents, tree, &::be_block_model::Fields::read_as::<#types>(fields, #positions)),)*
                 }
             }
 
