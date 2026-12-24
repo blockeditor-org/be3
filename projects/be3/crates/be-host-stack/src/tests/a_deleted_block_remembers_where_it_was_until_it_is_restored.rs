@@ -26,7 +26,7 @@ fn a_deleted_block_remembers_where_it_was_until_it_is_restored() {
         false,
     );
     let remembered = || node(note).and_then(|node| node.metadata.get(&DELETED_FROM));
-    let deleted = || with_graph(|graph| graph.deleted_root(note)).flatten();
+    let deleted = || with_graph(|graph| graph.deletions().root(note)).flatten();
     assert_eq!(remembered(), None);
 
     set_parent(note, BlockParent::Detached);

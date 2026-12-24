@@ -40,7 +40,7 @@ fn a_block_s_children_leave_out_what_its_metadata_points_to() {
         "a block's children are what its content refers to"
     );
     assert_eq!(ids(graph.query(Query::Backrefs(tag))), vec![canvas]);
-    assert_eq!(graph.deleted_root(settings), None);
+    assert_eq!(graph.deletions().root(settings), None);
 
     graph.refer(canvas, vec![child]);
     assert_eq!(
@@ -49,7 +49,7 @@ fn a_block_s_children_leave_out_what_its_metadata_points_to() {
         "an open replica's references leave its metadata's in place"
     );
     assert_eq!(
-        graph.deleted_root(settings),
+        graph.deletions().root(settings),
         None,
         "and its settings stay held"
     );

@@ -86,6 +86,8 @@ thread_local! {
     /// How many nodes this thread copied, for a test to tell that a change copies what it
     /// changes, not the graph a `Seen` handed over shares. Per thread: tests run side by side.
     pub(crate) static NODES_COPIED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// How many references this thread made sets of to tell what is deleted (`Deletions`).
+    pub(crate) static REFERENCES_GATHERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -636,6 +638,61 @@ pub struct UnlistedHeld {
     pub blocks: Vec<Uuid>,
     pub sequence: u64,
     pub stale: bool,
+}
+
+/// Which blocks of a [`Graph`] are deleted. The references of each parent asked about are made a set
+/// once, so asking of every child of a folder of many is not quadratic.
+pub struct Deletions<'a> {
+    graph: &'a Graph,
+    sets: HashMap<Uuid, std::collections::HashSet<Uuid>>,
+}
+
+impl Deletions<'_> {
+    /// The block whose deletion took `block` along, itself or one it is beneath, if it is deleted.
+    pub fn root(&mut self, block: Uuid) -> Option<Uuid> {
+        let mut current = block;
+        for _ in 0..=self.graph.nodes.len() {
+            let node = self.graph.nodes.get(&current)?;
+            if !self.holds(node) {
+                return Some(current);
+            }
+            match node.parent? {
+                BlockParent::Block(parent) => current = parent,
+                BlockParent::Root | BlockParent::Detached => return None,
+            }
+        }
+        None
+    }
+
+    /// Whether `node`'s parent holds it: its parent's content references it; or, while the
+    /// parent's content is not read, as the server says (`held`).
+    fn holds(&mut self, node: &Node) -> bool {
+        let graph = self.graph;
+        if graph.placing.contains(&node.id) {
+            return true;
+        }
+        match node.parent {
+            Some(BlockParent::Root) | None => true,
+            Some(BlockParent::Detached) => false,
+            Some(BlockParent::Block(parent)) => match graph.nodes.get(&parent) {
+                // From an earlier head, what the server says holds too: a child another device
+                // added since is not taken for deleted until the new head is read.
+                Some(parent) if parent.access.can_view() => match &parent.references {
+                    _ if parent.unfiled() => true,
+                    Some(references) => {
+                        let set = self.sets.entry(parent.id).or_insert_with(|| {
+                            #[cfg(test)]
+                            REFERENCES_GATHERED.set(REFERENCES_GATHERED.get() + references.len());
+                            references.iter().copied().collect()
+                        });
+                        set.contains(&node.id) || (node.held && !graph.references_current(parent))
+                    }
+                    None => node.held,
+                },
+                _ => node.held,
+            },
+        }
+    }
 }
 
 impl Graph {
@@ -2110,10 +2167,10 @@ impl Graph {
                 roots
             }
             Query::Detached => {
-                let mut sets = HashMap::new();
+                let mut deletions = self.deletions();
                 self.nodes
                     .values()
-                    .filter(|node| node.parent.is_some() && !self.holds_in(node, &mut sets))
+                    .filter(|node| node.parent.is_some() && !deletions.holds(node))
                     .map(|node| Node::clone(node))
                     .collect()
             }
@@ -2272,39 +2329,11 @@ impl Graph {
         }
     }
 
-    fn holds(&self, node: &Node) -> bool {
-        self.holds_in(node, &mut HashMap::new())
-    }
-
-    /// Whether `node`'s parent holds it: its parent's content references it, with each parent's
-    /// references made a set once in `sets`, so asking of every child of a folder of many is not
-    /// quadratic; or, while the parent's content is not read, as the server says (`held`).
-    fn holds_in(
-        &self,
-        node: &Node,
-        sets: &mut HashMap<Uuid, std::collections::HashSet<Uuid>>,
-    ) -> bool {
-        if self.placing.contains(&node.id) {
-            return true;
-        }
-        match node.parent {
-            Some(BlockParent::Root) | None => true,
-            Some(BlockParent::Detached) => false,
-            Some(BlockParent::Block(parent)) => match self.nodes.get(&parent) {
-                // From an earlier head, what the server says holds too: a child another device
-                // added since is not taken for deleted until the new head is read.
-                Some(parent) if parent.access.can_view() => match &parent.references {
-                    _ if parent.unfiled() => true,
-                    Some(references) => {
-                        sets.entry(parent.id)
-                            .or_insert_with(|| references.iter().copied().collect())
-                            .contains(&node.id)
-                            || (node.held && !self.references_current(parent))
-                    }
-                    None => node.held,
-                },
-                _ => node.held,
-            },
+    /// Tells which blocks are deleted: one for all that are asked about together.
+    pub fn deletions(&self) -> Deletions<'_> {
+        Deletions {
+            graph: self,
+            sets: HashMap::new(),
         }
     }
 
@@ -2326,21 +2355,6 @@ impl Graph {
             }
         }
         false
-    }
-
-    pub fn deleted_root(&self, block: Uuid) -> Option<Uuid> {
-        let mut current = block;
-        for _ in 0..=self.nodes.len() {
-            let node = self.nodes.get(&current)?;
-            if !self.holds(node) {
-                return Some(current);
-            }
-            match node.parent? {
-                BlockParent::Block(parent) => current = parent,
-                BlockParent::Root | BlockParent::Detached => return None,
-            }
-        }
-        None
     }
 
     fn with_parent(&self, parent: BlockParent) -> Vec<Node> {

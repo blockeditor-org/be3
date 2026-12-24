@@ -511,7 +511,8 @@ impl Transfers {
     }
 
     pub(crate) fn restore(&mut self, host: &mut impl TransferHost, id: Uuid) {
-        let Some(root) = be_host_stack::with_graph(|graph| graph.deleted_root(id)).flatten() else {
+        let Some(root) = be_host_stack::with_graph(|graph| graph.deletions().root(id)).flatten()
+        else {
             return;
         };
         self.restore_root(host, root);
@@ -1212,7 +1213,8 @@ pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
 /// (`may_edit`, under any simulated access) and it is not deleted itself.
 fn restorable_into(parent: Uuid) -> bool {
     may_edit(parent)
-        && be_host_stack::with_graph(|graph| graph.deleted_root(parent).is_none()).unwrap_or(false)
+        && be_host_stack::with_graph(|graph| graph.deletions().root(parent).is_none())
+            .unwrap_or(false)
 }
 
 /// Whether something under way that could not ask a container's type yet (`change_child`

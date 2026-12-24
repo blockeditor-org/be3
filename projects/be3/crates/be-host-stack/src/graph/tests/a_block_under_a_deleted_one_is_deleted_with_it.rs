@@ -33,39 +33,39 @@ fn a_block_under_a_deleted_one_is_deleted_with_it() {
         1,
     );
 
-    assert_eq!(graph.deleted_root(folder), Some(folder));
-    assert_eq!(graph.deleted_root(inside), Some(folder));
-    assert_eq!(graph.deleted_root(kept), None);
+    assert_eq!(graph.deletions().root(folder), Some(folder));
+    assert_eq!(graph.deletions().root(inside), Some(folder));
+    assert_eq!(graph.deletions().root(kept), None);
     assert_eq!(
-        graph.deleted_root(shared),
+        graph.deletions().root(shared),
         None,
         "a block whose parent it cannot see is not taken for deleted"
     );
     assert_eq!(
-        graph.deleted_root(Uuid::from_u128(5)),
+        graph.deletions().root(Uuid::from_u128(5)),
         Some(Uuid::from_u128(5)),
         "unless the server says that parent no longer lists it"
     );
 
     graph.placing(folder, true);
     assert_eq!(
-        graph.deleted_root(inside),
+        graph.deletions().root(inside),
         None,
         "a block the host is placing is not taken for deleted while it waits"
     );
     graph.placing(folder, false);
-    assert_eq!(graph.deleted_root(inside), Some(folder));
+    assert_eq!(graph.deletions().root(inside), Some(folder));
 
     graph.update(folder, |node| node.parent = Some(BlockParent::Root));
     assert_eq!(
-        graph.deleted_root(inside),
+        graph.deletions().root(inside),
         None,
         "restoring the folder restores what is inside"
     );
 
     graph.update(folder, |node| node.references = Some(Vec::new()));
     assert_eq!(
-        graph.deleted_root(inside),
+        graph.deletions().root(inside),
         Some(inside),
         "a block its parent no longer lists is deleted, though its parent is the same"
     );
