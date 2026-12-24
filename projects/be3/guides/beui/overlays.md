@@ -488,11 +488,14 @@ nothing. Where several are selected, none of these opens anything:
 - A click with Ctrl and Ctrl+Space put an item in what is selected or take it out.
 - A click with Shift selects from the item last chosen up to it (with Ctrl too, adding to what is
   selected), and Shift with a key that moves the focus selects as far as it went.
-- Ctrl+A selects every item shown.
+- Ctrl+A selects every item shown, but for those that are a `heading` over others.
 - A finger held on an item selects it, and taps then put items in or take them out, while
   a `CollectionSelection` (styled's `Collection` places it, a bar beneath the arrangement) says how
-  many there are, selects all and has their menu, which is the `menu` of the first of them. It ends
-  with its close button, Escape, back, the last item taken out or a drag.
+  many there are, selects all and has their menu, which is the `menu` of the first of them. "Select",
+  first in the menu of an item that a finger or a pen opened, starts the same. It ends with its close
+  button, Escape, back, no selected item being shown any more, or a drag that dropped them somewhere,
+  and what was selected with it. The bar is beneath all that the `Collection` holds, so a `Scroll`
+  goes in the collection, not around it, or the bar is at the scroll's far end.
 
 `on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many
 `clicks` it was, two for a double click and for Enter, by which the link picker takes the item it

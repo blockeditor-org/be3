@@ -39,9 +39,10 @@ pub struct DragEnd {
 /// not take it hears a cancel instead), first at the move that crossed it, then at every move;
 /// with `every_sample` from the first move, so a short pen stroke keeps every point. A finger
 /// held still on a node whose claim holds (`FingerClaim::held`) is its: `on_held` hears it, and
-/// every move after it drags. With `repeat`, a drag held still hears its last place again each
-/// frame (autoscroll at an edge). `on_drag_end` hears it end, with its velocity. The node's
-/// presses (a click, a secondary press) go to the `Press` handed to `press`.
+/// it drags once it has moved the same threshold on from there, whichever way. With `repeat`, a
+/// drag held still hears its last place again each frame (autoscroll at an edge). `on_drag_end`
+/// hears it end, with its velocity. The node's presses (a click, a secondary press) go to the
+/// `Press` handed to `press`.
 #[derive(Clone, Copy)]
 pub struct Drag {
     pub(crate) on_drag: Callback<PointerPress>,

@@ -71,6 +71,7 @@ mod floating;
 mod focus;
 mod frame;
 mod held_reorder;
+mod held_selection;
 mod host;
 mod insets;
 mod interactive;

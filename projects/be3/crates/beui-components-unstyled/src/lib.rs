@@ -55,6 +55,7 @@ pub mod selectable;
 pub mod settle;
 pub mod sheet;
 pub mod slider;
+mod status;
 pub mod table;
 pub mod text_area;
 pub mod text_input;

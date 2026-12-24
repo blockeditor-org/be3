@@ -70,7 +70,15 @@ fn rows_are_selected_by_touch_and_acted_on_from_the_bar_beneath_them() {
     hold(&mut fixture, second);
     fixture.test.click("collection.selection.all");
     fixture.settle();
-    assert!(fixture.says("9 selected"), "every row, headings too");
+    assert!(fixture.says("3 selected"), "every file, but no heading");
+    fixture.test.click("collection.selection.menu");
+    fixture.settle();
+    fixture.test.settle();
+    fixture.click_item("Delete");
+    assert_eq!(
+        fixture.test.take_block_commands(),
+        files.map(|file| deleted(file.id))
+    );
     fixture
         .test
         .key(be_sdk_beui::beui::Key::Escape, Modifiers::NONE);
