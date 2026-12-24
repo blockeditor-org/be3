@@ -32,7 +32,7 @@ impl RowSize {
             RowSize::Compact => Padding::symmetric(Space::Md, Space::Xs),
             RowSize::Regular => Padding::symmetric(Space::Lg, Space::Md),
             RowSize::Large => Padding::symmetric(Space::Md, Space::Sm),
-            RowSize::Touch => Padding::horizontal(Space::Lg),
+            RowSize::Touch => Padding::symmetric(Space::Lg, Space::Xs),
         }
     }
 
@@ -46,7 +46,7 @@ impl RowSize {
 
     pub(crate) fn height(self) -> Length {
         match self {
-            RowSize::Touch => Length::Size(Size::TouchRow),
+            RowSize::Touch => Length::AtLeast(Size::TouchRow),
             _ => Length::INTRINSIC,
         }
     }
@@ -98,7 +98,7 @@ pub(crate) fn RowFace(
     #[prop(default = false)] selected: Prop<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] danger: Prop<bool>,
-    #[prop(default = RowSize::Compact)] size: RowSize,
+    #[prop(default = RowSize::Compact)] size: Prop<RowSize>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] detail: Prop<String>,
     #[prop(default = String::new())] lead: Prop<String>,
@@ -113,6 +113,7 @@ pub(crate) fn RowFace(
     toggle: Callback<()>,
     children: Option<Child>,
 ) -> NodeId {
+    let size = create_memo(move || size.get());
     let disabled = create_memo(move || disabled.get());
     let danger = create_memo(move || danger.get());
     let fill = create_memo(move || {
@@ -146,30 +147,19 @@ pub(crate) fn RowFace(
     let trailing = create_memo(move || trailing.get());
     let trailing_glyph = create_memo(move || trailing.get().glyph());
     let trailing_color = create_memo(move || trailing.get().color());
-    let side = size.leading();
+    let side = create_memo(move || Length::Size(size.get().leading()));
+    let height = create_memo(move || size.get().height());
+    let padding = create_memo(move || size.get().padding());
+    let spacing = create_memo(move || size.get().spacing());
     let fill: Prop<ColorRole> = fill.into_prop();
     if let Some(children) = children {
         return view! {
-            <Frame
-                height={size.height()}
-                fill={fill}
-                radius=Radius::Md
-                focus={focused}
-                padding={size.padding()}
-            >
-                {children}
-            </Frame>
+            <Frame height fill={fill} radius=Radius::Md focus={focused} padding>{children}</Frame>
         };
     }
     view! {
-        <Frame
-            height={size.height()}
-            fill
-            radius=Radius::Md
-            focus={focused}
-            padding={size.padding()}
-        >
-            <List direction=Direction::Horizontal align=Align::Center spacing={size.spacing()}>
+        <Frame height fill radius=Radius::Md focus={focused} padding>
+            <List direction=Direction::Horizontal align=Align::Center spacing>
                 <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                 <Show value={move || !lead.with(String::is_empty)}>
                     <Text size=TextSize::Sm color=TextColor::Muted>{lead}</Text>
@@ -177,7 +167,7 @@ pub(crate) fn RowFace(
                 <Show
                     value={move || leading.get() || pictured.get() || glyph.with(Option::is_some)}
                 >
-                    <Frame width=side>
+                    <Frame width={side}>
                         <List spacing=Space::None align=Align::Center>
                             <Show
                                 value={pictured}
@@ -187,7 +177,7 @@ pub(crate) fn RowFace(
                                     </Text>
                                 }}
                             >
-                                <Frame width=side height=side>
+                                <Frame width={side} height={side}>
                                     <Picture image />
                                 </Frame>
                             </Show>
@@ -216,21 +206,23 @@ pub(crate) fn RowFace(
 
 #[component]
 pub(crate) fn RowLabel(
-    size: RowSize,
+    size: Prop<RowSize>,
     label: Prop<String>,
     detail: Prop<String>,
     color: Memo<TextColor>,
 ) -> NodeId {
     let detail = create_memo(move || detail.get());
-    let overflow = match size.wraps() {
+    let overflow = create_memo(move || match size.get().wraps() {
         true => Overflow::default(),
         false => Overflow::Ellipsis,
-    };
+    });
     view! {
         <List justify=Justify::Center spacing=LABEL_SPACING>
-            <Text color align=TextAlign::Start overflow>{label}</Text>
+            <Text color align=TextAlign::Start overflow={overflow}>{label}</Text>
             <Show value={move || !detail.with(String::is_empty)}>
-                <Text style=TextStyle::CAPTION align=TextAlign::Start overflow>{detail}</Text>
+                <Text style=TextStyle::CAPTION align=TextAlign::Start overflow={overflow}>
+                    {detail}
+                </Text>
             </Show>
         </List>
     }

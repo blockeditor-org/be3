@@ -1075,41 +1075,37 @@ pub(super) fn AddAccountDialog(
             >
                 <List spacing=Space::Xl2>
                     <Show value={choosing}>
-                        <List spacing=Space::Lg>
-                            <Text color=TextColor::Muted>"Choose where to keep your account."</Text>
-                            <Frame
-                                fill=ColorRole::Surface
-                                border={Border::DEFAULT}
-                                radius=Radius::Md
-                                padding=Space::Sm
-                            >
-                                <List spacing=Space::Xs>
-                                    <Show value={has_default}>
-                                        <ActionRow
-                                            label={default_name}
-                                            detail={default_url}
-                                            glyph=ICON_CLOUD
-                                            @test_id="account.default"
-                                            on_click={move || selection.set(Some(Keeping::Default))}
-                                        />
-                                    </Show>
+                        <Section grouped=true description="Choose where to keep your account.">
+                            <Show value={has_default}>
+                                <GroupedRow>
                                     <ActionRow
-                                        label="On this device"
-                                        detail="A local account, stored on this device"
-                                        glyph=ICON_MONITOR
-                                        @test_id="account.local"
-                                        on_click={move || selection.set(Some(Keeping::Device))}
+                                        label={default_name}
+                                        detail={default_url}
+                                        glyph=ICON_CLOUD
+                                        @test_id="account.default"
+                                        on_click={move || selection.set(Some(Keeping::Default))}
                                     />
-                                    <ActionRow
-                                        label="Another server"
-                                        detail="Connect using a server address"
-                                        glyph=ICON_PLUS
-                                        @test_id="account.custom"
-                                        on_click={move || selection.set(Some(Keeping::Server))}
-                                    />
-                                </List>
-                            </Frame>
-                        </List>
+                                </GroupedRow>
+                            </Show>
+                            <GroupedRow separated={has_default}>
+                                <ActionRow
+                                    label="On this device"
+                                    detail="A local account, stored on this device"
+                                    glyph=ICON_MONITOR
+                                    @test_id="account.local"
+                                    on_click={move || selection.set(Some(Keeping::Device))}
+                                />
+                            </GroupedRow>
+                            <GroupedRow separated=true>
+                                <ActionRow
+                                    label="Another server"
+                                    detail="Connect using a server address"
+                                    glyph=ICON_PLUS
+                                    @test_id="account.custom"
+                                    on_click={move || selection.set(Some(Keeping::Server))}
+                                />
+                            </GroupedRow>
+                        </Section>
                     </Show>
                     <Show value={editing}>
                         <Form on_submit={submit}>

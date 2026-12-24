@@ -18,6 +18,8 @@ use timeline::Timeline;
 
 const HOUR: i64 = 3600;
 const FIRST_DAY: Weekday = Weekday::Sunday;
+/// Around the number of a day and the title of an event.
+const ITEM_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 const NEW_EVENT_HOUR: u8 = 9;
 const GUTTER: Space = Space::Lg;
 

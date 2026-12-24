@@ -517,7 +517,7 @@ fn choose_type(host: &mut HostTest, label: &str) {
     host.type_text(label);
     // The card lays its filtered types out again, which the tree names once the root drew it.
     host.run(&["settle"]);
-    host.click(&format!("ListBoxOption \"{label}\""));
+    host.click(&format!("Button \"{label}\" #picker.more."));
     host.gone("#picker.search");
 }
 
@@ -705,7 +705,7 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     tap(host, "#picker.more");
     host.wait("#picker.search");
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
-    tap(host, "ListBoxOption \"Chat\"");
+    tap(host, "Button \"Chat\" #picker.more.");
     host.wait("TextInput \"Name\" value=\"Chat\" focused");
     host.key("Enter");
     host.wait("TreeItem \"Chat\"");

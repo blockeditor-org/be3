@@ -784,8 +784,8 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Icon buttons" code={vec![IconButtons::SOURCE]}>
                 <IconButtons />
             </Sample>
-            <Sample title="Row buttons" code={vec![RowButtons::SOURCE, badge::SOURCE]}>
-                <RowButtons />
+            <Sample title="Action rows" code={vec![ActionRows::SOURCE]}>
+                <ActionRows />
             </Sample>
             <Sample title="Toggle button" code={vec![PinToggle::SOURCE]}>
                 <PinToggle />
@@ -908,14 +908,13 @@ fn ButtonPlaces() -> NodeId {
                         />
                     </Toolbar>
                 </List>
-                <ListRow on_click={|| {}}>||
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <ListItem grow=1.0>
-                            <Text>"In a row"</Text>
-                        </ListItem>
+                <RowWithControls
+                    controls={move || view! {
                         <Button label="Open" glyph=ICON_PLAY on_click={open} />
-                    </List>
-                </ListRow>
+                    }}
+                >
+                    <ActionRow label="In a row" on_click={open} />
+                </RowWithControls>
                 <SettingsRow label="In a setting" compact=true>||
                     <Button label="Open" glyph=ICON_PLAY on_click={open} />
                 </SettingsRow>
@@ -925,36 +924,51 @@ fn ButtonPlaces() -> NodeId {
     }
 }
 
+/// Rows that act, and what else can be done with what one is of.
 #[sample]
 #[component]
-fn RowButtons() -> NodeId {
-    let chosen = create_signal(0usize);
+fn ActionRows() -> NodeId {
+    let clicked = create_signal("Nothing clicked yet".to_owned());
+    let linked = create_signal(true);
+    let click = move |name: &str| clicked.set(format!("Clicked {name}"));
     view! {
-        <Frame width={Extent::at_most(360.0)}>
-            <List spacing=Space::Xs2>
-                <ListRow
-                    label="Wi-Fi"
-                    detail="Home network"
-                    glyph=ICON_WIFI
-                    trailing=RowTrailing::Chevron
-                    on_click={move || chosen.set(0)}
-                />
-                <ListRow
-                    @test_id="rows.chat"
-                    label="Chat"
-                    detail="3 unread"
-                    image={Some(badge(Color32::from_rgb(0x58, 0x65, 0xf2)))}
-                    selected={create_memo(move || chosen.get() == 1)}
-                    on_click={move || chosen.set(1)}
-                />
-                <ListRow
-                    label="Dark theme"
-                    glyph=ICON_CONTRAST
-                    trailing=RowTrailing::Check
-                    on_click={move || chosen.set(2)}
-                />
-            </List>
-        </Frame>
+        <List spacing=SECTION_SPACING>
+            <Frame width={Extent::at_most(360.0)}>
+                <List spacing=Space::Xs2>
+                    <RowWithControls
+                        controls={move || view! {
+                            <Show value={linked}>
+                                <Button label="Disconnect" on_click={move || linked.set(false)} />
+                            </Show>
+                        }}
+                    >
+                        <ActionRow
+                            @test_id="rows.wifi"
+                            label="Home network"
+                            detail={move || match linked.get() {
+                                true => "Connected".to_owned(),
+                                false => "Saved".to_owned(),
+                            }}
+                            glyph=ICON_WIFI
+                            on_click={move || linked.set(true)}
+                        />
+                    </RowWithControls>
+                    <ActionRow
+                        label="Appearance"
+                        glyph=ICON_CONTRAST
+                        trailing=RowTrailing::Chevron
+                        on_click={move || click("Appearance")}
+                    />
+                    <ActionRow
+                        label="Delete"
+                        glyph=ICON_TRASH
+                        danger=true
+                        on_click={move || click("Delete")}
+                    />
+                </List>
+            </Frame>
+            <Text style=TextStyle::CAPTION>{clicked}</Text>
+        </List>
     }
 }
 
@@ -4963,13 +4977,14 @@ fn SettingsSections() -> NodeId {
                 >||
                     <Switch label="Vibrate" on={haptics} />
                 </SettingsRow>
-                <SettingsLink
-                    label="Sound effects"
-                    description="A link row opens a page of its own."
-                    separated=true
-                    modified={effects}
-                    on_click={|| {}}
-                />
+                <GroupedRow separated=true modified={effects}>
+                    <ActionRow
+                        label="Sound effects"
+                        detail="A row that acts opens a page of its own."
+                        trailing=RowTrailing::Chevron
+                        on_click={|| {}}
+                    />
+                </GroupedRow>
             </Section>
         </List>
     }

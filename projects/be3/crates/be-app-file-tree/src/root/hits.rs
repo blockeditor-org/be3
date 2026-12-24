@@ -91,6 +91,13 @@ fn HitRow(editor: Editor, hit: Memo<SearchHit>, block: Uuid) -> NodeId {
     let before = create_memo(move || parts.get().0);
     let matched = create_memo(move || parts.get().1);
     let after = create_memo(move || parts.get().2);
+    let spoken = create_memo(move || {
+        let label = label.get();
+        hit.with(|hit| match hit.snippet.is_empty() {
+            true => label,
+            false => format!("{label}, {}", hit.snippet),
+        })
+    });
     // Opening the row shows the block at its match, where its editor supports a location.
     let open = move || {
         let Some(info) = found.get_untracked() else {
@@ -110,7 +117,7 @@ fn HitRow(editor: Editor, hit: Memo<SearchHit>, block: Uuid) -> NodeId {
         }
     };
     view! {
-        <ListRow label on_click={open} @test_id={format!("file-tree.hit.{block}")}>||
+        <ActionRow label={spoken} on_click={open} @test_id={format!("file-tree.hit.{block}")}>||
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Text color=TextColor::Muted>
                     <Icon glyph={ICON_FILE_TEXT} />
@@ -126,6 +133,6 @@ fn HitRow(editor: Editor, hit: Memo<SearchHit>, block: Uuid) -> NodeId {
                     </List>
                 </ListItem>
             </List>
-        </ListRow>
+        </ActionRow>
     }
 }

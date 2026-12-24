@@ -2,7 +2,6 @@ use crate::button::Button;
 use crate::form::Labelled;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::place::{AtPlace, Place};
-use crate::row::{RowFace, RowSize, RowTrailing};
 use beui_view::types::icons::ICON_ELLIPSIS;
 
 use crate::border::Separator;
@@ -11,6 +10,7 @@ use beui_components_unstyled::MenuItem;
 use beui_view::reactive::NodeId;
 
 use crate::list::List;
+use crate::theme::{Density, use_density};
 use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Direction, Justify};
@@ -42,10 +42,6 @@ pub fn SettingsRow(
 ) -> NodeId {
     provide_context(Place::Line);
     let has_menu = !menu.is_empty();
-    let marker = create_memo(move || match modified.get() {
-        true => ColorRole::Accent,
-        false => ColorRole::None,
-    });
     let menu_button = has_menu.then(|| {
         view! {
             <Frame
@@ -72,16 +68,8 @@ pub fn SettingsRow(
         false => (0.55, 0.45),
     };
     view! {
-        <List spacing=Space::None>
-            <Show value={separated}>
-                <Frame padding={Padding::horizontal(ROW_PADDING_HORIZONTAL)}>
-                    <Separator />
-                </Frame>
-            </Show>
+        <Marked separated modified>
             <List direction=Direction::Horizontal spacing=Space::None>
-                <Frame padding={Padding::vertical(ROW_PADDING_VERTICAL)}>
-                    <Frame width=MARKER_WIDTH fill={marker} radius=Radius::Full />
-                </Frame>
                 <ListItem grow=1.0>
                     <Frame padding={Padding::symmetric(CONTENT_INSET, ROW_PADDING_VERTICAL)}>
                         <Labelled label description note weights stacked={stacked}>
@@ -98,19 +86,37 @@ pub fn SettingsRow(
                 </ListItem>
                 {menu_button}
             </List>
-        </List>
+        </Marked>
     }
 }
 
+/// The place of an [`ActionRow`](crate::action_row::ActionRow) among the rows of a grouped
+/// `Section`, in line with its `SettingsRow`s: with their line above it while `separated`, and
+/// their mark while what it opens is `modified`.
 #[component]
-pub fn SettingsLink(
-    label: Prop<String>,
-    #[prop(default = String::new())] description: Prop<String>,
+pub fn GroupedRow(
     #[prop(default = false)] separated: Prop<bool>,
-    #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] modified: Prop<bool>,
-    on_click: Callback<()>,
+    children: Child,
 ) -> NodeId {
+    let density = use_density();
+    // What the row says lines up with what a `SettingsRow` does.
+    let padding = create_memo(move || {
+        Padding::all(LINK_INSET).left(match density.get() {
+            Density::Compact => LINK_INSET,
+            Density::Comfortable => Space::None,
+        })
+    });
+    view! {
+        <Marked separated modified>
+            <Frame padding>{children}</Frame>
+        </Marked>
+    }
+}
+
+/// A row of a grouped `Section` after its mark, beneath its line.
+#[component]
+fn Marked(separated: Prop<bool>, modified: Prop<bool>, children: Child) -> NodeId {
     let marker = create_memo(move || match modified.get() {
         true => ColorRole::Accent,
         false => ColorRole::None,
@@ -126,26 +132,7 @@ pub fn SettingsLink(
                 <Frame padding={Padding::vertical(ROW_PADDING_VERTICAL)}>
                     <Frame width=MARKER_WIDTH fill={marker} radius=Radius::Full />
                 </Frame>
-                <ListItem grow=1.0>
-                    <Frame padding={Padding::all(LINK_INSET).left(Space::None)}>
-                        <unstyled::Button
-                            label
-                            disabled
-                            on_click={on_click}
-                        >|handle: unstyled::ButtonHandle|
-                            <RowFace
-                                hovered={handle.hovered}
-                                active={handle.active}
-                                focused={handle.focused}
-                                disabled={handle.disabled}
-                                size=RowSize::Regular
-                                label={handle.label}
-                                detail={description}
-                                trailing=RowTrailing::Chevron
-                            />
-                        </unstyled::Button>
-                    </Frame>
-                </ListItem>
+                <ListItem grow=1.0>{children}</ListItem>
             </List>
         </List>
     }

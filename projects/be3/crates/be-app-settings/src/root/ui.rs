@@ -453,8 +453,7 @@ fn Devices(
                         ),
                     }}
                 />
-                <ListRow
-                    size=RowSize::Regular
+                <ActionRow
                     label="New settings profile"
                     glyph=ICON_PLUS
                     disabled={blocked}

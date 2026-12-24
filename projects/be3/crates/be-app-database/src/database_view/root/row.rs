@@ -473,34 +473,17 @@ fn LinkedRow(
             (!wanted.is_empty()).then_some(DatabaseValue::Links(wanted)),
         );
     };
+    let spoken = create_memo(move || {
+        let (code, label) = (code.get(), label.get());
+        match code.is_empty() {
+            true => label,
+            false => format!("{code}, {label}"),
+        }
+    });
     let read_only = data.read_only;
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <ListItem grow=1.0>
-                <ListRow
-                    @test_id={format!("database-view.detail.links.{field}.{}", link.row)}
-                    on_click={open}
-                    on_activate={open}
-                >||
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
-                            <Show
-                                value={marked}
-                                fallback={|| view! {
-                                    <Frame />
-                                }}
-                            >
-                                <ChoiceMark option={option} size=MARK />
-                            </Show>
-                        </Frame>
-                        <Text style=TextStyle::CAPTION>{code}</Text>
-                        <ListItem grow=1.0 shrink=1.0>
-                            <Text overflow=Overflow::Ellipsis>{label}</Text>
-                        </ListItem>
-                    </List>
-                </ListRow>
-            </ListItem>
-            <Toolbar>||
+        <RowWithControls
+            controls={move || view! {
                 <Button
                     icon_only=true
                     glyph=ICON_X
@@ -509,7 +492,30 @@ fn LinkedRow(
                     @test_id={format!("database-view.detail.links.{field}.{}.remove", link.row)}
                     on_click={remove}
                 />
-            </Toolbar>
-        </List>
+            }}
+        >
+            <ActionRow
+                label={spoken}
+                @test_id={format!("database-view.detail.links.{field}.{}", link.row)}
+                on_click={open}
+            >||
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
+                        <Show
+                            value={marked}
+                            fallback={|| view! {
+                                <Frame />
+                            }}
+                        >
+                            <ChoiceMark option={option} size=MARK />
+                        </Show>
+                    </Frame>
+                    <Text style=TextStyle::CAPTION>{code}</Text>
+                    <ListItem grow=1.0 shrink=1.0>
+                        <Text overflow=Overflow::Ellipsis>{label}</Text>
+                    </ListItem>
+                </List>
+            </ActionRow>
+        </RowWithControls>
     }
 }
