@@ -157,7 +157,7 @@ pub(crate) fn ShellDockBar(shell: Shell, bar: ShellBar) -> DockNode {
     let first = bar == ShellBar::STATUS;
     view! {
         <DockBar id={tab} placement={kind.placement()} display={bar.home} like>
-            <List spacing=Space::None>
+            <Layers>
                 <ForEach value={move || on.get().into_iter().collect::<Vec<_>>()}>|display: u32| {
                     provide_context(BarArea(shell.area(display)));
                     match kind {
@@ -172,7 +172,7 @@ pub(crate) fn ShellDockBar(shell: Shell, bar: ShellBar) -> DockNode {
                         },
                     }
                 }</ForEach>
-            </List>
+            </Layers>
         </DockBar>
     }
 }

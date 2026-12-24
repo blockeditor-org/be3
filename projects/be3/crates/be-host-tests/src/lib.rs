@@ -33,6 +33,7 @@ const SLOW_WAIT: Duration = Duration::from_secs(5);
 /// How long a failed test's report waits for the host to say what it is out of step with.
 const OUT_OF_STEP_WAIT: Duration = Duration::from_secs(5);
 const FILES: &str = "Pane \"Files\"";
+const DESKTOP: &str = "Pane \"Desktop\"";
 const SHOW_A_CODE: &str = "Button \"Show a code\"";
 const FILE_TREE: &str = "#file-tree.filter";
 /// What a host running a root shows once it runs: the drawing of what the root shows
@@ -231,7 +232,7 @@ impl HostTest {
     /// Starts the host with the dev workspace open, as `options` says.
     pub fn start(options: Options) -> Self {
         match options.desktop {
-            true => Self::desktop(options, "Pane \"Desktop\""),
+            true => Self::desktop(options, DESKTOP),
             false => Self::in_process(&options),
         }
     }
@@ -326,7 +327,10 @@ impl HostTest {
         if let Err(error) = restarted {
             self.fail(&format!("the host did not restart: {error}"));
         }
-        self.wait(FILES);
+        self.wait(match self.desktop {
+            true => DESKTOP,
+            false => FILES,
+        });
         self.run(&["clock", "stop"]);
     }
 

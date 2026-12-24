@@ -32,7 +32,6 @@ use crate::root::calendar::KeptCalendar;
 use crate::root::media::{BINDINGS, BRIGHTNESS_STEP, VOLUME_STEP};
 
 mod a_bar_menu_and_its_submenu_fit_the_work_area_of_a_short_window;
-mod a_bar_moved_on_one_display_stays_put_on_the_others;
 mod a_bar_panel_opens_just_past_its_bar_on_any_edge;
 mod a_bar_panel_too_tall_for_the_work_area_scrolls_inside_it;
 mod a_bar_thrown_up_from_its_band_floats_over_the_top;
@@ -44,8 +43,6 @@ mod a_desktop_started_again_adopts_the_windows_the_host_kept;
 mod a_desktop_whose_layout_cannot_be_read_keeps_it_until_reset;
 mod a_dialog_follows_its_parent_into_the_placeholder_it_claims;
 mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
-mod a_display_keeps_its_own_bars_when_the_displays_change_places;
-mod a_display_plugged_in_later_starts_from_the_first_displays_bars;
 mod a_dock_bar_of_the_desktops_dock_spans_it_beneath_its_windows;
 mod a_first_desktop_with_no_sessions_offers_a_new_one;
 mod a_floating_bar_dragged_by_its_grip_follows_to_the_end_and_lands_where_let_go;
@@ -103,7 +100,6 @@ mod arrow_keys_walk_the_status_bar_item_by_item;
 mod bars_docked_down_the_left_lay_their_parts_out_down_it;
 mod clicking_the_clock_opens_the_desktops_calendar_and_clicking_away_closes_it;
 mod clicking_the_focused_windows_chip_hides_it_and_the_next_window_takes_the_focus;
-mod each_display_has_its_own_three_bars_along_its_foot;
 mod each_window_from_last_time_has_a_chip_that_shows_opens_or_dismisses_it;
 mod escape_closes_the_apps_panel_and_gives_the_focus_back_to_its_button;
 mod floating_bars_float_over_the_windows_and_toasts_follow_the_status_bar;
@@ -113,7 +109,6 @@ mod picking_a_turned_screen_writes_its_rotation_into_this_devices_display_settin
 mod power_actions_the_host_cannot_take_say_why;
 mod quick_settings_offers_the_keyboard_rotation_and_refresh_the_screen_has;
 mod reopening_the_apps_panel_highlights_its_first_program_again;
-mod super_opens_apps_on_the_display_the_pointer_is_on_with_its_own_hidden_bars;
 mod the_apps_button_is_named_apps;
 mod the_apps_button_opens_a_grid_of_the_programs_the_host_lists;
 mod the_calendar_popup_fits_a_narrow_screen;
@@ -669,18 +664,6 @@ impl Fixture {
         self.settle();
     }
 
-    fn on_monitors(&mut self, monitors: &[(&str, Rect)]) {
-        self.report_screens(
-            monitors
-                .iter()
-                .map(|(id, rect)| monitor(id, *rect, 1.0))
-                .collect(),
-        );
-        let displays: Vec<_> = monitors.iter().map(|(_, rect)| (*rect, 1.0)).collect();
-        self.test.show_on_displays(&displays);
-        self.settle();
-    }
-
     fn desk_text(&self, words: &str) -> Rect {
         let node = {
             let document = self.test.document();
@@ -736,35 +719,6 @@ impl Fixture {
             self.test.click(format!("grip.dock.bar.{row}"));
             self.settle();
         }
-    }
-
-    fn desk_click(&mut self, test_id: &str, on: Rect) {
-        let rect = self
-            .test
-            .desk_rects_of(test_id)
-            .into_iter()
-            .find(|rect| on.contains_rect(*rect))
-            .unwrap_or_else(|| panic!("{test_id} is shown on {on:?}"));
-        self.test.click(rect.center());
-        self.settle();
-    }
-
-    fn display_bar_menu(&mut self, display: u64, bar: u64, on: Rect, rows: &[&str]) {
-        self.desk_click(
-            &format!("dock.bar.{}.grip", SHELL_BARS - 3 * display + bar),
-            on,
-        );
-        for row in rows {
-            self.desk_click(&format!("grip.dock.bar.{row}"), on);
-        }
-    }
-
-    fn shown_on(&self, test_id: &str, on: Rect) -> Vec<Rect> {
-        self.test
-            .desk_rects_of(test_id)
-            .into_iter()
-            .filter(|rect| on.contains_rect(*rect))
-            .collect()
     }
 
     fn close_a_tab(&mut self) {

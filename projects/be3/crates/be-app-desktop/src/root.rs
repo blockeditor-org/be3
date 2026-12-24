@@ -117,7 +117,9 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
     let bars = shell.bars;
     editor.show_on_displays(RenderFn::new(move |display: u32| {
         view! {
-            <DisplayBody shell osd display />
+            <Container>|_|
+                <DisplayBody shell osd display />
+            </Container>
         }
     }));
     let toasts = create_memo(move || shell.clear_of_status(status.get(), area.get()));
