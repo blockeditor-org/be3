@@ -819,7 +819,9 @@ index and search it locally.
   `owner`) queues the block (`Searching::sealed`), as does a block made here
   (`Command::Create`), one imported, and one moved under another root with what the
   mirror holds below it, once the move is taken (`search::block_moved`); one under a
-  detached block waits until that is placed (`Searching::detached`), and one whose workspace has no index yet waits for it
+  detached block, or under one whose move to another root the server has not taken, waits
+  until that is placed (`Searching::held_back`), so no text reaches an index the block
+  may never belong to, and one whose workspace has no index yet waits for it
   (`will_want_index`), so no search is complete without it. Each round of the worker's
   loop takes the queued blocks whose root it may edit, reads each one's name
   from the mirror and its documents' text at its head with `search-text`
@@ -852,7 +854,8 @@ index and search it locally.
   change moves the graph on, which looks again. The index is
   made in a task, then named in the root's metadata from the loop once the
   root's open replica has sealed its edits, as a define command is, so the
-  define never lands under a moving session. The loop reads one block a round,
+  define never lands under a moving session, and, for a root the server has, once the
+  server took the index. One refused is let go of like a batch. The loop reads one block a round,
   passing over those the index holds as they are, and gathers what it read
   (`Gathered`) while more waits for that index, up to 64 blocks or 1 MiB of text,
   since each write is a commit of the index whatever it holds. It asks only a

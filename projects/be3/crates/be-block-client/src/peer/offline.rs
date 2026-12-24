@@ -111,6 +111,16 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.creating(block) || self.refs.creation_set_aside(block)
     }
 
+    /// Where the server has the block while a move of it is not taken (`Refs::moved_from`).
+    pub fn moved_from(&self, block: Uuid) -> Option<Option<BlockParent>> {
+        self.refs.moved_from(block)
+    }
+
+    /// The blocks whose moves wait in the outbox, each with where it came from.
+    pub fn moves(&self) -> HashMap<Uuid, Option<BlockParent>> {
+        self.refs.moves()
+    }
+
     /// Whether a creation, move or definition of the block waits in the outbox, so what comes
     /// after it waits there too and goes in order.
     pub fn has_structural(&self, block: Uuid) -> bool {

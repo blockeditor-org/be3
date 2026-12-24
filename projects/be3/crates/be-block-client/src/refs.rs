@@ -3835,6 +3835,34 @@ impl Refs {
             .collect()
     }
 
+    /// Where the server has `block` while a move of it is not taken, waiting in the outbox or set
+    /// aside among the unsent: where its first came from.
+    pub fn moved_from(&self, block: Uuid) -> Option<Option<BlockParent>> {
+        let state = self.state.lock().unwrap();
+        let aside = state.unsent.get(&block).into_iter();
+        let mut waiting = state
+            .outbox
+            .of(block)
+            .map(|(_, op)| op)
+            .chain(aside.flat_map(|unsent| &unsent.ops));
+        waiting.find_map(|op| match op {
+            Op::Move(moving) if moving.block == block => Some(moving.from),
+            _ => None,
+        })
+    }
+
+    /// The blocks whose moves wait in the outbox, each with where it came from (`moved_from`).
+    pub fn moves(&self) -> HashMap<Uuid, Option<BlockParent>> {
+        let state = self.state.lock().unwrap();
+        let mut moves = HashMap::new();
+        for op in state.outbox.values() {
+            if let Op::Move(moving) = op {
+                moves.entry(moving.block).or_insert(moving.from);
+            }
+        }
+        moves
+    }
+
     /// What `read` makes of the operations of `block` that wait, lent to it in order: it copies
     /// what it needs and stops where it may, as a block may have thousands. The refs are locked
     /// meanwhile.
