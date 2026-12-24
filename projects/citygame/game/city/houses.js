@@ -81,8 +81,8 @@ function washOf(h, x0, x1, z0, z1) {
 }
 function washroom(h, { e, x, z, x1, end }, H) {
   const a = Math.min(z, end) + (e > 0 ? .05 : 0), b = Math.max(z, end) - (e > 0 ? 0 : .05), m = (z + end) / 2, wall = h.p ? 0xe4eaec : 0xf0e6d4;
-  partX(x - .05, x1, z, [], wall, H); partZ(e > 0 ? z + .05 : end, e > 0 ? end : z - .05, x, [{ c: m, w: .85 }], wall, H); box(x + .05, 0, a, x1, .045, b, pick(TILE9), 5, 0, 4); blob((x + x1) / 2, H - .1, m, .1, 0xf2fbff, 6);
-  const o = new Fit(x + .05, a, x1, b).walls().door(x + .05, m, 1, .85, .5); at(0, .03, 0, 0, () => { o.gap = .15; o.put(.98, .98, .3, (u, v, r) => F.shower(...turnedAt(u, v, r, 0, .51)), { far: [x, m] }); o.put(.62, .72, .4, BATH9[0][3], { far: [x, m] }); o.put(.44, .32, .4, stood(0, (u, v, r) => F.handBasin(u, v, r)), {}); });
+  partX(x - .05, x1, z, [], wall, H); partZ(e > 0 ? z + .05 : end, e > 0 ? end : z - .05, x, [{ c: m, w: .9 }], wall, H); box(x + .05, 0, a, x1, .045, b, pick(TILE9), 5, 0, 4); blob((x + x1) / 2, H - .1, m, .1, 0xf2fbff, 6);
+  const o = new Fit(x + .05, a, x1, b).walls().door(x + .05, m, 1, .9, .5); at(0, .03, 0, 0, () => { o.gap = .15; o.put(.98, .98, .3, (u, v, r) => F.shower(...turnedAt(u, v, r, 0, .51)), { far: [x, m] }); o.put(.62, .72, .4, BATH9[0][3], { far: [x, m] }); o.put(.44, .32, .4, stood(0, (u, v, r) => F.handBasin(u, v, r)), {}); });
 }
 function roomFor(h, f, x0, x1, z0, z1) {
   const w = x1 - x0, cx = (x0 + x1) / 2, above = h.shop || h.long, k = h.n === 1 && !h.shop || f === 1 && h.n === 2 && above && z1 - z0 > 3.7 ? 'bedsit' : f === 0 && h.long ? 'bed' : f === 0 ? h.shop ? 'shop' : 'kitchen' : f === 1 ? 'bed' : f === 2 && above ? 'kitchen' : ['living', 'nursery', 'study', 'bed', 'workshop', 'nursery'][(h.id * 3 + f * 5) % 6], zb = z0 + .45; if (w < 1.5) { F.plant(cx, zb, 1); return; }

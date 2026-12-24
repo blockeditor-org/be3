@@ -4,9 +4,16 @@ const GLSL_PLAT = `const float PLN=${PLAT.length}.;
 float platOf(float x){float b=0.,d=1e9,e;${PS.map(p => `e=abs(x-(${PLAT[p].cx.toFixed(1)}));if(e<d){d=e;b=${p}.;}`).join('')}return b;}
 float platX(float p){return ${PS.slice(1).map(p => `p>${p - .5}?${PLAT[p].cx.toFixed(1)}:`).reverse().join('')}${PLAT[0].cx.toFixed(1)};}
 `;
+/** What is drawn rises from the third floor up: game/city/rise.js. Light, shadows and patterns are looked up where things would be without it. */
+const RISELV = Math.max(...LEVELS.map(L => L.length)), GLSL_RISE = `uniform highp sampler2D uRise; uniform float uUp,uCar;
+const float LV[${PLAT.length * RISELV}]=float[](${LEVELS.flatMap((L, p) => Array.from({ length: RISELV }, (_, k) => ((p === GIANT.p ? 999 : L[k] ?? 999) * FH).toFixed(1))).join(',')});
+vec2 riseHere(vec3 w,float p,int k){if(k<0)return vec2(0);vec2 q=(vec2(w.x-platX(p),w.z)/${RISE.cell.toFixed(2)}+${(RISE.n / 2).toFixed(1)})/${RISE.n}.;if(min(q.x,q.y)<=.003||max(q.x,q.y)>=.997)return vec2(0);return textureLod(uRise,vec2((q.x+p)/PLN,(q.y+float(k))/${RISELV}.),0.).rg;}
+/** What a point rises by; x is what the band there takes up. With s, the whole storey under a band stretches. */
+vec2 risen(vec3 w,float s){float p=platOf(w.x);int k=-1,o=int(p)*${RISELV};float d=s>.5?${FH.toFixed(1)}:${RISE.band.toFixed(2)};for(int i=0;i<${RISELV};i++)if(w.y>=LV[o+i]-d-.005)k=i;if(k<0)return vec2(0);float h=riseHere(w,p,k).x,t=(w.y-LV[o+k])/d+1.;if(t>1.02)return vec2(0,h);float l=riseHere(w,p,k-1).x;return vec2(h-l,mix(l,h,clamp(t,0.,1.)));}
+`;
 const GLSL_COMMON = `
 precision highp float; precision highp int; precision highp sampler3D; precision highp usampler3D;
-${GLSL_PLAT}uniform vec3 uSunD; uniform float uDay, uTime, uLit;
+${GLSL_PLAT}uniform vec3 uSunD, uEye; uniform float uDay, uTime, uLit;
 const vec3 PD = normalize(vec3(-.22,-.34,-.91));
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -49,7 +56,7 @@ vec3 lamps(vec3 w,vec3 n,vec3 V,float gl,out vec3 sp){
     L+=I*max(nl*.9+.1,0.);if(gl>.03&&nl>0.){float s=mix(12.,220.,gl);sp+=I*pow(max(dot(n,normalize(d+V)),0.),s)*(s+8.)*.04*gl*nl;}}}
   return L;}
 `;
-const VS = GLSL_COMMON + `
+const VS = GLSL_COMMON + GLSL_RISE + `
 in vec3 anrm; in vec4 acol;
 #ifndef NPC
 in float room;
@@ -63,7 +70,7 @@ vec2 rot(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c-q.y*s,q.x*s+q
 /** A limb hanging from its joint: bent by b around l below it, then swung forward by a. */
 void limb(inout vec3 q,inout vec3 n,float l,float a,float b){float w=b*smoothstep(.05,-.05,q.y+l);q.y+=l;q.yz=fwd(q.yz,w);n.yz=fwd(n.yz,w);q.y-=l;q.yz=fwd(q.yz,a);n.yz=fwd(n.yz,a);}
 #endif
-out vec3 vW,vP,vN,vC,vL,vV; flat out int vM; flat out int vR;
+out vec3 vW,vP,vN,vC,vL,vV; flat out int vM; flat out int vR; out float vH;
 void main(){
   vec3 p=position,n=anrm,c=acol.rgb; float rm=0.; vM=int(acol.a*255.+.5);
 #ifndef NPC
@@ -91,12 +98,21 @@ void main(){
 #ifdef USE_INSTANCING
   w=instanceMatrix*w; n=mat3(instanceMatrix)*n; n=normalize(n);
 #endif
-  vP=w.xyz; vL=n; w=modelMatrix*w; vV=transpose(mat3(modelMatrix))*(cameraPosition-w.xyz); vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vC=c; vR=int(rm+.5);
-  gl_Position=projectionMatrix*viewMatrix*w;
+  vP=w.xyz; vL=n; w=modelMatrix*w; vV=transpose(mat3(modelMatrix))*(uEye-w.xyz); vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vC=c; vR=int(rm+.5);
+#if defined(NPC)
+  float cr=riseHere(iP.xyz,platOf(iP.x),0).y; float up2=risen(iP.xyz+vec3(0,cr>.5?0.:.5,0),cr).y; vH=0.;
+#elif defined(USE_INSTANCING)
+  vec3 q0=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz; float up2=risen(q0,0.).y; vH=0.;
+#elif defined(RIGID)
+  float up2=uCar; vH=0.;
+#else
+  vec2 hr=risen(vW,vM>=224?1.:0.); float up2=hr.y; vH=hr.x;
+#endif
+  w.y+=up2*uUp; gl_Position=projectionMatrix*viewMatrix*w;
 }`;
 const FS = GLSL_COMMON + GLSL_VOL + GLSL_SUN + GLSL_LAMPS + `
 uniform highp sampler2D uRooms;
-in vec3 vW,vP,vN,vC,vL,vV; flat in int vM; flat in int vR; out vec4 o;
+in vec3 vW,vP,vN,vC,vL,vV; flat in int vM; flat in int vR; in float vH; out vec4 o;
 vec2 gw2;
 float grid(vec2 q,vec2 s,float w,float fw){vec2 d=abs(fract(q/s-.5)-.5)*s,f=gw2*.9+1e-4;
   vec2 l=(1.-smoothstep(vec2(w)-f*.2,vec2(w)+f,d))*min(vec2(1.),w*2.6/f)*clamp(s/(f*5.)-.3,0.,1.);return max(l.x,l.y);}
@@ -113,7 +129,7 @@ float relief(int m,vec2 q,float e){
   if(m==18){vec2 s=vec2(1.3,1.6);return -.007*jt(q,s,.01,e);}
   float rw=floor(q.y/.3);vec2 f=abs(fract(vec2(q.x/.38+h11(rw)*3.,q.y/.3))-.5);return -.016*smoothstep(.40,.5+e,max(f.x,f.y))+.004*vn(q*9.);}
 void main(){
-  vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(cameraPosition-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; float ag=float(vM>>5)/6.; vec3 p=vP;
+  vec3 n=normalize(vN), ln=normalize(vL), a=abs(ln), V=normalize(uEye-vW), alb=pow(vC,vec3(2.2)), em=vec3(0); int m=vM&31; float ag=vM>=224?0.:float(vM>>5)/6.; vec3 p=vP; if(vH>.01){float u=mod(vW.y,4.);if(u>3.7)p.y+=vH*(u-3.7)/.3;} /* the deep band keeps the size of its pattern */
   vec3 qT,qB=vec3(0,1,0),dl=fwidth(ln),dp=fwidth(p); bool curved=dl.x+dl.y+dl.z>.03*(dp.x+dp.y+dp.z)+.002; vec2 q; if(a.y>.6){q=p.xz;qT=vec3(1,0,0);qB=vec3(0,0,1);}else if(a.x>a.z){q=p.zy;qT=vec3(0,0,1);}else{q=p.xy;qT=vec3(1,0,0);}
   if(a.y<.99&&!curved&&(m==16||max(a.x,a.z)<.985&&a.y<.6)){vec2 t=normalize(vec2(ln.z,-ln.x)+1e-5);float ys=m==16?1.5:1.;q=vec2(dot(p.xz,t),p.y*ys);qT=vec3(t.x,0,t.y);qB=vec3(0,ys,0);} if(m==18){vec2 c=vec2(p.x-platX(platOf(p.x)),p.z);float r=length(c),k=floor(r/1.6)*1.6+.8;q=vec2(atan(c.y,c.x)*k,r);c/=r;qT=vec3(-c.y,0,c.x);qB=vec3(c.x,0,c.y);} vec2 g=m==18?dp.xz:fwidth(q); gw2=g; float fw=max(g.x,g.y)*1.2+1e-4, far=clamp(.05/fw,0.,1.), gl=.04;
   if(m==0) alb*=.96+.08*vn(q*7.)*far;
@@ -179,10 +195,10 @@ float k=clamp(.03/fw-.05,0.,1.);if(k>0.){float e=max(fw*.5,.002),b=max(fw,.006),
   o=vec4(min(col,vec3(30.)),1./gl_FragCoord.w);
 }`;
 // Windows: opaque lit panes far away, real transparent glass up close.
-const GVS = `in vec3 anrm; in vec4 acol; out vec3 vW,vN; out vec4 vC;
-void main(){vW=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*anrm;vC=acol;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`;
+const GVS = GLSL_COMMON + GLSL_RISE + `in vec3 anrm; in vec4 acol; out vec3 vW,vN; out vec4 vC;
+void main(){vW=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*anrm;vC=acol;gl_Position=projectionMatrix*viewMatrix*vec4(vW+vec3(0,risen(vW,0.).y*uUp,0),1.);}`;
 const GFS = GLSL_COMMON + GLSL_VOL + `in vec3 vW,vN; in vec4 vC; out vec4 o;
-void main(){ vec3 v=vW-cameraPosition; float d=length(v),t=smoothstep(24.,34.,d); v/=d; vec3 n=normalize(vN); if(dot(v,n)>0.)n=-n;
+void main(){ vec3 v=vW-uEye; float d=length(v),t=smoothstep(24.,34.,d); v/=d; vec3 n=normalize(vN); if(dot(v,n)>0.)n=-n;
 #ifdef FAR
   if(t<1.)discard;
 #else
@@ -193,7 +209,7 @@ void main(){ vec3 v=vW-cameraPosition; float d=length(v),t=smoothstep(24.,34.,d)
   // what stands before the pane is mirrored faintly, blurred to its light; streaks of wiping catch the light and slide past as one walks
   vec3 th=vec3(n.z,0,-n.x);vec2 g=vec2(dot(vW,th),vW.y);Vol V=vol(vW+rd*2.2);vec3 near=irr(V,rd)*.16;float hz=step(abs(n.y),.7),sl=g.x+g.y*.55+dot(v,th)*1.3,
     band=(smoothstep(.0,.05,fract(sl*.37))*smoothstep(.20,.13,fract(sl*.37))+.6*smoothstep(.26,.28,fract(sl*.37))*smoothstep(.34,.31,fract(sl*.37)))*hz,wipe=vn(vec2(g.x*2.1+g.y*.7,g.y*.5-g.x*.3))*vn(g*9.);
-  float body=.055+.075*band+.05*wipe; vec3 bodyC=near*(1.+1.4*band+wipe)+vec3(.012,.02,.022);
+  float body=.06+.04*band+.02*wipe; vec3 bodyC=near*(1.+.7*band+.4*wipe)+vec3(.012,.02,.022);
 #endif
   float y=fract(vW.y/4.); vec3 lit=pow(vC.rgb,vec3(2.2))*mix(.12,1.,smoothstep(-.02,.02,vC.a-1.+uLit))*(.45+.75*smoothstep(.0,.9,y));
   float cur=step(.72,fract(vC.a*13.7))*step(.45,y); lit*=1.-.5*cur;
@@ -204,9 +220,15 @@ void main(){ vec3 v=vW-cameraPosition; float d=length(v),t=smoothstep(24.,34.,d)
   float al=body+f*.6;o=vec4(mix((r*f*1.5+near*f*2.+bodyC*(.35+body*3.))/al,fc,t),mix(al,1.,t));
 #endif
 }`;
-const SVS = `in vec2 auv; in float em; out vec2 vU; out float vE; out vec3 vW; void main(){vU=auv;vE=em;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+const SVS = GLSL_COMMON + GLSL_RISE + `in vec2 auv; in float em; out vec2 vU; out float vE; out vec3 vW; void main(){vU=auv;vE=em;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;
+#ifdef RIGID
+w.y+=uCar*uUp;
+#else
+w.y+=risen(vW,0.).y*uUp;
+#endif
+gl_Position=projectionMatrix*viewMatrix*w;}`;
 const SFS = GLSL_COMMON + GLSL_VOL + `uniform sampler2D uT; in vec2 vU; in float vE; in vec3 vW; out vec4 o;
-void main(){vec3 c=texture(uT,vU).rgb;Vol v=vol(vW+normalize(cameraPosition-vW)*1.);vec3 l=v.a*dayA()+v.b+v.lm*lampC(vW.x)*.5;l=vE>1.01?vec3(vE*mix(1.5,1.3,uDay)):clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));o=vec4(pow(c,vec3(2.2))*l,1./gl_FragCoord.w);}`;
+void main(){vec3 c=texture(uT,vU).rgb;Vol v=vol(vW+normalize(uEye-vW)*1.);vec3 l=v.a*dayA()+v.b+v.lm*lampC(vW.x)*.5;l=vE>1.01?vec3(vE*mix(1.5,1.3,uDay)):clamp(l,vec3(mix(.3,.42,uDay)),vec3(1.6));o=vec4(pow(c,vec3(2.2))*l,1./gl_FragCoord.w);}`;
 const PLANET_FS = GLSL_COMMON + `in vec2 vU; out vec4 o; uniform vec3 uL;
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float z=i.z*57.;return mix(mix(mix(h21(i.xy+z),h21(i.xy+vec2(1,0)+z),f.x),mix(h21(i.xy+vec2(0,1)+z),h21(i.xy+vec2(1,1)+z),f.x),f.y),mix(mix(h21(i.xy+z+57.),h21(i.xy+vec2(1,0)+z+57.),f.x),mix(h21(i.xy+vec2(0,1)+z+57.),h21(i.xy+vec2(1,1)+z+57.),f.x),f.y),f.z);}
 float fb(vec3 p){float s=0.,a=.5;for(int i=0;i<8;i++){s+=a*n3(p);p=p*2.03+7.1;a*=.52;}return s;}
@@ -277,7 +299,10 @@ void main(){float s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 
  float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,2.6),p=texelFetch(uL,ivec2(0),0).r;o=vec4(p>0.?mix(p,e,uK):e);}`;
 const OUT_FS = `precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
 ${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU),E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=slope(vU,uP);for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
+/** Where a corner of one wall lies on the edge of another a pixel here and there falls between the two, and what is bright behind shines through. A pixel far lighter than its neighbours on both sides, which lie on one wall near by, takes their colour, if it lies behind them or is all alone: lettering is neither. */
+float lum(vec3 c){return dot(c,vec3(.3,.6,.1));}
+bool gap(vec2 e,float c,float l,out vec3 k){vec3 p=texture(uT,vU-e).rgb,q=texture(uT,vU+e).rgb;float u=lum(p),v=lum(q);if(l<1.35*max(u,v)||abs(u-v)>.3*max(u,v))return false;float a=1./dz(vU-e),b=1./dz(vU+e);k=(p+q)*.5;if(abs(a-b)>.08*a||a<.02)return false;if(c<.95*min(a,b))return true;if(a<.25)return false;float m=0.;for(int i=0;i<9;i++)if(i!=4)m=max(m,lum(texture(uT,vU+uP*vec2(i%3-1,i/3-1)).rgb));return l>1.35*m;}
+void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU);vec3 k9;float l9=lum(t.rgb);if(gap(vec2(uP.x,0),c0,l9,k9)||gap(vec2(0,uP.y),c0,l9,k9)){t.rgb=k9;c0=1./dz(vU-vec2(uP.x,0));}float E=texelFetch(uL,ivec2(0),0).r;vec4 fx=vec4(0);float w=0.;vec2 g=floor(vU/uP-.5),sl=slope(vU,uP);for(int i=0;i<4;i++){vec2 u=(g+vec2(i&1,i>>1)+.5)*uP,b=1.-abs(vU/uP-.5-g-vec2(i&1,i>>1));float k=b.x*b.y/(.04+abs((1./dz(u)-c0-dot(sl,(u-vU)/uP))/c0)*20.)+1e-5;fx+=textureLod(uX,u,0.)*k;w+=k;}fx/=w;
  vec3 c=t.rgb;float ao=mix(fx.a,1.,smoothstep(1.2,3.5,dot(c,vec3(.33))));vec3 al=c/(max(c.r,max(c.g,c.b))+.05);c*=mix(vec3(ao),vec3(1.),(1.-ao)*al*.35);
  c+=fx.rgb;c+=texture(uB,vU).rgb*.13;c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=pow(aces(c),vec3(1./2.2));
  c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.99,78.23)))*43758.5)-.5)/160.;o=vec4(c,1.);}`;

@@ -57,6 +57,24 @@ function drawBoardMap(s) {
     if (s.k === 'plan') { const L = RIM[p], Q = L.map(([a, b]) => [(a - PLAT[p].cx) * Math.cos(yaw) - b * Math.sin(yaw), (a - PLAT[p].cx) * Math.sin(yaw) + b * Math.cos(yaw)]), h = Math.max(...Q.map(q => q[1])) - Math.min(...Q.map(q => q[1])), S2 = new Sheet(x, p, [0, 0, X, 860], PLAT[p].cx, 0, 836 / h, yaw); S2.draw(null, { wide: 1 }); hereMark(x, ...S2.at(s.x, s.z), 'You are here'); x.fillStyle = '#fff'; x.fillRect(X, 0, 1600 - X, 860); x.fillStyle = MAPC.ink; font(x, 700, 76); x.fillText(PLAT[p].name, X + 34, 92); let y = 150; for (const d of DIST[p]) { x.fillStyle = d.c; x.beginPath(); x.roundRect(X + 34, y, 1600 - X - 68, 62, 12); x.fill(); symbol(x, d.name, X + 74, y + 31, 22); x.fillStyle = '#fff'; font(x, 700, 38); x.fillText(d.name, X + 112, y + 45); font(x, 500, 28); x.textAlign = 'right'; x.fillText(`1–${d.T.length}`, 1600 - 54, y + 42); x.textAlign = 'left'; y += 74; } x.fillStyle = MAPC.soft; font(x, 500, 27); ['Go to the district first, then', 'follow the tower numbers.', 'Up on this map is straight ahead.'].forEach((t, i) => x.fillText(t, X + 34, y + 46 + i * 36)); return; }
     const d = distAt(p, s.x, s.z), S2 = districtSheet(x, d, [0, 0, X, 860], yaw, [[s.x, s.z]]); S2.draw(d); hereMark(x, ...S2.at(s.x, s.z), 'You are here'); x.fillStyle = '#fff'; x.fillRect(X, 0, 1600 - X, 860); indexCol(x, d, X, (a, b) => { x.fillStyle = MAPC.ink; font(x, 500, 28); x.fillText('Up on this map is straight ahead', a, b); x.fillText('as you stand here.', a, b + 36); }); }); renderer?.initTexture?.(D.t); return D;
 }
+// ---------- the slabs in the street: drawn when one comes near, and a few are kept
+const slabsUp = [];
+const mapOn = (x, u, S2) => { if (!u) return; S2.world(() => { const path = (Q, shut) => { x.beginPath(); for (const q of Q) x.lineTo(q[0], q[1]); if (shut) x.closePath(); }; x.save(); x.lineJoin = x.lineCap = 'round'; x.fillStyle = '#ffffffc8'; x.strokeStyle = MAPC.sky; x.lineWidth = .7; path(u.loop, 1); x.fill(); x.stroke(); for (const q of BRIDGES) if (q.p === u.p && (q.A.f === u.f || q.Z.f === u.f)) { const L = [[q.A.x, q.A.z], q.a, q.b, [q.Z.x, q.Z.z]]; x.strokeStyle = MAPC.sky; x.lineWidth = 2.6; path(L); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 1.7; path(L); x.stroke(); } x.restore(); }); };
+function drawSlab(s) {
+  const w = s.way, i = s.node, u = w.u, p = w.p, d = w.dist[i], yaw = s.r * HPI, W = 624, H = Math.round(W * s.h / s.w), D = new Display(W, H, .85); D.draw('x', x => {
+    const L = w.ways(i), top = 128, rows = []; for (const q of L) { const k = Math.round(angD(q.a, yaw + Math.PI) / .7854) * Math.sign(Math.sin(q.a - yaw - Math.PI) || 1); let row = null, X = 0; for (const [t, c] of q.chips) { font(x, 600, 34); const e = textW(x, t, 34) + 26; if (!row || X + e > W - 40) { rows.push(row = { k: row ? null : k, C: [] }); X = 88; } row.C.push([t, c.bg, e, X]); X += e + 8; } }
+    const foot = rows.length * 56 + 24, h = H - top - foot; x.fillStyle = MAPC.page; x.fillRect(0, 0, W, H);
+    { const S2 = new Sheet(x, p, [0, top, W, h], s.x, s.z, W / 84, yaw); S2.draw(d); x.save(); x.beginPath(); x.rect(0, top, W, h); x.clip(); mapOn(x, u, S2); hereMark(x, ...S2.at(s.x, s.z), 'You are here'); x.restore(); }
+    x.fillStyle = d.c; x.fillRect(0, 0, W, top); symbol(x, d.name, 62, 62, 38); x.fillStyle = '#fff'; font(x, 700, 62); x.fillText(d.name, 118, 72); const t = u ? u.name : PLAT[p].name + ' street'; fit(x, t, 500, 32, W - 140); x.fillText(t, 120, 110);
+    x.fillStyle = MAPC.ink; x.fillRect(0, H - foot, W, foot); rows.forEach((r, n) => { const y = H - foot + 40 + n * 56; if (r.k !== null) arrowSym(x, r.k, 46, y, 19, '#fff'); for (const [t, bg, e, X] of r.C) { x.fillStyle = bg; x.beginPath(); x.roundRect(X, y - 23, e, 46, 7); x.fill(); font(x, 600, 34); x.textBaseline = 'middle'; textAt(x, t, X + 13, y + 3, x.fillStyle = '#fff', 34); x.textBaseline = 'alphabetic'; } });
+  }); return D;
+}
+/** One is drawn at a time, so that no picture has to wait for two. */
+function slabStep() {
+  const c = camera.position; let next = null, nd = 32; for (const s of SCREENS) { if (s.k !== 'slab') continue; const dx = c.x - s.x, dz = c.z - s.z, d = Math.hypot(dx, dz, c.y - s.y); if (s.m) { s.m.visible = d < 60; if (d < 40) s.seen = game.time; continue; } if (d < nd && dx * Math.sin(s.r * HPI) + dz * Math.cos(s.r * HPI) > 0) { nd = d; next = s; } }
+  if (!next) return; const s = next, D = drawSlab(s); s.m = D.mesh(s.w, s.h); s.D = D; s.m.position.set(s.x, s.y, s.z); s.m.rotation.y = s.r * HPI; s.seen = game.time; scene.add(s.m); slabsUp.push(s);
+  if (slabsUp.length > 10) { slabsUp.sort((a, b) => a.seen - b.seen); const o = slabsUp.shift(); scene.remove(o.m); o.m.geometry.dispose(); o.D.mat.dispose(); o.D.t.dispose(); o.m = o.D = null; }
+}
 // ---------- the booklet
 const booklet = { page: 0, base: null, key: '', own: false, pin: null }, pages = () => [null, ...LINE.flatMap(p => DIST[p])];
 /** Open it where you are. */

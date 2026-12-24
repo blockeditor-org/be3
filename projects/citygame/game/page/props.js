@@ -14,9 +14,9 @@ function say(t, s = 5) { note = t; noteT = s; $('#sr').textContent = t; }
 
 function initProps() {
   disp.tag = new Display(640, 440, .9); disp.map = new Display(1600, 860, .85); disp.lift = new Display(1088, 1088, 1); disp.clock = new Display(512, 256, 1.1); disp.board = PLAT.map(() => new Display(1024, 256, 1.1)); disp.train = [0, 1].map(() => new Display(768, 160, 1.1));
-  for (const s of SCREENS) { const d = s.k === 'map' || s.k === 'plan' ? drawBoardMap(s) : s.k === 'clock' ? disp.clock : s.k === 'books' ? disp.books ??= new Display(1600, 860, .85) : disp.board[s.k], m = d.mesh(s.w, s.h); m.position.set(s.x, s.y, s.z); m.rotation.y = s.r * Math.PI / 2; scene.add(m); }
+  for (const s of SCREENS) { if (s.k === 'slab') continue; const d = s.k === 'map' || s.k === 'plan' ? drawBoardMap(s) : s.k === 'clock' ? disp.clock : s.k === 'books' ? disp.books ??= new Display(1600, 860, .85) : disp.board[s.k], m = d.mesh(s.w, s.h); m.position.set(s.x, s.y, s.z); m.rotation.y = s.r * Math.PI / 2; scene.add(m); }
   for (const t of trains) for (const s of [-1, 1]) { const m = disp.train[t.k].mesh(2.0, .42); m.position.set(s * 23.42, 2.2, 0); m.rotation.y = -s * Math.PI / 2; t.g.add(m); }
-  const pm = disp.liftMesh = disp.lift.mesh(1.36, 1.36); pm.position.set(-1.062, 1.42, -.42); pm.rotation.y = Math.PI / 2; carMesh.add(pm);
+  disp.lift.mat.defines = { RIGID: 1 }; const pm = disp.liftMesh = disp.lift.mesh(1.36, 1.36); pm.position.set(-1.062, 1.42, -.42); pm.rotation.y = Math.PI / 2; carMesh.add(pm);
   // hands: parcel with an electronic address tag, or the folded-out map
   handScene = new THREE.Scene(); handCam = new THREE.PerspectiveCamera(70, 1, .03, 4); hand = new THREE.Group(); hand.matrixAutoUpdate = false; handScene.add(hand);
   const mk = fn => { const m = G = new Mesher(900); C = []; R = 0; T = { r: 0, c: 1, s: 0, x: 0, y: 0, z: 0 }; fn(); const o = new THREE.Mesh(m.geo(), MAT.main); o.frustumCulled = false; return o; };
@@ -66,7 +66,7 @@ function toggleParcel() { if (parcelT > 0) { parcelT = 0; parcelOut = false; } e
 function news() { say('Delivered, thank you. The locker had another one to go out.', 4); disp.dip = 1; if (!parcelOut) parcelT = 5; }
 let mapT = 0;
 function stepProps(dt) {
-  if (noteT > 0) noteT -= dt; drawBoards(); stepSuit(dt); hover = aim(); drawLift(); drawTag(); mapT -= dt; if (mapT < 0 || heldMap > 0 && mapT < .8) { mapT = .2; if (game.map) drawMap(); }
+  if (noteT > 0) noteT -= dt; drawBoards(); slabStep(); stepSuit(dt); hover = aim(); drawLift(); drawTag(); mapT -= dt; if (mapT < 0 || heldMap > 0 && mapT < .8) { mapT = .2; if (game.map) drawMap(); }
   heldMap = clamp(heldMap + (game.map ? 1 : -1) * dt * 4, 0, 1); disp.dip = Math.max(0, disp.dip - dt * 1.3); const e = heldMap * heldMap * (3 - 2 * heldMap), nar = camera.aspect < 1, stow = (parcelT = Math.max(0, parcelT - dt), parcelK = clamp(parcelK + (parcelOut || parcelT > 0 ? 1 : -1) * dt * 3.2, 0, 1), 1 - parcelK * parcelK * (3 - 2 * parcelK)), bob = Math.sin(game.bt || 0) * .006 * (P.bob || 0), dip = Math.sin(Math.min(1, disp.dip) * Math.PI / 2) * .5, rd = lift.riding ? .27 : 0, w = Math.min(.34, .36 * camera.aspect * .5);
   disp.parcel.position.set(nar ? 0 : w, (nar ? -.42 : -.275) + bob - dip - rd - (e + stow) * .62, nar ? -.74 : -.66); disp.parcel.rotation.set(-.2, nar ? 0 : -.2, 0); disp.parcel.visible = e < .98 && stow < .99; hudStep(); disp.sheet.position.set(0, -.12 + bob - (1 - e) * .8, nar ? -.98 : -.6); disp.sheet.rotation.set(-.12, 0, 0); disp.sheet.visible = e > .01;
   const room = P.train || lift.riding ? game.litRoom || 0 : P.house ? P.house.rooms[Math.floor((P.y - P.house.y) / P.house.fh + .1)] || 0 : P.in ? P.in.rooms[Math.floor(P.y / FH + .1)] || 0 : P.air?.room || 0; if (room !== disp.room) { disp.room = room; for (const m of disp.skin) { const a = m.geometry.attributes.room; a.array.fill(room); a.needsUpdate = true; } }

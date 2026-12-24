@@ -7,7 +7,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + 
 /** What a floor is called: G on the ground, B1 below it, R for the roof. */
 const flo = (f, b) => f === b.g ? 'G' : f === b.hi ? attic(b) ? 'A' : 'R' : f < b.g ? 'B' + (b.g - f) : String(f - b.g);
 const SCREENS = []; // {k, ...} placed while the city is built, turned into meshes at boot
-const putScreen = (k, x, y, z, w, h) => TRYING || SCREENS.push({ k, x: wx(x, z), y: T.y + y, z: wz(x, z), r: T.r, w, h });
+const putScreen = (k, x, y, z, w, h, o) => TRYING || SCREENS.push({ ...o, k, x: wx(x, z), y: T.y + y, z: wz(x, z), r: T.r, w, h });
 const rng = s => { const f = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; f.get = () => s; f.set = v => { s = v; }; return f; };
 const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1], HPI = Math.PI / 2;
 /** A frame is a placed, rotated local space: world = (x,z) + R(a)*local. Buildings and bridges each have one. */
