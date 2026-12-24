@@ -724,6 +724,7 @@ struct UnsentEdit
   4 aside
   5 kept_edits
   6 entries
+  7 made_in
 
 interface services
   1 pick_file
