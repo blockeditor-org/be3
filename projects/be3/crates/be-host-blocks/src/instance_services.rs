@@ -16,9 +16,12 @@ use be_sdk_api::{EditorInstanceId, FileFilter, FileSave, SavedFile, StoredPick};
 
 use be_wasm_stack_api::MAX_SERVICE_REQUESTS;
 
+/// What is done with the file a pick stored.
+type DeliverPick = Box<dyn FnOnce(StoredPick)>;
+
 /// What a pick or save that waits answers.
 enum Answering {
-    Pick(Box<dyn FnOnce(StoredPick)>),
+    Pick(DeliverPick),
     Save(Box<dyn FnOnce(FileSave) + Send>),
     /// The device's notifications turned on or off.
     Push(Box<dyn FnOnce(Result<(), String>)>),
@@ -86,7 +89,7 @@ struct Queue {
     /// The picks and saves the root has yet to answer, by id.
     waiting: std::collections::BTreeMap<u64, (EditorInstanceId, Answering)>,
     /// The picks asked since the last step, not yet queued.
-    picks: Vec<(EditorInstanceId, FileFilter, Box<dyn FnOnce(StoredPick)>)>,
+    picks: Vec<(EditorInstanceId, FileFilter, DeliverPick)>,
 }
 
 /// The services its editors asked of the platform, which every `InstanceHost` of the instance
@@ -114,12 +117,7 @@ fn hold_dialog(
 
 impl Services {
     /// The editor `editor` asks to pick a file: refused at once while it waits on a dialog.
-    pub fn pick(
-        &self,
-        editor: EditorInstanceId,
-        filter: FileFilter,
-        deliver: Box<dyn FnOnce(StoredPick)>,
-    ) {
+    pub fn pick(&self, editor: EditorInstanceId, filter: FileFilter, deliver: DeliverPick) {
         if !hold_dialog(&self.dialogs, editor) {
             return deliver(Err(ONE_AT_A_TIME.to_owned()));
         }

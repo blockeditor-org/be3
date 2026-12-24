@@ -476,8 +476,7 @@ impl AccountKeeper {
     fn in_memory() -> Self {
         let connection = Connection::open_in_memory().expect("in-memory sqlite always opens");
         be_lib_sqlite_schema::ensure(&connection, SCHEMA)
-            .ok()
-            .expect("in-memory sqlite always initializes");
+            .unwrap_or_else(|_| panic!("in-memory sqlite always initializes"));
         Self { connection }
     }
 
