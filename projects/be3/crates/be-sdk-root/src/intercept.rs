@@ -17,7 +17,8 @@
 //!
 //! A tap it intercepts (`key-chord.tap`: a modifier pressed and let go alone, the desktop's
 //! Super) reaches it as `input.intercepted-tap` beside the key's own press and release, which go
-//! where they would, as be-host's `intercept_keys` hears beui's taps; it is a tap as beui counts
+//! where they would, as be-host's `intercept_keys` hears beui's taps, but not while another view of
+//! its app has the keyboard, which hears the tap in those; it is a tap as beui counts
 //! one (beui-core's `taps`): no other key, press, scroll, touch or pen between.
 
 use be_lib_layers::{LayerId, Surface};
@@ -88,6 +89,19 @@ pub struct Interceptor {
 pub(crate) struct HandsTo {
     pub(crate) screen: Option<Handed>,
     pub(crate) by: Option<Handed>,
+}
+
+impl HandsTo {
+    /// Where a tap goes while `focus` has the keyboard: to the intercepting screen, unless another
+    /// view of its app is what heard the tap's own keys.
+    fn tapped(&self, focus: &Hearer) -> Option<(LayerId, Surface)> {
+        let Some(Handed::Screen(layer, surface)) = self.screen else {
+            return None;
+        };
+        let app = |surface| app_surface(surface).map(|(instance, _)| instance);
+        let heard = focus.at.and_then(|(_, surface)| app(surface));
+        (heard.is_none() || app(surface) != heard).then_some((layer, surface))
+    }
 }
 
 /// Where the root's layer handed a key on.
@@ -242,16 +256,9 @@ impl Embedding {
         let held = self.windows.modifiers(window);
         let tap = self.intercepting.tap(window, input, held);
         let tap = tap.filter(|_| !focus.every_key && self.own_capturing(window).is_none());
-        // Another view of the same app that has the keyboard heard the tap's keys itself.
-        let app = |surface| app_surface(surface).map(|(instance, _)| instance);
-        let heard = focus.at.and_then(|(_, surface)| app(surface));
-        let screen = to.screen.filter(|to| match to {
-            Handed::Screen(_, surface) => heard.is_none() || app(*surface) != heard,
-            Handed::Focus(..) => false,
-        });
         let before = self.intercepting.taken_back.take();
         let mut handed = Vec::new();
-        if let Some((tap, Handed::Screen(target, surface))) = tap.zip(screen) {
+        if let Some((tap, (target, surface))) = tap.zip(to.tapped(&focus)) {
             handed.push(Delivery {
                 target,
                 surface,

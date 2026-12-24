@@ -159,7 +159,7 @@ pub(crate) fn ShellDockBar(shell: Shell, bar: ShellBar) -> DockNode {
                     provide_context(BarArea(shell.area(display)));
                     match kind {
                         BarKind::Programs => view! {
-                            <ProgramsBar shell display />
+                            <ProgramsBar shell bar={tab} display />
                         },
                         BarKind::Windows => view! {
                             <WindowsBar shell display />
@@ -278,6 +278,19 @@ impl Shell {
         })
     }
 
+    /// Whether `bar` is one of the display `display`'s own, not moved there from another.
+    pub(crate) fn is_home(&self, bar: TabId, display: u32) -> bool {
+        let displays = self.workspace.editor().watch::<DisplaysWatch>();
+        let home = displays.with(|displays| {
+            let further = displays.get(display as usize).filter(|_| display > 0);
+            further.map(|further| further.id.clone())
+        });
+        self.bars.with(|bars| {
+            let own = bars.iter().find(|shown| shown.tab() == bar);
+            own.is_some_and(|own| own.home == home)
+        })
+    }
+
     /// The bars on the display `display`, hidden or not.
     pub(crate) fn bars_on(&self, display: u32) -> Vec<TabId> {
         let layout = self.workspace.layout();
@@ -311,15 +324,15 @@ impl Shell {
 }
 
 #[component]
-pub(crate) fn ProgramsBar(shell: Shell, display: u32) -> NodeId {
+pub(crate) fn ProgramsBar(shell: Shell, bar: TabId, display: u32) -> NodeId {
     keep_popups_clear();
-    let bar = use_dock_bar();
-    let shown = create_memo(move || bar.is_none_or(|bar| !bar.is_hidden()));
+    let control = use_dock_bar();
+    let shown = create_memo(move || control.is_none_or(|bar| !bar.is_hidden()));
     view! {
         <DockBarSurface label="Apps" @test_id={"desktop.bar.apps"}>||
             <DockBarGrip />
             <Show value={shown}>
-                <ProgramsPanelButton shell display />
+                <ProgramsPanelButton shell bar display />
             </Show>
         </DockBarSurface>
     }
