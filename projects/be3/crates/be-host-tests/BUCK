@@ -128,6 +128,7 @@ APPS = {
     "a_tile_shows_an_edit_made_since_its_picture_was_drawn": ["infinite-canvas"],
     "a_tool_bar_carried_over_an_open_editor_is_drawn_above_it": ["infinite-canvas", "text"],
     "a_tooltip_from_the_files_reaches_past_them": [],
+    "a_window_dragged_on_the_desktop_sends_the_apps_nothing_until_it_is_let_go": ["desktop"],
     "a_window_never_shows_the_frame_in_which_its_root_locks_the_session": ["//projects/be3/crates/be-wasm-root-testing"],
     "a_window_over_a_tab_docked_on_the_desktop_draws_above_it": ["desktop"],
     "adds_a_local_account_with_only_a_display_name": [],

@@ -137,6 +137,17 @@ fn content_that_asks_for_its_tabs_menu_gets_it_there_wherever_it_shows() {
         harness.settle();
         assert_eq!(layout.fullscreen(), None, "it is over the full screen tab");
 
+        let control = controls.value().borrow()[&2];
+        control.open_menu(at);
+        harness.settle();
+        assert!(!items(&harness).is_empty(), "at {viewport:?}");
+        control.hide_window();
+        harness.settle();
+        assert!(items(&harness).is_empty(), "it goes with its window");
+        layout.show(&2);
+        harness.settle();
+        assert!(items(&harness).is_empty(), "and does not come back with it");
+
         dialog.set(true);
         harness.settle();
         let (_, offered) = ask(&mut harness, 3);
