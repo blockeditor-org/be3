@@ -262,33 +262,30 @@ impl Root {
                         false => WindowRoom::HostWindow,
                     });
                     let spawning = self.spawning();
-                    let carries = self.carries_window();
-                    if carries {
-                        embedding.hold_places(true);
-                    }
-                    // Settled again once its editor said something of its dock, whose bodies are
-                    // then placed in the frame that shows them.
-                    for _ in 0..2 {
-                        let docked = self.place_dock(hosted, children, &shown);
-                        let mut screens: Vec<_> = views.iter().cloned().chain(docked).collect();
-                        children.withdraw_chrome(&hosted.app, &mut screens);
-                        hosted.app.show_editor(hosted.editor, screens);
-                        children.settle(
-                            &hosted.app,
-                            hosted.editor,
-                            &[*block],
-                            &mut embedding,
-                            &spawning,
-                            time,
-                        );
-                        if !self.hear_dock(hosted, children, &shown) {
-                            break;
-                        }
-                    }
-                    // Told once all are where they were let go, so each hears of its place once.
-                    if !carries {
-                        embedding.hold_places(false);
-                    }
+                    embedding.place_carried(
+                        || self.carries_window(),
+                        |embedding| {
+                            // Settled again once its editor said something of its dock, whose bodies are
+                            // then placed in the frame that shows them.
+                            for _ in 0..2 {
+                                let docked = self.place_dock(hosted, children, &shown);
+                                let mut screens: Vec<_> = views.iter().cloned().chain(docked).collect();
+                                children.withdraw_chrome(&hosted.app, &mut screens);
+                                hosted.app.show_editor(hosted.editor, screens);
+                                children.settle(
+                                    &hosted.app,
+                                    hosted.editor,
+                                    &[*block],
+                                    embedding,
+                                    &spawning,
+                                    time,
+                                );
+                                if !self.hear_dock(hosted, children, &shown) {
+                                    break;
+                                }
+                            }
+                        },
+                    );
                     grabbed = self.serve_windows(children, &mut embedding);
                 }
             }

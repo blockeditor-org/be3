@@ -7,8 +7,16 @@ use beui_components_unstyled::menu_popup::Menu;
 use super::*;
 
 impl State {
-    /// What the menu asked for of `tab` is of: itself, or the group its own dock joined as.
+    /// What the menu asked for of `tab` is of: itself, or the group its own dock joined as. None
+    /// once its window is hidden.
     fn menu_entry(&self, tab: TabId) -> Option<Entry> {
+        let root = self.dialog_root(tab).unwrap_or(tab);
+        let hidden = self.state.with(|state| {
+            floating_surface(state, root).is_some_and(|window| state.is_hidden(window))
+        });
+        if hidden {
+            return None;
+        }
         let held = self.state.with(|state| match state.contains(tab) {
             true => Some(Entry::Tab(tab)),
             false => state.find_group(&joined_key(tab)).map(Entry::Group),
@@ -52,11 +60,14 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
     let leaf = state.with_untracked(|state| state.locate(entry));
     let floats = leaf.is_some_and(|(leaf, _)| dock.floats(leaf));
     // The tab whose floating window it hides.
-    let hides = untrack(|| {
-        let stands = dock.standing_tab(entry);
-        stands.or_else(|| dock.entry_tabs(entry).first().copied())
-    });
-    let hides = hides.filter(|tab| (floats || !docked) && dock.hides(*tab));
+    let hides = move || {
+        let tab = untrack(|| {
+            let stands = dock.standing_tab(entry);
+            stands.or_else(|| dock.entry_tabs(entry).first().copied())
+        });
+        tab.filter(|tab| dock.hides(*tab))
+    };
+    let may_hide = (floats || !docked) && hides().is_some();
     let anchored = create_memo(move || {
         state.with(|state| !state.admits(entry, DockDrop::Window { pos: Pos2::ZERO }))
     });
@@ -99,11 +110,15 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
                 on_click={move || dock.float_entry(entry)}
             />
         })}
-        {hides.map(|tab| view! {
+        {may_hide.then(|| view! {
             <MenuItem
                 label="Hide window"
                 @test_id="dock.tab.hide"
-                on_click={move || DockTabDriver::hide_window(&dock, tab)}
+                on_click={move || {
+                    if let Some(tab) = hides() {
+                        DockTabDriver::hide_window(&dock, tab);
+                    }
+                }}
             />
         })}
         {docked.then(|| view! {
@@ -149,7 +164,7 @@ pub(super) fn AskedTabMenu(dock: State) -> NodeId {
         let (asked, tab, at) = dock.asked_menu.get()?;
         Some((asked, dock.menu_entry(tab)?, at))
     });
-    // One whose tab went is over, though the tab may come back.
+    // One whose tab went or was hidden is over, though the tab may come back.
     create_effect(move || {
         if shown.with(Option::is_none) && dock.asked_menu.get_untracked().is_some() {
             dock.asked_menu.set(None);
@@ -171,11 +186,21 @@ pub(super) fn AskedTabMenu(dock: State) -> NodeId {
 fn AskedMenu(dock: State, entry: Entry, at: Option<Pos2>) -> NodeId {
     let has_next = create_memo(move || dock.has_next(entry));
     let anchor = OverlayAnchor::Point(at.unwrap_or(Pos2::ZERO));
+    let built = create_signal(false);
+    create_effect_on_change(
+        move || built.get(),
+        move |built, _| {
+            if !built {
+                dock.asked_menu.set(None);
+            }
+        },
+    );
     view! {
         <Menu
             items={view! {
                 <TabItems dock entry has_next />
             }}
+            built
             open={create_signal(true)}
         >
             <List spacing=0.0>

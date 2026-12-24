@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use crate::wasi::{EXITED, Output, Wasi};
+use crate::wasi::{EXITED, LinesWithout, Output, Wasi};
 use crate::{Host, Running, Setup, Stored, wake::Wake};
 
 const START: &str = "_start";
@@ -51,16 +51,21 @@ impl Host {
             // A run after a panic knows of its own tests alone: the summary of all is below.
             let stdout = match panicked.is_empty() {
                 true => Output::Tee(kept()),
-                false => Output::TeeWithout(kept(), SUMMARY),
+                false => Output::TeeWithout(
+                    kept(),
+                    Arc::new(Mutex::new(LinesWithout::new(SUMMARY))),
+                ),
             };
             let stderr = Output::Tee(kept());
-            let failure = match self.run_instance(
+            let ran = self.run_instance(
                 &tests,
                 &arguments,
                 directories,
                 stdout.clone(),
                 stderr.clone(),
-            ) {
+            );
+            stdout.finish(true);
+            let failure = match ran {
                 // The harness ran to its end, and said which tests failed.
                 Ok(code) if panicked.is_empty() => return Ok(i32::from(code != 0)),
                 Ok(_) => break,

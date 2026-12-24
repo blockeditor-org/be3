@@ -394,10 +394,8 @@ struct State {
     anchored: HashMap<ScreenId, Hanging>,
     /// The screens the root asks for (`Embedded::show`), without the windows it floats.
     asked: Vec<ScreenRequest>,
-    /// Whether it is told nothing of screens that only moved (`Embedding::hold_places`), and
-    /// whether some did since.
-    places_held: bool,
-    owes_places: bool,
+    /// The places of its screens it is told nothing of for now (`Embedding::place_carried`).
+    places: HeldPlaces,
     /// The windows the app opened from a screen asked with windows, which the root floats
     /// (`floating`), bottom first: each asked for besides `asked`.
     floating: Vec<Floating>,
@@ -611,8 +609,7 @@ impl Embedded {
             used: HashMap::default(),
             anchored: HashMap::default(),
             asked: Vec::new(),
-            places_held: false,
-            owes_places: false,
+            places: HeldPlaces::default(),
             floating: Vec::new(),
             pressed: None,
             held: None,
@@ -1623,11 +1620,11 @@ impl Embedded {
         )
     }
 
-    /// Whether it hears of its screens' places only once let go (`Embedding::hold_places`).
+    /// Whether it hears of its screens' places only once let go (`Embedding::place_carried`).
     pub(crate) fn hold_places(&self, held: bool) {
         let mut state = self.state.borrow_mut();
-        state.places_held = held;
-        if state.owes_places && (!held || !state.anchored.is_empty()) {
+        let follows = !state.anchored.is_empty();
+        if state.places.hold(held, follows) {
             state.send_screens();
         }
     }
@@ -2572,19 +2569,17 @@ impl State {
         if self.run.screens == screens {
             return;
         }
-        if self.places_held && self.anchored.is_empty() && only_moved(&self.run.screens, &screens) {
-            self.run.screens = screens;
-            self.owes_places = true;
-            return;
-        }
+        let only_moved = only_moved(&self.run.screens, &screens);
         self.run.screens = screens;
-        self.send_screens();
+        if !(only_moved && self.places.keep(!self.anchored.is_empty())) {
+            self.send_screens();
+        }
     }
 
     /// Tells the app of the screens it is asked for.
     fn send_screens(&mut self) {
         let screens = self.run.screens.clone();
-        self.owes_places = false;
+        self.places.sent();
         self.configured += 1;
         let serial = self.configured;
         for screen in &screens {
@@ -4045,6 +4040,50 @@ fn frames_kept(
         })
         .filter_map(|placement| Some((placement.screen, *painted.get(&placement.screen)?)))
         .collect()
+}
+
+/// Whether an app hears of its screens' places as they move, or only once what moves them is let
+/// go, and whether it is owed one it did not hear of.
+#[derive(Default)]
+struct HeldPlaces {
+    held: bool,
+    owed: bool,
+}
+
+impl HeldPlaces {
+    /// Holds its places back, or no longer: whether it is told now of where they went, which one
+    /// that `follows` them (with a view anchored to one) always is.
+    fn hold(&mut self, held: bool, follows: bool) -> bool {
+        self.held = held;
+        self.owed && (!held || follows)
+    }
+
+    /// Whether places that just changed are kept from it, and owed.
+    fn keep(&mut self, follows: bool) -> bool {
+        let kept = self.held && !follows;
+        self.owed |= kept;
+        kept
+    }
+
+    fn sent(&mut self) {
+        self.owed = false;
+    }
+}
+
+/// Has `place` place what `placer` shows, its places held back (`hold`) while something of it is
+/// carried: asked again after, as the frame `place` runs may be the one that lets go, and none may
+/// come after it.
+pub(crate) fn place_carried<P>(
+    placer: &mut P,
+    carries: impl Fn() -> bool,
+    hold: impl Fn(&mut P, bool),
+    place: impl FnOnce(&mut P),
+) {
+    if carries() {
+        hold(placer, true);
+    }
+    place(placer);
+    hold(placer, carries());
 }
 
 /// Whether `now` asks for the screens `before` did, but for where they are.
