@@ -112,21 +112,19 @@ pub fn declaration_to_api(
         dialogs: declaration
             .dialogs
             .iter()
-            .map(|dialog| {
-                api::DockDialog {
-                    tab: own(dialog.tab),
-                    parent: own(dialog.parent),
-                    title: dialog.title.clone(),
-                    notice: dialog.notice.clone(),
-                    glyph: dialog
-                        .icon
-                        .map(|icon| icon.as_str().to_owned())
-                        .unwrap_or_default(),
-                    size: dialog.size,
-                    modal: dialog.modal,
-                    dismiss_on_outside_press: dialog.dismiss_on_outside_press,
-                    closable: dialog.closable,
-                }
+            .map(|dialog| api::DockDialog {
+                tab: own(dialog.tab),
+                parent: own(dialog.parent),
+                title: dialog.title.clone(),
+                notice: dialog.notice.clone(),
+                glyph: dialog
+                    .icon
+                    .map(|icon| icon.as_str().to_owned())
+                    .unwrap_or_default(),
+                size: dialog.size,
+                modal: dialog.modal,
+                dismiss_on_outside_press: dialog.dismiss_on_outside_press,
+                closable: dialog.closable,
             })
             .collect(),
         bars: declaration

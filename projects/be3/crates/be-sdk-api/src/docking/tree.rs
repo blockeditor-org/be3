@@ -335,7 +335,10 @@ impl DockTreeNode {
             && match &self.kind {
                 DockNodeKind::Stack(stack) => {
                     stack.active.as_ref().map_or(Ok(()), DockNodeId::validate)?;
-                    stack.area.as_ref().map_or(Ok(()), |area| string(&area.key))?;
+                    stack
+                        .area
+                        .as_ref()
+                        .map_or(Ok(()), |area| string(&area.key))?;
                     length(stack.sidebar)
                 }
                 _ => true,
@@ -359,7 +362,8 @@ impl HeldTree {
 
     /// The view of the first tab in what fills the dock.
     pub fn first_view(&self) -> Option<u64> {
-        let fills = |node: &&DockTreeNode| node.parent.is_none() && node.place == DockNodePlace::Body;
+        let fills =
+            |node: &&DockTreeNode| node.parent.is_none() && node.place == DockNodePlace::Body;
         self.0.first_view(self.0.nodes().find(fills)?)
     }
 

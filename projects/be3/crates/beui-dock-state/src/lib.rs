@@ -1860,7 +1860,8 @@ impl DockState {
             {
                 let group = self.pinned_group_of(leaf);
                 let group = group.filter(|group| within != Some(*group))?;
-                self.group_key(group).map(|key| DockLock::Group(key.to_owned()))
+                self.group_key(group)
+                    .map(|key| DockLock::Group(key.to_owned()))
             }
             lock => lock,
         });

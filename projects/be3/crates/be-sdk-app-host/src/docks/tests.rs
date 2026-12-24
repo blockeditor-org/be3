@@ -38,7 +38,12 @@ fn pane() -> DockTreeNode {
         bare: false,
         hide_empty_bar: false,
     };
-    node("pane", None, DockNodePlace::Body, DockNodeKind::Stack(stack))
+    node(
+        "pane",
+        None,
+        DockNodePlace::Body,
+        DockNodeKind::Stack(stack),
+    )
 }
 
 /// A pane that holds `tabs`.

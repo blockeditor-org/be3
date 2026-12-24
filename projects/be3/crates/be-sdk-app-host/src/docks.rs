@@ -12,8 +12,8 @@ use be_sdk_api::{
     ChildId, DockBarPlacement, DockChild, DockChildEdit, DockChildRequest, DockDeclaration,
     DockDeclaredChild, DockEdit, DockHold, DockHosted, DockJoined, DockJoinedEdit, DockLeft,
     DockMessage, DockPlacedBar, DockRefusal, DockRequest, DockTabPath, DockUpdate,
-    EditorInstanceId, HeldTree, MAX_DOCK_NESTING, OwnedTree, ViewId, ViewRef, ViewState, dock_prefix,
-    shell_types::DockedTab,
+    EditorInstanceId, HeldTree, MAX_DOCK_NESTING, OwnedTree, ViewId, ViewRef, ViewState,
+    dock_prefix, shell_types::DockedTab,
 };
 use uuid::Uuid;
 
@@ -816,7 +816,10 @@ impl Docks {
                 self.hosting.remove(&(root, child));
             }
             let declaration = None;
-            self.send(root, DockUpdate::Child(DockDeclaredChild { child, declaration }));
+            self.send(
+                root,
+                DockUpdate::Child(DockDeclaredChild { child, declaration }),
+            );
         }
         let mut wanted: Vec<_> = wanted.into_iter().collect();
         wanted.sort_by_key(|((root, child), _)| (*root, *child));
@@ -841,8 +844,13 @@ impl Docks {
 
     /// Has each root hold the layout trees of the docks it was told of, and no other.
     fn refresh_trees(&mut self) {
-        let mut wanted: Vec<(EditorInstanceId, ChildId, Vec<ChildId>, EditorInstanceId, u64)> =
-            Vec::new();
+        let mut wanted: Vec<(
+            EditorInstanceId,
+            ChildId,
+            Vec<ChildId>,
+            EditorInstanceId,
+            u64,
+        )> = Vec::new();
         for (root, child) in self.delivered.keys() {
             let record = self.children.get(root).and_then(|held| held.get(child));
             let instance = record.and_then(|record| self.instance_of(*root, record));
@@ -860,9 +868,9 @@ impl Docks {
             for (within, record) in self.children.get(&placer).into_iter().flatten() {
                 let instance = self.instance_of(placer, record);
                 let instance = instance.filter(|inner| self.declared.contains_key(inner));
-                let Some(instance) = instance.filter(|_| {
-                    !record.frame && self.prefix(placer, record).is_some()
-                }) else {
+                let Some(instance) =
+                    instance.filter(|_| !record.frame && self.prefix(placer, record).is_some())
+                else {
                     continue;
                 };
                 let mut owner = owner.clone();
@@ -870,7 +878,14 @@ impl Docks {
                 wanted.push((root, child, owner, instance, record.tab));
             }
         }
-        let is = |sent: &Sent, wanted: &(EditorInstanceId, ChildId, Vec<ChildId>, EditorInstanceId, u64)| {
+        let is = |sent: &Sent,
+                  wanted: &(
+            EditorInstanceId,
+            ChildId,
+            Vec<ChildId>,
+            EditorInstanceId,
+            u64,
+        )| {
             (sent.root, sent.joined.child, sent.instance, sent.joined.tab)
                 == (wanted.0, wanted.1, wanted.3, wanted.4)
                 && sent.joined.owner == wanted.2
@@ -1121,11 +1136,11 @@ impl Docks {
                     }))
                 }
                 (Some(hosted), false) => hosted.child(child).map(|mut part| {
-                        if let Some(declaration) = &declaration {
-                            part.own_dock_bars(declaration);
-                        }
-                        part
-                    }),
+                    if let Some(declaration) = &declaration {
+                        part.own_dock_bars(declaration);
+                    }
+                    part
+                }),
                 (None, _) => None,
             };
             self.split(inner, part, depth + 1);

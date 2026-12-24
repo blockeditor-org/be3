@@ -1,5 +1,9 @@
 use super::*;
-use be_sdk_api::{ChildContent, ChildId, DockAlign, DockBar, DockBarEdge, DockBarMove, DockBarPlace, DockBarPlacement, DockChildRequest, DockDeclaration, DockDragStage, DockEdge, DockMessage, DockRequest, DockStack, DockTabPath, DockUpdate, Pos2, Rect, Vec2};
+use be_sdk_api::{
+    ChildContent, ChildId, DockAlign, DockBar, DockBarEdge, DockBarMove, DockBarPlace,
+    DockBarPlacement, DockChildRequest, DockDeclaration, DockDragStage, DockEdge, DockMessage,
+    DockRequest, DockStack, DockTabPath, DockUpdate, Pos2, Rect, Vec2,
+};
 use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as Edge};
 
 fn barred() -> DockDeclaration {
@@ -68,9 +72,17 @@ fn a_root_draws_a_joined_editors_bar_and_moves_it_as_the_editor_asks() {
     );
     let child = session.placed_children(ViewId::MAIN)[0].child;
     dock_messages(&mut session);
-    session
-        .host()
-        .receive_dock_updates(child_dock(child, barred(), pane_tree(DockStack { bare: true, ..dock_stack() }, &[5])));
+    session.host().receive_dock_updates(child_dock(
+        child,
+        barred(),
+        pane_tree(
+            DockStack {
+                bare: true,
+                ..dock_stack()
+            },
+            &[5],
+        ),
+    ));
     show_docked(&mut session, &[(View::MAIN, 6)], false);
     show_docked(&mut session, &[(View::MAIN, 6)], false);
 
