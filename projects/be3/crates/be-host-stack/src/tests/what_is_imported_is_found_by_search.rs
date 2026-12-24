@@ -27,7 +27,7 @@ fn finds(text: &str, count: usize) {
 }
 
 /// Brought in where it stays, or detached and placed after, as an app that asks for a block
-/// file does.
+/// file does, by this device or another.
 #[test]
 fn what_is_imported_is_found_by_search() {
     let harness = Harness::start();
@@ -61,8 +61,27 @@ fn what_is_imported_is_found_by_search() {
     import(&file, within, None).expect("the file imports");
     finds("quinces", 2);
 
-    let (copy, _) = import(&file, BlockParent::Detached, None).expect("the file imports");
-    flush_and_send();
-    set_parent(copy, within);
-    finds("quinces", 3);
+    let other = Device::online(&harness);
+    want(Owner::Host, vec![Query::Children(workspace)]);
+    for by_another in [false, true] {
+        let (copy, _) = import(&file, BlockParent::Detached, None).expect("the file imports");
+        // Looked at while it is detached, so it is its going into the workspace that queues it.
+        crate::wait_until("the copy waits to be placed", |shared| {
+            let sent = shared.connected && shared.waiting == 0;
+            (sent && shared.search.waits_to_be_placed(copy)).then_some(())
+        });
+        match by_another {
+            false => set_parent(copy, within),
+            true => {
+                let peer = other.peer.borrow().clone();
+                other.runtime.block_on(async {
+                    let keys = peer.refresh_keys(None).await;
+                    keys.expect("the other device is sent the keys");
+                    let placed = peer.set_parent(copy, within).await;
+                    placed.expect("the other device places it");
+                });
+            }
+        }
+        finds("quinces", 3 + usize::from(by_another));
+    }
 }
