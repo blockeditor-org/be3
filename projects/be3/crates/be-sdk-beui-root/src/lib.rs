@@ -52,6 +52,7 @@ use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::platform::{Lost, PlatformHandle};
 use be_sdk_root::{Delivery, OwnSurface, OwnTree};
 use be_wasm_root_api::host::guest as host;
+use beui_core::accesskit::TreeUpdate;
 use beui_core::context::{Context, RendererInfo};
 use beui_core::display::{Group, Layer as Drawing};
 use beui_core::frame_output::WindowOutput;
@@ -64,11 +65,9 @@ use beui_renderer_wgpu::{Repaint, Resources};
 use beui_runner::renderer::{Loaded, NoRenderer, Renderer};
 use beui_runner::{Incoming, Runner};
 use beui_types::geometry::Region;
-use beui_types::{ActionInfo, Color32, Modifiers, Preferences, Rect, Sides, Vec2, WindowId, vec2};
-
-mod described;
-
-use described::{Described, Heard};
+use beui_types::{
+    ActionInfo, Color32, HostTransform, Modifiers, Preferences, Rect, Sides, Vec2, WindowId, vec2,
+};
 
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
@@ -314,10 +313,6 @@ pub struct BeuiSurface {
     areas: Rc<RefCell<Areas>>,
     /// Whether the root asks it for its accessibility tree (`set_describing`).
     describing: bool,
-    described: Described,
-    /// Whether its tree or the surfaces it is on changed since the root last took it
-    /// (`take_descriptions`).
-    redescribed: bool,
     /// Which surface this is among every one made on its thread: a surface made in place of
     /// another keeps its id (`id`) but not this.
     serial: u64,
@@ -337,8 +332,8 @@ struct Drawn {
     /// The size of all of the document, in its pixels.
     size: Cell<(u32, u32)>,
     parts: RefCell<Vec<DrawnPart>>,
-    /// Whether the last frame could not be drawn on one of the surfaces.
-    failed: Cell<bool>,
+    /// Why the last frame could not be drawn on one of the surfaces, if it could not.
+    failed: RefCell<Option<String>>,
 }
 
 /// One surface a document is drawn on, and what its renderer keeps of it.
@@ -355,7 +350,9 @@ struct DrawnPart {
     /// frames since damaged it, as be-sdk's driver draws an app's screens.
     history: std::collections::VecDeque<Option<Region>>,
     look: Option<(f32, Color32)>,
-    heard: Heard,
+    /// What each of the document's frames changed of the surface's tree since the root last took it
+    /// (`take_descriptions`).
+    described: Vec<TreeUpdate>,
 }
 
 impl DrawnPart {
@@ -368,7 +365,7 @@ impl DrawnPart {
             stale: true,
             history: std::collections::VecDeque::new(),
             look: None,
-            heard: Heard::default(),
+            described: Vec::new(),
         }
     }
 }
@@ -496,7 +493,7 @@ impl BeuiSurface {
         let drawn = Rc::new(Drawn {
             size: Cell::new(canvas.size),
             parts: RefCell::new(parts),
-            failed: Cell::new(false),
+            failed: RefCell::default(),
         });
         let context = Context::new(SkrifaFonts::new(root.0.fonts.clone()));
         // Built at the host's time, so a timer the document starts counts from it.
@@ -549,7 +546,7 @@ impl BeuiSurface {
                 })),
             )
             .map_err(|error| error.to_string())?;
-        Ok(Self {
+        let surface = Self {
             root: root.clone(),
             runner,
             drawn,
@@ -561,12 +558,12 @@ impl BeuiSurface {
             due: Some(Duration::ZERO),
             areas,
             describing: false,
-            described: Described::default(),
-            redescribed: false,
             serial: NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1),
             tabbed_past: None,
             unheard_keys: Vec::new(),
-        })
+        };
+        surface.describe_parts();
+        Ok(surface)
     }
 
     /// Has its document describe itself, or stop: while it describes, each frame it runs keeps
@@ -587,9 +584,8 @@ impl BeuiSurface {
             }
             false => {
                 self.runner.accessibility_deactivated();
-                self.described = Described::default();
                 for part in &mut *self.drawn.parts.borrow_mut() {
-                    part.heard = Heard::default();
+                    part.described.clear();
                 }
             }
         }
@@ -601,22 +597,20 @@ impl BeuiSurface {
     /// the tree it hands its host (`Embedding::describe`).
     pub fn take_descriptions(&mut self) -> Vec<OwnTree> {
         let mut parts = self.drawn.parts.borrow_mut();
-        let updates = match std::mem::take(&mut self.redescribed) && self.describing {
-            true => {
-                let shown = parts.iter_mut();
-                let shown = shown.map(|part| (part.shows.area, part.shows.raster, &mut part.heard));
-                self.described.cut(shown)
-            }
-            false => parts.iter().map(|_| None).collect(),
-        };
-        let trees = parts.iter().zip(updates);
-        trees
-            .map(|(part, update)| OwnTree {
-                surface: part.surface.id(),
-                serial: self.serial,
-                update,
-            })
-            .collect()
+        let trees = parts.iter_mut().map(|part| OwnTree {
+            surface: part.surface.id(),
+            serial: self.serial,
+            updates: std::mem::take(&mut part.described),
+        });
+        trees.collect()
+    }
+
+    /// Has the document describe itself in a tree for each surface it is drawn on.
+    fn describe_parts(&self) {
+        let parts = self.drawn.parts.borrow();
+        let shown = parts.iter().map(|part| part.shows.area);
+        let shown = shown.filter(|_| parts.len() > 1).collect();
+        self.runner.context().accessibility().set_parts(shown);
     }
 
     /// Does an assistive technology's action on a node of its document, in beui's ids, as a
@@ -693,7 +687,7 @@ impl BeuiSurface {
         reports.resized(canvas.size.0, canvas.size.1);
         reports.scaled(canvas.raster);
         self.canvas = canvas;
-        self.redescribed = true;
+        self.describe_parts();
         self.due = Some(Duration::ZERO);
     }
 
@@ -767,7 +761,7 @@ impl BeuiSurface {
         let unheard = self.requests().unheard_keys.clone();
         self.unheard_keys.extend(unheard);
         if self.describing {
-            self.keep_description();
+            self.keep_descriptions();
         }
         if let Some(failure) = self.runner.failure() {
             panic!("a surface of the root's own stopped: {failure}");
@@ -775,20 +769,39 @@ impl BeuiSurface {
         self.root.ask_fallbacks();
         let time = self.root.time();
         let wait = frame.and_then(|frame| frame.wait());
-        let wait = match self.drawn.failed.get() {
+        let wait = match self.drawn.failed.borrow().is_some() {
             true => Some(wait.map_or(REDRAW, |wait| wait.min(REDRAW))),
             false => wait,
         };
         self.due = wait.map(|wait| time + wait);
     }
 
-    /// Keeps what the frame just run changed of the document's tree.
-    fn keep_description(&mut self) {
-        let (width, height) = self.canvas.size;
-        let points = vec2(width as f32, height as f32) / self.canvas.raster;
-        if let Some(output) = self.runner.output() {
-            self.described.hear(output.accessibility_tree("", points));
-            self.redescribed = true;
+    /// Keeps what the frame just run changed of each surface's tree.
+    fn keep_descriptions(&mut self) {
+        let Some(output) = self.runner.output() else {
+            return;
+        };
+        let mut parts = self.drawn.parts.borrow_mut();
+        let several = parts.len() > 1;
+        for (at, part) in parts.iter_mut().enumerate() {
+            let CanvasPart { area, raster, .. } = part.shows;
+            let update = match several {
+                true => {
+                    let (width, height) = part.shows.size();
+                    let to_surface = HostTransform {
+                        origin: Pos2::ZERO,
+                        scale: Vec2::splat(raster),
+                    };
+                    output.escaped_accessibility_tree(
+                        at as u64,
+                        vec2(width as f32, height as f32),
+                        to_surface.point(area.min),
+                        to_surface,
+                    )
+                }
+                false => Some(output.accessibility_tree("", area.size())),
+            };
+            part.described.extend(update);
         }
     }
 
@@ -1125,10 +1138,11 @@ impl Renderer for OwnRenderer {
             // What a failed draw left in the texture is unknown: drawn whole next.
             part.stale = drawn.is_err();
             if let Err(failure) = drawn {
-                self.drawn.failed.set(true);
-                if !failed_before {
+                let failure = failure.to_string();
+                if failed_before.as_ref() != Some(&failure) {
                     eprintln!("a surface of the root's could not be drawn: {failure}");
                 }
+                self.drawn.failed.replace(Some(failure));
             }
         }
         false

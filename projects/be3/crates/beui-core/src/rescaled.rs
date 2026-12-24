@@ -11,12 +11,14 @@ use crate::display::{Display, Layer};
 use crate::frame_output::WindowOutput;
 use crate::painter::Shape;
 
-/// The displays of the last frame, by where each is held, as they were laid out and as they are
-/// at the scale: what a frame did not change is not drawn anew.
+/// The displays drawn, by where each is held, as they were laid out and as they are at the scale:
+/// what a frame did not change is not drawn anew, whatever holds it.
 #[derive(Default)]
 pub struct Rescaled {
     held: HashMap<*const Display, (Rc<Display>, Rc<Display>)>,
     factor: f32,
+    /// How many were left when those gone were last let go of.
+    kept: usize,
 }
 
 impl Rescaled {
@@ -31,29 +33,42 @@ impl Rescaled {
         if factor == 1.0 {
             return output.clone();
         }
-        let before = match std::mem::replace(&mut self.factor, factor) == factor {
-            true => std::mem::take(&mut self.held),
-            false => HashMap::default(),
-        };
+        if std::mem::replace(&mut self.factor, factor) != factor {
+            self.held.clear();
+        }
         let mut rescaling = Rescaling {
-            before,
-            held: HashMap::default(),
+            held: &mut self.held,
             factor,
             context,
         };
         let layers = rescaling.layers(&output.layers);
-        self.held = rescaling.held;
+        self.let_go();
         WindowOutput {
             layers: Rc::new(layers),
             pixels_per_point,
             ..output.clone()
         }
     }
+
+    /// Lets go of the displays nothing else holds, once those may be half of all.
+    fn let_go(&mut self) {
+        if self.held.len() <= 2 * self.kept {
+            return;
+        }
+        // One let go of lets go of what it holds in turn.
+        loop {
+            self.kept = self.held.len();
+            self.held
+                .retain(|_, (display, _)| Rc::strong_count(display) > 1);
+            if self.held.len() == self.kept {
+                break;
+            }
+        }
+    }
 }
 
 struct Rescaling<'a> {
-    before: HashMap<*const Display, (Rc<Display>, Rc<Display>)>,
-    held: HashMap<*const Display, (Rc<Display>, Rc<Display>)>,
+    held: &'a mut HashMap<*const Display, (Rc<Display>, Rc<Display>)>,
     factor: f32,
     context: &'a Context,
 }
@@ -70,12 +85,8 @@ impl Rescaling<'_> {
 
     fn display(&mut self, display: &Rc<Display>) -> Rc<Display> {
         let key = Rc::as_ptr(display);
-        let kept = self.held.get(&key).or_else(|| self.before.get(&key));
-        if let Some((_, rescaled)) = kept {
-            let rescaled = Rc::clone(rescaled);
-            self.held
-                .insert(key, (Rc::clone(display), Rc::clone(&rescaled)));
-            return rescaled;
+        if let Some((_, rescaled)) = self.held.get(&key) {
+            return Rc::clone(rescaled);
         }
         let children = display.children().into_iter();
         let children: HashMap<NodeId, Rc<Display>> = children

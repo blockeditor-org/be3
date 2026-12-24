@@ -394,6 +394,10 @@ struct State {
     anchored: HashMap<ScreenId, Hanging>,
     /// The screens the root asks for (`Embedded::show`), without the windows it floats.
     asked: Vec<ScreenRequest>,
+    /// Whether it is told nothing of screens that only moved (`Embedding::hold_places`), and
+    /// whether some did since.
+    places_held: bool,
+    owes_places: bool,
     /// The windows the app opened from a screen asked with windows, which the root floats
     /// (`floating`), bottom first: each asked for besides `asked`.
     floating: Vec<Floating>,
@@ -607,6 +611,8 @@ impl Embedded {
             used: HashMap::default(),
             anchored: HashMap::default(),
             asked: Vec::new(),
+            places_held: false,
+            owes_places: false,
             floating: Vec::new(),
             pressed: None,
             held: None,
@@ -1617,6 +1623,15 @@ impl Embedded {
         )
     }
 
+    /// Whether it hears of its screens' places only once let go (`Embedding::hold_places`).
+    pub(crate) fn hold_places(&self, held: bool) {
+        let mut state = self.state.borrow_mut();
+        state.places_held = held;
+        if state.owes_places && (!held || !state.anchored.is_empty()) {
+            state.send_screens();
+        }
+    }
+
     /// Whether a popover or other layer of its editor `editor`'s that takes the keyboard is
     /// open, as its last frame said: a view it anchored (a menu or a popover it opened), or one
     /// in a screen of its own, which the root does not see but as the screen asking for the
@@ -2557,6 +2572,19 @@ impl State {
         if self.run.screens == screens {
             return;
         }
+        if self.places_held && self.anchored.is_empty() && only_moved(&self.run.screens, &screens) {
+            self.run.screens = screens;
+            self.owes_places = true;
+            return;
+        }
+        self.run.screens = screens;
+        self.send_screens();
+    }
+
+    /// Tells the app of the screens it is asked for.
+    fn send_screens(&mut self) {
+        let screens = self.run.screens.clone();
+        self.owes_places = false;
         self.configured += 1;
         let serial = self.configured;
         for screen in &screens {
@@ -2569,7 +2597,6 @@ impl State {
         }
         self.spaces
             .retain(|screen, _| screens.iter().any(|asked| asked.screen == *screen));
-        self.run.screens.clone_from(&screens);
         // The screens a Running Apps panel lists changed.
         apps_changed();
         let send = self
@@ -4018,6 +4045,20 @@ fn frames_kept(
         })
         .filter_map(|placement| Some((placement.screen, *painted.get(&placement.screen)?)))
         .collect()
+}
+
+/// Whether `now` asks for the screens `before` did, but for where they are.
+fn only_moved(before: &[ScreenRequest], now: &[ScreenRequest]) -> bool {
+    let mut both = before.iter().zip(now);
+    before.len() == now.len()
+        && both.all(|(before, now)| {
+            let anchor_space = before.anchor_space;
+            *before
+                == ScreenRequest {
+                    anchor_space,
+                    ..now.clone()
+                }
+        })
 }
 
 /// The screens whose layers an app's root names not shown (`Embedded::kept_layers`): those

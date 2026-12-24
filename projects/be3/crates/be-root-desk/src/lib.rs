@@ -45,6 +45,8 @@ pub fn Desk(
     on_works: Callback<BTreeMap<u32, Rect>>,
     /// Hears where the pointer and fingers are to be watched.
     on_watch: Callback<WatchedScreen>,
+    /// Hears whether a window is being moved or resized.
+    on_carry: Callback<bool>,
     #[prop(children)] dock: RenderFn<u32, NodeId>,
 ) -> NodeId {
     let layout = DockHostLayout::new();
@@ -76,6 +78,8 @@ pub fn Desk(
             layout.set_areas(areas);
         });
     });
+    let carries = create_memo(move || layout.carries_window());
+    create_effect(move || on_carry.call(carries.get()));
     let pointed = create_memo(move || around.with(|around| around.pointed));
     let tell_pointed = move |layout: DockHostLayout| {
         create_effect(move || {

@@ -16,12 +16,12 @@ fn own_tree() -> Vec<OwnTree> {
     vec![OwnTree {
         surface: 7,
         serial: 1,
-        update: Some(TreeUpdate {
+        updates: vec![TreeUpdate {
             nodes: vec![(NodeId(1), window), (NodeId(2), button)],
             tree: Some(Tree::new(NodeId(1))),
             tree_id: TreeId::ROOT,
             focus: NodeId(2),
-        }),
+        }],
     }]
 }
 

@@ -74,6 +74,8 @@ struct Held {
     works: RefCell<BTreeMap<u32, Rect>>,
     /// What it watches the pointer and fingers at.
     watching: RefCell<WatchedScreen>,
+    /// Whether a window is being moved or resized.
+    carries: Cell<bool>,
 }
 
 /// A body of the dock, while it is built.
@@ -539,6 +541,12 @@ impl Root {
         asks
     }
 
+    /// Whether a window of the root's dock is being moved or resized.
+    pub(super) fn carries_window(&self) -> bool {
+        let dock = self.dock.borrow();
+        dock.as_ref().is_some_and(|dock| dock.held.carries.get())
+    }
+
     /// Has the root's dock move or resize the program windows in its bodies that asked, by the
     /// press each holds, which it goes on with. Answers what the root hears of it.
     pub(super) fn carry_windows(
@@ -606,8 +614,10 @@ fn SessionDesk(
     let (told, watching) = (Rc::clone(&held), Rc::clone(&held));
     let on_works = Callback::new(move |works| *told.works.borrow_mut() = works);
     let on_watch = Callback::new(move |watched| *watching.watching.borrow_mut() = watched);
+    let carrying = Rc::clone(&held);
+    let on_carry = Callback::new(move |carries| carrying.carries.set(carries));
     view! {
-        <Desk around input further on_works on_watch>|display: u32| {
+        <Desk around input further on_works on_watch on_carry>|display: u32| {
             let held = Rc::clone(&held);
             view! {
                 <SessionDock held heard child={child_on(display)} />

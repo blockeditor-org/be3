@@ -8,9 +8,12 @@ which hold the paintings of what docks draw on the desk). be-root's `guest/dock.
 session's views: one document spanning every display, whose dock's bodies are the session's own
 views showing through it. It is laid out once, at the lowest of the displays' scales, and drawn on
 a surface for each (be-sdk-beui-root's `Canvas`), its text drawn anew at that display's scale and
-only where something changed there. Each display's window describes to assistive technology what of
-the document it shows (`Described`), and the root's layers and input go by the whole
-(`Embedding::show_pieces` says which window shows which piece).
+only where something changed there. Each display's window has an accessibility tree of its own, told
+only what changed of it: a window, a bar or a menu is described whole on the display it shows most
+on (`Accessibility::set_parts`). The root's layers and input go by the whole
+(`Embedding::show_pieces` says which window shows which piece). While a window is moved or resized no
+app hears where it is, but one with a menu or sheet open; the rest hear once it is let go
+(`Embedding::hold_places`).
 
 The shell declares its dock as any docked app does (projects/be3/guides/beui/docking.md, the host
 seam): its main view the windows and the first display's bars, its view of each further display
