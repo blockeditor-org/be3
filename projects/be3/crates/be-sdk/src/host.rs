@@ -614,6 +614,8 @@ pub struct EditorHost {
     /// What the editor says of itself to its host and to what placed it, which its session
     /// sends as it changes.
     said: Rc<RefCell<EditorState>>,
+    /// Whether it is a picker showing a card (`view-size.card`).
+    card: Rc<Cell<bool>>,
     dialog_requests: Rc<RefCell<Vec<(Uuid, ShellDialog)>>>,
     history_requests: Rc<RefCell<Vec<HistoryRequest>>>,
     pushed: Rc<[Cell<u64>; Pushed::ALL.len()]>,
@@ -660,6 +662,10 @@ pub struct EditorHost {
     editable: Rc<Cell<bool>>,
     block_type: Rc<Cell<Option<Uuid>>>,
     client_id: Rc<Cell<Uuid>>,
+    /// Whether the instance's own content was heard of: it arrived, or why it does not.
+    heard_content: Rc<Cell<bool>>,
+    /// What the account's settings on this device are read from (`opening.settings`).
+    settings_blocks: Rc<RefCell<Rc<[(Uuid, Uuid)]>>>,
     view_block: Rc<Cell<Option<Uuid>>>,
     view: Rc<Cell<Option<View>>>,
     dismiss_requested: Rc<Cell<bool>>,
@@ -722,6 +728,7 @@ impl EditorHost {
     pub(crate) fn new(waker: Waker) -> Self {
         Self {
             waker,
+            card: Rc::default(),
             ..Self::default()
         }
     }
@@ -979,7 +986,11 @@ impl EditorHost {
     }
 
     pub fn show_card(&self, card: bool) {
-        self.say(|said| said.card = card);
+        self.card.set(card);
+    }
+
+    pub(crate) fn card(&self) -> bool {
+        self.card.get()
     }
 
     /// Has the editor say of itself what `change` makes of what it says.
@@ -1572,6 +1583,10 @@ impl EditorHost {
             | ToEditor::LogRead { .. }
             | ToEditor::Lacking { .. }
             | ToEditor::Failed(_)) => {
+                let arrived = matches!(content, ToEditor::Snapshot(_) | ToEditor::Failed(_));
+                if block.is_none() && arrived {
+                    self.heard_content.set(true);
+                }
                 if self.followed.borrow().contains_key(&block) {
                     self.update_content(block, content);
                 }
@@ -1760,6 +1775,11 @@ impl EditorHost {
     #[cfg(test)]
     pub(crate) fn take_content_resend_requests(&self) -> Vec<Option<Uuid>> {
         std::mem::take(&mut self.resend_requests.borrow_mut())
+    }
+
+    /// Whether an editor of the instance reads its own content, which has yet to arrive.
+    pub(crate) fn awaits_content(&self) -> bool {
+        !self.heard_content.get() && self.followed.borrow().contains_key(&None)
     }
 
     pub fn watch_content(&self, block: Uuid, content_type: Uuid) {
@@ -2701,6 +2721,16 @@ impl EditorHost {
         *self.block_types.borrow_mut() = catalog;
         self.block_types_known.set(true);
         self.push(Pushed::Catalog);
+    }
+
+    /// Every block the account's settings on this device are read from, with its type, as the
+    /// editor opened (`be_block::root_settings::read_from`).
+    pub fn settings_blocks(&self) -> Rc<[(Uuid, Uuid)]> {
+        Rc::clone(&self.settings_blocks.borrow())
+    }
+
+    pub(crate) fn set_settings_blocks(&self, blocks: Rc<[(Uuid, Uuid)]>) {
+        *self.settings_blocks.borrow_mut() = blocks;
     }
 
     pub fn set_client_id(&self, client_id: Uuid) {

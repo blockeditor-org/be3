@@ -273,6 +273,34 @@ impl DockedTabs {
         self.link_of(tab)?.panel(tab, window)
     }
 
+    /// Measures each bar declared with no size, so the dock hosting this one has its size from the
+    /// frame that declares it and need not show the bar's view first to hear it.
+    pub(crate) fn measure_bars(
+        &self,
+        document: &mut beui::native::Document,
+        context: &beui::native::Context,
+    ) {
+        let links: Vec<_> = self.links.borrow().iter().cloned().collect();
+        for link in links.iter().filter(|link| link.docked) {
+            let bodies = link.bar_bodies.handle();
+            for tab in link.unsized_bars() {
+                let measured = beui::native::with_reactive_scope(document, || {
+                    link.panel(tab, None)?;
+                    link.panels.borrow().get(&tab)?.bar
+                })
+                .and_then(|bar| document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM)));
+                if let Some(size) = measured.filter(|size| size.x > 0.0 && size.y > 0.0) {
+                    let open = false;
+                    beui::native::with_reactive_scope(document, || {
+                        bodies.update(|bodies| {
+                            bodies.insert(tab, BarBody { size, open });
+                        });
+                    });
+                }
+            }
+        }
+    }
+
     fn leave(&self, tab: TabId, window: WindowHandle) {
         if let Some(link) = self.link_of(tab) {
             link.leave(tab, window);
@@ -383,6 +411,8 @@ pub(crate) fn DockedTabBody(tabs: Rc<DockedTabs>, tab: u64) -> NodeId {
 
 struct Panel {
     node: NodeId,
+    /// A bar's own content, which it is as large as.
+    bar: Option<NodeId>,
     window: Option<Signal<Option<WindowHandle>>>,
     _scope: Scope,
 }
@@ -413,6 +443,17 @@ struct ProtocolLink {
 }
 
 impl ProtocolLink {
+    fn unsized_bars(&self) -> Vec<TabId> {
+        let bodies = self.bar_bodies.handle();
+        self.declared
+            .borrow()
+            .iter()
+            .flat_map(|declared| &declared.bars)
+            .map(|bar| bar.tab)
+            .filter(|tab| bodies.with_untracked(|bodies| !bodies.contains_key(tab)))
+            .collect()
+    }
+
     fn declares_bar(&self, tab: TabId) -> bool {
         let declared = self.declared.borrow();
         let declared = declared.as_ref();
@@ -551,14 +592,25 @@ impl ProtocolLink {
         let this = Weak::clone(&self.this);
         let watched = self.watched.get();
         let empty = self.empty_key(tab);
-        let bar = self.declares_bar(tab);
+        let bar = self
+            .declared
+            .borrow()
+            .as_ref()
+            .and_then(|declared| declared.bar(tab))
+            .map(|bar| bar.placement);
         let bar_bodies = self.bar_bodies.handle();
+        let id = match window {
+            Some(window) => Some(window.id),
+            None if bar.is_some() => self.tabs.upgrade().map(|tabs| tabs.window_id(tab.value())),
+            None => None,
+        };
         let mut shown = None;
+        let mut content = None;
         let panel = scope.context().run(|| {
-            if let Some(window) = window {
-                let current = create_signal(Some(window));
+            if let Some(id) = id {
+                let current = create_signal(window);
                 shown = Some(current);
-                provide_context(WindowHandle::following(window.id, move || current.get()));
+                provide_context(WindowHandle::following(id, move || current.get()));
             }
             if let Some(key) = empty {
                 return bodies.empty.call(key);
@@ -571,16 +623,16 @@ impl ProtocolLink {
             });
             if let Some(hosted) = watched {
                 provide_context(DockTabControl::hosted(tab, hosted, request));
-                if bar {
-                    provide_context(DockBarControl::hosted(tab, hosted, request));
+                if let Some(declared) = bar {
+                    provide_context(DockBarControl::hosted(tab, declared, hosted, request));
                 }
             }
-            let within = bar.then(OverlaysWithin::new);
+            let within = bar.map(|_| OverlaysWithin::new());
             if let Some(within) = within {
                 provide_context(within);
             }
             let body = bodies.body.call(tab);
-            if let (Some(hosted), false) = (watched, bar) {
+            if let (Some(hosted), None) = (watched, bar) {
                 let covers = create_memo(move || {
                     hosted.with(|hosted| {
                         hosted.as_ref().map_or_else(Vec::new, |hosted| {
@@ -598,6 +650,7 @@ impl ProtocolLink {
             let Some(within) = within else {
                 return Some(body);
             };
+            content = Some(body);
             let open = create_memo(move || within.any());
             Some(view! {
                 <MeasuredBar body tab open bodies={bar_bodies} />
@@ -607,6 +660,7 @@ impl ProtocolLink {
             tab,
             Panel {
                 node: panel,
+                bar: content,
                 window: shown,
                 _scope: scope,
             },

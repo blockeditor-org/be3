@@ -77,6 +77,7 @@ where
     }
 
     fn new(editor: Editor, page: bool) -> Self {
+        editor.hold_settings::<R>();
         let blocks = store(SettingsLayers::<R>::new(editor.core()));
         let layers = create_memo(move || blocks.with(|blocks| blocks.layer_blocks(&editor)));
         let block = editor.block_id();

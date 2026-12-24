@@ -51,7 +51,7 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
     };
     session.want(&mut headless);
     headless
-        .open(&mut served, 9, 7, Uuid::nil(), make)
+        .open(&mut served, 9, 7, Device::default(), make)
         .expect("the root opens it");
     assert_eq!(headless.state(7), Some((Some(9), false)));
 
@@ -72,7 +72,7 @@ fn an_exporter_whose_instance_is_let_go_of_opens_again_in_another() {
     ));
 
     headless
-        .open(&mut served, 10, 7, Uuid::nil(), make)
+        .open(&mut served, 10, 7, Device::default(), make)
         .expect("the root opens it in its next instance");
     assert_eq!(headless.state(7), Some((Some(10), false)));
     assert!(served[&10].serves(EditorInstanceId(7)));

@@ -125,6 +125,16 @@ fn lock_data_dir(_: &std::path::Path) -> Result<Option<std::fs::File>, String> {
     Ok(None)
 }
 
+/// The device an editor opens for.
+#[derive(Clone, Debug, Default)]
+pub struct Device {
+    /// Its id among its account's devices.
+    pub client: Uuid,
+    /// The blocks the account's settings on it are read from, each with its type
+    /// (`be_block::root_settings::read_from`), which its editors open knowing.
+    pub settings: Vec<(Uuid, Uuid)>,
+}
+
 /// What a stack starts from.
 pub struct Config {
     /// A local account's, which has no server (projects/be3/guides/blocks/client.md, Saving and the outbox): its stack runs on a

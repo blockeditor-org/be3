@@ -72,7 +72,8 @@ struct ViewState {
     metrics: Option<ViewportMetrics>,
     frame: Option<be_sdk_api::FrameSpec>,
     used: Option<Vec2>,
-    reported: Option<Vec2>,
+    /// The room and whether a card fills it (`view-size.card`).
+    reported: Option<(Vec2, bool)>,
     report: Option<FrameReport>,
     reported_frame: Option<FrameReport>,
     tree: Option<TreeUpdate>,
@@ -251,6 +252,10 @@ impl EditorSession {
 
     pub(crate) fn set_view_block(&self, view_block: Option<Uuid>) {
         self.host.set_view_block(view_block);
+    }
+
+    pub(crate) fn set_settings_blocks(&self, blocks: Rc<[(Uuid, Uuid)]>) {
+        self.host.set_settings_blocks(blocks);
     }
 
     pub(crate) fn set_client_id(&self, client_id: Uuid) {
@@ -501,9 +506,11 @@ impl EditorSession {
         commit.windows.extend(self.windows());
         commit.children.extend(self.children());
         commit.window_requests.append(&mut self.asks);
-        commit
-            .docks
-            .extend(self.host.take_dock_messages(self.instance));
+        if !self.opening() {
+            commit
+                .docks
+                .extend(self.host.take_dock_messages(self.instance));
+        }
         self.retain_child_statuses();
     }
 
@@ -526,8 +533,17 @@ impl EditorSession {
         self.stopped_presenting || self.sent.as_ref() != Some(&*self.host.said())
     }
 
+    /// Whether it has yet to say its first word, which waits for its content: its placer shows
+    /// what it says of itself (its menu, its docks) with the editor itself, not ahead of it.
+    fn opening(&self) -> bool {
+        self.sent.is_none() && self.host.awaits_content()
+    }
+
     /// Whether it says something of itself or of a view that it has yet to send.
     pub(crate) fn owes_report(&mut self) -> bool {
+        if self.opening() {
+            return false;
+        }
         self.restated |= self.host.take_menus_changed();
         self.restated || self.restate()
     }
@@ -535,6 +551,9 @@ impl EditorSession {
     /// Adds to `commit` what it says of itself and of its views, where it differs from what it
     /// last sent.
     pub fn report_states(&mut self, commit: &mut be_sdk_api::LayoutCommit) {
+        if self.opening() {
+            return;
+        }
         let instance = self.instance;
         if self.restate() {
             let state = self.host.said().clone();
@@ -731,21 +750,22 @@ impl EditorSession {
     }
 
     fn view_sizes(&mut self) -> Vec<ViewSize> {
+        let card = self.host.card();
         let mut sizes = Vec::new();
         for state in self.views.values_mut() {
             let (Some(placement), Some(used)) = (state.placement, state.used) else {
                 continue;
             };
-            if state.reported == Some(used) {
+            if state.reported.replace((used, card)) == Some((used, card)) {
                 continue;
             }
-            state.reported = Some(used);
             sizes.push(ViewSize {
                 screen: placement.screen,
                 logical: Vec2 {
                     x: used.x,
                     y: used.y,
                 },
+                card,
             });
         }
         sizes

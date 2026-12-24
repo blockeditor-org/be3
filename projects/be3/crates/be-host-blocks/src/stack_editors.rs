@@ -5,6 +5,7 @@
 
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
+use be_host_stack::Device;
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{EditorInstanceId, shell_types::ShellMessage};
 use be_sdk_manifest::AppManifest;
@@ -693,7 +694,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         instance: u64,
         shown: &Shown,
         grant: &str,
-        client: Uuid,
+        device: Device,
         shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<OpenedEditor, String>> {
         if let Err(why) = self.keeps_protocol(instance) {
@@ -736,7 +737,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
         match opening {
             Opening::Block(block) => {
-                serving.open(opened, InstanceRole::Editor(editor, block), client)
+                serving.open(opened, InstanceRole::Editor(editor, block), device)
             }
             Opening::Creation(target) => {
                 let role = InstanceRole::Creation(target.editor, Arc::clone(&target.template));
@@ -744,7 +745,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                     (instance, opened.0),
                     crate::creations::Creation::new(target),
                 );
-                serving.open(opened, role, client);
+                serving.open(opened, role, device);
             }
             Opening::Dialog(dialog) => {
                 let role = dialog.role(editor);
@@ -759,9 +760,9 @@ impl be_host_stack::instance::Editors for StackEditors {
                 self.shared.dialogs.borrow_mut().insert(opened, dialog);
                 match artifact {
                     Some((exporter, data)) => {
-                        serving.open_artifact(opened, role, &exporter, &data, client);
+                        serving.open_artifact(opened, role, &exporter, &data, device);
                     }
-                    None => serving.open(opened, role, client),
+                    None => serving.open(opened, role, device),
                 }
             }
         }
@@ -878,14 +879,14 @@ impl be_host_stack::instance::Editors for StackEditors {
         instance: u64,
         key: u64,
         grant: &str,
-        client: Uuid,
+        device: Device,
     ) -> Result<OpenedEditor, String> {
         self.keeps_protocol(instance)?;
         let (raised, hosting) = (Rc::clone(&self.raised), Rc::clone(&self.hosting));
         let (services, shared) = (self.services.clone(), self.shared.clone());
         let opened = self
             .headless
-            .open(&mut self.served, instance, key, client, |app| {
+            .open(&mut self.served, instance, key, device, |app| {
                 ServedApp::with_host(
                     app,
                     InstanceHost::new(instance, raised, hosting, services, shared),

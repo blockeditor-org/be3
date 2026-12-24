@@ -14,8 +14,9 @@ use be_host_grants::published::Watched;
 #[derive(Default)]
 pub struct InstanceState {
     pub opened: bool,
-    /// What it last said of itself, as its root relayed it.
-    pub said: EditorState,
+    /// What it last said of itself, as its root relayed it: none until it said anything, which it
+    /// does once its content is in.
+    pub said: Option<EditorState>,
     /// What the host last said of it, none until it opened.
     pub context: Option<EditorContext>,
     /// How it asked to be closed as a dialog, once it did.

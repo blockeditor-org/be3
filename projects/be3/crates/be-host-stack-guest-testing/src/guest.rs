@@ -55,8 +55,8 @@ impl be_host_stack::instance::Core for FakeCore {
         }
     }
 
-    fn client(&self) -> Result<Uuid, String> {
-        Ok(Uuid::nil())
+    fn device(&self) -> Result<be_host_stack::Device, String> {
+        Ok(be_host_stack::Device::default())
     }
 
     fn showing(&self) -> Option<Uuid> {

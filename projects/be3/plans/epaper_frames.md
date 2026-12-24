@@ -27,7 +27,7 @@ deleted and be-root is the only root).
 
 Host tests hold what is done: `HostTest::settles_at_once` (projects/be3/guides/testing_a_gui.md)
 fails when a gesture on the e-paper tablet would flash, and the `on_e_paper_…_is_drawn_once` tests
-do so for the gestures below that open nothing, the thorough ones over seeds. A step adds its
+do so for the gestures below, the thorough ones over seeds. A step adds its
 gestures to them. To find more, by hand:
 
 Run be-host headless as the PineNote's session runs it, in release
@@ -52,39 +52,37 @@ headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's seco
 met its targets is in the tests above, except a text's scroll position across a restart and
 bringing a window to the front, which no test judges.
 
-7. **An opening editor's first frame is whole.** Its body stays empty until that frame, and one
-   in a hidden tab is kept, so a switch of tabs draws once. But a text or canvas in a session
-   changes the picture seven or eight times as it opens, over about two seconds, on any display,
-   as each piece is asked for once the one before is answered:
-   - the session opens the tab, with an empty body, and its header's More button;
-   - a loading bar shows once 300 ms have passed (`LoadingPane`);
-   - the app says its menu (`say`), whose Undo and Redo the session shows in its header;
-   - the app reads its dock's saved layout (`docked/saved.rs`) and only then says its dock, with
-     its layout commit; the dock joins the session's, which moves the menu to the tab, and for a
-     frame it shows in both places;
-   - the app draws its first frame, at the size of the body with no tool bar;
-   - it lays its tool bar out, whose size the session then hears (`tell_docks`);
-   - the session lays the body out beside the bar, and the app draws it again at that height.
-
-   Opening a child hands it at once what it now asks for in turn: its dock's saved layout, its
-   place in the dock and the size of its body, with the bar it had. It answers with its menu,
-   its undo state, its dock and its tool bar's size in the commit of its first frame, so that frame
-   is whole, and what can only come later comes in one frame. Nothing is held back by a time
-   limit, which would delay every opening and flash past the limit all the same. Done when: opening
-   an existing text in a session changes the picture twice at most, the tab and then the editor
-   whole. Crates: be-sdk-api, be-sdk, be-sdk-app-host, be-sdk-root, be-root.
-
-   Under a stopped clock, in process, making or opening a text, a canvas or a chat takes 2 to 5
-   heavy frames under seeds 1 to 5, and importing a picture 4 to 7. The same cause shows in two
-   smaller openings, which land with it:
-   - under `--desktop`, choosing New in My files… in a session closes the menu's sheet, draws a
-     frame without it, and only then opens the block picker's;
-   - More blocks' card (`picker.more`) is drawn for a frame at the menu's size under seed 5: that
-     it is a card (`editor-state.card`) and its size (`laid-out`) reach its placer apart.
+7. **An opening editor's first frame is whole.** It is under a fixed order: opening a text, a canvas
+   or a chat, and making a canvas, draw once (the tests above hold them, over seeds). Left:
+   - **Live, an opening shows in pieces**: the tab, its More button about 100 ms later, then a text's
+     or a canvas's header and its tool bar in a frame or two. Over two runs of 18 openings (a release
+     build on lavapipe, 700 × 800, six each of a text, a canvas and a chat, counting the press) a
+     text changed the picture 5.2 and 5.5 times, a canvas 5.3 and 5.8 and a chat 5.0, with 14 and
+     4 problems: a run's count of problems swings that much by itself, so compare the pictures. After
+     the editor's first word come three rounds between it, the session and the desktop, one of which
+     has the desktop lay out for about 24 ms of CPU; without a GPU, drawing the pictures before it
+     fills the rest. The way to whole is fewer rounds and a cheaper layout: first find what of that
+     layout is laid out again though nothing in it changed. No frame waits for an opening: everything
+     else in the window, input included, would wait with it, and up to 100 ms of that merged pictures
+     only for a chat (3.2 to 3.5). If the slow display needs a wait, it belongs where a frame goes to
+     that display. Done when: opening an existing text in a session, live, changes the picture twice at
+     most, the tab and then the editor whole.
+   - **Making a text or a chat takes nine passes of the root**, one more than a frame has
+     (`ROOT_PASSES`, be-host's root.rs), so under a fixed order it draws twice. Done when: the
+     gesture tests judge `a text made` and `a chat made`, as they do a canvas, within the eight.
+   - **A view open already that takes another size is drawn at the old one first**: More blocks'
+     card shows for a frame before its placer hears its size.
+   - **What is chosen in a menu shows a frame after the menu closed**, under `--desktop`: New in My
+     files… closes its sheet, draws a frame without it, and only then opens the block picker's, and
+     a type chosen there draws one before its editor.
+   - **Importing a picture** takes 4 to 7 heavy frames.
 10. **A raised window's grip draws once.** Raising a window from its chip draws each area once but
     its tab bar's grip, which is drawn as focused and a frame later as not, once the dock inside
     the window has the keyboard. Done when: `drive epaper` reports no problem for it. Crates:
-    beui-dock-host, be-app-desktop.
+    beui-dock-host, be-app-desktop. The grip of a session's empty pane does the same as a block
+    opens there: grey with the tab, black once its editor has the keyboard.
+    With it, add opening a text in a desktop's session to `on_e_paper_the_desktops_…`: this grip is
+    all that draws twice there.
 
 Only a device can tell how these look and how long they last: the panel's waveform times and
 ghosting, whether its own slower refresh merges two updates recorded here apart, frame times on
