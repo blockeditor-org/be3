@@ -61,7 +61,7 @@ fn a_catch_up_writes_no_block_its_index_holds_already() {
     flush_and_send();
     let mut editor = Editor::<ChatContent>::attach_as(chat, "be3.chat");
     editor.wait("was sent the chat", |_| true);
-    let (_, read) = editor.mirror.read_log(0, 100);
+    let (_, read) = editor.mirror.read_log(Some(0), 100);
     editor.send(read);
     let said = be_type_chat::ChatEntry::Message {
         time: be_block_commit::now_milliseconds(),
