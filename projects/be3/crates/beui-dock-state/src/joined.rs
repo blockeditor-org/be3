@@ -4,7 +4,7 @@ use be_lib_geometry::Rect;
 
 use super::{
     Bar, DockBarPane, DockCompact, DockLock, DockSpecNode, DockState, DockVisit, Entry, Group,
-    GroupId, LeafId, Node, Split, SplitId, TabId, Tree,
+    GroupId, LeafId, Node, Split, SplitId, TabId, Tree, names::is_made,
 };
 
 const JOINED: &str = "joined:";
@@ -121,14 +121,14 @@ impl DockState {
                 let held = inner(tab)?;
                 let position = self.find(tab)?;
                 let place = match self.pane_key(position.leaf) {
-                    Some(key) => DockOutsidePlace::Pane {
+                    Some(key) if !is_made(key) => DockOutsidePlace::Pane {
                         key: key.to_owned(),
                         index: position.index,
                     },
-                    None if !self.is_nested(position.leaf) => DockOutsidePlace::Window {
+                    _ if !self.is_nested(position.leaf) => DockOutsidePlace::Window {
                         rect: self.window_rect(position.surface)?,
                     },
-                    None => return None,
+                    _ => return None,
                 };
                 Some(DockOutside { tab: held, place })
             })
@@ -170,7 +170,7 @@ impl DockState {
     pub fn joined_groups(&self) -> Vec<(GroupId, TabId)> {
         self.groups
             .iter()
-            .filter_map(|group| Some((group.id, joined_host(group.key.as_deref()?)?)))
+            .filter_map(|group| Some((group.id, joined_host(&group.key)?)))
             .collect()
     }
 
@@ -274,7 +274,7 @@ impl DockState {
         let key = joined_key(tab);
         self.groups
             .iter()
-            .find(|group| group.key.as_deref() == Some(key.as_str()))
+            .find(|group| group.key == key)
             .map(|group| group.id)
     }
 
@@ -320,7 +320,7 @@ impl DockState {
     /// The joined group `leaf` is the bare stage of, and the tab the group took the place of.
     fn joined_stage(&self, leaf: LeafId) -> Option<(GroupId, TabId)> {
         let group = self.stage_group(leaf)?;
-        let host = joined_host(self.group(group)?.key.as_deref()?)?;
+        let host = joined_host(&self.group(group)?.key)?;
         Some((group, host))
     }
 
@@ -342,7 +342,7 @@ impl DockState {
     /// A group of one bare pane stands for its hosting tab: its tab wears the host's title, icon and
     /// close, and the host's home holds it.
     pub fn stands_for(&self, group: GroupId) -> Option<TabId> {
-        let host = joined_host(self.group(group)?.key.as_deref()?)?;
+        let host = joined_host(&self.group(group)?.key)?;
         let [leaf] = self.tree_leaves(Tree::Group(group))[..] else {
             return None;
         };
@@ -392,7 +392,7 @@ impl DockState {
             .collect();
         let host = self
             .group(group)
-            .and_then(|held| joined_host(held.key.as_deref()?));
+            .and_then(|held| joined_host(&held.key));
         out.bars = self
             .bars
             .iter()
@@ -452,7 +452,7 @@ impl DockState {
             .copied()
             .filter(|nested| {
                 self.group(*nested)
-                    .and_then(|held| joined_host(held.key.as_deref()?))
+                    .and_then(|held| joined_host(&held.key))
                     .is_some()
             })
             .collect();
@@ -514,7 +514,7 @@ impl DockState {
         self.put_outside(group, from, map);
         let host = self
             .group(group)
-            .and_then(|held| joined_host(held.key.as_deref()?));
+            .and_then(|held| joined_host(&held.key));
         for bar in &from.bars {
             let owner = match bar.owner {
                 Some(owner) => (map.tab)(owner),
@@ -588,7 +588,7 @@ impl DockState {
                     }
                     entries.push(entry);
                 }
-                let key = leaf.key.as_deref().and_then(map.key);
+                let key = (map.key)(&leaf.key);
                 let keep = leaf.keep && key.is_some();
                 if entries.is_empty() && !keep {
                     return None;
@@ -598,7 +598,9 @@ impl DockState {
                 copy.vertical = leaf.vertical;
                 copy.icons_only = leaf.icons_only;
                 copy.sidebar = leaf.sidebar;
-                copy.key = key;
+                if let Some(key) = key {
+                    copy.key = self.named(&key);
+                }
                 copy.keep = keep;
                 copy.area = leaf.area.as_deref().and_then(map.key);
                 copy.bare = leaf.bare;
@@ -611,12 +613,12 @@ impl DockState {
                 let second = self.copy_node(from, &split.second, map, copied);
                 match (first, second) {
                     (Some(first), Some(second)) => Some(Node::Split(Split {
+                        key: self.copied(&split.key, map),
                         id: SplitId(self.mint()),
                         direction: split.direction,
                         size: split.size,
                         first: Box::new(first),
                         second: Box::new(second),
-                        key: split.key.as_deref().and_then(map.key),
                         adjusted: split.adjusted,
                     })),
                     (Some(only), None) | (None, Some(only)) => Some(only),
@@ -624,6 +626,12 @@ impl DockState {
                 }
             }
         }
+    }
+
+    /// The key a copy of the part `key` names has here.
+    fn copied(&mut self, key: &str, map: &DockMapping<'_>) -> String {
+        let key = (map.key)(key).unwrap_or_default();
+        self.named(&key)
     }
 
     fn hosted_entry(&mut self, tab: TabId) -> Entry {
@@ -644,17 +652,18 @@ impl DockState {
         copied: &mut Copied,
     ) -> Option<Entry> {
         let source = from.group(group)?;
-        if let Some(tab) = source.key.as_deref().and_then(map.group) {
+        if let Some(tab) = (map.group)(&source.key) {
             return Some(Entry::Tab(tab));
         }
         let root = self.copy_node(from, &source.root, map, copied)?;
         let id = GroupId(self.mint());
+        let key = self.copied(&source.key, map);
         self.invalidate();
         self.groups.push(Group {
             id,
             root,
             pinned: source.pinned,
-            key: source.key.as_deref().and_then(map.key),
+            key,
         });
         copied.groups.insert(group, id);
         Some(Entry::Group(id))

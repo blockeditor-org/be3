@@ -4,10 +4,6 @@ use super::{
     Surface, SurfaceId,
 };
 
-fn named(key: &str) -> Option<String> {
-    (!key.is_empty()).then(|| key.to_owned())
-}
-
 impl DockState {
     pub fn spec(&self) -> DockSpec {
         let mut spec = DockSpec::default();
@@ -16,7 +12,7 @@ impl DockState {
             match (index, surface.window) {
                 (0, _) => spec.main = Some(root),
                 (_, Some(rect)) => spec.windows.push(DockSpecWindow {
-                    key: surface.key.clone().unwrap_or_default(),
+                    key: surface.key.clone(),
                     opens: DockWindowOpening::At(rect),
                     placed: surface.placed.clone(),
                     hidden: false,
@@ -51,7 +47,7 @@ impl DockState {
     fn spec_node(&self, node: &Node) -> DockSpecNode {
         match node {
             Node::Leaf(leaf) => DockSpecNode::Pane(DockSpecPane {
-                key: leaf.key.clone().unwrap_or_default(),
+                key: leaf.key.clone(),
                 entries: leaf
                     .entries
                     .iter()
@@ -60,7 +56,7 @@ impl DockState {
                         Entry::Group(group) => {
                             let group = self.group(*group)?;
                             Some(DockSpecEntry::Group {
-                                key: group.key.clone().unwrap_or_default(),
+                                key: group.key.clone(),
                                 pinned: group.pinned,
                                 root: Box::new(self.spec_node(&group.root)),
                             })
@@ -77,7 +73,7 @@ impl DockState {
                 hide_empty_bar: leaf.hide_empty_bar,
             }),
             Node::Split(split) => DockSpecNode::Split {
-                key: split.key.clone().unwrap_or_default(),
+                key: split.key.clone(),
                 direction: split.direction,
                 size: split.size,
                 first: Box::new(self.spec_node(&split.first)),
@@ -100,12 +96,13 @@ impl DockState {
                 None => Node::Leaf(state.new_leaf(Vec::new())),
             };
             let id = SurfaceId(state.mint());
+            let key = state.named(&window.key);
             state.surfaces.push(Surface {
                 id,
                 root,
                 window: Some(super::framed(window.opens.rect())),
                 placed: window.placed.clone(),
-                key: named(&window.key),
+                key,
             });
         }
         state.invalidate();
@@ -150,11 +147,12 @@ impl DockState {
                         DockSpecEntry::Group { key, pinned, root } => {
                             let root = self.restore_node(root);
                             let group = GroupId(self.mint());
+                            let key = self.named(key);
                             self.groups.push(Group {
                                 id: group,
                                 root,
                                 pinned: *pinned,
-                                key: named(key),
+                                key,
                             });
                             Entry::Group(group)
                         }
@@ -165,8 +163,8 @@ impl DockState {
                 leaf.vertical = pane.vertical;
                 leaf.icons_only = pane.icons_only;
                 leaf.sidebar = pane.sidebar.max(MIN_SIDEBAR_WIDTH);
-                leaf.key = named(&pane.key);
-                leaf.keep = pane.keep && leaf.key.is_some();
+                leaf.key = self.named(&pane.key);
+                leaf.keep = pane.keep && leaf.is_declared();
                 leaf.area.clone_from(&pane.area);
                 leaf.bare = pane.bare;
                 leaf.hide_empty_bar = pane.hide_empty_bar;
@@ -181,13 +179,14 @@ impl DockState {
             } => {
                 let first = self.restore_node(first);
                 let second = self.restore_node(second);
+                let key = self.named(key);
                 Node::Split(Split {
                     id: SplitId(self.mint()),
                     direction: *direction,
                     size: size.clamped(),
                     first: Box::new(first),
                     second: Box::new(second),
-                    key: named(key),
+                    key,
                     adjusted: false,
                 })
             }
