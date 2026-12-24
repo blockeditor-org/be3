@@ -1193,6 +1193,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.exited
     }
 
+    /// For a benchmark: from here on its frames are timed and their painting is not checked against
+    /// painting from scratch, which costs a frame many times what it does itself.
+    pub fn timed(self) -> Self {
+        beui_core::paint_tools::install_paint_tools(None);
+        beui::native::time_frames(true);
+        self
+    }
+
     pub fn in_viewport(mut self) -> Self {
         self.viewport = Some(Viewport::new(self.max_zoom));
         self.run();

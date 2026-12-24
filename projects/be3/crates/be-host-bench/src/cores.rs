@@ -79,3 +79,28 @@ fn pin(cores: &[usize]) -> std::io::Result<()> {
         }
     }
 }
+
+/// The CPU time the process `pid` took so far, over all its threads, those that ended too.
+pub fn cpu_of(pid: u32) -> Result<std::time::Duration, String> {
+    let failed = || {
+        format!(
+            "could not read the CPU time of {pid}: {}",
+            std::io::Error::last_os_error()
+        )
+    };
+    // unsafe(ffi)
+    unsafe {
+        let mut clock: libc::clockid_t = 0;
+        if libc::clock_getcpuclockid(pid as libc::pid_t, &mut clock) != 0 {
+            return Err(failed());
+        }
+        let mut time: libc::timespec = std::mem::zeroed();
+        if libc::clock_gettime(clock, &mut time) != 0 {
+            return Err(failed());
+        }
+        Ok(std::time::Duration::new(
+            time.tv_sec as u64,
+            time.tv_nsec as u32,
+        ))
+    }
+}
