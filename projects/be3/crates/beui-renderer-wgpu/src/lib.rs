@@ -348,7 +348,6 @@ enum Run {
 
 struct Emitted {
     background: Vec<Run>,
-    cleared: Vec<Run>,
     filters: usize,
 }
 
@@ -924,35 +923,25 @@ impl Renderer {
     }
 
     fn emit(&mut self, frame: &mut Frame, output: &WindowOutput, repaint: Repaint) -> Vec<Step> {
+        // The first render clears what is damaged (`flush`), each filter's layer's too, so only the
+        // background is left to lay under it.
         let mut runs = Vec::new();
-        let mut cleared = Vec::new();
-        for region in frame.damaged.unwrap_or_default() {
-            let punch = Item::Punch {
-                rect: *region,
-                clip: *region,
-                radius: 0.0,
-                turn: Turn::NONE,
-            };
-            Run::extend(&mut cleared, 0, std::slice::from_ref(&punch));
-            if let Repaint::Region { background, .. } = repaint {
-                let [.., alpha] = background.to_array();
-                if alpha < u8::MAX {
-                    Run::extend(&mut runs, 0, std::slice::from_ref(&punch));
-                }
-                if alpha > 0 {
-                    Run::extend(
-                        &mut runs,
-                        0,
-                        &[Item::Rect {
-                            rect: *region,
-                            clip: *region,
-                            color: background.to_array(),
-                            radii: [0.0; 4],
-                            stroke: 0.0,
-                            turn: Turn::NONE,
-                        }],
-                    );
-                }
+        if let Repaint::Region { background, .. } = repaint
+            && background.to_array()[3] > 0
+        {
+            for region in frame.damaged.unwrap_or_default() {
+                Run::extend(
+                    &mut runs,
+                    0,
+                    &[Item::Rect {
+                        rect: *region,
+                        clip: *region,
+                        color: background.to_array(),
+                        radii: [0.0; 4],
+                        stroke: 0.0,
+                        turn: Turn::NONE,
+                    }],
+                );
             }
         }
         let mut steps = vec![Step::Runs(runs.clone())];
@@ -967,7 +956,6 @@ impl Renderer {
         };
         let mut emitted = Emitted {
             background: runs,
-            cleared,
             filters: 0,
         };
         self.emit_layers(frame, &output.layers, at, &mut emitted, &mut steps, true);
@@ -1029,7 +1017,7 @@ impl Renderer {
                     emitted.filters += 1;
                     let beneath = match bottom {
                         true => emitted.background.clone(),
-                        false => emitted.cleared.clone(),
+                        false => Vec::new(),
                     };
                     let mut filtered = vec![Step::Runs(beneath)];
                     self.emit_layers(frame, inner, at, emitted, &mut filtered, bottom);

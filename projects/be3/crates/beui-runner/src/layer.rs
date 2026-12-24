@@ -93,8 +93,9 @@ pub trait Layer {
         None
     }
 
-    /// Whether it wants what `window`, one the platform shows, was last drawn (`captured`).
-    fn wants_capture(&self, _window: WindowId) -> bool {
+    /// Whether it wants what `window`, one the platform shows, was last drawn (`captured`):
+    /// `drawn` anew just now, or as it was, where this frame changed nothing it shows.
+    fn wants_capture(&self, _window: WindowId, _drawn: bool) -> bool {
         false
     }
 
@@ -442,8 +443,8 @@ impl<L: Layer> Layer for std::rc::Rc<std::cell::RefCell<L>> {
         self.borrow().keyboard_attached()
     }
 
-    fn wants_capture(&self, window: WindowId) -> bool {
-        self.borrow().wants_capture(window)
+    fn wants_capture(&self, window: WindowId, drawn: bool) -> bool {
+        self.borrow().wants_capture(window, drawn)
     }
 
     fn captured(&mut self, window: WindowId, capture: Option<Capture>) {

@@ -338,8 +338,8 @@ impl Layer for Drive {
         self.bottom() && self.session.borrow().wants_sight()
     }
 
-    fn wants_capture(&self, window: WindowId) -> bool {
-        self.bottom() && self.session.borrow().wants_capture(window)
+    fn wants_capture(&self, window: WindowId, drawn: bool) -> bool {
+        self.bottom() && self.session.borrow().wants_capture(window, drawn)
     }
 
     fn captured(&mut self, window: WindowId, capture: Option<Capture>) {
@@ -1372,8 +1372,9 @@ impl Session {
             )
     }
 
-    fn wants_capture(&self, window: WindowId) -> bool {
-        self.recording.is_some() && window.is_main()
+    fn wants_capture(&self, window: WindowId, drawn: bool) -> bool {
+        let records = |recording: &Recording| recording.wants(drawn);
+        window.is_main() && self.recording.as_ref().is_some_and(records)
             || matches!(
                 self.active,
                 Some(Active {

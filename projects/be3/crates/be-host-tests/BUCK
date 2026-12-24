@@ -226,8 +226,11 @@ APPS = {
     "on_e_paper_what_a_person_does_in_a_chat_and_the_files_is_drawn_once": ["chat"],
     "on_e_paper_what_a_person_does_on_a_canvas_is_drawn_once_and_ink_keeps_up_with_the_pen": ["infinite-canvas"],
     "on_e_paper_what_a_person_does_with_a_text_is_drawn_once": ["text"],
+    "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_in_more_orders_it_lands_in": ["chat"],
     "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in": ["chat"],
+    "on_e_paper_work_in_a_text_is_drawn_once_in_more_orders_it_lands_in": ["text"],
     "on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in": ["text"],
+    "on_e_paper_work_on_a_canvas_is_drawn_once_in_more_orders_it_lands_in": ["infinite-canvas"],
     "on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in": ["infinite-canvas"],
     "opening_a_document_again_takes_few_passes_of_the_root": ["chat", "infinite-canvas", "text"],
     "opens_a_block_its_files_open": ["infinite-canvas"],
@@ -316,10 +319,13 @@ APPS = {
 THOROUGH = [
     # Drops a file of 32 MiB, sealed and read a chunk at a time: about 25 CPU s.
     "a_large_file_dropped_on_a_canvas_streams_in_steps_no_longer_than_a_small_ones",
-    # Each does everything one of the tests above does on the e-paper tablet, under each of 6
-    # seeds: about 190 CPU s.
+    # Each does everything one of the tests above does on the e-paper tablet, under each of 3
+    # seeds, so that none nears the time a test may take: about 70 CPU s.
+    "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_in_more_orders_it_lands_in",
     "on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in",
+    "on_e_paper_work_in_a_text_is_drawn_once_in_more_orders_it_lands_in",
     "on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in",
+    "on_e_paper_work_on_a_canvas_is_drawn_once_in_more_orders_it_lands_in",
     "on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in",
 ]
 
