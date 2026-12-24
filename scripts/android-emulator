@@ -41,7 +41,9 @@ done
 
 ADB="$SDK/platform-tools/adb"
 EMULATOR="$SDK/emulator/emulator"
-mkdir -p "$OUT_DIR"
+# avdmanager and the emulator look in different places where XDG_CONFIG_HOME is set.
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$OUT_DIR" "$ANDROID_AVD_HOME"
 log() { echo "== $*" >&2; }
 
 if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then KVM=true; else KVM=false; fi
@@ -134,9 +136,20 @@ boot() {
     # broken snapshot that hangs adb at "offline".
     setsid nohup "$EMULATOR" -avd "$AVD" -no-window -no-audio -no-snapshot -no-boot-anim \
         -memory 4096 -cores 4 -accel "$accel" -gpu guest > "$OUT_DIR/emulator.log" 2>&1 < /dev/null &
-    local timeout=300
+    local emulator=$! timeout=300
     $KVM || timeout=3600
-    if ! timeout "$timeout" "$ADB" wait-for-device; then
+    timeout "$timeout" "$ADB" wait-for-device &
+    local waiting=$!
+    while kill -0 "$waiting" 2>/dev/null; do
+        if ! kill -0 "$emulator" 2>/dev/null; then
+            kill "$waiting"
+            cat "$OUT_DIR/emulator.log" >&2
+            log "the emulator stopped"
+            exit 1
+        fi
+        sleep 1
+    done
+    if ! wait "$waiting"; then
         log "adb never saw the device; if it is stuck 'offline', run '$0 stop' and try again (or boot once with -wipe-data)"
         exit 1
     fi
