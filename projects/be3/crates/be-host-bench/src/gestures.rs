@@ -173,7 +173,7 @@ impl Host {
                 )?;
                 self.run(&["click", &outline])?;
                 self.run(APART)?;
-                let to = format!("{shape}+140,90");
+                let to = format!("{shape}+40,50");
                 self.twice(&name("drag"), &["drag", &outline, &to, "6"], None, &[APART])?;
                 self.twice(&name("undo"), &["click", UNDO], None, &[])?;
             }
@@ -229,9 +229,6 @@ impl Host {
             Some(&[KINDS[0].1]),
             &[&["click", canvas], &["wait", KINDS[1].1]],
         )?;
-        for _ in 0..2 {
-            self.run(&["click", CLOSE])?;
-        }
         let escape: &[&str] = &["key", "Escape"];
         self.twice(
             "open the palette",
