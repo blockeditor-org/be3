@@ -46,7 +46,7 @@ pub(crate) fn PopupFace(
     #[prop(default = None)] max_width: Prop<Option<Size>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    provide_context(Place::Page);
+    Place::Page.provide();
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=PANEL_PADDING content />

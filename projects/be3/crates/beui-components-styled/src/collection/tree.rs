@@ -161,7 +161,7 @@ fn TreeRow<K>(
 where
     K: Clone + 'static,
 {
-    provide_context(Place::Row);
+    Place::Row.provide();
     mute(&handle);
     let CollectionEntryHandle {
         item,

@@ -51,7 +51,7 @@ pub(super) fn Header<K>(
 where
     K: Clone + 'static,
 {
-    provide_context(Place::Row);
+    Place::Row.provide();
     mute(&handle);
     let focused = handle.focused;
     let (_, border) = highlight(&handle);

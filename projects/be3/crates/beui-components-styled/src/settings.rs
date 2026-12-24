@@ -41,7 +41,7 @@ pub fn SettingsRow(
     menu: Children<MenuItem>,
     #[prop(children)] children: Option<Build<Children<ListItem>>>,
 ) -> NodeId {
-    provide_context(Place::Line);
+    Place::Line.provide();
     let has_menu = !menu.is_empty();
     let menu_button = has_menu.then(|| {
         view! {

@@ -8,11 +8,12 @@ use beui_view::reactive::*;
 #[component]
 pub fn FocusRing(
     focused: Prop<bool>,
-    #[prop(default = Radius::Md)] radius: Radius,
-    #[prop(default = Stroke::None)] offset: Stroke,
+    #[prop(default = Radius::Md)] radius: Prop<Radius>,
+    #[prop(default = Stroke::None)] offset: Prop<Stroke>,
     children: Child,
 ) -> NodeId {
-    let around = Radius::Custom(radius.px() + offset.px());
+    let offset = create_memo(move || offset.get());
+    let around = create_memo(move || Radius::Custom(radius.get().px() + offset.get().px()));
     view! {
         <Frame focus={focused} focus_offset={offset} radius={around}>{children}</Frame>
     }

@@ -15,9 +15,45 @@ pub enum Place {
     Line,
 }
 
-impl Place {
+/// The [`Place`] of what is being built, which may change while it is there (a row's controls are
+/// as large as on a page once a finger is to press them), so what looks different by it reads it
+/// where that is decided.
+#[derive(Clone, Copy)]
+pub(crate) enum Placed {
+    Fixed(Place),
+    Changing(Memo<Place>),
+}
+
+impl Placed {
     pub(crate) fn here() -> Self {
-        use_context().unwrap_or_default()
+        use_context().unwrap_or(Placed::Fixed(Place::default()))
+    }
+
+    pub(crate) fn get(self) -> Place {
+        match self {
+            Placed::Fixed(place) => place,
+            Placed::Changing(place) => place.get(),
+        }
+    }
+
+    /// What `look` says of the place, a plain value where that never changes.
+    pub(crate) fn look<T: 'static>(self, look: impl Fn(Place) -> T + 'static) -> Prop<T> {
+        match self {
+            Placed::Fixed(place) => Prop::Static(look(place)),
+            Placed::Changing(place) => Prop::dynamic(move || look(place.get())),
+        }
+    }
+
+    /// Says so of what the component holds.
+    pub(crate) fn provide(self) {
+        provide_context(self);
+    }
+}
+
+impl Place {
+    /// Says so of what the component holds.
+    pub fn provide(self) {
+        Placed::Fixed(self).provide();
     }
 
     pub(crate) fn plain(self) -> bool {
@@ -28,6 +64,6 @@ impl Place {
 /// What `content` builds, at `place`.
 #[component]
 pub fn AtPlace(place: Place, #[prop(children)] content: Build<NodeId>) -> NodeId {
-    provide_context(place);
+    place.provide();
     content.call()
 }

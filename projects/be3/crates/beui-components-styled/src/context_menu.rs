@@ -177,7 +177,7 @@ pub fn MenuRows(
 /// for beui-dock-host, the dock's style; `beui::styled` does not offer it.
 #[component]
 pub fn MenuFace(popup: PopupHandle) -> NodeId {
-    provide_context(Place::Page);
+    Place::Page.provide();
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=SHEET_PADDING>||

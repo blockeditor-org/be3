@@ -300,7 +300,7 @@ fn DockSwitcherRow(handle: DockSwitcherCardHandle) -> NodeId {
 
 #[component]
 fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
-    provide_context(Place::Line);
+    Place::Line.provide();
     let DockSwitcherCardHandle {
         test_key: id,
         title,

@@ -12,7 +12,7 @@ use beui_view::reactive::NodeId;
 use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
-use crate::place::Place;
+use crate::place::{Place, Placed};
 use crate::tokens::{Padding, Space, Stroke};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
@@ -62,20 +62,20 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         tooltip,
         ..
     } = handle;
-    let place = Place::here();
-    let padding = create_memo(move || match (place, icon_only.get()) {
+    let place = Placed::here();
+    let padding = create_memo(move || match (place.get(), icon_only.get()) {
         (Place::Page, false) => Padding::symmetric(Space::Lg, Space::Md),
         (place, icon_only) => place.padding(icon_only),
     });
-    let width = create_memo(move || place.width(icon_only.get()));
-    let text = create_memo(move || place.text(icon_only.get()));
-    let height = create_memo(move || place.height(icon_only.get()));
+    let width = create_memo(move || place.get().width(icon_only.get()));
+    let text = create_memo(move || place.get().text(icon_only.get()));
+    let height = create_memo(move || place.get().height(icon_only.get()));
     let text_color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
     });
-    let fill_color = create_memo(move || fill_for(place, checked.get(), hovered.get()));
-    let border = create_memo(move || match (checked.get(), place.plain()) {
+    let fill_color = create_memo(move || fill_for(place.get(), checked.get(), hovered.get()));
+    let border = create_memo(move || match (checked.get(), place.get().plain()) {
         (true, _) => Some(Border::new(ColorRole::Accent)),
         (false, true) => None,
         (false, false) => Some(Border::DEFAULT),
@@ -87,10 +87,10 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
                 <Frame
                     fill={fill_color}
                     border={border}
-                    radius={place.radius()}
+                    radius={place.look(Place::radius)}
                     width={width}
                     height={height}
-                    align={place.align()}
+                    align={place.look(Place::align)}
                     padding={padding}
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
