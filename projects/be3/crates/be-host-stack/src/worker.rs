@@ -2844,7 +2844,11 @@ fn lost_notice(
         matches!(unsent.refused, None | Some(Aside::Misplaced))
             && unsent.made_in.is_none()
             && !is_index(peer, unsent.block)
-            && before.iter().all(|held| held.block != unsent.block)
+            // Lost again, or more of it, unless it may be sent now (`UnsentBlock::since`).
+            && before.iter().all(|held| {
+                held.block != unsent.block
+                    || held.since != unsent.since && !unsent.access.can_edit()
+            })
     })?;
     let named = named_block(peer, lost.block);
     Some(match (lost.refused, peer.uncreated(lost.block)) {
@@ -2906,6 +2910,15 @@ pub(super) fn expired_unsent(
         return Vec::new();
     }
     let grace = i64::try_from(choice.grace.as_millis()).unwrap_or(i64::MAX);
+    // What was made in a block that waits to be made itself goes with it, so that waits for the
+    // newest of it.
+    let mut newest: HashMap<Uuid, i64> = HashMap::new();
+    for unsent in unsent {
+        let since = newest
+            .entry(unsent.made_in.unwrap_or(unsent.block))
+            .or_insert(unsent.since);
+        *since = unsent.since.max(*since);
+    }
     // What the server refused of a block this account may still read is not what losing access
     // does: it is never deleted on a timer.
     unsent
@@ -2915,7 +2928,10 @@ pub(super) fn expired_unsent(
             None => !unsent.access.can_edit(),
             Some(_) => !unsent.access.can_view(),
         })
-        .filter(|unsent| now.saturating_sub(unsent.since) >= grace)
+        .filter(|unsent| {
+            let since = newest[&unsent.made_in.unwrap_or(unsent.block)];
+            now.saturating_sub(since) >= grace
+        })
         .map(|unsent| unsent.block)
         .collect()
 }

@@ -127,3 +127,15 @@ Each fails a whole `./scripts/verify` when it flakes.
   of the index this device holds whole; when it holds none, because others wrote parts it never read,
   what is typed waits for the server. Done when: it is found at once, whatever this device read of
   the index.
+
+## 81. What is typed as edit access is lost
+
+- **An edit typed into an open block after this account became a viewer, before its device hears so,
+  is gone.** The server refuses it (`Submitted::Refused`), its replica takes it out of the content
+  and says it was not sent, and it is in no unsent edits; what was sealed or typed offline before
+  is. The device can not keep it by itself: a replica in a session follows the server's order, and
+  the key to seal a commit with may be outdated. It takes a commit made of the refused edits on the
+  block's last head, sealed under a key this device holds and put straight among the unsent, which
+  is sealed again when restored (`Peer::reseal`), and so an answer the replica gives with its
+  content instead of giving the edits up (be-sdk-type-guest's `Outcome::Refused`). Done when: the
+  words are listed among the unsent edits, and Restore sends them once the account may edit again.

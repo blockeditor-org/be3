@@ -217,7 +217,8 @@ A creation the server answers `BlockAlreadyExists`, online, from the outbox or
 imported, stands when the served log starts at the root made with it (another
 device of the account made it first); a log this account may not read is
 someone else's. One made by someone else (a block opened offline with no
-summary of it) is set aside as refused. A device that
+summary of it) is let go, and what was written in it set aside as refused; a creation in it
+is signed again under their root (`Peer::creation_now`). A device that
 holds anything of a block's log (a root, or how far it checked the log) never
 makes a root for it: making it again is refused as `BlockAlreadyExists` before
 anything is pinned (`KeyBook::holds_log`), as a second root would conflict with

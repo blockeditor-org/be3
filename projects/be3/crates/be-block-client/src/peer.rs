@@ -2138,8 +2138,12 @@ impl<S: ObjectStore> Peer<S> {
         self.key_outdated_in(key, scope_of(&summary)?).await
     }
 
-    /// `key_outdated` of a key of a block in `scope`.
+    /// `key_outdated` of a key of a block in `scope`: one made here that no server has
+    /// (`KeyBook::unmade`) opens to no one else.
     async fn key_outdated_in(&self, key: Uuid, scope: Uuid) -> Result<bool, ClientError> {
+        if self.keys.unmade(key) {
+            return Ok(true);
+        }
         match self.outdated_reading(key, scope).await {
             (_, Some(error)) => Err(error),
             (outdated, None) => Ok(outdated),
@@ -2955,7 +2959,7 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         parent: BlockParent,
     ) -> Result<(Vec<u8>, Vec<u8>, MadeRoot<'_>), ClientError> {
-        use be_block_keys::{Authority, Entry, LogKind, Parent, Record};
+        use be_block_keys::{Entry, LogKind};
         // A block whose log this device holds is there already, though its summary may be
         // gone (forgotten, or its edits discarded): a second root would write over what the
         // device kept of the real log and set its pin at odds with the root its keys carry,
@@ -2969,17 +2973,7 @@ impl<S: ObjectStore> Peer<S> {
         let placement = self.placement(parent).await?;
         let me = self.keys.account().into_bytes();
         let root = Entry::root(self.keys.identity(), me, LogKind::Block, block.into_bytes());
-        let placed = Entry::sign(
-            self.keys.identity(),
-            me,
-            block.into_bytes(),
-            Some(root.hash()),
-            false,
-            Record::Parent(Parent {
-                placement,
-                authority: Authority::Log,
-            }),
-        );
+        let placed = self.placed(block, root.hash(), placement);
         self.keys.pin_root(block, root.hash());
         self.keys.keep_made(block, root.hash());
         let made = MadeRoot {
@@ -2989,7 +2983,30 @@ impl<S: ObjectStore> Peer<S> {
             root: root.hash(),
             armed: true,
         };
-        Ok((root.encode(), placed.encode(), made))
+        Ok((root.encode(), placed, made))
+    }
+
+    /// The parent record placing a block made here at `placement`: the entry of its log after its
+    /// `root`.
+    fn placed(
+        &self,
+        block: Uuid,
+        root: be_block_keys::EntryHash,
+        placement: be_block_keys::Placement,
+    ) -> Vec<u8> {
+        use be_block_keys::{Authority, Entry, Parent, Record};
+        Entry::sign(
+            self.keys.identity(),
+            self.keys.account().into_bytes(),
+            block.into_bytes(),
+            Some(root),
+            false,
+            Record::Parent(Parent {
+                placement,
+                authority: Authority::Log,
+            }),
+        )
+        .encode()
     }
 
     /// Where `parent` is, as a parent record placing a block there names it: under a block,
@@ -3107,15 +3124,7 @@ impl<S: ObjectStore> Peer<S> {
     /// Where the parent record of `block`'s creation, waiting in the outbox, places it: none
     /// when no creation of it waits (`Some(None)` for one whose record does not read).
     fn pending_placement(&self, block: Uuid) -> Option<Option<be_block_keys::Placement>> {
-        let placed = self.refs.creation_placement(block)?;
-        Some(
-            be_block_keys::Entry::decode(&placed)
-                .ok()
-                .and_then(|entry| match entry.record {
-                    be_block_keys::Record::Parent(parent) => Some(parent.placement),
-                    _ => None,
-                }),
-        )
+        Some(placement_in(&self.refs.creation_placement(block)?))
     }
 
     /// The log of `block` checked from `root`, which a parent record placing a block under it
@@ -4965,7 +4974,7 @@ impl<S: ObjectStore> Peer<S> {
         // sending fails as any other does.
         if self.is_attached()
             && (self.refs.has_structural(block)
-                || self.refs.refused_creation(block).is_some()
+                || self.refs.creation_set_aside(block)
                 || self.refs.goes_on_refused(&pending).is_some()
                 || self.beside(block, sequence, commit)?)
         {
@@ -5563,7 +5572,10 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub async fn set_parent(&self, block: Uuid, parent: BlockParent) -> Result<(), ClientError> {
-        if !self.is_attached() || self.refs.has_structural(block) {
+        if !self.is_attached()
+            || self.refs.has_structural(block)
+            || self.refs.creation_set_aside(block)
+        {
             return self.move_locally(block, parent);
         }
         let from = match parent {
@@ -6750,6 +6762,14 @@ impl Drop for MadeRoot<'_> {
 struct KeysRead {
     opened: usize,
     served: HashSet<Uuid>,
+}
+
+/// Where the parent record `placed` places its block, or none for one that does not read.
+fn placement_in(placed: &[u8]) -> Option<be_block_keys::Placement> {
+    match be_block_keys::Entry::decode(placed).ok()?.record {
+        be_block_keys::Record::Parent(parent) => Some(parent.placement),
+        _ => None,
+    }
 }
 
 /// The root a creation made its block's log at (`Peer::new_log`).

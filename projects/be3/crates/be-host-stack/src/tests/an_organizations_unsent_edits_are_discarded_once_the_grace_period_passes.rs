@@ -73,4 +73,26 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
         ..deleting
     };
     assert!(expired_unsent(&unsent, true, &keeping, wall.now()).is_empty());
+
+    // A note made later in a folder that waits too: the folder waits for it.
+    let folder = Uuid::from_u128(6);
+    let made = |made_in, since| UnsentBlock {
+        block: Uuid::from_u128(since as u128),
+        since: wall.now() - since * DAY.as_millis() as i64,
+        made_in,
+        ..lost.clone()
+    };
+    let waiting = |note| {
+        let unsent = [
+            UnsentBlock {
+                block: folder,
+                ..made(None, 9)
+            },
+            made(Some(folder), 8),
+            made(Some(folder), note),
+        ];
+        expired_unsent(&unsent, true, &deleting, wall.now()).len()
+    };
+    assert_eq!(waiting(1), 0);
+    assert_eq!(waiting(7), 3);
 }
