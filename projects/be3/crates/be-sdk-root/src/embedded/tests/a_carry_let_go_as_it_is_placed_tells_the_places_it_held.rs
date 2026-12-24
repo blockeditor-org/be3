@@ -35,13 +35,18 @@ fn a_carry_let_go_as_it_is_placed_tells_the_places_it_held() {
     let mut app = App::default();
     let carrying = Cell::new(true);
     let frame = |app: &mut App, lets_go: bool| {
-        place_carried(app, || carrying.get(), App::hold, |app| {
-            app.moved();
-            if lets_go {
-                carrying.set(false);
-            }
-            app.moved();
-        });
+        place_carried(
+            app,
+            || carrying.get(),
+            App::hold,
+            |app| {
+                app.moved();
+                if lets_go {
+                    carrying.set(false);
+                }
+                app.moved();
+            },
+        );
     };
     frame(&mut app, false);
     frame(&mut app, false);

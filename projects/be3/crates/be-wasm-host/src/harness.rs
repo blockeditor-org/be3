@@ -51,10 +51,9 @@ impl Host {
             // A run after a panic knows of its own tests alone: the summary of all is below.
             let stdout = match panicked.is_empty() {
                 true => Output::Tee(kept()),
-                false => Output::TeeWithout(
-                    kept(),
-                    Arc::new(Mutex::new(LinesWithout::new(SUMMARY))),
-                ),
+                false => {
+                    Output::TeeWithout(kept(), Arc::new(Mutex::new(LinesWithout::new(SUMMARY))))
+                }
             };
             let stderr = Output::Tee(kept());
             let ran = self.run_instance(

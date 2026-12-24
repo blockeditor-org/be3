@@ -269,7 +269,8 @@ impl Root {
                             // then placed in the frame that shows them.
                             for _ in 0..2 {
                                 let docked = self.place_dock(hosted, children, &shown);
-                                let mut screens: Vec<_> = views.iter().cloned().chain(docked).collect();
+                                let mut screens: Vec<_> =
+                                    views.iter().cloned().chain(docked).collect();
                                 children.withdraw_chrome(&hosted.app, &mut screens);
                                 hosted.app.show_editor(hosted.editor, screens);
                                 children.settle(
