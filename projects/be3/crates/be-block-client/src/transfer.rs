@@ -1,6 +1,7 @@
 use std::{collections::HashMap, hash::BuildHasherDefault};
 
 use be_block_content::{BlockMetadata, LOCAL_ID, THUMBNAIL};
+use be_block_model::rewrite_stored;
 use uuid::Uuid;
 
 pub const EXTENSION: &str = "block";
@@ -343,7 +344,11 @@ pub fn renumber(blocks: Vec<SavedBlock>) -> Vec<SavedBlock> {
                     .iter()
                     .map(|reference| ids.get(reference).copied().unwrap_or(*reference))
                     .collect(),
-                content: block.content.map(|bytes| swap.apply(&bytes)),
+                content: block.content.map(|bytes| {
+                    // What is not a document (a file, a chat) names no parts of itself.
+                    rewrite_stored(&bytes, |document| swap.apply(document))
+                        .unwrap_or_else(|_| swap.apply(&bytes))
+                }),
                 // An import keeps the log as history from the block it was written in, which each
                 // entry names (`ExportedEntry::block`).
                 log: block.log,
