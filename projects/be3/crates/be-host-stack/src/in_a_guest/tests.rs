@@ -276,7 +276,7 @@ impl Served {
 
     /// Takes back the grant `app` holds its editor by.
     fn take_back(&mut self, name: &str, app: &App) {
-        let sent = app.piped.sent();
+        let sent = app.piped.crossed(1).0;
         self.instance.regrant(Regrant::Sibling(
             name.to_owned(),
             Role::Serves,

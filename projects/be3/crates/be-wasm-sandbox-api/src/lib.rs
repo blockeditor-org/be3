@@ -203,6 +203,11 @@ pub mod sandbox {
         /// instances are (the block stack, whose type modules are instances of their own) counts a
         /// step it sent in flight until this answers.
         async fn settled(&self);
+        /// Answered once it took in all it was sent until now, by its spawner and by other
+        /// instances over what they are granted of it: a step on each has ended. What it does
+        /// about them in later steps is not waited for, so work it always has more of holds this
+        /// up no longer than the step it is in. Answered at once for one that stopped.
+        async fn taken_in(&self);
         /// Hands it `grant` while it runs, served at its own end as a grant at spawn is: answered
         /// once it holds it, or why not (a grant this spawner may not give, for the reasons a
         /// spawn is refused for; timers, files and the display, which it is given as it starts).

@@ -27,7 +27,7 @@ type Post = Box<dyn Fn(Passed)>;
 pub enum Change<E> {
     Given(E),
     /// The holder had sent `sent` messages over it, as far as its spawner had heard
-    /// (`Piped::sent`). Nothing orders the pipe against what the spawner tells the other instance,
+    /// (`Piped::crossed`). Nothing orders the pipe against what the spawner tells the other instance,
     /// so that one may hear of this before it has them all.
     TakenBack {
         sent: u32,
@@ -217,6 +217,7 @@ mod native {
     pub type Handed = End;
 
     /// What the spawner of a pipe's two instances sees of it, the holder's mailbox first.
+    #[derive(Clone)]
     pub struct Piped {
         mailboxes: [Arc<Mailbox>; 2],
         known: Arc<Mutex<Known>>,
@@ -228,10 +229,14 @@ mod native {
             self.mailboxes.iter().any(|mailbox| mailbox.lock().waits())
         }
 
-        /// How many messages the holder sent over it.
-        pub fn sent(&self) -> u32 {
-            let [_, server] = &self.mailboxes;
-            server.lock().total
+        /// How many messages were sent over it to `end` (0 the holder's, 1 the server's), and how many of them it is done with,
+        /// the steps that took them in ended: all, once it let go of its end.
+        pub fn crossed(&self, end: usize) -> (u32, u32) {
+            let mail = self.mailboxes[end].lock();
+            match mail.gone {
+                true => (mail.total, u32::MAX),
+                false => (mail.total, mail.total - mail.arrived - mail.taken),
+            }
         }
 
         /// The awaited calls open on it, by their methods' names (`OpenOps::awaited_names`).
@@ -356,6 +361,7 @@ mod web {
 
     /// What the spawner of a pipe's two instances sees of it: what each end's worker says with
     /// its steps, the holder's first.
+    #[derive(Clone)]
     pub struct Piped(Rc<RefCell<Seen>>);
 
     struct Seen {
@@ -390,10 +396,15 @@ mod web {
             self.0.borrow().waits()
         }
 
-        /// How many messages the holder sent over it, as of its latest step heard of.
-        pub fn sent(&self) -> u32 {
-            let [holder, _] = &self.0.borrow().ends;
-            holder.sent
+        /// How many messages were sent over it to `end` (0 the holder's, 1 the server's), and how many of them it is done with,
+        /// as of the latest step heard of each end: all, once it is done with the pipe.
+        pub fn crossed(&self, end: usize) -> (u32, u32) {
+            let ends = &self.0.borrow().ends;
+            let (to, from) = (&ends[end], &ends[1 - end]);
+            match to.ended {
+                true => (from.sent, u32::MAX),
+                false => (from.sent, to.taken),
+            }
         }
 
         pub fn awaited(&self) -> Vec<String> {
