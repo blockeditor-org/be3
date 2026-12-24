@@ -8,7 +8,7 @@ fn Program(id: u64) -> dock::DockNode {
     view! {
         <dock::DockWindow
             id={key.clone()}
-            rect={Rect::from_min_size(pos2(at, at), vec2(360.0, 240.0))}
+            opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(at, at), vec2(360.0, 240.0)))}
         >
             <dock::DockPane id={key}>
                 <dock::DockTab id={id} title={format!("Program {id}")}>

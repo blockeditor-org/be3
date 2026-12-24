@@ -2,8 +2,8 @@ use super::*;
 use beui::dock::TabId;
 use beui::dock::styled::DockBarSurface;
 use beui::dock::{
-    DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, DockWindow, Docking,
-    DockingLayout,
+    DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, DockWindow,
+    DockWindowOpening, Docking, DockingLayout,
 };
 use beui::dock_host::styled::{DockHost, DockHostLayout};
 use beui::{Pos2, Rect, Vec2, pos2, vec2};
@@ -37,7 +37,7 @@ impl BeuiRoot for HostedRoot {
                         </DockPane>
                         <DockWindow
                             id="window"
-                            rect={Rect::from_min_size(pos2(200.0, 150.0), vec2(300.0, 200.0))}
+                            opens={DockWindowOpening::At(Rect::from_min_size(pos2(200.0, 150.0), vec2(300.0, 200.0)))}
                         >
                             <DockPane id="window">
                                 <DockTab id=4u64 title="Window">

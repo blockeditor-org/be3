@@ -26,7 +26,7 @@ pub use joined::{
 };
 pub use spec::{
     DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane, DockSpecPlace,
-    DockSpecWindow,
+    DockSpecWindow, DockWindowOpening,
 };
 pub use switch::DockSwitch;
 

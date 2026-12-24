@@ -155,8 +155,8 @@ pub struct WindowMenuAsk {
     pub y: f32,
 }
 
-/// A program window's ask to be moved or resized by a press it holds: counting up with each ask, and the edge or corner it is
-/// resized by, or none to move it.
+/// A program window's ask to be moved or resized by a press it holds: counting up with each ask,
+/// and the edge or corner it is resized by, or none to move it.
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct WindowGrabAsk {

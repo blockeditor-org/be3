@@ -1,5 +1,5 @@
 use super::*;
-use crate::dock::{DockPane, DockTab, DockWindow, DockingLayout};
+use crate::dock::{DockPane, DockTab, DockWindow, DockWindowOpening, DockingLayout};
 use crate::dock_host::unstyled::DockApi;
 use crate::primitives::Overlay;
 use crate::primitives::*;
@@ -27,7 +27,7 @@ fn closing_a_fullscreen_tab_leaves_the_tab_beside_it_in_its_window() {
                         />
                         <DockWindow
                             id="window"
-                            rect={Rect::from_min_size(pos2(100.0, 80.0), vec2(360.0, 240.0))}
+                            opens={DockWindowOpening::At(Rect::from_min_size(pos2(100.0, 80.0), vec2(360.0, 240.0)))}
                         >
                             <DockPane id="program">
                                 <ForEach value={keys}>|id: u64|

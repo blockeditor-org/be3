@@ -1,5 +1,5 @@
 use super::*;
-use crate::dock::{DockPane, DockTab, DockWindow, DockingLayout};
+use crate::dock::{DockPane, DockTab, DockWindow, DockWindowOpening, DockingLayout};
 use crate::styled::*;
 
 #[component]
@@ -26,7 +26,7 @@ fn pressing_a_floating_windows_bar_gives_the_keyboard_to_what_it_shows() {
                     </DockPane>
                     <DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(500.0, 100.0), vec2(400.0, 300.0))}
+                        opens={DockWindowOpening::At(Rect::from_min_size(pos2(500.0, 100.0), vec2(400.0, 300.0)))}
                     >
                         <DockPane id="floating">
                             <DockTab id=2u64 title="Floating">
