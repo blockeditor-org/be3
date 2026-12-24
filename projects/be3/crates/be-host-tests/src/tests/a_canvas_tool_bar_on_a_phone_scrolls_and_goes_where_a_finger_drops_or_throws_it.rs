@@ -49,6 +49,21 @@ fn a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_
     );
     host.snapshot("a_canvas_tool_bar_thrown_on_a_phone");
 
+    let grip = centre(&mut host);
+    host.run(&["touch", "down", &format!("0={},{}", grip.0, grip.1)]);
+    host.run(&["touch", "move", &format!("0={},{}", grip.0 - 60.0, grip.1)]);
+    host.run(&["touch", "move", "0=20,300"]);
+    host.run(&["back"]);
+    host.run(&["touch", "move", "0=10,300"]);
+    host.run(&["touch", "up"]);
+    host.run(&["pause", "1000"]);
+    host.run(&["settle"]);
+    assert_eq!(
+        host.place(BAR),
+        thrown,
+        "Back puts a bar carried back where it was, and stays in the canvas"
+    );
+
     host.run(&["resize", "844x390"]);
     host.run(&["settle"]);
     let (x, _) = centre(&mut host);

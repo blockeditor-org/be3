@@ -197,7 +197,8 @@ views but leaves it to a focused Wayland window). With
 actions answer. Under the root, a program window asks for the same with
 `WindowRequests::every_key`, which leaves the root its Super+L and Super+Escape
 (projects/be3/guides/desktop/wayland.md, Input), the latter taking the keys back until the
-window is pressed or given the keyboard again.
+window is pressed or given the keyboard again, and Escape while something is carried in the
+root's dock, which it puts down.
 
 A document inside a host - an app's - intercepts the same way: the chords of
 its enabled capturing host and window actions are

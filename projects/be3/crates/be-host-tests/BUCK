@@ -183,6 +183,7 @@ APPS = {
     "draws_a_host_panel_the_workspace_places": [],
     "each_window_of_a_root_in_space_is_a_panel_of_its_own": ["//projects/be3/crates/be-wasm-root-testing"],
     "edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_discarded_only_once_confirmed": ["text"],
+    "escape_puts_back_a_tab_carried_past_the_editor_that_has_the_keyboard": ["infinite-canvas", "text"],
     "files_dragged_off_a_panel_in_space_are_no_longer_over_its_window": ["//projects/be3/crates/be-wasm-root-testing"],
     "fit_on_an_active_child_fits_its_content_in_its_view": ["infinite-canvas", "example-pan-zoom"],
     "floats_a_window_the_desktop_opens": ["desktop"],
