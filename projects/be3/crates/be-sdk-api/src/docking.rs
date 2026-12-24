@@ -574,8 +574,15 @@ impl DockLayout {
         self.unlocked.iter().try_for_each(DockPlace::validate)?;
         collection(self.compact.len())?;
         self.compact.iter().try_for_each(DockCompact::validate)?;
-        collection(self.auto_hidden.len())
+        collection(self.auto_hidden.len())?;
+        let mut bands = self.auto_hidden.iter();
+        bands.try_for_each(|band| named(&band.display))
     }
+}
+
+/// A display's name, where there is one.
+fn named(display: &Option<String>) -> Result<(), DecodeError> {
+    display.as_deref().map_or(Ok(()), string)
 }
 
 impl DockCompact {
@@ -613,6 +620,7 @@ impl DockBar {
         if let Some(pane) = &self.pane {
             pane.validate()?;
         }
+        named(&self.display)?;
         self.placement.validate()
     }
 }
@@ -626,6 +634,8 @@ impl DockPlacedBar {
         if let Some(pane) = &self.pane {
             pane.validate()?;
         }
+        named(&self.home)?;
+        named(&self.display)?;
         self.placement.validate()
     }
 }
@@ -695,7 +705,11 @@ impl DockHosted {
             cover.tab.validate()?;
             finite(cover.rect)?;
         }
-        self.area.map_or(Ok(()), finite)?;
+        collection(self.areas.len())?;
+        for area in &self.areas {
+            string(&area.name)?;
+            finite(area.rect)?;
+        }
         collection(self.windows.len())?;
         self.windows
             .iter()
@@ -756,8 +770,8 @@ impl DockMessage {
 impl DockUpdate {
     pub fn validate(&self) -> Result<(), DecodeError> {
         match self {
-            Self::Hosted(hosted) => hosted.hosted.as_ref().map_or(Ok(()), DockHosted::validate),
-            Self::Close(close) => close.tab.validate(),
+            Self::Hosted(hosted) => hosted.as_ref().map_or(Ok(()), DockHosted::validate),
+            Self::Close(tab) => tab.validate(),
             Self::Child(child) => child
                 .declaration
                 .as_ref()
@@ -771,7 +785,7 @@ impl DockUpdate {
         }
     }
 
-    /// Adds `update` to `updates`, which wait to be told: the latest of a view's or a child's dock
+    /// Adds `update` to `updates`, which wait to be told: the latest of its own or a child's dock
     /// replaces the one before.
     pub fn queue(updates: &mut Vec<Self>, mut update: Self) {
         // One still waiting is never heard, so the one in its place has the pictures it brought.
@@ -784,9 +798,7 @@ impl DockUpdate {
             child.declaration = child.declaration.take().map(|now| now.heard_after(before));
         }
         match &update {
-            Self::Hosted(hosted) => updates.retain(
-                |waiting| !matches!(waiting, Self::Hosted(held) if held.view == hosted.view),
-            ),
+            Self::Hosted(_) => updates.retain(|waiting| !matches!(waiting, Self::Hosted(_))),
             Self::Child(child) => updates.retain(
                 |waiting| !matches!(waiting, Self::Child(held) if held.child == child.child),
             ),

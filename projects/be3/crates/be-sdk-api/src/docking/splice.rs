@@ -165,6 +165,8 @@ impl Mapping<'_> {
                         placement: bar.placement,
                         hidden: bar.hidden,
                         pane: bar.pane.as_ref().and_then(|pane| (self.tab)(pane)),
+                        home: bar.home.clone(),
+                        display: bar.display.clone(),
                     })
                 })
                 .collect(),
@@ -475,6 +477,8 @@ impl DockHosted {
                     placement: bar.placement,
                     hidden: bar.hidden,
                     pane: bar.pane.as_ref().and_then(path),
+                    home: bar.home.clone(),
+                    display: bar.display.clone(),
                 })
             })
             .collect();
@@ -499,7 +503,7 @@ impl DockHosted {
                 .collect(),
             // The host gives each instance its own count.
             restored: 0,
-            area: self.area,
+            areas: self.areas.clone(),
             windows: self.windows_as(&path),
             pointed: self.pointed,
             called: self.called_as(&path),
@@ -524,6 +528,8 @@ impl DockHosted {
                     placement: bar.placement,
                     hidden: bar.hidden,
                     pane: bar.pane.as_ref().and_then(|pane| pane.within(child)),
+                    home: bar.home.clone(),
+                    display: bar.display.clone(),
                 })
             })
             .collect();
@@ -563,7 +569,7 @@ impl DockHosted {
             mode: self.mode,
             covers,
             restored: 0,
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: None,
@@ -650,7 +656,7 @@ impl DockHosted {
                 })
                 .collect(),
             restored: 0,
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: self.called_as(&within),

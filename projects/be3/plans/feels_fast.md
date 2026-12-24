@@ -116,8 +116,9 @@ frame after):
    content is there, one pass more: what this device kept of it, or the server's where it kept
    none.
 
-A root's own dock hosting the workspace's costs two of the rounds in 2 and 3: the dock hosts what is
-declared, and only then are its bodies asked for and placed.
+The root's own dock costs no pass of its own: it hosts what is declared, places its bodies and asks for
+them in the settle that hears it (`Root::place_dock`), and the workspace draws them in the same pass's
+next round of app frames, which it cannot sooner, as it does not know their sizes.
 
 - Ask for together what is known at the click: the app (`editor-of` with what lists the block), the
   block's content, its session state, its settings, its view.

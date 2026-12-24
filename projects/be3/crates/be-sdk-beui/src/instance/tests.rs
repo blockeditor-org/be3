@@ -158,8 +158,7 @@ fn dock_messages(session: &mut EditorSession) -> Vec<be_sdk_api::DockMessage> {
 
 fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_api::DockUpdate {
     use be_sdk_api::{
-        DockHosted, DockHostedView, DockItem, DockItemKind, DockLayout, DockPane, DockTabPath,
-        DockTree, DockUpdate,
+        DockHosted, DockItem, DockItemKind, DockLayout, DockPane, DockTabPath, DockTree, DockUpdate,
     };
     let mut items = vec![DockItem {
         depth: 0,
@@ -183,35 +182,32 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
         kind: DockItemKind::Tab(DockTabPath::own(*tab)),
     }));
     let own = |tabs: &[u64]| tabs.iter().copied().map(DockTabPath::own).collect();
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
-            layout: DockLayout {
-                tree: DockTree {
-                    items,
-                    focus: focused.map(DockTabPath::own),
-                },
-                homes: Vec::new(),
-                bars: Vec::new(),
-                outside: Vec::new(),
-                unlocked: Vec::new(),
-                compact: Vec::new(),
-                auto_hidden: Vec::new(),
+    DockUpdate::Hosted(Some(DockHosted {
+        layout: DockLayout {
+            tree: DockTree {
+                items,
+                focus: focused.map(DockTabPath::own),
             },
-            tabs: own(tabs),
-            focused: focused.map(DockTabPath::own),
-            shown: None,
-            visible: own(visible),
-            fullscreen: None,
-            mode: be_sdk_api::DockMode::Tiled,
-            covers: Vec::new(),
-            restored: 0,
-            area: None,
-            windows: Vec::new(),
-            pointed: None,
-            called: None,
-        }),
-    })
+            homes: Vec::new(),
+            bars: Vec::new(),
+            outside: Vec::new(),
+            unlocked: Vec::new(),
+            compact: Vec::new(),
+            auto_hidden: Vec::new(),
+        },
+        tabs: own(tabs),
+        focused: focused.map(DockTabPath::own),
+        shown: None,
+        visible: own(visible),
+        fullscreen: None,
+        mode: be_sdk_api::DockMode::Tiled,
+        covers: Vec::new(),
+        restored: 0,
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
+    }))
 }
 
 thread_local! {

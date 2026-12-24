@@ -18,7 +18,7 @@ mod spec;
 mod switch;
 
 use bars::Bar;
-pub use bars::{DockAlign, DockBarPane, DockBarPlacement, DockEdge};
+pub use bars::{DockAlign, DockBand, DockBarPane, DockBarPlacement, DockEdge};
 pub use compact::{COMPACT_SHARE, COMPACT_SIDE, DockCompact, compact_length};
 pub use history::DockVisit;
 pub use joined::{
@@ -621,7 +621,7 @@ pub struct DockState {
     see_through: Vec<TabId>,
     compact: Vec<DockCompact>,
     hidden: Vec<SurfaceId>,
-    auto_hidden: Vec<DockEdge>,
+    auto_hidden: Vec<DockBand>,
 }
 
 impl Default for DockState {

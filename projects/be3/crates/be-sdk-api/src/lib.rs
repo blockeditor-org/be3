@@ -1467,6 +1467,8 @@ pub mod types {
     /// shows the popped-out ones in one window. `pane`, as in
     /// `dock-placed-bar`, is the pane it starts on. `open` while a menu or panel its owner opened
     /// from it shows, which keeps a band that hides out from under it.
+    /// `display` is the display a dock's own bar is on until it is moved, by the
+    /// `name` its holder tells (`dock-hosted-area`), `none` for the first.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBar {
@@ -1478,6 +1480,7 @@ pub mod types {
         pub size: be_lib_geometry::Vec2,
         pub open: bool,
         pub pane: Option<DockTabPath>,
+        pub display: Option<String>,
     }
 
     /// The dock a view declares, which its holder shows in place of the
@@ -1512,7 +1515,9 @@ pub mod types {
     /// Where a bar of the layout sits now; `owner` as in `dock-bar`.
     /// A `hidden` bar takes no room and is not drawn until it is shown
     /// again. A bar of a tab hosting a joined dock shows on the pane of
-    /// that dock holding the tab `pane`, else on its first pane.
+    /// that dock holding the tab `pane`, else on its first pane. A dock's own
+    /// bar shows on the display `display` it was moved to while that is there,
+    /// else on its `home` (`dock-bar.display`), and nowhere while neither is.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockPlacedBar {
@@ -1521,6 +1526,17 @@ pub mod types {
         pub placement: DockBarPlacement,
         pub hidden: bool,
         pub pane: Option<DockTabPath>,
+        pub home: Option<String>,
+        pub display: Option<String>,
+    }
+
+    /// A band of a dock's own bars, along `edge` of `display`, which is `none`
+    /// for the first.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockBand {
+        pub display: Option<String>,
+        pub edge: DockEdge,
     }
 
     /// A pane of the root's outside the declaration's group, by its key, and
@@ -1552,8 +1568,8 @@ pub mod types {
     /// A dock as its holder holds it, which it hands back to `restore`.
     /// `unlocked` names the areas and pinned groups the user unlocked: their
     /// tabs may leave and, for an area, other tabs may come in.
-    /// `auto-hidden` names the edges whose band of the dock's own bars hides
-    /// until it is revealed, where the dock offers that.
+    /// `auto-hidden` names the bands that hide until they are revealed, where
+    /// the dock offers that.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockLayout {
@@ -1563,7 +1579,7 @@ pub mod types {
         pub outside: Vec<DockOutside>,
         pub unlocked: Vec<DockPlace>,
         pub compact: Vec<DockCompact>,
-        pub auto_hidden: Vec<DockEdge>,
+        pub auto_hidden: Vec<DockBand>,
     }
 
     /// How a compact dock arranges a tree with a bare stage pane, by the
@@ -1620,10 +1636,9 @@ pub mod types {
         /// the child's `child-request`s. What the root hosted before it
         /// took the last restore asked shows a smaller count.
         pub restored: u64,
-        /// What the dock's own docked bars leave of it, in points from the
-        /// corner of the display it is on. `none` for a dock joined in place of a tab
-        /// of another app's.
-        pub area: Option<be_lib_geometry::Rect>,
+        /// The displays it is on, the first first, empty for a dock joined in place
+        /// of a tab of another app's.
+        pub areas: Vec<DockHostedArea>,
         /// Where the floating window of each tab in one is, empty for a dock
         /// joined in place of a tab of another app's.
         pub windows: Vec<DockPlacedWindow>,
@@ -1633,6 +1648,18 @@ pub mod types {
         /// The tab the user was last called back to, such as a modal dialog
         /// by a press on what it blocks.
         pub called: Option<DockCalled>,
+    }
+
+    /// A display a dock is on: `display` counts the host's displays as in
+    /// `dock-snapped`, and `name` is what the display is known by whatever its
+    /// number. `rect` is what the dock's own docked bars leave of it, in points
+    /// from its corner, empty until it is laid out.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockHostedArea {
+        pub display: u32,
+        pub name: String,
+        pub rect: be_lib_geometry::Rect,
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -1749,14 +1776,14 @@ pub mod types {
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockDeclare {
-        pub view: ViewRef,
+        pub instance: crate::EditorInstanceId,
         pub declaration: Option<DockDeclaration>,
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct DockViewRequest {
-        pub view: ViewRef,
+    pub struct DockInstanceRequest {
+        pub instance: crate::EditorInstanceId,
         pub request: DockRequest,
     }
 
@@ -1802,8 +1829,8 @@ pub mod types {
         pub tab: DockTabPath,
     }
 
-    /// What an app's docks say, in a frame. A docked view (one whose
-    /// screen request is `docked`) declares its dock, replacing the last
+    /// What an app's docks say, in a frame. An instance whose main view is
+    /// `docked` (its screen request) declares its dock, replacing the last
     /// declaration, `none` withdrawing it, and asks of the root. The root
     /// hosts each docked child's spliced declaration: it says what it does
     /// with the child's tab (`dock-hold`); and it passes on the user closing
@@ -1812,23 +1839,9 @@ pub mod types {
     #[schema(unfrozen, closed)]
     pub enum DockMessage {
         Declare(DockDeclare),
-        Request(DockViewRequest),
+        Request(DockInstanceRequest),
         Host(DockChildHosted),
         Close(DockChildClose),
-    }
-
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockHostedView {
-        pub view: crate::ViewId,
-        pub hosted: Option<DockHosted>,
-    }
-
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockClosedTab {
-        pub view: crate::ViewId,
-        pub tab: DockTabPath,
     }
 
     /// A docked child's dock, or its withdrawal. `epoch` grows with every
@@ -1854,7 +1867,7 @@ pub mod types {
         pub request: DockRequest,
     }
 
-    /// For a docked view of the instance: what the root shows of its own
+    /// For a docked instance: what the root shows of its own
     /// tabs (`none` until the root hosts it, and again once it lets go) and
     /// the user closing one of them. For the root, of each docked child it
     /// placed: the child's latest declaration with its descendants' spliced
@@ -1863,8 +1876,8 @@ pub mod types {
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockUpdate {
-        Hosted(DockHostedView),
-        Close(DockClosedTab),
+        Hosted(Option<DockHosted>),
+        Close(DockTabPath),
         Child(DockDeclaredChild),
         ChildRequest(DockChildRequest),
     }
@@ -5353,16 +5366,16 @@ pub use types::{
     PickedBlock,
 };
 pub use types::{
-    DockAlign, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement,
-    DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
-    DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge, DockGroup,
-    DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockMode,
-    DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPicture, DockPlace,
-    DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize,
-    DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowOpening,
-    DockWindowPlace,
+    DockAlign, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace,
+    DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted,
+    DockCompact, DockCover, DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage,
+    DockEdge, DockGroup, DockHold, DockHome, DockHosted, DockHostedArea, DockItem, DockItemKind,
+    DockLayout, DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane,
+    DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped,
+    DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockWindow, DockWindowAt,
+    DockWindowOpening, DockWindowPlace,
 };
-pub use types::{DockChildRequest, DockClosedTab, DockDeclaredChild, DockHostedView, DockUpdate};
+pub use types::{DockChildRequest, DockDeclaredChild, DockInstanceRequest, DockUpdate};
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,
     WindowResizeBegin,

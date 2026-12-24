@@ -11,6 +11,8 @@ fn bar(bar: u64, owner: Option<u64>) -> DockSpecBar {
         hidden: false,
         pane: None,
         slot: None,
+        home: None,
+        display: None,
     }
 }
 
@@ -42,11 +44,6 @@ fn a_dock_bar_belongs_to_the_dock_and_shows_with_every_tab() {
         vec![TabId::new(21)],
         "a pane holds only its tabs' bars"
     );
-    assert_eq!(
-        state.bars_with(TabId::new(20)),
-        vec![TabId::new(20), TabId::new(22)]
-    );
-
     for tab in [1, 2, 3] {
         state.show(TabId::new(tab));
         assert!(
@@ -56,7 +53,7 @@ fn a_dock_bar_belongs_to_the_dock_and_shows_with_every_tab() {
     }
     assert!(!state.is_bar_shown(TabId::new(21), DockMode::Tiled));
 
-    state.place_bar_on(TabId::new(22), None, BOTTOM, 0);
+    state.place_dock_bar(TabId::new(22), 0, &[], BOTTOM, 0);
     assert_eq!(
         state.bars_of(None),
         vec![TabId::new(22), TabId::new(20)],

@@ -24,16 +24,16 @@ impl super::State {
         })
     }
 
-    pub(super) fn fullscreen_over_bars(&self) -> bool {
-        let outer = self.outer.get();
+    /// Whether the full screen tab, in front, covers `area` of the dock's window.
+    pub(super) fn fullscreen_covers(&self, area: Rect) -> bool {
         let over = self
             .fullscreen_area()
-            .is_none_or(|area| area.intersect(outer).is_positive());
+            .is_none_or(|covered| covered.intersects(area));
         over && self.fullscreen_in_front()
     }
 
     /// What the full screen tab covers, in the dock's window: the whole display its window is on
-    /// (`DockHostLayout::set_areas`), or `None`, the dock, for a dock given none.
+    /// (`DockHostLayout::set_displays`), or `None`, the dock, for a dock given none.
     pub(super) fn fullscreen_area(&self) -> Option<Rect> {
         let origin = self.rect.get().min;
         let window = self.state.with(|state| {
