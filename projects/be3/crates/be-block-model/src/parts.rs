@@ -578,6 +578,19 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Malformed> {
     read_within(bytes, most_repeated(bytes.len()))
 }
 
+/// A document's stored bytes with `rewrite` made of the document as one value, which must leave its
+/// length alone (an id for another): each part is named by the hash of its bytes, so a change in
+/// one is a change in all that name it.
+pub fn rewrite_stored(
+    bytes: &[u8],
+    rewrite: impl FnOnce(&[u8]) -> Vec<u8>,
+) -> Result<Vec<u8>, Malformed> {
+    let document = read(&part_bytes(Wire::Message, &rewrite(&read(bytes)?)))?;
+    let mut out = Vec::with_capacity(bytes.len());
+    split_document(&document, &std::sync::Mutex::default()).write(&mut out);
+    Ok(out)
+}
+
 /// `read`, letting repeated parts add at most `most_repeated` bytes.
 pub(crate) fn read_within(bytes: &[u8], most_repeated: usize) -> Result<Vec<u8>, Malformed> {
     let mut joining = Joining {
