@@ -107,6 +107,9 @@ pub fn Fixture(name: String) -> Root {
         "offset_moved" => view! {
             <MovedOffsetFixture />
         },
+        "rows_missing" => view! {
+            <RowsMissingFixture />
+        },
         "virtual_list" => view! {
             <VirtualListFixture />
         },
@@ -1392,6 +1395,70 @@ fn MovedOffsetFixture() -> NodeId {
                 }}
             />
             <Button id="offset.part" label="Open a gap" on_click={move || gap.set(20.0)} />
+        </List>
+    }
+}
+
+/// Four rows, unless there are none, the place where more are missing, and those after it, of which
+/// three more come in at each press.
+#[component]
+fn RowsMissingFixture() -> NodeId {
+    let offset = create_signal(60.0_f32);
+    let before = create_signal(4_u32);
+    let read = create_signal(0_u32);
+    let position = create_signal(None::<ScrollPosition>);
+    let report = create_memo(move || {
+        let offset = position.get().map_or(0.0, |position| position.offset);
+        format!("Offset {offset:.0}, {} read", read.get())
+    });
+    let above = create_memo(move || (0..before.get()).collect::<Vec<u32>>());
+    let after = create_memo(move || (1000 - read.get()..1010).collect::<Vec<u32>>());
+    // What is in the rows is made anew at each press, as a message's is once one comes above it.
+    let within = create_memo(move || vec![read.get()]);
+    let missing = create_memo(move || read.get() < 9);
+    let row = move |row: u32| {
+        view! {
+            <List spacing=0.0>
+                <ForEach
+                    value={within}
+                    view={move |_: u32| view! {
+                        <Frame height=30.0 fill={if row.is_multiple_of(2) { BLUE } else { GREEN }} />
+                    }}
+                />
+            </List>
+        }
+    };
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset
+                    offset={offset}
+                    on_change={move |now: ScrollPosition| position.set(Some(now))}
+                >
+                    <List spacing=0.0>
+                        <ForEach value={above} view={row} />
+                        <Show value={missing}>
+                            <ListItem rows_missing=true>
+                                <Frame height=30.0 fill={INK} />
+                            </ListItem>
+                        </Show>
+                        <ForEach value={after} view={row} />
+                    </List>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button id="missing.read" label="Read" on_click={move || read.update(|read| *read += 3)} />
+            <Button id="missing.both" label="Both" on_click={move || offset.set(60.0)} />
+            <Button id="missing.above" label="Above" on_click={move || offset.set(45.0)} />
+            <Button
+                id="missing.first"
+                label="First"
+                on_click={move || {
+                    before.set(0);
+                    read.set(0);
+                    offset.set(0.0);
+                }}
+            />
         </List>
     }
 }

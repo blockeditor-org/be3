@@ -641,6 +641,13 @@ impl Inner {
                     })
                     .collect();
                 let unread = self.refuse_log_reads;
+                if unread && from.is_some() {
+                    reply.send(
+                        &mut self.host,
+                        &Err("the server cannot be reached".to_owned()),
+                    );
+                    return;
+                }
                 let page = be_sdk_type_guest::api::LogPage {
                     size: (!unread).then_some(log.len() as u64),
                     items: if unread { Vec::new() } else { items },

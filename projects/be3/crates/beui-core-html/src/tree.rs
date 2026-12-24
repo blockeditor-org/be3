@@ -2,6 +2,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use crate::scroll::ROWS_MISSING;
 use beui_html::Node;
 use beui_tree::reactive::{
     ComponentContext, Get, IntoSlotHost, LazyChild, Prop, Reader, ScopeContext, Set, Signal,
@@ -255,6 +256,10 @@ impl ParentKind for ListKind {
         set_placed_style(child, "position", sticky.then(|| "sticky".to_owned()));
         set_placed_style(child, start, sticky.then(|| format!("var({clear}, 0px)")));
         set_placed_style(child, "z-index", sticky.then(|| "1".to_owned()));
+        // What an `Offset` reads, which anchors itself, and what the browser does.
+        let missing = sizing.rows_missing;
+        set_placed_style(child, ROWS_MISSING, missing.then(|| "1".to_owned()));
+        set_placed_style(child, "overflow-anchor", missing.then(|| "none".to_owned()));
     }
 }
 

@@ -9,6 +9,8 @@ use beui_types::{Direction, Rect, ScrollPosition, Sides};
 use crate::node::NodeId;
 
 const END_SLACK: f32 = 1.0;
+/// Marks what stands where rows are missing (`Sizing::rows_missing`) for an `Offset`'s anchoring.
+pub(crate) const ROWS_MISSING: &str = "--beui-rows-missing";
 
 thread_local! {
     static SCROLLERS: RefCell<HashMap<NodeId, Weak<Scroller>>> = RefCell::default();
@@ -326,7 +328,10 @@ mod web {
         resizes: Option<Resizes>,
         listener: Option<Listener>,
         applied: Option<f32>,
-        anchor: Option<(web_sys::Element, f32)>,
+        /// What the next layout holds in place: the first thing shown, after all that it is in,
+        /// outermost first. The innermost still there is held, as a row may be laid out anew for
+        /// those that come in above it.
+        anchors: Vec<(web_sys::Element, f32)>,
     }
 
     #[derive(Clone, Copy)]
@@ -416,22 +421,35 @@ mod web {
     fn choose_anchor(
         child: &web_sys::Element,
         axis: &Axis,
-        offset: f32,
-    ) -> (web_sys::Element, f32) {
+        (offset, shown_to): (f32, f32),
+    ) -> Vec<(web_sys::Element, f32)> {
         let mut anchor = child.clone();
+        let mut anchors = Vec::new();
         let (mut shift, mut insets) = (translated(child, axis), 0.0);
         for _ in 0..ANCHOR_DEPTH {
+            let start = axis.span(&anchor).0 - shift - insets;
+            anchors.push((anchor.clone(), start));
             let mut next = anchor.first_element_child();
             let mut found = None;
+            let mut rows_missing = false;
             while let Some(candidate) = next {
                 next = candidate.next_element_sibling();
                 if candidate.has_attribute("data-beui-spacer") {
                     continue;
                 }
                 let within = shift + translated(&candidate, axis);
-                if axis.span(&candidate).1 - within > offset {
-                    found = Some((candidate, within));
+                let (start, end) = axis.span(&candidate);
+                if end - within <= offset {
+                    continue;
+                }
+                if found.is_some() && start - within >= shown_to {
                     break;
+                }
+                // Past where rows are missing, what is shown after it, as natively.
+                if !styled(&candidate, super::ROWS_MISSING).is_empty() {
+                    rows_missing = true;
+                } else if found.is_none() || rows_missing {
+                    (found, rows_missing) = (Some((candidate, within)), false);
                 }
             }
             match found {
@@ -442,8 +460,7 @@ mod web {
                 None => break,
             }
         }
-        let start = axis.span(&anchor).0 - shift - insets;
-        (anchor, start)
+        anchors
     }
 
     fn attach(scroller: &Scroller, held: &mut Held, element: &web_sys::Element) {
@@ -466,7 +483,7 @@ mod web {
         ));
         held.element = Some(element.clone());
         held.applied = None;
-        held.anchor = None;
+        held.anchors.clear();
     }
 
     /// The position of a scroll of the browser's own that `element` is, down it.
@@ -533,9 +550,9 @@ mod web {
         if snapping {
             scroller.offset.set(max);
         } else if scroller.anchored.get()
-            && let Some((anchor, start)) = held.anchor.as_ref()
-            && anchor.is_connected()
-            && element.contains(Some(anchor.as_ref()))
+            && let mut anchors = held.anchors.iter().rev()
+            && let Some((anchor, start)) =
+                anchors.find(|(anchor, _)| element.contains(Some(anchor.as_ref())))
         {
             let drift = settled_start(anchor, &element, &axis) - start;
             if drift.abs() >= 0.5 {
@@ -570,8 +587,10 @@ mod web {
             scroll: shown,
             ..axis
         };
-        held.anchor = crate::dom::element(scroller.child)
-            .map(|child| choose_anchor(&child, &axis, scroller.offset.get()));
+        let offset = scroller.offset.get();
+        held.anchors = crate::dom::element(scroller.child)
+            .map(|child| choose_anchor(&child, &axis, (offset, offset + viewport)))
+            .unwrap_or_default();
         scroller.anchored.set(true);
         drop(held);
         if steered {

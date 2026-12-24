@@ -19,6 +19,7 @@ fn a_chat_first_read_while_the_servers_store_fails_is_read_again() {
     wait_until("the read is to be made again", |shared| {
         shared.parked == Some(Some(due))
     });
+    assert_eq!(status().error, None, "nothing failed to send");
     harness.rename_table("lost_logs", "block_logs");
     harness.clock.advance(Duration::from_secs(5));
     editor.until("heard the message", |editor| {
