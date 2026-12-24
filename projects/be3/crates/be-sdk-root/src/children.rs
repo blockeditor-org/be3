@@ -4601,34 +4601,46 @@ fn close(editor: &Editor, embedding: &mut Embedding, mut docks: Option<&mut Dock
     editor.nested.borrow_mut().release_in(embedding, docks);
 }
 
-/// How often one frame of the root asks its apps for theirs at most: every app once, then those the
-/// answers had it tell something, each round within the frame's one deadline. As many as a tab
-/// opening in a joined dock takes from its placer's word (its placer hosts it, its body is placed
-/// there, and its own editor draws the body), so apps that answer each other for ever do not hold
-/// the frame: the next has them answer on. What comes of the apps' calls to the host and the
-/// stack, a round cannot wait for: for those the host steps the whole root again (`ROOT_PASSES` in
-/// be-host's root.rs).
-const FRAME_ROUNDS: usize = 4;
+/// How often one frame of the root asks its apps for theirs at most, however often it is drawn: every
+/// app once, then those the answers, or what the root drew of them, had it tell something, each round
+/// within the frame's one deadline. As many as going to a text's tab in a joined dock takes: three to
+/// lay it out with its body, three for the keyboard, which the dock's app gets and passes on into the
+/// text, and two for both to show that. So apps that answer each other for ever do not hold the
+/// frame: the next has them answer on. What comes of the apps' calls to the host and the stack, a
+/// round cannot wait for: for those the host steps the whole root again (`ROOT_PASSES` in be-host's
+/// root.rs).
+pub const FRAME_ROUNDS: usize = 8;
 
-/// Has `apps` draw a frame of the root's for the frame clock's `now`, by `deadline` at the latest:
-/// every app first, then, as long as there is time, those that `settle`, which takes in what they
-/// answered, told something, so a child shows at the size its placer gives it now and a tab's body
-/// with its tab. An editor `settle` had open is waited for too, though no app was told anything.
-/// Answers whether they were all in by then.
+/// Has `apps` draw a frame of the root's for the frame clock's `now`, by `deadline` at the latest, in
+/// the rounds it has `left` of its `FRAME_ROUNDS`: every app in the first, then, as long as there is
+/// time, those that `settle`, which takes in what they answered, told something, so a child shows at
+/// the size its placer gives it now and a tab's body with its tab. An editor `settle` had open is
+/// waited for too, though no app was told anything. Answers whether the frame has time for more:
+/// they were all in by its deadline.
 pub async fn frame_rounds(
     apps: impl Fn() -> Vec<Embedded>,
     settle: impl Fn(),
     now: Duration,
+    left: &mut usize,
     mut deadline: Pin<&mut impl Future>,
 ) -> bool {
-    for round in 0..FRAME_ROUNDS {
+    // Another pass of the frame past its deadline takes in what came and waits for nothing: what
+    // the pass before had open just now is waited for by the frame after.
+    let late = std::future::poll_fn(|context| Poll::Ready(deadline.as_mut().poll(context)));
+    if late.await.is_ready() {
+        frames(apps(), now, std::pin::pin!(std::future::ready(()))).await;
+        settle();
+        return false;
+    }
+    while *left > 0 {
         let mut asked = apps();
-        if round > 0 {
+        if *left < FRAME_ROUNDS {
             asked.retain(Embedded::retold);
             if asked.is_empty() && !Opening::any() {
                 return true;
             }
         }
+        *left -= 1;
         let in_time = frames(asked, now, deadline.as_mut()).await;
         if !in_time {
             Opening::leave();

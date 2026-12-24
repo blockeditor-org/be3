@@ -572,12 +572,13 @@ impl Root {
 
     /// The session's editor's app and the apps of the children it places, while it runs: each
     /// asked for a frame for `time`, which waits for them until the frame's `deadline` at the
-    /// latest, or as the root draws its frame `again`, those it told something since. The layers
-    /// showing its screen and its children where it placed them, and whether all were in by then.
+    /// latest, or once it drew, those it told something since, in the `rounds` it has left. The
+    /// layers showing its screen and its children where it placed them, and whether it has time for
+    /// more.
     pub(super) async fn session_frame(
         &self,
         time: Duration,
-        again: bool,
+        rounds: &mut usize,
         deadline: Pin<&mut impl Future>,
     ) -> (Vec<Layer>, bool) {
         if self.session_editor().is_none() {
@@ -589,12 +590,8 @@ impl Root {
         // from what had come by the frame's start, a child would show where it is placed now in
         // this frame or the next by how soon its placer's app answered on its thread.
         let settle = || self.settle_session(time, draws);
-        let apps = || {
-            let mut apps = self.session_apps();
-            apps.retain(|app| !again || app.retold());
-            apps
-        };
-        let in_time = be_sdk_root::frame_rounds(apps, settle, time, deadline).await;
+        let apps = || self.session_apps();
+        let in_time = be_sdk_root::frame_rounds(apps, settle, time, rounds, deadline).await;
         (self.session_layers(), in_time)
     }
 

@@ -418,6 +418,8 @@ struct State {
     /// Where the pointer last was, in the root's points
     /// (`Embedded::note_pointer`): where one of them opened at the pointer opens.
     pointer: Pos2,
+    /// Its screen the mouse is over.
+    under_mouse: Option<ScreenId>,
     /// Why the app stopped, once it did: it is asked for nothing again.
     failure: Option<String>,
     /// The frames waiting for the app to say hello or present.
@@ -623,6 +625,7 @@ impl Embedded {
             spring: floating::Sprung::default(),
             idle: false,
             pointer: Pos2::ZERO,
+            under_mouse: None,
             failure: None,
             pasting: 0,
             waiting: Vec::new(),
@@ -1951,6 +1954,7 @@ impl Embedded {
         let send = state
             .run
             .send_for_frame(vec![AppCall::RunAction { view, id, anchor }]);
+        state.retold = true;
         state.wire.send(send);
         state.flush();
     }
@@ -2248,6 +2252,7 @@ impl Embedded {
             pressed.release(&input, at);
         }
         // Which of its screens has the keyboard, which lets its editor open the palette.
+        state.retold |= retells(&mut state.under_mouse, screen, &input) && running;
         if let Input::Focus(focused) = input {
             match focused {
                 true => state.keyboard.insert(screen),
@@ -2270,9 +2275,23 @@ impl Embedded {
             over: over.map(|over| over.screen),
         });
         let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
-        state.retold |= running;
         state.wire.send(send);
         state.flush();
+    }
+}
+
+/// Whether what an app shows by `input` to its `screen` belongs in the frame that sent it
+/// (`Embedded::retold`), the mouse being over its screen `under_mouse`: the keyboard's coming and
+/// going, and a mouse at rest that another screen is under now, or none. Not that the screen under it
+/// moved, as each frame of a scroll or a pan has it: each would be drawn twice.
+fn retells(under_mouse: &mut Option<ScreenId>, screen: ScreenId, input: &Input) -> bool {
+    match input {
+        Input::Focus(_) => true,
+        Input::PointerMoved(_) | Input::PointerRested(_) => {
+            under_mouse.replace(screen) != Some(screen)
+        }
+        Input::PointerLeft => under_mouse.take_if(|under| *under == screen).is_some(),
+        _ => false,
     }
 }
 
