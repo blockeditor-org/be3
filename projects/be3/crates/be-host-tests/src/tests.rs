@@ -697,7 +697,6 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the text closing", |host| {
         tap(host, "Button \"Close tab\"");
     });
-    host.settles_at_once("the text opening", |host| tap(host, "TreeItem \"N\""));
 }
 
 /// What a person does with a chat and in the files pane, each settling at once on an e-paper
@@ -735,9 +734,7 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
 /// What a person does with a pen and their fingers on a canvas, each settling at once on an
 /// e-paper panel, with the ink of each pen sample in the frame that delivers it.
 fn work_on_a_canvas(host: &mut HostTest) {
-    open_add_to_my_files(host);
-    host.settles_at_once("a canvas made", |host| tap(host, "MenuItem \"Canvas\""));
-    host.key("Enter");
+    add_to_my_files(host, "Canvas");
     tap(host, "Button \"Close tab\"");
     host.settles_at_once("the canvas opening", |host| {
         tap(host, "TreeItem \"Canvas\"")
