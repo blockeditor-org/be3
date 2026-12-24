@@ -1107,7 +1107,7 @@ impl From<wire::TreeUpdate> for accesskit::TreeUpdate {
 impl From<crate::Description> for wire::Description {
     fn from(description: crate::Description) -> Self {
         Self {
-            tree: description.tree.as_ref().map(tree_update_to),
+            tree: tree_update_to(&description.tree),
             kept: description.kept,
         }
     }
@@ -1116,7 +1116,7 @@ impl From<crate::Description> for wire::Description {
 impl From<wire::Description> for crate::Description {
     fn from(description: wire::Description) -> Self {
         Self {
-            tree: description.tree.map(tree_update_from),
+            tree: tree_update_from(description.tree),
             kept: description.kept,
         }
     }

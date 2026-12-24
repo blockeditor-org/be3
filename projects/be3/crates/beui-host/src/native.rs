@@ -12,7 +12,7 @@ pub use beui_layer_drive as drive;
 mod cursor;
 pub mod testing;
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
-pub use beui_platform_web::{accessibility_tree, let_go_kept, read_kept};
+pub use beui_platform_web::{let_go_kept, read_kept};
 #[cfg(not(target_arch = "wasm32"))]
 pub use beui_renderer_wgpu::present::read_texture;
 pub use beui_renderer_wgpu::present::{GpuSetup, OpenDevice, OpenGpu, open_vulkan_device};

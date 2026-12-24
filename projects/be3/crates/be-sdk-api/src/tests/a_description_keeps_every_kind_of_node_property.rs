@@ -55,7 +55,7 @@ fn a_description_keeps_every_kind_of_node_property() {
     root.set_children(vec![NodeId(1), NodeId(2)]);
     let description = Description {
         kept: Vec::new(),
-        tree: Some(TreeUpdate {
+        tree: TreeUpdate {
             nodes: vec![(NodeId(0), root), (NodeId(1), button), (NodeId(2), text)],
             tree: Some(Tree {
                 root: NodeId(0),
@@ -64,7 +64,7 @@ fn a_description_keeps_every_kind_of_node_property() {
             }),
             tree_id: TreeId::ROOT,
             focus: NodeId(2),
-        }),
+        },
     };
     let carried = crate::ops::encode(&crate::accessibility::Description::from(
         description.clone(),

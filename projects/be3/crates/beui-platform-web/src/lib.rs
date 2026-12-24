@@ -13,4 +13,4 @@ mod web;
 #[cfg(target_arch = "wasm32")]
 pub use kept::{let_go_kept, read_kept};
 #[cfg(target_arch = "wasm32")]
-pub use web::{Web, accessibility_tree, request_frame};
+pub use web::{Web, request_frame};

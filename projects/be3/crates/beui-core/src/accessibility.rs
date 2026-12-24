@@ -330,8 +330,8 @@ pub struct AccessibilityTree {
 
 /// Where a node of a document whose windows or escaped layers are each a view of their own is
 /// described: in a window's tree, or in an escaped layer's. A part's is a layer's by its number.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum View {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum View {
     Window(WindowId),
     Layer(u64),
 }
@@ -1106,7 +1106,9 @@ impl Document {
             .collect()
     }
 
-    pub fn accessibility_update(&self, full: bool) -> Option<Fragment> {
+    /// What to tell of the document this frame: its whole tree if `full`, else what changed of it
+    /// and the whole of each of the `asked` views (`Accessibility::describe_whole`).
+    pub fn accessibility_update(&self, full: bool, asked: &[View]) -> Option<Fragment> {
         let root = self.refresh_accessibility()?;
         let mut tree = self.accessibility_tree.borrow_mut();
         let mut changed = std::mem::take(&mut tree.changed);
@@ -1135,6 +1137,9 @@ impl Document {
                 })
                 .collect()
         };
+        if !full && !asked.is_empty() {
+            self.add_views(&tree, root, asked, &mut nodes);
+        }
         drop(tree);
         let (parts, split) = {
             let tree = self.accessibility_tree.borrow();
@@ -1165,6 +1170,35 @@ impl Document {
             escaped_roots: views.escaped_roots,
             escaped_frames,
         })
+    }
+
+    /// Adds what `nodes` lacks of the `asked` views, as they were split last: what went to one
+    /// since is added as it is split (`split_into_views`).
+    fn add_views(
+        &self,
+        tree: &AccessibilityTree,
+        root: AccessNodeId,
+        asked: &[View],
+        nodes: &mut Vec<(AccessNodeId, Node)>,
+    ) {
+        let mut roots: HashMap<AccessNodeId, View> = tree.roots.iter().copied().collect();
+        roots.entry(root).or_insert(View::Window(WindowId::MAIN));
+        let mut sent: HashSet<AccessNodeId> = nodes.iter().map(|(id, _)| *id).collect();
+        let mut pending: Vec<AccessNodeId> = roots
+            .iter()
+            .filter(|(_, view)| asked.contains(view))
+            .map(|(id, _)| *id)
+            .collect();
+        while let Some(id) = pending.pop() {
+            let Some(entry) = self.local_key(id).and_then(|key| tree.entry(key)) else {
+                continue;
+            };
+            let children = entry.node.children().iter().copied();
+            pending.extend(children.filter(|child| !roots.contains_key(child)));
+            if sent.insert(id) {
+                nodes.push((id, entry.node.clone()));
+            }
+        }
     }
 
     /// Which view each of `nodes` is in, and the nodes that root each view's tree: those whose

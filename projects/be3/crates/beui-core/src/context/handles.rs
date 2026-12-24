@@ -6,7 +6,7 @@ use super::*;
 
 use std::cell::Ref;
 
-use crate::accessibility::Fragment;
+use crate::accessibility::{Fragment, View};
 use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;
@@ -221,6 +221,22 @@ impl<'a> Accessibility<'a> {
     /// Forgets which documents' trees were published, so each publishes its whole tree again.
     pub fn reset(&self) {
         self.context.inner.accessibility.reset()
+    }
+
+    /// Has the next frame tell the whole of `view`, and of the others only what changed: whoever
+    /// holds that one's tree holds none of it yet.
+    pub fn describe_whole(&self, view: View) {
+        self.context
+            .inner
+            .accessibility
+            .asked
+            .borrow_mut()
+            .push(view);
+    }
+
+    /// The views to tell the whole of this frame (`describe_whole`).
+    pub(crate) fn asked(&self) -> Vec<View> {
+        self.context.inner.accessibility.asked.borrow().clone()
     }
 
     /// Whether `document`'s whole tree was published since the last reset.

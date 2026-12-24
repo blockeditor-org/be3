@@ -750,12 +750,12 @@ fn tree(children: Vec<NodeId>, nodes: Vec<(NodeId, Node)>) -> Vec<u8> {
     let mut window = Node::new(Role::Window);
     window.set_children(children);
     let description = be_sdk_api::Description {
-        tree: Some(TreeUpdate {
+        tree: TreeUpdate {
             nodes: std::iter::once((NodeId(1), window)).chain(nodes).collect(),
             tree: Some(Tree::new(NodeId(1))),
             tree_id: TreeId::ROOT,
             focus: NodeId(1),
-        }),
+        },
         kept: Vec::new(),
     };
     be_wasm_ops::encode(&be_sdk_api::accessibility::Description::from(description))
