@@ -58,13 +58,14 @@ pub(crate) fn MapCanvas(state: MapState) -> NodeId {
     });
 
     let measures = Rc::new(labels::Measures::default());
+    let device = pixels_per_point();
     let candidates = create_memo(move || {
         tiles_changed.track();
         let covering = covering.get();
-        let world = world.get();
+        let (world, device) = (world.get(), device.get());
         state.with_tiles(|held| {
             let sources = labels::sources(held, &covering);
-            Rc::new(labels::candidates(held, &sources, world, &measures))
+            Rc::new(labels::candidates(held, &sources, world, &measures, device))
         })
     });
     let decluttered =

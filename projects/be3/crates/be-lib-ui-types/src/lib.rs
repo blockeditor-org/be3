@@ -493,6 +493,12 @@ pub mod types {
             window: crate::window::WindowId,
             placement: crate::window::HostPlacement,
         },
+        /// The display it is on has this many pixels a point, and it is laid out for them.
+        Scaled {
+            window: crate::window::WindowId,
+            pixels_per_point: f32,
+        },
+        /// It is drawn at this many pixels a point, however many it is laid out for.
         Rastered {
             window: crate::window::WindowId,
             pixels_per_point: f32,

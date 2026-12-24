@@ -13,7 +13,7 @@ const RESULTS_HEIGHT: Size = Size::Custom(320.0);
 #[derive(Clone, Copy)]
 pub(crate) struct Programs {
     editor: Editor,
-    scale: ReadSignal<f32>,
+    scale: Memo<f32>,
     query: Signal<String>,
     highlighted: Signal<Option<String>>,
     catalog: Memo<ProgramCatalog>,

@@ -1230,7 +1230,7 @@ fn take_window_reports(
         let window = shown.id;
         if let Some(scale) = shown.reports.take_scale() {
             beside.scale = Some(scale);
-            report(WindowReport::Rastered {
+            report(WindowReport::Scaled {
                 window,
                 pixels_per_point: scale,
             });

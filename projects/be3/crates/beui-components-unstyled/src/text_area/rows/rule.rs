@@ -34,8 +34,8 @@ impl Builder<'_> {
         for at in characters {
             let text = String::from_utf8_lossy(&bytes[at..at + 1]).into_owned();
             let width = match shared {
-                true => unseen_width(&text, hidden.font),
-                false => text_width(&text, hidden.font),
+                true => unseen_width(&self.inputs.options, &text, hidden.font),
+                false => text_width(&self.inputs.options, &text, hidden.font),
             };
             self.push(&text, at..at + 1, true, hidden, SpanKind::Text);
             if shared {
@@ -56,6 +56,7 @@ impl Builder<'_> {
             .iter()
             .map(|span| match span.kind {
                 SpanKind::Text => text_width(
+                    &self.inputs.options,
                     row.display.get(span.range.clone()).unwrap_or_default(),
                     span.style.font,
                 ),

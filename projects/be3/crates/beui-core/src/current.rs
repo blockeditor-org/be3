@@ -136,14 +136,6 @@ pub fn try_with_document<R>(f: impl FnOnce(&mut Document) -> R) -> Option<R> {
     })
 }
 
-pub fn layout_text(
-    text: &str,
-    font: beui_types::FontId,
-    layout: beui_types::TextLayout,
-) -> Option<beui_text_layout::Galley> {
-    try_with_document(|document| document.layout_text(text, font, layout)).flatten()
-}
-
 pub fn type_events(events: Vec<beui_types::Input>) {
     with_document(|document| {
         if let Some(context) = document.context() {

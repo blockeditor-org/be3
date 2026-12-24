@@ -428,6 +428,7 @@ enum WindowReport
   4 Moved
   5 Closed
   6 Focused
+  7 Scaled
 
 struct WindowReport#Focused
   1 window
@@ -448,6 +449,10 @@ struct WindowReport#Rastered
 struct WindowReport#Resized
   1 window
   2 size
+
+struct WindowReport#Scaled
+  1 window
+  2 pixels_per_point
 
 enum WindowRequest
   1 Open

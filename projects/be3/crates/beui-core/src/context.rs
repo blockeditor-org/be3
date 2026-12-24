@@ -12,7 +12,7 @@ use crate::font::{FontBackend, Fonts};
 use crate::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 use crate::input::InputState;
 use crate::paint::Recorded;
-use crate::painter::{Painter, PainterState, Scope, Shape};
+use crate::painter::{Painter, PainterState, Scope, Shape, WindowPainter};
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::window::Appearance;
 use beui_text_layout::Galley;
@@ -571,26 +571,32 @@ impl Context {
         self.inner.windows.set_escaped(escaped, targets);
     }
 
+    /// The pixels per point `window` is drawn at.
     pub(crate) fn window_pixels_per_point(&self, window: WindowId) -> f32 {
-        self.inner
-            .windows
-            .known_pixels_per_point(window)
-            .unwrap_or_else(|| self.inner.scale.applied())
+        self.inner.windows.known_raster(window).unwrap_or_else(|| {
+            let own = self.inner.windows.known_scale(window);
+            own.unwrap_or_else(|| self.inner.scale.shared())
+        })
     }
 
-    pub(crate) fn window_painter(&self, window: WindowId) -> Painter {
+    /// What lays out and paints `window`. Its own pixels per point apply while this is held.
+    pub(crate) fn window_painter(&self, window: WindowId) -> WindowPainter {
+        let own = self.inner.windows.known_scale(window);
+        let outer = self.inner.scale.enter_window(own);
         let raster = self.window_pixels_per_point(window) / self.inner.scale.applied();
         let painter = self.painter();
-        match raster == 1.0 {
-            true => painter,
-            false => Painter::resumed(
-                self.clone(),
-                PainterState {
-                    raster,
-                    ..painter.state()
-                },
-            ),
+        let state = PainterState {
+            raster,
+            ..painter.state()
+        };
+        WindowPainter {
+            painter: Painter::resumed(self.clone(), state),
+            outer,
         }
+    }
+
+    pub(crate) fn leave_window(&self, outer: Option<f32>) {
+        self.inner.scale.enter_window(outer);
     }
 
     pub(crate) fn take_window_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {
@@ -966,10 +972,20 @@ impl Context {
     }
 
     pub fn layout(&self, text: &str, font: FontId, layout: TextLayout) -> Galley {
+        self.layout_at(text, font, layout, self.pixels_per_point())
+    }
+
+    pub(crate) fn layout_at(
+        &self,
+        text: &str,
+        font: FontId,
+        layout: TextLayout,
+        scale: f32,
+    ) -> Galley {
         self.inner
             .fonts
             .borrow_mut()
-            .layout(text, font, layout, self.pixels_per_point())
+            .layout(text, font, layout, scale)
     }
 
     pub fn rastered(&self, galley: &Galley, raster: f32) -> Galley {

@@ -126,10 +126,19 @@ pub fn Window(
         (true, Some(reported)) => reported,
         _ => size.get(),
     });
-    let handle = WindowHandle::new(id, shown, hosted, real);
+    let scaled = create_signal(None::<f32>);
+    let pixels_per_point = create_memo(move || match hosted.get() {
+        true => scaled.get(),
+        false => outer.and_then(|outer| outer.pixels_per_point.get()),
+    });
+    let handle = WindowHandle::new(id, shown, pixels_per_point, hosted, real);
     let heard = Callback::new(move |report: WindowReport| {
-        if let WindowReport::Resized { size, .. } = report {
-            reported.set(Some(size));
+        match report {
+            WindowReport::Resized { size, .. } => reported.set(Some(size)),
+            WindowReport::Scaled {
+                pixels_per_point, ..
+            } => scaled.set(Some(pixels_per_point)),
+            _ => {}
         }
         on_report.call(report);
     });

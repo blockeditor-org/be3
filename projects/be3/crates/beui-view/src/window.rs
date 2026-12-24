@@ -13,8 +13,19 @@ use crate::types::{Color32, Pos2, Vec2};
 pub struct WindowHandle {
     pub id: WindowId,
     pub size: Memo<Vec2>,
+    /// The pixels per point it is laid out at, where they are not the document's.
+    pub pixels_per_point: Memo<Option<f32>>,
     hosted: Memo<bool>,
     real: Memo<Option<WindowId>>,
+}
+
+/// What a `WindowHandle::following` last heard of the window it follows.
+#[derive(Clone, Copy, Default)]
+struct Following {
+    size: Vec2,
+    pixels_per_point: Option<f32>,
+    hosted: bool,
+    real: Option<WindowId>,
 }
 
 impl WindowHandle {
@@ -23,12 +34,14 @@ impl WindowHandle {
     pub fn new(
         id: WindowId,
         size: Memo<Vec2>,
+        pixels_per_point: Memo<Option<f32>>,
         hosted: Memo<bool>,
         real: Memo<Option<WindowId>>,
     ) -> Self {
         Self {
             id,
             size,
+            pixels_per_point,
             hosted,
             real,
         }
@@ -52,24 +65,35 @@ impl WindowHandle {
     ) -> Self {
         let live = move || {
             current().filter(|handle| {
-                handle.size.is_alive() && handle.hosted.is_alive() && handle.real.is_alive()
+                handle.size.is_alive()
+                    && handle.pixels_per_point.is_alive()
+                    && handle.hosted.is_alive()
+                    && handle.real.is_alive()
             })
         };
-        let last = std::rc::Rc::new(std::cell::Cell::new((Vec2::ZERO, false, None)));
+        let last = std::rc::Rc::new(std::cell::Cell::new(Following::default()));
         let follow = move || {
             if let Some(handle) = live() {
-                last.set((handle.size.get(), handle.hosted.get(), handle.real.get()));
+                last.set(Following {
+                    size: handle.size.get(),
+                    pixels_per_point: handle.pixels_per_point.get(),
+                    hosted: handle.hosted.get(),
+                    real: handle.real.get(),
+                });
             }
             last.get()
         };
         let sized = follow.clone();
-        let size = create_memo(move || sized().0);
+        let size = create_memo(move || sized().size);
+        let scaled = follow.clone();
+        let pixels_per_point = create_memo(move || scaled().pixels_per_point);
         let hosting = follow.clone();
-        let hosted = create_memo(move || hosting().1);
-        let real = create_memo(move || follow().2);
+        let hosted = create_memo(move || hosting().hosted);
+        let real = create_memo(move || follow().real);
         Self {
             id,
             size,
+            pixels_per_point,
             hosted,
             real,
         }

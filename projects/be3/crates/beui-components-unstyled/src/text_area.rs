@@ -333,6 +333,7 @@ impl Surface {
             "",
             FontId::proportional(self.font_size.get_untracked()),
             TextLayout::DEFAULT,
+            self.metrics.get_untracked().0,
         )
         .map_or(BODY_SIZE * 1.15, |line| line.line_height());
         let padding = untrack(|| self.line_padding());
@@ -1321,8 +1322,9 @@ fn field_key(cx: &Context, press: KeyPress) -> bool {
 /// The gutter's width, which holds `GUTTER_DIGITS` digits whatever the line count, so the text
 /// does not move as lines are added; a longer number is cut to its last digits
 /// (`lines::gutter_number`).
-fn gutter_width(font_size: f32, document: &DocumentGeometry) -> f32 {
-    let digit = lay_out_text("0", FontId::monospace(font_size), TextLayout::DEFAULT)
+fn gutter_width(font_size: f32, document: &DocumentGeometry, pixels_per_point: f32) -> f32 {
+    let font = FontId::monospace(font_size);
+    let digit = lay_out_text("0", font, TextLayout::DEFAULT, pixels_per_point)
         .map_or(font_size * 0.6, |line| line.size().x);
     document.gutter + digit * GUTTER_DIGITS as f32
 }
@@ -1549,13 +1551,13 @@ pub fn TextArea(
     });
     let line_numbers = create_memo(move || line_numbers.get());
     let gutter = create_memo(move || {
-        scale.track();
+        let pixels_per_point = scale.get();
         fonts.track();
         content.track();
         let rich = state.with_snapshot(|snapshot| snapshot.language == TextLanguage::RichText);
         match single_line || gutter_face.is_none() || !line_numbers.get() || rich {
             true => 0.0,
-            false => gutter_width(font_size.get(), &document.get()),
+            false => gutter_width(font_size.get(), &document.get(), pixels_per_point),
         }
     });
     let margin = create_memo(move || {

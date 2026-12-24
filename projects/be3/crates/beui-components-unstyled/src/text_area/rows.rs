@@ -132,6 +132,8 @@ impl Default for Prose {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct RowOptions {
     pub body_size: f32,
+    /// What the window the rows show in is laid out at (`beui_view::reactive::pixels_per_point`).
+    pub pixels_per_point: f32,
     pub mask: bool,
     pub single_line: bool,
     pub prose: Option<Prose>,
@@ -152,6 +154,10 @@ impl RowOptions {
 
     pub fn scale(&self) -> f32 {
         self.body_size / BODY_SIZE
+    }
+
+    fn lay_out(&self, text: &str, font: FontId) -> Option<TextBlock> {
+        lay_out_text(text, font, TextLayout::DEFAULT, self.pixels_per_point)
     }
 
     fn bold(&self) -> bool {
@@ -972,14 +978,15 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     if invisibles {
         builder.row.invisibles = invisibles_of(&builder.row, bytes, &marker, trailing_from);
     }
-    hang_into_margin(&mut builder.row, &look);
+    hang_into_margin(&mut builder.row, &look, &options);
     builder.row.space = line_space(&look, line, &options);
     if newline && invisibles {
         let style = Lettering::unseen(ending);
         let at = builder.row.display.len();
         // The newline's marker is drawn in a blank as wide as it, which hangs past the row's
         // end, so it never wraps the last word, or itself, onto a row of its own.
-        let width = lay_out_text(NEWLINE_MARKER, style.font, TextLayout::DEFAULT)
+        let width = options
+            .lay_out(NEWLINE_MARKER, style.font)
             .map_or(style.font.size, |line| line.size().x);
         builder.push(BLANK, end..end + 1, false, style, SpanKind::Blank(width));
         builder.row.invisibles.push(Invisible {
@@ -1005,7 +1012,7 @@ pub fn build_row(inputs: &RowInputs, line: usize, start: usize, end: usize, newl
     finish(builder, body)
 }
 
-fn hang_into_margin(row: &mut Row, look: &LineLook) {
+fn hang_into_margin(row: &mut Row, look: &LineLook, options: &RowOptions) {
     if look.hang.is_empty() || !look.marker.is_empty() {
         return;
     }
@@ -1016,7 +1023,9 @@ fn hang_into_margin(row: &mut Row, look: &LineLook) {
         .filter(|span| span.kind == SpanKind::Text && span.range.start < end)
         .filter_map(|span| {
             let text = row.display.get(span.range.start..span.range.end.min(end))?;
-            lay_out_text(text, span.style.font, TextLayout::DEFAULT).map(|line| line.size().x)
+            options
+                .lay_out(text, span.style.font)
+                .map(|line| line.size().x)
         })
         .sum();
     row.outdent = width;
@@ -1060,11 +1069,13 @@ fn line_space(look: &LineLook, line: usize, options: &RowOptions) -> (f32, f32) 
 }
 
 fn finish(mut builder: Builder, body: Lettering) -> Row {
-    let padding = builder.inputs.options.padding();
-    let mut height =
-        lay_out_text("", body.font, TextLayout::DEFAULT).map_or(0.0, |line| line.line_height());
+    let options = &builder.inputs.options;
+    let padding = options.padding();
+    let mut height = options
+        .lay_out("", body.font)
+        .map_or(0.0, |line| line.line_height());
     for font in &builder.fonts {
-        if let Some(line) = lay_out_text("", *font, TextLayout::DEFAULT) {
+        if let Some(line) = options.lay_out("", *font) {
             height = height.max(line.line_height());
         }
     }

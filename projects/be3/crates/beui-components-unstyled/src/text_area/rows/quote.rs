@@ -60,7 +60,7 @@ impl Builder<'_> {
                 continue;
             }
             let text = String::from_utf8_lossy(&bytes[at..next + 1]).into_owned();
-            let width = unseen_width(&text, mark.font);
+            let width = unseen_width(options, &text, mark.font);
             self.push(&text, at..next + 1, true, mark, SpanKind::Text);
             self.gap(GapWidth::px((bar - width).max(0.0)), body);
             at = next + 1;

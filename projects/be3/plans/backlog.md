@@ -113,9 +113,3 @@ Each fails a whole `./scripts/verify` when it flakes.
 
 - **It keeps the size it filled.** A snapped or maximized window dragged by its bar moves as large
   as it was. Done when: it goes back to the size it had before, under the pointer.
-
-## 76. An app on displays of different scales
-
-- **It lays out every view at its first one's scale** (`ModuleRunner::ratio`, be-sdk-beui-platform),
-  so its bars on the other display are laid out for the wrong pixels. Done when: each view is laid
-  out at its own display's.

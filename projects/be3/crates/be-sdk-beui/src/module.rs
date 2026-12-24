@@ -24,7 +24,7 @@ pub(crate) trait Shown {
     /// What a view placed to fit its content is sized to, tracked.
     fn fit(&self) -> beui::native::WindowFit;
 
-    fn before(&self, view: &View, context: &beui::native::Context, document: &mut Document);
+    fn before(&self, view: &View, document: &mut Document);
 
     fn after(
         &self,
@@ -216,7 +216,7 @@ impl beui::native::Program for ModuleProgram {
             if let Some(shown) = module.shown(view.id.instance) {
                 shown
                     .host()
-                    .in_view(view.view(), || shown.before(view, context, document));
+                    .in_view(view.view(), || shown.before(view, document));
             }
         }
         document.show(context, rect);

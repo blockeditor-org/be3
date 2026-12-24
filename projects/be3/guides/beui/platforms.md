@@ -80,8 +80,9 @@ display's refresh paces the frames, which draw them all, and a driver shoots any
 (`drive shot FILE in WINDOW`). Accessibility is published for the main window alone.
 
 **Reports.** Each window reports `resized` (physical pixels), `scaled`, `moved` and
-`fullscreen` through its `WindowReports`, which a platform may clone and keep. A window drawn at another raster (a DRM display's, an app
-region's) reports `WindowReport::Rastered`. The runner applies reports at the
+`fullscreen` through its `WindowReports`, which a platform may clone and keep. A window beside the main one tells the
+program its scale as `WindowReport::Scaled`, which it is laid out at; one drawn finer or coarser
+than it is laid out (an app region's, a panel in Space) reports `WindowReport::Rastered`. The runner applies reports at the
 start of the next frame, resizing renderers and setting the context's pixels
 per point before layout, so platforms never resize a renderer or pass a scale
 themselves. Fullscreen goes both ways: the program asks with

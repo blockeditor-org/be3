@@ -1205,7 +1205,8 @@ impl State {
                 self.edit(|state| state.set_window_placed(surface, placement.0));
             }
             WindowReport::Focused { focused: true, .. } => self.window_focused(surface),
-            WindowReport::Rastered { .. }
+            WindowReport::Scaled { .. }
+            | WindowReport::Rastered { .. }
             | WindowReport::Moved { .. }
             | WindowReport::Focused { .. } => {}
             WindowReport::Closed(_) => {

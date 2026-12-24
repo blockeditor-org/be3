@@ -178,11 +178,12 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
     let text = create_memo(move || {
         let scale = tracked_scale(cx.held);
         let laid = bounds.get().size() / scale;
-        cx.metrics.track();
+        let (pixels_per_point, _) = cx.metrics.get();
         let body = lay_out_text(
             "",
             FontId::proportional(cx.font_size.get()),
             TextLayout::DEFAULT,
+            pixels_per_point,
         )
         .map_or(0.0, |line| line.line_height());
         Vec2::new(laid.x, laid.y.max(body))
@@ -551,10 +552,12 @@ fn row_model(cx: Context, line: impl Fn() -> usize + 'static) -> Memo<Rc<Row>> {
         let widgets = cx.widgets.get();
         let composition = cx.composition.get();
         let placeholder = cx.placeholder.get();
+        let metrics = cx.metrics.get();
         let env = RowEnv {
-            metrics: cx.metrics.get(),
+            metrics,
             options: RowOptions {
                 body_size: cx.font_size.get(),
+                pixels_per_point: metrics.0,
                 mask: cx.masked.get(),
                 single_line: cx.single_line,
                 prose: cx.prose.get(),

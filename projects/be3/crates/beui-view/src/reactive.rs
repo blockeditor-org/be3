@@ -442,8 +442,15 @@ pub fn use_fullscreen() -> ReadSignal<bool> {
     core::use_fullscreen()
 }
 
-pub fn pixels_per_point() -> ReadSignal<f32> {
-    core::pixels_per_point()
+/// The pixels per point the window something is built in is laid out at: its display's, and any
+/// zoom.
+pub fn pixels_per_point() -> Memo<f32> {
+    let shared = core::pixels_per_point();
+    let window = crate::window::use_window();
+    create_memo(move || {
+        let own = window.and_then(|window| window.pixels_per_point.get());
+        own.unwrap_or_else(|| shared.get())
+    })
 }
 
 pub fn use_viewport_size() -> Memo<Vec2> {
