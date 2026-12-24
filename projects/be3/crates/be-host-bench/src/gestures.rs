@@ -10,6 +10,8 @@ use crate::{Host, LONG, SHAPE, Settings, longest_app, server};
 
 /// What the large folder holds.
 const ITEMS: usize = 5_000;
+/// How many lines are pasted into a text.
+const PASTED: usize = 1_000;
 const CLOSE: &str = "Button \"Close tab\"";
 /// A point in the open block, clear of its toolbars.
 const INSIDE: &str = "600,500";
@@ -82,7 +84,9 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
     host.around()?;
     let started = Instant::now();
     host.driven().restart()?;
-    host.within(LONG, &["wait", "TreeItem \"My files\""])?;
+    // It comes back in the folder it showed, with the canvas open.
+    host.within(LONG, &["wait", "TreeItem \"Small text\""])?;
+    host.within(LONG, &["wait", KINDS[1].1])?;
     be_tool_bench::time("restart.shown", started.elapsed());
     host.within(LONG, &["settle"])?;
     be_tool_bench::time("restart.settled", started.elapsed());
@@ -158,6 +162,9 @@ impl Host {
                 let start: &[&str] = &["key", "ctrl+Home"];
                 self.twice(&name("to the end"), &["key", "ctrl+End"], None, &[start])?;
                 self.twice(&name("select all"), &["key", "ctrl+a"], None, &[start])?;
+                self.run(&["clipboard", &"Pasted words, a line of them.\n".repeat(PASTED)])?;
+                let undo: &[&str] = &["key", "ctrl+z"];
+                self.twice(&name("paste"), &["key", "ctrl+v"], None, &[undo])?;
             }
             "canvas" => {
                 let shape = self.shown_id(SHAPE)?;
@@ -229,6 +236,8 @@ impl Host {
             Some(&[KINDS[0].1]),
             &[&["click", canvas], &["wait", KINDS[1].1]],
         )?;
+        let files: &[&str] = &["click", "Tab \"Files\""];
+        self.twice("open the settings", &["click", "Tab \"Settings\""], None, &[files])?;
         let escape: &[&str] = &["key", "Escape"];
         self.twice(
             "open the palette",
