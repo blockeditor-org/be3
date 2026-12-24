@@ -2693,6 +2693,8 @@ async fn drain_outbox(
                     _ => "",
                 };
                 match outcome {
+                    // Let go of (`let_index_writes_go`), so there is nothing to tell.
+                    be_block_client::Drained::SetAside { block, .. } if is_index(peer, block) => {}
                     be_block_client::Drained::SetAside {
                         block,
                         why: be_block_client::Aside::Refused(code),
@@ -2912,6 +2914,41 @@ pub(super) fn expire_unsent(peer: &Peer<Store>, now: i64) -> Vec<Uuid> {
     expired
 }
 
+/// Lets go of what was set aside of each search index: it is made from the blocks, so it is no
+/// edit of a person's to list, and is made again from them.
+fn let_index_writes_go(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) {
+    let read = shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .unsent_revision;
+    if read == peer.pending().unsent_revision {
+        return;
+    }
+    for unsent in peer.unsent() {
+        // One the server never had is part of making its workspace, and restored with it.
+        let Some(root) = unsent.belongs_to else {
+            continue;
+        };
+        if !is_index(peer, unsent.block) || peer.uncreated(unsent.block) {
+            continue;
+        }
+        if let Err(error) = peer.discard_derived(unsent.block) {
+            eprintln!("be-host: could not let go of what a search index was refused: {error}");
+        }
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let may_edit = held
+            .graph
+            .get(root)
+            .is_some_and(|node| node.access.can_edit());
+        held.search.write_refused(root, may_edit);
+    }
+}
+
+fn is_index(peer: &Peer<Store>, block: Uuid) -> bool {
+    peer.known_summary(block)
+        .is_some_and(|summary| summary.content_type == be_block_graph::SEARCH_INDEX_TYPE)
+}
+
 /// What the server does not take of a block (`Shared::refused_seals`).
 pub(crate) struct RefusedSeal {
     /// The server's head of the block, without it.
@@ -2926,6 +2963,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .wall
         .now();
     let expired = expire_unsent(peer, now);
+    let_index_writes_go(peer, shared);
     let counts = peer.pending();
     let outbox = peer.outbox_front(crate::seen::WAITING_NAMED);
     let not_appended = peer.not_appended();
@@ -4509,7 +4547,7 @@ async fn apply(
             }
             // A creation set aside left the graph (`Drained::SetAside`): restored, it is back,
             // with what was made in it.
-            for block in restored {
+            for block in restored.iter().copied() {
                 if peer.creating(block)
                     && let Some(summary) = peer.known_summary(block)
                 {
@@ -4523,6 +4561,11 @@ async fn apply(
             crate::changes::stale();
             held.progressed += 1;
             drop(held);
+            for block in restored {
+                remember_head(peer, shared, block);
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                held.search.sealed(block);
+            }
             crate::changes::wake();
             true
         }
