@@ -68,6 +68,28 @@
             await navigator.serviceWorker.register("./sw.js");
             const active = await worker();
 
+            // The page reads an answer as it arrives, not once the worker has kept all of it: this
+            // one stops partway.
+            if (!navigator.serviceWorker.controller) {
+                await new Promise((resolve) =>
+                    navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }),
+                );
+            }
+            const held = (await fetch("/held")).body.getReader();
+            const { value } = await held.read();
+            expect(value.length === 4, `the page read ${value.length} bytes`);
+            await fetch("/cut");
+            const cut = await held.read().then(() => false, () => true);
+            expect(cut, "the page was not told its answer was cut short");
+
+            // One cut short that was kept whole before is answered with what was kept.
+            expect((await (await fetch("/whole-once")).text()) === "whole", "the file was not whole at first");
+            while (!(await caches.match("/whole-once"))) {
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+            }
+            const again = await (await fetch("/whole-once")).text();
+            expect(again === "whole", `the page read ${again} of a file kept whole`);
+
             // With a window to open it, the notification shows what the window answers.
             answer = { title: "Roadmap", body: "Alice: lunch?", opens: OPENS };
             await deliverPush(message(ascii, "first"));

@@ -50,52 +50,45 @@ async function keptAnswer(cache, request) {
     return cache.match(request, { ignoreSearch: true, ignoreVary: true });
 }
 
-async function answer(request) {
+async function answer(event) {
+    const { request } = event;
     const cache = await caches.open(CACHE);
     // A deployed build's own files are under /data/BUILD and never change, so
     // a kept one is served without asking. Any other file of the bundle's root
     // keeps its name across builds and is revalidated, since the browser's
     // cache would otherwise mix two builds' module and glue.
     const immutable = new URL(request.url).pathname.startsWith("/data/");
-    if (immutable) {
-        const found = await cache.match(request, { ignoreVary: true });
-        if (found) {
-            return found;
-        }
+    const found = await keptAnswer(cache, request);
+    if (immutable && found) {
+        return found;
     }
-    const fetched = fetch(request, immutable ? {} : { cache: "no-cache" }).then(async (response) => {
+    const fetched = fetch(request, immutable ? {} : { cache: "no-cache" }).then((response) => {
         if (response.ok && response.type === "basic") {
-            await cache.put(request, response.clone());
+            // One that cannot be kept (no room, a body cut short) is still the page's.
+            event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
         }
         return response;
     });
-    let timer;
-    const silent = new Promise((resolve) => (timer = setTimeout(resolve, PATIENCE)));
-    try {
-        const first = await Promise.race([fetched, silent]);
-        if (first instanceof Response) {
-            return first;
-        }
-        const found = await keptAnswer(cache, request);
-        if (found) {
-            fetched.catch(() => {});
-            return found;
-        }
-        return await fetched;
-    } catch (error) {
-        const found = await keptAnswer(cache, request);
-        if (found) {
-            return found;
-        }
-        throw error;
-    } finally {
-        clearTimeout(timer);
+    // With nothing kept to stand in for it, the page reads an answer as it arrives: a module
+    // compiles as it streams.
+    if (!found) {
+        return fetched;
     }
+    // Else it is read whole first, and the kept one served for one cut short.
+    const whole = fetched.then(async (response) => {
+        await response.clone().arrayBuffer();
+        return response;
+    });
+    let timer;
+    const silent = new Promise((resolve) => (timer = setTimeout(resolve, PATIENCE, null)));
+    const first = await Promise.race([whole.catch(() => null), silent]);
+    clearTimeout(timer);
+    return first ?? found;
 }
 
 self.addEventListener("fetch", (event) => {
     if (kept(event.request)) {
-        event.respondWith(answer(event.request));
+        event.respondWith(answer(event));
     }
 });
 

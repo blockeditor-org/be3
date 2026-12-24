@@ -71,6 +71,8 @@ export async function serve(directory) {
     const sockets = { opened: 0, closed: 0 };
     const silent = { opened: 0, closed: 0 };
     const served = {};
+    const held = [];
+    let wholeOnce = false;
     const server = createServer(async (request, response) => {
         const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
         if (path === "/echo-sockets") {
@@ -93,10 +95,24 @@ export async function serve(directory) {
             response.on("close", () => (silent.closed += 1));
             return;
         }
-        // A file whose connection drops partway.
-        if (path === "/cut") {
+        // `/held` sends the start of a file and no more, until `/cut` drops its connection.
+        if (path === "/held") {
             response.writeHead(200, { "Content-Type": "application/wasm", "Content-Length": 1000 });
-            response.write("\0asm", () => response.destroy());
+            response.write("\0asm");
+            held.push(response);
+            return;
+        }
+        if (path === "/cut") {
+            for (const partial of held.splice(0)) partial.destroy();
+            response.writeHead(204).end();
+            return;
+        }
+        // `/whole-once` sends its file whole once, and then only its start before the connection drops.
+        if (path === "/whole-once") {
+            response.writeHead(200, { "Content-Type": "text/plain", "Content-Length": 5 });
+            if (wholeOnce) response.write("who", () => response.destroy());
+            else response.end("whole");
+            wholeOnce = true;
             return;
         }
         const file = join(directory, path === "/" ? "index.html" : path);
