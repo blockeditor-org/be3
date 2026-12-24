@@ -26,6 +26,5 @@ pub mod read_from;
 pub mod reveals;
 pub mod served_app;
 pub mod serving;
-#[cfg(be_guest)]
 pub mod stack_editors;
 pub mod transfers;

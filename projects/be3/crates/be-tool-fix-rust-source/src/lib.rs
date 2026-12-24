@@ -9,7 +9,7 @@ mod schema_locks;
 mod styled_api;
 mod views;
 
-use be_tool_fix_rust::Rules;
+use be_tool_fix_rust::{Rules, TestTargets};
 use ra_ap_syntax::SourceFile;
 use std::error::Error;
 use std::path::Path;
@@ -30,6 +30,22 @@ impl Rules for Be3Rules {
         violations.extend(styled_api::styled_api_violations(tree, source, relative));
         violations.extend(hash_order::hash_order_violations(tree, source, relative));
         violations
+    }
+
+    fn test_targets(&self, crate_name: &str) -> TestTargets {
+        match crate_name {
+            // Those with `app_tests()` in their BUCK file: their tests run as a guest.
+            "be-sdk" | "be-sdk-beui" | "be-tool-paint-review" => TestTargets {
+                wasm: true,
+                cfgs: &["be_guest"],
+            },
+            // Those with an `html-test` in theirs.
+            "beui" | "beui-view" => TestTargets {
+                wasm: false,
+                cfgs: &["beui_html"],
+            },
+            _ => TestTargets::default(),
+        }
     }
 
     fn format(&self, source: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {

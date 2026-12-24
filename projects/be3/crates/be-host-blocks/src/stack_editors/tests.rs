@@ -1,23 +1,5 @@
 use super::*;
+use crate::served_app::tests::app;
 
+mod a_block_on_its_way_to_where_it_was_put_counts_as_unsaved;
 mod the_focus_reaches_through_what_an_editor_places;
-
-/// The app the tests' editors are of, granted nothing of its own.
-fn app() -> AppManifest {
-    AppManifest {
-        identity: be_sdk_manifest::AppIdentity {
-            id: "be3.test".to_owned(),
-            name: "Test".to_owned(),
-            version: "0.1.0".to_owned(),
-        },
-        editors: Vec::new(),
-        block_types: Vec::new(),
-        entry_point: "test.wasm".to_owned(),
-        network: Vec::new(),
-        extensions: Vec::new(),
-        block_agents: false,
-        sharing: false,
-        hosts: Vec::new(),
-        workers: Vec::new(),
-    }
-}

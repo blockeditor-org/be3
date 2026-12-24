@@ -12,7 +12,6 @@ use uuid::Uuid;
 pub mod accounts;
 pub mod app_graph;
 pub mod apps;
-#[cfg(any(be_guest, test))]
 mod asks;
 mod changes;
 pub mod conflicts;
@@ -44,7 +43,6 @@ mod worker;
 
 #[cfg(be_guest)]
 mod guest;
-#[cfg(be_guest)]
 pub mod instance;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
@@ -420,7 +418,7 @@ struct Stack {
     #[cfg_attr(be_guest, allow(dead_code))]
     changed: Arc<std::sync::Condvar>,
     /// The stack's clock (`Config::clock`), which a wait on the worker's answer measures its
-    /// patience on (`wait_for_answer`, and a guest's `stop_and_wait`).
+    /// patience on (`wait_for_answer`, and `stop_and_tell`).
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
     clock: be_block_client::Clock,
     #[cfg(any(not(target_arch = "wasm32"), be_guest))]
@@ -1036,12 +1034,11 @@ pub fn stop_and_wait() {
     platform::wait_for_stopped();
 }
 
-/// Stops the stack, as `stop` does natively, waiting as a guest can for the server to order the
+/// Stops the stack for the instance that serves it, waiting as a guest can for the server to order the
 /// edits on their way to it, and beside that for the outbox to drain while it is connected, for
 /// as long as a flush may take. Answers once its worker ended, having kept what open replicas
 /// held, so its spawner may let the instance go (`be3:stack`'s `stop`): with what it left.
-#[cfg(be_guest)]
-pub async fn stop_and_wait() -> be_wasm_stack_api::StackStopped {
+pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
     let running = stack()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

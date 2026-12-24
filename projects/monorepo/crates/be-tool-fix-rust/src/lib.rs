@@ -1,3 +1,4 @@
+mod unrun_tests;
 mod unsafe_tags;
 
 use ra_ap_syntax::ast::{self, AstNode, HasAttrs, HasModuleItem, HasName, HasVisibility};
@@ -9,6 +10,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
+pub use unrun_tests::TestTargets;
 pub use unsafe_tags::{UnsafeSite, unsafe_sites};
 
 /// What a project adds to the fixes: rules of its own over each Rust file, and a formatter.
@@ -17,6 +19,12 @@ pub trait Rules: Sync {
     /// The problems in one file, `relative` being its path from the root, each a line.
     fn violations(&self, _tree: &SourceFile, _source: &str, _relative: &str) -> Vec<String> {
         Vec::new()
+    }
+
+    /// What the test targets of the crate in the directory named `crate_name` are built for:
+    /// Linux alone, with no cfg of the project's own, unless said.
+    fn test_targets(&self, _crate_name: &str) -> TestTargets {
+        TestTargets::default()
     }
 
     /// `source` formatted, or as it is.
@@ -232,6 +240,13 @@ fn find_violations(root: &Path, rules: &dyn Rules) -> Result<Vec<String>, Box<dy
     test_directories.sort_unstable();
     test_directories.dedup();
     for directory in test_directories {
+        let crate_name = directory
+            .ancestors()
+            .find(|above| above.join("src").is_dir())
+            .and_then(Path::file_name)
+            .unwrap_or_default();
+        let targets = rules.test_targets(&crate_name.to_string_lossy());
+        violations.extend(unrun_tests::unrun_tests(root, &directory, targets)?);
         let aggregator = directory.with_extension("rs");
         if !aggregator.exists() {
             continue;

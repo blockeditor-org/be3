@@ -29,6 +29,7 @@ be-sdk-type-api = { path = "../be-sdk-type-api" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 be-lib-build-id = { path = "../be-lib-build-id" }
 be-wasm-stack-api = { path = "../be-wasm-stack-api" }
+be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-password = { path = "../be-wasm-password" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-wasm-host-types = { path = "../be-wasm-host-types" }
@@ -51,10 +52,6 @@ be-host-shipped = { path = "../be-host-shipped" }
 be-wasm-host = { path = "../be-wasm-host" }
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 
-# A guest (the block stack's instance): its loop runs on its executor.
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-be-wasm-ops = { path = "../be-wasm-ops" }
-
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }
 be-wasm-guest-host = { path = "../be-wasm-guest-host" }
@@ -70,7 +67,6 @@ be-type-checklist = { path = "../be-type-checklist" }
 be-type-database = { path = "../be-type-database" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-block-fault-relay = { path = "../be-block-fault-relay" }
-be-wasm-ops = { path = "../be-wasm-ops" }
 be-type-bundle = { path = "../be-type-bundle" }
 be-type-image = { path = "../be-type-image" }
 be-type-presentation = { path = "../be-type-presentation" }

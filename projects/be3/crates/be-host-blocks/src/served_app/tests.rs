@@ -551,7 +551,7 @@ async fn hold(holds: Rc<Holds>) {
 }
 
 /// The app the tests' editors are of, granted nothing of its own.
-fn app() -> AppManifest {
+pub(crate) fn app() -> AppManifest {
     AppManifest {
         identity: be_sdk_api::AppIdentity {
             id: "be3.test".to_owned(),
