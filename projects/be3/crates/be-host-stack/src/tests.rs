@@ -51,6 +51,7 @@ mod a_catch_up_moves_its_watermark_only_past_blocks_that_were_put;
 mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
 mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
+mod a_chat_first_read_while_the_servers_store_fails_is_read_again;
 mod a_chat_message_notifies_the_members_away_who_want_it_through_the_server;
 mod a_chat_message_redacted_while_this_device_was_offline_is_not_found_once_it_reconnects;
 mod a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat;
@@ -62,6 +63,7 @@ mod a_chat_message_still_sending_shows_as_sending_after_a_restart;
 mod a_chat_message_told_before_a_restart_is_not_told_again;
 mod a_chat_message_unsent_across_a_restart_notifies_once_after_reconnecting;
 mod a_chat_opens_with_what_the_device_kept_and_says_when_it_kept_nothing;
+mod a_chat_whose_catching_up_was_cut_off_hears_the_rest_once_it_can;
 mod a_chats_messages_are_found_by_what_they_say_now;
 mod a_chats_unread_count_is_counted_from_its_head_and_the_accounts_reads;
 mod a_checklist_and_a_counter_are_held_by_one_peer;
@@ -243,7 +245,7 @@ mod an_index_over_the_merge_cap_is_left_alone_on_battery;
 mod an_invitation_code_opened_as_a_contact_link_is_refused;
 mod an_invitation_the_host_makes_opens_the_block_to_the_one_it_admits;
 mod an_invite_link_joins_the_organization_and_makes_the_two_contacts;
-mod an_open_chat_shows_every_message_appended_past_a_page_while_this_device_was_away;
+mod an_open_chat_far_behind_shows_the_newest_page_and_reads_the_rest_when_asked;
 mod an_open_editor_goes_on_from_the_servers_head_after_a_refusal;
 mod an_ordered_seal_set_aside_counts_once_when_its_restore_is_accepted;
 mod an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes;
@@ -411,6 +413,40 @@ impl Editor<be_type_chat::ChatContent> {
             })
             .collect()
     }
+}
+
+fn chat_message(body: &str) -> Vec<u8> {
+    let entry = be_type_chat::ChatEntry::Message {
+        time: 0,
+        body: body.to_owned(),
+        reply_to: None,
+        attachments: Vec::new(),
+    };
+    entry.encode()
+}
+
+/// A chat this device made that the server has.
+fn made_chat() -> Uuid {
+    let chat = Uuid::new_v4();
+    create(
+        chat,
+        be_type_chat::ChatContent::CONTENT_TYPE,
+        be_block_graph::BlockParent::Root,
+        be_block_content::BlockMetadata::named("Lunch"),
+        Some(be_type_chat::ChatContent::default().written()),
+        false,
+    );
+    flush_and_send();
+    chat
+}
+
+/// An editor of `chat` that asked for its newest messages, as the chat's app does.
+fn opened_chat(chat: Uuid) -> Editor<be_type_chat::ChatContent> {
+    let mut editor = Editor::attach_as(chat, "be3.chat");
+    editor.wait("was sent the chat", |_: &be_type_chat::ChatContent| true);
+    let (_, read) = editor.mirror.read_log(None, 100);
+    editor.send(read);
+    editor
 }
 
 impl<C: LiveEdit> Drop for Editor<C> {
@@ -1173,6 +1209,16 @@ impl Someone {
 }
 
 impl Harness {
+    /// Renames a table of the server's store, which then fails what needs it, or back.
+    fn rename_table(&self, from: &str, to: &str) {
+        rusqlite::Connection::open(self.server.directory().join("metadata.sqlite"))
+            .and_then(|database| {
+                database.busy_timeout(Duration::from_secs(10))?;
+                database.execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+            })
+            .expect("the table is renamed");
+    }
+
     fn personal(&self) -> Uuid {
         runtime()
             .block_on(crate::accounts::organizations(
@@ -1255,6 +1301,20 @@ struct Device {
 }
 
 impl Device {
+    /// Appends a message to `chat` for each of `bodies`, which the server takes.
+    fn say(&self, chat: Uuid, bodies: impl IntoIterator<Item = String>) {
+        let peer = std::sync::Arc::clone(&self.peer.borrow());
+        for body in bodies {
+            let said = chat_message(&body);
+            let appended = peer.append(chat, "be3.chat", &said, Default::default());
+            let appended = self.runtime.block_on(appended);
+            assert!(
+                matches!(appended, Ok(be_block_client::Appended::Logged { .. })),
+                "the server took {body}: {appended:?}"
+            );
+        }
+    }
+
     fn online(harness: &Harness) -> Self {
         Self::at(harness, harness.config(PathBuf::new()).socket_url())
     }

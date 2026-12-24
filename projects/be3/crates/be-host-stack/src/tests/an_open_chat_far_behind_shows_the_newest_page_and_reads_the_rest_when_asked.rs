@@ -3,12 +3,12 @@ use be_block_content::ChildChange;
 use be_type_chat::{ChatContent, ChatEntry};
 use be_type_workspace::WorkspaceContent;
 
-/// While this device is away, another appends more messages to an open chat than the server
-/// gives in one page of its log (`MAX_PAGE_ENTRIES`). Reconnecting, the device follows the log
-/// on from its kept head a page at a time (`Replicas::follow_logs`), and the open chat shows
-/// every message up to the last, as many as an editor holds.
+/// While this device is away, another appends more messages to an open chat than a page of its log.
+/// Reconnecting, the device follows the log (`Replicas::follow_logs`), and the open chat shows the
+/// newest page beside what it showed; what lies between comes as it is paged back to, until it
+/// holds every message, none lost.
 #[test]
-fn an_open_chat_shows_every_message_appended_past_a_page_while_this_device_was_away() {
+fn an_open_chat_far_behind_shows_the_newest_page_and_reads_the_rest_when_asked() {
     const PAST_A_PAGE: usize = be_server::log::MAX_PAGE_ENTRIES as usize + 5;
     let harness = Harness::relayed();
     harness.connect();
@@ -83,22 +83,22 @@ fn an_open_chat_shows_every_message_appended_past_a_page_while_this_device_was_a
     harness.relay().offline(false);
     retry_now();
     wait_until("reconnected", |shared| shared.connected);
-    // The editor holds the newest `LOG_HELD` entries: the last are those only the second page
-    // gives.
     let last = format!("away {}", PAST_A_PAGE - 1);
-    editor.until("heard the last message, past the first page", |editor| {
+    editor.until("heard the last message", |editor| {
         editor.messages().last() == Some(&last)
     });
     let messages = editor.messages();
-    assert_eq!(
-        messages.len(),
-        be_sdk_type_guest::editor::LOG_HELD,
-        "it holds as many as an editor does"
-    );
-    let first = 1 + PAST_A_PAGE - be_sdk_type_guest::editor::LOG_HELD;
-    assert_eq!(
-        messages.first(),
-        Some(&format!("away {}", first - 1)),
-        "every message in order, none lost between the pages"
-    );
+    assert_eq!(messages.first().map(String::as_str), Some("before"));
+    assert_eq!(messages.len(), 101, "what it showed, and the newest page");
+    while let Some(gap) = editor.mirror.log_gap() {
+        let from = gap.start.max(gap.end.saturating_sub(100));
+        let (_, read) = editor.mirror.read_log(Some(from), 100);
+        editor.send(read);
+        editor.until("read what lies between", |editor| {
+            editor.mirror.log_gap().is_none_or(|now| now.end < gap.end)
+        });
+    }
+    let every = (0..PAST_A_PAGE).map(|n| format!("away {n}"));
+    let every: Vec<String> = std::iter::once("before".to_owned()).chain(every).collect();
+    assert_eq!(editor.messages(), every);
 }

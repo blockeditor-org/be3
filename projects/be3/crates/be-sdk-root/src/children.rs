@@ -788,24 +788,38 @@ struct Pool {
     /// The editors the settle under way followed, in order: each is asked for its screens
     /// once every level was.
     settled: Vec<Rc<Editor>>,
-    /// How many editors are being opened that frames wait for (`Opening`), and who waits.
+    /// How many editors are being opened that frames wait for (`Opening`), since the frame that
+    /// last ended without them, counted by `left`, and who waits.
     openings: usize,
+    left: u64,
     waiting: Option<Waker>,
 }
 
 /// An editor being opened that the root's frames wait for as they wait for its apps' (`frames`),
 /// until it is dropped: what opening it asks of the stack and the sandbox is answered at once, so
 /// it is asked for its first frame in the frame that placed it. One whose app has yet to start is
-/// not waited for.
-struct Opening;
+/// not waited for, nor one that a frame waited for until its deadline (`left`): the frames after go
+/// on without it, and the root is woken once it opened.
+struct Opening(u64);
 
 impl Opening {
     fn new() -> Self {
-        POOL.with_borrow_mut(|pool| pool.openings += 1);
-        Self
+        POOL.with_borrow_mut(|pool| {
+            pool.openings += 1;
+            Self(pool.left)
+        })
     }
 
-    /// Whether any is left.
+    /// Has no frame wait any more for those being opened now: one did until its deadline.
+    fn leave() {
+        POOL.with_borrow_mut(|pool| {
+            pool.left += 1;
+            pool.openings = 0;
+            pool.waiting = None;
+        });
+    }
+
+    /// Whether any is waited for.
     fn any() -> bool {
         POOL.with_borrow(|pool| pool.openings > 0)
     }
@@ -829,6 +843,9 @@ impl Opening {
 impl Drop for Opening {
     fn drop(&mut self) {
         let waiting = POOL.with_borrow_mut(|pool| {
+            if self.0 != pool.left {
+                return None;
+            }
             pool.openings -= 1;
             pool.waiting.take_if(|_| pool.openings == 0)
         });
@@ -4612,6 +4629,9 @@ pub async fn frame_rounds(
             }
         }
         let in_time = frames(asked, now, deadline.as_mut()).await;
+        if !in_time {
+            Opening::leave();
+        }
         settle();
         if !in_time {
             return;

@@ -14,16 +14,7 @@ fn a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds() {
     outside.add(4);
     outside.seal();
     outside.leave();
-    let database = harness.server.directory().join("metadata.sqlite");
-    let rename = |from: &str, to: &str| {
-        rusqlite::Connection::open(&database)
-            .and_then(|database| {
-                database.busy_timeout(Duration::from_secs(10))?;
-                database.execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
-            })
-            .expect("the table is renamed");
-    };
-    rename("block_journals", "lost_journals");
+    harness.rename_table("block_journals", "lost_journals");
     let mut editor = Editor::<CounterContent>::attach(block);
     for (wait, failed) in [(5, false), (10, false), (20, true)] {
         let due = harness.clock.now() + Duration::from_secs(wait);
@@ -35,7 +26,7 @@ fn a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds() {
         assert!(editor.mirror.content().is_none(), "it shows as loading");
         assert_eq!(editor.mirror.failure().is_some(), failed);
         if failed {
-            rename("lost_journals", "block_journals");
+            harness.rename_table("lost_journals", "block_journals");
         }
         harness.clock.advance(Duration::from_secs(wait));
     }
