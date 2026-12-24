@@ -4192,7 +4192,7 @@ fn ProjectTree() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "Click a row to select it, with Ctrl or Shift to select several. Drag rows to move them, or press F2 to rename one."
+                "Click a row to select it, with Ctrl or Shift to select several, or hold a finger on one and tap others. Drag rows to move them, or press F2 to rename one."
             </Text>
             <LabelledSwitch
                 @test_id="demo.tree.comfortable"
