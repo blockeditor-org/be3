@@ -158,7 +158,6 @@ fn hosted_by_root() -> DockHosted {
     DockHosted {
         layout: DockLayout {
             tree: spliced.tree.clone(),
-            homes: Vec::new(),
             bars: Vec::new(),
             outside: Vec::new(),
             unlocked: Vec::new(),

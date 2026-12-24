@@ -1,6 +1,6 @@
 use super::*;
 use beui::PointerButton;
-use beui::dock::{DockHome, DockingSnapshot};
+use beui::dock::{DockLock, DockingSnapshot};
 use beui::native::with_reactive_scope;
 use beui_host::native::testing::Target;
 use std::cell::Cell;
@@ -136,11 +136,12 @@ fn a_nested_dock_saved_with_a_tab_moved_out_comes_back_once_it_joins_again() {
     let focused = with_reactive_scope(reopened.document_mut(), || layout.focused());
     assert_eq!(focused, Some(1), "showing the host tab shows its group");
     let state = with_reactive_scope(reopened.document_mut(), || layout.state().get_untracked());
-    let group = state
-        .find_group("joined:1")
-        .expect("the inner dock joined again");
     assert!(
-        !state.is_locked(&DockHome::Group(group)),
+        state.find_group("joined:1").is_some(),
+        "the inner dock joined again"
+    );
+    assert!(
+        !state.is_locked(&DockLock::Group("joined:1".to_owned())),
         "the group comes back unlocked"
     );
 }

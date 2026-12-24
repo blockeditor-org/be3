@@ -8,10 +8,7 @@ fn a_tab_declared_later_in_a_locked_pane_is_locked_to_its_area() {
 
     assert_eq!(leaf_of(&state, 11), leaf_of(&state, 10));
     assert!(state.is_tab_locked(TabId::new(11)));
-    assert_eq!(
-        state.home(TabId::new(11)),
-        Some(DockHome::Area("editors".to_owned()))
-    );
+    assert_eq!(state.area_of(leaf_of(&state, 11)), Some("editors"));
     let files = leaf_of(&state, 1);
     assert!(!state.admits(
         Entry::Tab(TabId::new(11)),

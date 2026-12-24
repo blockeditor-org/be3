@@ -33,7 +33,6 @@ fn hosted(bar: u64) -> DockUpdate {
                 ],
                 focus: Some(stage.clone()),
             },
-            homes: Vec::new(),
             unlocked: Vec::new(),
             compact: Vec::new(),
             auto_hidden: Vec::new(),

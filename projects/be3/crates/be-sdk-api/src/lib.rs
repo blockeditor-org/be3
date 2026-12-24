@@ -1501,20 +1501,12 @@ pub mod types {
         pub bars: Vec<DockBar>,
     }
 
-    /// Where a tab moved out of its area belongs: a locked area, by its
-    /// key, or a pinned group, by its key.
+    /// A part of a dock that locks: an area or a pinned group, by its key.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockPlace {
         Area(String),
         Group(String),
-    }
-
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockHome {
-        pub tab: DockTabPath,
-        pub place: DockPlace,
     }
 
     /// Where a bar of the layout sits now; `owner` as in `dock-bar`.
@@ -1571,15 +1563,14 @@ pub mod types {
     }
 
     /// A dock as its holder holds it, which it hands back to `restore`.
-    /// `unlocked` names the areas and pinned groups the user unlocked: their
-    /// tabs may leave and, for an area, other tabs may come in.
+    /// `unlocked` names the areas and pinned groups the user unlocked: what
+    /// lies in one may leave, and other tabs may come into it.
     /// `auto-hidden` names the bands that hide until they are revealed, where
     /// the dock offers that.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockLayout {
         pub tree: DockTree,
-        pub homes: Vec<DockHome>,
         pub bars: Vec<DockPlacedBar>,
         pub outside: Vec<DockOutside>,
         pub unlocked: Vec<DockPlace>,
@@ -5391,11 +5382,11 @@ pub use types::{
     DockAlign, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace,
     DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted,
     DockCompact, DockCover, DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage,
-    DockEdge, DockGroup, DockHold, DockHome, DockHosted, DockHostedArea, DockItem, DockItemKind,
-    DockLayout, DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane,
-    DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped,
-    DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockWindow, DockWindowAt,
-    DockWindowOpening, DockWindowPlace,
+    DockEdge, DockGroup, DockHold, DockHosted, DockHostedArea, DockItem, DockItemKind, DockLayout,
+    DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPicture,
+    DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit,
+    DockSplitSize, DockTab, DockTabPath, DockTree, DockWindow, DockWindowAt, DockWindowOpening,
+    DockWindowPlace,
 };
 pub use types::{DockChildRequest, DockDeclaredChild, DockInstanceRequest, DockUpdate};
 pub use types::{
