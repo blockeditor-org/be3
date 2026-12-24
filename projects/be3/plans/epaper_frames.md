@@ -73,6 +73,8 @@ bringing a window to the front, which no test judges.
    - **What is chosen in a menu shows a frame after the menu closed**, under `--desktop`: New in My
      files… closes its sheet, draws a frame without it, and only then opens the block picker's, and
      a type chosen there draws one before its editor.
+   - **A pass of the root begun past its frame's deadline** leaves an opening begun just before it to
+     no frame's wait (be-sdk-root's `frame_rounds`): it shows whenever it is up.
    - **Importing a picture** takes 4 to 7 heavy frames.
 10. **A raised window's grip draws once.** Raising a window from its chip draws each area once but
     its tab bar's grip, which is drawn as focused and a frame later as not, once the dock inside

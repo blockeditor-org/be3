@@ -90,12 +90,13 @@ fn an_open_chat_far_behind_shows_the_newest_page_and_reads_the_rest_when_asked()
     let messages = editor.messages();
     assert_eq!(messages.first().map(String::as_str), Some("before"));
     assert_eq!(messages.len(), 101, "what it showed, and the newest page");
-    while let Some(gap) = editor.mirror.log_gap() {
+    while let Some(gap) = editor.mirror.log_gaps().pop() {
         let from = gap.start.max(gap.end.saturating_sub(100));
         let (_, read) = editor.mirror.read_log(Some(from), 100);
         editor.send(read);
         editor.until("read what lies between", |editor| {
-            editor.mirror.log_gap().is_none_or(|now| now.end < gap.end)
+            let now = editor.mirror.log_gaps().pop();
+            now.is_none_or(|now| now.end < gap.end)
         });
     }
     let every = (0..PAST_A_PAGE).map(|n| format!("away {n}"));

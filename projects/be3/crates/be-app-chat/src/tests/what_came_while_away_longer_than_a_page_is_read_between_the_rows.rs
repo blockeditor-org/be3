@@ -17,15 +17,15 @@ fn what_came_while_away_longer_than_a_page_is_read_between_the_rows() {
     chat.run();
     let shown = |chat: &Harness, row: u64| chat.editor.shown(&format!("chat.message.{row}"));
     assert!(shown(&chat, 0) && shown(&chat, 1) && shown(&chat, 152));
-    assert!(!shown(&chat, 151) && chat.editor.shown("chat.gap"));
+    assert!(!shown(&chat, 151) && chat.editor.shown("chat.gap.2"));
     chat.snapshot("a_chat_with_messages_missing_between_its_rows");
 
-    chat.click("chat.gap");
+    chat.click("chat.gap.2");
     assert!(shown(&chat, 0) && shown(&chat, 52) && !shown(&chat, 51));
     chat.editor
         .scroll("chat.message.52", vec2(0.0, -1_000_000.0));
     chat.run();
-    chat.click("chat.gap");
-    assert!(!chat.editor.shown("chat.gap") && !chat.editor.shown("chat.older"));
+    chat.click("chat.gap.2");
+    assert!(!chat.editor.shown("chat.gap.2") && !chat.editor.shown("chat.older"));
     assert_eq!(chat.bodies().len(), 153);
 }

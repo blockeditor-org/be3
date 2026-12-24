@@ -25,7 +25,12 @@ fn earlier_messages_are_read_a_page_at_a_time() {
     while first > 0 {
         top(&mut chat, first);
         assert!(chat.editor.shown("chat.older"));
+        let (read, at) = (
+            format!("chat.message.{first}"),
+            chat.top(&format!("chat.message.{first}")),
+        );
         chat.click("chat.older");
+        assert_eq!(chat.top(&read), at, "what was read stays where it was");
         first = first.saturating_sub(100);
         assert!(
             chat.editor.shown(&format!("chat.message.{first}")),
