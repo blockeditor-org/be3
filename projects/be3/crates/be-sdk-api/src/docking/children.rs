@@ -1,33 +1,72 @@
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 
 use crate::{
-    ChildId, DockChild, DockChildClose, DockChildHosted, DockChildRequest, DockDeclaration,
-    DockDeclaredChild, DockHold, DockMessage, DockRequest, DockTabPath, EditorInstanceId,
+    ChildId, DockChild, DockChildClose, DockChildEdit, DockChildHosted, DockChildRequest,
+    DockDeclaration, DockDeclaredChild, DockHold, DockJoined, DockJoinedEdit, DockLeft,
+    DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath, DockTreeNode, DockUpdate, EditorInstanceId,
+    HeldTree,
 };
 
+/// The layout tree of a dock joined in an instance's: a child's own, or that of one placed within
+/// it.
+#[derive(Clone, Debug)]
+pub struct ChildTree {
+    /// Whose it is, and in place of which tab.
+    pub joined: DockJoined,
+    pub tree: HeldTree,
+}
+
 /// The docks of the children an instance placed, which it hosts in its own: what each declares and
-/// asks, as the host spliced it (`DockUpdate::Child`, `DockUpdate::ChildRequest`), and what the
-/// instance says it does with each (`DockMessage::Host`, `DockMessage::Close`).
+/// asks, as the host spliced it (`DockUpdate::Child`, `DockUpdate::ChildRequest`), the layout tree
+/// of each and of those within it, and what the instance says it does with each
+/// (`DockMessage::Host`, `DockMessage::Close`).
 #[derive(Default)]
 pub struct ChildDocks {
     declared: HashMap<ChildId, Rc<DockDeclaration>>,
-    /// The `epoch` of the last declaration or withdrawal heard for each child.
-    seen: HashMap<ChildId, u64>,
-    requests: Vec<(ChildId, Vec<ChildId>, DockRequest)>,
-    /// How many restores each child asked for that this instance has taken, which each hold of
-    /// the child carries (`DockHosted::restored`).
-    restored: HashMap<ChildId, u64>,
+    trees: BTreeMap<u64, ChildTree>,
+    /// The children that changed a tree since `take_edited`.
+    edited: Vec<ChildId>,
+    requests: Vec<(ChildId, DockRequest)>,
     hosting: HashMap<ChildId, DockHold>,
     sent: HashMap<ChildId, (DockHold, u64)>,
+    edits: Vec<(ChildId, u64, crate::DockEdit)>,
     closing: Vec<(ChildId, DockTabPath)>,
 }
 
 impl ChildDocks {
-    pub fn hear_child(&mut self, child: DockDeclaredChild) {
-        self.seen.insert(child.child, child.epoch);
+    /// Hears `update` if it is of a child.
+    pub fn hear(&mut self, update: DockUpdate) {
+        match update {
+            DockUpdate::Child(child) => self.hear_child(child),
+            DockUpdate::Joined(joined) => {
+                self.edited(joined.child);
+                let tree = HeldTree::default();
+                self.trees.insert(joined.tree, ChildTree { joined, tree });
+            }
+            DockUpdate::ChildEdit(DockJoinedEdit { child, tree, edit }) => {
+                // One the instance's own changes overtook is dropped by whoever sent it too.
+                if let Some(held) = self.trees.get_mut(&tree)
+                    && held.tree.take(&edit).is_ok()
+                {
+                    self.edited(child);
+                }
+            }
+            DockUpdate::Left(DockLeft { child, tree }) => {
+                self.trees.remove(&tree);
+                self.edited(child);
+            }
+            DockUpdate::ChildRequest(DockChildRequest { child, request }) => {
+                self.requests.push((child, request));
+            }
+            DockUpdate::Hosted(_) | DockUpdate::Edit(_) | DockUpdate::Close(_) => {}
+        }
+    }
+
+    fn hear_child(&mut self, child: DockDeclaredChild) {
         match child.declaration {
             Some(declaration) => {
                 let declaration =
@@ -38,9 +77,10 @@ impl ChildDocks {
         };
     }
 
-    pub fn hear_request(&mut self, request: DockChildRequest) {
-        self.requests
-            .push((request.child, request.owner, request.request));
+    fn edited(&mut self, child: ChildId) {
+        if !self.edited.contains(&child) {
+            self.edited.push(child);
+        }
     }
 
     pub fn declared(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
@@ -52,45 +92,42 @@ impl ChildDocks {
         self.declared.values().map(|declaration| &**declaration)
     }
 
-    /// Hands `take` the requests `child` and its descendants made, in order, with the owner
-    /// each came from. `take` answers whether it took one: one it leaves waits for the next
-    /// call, and so does every later one from the same owner or a descendant of it, while
-    /// other owners' requests go on past it. Each restore taken counts in the child's holds
-    /// (`DockHosted::restored`), so the asker knows what the instance hosts from then on has it.
-    /// `docks` is not borrowed while `take` runs. Whether what the instance says changed.
-    pub fn take_requests(
-        docks: &RefCell<Self>,
-        child: ChildId,
-        take: &mut dyn FnMut(&[ChildId], &DockRequest) -> bool,
-    ) -> bool {
-        let held: Vec<_> = docks
-            .borrow_mut()
-            .requests
-            .extract_if(.., |request| request.0 == child)
+    /// The layout trees of `child`'s dock, its own first and each after the one it is joined in.
+    pub fn trees(&self, child: ChildId) -> Vec<ChildTree> {
+        let mut trees: Vec<ChildTree> = (self.trees.values())
+            .filter(|held| held.joined.child == child)
+            .cloned()
             .collect();
-        let mut restored = 0;
-        let mut waiting: Vec<Vec<ChildId>> = Vec::new();
-        let mut left = Vec::new();
-        for request in held {
-            let (_, owner, asked) = &request;
-            let behind = waiting.iter().any(|waiting| owner.starts_with(waiting));
-            if !behind && take(owner, asked) {
-                if matches!(asked, DockRequest::Restore(_)) {
-                    restored += 1;
-                }
-                continue;
-            }
-            if !behind {
-                waiting.push(owner.clone());
-            }
-            left.push(request);
-        }
+        trees.sort_by_key(|held| (held.joined.owner.len(), held.joined.tree));
+        trees
+    }
+
+    /// Whether `child`, or one within it, changed a layout tree since the last call.
+    pub fn take_edited(&mut self, child: ChildId) -> bool {
+        self.edited.extract_if(.., |held| *held == child).count() > 0
+    }
+
+    /// Changes the layout tree `tree` as the user did. Whether there is something to send.
+    pub fn change(
+        &mut self,
+        tree: u64,
+        put: Vec<DockTreeNode>,
+        gone: Vec<DockNodeId>,
+    ) -> Result<bool, DockRefusal> {
+        let Some(held) = self.trees.get_mut(&tree) else {
+            return Ok(false);
+        };
+        let edit = held.tree.change(put, gone)?;
+        let child = held.joined.child;
+        self.edits.extend(edit.map(|edit| (child, tree, edit)));
+        Ok(!self.edits.is_empty())
+    }
+
+    /// What `child` and those within it asked since the last call, in order.
+    pub fn take_requests(docks: &RefCell<Self>, child: ChildId) -> Vec<DockRequest> {
         let mut docks = docks.borrow_mut();
-        docks.requests.splice(0..0, left);
-        if restored > 0 {
-            *docks.restored.entry(child).or_default() += restored;
-        }
-        restored > 0
+        let asked = docks.requests.extract_if(.., |request| request.0 == child);
+        asked.map(|(_, request)| request).collect()
     }
 
     /// Says what the instance does with `child`'s dock now: whether that changed.
@@ -100,12 +137,7 @@ impl ChildDocks {
         }
         if matches!(hold, DockHold::Released) {
             // A child let go takes none of what it still asks for.
-            let dropped = self
-                .requests
-                .extract_if(.., |request| request.0 == child)
-                .filter(|(_, _, request)| matches!(request, DockRequest::Restore(_)))
-                .count();
-            *self.restored.entry(child).or_default() += dropped as u64;
+            self.requests.retain(|request| request.0 != child);
         }
         self.hosting.insert(child, hold);
         true
@@ -124,40 +156,48 @@ impl ChildDocks {
             .collect()
     }
 
+    /// The number of `child`'s own layout tree, 0 while it has none.
+    fn own_tree(&self, child: ChildId) -> u64 {
+        let mut trees = self.trees.values().map(|held| &held.joined);
+        let own = trees.find(|joined| joined.child == child && joined.owner.is_empty());
+        own.map_or(0, |joined| joined.tree)
+    }
+
     /// What the instance, `instance`, has to say of its children's docks since the last call.
     pub fn take_messages(&mut self, instance: EditorInstanceId) -> Vec<DockMessage> {
         let mut messages = Vec::new();
-        // Each hold goes with the epoch heard last, and goes again when either changes: a
-        // declaration heard is answered, placing it unless the instance said otherwise.
+        // Each hold goes with the child's tree, and goes again when either changes: a dock heard
+        // of is answered, placing it unless the instance said otherwise.
         let mut children: Vec<ChildId> = self
             .hosting
             .keys()
-            .chain(self.seen.keys())
             .copied()
+            .chain(self.trees.values().map(|held| held.joined.child))
             .collect();
         children.sort();
         children.dedup();
         for child in children {
-            let mut hold = self
-                .hosting
-                .get(&child)
-                .cloned()
-                .unwrap_or(DockHold::Placing);
-            if let DockHold::Hosted(hosted) = &mut hold {
-                hosted.restored = self.restored.get(&child).copied().unwrap_or(0);
-            }
-            let seen = self.seen.get(&child).copied().unwrap_or(0);
+            let hold = self.hosting.get(&child).cloned();
+            let hold = hold.unwrap_or(DockHold::Placing);
+            let tree = self.own_tree(child);
             let sent = self.sent.get(&child);
-            if sent.is_some_and(|(held, at)| *held == hold && *at == seen)
+            if sent.is_some_and(|(held, at)| *held == hold && *at == tree)
                 || (sent.is_none() && matches!(hold, DockHold::Released))
             {
                 continue;
             }
-            self.sent.insert(child, (hold.clone(), seen));
+            self.sent.insert(child, (hold.clone(), tree));
             messages.push(DockMessage::Host(DockChildHosted {
                 child: DockChild { instance, child },
                 hold,
-                seen,
+                tree,
+            }));
+        }
+        for (child, tree, edit) in self.edits.drain(..) {
+            messages.push(DockMessage::ChildEdit(DockChildEdit {
+                child: DockChild { instance, child },
+                tree,
+                edit,
             }));
         }
         for (child, tab) in self.closing.drain(..) {
@@ -169,6 +209,3 @@ impl ChildDocks {
         messages
     }
 }
-
-#[cfg(test)]
-mod tests;

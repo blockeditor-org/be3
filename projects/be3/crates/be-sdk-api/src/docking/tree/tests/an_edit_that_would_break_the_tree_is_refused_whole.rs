@@ -6,7 +6,7 @@ fn an_edit_that_would_break_the_tree_is_refused_whole() {
     let before: Vec<_> = held.nodes().cloned().collect();
     let tab = |name: &str, parent: &str| {
         let at = DockNodePlace::At(0);
-        node(own(name), Some(&own(parent)), at, DockNodeKind::Tab(false))
+        node(own(name), Some(&own(parent)), at, DockNodeKind::Tab(DockTabHold::Locked))
     };
     let split = |name: &str, parent: &str| {
         let kind = DockNodeKind::Split(DockDirection::Vertical);

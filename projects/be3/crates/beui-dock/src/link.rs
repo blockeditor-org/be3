@@ -20,6 +20,9 @@ pub struct DockDeclaration {
     pub bars: Vec<DockDeclaredBar>,
     pub groups: Vec<DockDeclaredGroup>,
     pub hosts: Vec<DockDeclaredHost>,
+    /// The layout the dock takes with the declaration, whatever it was, where whoever declares it
+    /// has it from the docks' owners, counted from 1: it takes each once.
+    pub arranged: Option<(u64, DockState)>,
 }
 
 impl DockDeclaration {
@@ -373,6 +376,8 @@ pub(crate) struct Joined {
     pub(crate) bodies: RefCell<Option<DockBodies>>,
     pub(crate) events: RefCell<Option<Callback<DockHostEvent>>>,
     pub(crate) pending: RefCell<Option<DockState>>,
+    /// The count of the layout last declared (`DockDeclaration::arranged`).
+    arranged: Cell<u64>,
 }
 
 impl Joined {
@@ -792,6 +797,11 @@ impl JoinedLink {
 
 impl DockHostLink for JoinedLink {
     fn declare(&self, declaration: DockDeclaration) {
+        if let Some((count, layout)) = &declaration.arranged
+            && self.joined.arranged.replace(*count) != *count
+        {
+            *self.joined.pending.borrow_mut() = Some(layout.clone());
+        }
         *self.joined.declaration.borrow_mut() = Some(declaration);
         if !self.hidden.get() {
             self.join();

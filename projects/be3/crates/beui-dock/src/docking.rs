@@ -626,6 +626,7 @@ impl AnyDockingLayout {
             bars,
             groups,
             hosts,
+            arranged: None,
         }
     }
 
