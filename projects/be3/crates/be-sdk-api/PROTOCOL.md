@@ -580,7 +580,7 @@ own content band, which is what a tab of its own means.
 Docks cross apps the way windows do: one root dock, the outermost, holds
 the only dock state and draws every tab bar, splitter and drag; a dock nested
 in it only declares its own tree and draws its tab bodies (`dock-message`,
-`dock-update` in `dock`, records at the end of `types`). An instance
+`dock-update`, records at the end of `types`, the second told as a `surface-event`). An instance
 that places a child in the body of one of its dock's tabs names that tab
 (`child-placement.docks`); the host then requests the child's frame with
 `screen-request.docked`, and the child's dock declares itself

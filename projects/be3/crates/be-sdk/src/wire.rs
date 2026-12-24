@@ -300,6 +300,11 @@ impl Guest for Exports {
             SurfaceEvent::ChildGrabbed(grab) => {
                 wire.call(instance, move |session| session.child_grabbed(grab));
             }
+            SurfaceEvent::Docks(updates) => {
+                wire.call(instance, move |session| {
+                    session.host().receive_dock_updates(updates);
+                });
+            }
             SurfaceEvent::Drag(drag) => {
                 wire.call(instance, move |session| {
                     session.drag_heard(crate::DragHeard::Over(drag));

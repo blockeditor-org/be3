@@ -1788,13 +1788,6 @@ pub mod stack {
         /// encoding), as be-host asks its shell when its menu opens one: the root asks the
         /// editor showing its session's block. The stack drops a panel it cannot read.
         async fn show_panel(instance: u64, editor: u64, panel: Vec<u8>);
-        /// Hands the editor `editor`, opened in the root's `instance`, the dock
-        /// updates the root's docks made for it (projects/be3/guides/apps/children.md, Docks
-        /// across apps), in order: the app protocol's `list<dock-update>`
-        /// (be-sdk-api's `DockUpdate`) in be-wasm-ops' encoding
-        /// (`be_wasm_ops::encode`), as `fonts` is. The stack answers the editor's
-        /// `dock-watch` with them, as it does those of its own docks.
-        async fn dock(instance: u64, editor: u64, updates: Vec<u8>);
     }
 }
 

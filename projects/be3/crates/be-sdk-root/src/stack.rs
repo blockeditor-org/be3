@@ -988,10 +988,6 @@ impl Stack {
     pub fn show_panel(&self, instance: u64, editor: u64, panel: Vec<u8>) -> Answer<()> {
         self.ask(|connection| stack::show_panel(connection, instance, editor, panel))
     }
-
-    pub fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> Answer<()> {
-        self.ask(|connection| stack::dock(connection, instance, editor, updates))
-    }
 }
 
 /// A block's kept thumbnail, offered to a placer (projects/be3/guides/blocks/host.md, "Thumbnails").

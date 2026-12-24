@@ -987,16 +987,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         }
     }
 
-    fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>) {
-        let Some(app) = self.served.get_mut(&instance) else {
-            return;
-        };
-        // A root that encodes what no editor can read has nothing to hand it.
-        if let Some(updates) = be_sdk_api::ops::decode::<Vec<be_sdk_api::DockUpdate>>(&updates) {
-            app.dock(EditorInstanceId(editor), updates);
-        }
-    }
-
     fn changed_block_types(&mut self) -> Option<be_wasm_stack_api::BlockCatalog> {
         let apps = be_host_stack::apps::apps();
         if !self.catalog_of.changed(&apps) {

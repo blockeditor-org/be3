@@ -63,7 +63,7 @@ pub enum AppCall {
         request: be_sdk_api::accessibility::ActionRequest,
     },
     Paintings,
-    /// What the person did with an editor where the host shows it.
+    /// What happened to an editor where the host shows it.
     Surface(EditorInstanceId, SurfaceEvent),
 }
 
@@ -76,7 +76,6 @@ pub enum EditorCall {
         open: be_sdk_api::ops::MethodId,
         value: std::sync::Arc<Vec<u8>>,
     },
-    Dock(be_sdk_api::DockUpdate),
 }
 
 #[derive(Clone, Debug, PartialEq)]

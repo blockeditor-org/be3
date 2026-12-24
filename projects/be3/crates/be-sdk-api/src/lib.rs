@@ -1810,6 +1810,58 @@ pub mod types {
         Host(DockChildHosted),
         Close(DockChildClose),
     }
+
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockHostedView {
+        pub view: crate::ViewId,
+        pub hosted: Option<DockHosted>,
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockClosedTab {
+        pub view: crate::ViewId,
+        pub tab: DockTabPath,
+    }
+
+    /// A docked child's dock, or its withdrawal. `epoch` grows with every
+    /// one the host sends for the child, and the instance names the last it
+    /// heard in each `dock-child-hosted` for the child, so the host can tell
+    /// an answer to this one from one sent before it arrived.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockDeclaredChild {
+        pub child: crate::ChildId,
+        pub declaration: Option<DockDeclaration>,
+        pub epoch: u64,
+    }
+
+    /// `owner` leads from the child to the instance that asked, whose
+    /// spliced group a `restore` replaces; the request's paths and keys are
+    /// the child's.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockChildRequest {
+        pub child: crate::ChildId,
+        pub owner: Vec<crate::ChildId>,
+        pub request: DockRequest,
+    }
+
+    /// For a docked view of the instance: what the root shows of its own
+    /// tabs (`none` until the root hosts it, and again once it lets go) and
+    /// the user closing one of them. For the root, of each docked child it
+    /// placed: the child's latest declaration with its descendants' spliced
+    /// in (`none` once it withdrew it or closed), and what the child or a
+    /// descendant asks of the dock.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockUpdate {
+        Hosted(DockHostedView),
+        Close(DockClosedTab),
+        Child(DockDeclaredChild),
+        ChildRequest(DockChildRequest),
+    }
 }
 
 /// What an app describes to assistive technology, and what it is asked to
@@ -2843,7 +2895,7 @@ pub mod shell_types {
         pub edge: Option<super::types::WindowEdge>,
     }
 
-    /// Something the person did with an editor where the host shows it
+    /// Something that happened to an editor where the host shows it
     /// (`app.surface-event`).
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
@@ -2870,6 +2922,10 @@ pub mod shell_types {
         /// The user ended the full screen the editor asked for: pressed Escape
         /// or back. The editor asks for it no longer (`editor-state.presents`).
         StopPresenting,
+        /// What the root's docks have for the editor, in order: of the docks it declares, and of
+        /// the docks of the children it placed. What it says back travels in its frames, as
+        /// `dock-message`s.
+        Docks(Vec<crate::DockUpdate>),
     }
 
     /// Something that happened to what an editor edits.
@@ -3667,7 +3723,8 @@ pub mod app {
         /// The host follows it with a `draw`, so the app need not call
         /// `frame-needed` for it.
         async fn node_action(screen: crate::ScreenId, request: ActionRequest);
-        /// Tells an editor the host shows what the person did with it there.
+        /// Tells an editor the host shows what happened to it there. A `draw` that follows is
+        /// laid out with it.
         async fn surface_event(instance: crate::EditorInstanceId, event: SurfaceEvent);
         /// The screens the host shows, replacing the ones it showed before.
         async fn screens(screens: Vec<ScreenRequest>);
@@ -4250,80 +4307,6 @@ pub mod contacts {
         #[constructor]
         fn new();
         async fn next(&self) -> Vec<HostContact>;
-    }
-}
-
-/// What the host tells an editor instance about the docks it declares and
-/// the docks of the children it placed. What the instance says back travels
-/// in its frames, as `dock-message`s.
-#[be_wasm_ops::interface(package = "be3:app")]
-pub mod dock {
-    pub use super::types::DockDeclaration;
-    pub use super::types::DockHosted;
-    pub use super::types::DockRequest;
-    pub use super::types::DockTabPath;
-    use be_wasm_schema::Schema;
-
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockHostedView {
-        pub view: crate::ViewId,
-        pub hosted: Option<DockHosted>,
-    }
-
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockClosedTab {
-        pub view: crate::ViewId,
-        pub tab: DockTabPath,
-    }
-
-    /// A docked child's dock, or its withdrawal. `epoch` grows with every
-    /// one the host sends for the child, and the instance names the last it
-    /// heard in each `dock-child-hosted` for the child, so the host can tell
-    /// an answer to this one from one sent before it arrived.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockDeclaredChild {
-        pub child: crate::ChildId,
-        pub declaration: Option<DockDeclaration>,
-        pub epoch: u64,
-    }
-
-    /// `owner` leads from the child to the instance that asked, whose
-    /// spliced group a `restore` replaces; the request's paths and keys are
-    /// the child's.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockChildRequest {
-        pub child: crate::ChildId,
-        pub owner: Vec<crate::ChildId>,
-        pub request: DockRequest,
-    }
-
-    /// For a docked view of the instance: what the root shows of its own
-    /// tabs (`none` until the root hosts it, and again once it lets go) and
-    /// the user closing one of them. For the root, of each docked child it
-    /// placed: the child's latest declaration with its descendants' spliced
-    /// in (`none` once it withdrew it or closed), and what the child or a
-    /// descendant asks of the dock.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum DockUpdate {
-        Hosted(DockHostedView),
-        Close(DockClosedTab),
-        Child(DockDeclaredChild),
-        ChildRequest(DockChildRequest),
-    }
-
-    /// The dock updates of an instance. `next` answers with every update
-    /// since the last answer, in order, except that a `hosted` for a view
-    /// or a `child` for a child replaces one still waiting, at the end.
-    #[resource]
-    pub trait DockWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Vec<DockUpdate>;
     }
 }
 
@@ -5223,7 +5206,6 @@ pub mod editor_app {
         Network(network::embed::Call),
         Account(account::embed::Call),
         Contacts(contacts::embed::Call),
-        Dock(dock::embed::Call),
         Windows(desktop::windows::embed::Call),
         Input(desktop::input::embed::Call),
         Displays(desktop::displays::embed::Call),
@@ -5349,8 +5331,6 @@ pub use blocks::{
     VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
-pub use dock::guest::DockWatch;
-pub use dock::{DockChildRequest, DockClosedTab, DockDeclaredChild, DockHostedView, DockUpdate};
 pub use host_services::{
     AccessGrant, AccessListing, BlockAgent, ImportedBlock, LinkAdmits, OfferedLevel, PastedBlock,
     Revision, RevisionsPage, ShareLink, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
@@ -5386,6 +5366,7 @@ pub use types::{
     DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize,
     DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
 };
+pub use types::{DockChildRequest, DockClosedTab, DockDeclaredChild, DockHostedView, DockUpdate};
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,
     WindowResizeBegin,

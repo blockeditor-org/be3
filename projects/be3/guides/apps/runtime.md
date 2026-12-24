@@ -560,8 +560,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
     (`be_sdk_root::closes_answered`), then on the stack's instance, and once that takes a while says
     for what, with a way to close anyway. After half a minute the root gives up on the close and takes the grant back; a
     toast says the app's last changes may be lost, as when it stops without answering;
-  - what the root shows of an editor's children, what it saw of them and what its docks have
-    for the editor, the instance tells the editor (`show-children`, `tell-placer`, `dock`;
+  - what the root shows of an editor's children and what it saw of them the instance tells
+    the editor (`show-children`, `tell-placer`;
     projects/be3/guides/apps/children.md, Under a root).
 
   The grants of an instance that stops end with it, so its editors detach from their blocks'

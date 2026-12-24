@@ -570,26 +570,33 @@ impl Root {
     /// asked for a frame for `time`, which waits for them until the frame's deadline at the
     /// latest. The layers showing its screen and its children where it placed them.
     pub(super) async fn session_frame(&self, time: Duration) -> Vec<Layer> {
-        let (app, children) = match &*self.session.borrow() {
-            Some(Session {
-                state: Showing::Running(hosted),
-                children,
-                ..
-            }) => (hosted.app.clone(), children.frame(time, &hosted.app)),
-            _ => return Vec::new(),
-        };
-        let deadline = std::pin::pin!(host::deadline());
-        let drawn = std::pin::pin!(async move {
-            let children = std::pin::pin!(children);
-            let session = std::pin::pin!(app.frame(time));
-            both(session, children).await;
-        });
-        first(drawn, deadline).await;
-        // What the editors placed in the frames just awaited is settled before it is drawn, as
-        // be-host lays out again with its apps' answers in the frame they answer: settled only
-        // from what had come by the frame's start, a child would show where it is placed now in
-        // this frame or the next by how soon its placer's app answered on its thread.
-        self.settle_session(time);
+        let mut deadline = std::pin::pin!(host::deadline());
+        for _ in 0..FRAME_ROUNDS {
+            let (app, children) = match &*self.session.borrow() {
+                Some(Session {
+                    state: Showing::Running(hosted),
+                    children,
+                    ..
+                }) => (hosted.app.clone(), children.frame(time, &hosted.app)),
+                _ => return Vec::new(),
+            };
+            let drawn = std::pin::pin!(async move {
+                let children = std::pin::pin!(children);
+                let session = std::pin::pin!(app.frame(time));
+                both(session, children).await;
+            });
+            let in_time = first(drawn, deadline.as_mut()).await;
+            // What the editors placed in the frames just awaited is settled before it is drawn,
+            // as be-host lays out again with its apps' answers in the frame they answer: settled
+            // only from what had come by the frame's start, a child would show where it is placed
+            // now in this frame or the next by how soon its placer's app answered on its thread.
+            self.settle_session(time);
+            // What that told an app is drawn in this frame too, while it has time left: a child
+            // at the size its placer gives it now, a tab's body with its tab.
+            if !in_time || !self.retold_session() {
+                break;
+            }
+        }
         let mut session = self.session.borrow_mut();
         let Some(Session {
             state: Showing::Running(hosted),
@@ -663,6 +670,18 @@ impl Root {
             layers.extend(escaping.presented);
         }
         layers
+    }
+
+    /// Whether settling the session told one of its apps something it has yet to draw.
+    fn retold_session(&self) -> bool {
+        match &*self.session.borrow() {
+            Some(Session {
+                state: Showing::Running(hosted),
+                children,
+                ..
+            }) => hosted.app.retold() || children.apps().iter().any(Embedded::retold),
+            _ => false,
+        }
     }
 
     /// The app showing the session's editor, by its handle, and the editor, while it runs.
@@ -995,6 +1014,12 @@ async fn both<A: Future, B: Future>(mut left: Pin<&mut A>, mut right: Pin<&mut B
     })
     .await;
 }
+
+/// How often one frame of the root asks its apps for theirs, each time for what the answers to the
+/// last had it tell them: as many as a tab opening in a joined dock takes from its placer's word
+/// (its placer hosts it, its body is placed there, and its own editor draws the body), so apps that
+/// answer each other for ever do not hold the frame.
+const FRAME_ROUNDS: usize = 4;
 
 /// Whether `left` finished before `right`, polling both until one does.
 async fn first<A: Future, B: Future>(mut left: Pin<&mut A>, mut right: Pin<&mut B>) -> bool {

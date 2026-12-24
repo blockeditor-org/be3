@@ -8,7 +8,6 @@ use be_host_stack::Device;
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::ChildStatus;
-use be_sdk_api::DockUpdate;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::EditorState;
 use be_sdk_api::ViewId;
@@ -326,17 +325,6 @@ impl<H: ServingHost + Default> ServedApp<H> {
         open: be_sdk_api::blocks::OpenRequest,
     ) {
         self.serving.show_block(instance, open);
-    }
-
-    /// Hands the editor `instance` the dock updates its root's docks made for it
-    /// (`be3:stack`'s `dock`), which answer its `dock-watch` with the next `step`.
-    pub fn dock(&mut self, instance: EditorInstanceId, updates: Vec<DockUpdate>) {
-        self.send(
-            updates
-                .into_iter()
-                .map(|update| Outbound::Editor(instance, EditorCall::Dock(update)))
-                .collect(),
-        );
     }
 
     /// Takes the frames the app sent for the editor `instance`, in order, whose answers the next

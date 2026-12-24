@@ -2171,9 +2171,8 @@ impl Children {
         }
     }
 
-    /// Hands the stack's instance what the docks have for each editor (`stack.dock`), and the
-    /// editors the asks for their docked children's details (`tell_editor`): after how their
-    /// children are (`tell_all`), so an app lays out once for both.
+    /// Tells the editors what the docks have for each, and the asks for their docked children's
+    /// details (`tell_editor`).
     fn tell_docks(&self, parent: &Embedded, docks: &mut Docks) {
         for app in &self.every_app(parent) {
             let key = app_key(app.instance());
@@ -2185,22 +2184,15 @@ impl Children {
                 }
             }
             for (editor, updates) in updates {
-                let told = crate::stack::reached(|stack| {
-                    stack.dock(app.instance(), editor.0, be_wasm_ops::encode(&updates))
-                });
-                be_wasm_ops::guest::spawn(async move {
-                    // A host that stopped answering stops the root too.
-                    let _ = told.await;
-                });
+                tell_editor(app.instance(), editor, SurfaceEvent::Docks(updates));
             }
             // An ask for a docked child's details goes to its placer.
             for (placer, child) in docks.take_details(&key) {
                 tell_editor(app.instance(), placer, SurfaceEvent::ChildDetails(child));
             }
         }
-        // Every app's updates were just handed to the stack, whose answer to an editor's dock
-        // watch wakes its app, and what the app lays out then reaches the root as any layout does
-        // (`Embedded::wants`): there is nothing left to mark.
+        // Every app was just told its updates, and what it lays out then reaches the root as any
+        // layout does (`Embedded::wants`): there is nothing left to mark.
         let _ = docks.take_changed();
     }
 
