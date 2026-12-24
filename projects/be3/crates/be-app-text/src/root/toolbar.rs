@@ -194,7 +194,7 @@ pub(crate) fn FormatBar(state: State, formats: Vec<Action>) -> NodeId {
         }
     };
     view! {
-        <DockBarSurface spacing=TOOLBAR_SPACING @test_id={"text.format"}>
+        <DockBarSurface spacing=TOOLBAR_SPACING @test_id={"text.format"}>||
             <Frame @test_id={"text.format.grip"}>
                 <DockBarGrip />
             </Frame>

@@ -132,7 +132,7 @@ fn MonthCell(
                     @test_id={format!("database-view.calendar.day.{day}")}
                     on_click={pick}
                     on_activate={pick}
-                >
+                >||
                     <Text style=TextStyle::CAPTION color={number_color}>
                         {date.day.to_string()}
                     </Text>
@@ -155,7 +155,7 @@ fn MonthCell(
                                     @test_id={format!("database-view.calendar.event.{row}")}
                                     on_click={open}
                                     on_activate={open}
-                                >
+                                >||
                                     <Text
                                         style=TextStyle::CAPTION
                                         color=TextColor::OnAccent

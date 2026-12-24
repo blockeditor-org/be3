@@ -7,8 +7,14 @@ the API.
 - Components and props state intent: a page, a section, a form field with its label, a list of
   items with an accessory, an empty state, a toolbar of actions, one choice among several, a
   button's role (primary, normal, destructive, cancel). The styled layer decides padding, widths
-  and how a choice is shown when there is no room. A button's look follows its role, which the
-  app states, not where it is placed.
+  and how a choice is shown when there is no room.
+- A button's look follows its role, which the app states, and its place, which it knows by itself.
+  In a bar, a `Toolbar` or a row it is plain: its label or glyph alone, filled when it is pointed
+  at, pressed, toggled or open. On its own, a dialog's or a form's, it is outlined. A primary or a
+  destructive button is filled in either. Its size is its place's too. What holds controls says
+  where they are (`Place`, inside the styled layer), and a dialog, a sheet or a popover opened from
+  a bar is a place of its own again. An app that lays out buttons beside what they act on puts them
+  in a `Toolbar`; no prop makes a button plain or smaller.
 - Where a concept has a semantic form, the prop takes it rather than geometry: a dialog is small,
   medium or large; a sheet has detents; spacing names a relationship (related, group, section) a
   terminal could turn into cells; a popover, tooltip or select is anchored to a node or opens at
@@ -39,6 +45,11 @@ free, and the styled layer can change its look without touching apps. Apps writt
 model each pick their own page padding, rebuild labelled fields and grouped lists by hand, and
 fix dialog widths in pixels, which is what the audit behind the plan found.
 
+A bar of outlined buttons is all outlines, and a plain button alone on a page does not look like
+one, so which of the two is right depends on the place and nothing else. While it was a role
+(`Quiet`) and a size, every caller picked both by hand: two bars or two rows rarely looked alike,
+and `Quiet` took the place of saying what the button means.
+
 ## Rejected
 
 - Tokens alone (projects/be3/decisions/beui_styled_components_take_design_tokens.md, which stays true inside styled; `Space::Md`, `Size::Custom`, `ColorRole::AccentHover`): they make pixels
@@ -46,8 +57,8 @@ fix dialog widths in pixels, which is what the audit behind the plan found.
 - No public prop taking any number, point, rectangle or colour, checked by a test. A point
   is the honest prop for a popover on a spot in a canvas, and a blanket ban pushes such cases
   into workarounds; the semantic forms above cover the cases that have one.
-- A button's quietness from its context (plain in a toolbar): an implicit look surprises; the
-  role says it.
+- A button's quietness as a role or a prop, so that no look is implicit: it was picked by hand at a
+  hundred places, and picked differently for the same place.
 - One `Choice` whose style is tabs, segments, radios or a menu: they share parts, not a
   component, since their roles differ.
 - Named aliases for list arrangements (`Row`, `Column`): see

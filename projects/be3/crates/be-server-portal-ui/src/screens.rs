@@ -142,7 +142,7 @@ fn Footer(page: Shown) -> NodeId {
             })}
             {shows_sign_out.then(|| view! {
                 <PortalForm action="/auth/logout" csrf={page.csrf()} code={page.code()}>
-                    <Submit label="Sign out" role=ButtonRole::Quiet wide=false />
+                    <Submit label="Sign out" wide=false />
                 </PortalForm>
             })}
         </List>
@@ -671,7 +671,7 @@ fn Approve(page: Shown) -> NodeId {
                         <Text style=TextStyle::CAPTION>"Not your account?"</Text>
                     </ListItem>
                     <PortalForm action="/auth/logout" csrf={page.csrf()} code={page.code()}>
-                        <Submit label="Use another account" role=ButtonRole::Quiet wide=false />
+                        <Submit label="Use another account" wide=false />
                     </PortalForm>
                 </List>
             </List>

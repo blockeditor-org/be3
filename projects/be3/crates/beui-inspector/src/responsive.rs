@@ -14,7 +14,6 @@ use beui_types::{Vec2, vec2};
 use beui_view::reactive::*;
 
 use super::State;
-use beui_view::types::{Align, Direction};
 
 pub const HEIGHT: f32 = 51.0;
 const PADDING: Space = Space::Md;
@@ -125,7 +124,7 @@ fn ResponsiveToolbar(
     view! {
         <List spacing=Space::None>
             <Frame fill=ColorRole::Surface padding=PADDING>
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                <Toolbar spacing=SPACING>||
                     <Frame width=DEVICE_WIDTH>
                         <Select
                             @node_ref=&device
@@ -177,7 +176,6 @@ fn ResponsiveToolbar(
                         @test_id={"inspector.responsive.rotate"}
                         glyph=ICON_ROTATE_CW_SQUARE
                         label="Rotate"
-                        role=ButtonRole::Quiet
                         on_click={move || state.value().update_screen(ScreenSimulation::rotated)}
                     />
                     <Frame width=ZOOM_WIDTH>
@@ -206,10 +204,9 @@ fn ResponsiveToolbar(
                         @test_id={"inspector.responsive.close"}
                         glyph=ICON_X
                         label="Close responsive design mode"
-                        role=ButtonRole::Quiet
                         on_click={move || state.value().simulate_screen(None)}
                     />
-                </List>
+                </Toolbar>
             </Frame>
             <Separator />
         </List>

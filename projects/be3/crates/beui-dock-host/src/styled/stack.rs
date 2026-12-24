@@ -1,4 +1,5 @@
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
+use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::Action;
 use beui_view::types::Overflow;
@@ -8,7 +9,6 @@ use crate::unstyled::{DockStackHandle, DockSwitcherCardHandle, DockSwitcherHandl
 use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
-use beui_components_styled::button::ButtonRole;
 use beui_components_styled::empty_state::EmptyState;
 use beui_components_styled::list_row::ListRow;
 use beui_components_styled::sheet::ModalSheet;
@@ -66,14 +66,15 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
             <Frame fill=ColorRole::Surface padding=BAR_PADDING @test_id={"dock.stack"}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
                     <Show value={backward}>
-                        <Button
-                            icon_only=true
-                            @test_id={"dock.back"}
-                            glyph=ICON_ARROW_LEFT
-                            label="Back"
-                            role=ButtonRole::Quiet
-                            on_click={back}
-                        />
+                        <AtPlace place=Place::Line>||
+                            <Button
+                                icon_only=true
+                                @test_id={"dock.back"}
+                                glyph=ICON_ARROW_LEFT
+                                label="Back"
+                                on_click={back}
+                            />
+                        </AtPlace>
                     </Show>
                     <ListItem grow=1.0>
                         <List spacing=Space::None>
@@ -298,6 +299,7 @@ fn DockSwitcherRow(handle: DockSwitcherCardHandle) -> NodeId {
 
 #[component]
 fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
+    provide_context(Place::Line);
     let DockSwitcherCardHandle {
         test_key: id,
         title,
@@ -333,7 +335,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                         @test_id={format!("dock.switcher.tab.{id}")}
                         label={title}
                         on_click={pick}
-                    >
+                    >||
                         <Frame padding={Padding::vertical(CARD_PADDING)}>
                             <List spacing=CARD_LINES>
                                 <List direction=Direction::Horizontal spacing=Space::None>
@@ -353,14 +355,12 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                             @test_id={close_id.clone()}
                             glyph=ICON_X
                             label="Close tab"
-                            role=ButtonRole::Quiet
                             on_click={close}
                         />
                     })}
                     <Show value={offered}>
                         <Button
                             icon_only=true
-                            role=ButtonRole::Quiet
                             @test_id={menu_id.clone()}
                             label="More"
                             glyph=ICON_ELLIPSIS_VERTICAL

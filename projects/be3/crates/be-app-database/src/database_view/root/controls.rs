@@ -3,7 +3,6 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_database::{ChoiceMark, choice_glyph};
 use be_type_database::database_schema::DatabaseField;
-use beui::Direction;
 use uuid::Uuid;
 
 pub const MARK: TextSize = TextSize::Sm;
@@ -46,12 +45,10 @@ pub fn ChoicePicker(
     let clear_id = format!("{picker_id}.clear");
     let option_id = picker_id.clone();
     view! {
-        <List direction=Direction::Horizontal spacing=Space::None>
+        <Toolbar spacing=Space::None>||
             <Button
                 label={label}
                 disabled={disabled}
-                role=ButtonRole::Quiet
-                size=ButtonSize::Compact
                 placeholder={move || option.with(Option::is_none)}
                 leading={view! {
                     <ChoiceMark option={option} size=MARK />
@@ -85,6 +82,6 @@ pub fn ChoicePicker(
                     />
                 }}
             />
-        </List>
+        </Toolbar>
     }
 }

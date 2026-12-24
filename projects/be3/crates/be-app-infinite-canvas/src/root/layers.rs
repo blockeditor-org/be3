@@ -99,15 +99,15 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
             <Frame fill={fill} radius=ROW_RADIUS>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                     <Interactive capture_presses=true>
-                        <Button
-                            icon_only=true
-                            glyph={glyph}
-                            label={toggle_label}
-                            size=ButtonSize::Small
-                            role=ButtonRole::Quiet
-                            @test_id={format!("infinite-canvas.layer.{id}.visibility")}
-                            on_click={toggle}
-                        />
+                        <Toolbar>||
+                            <Button
+                                icon_only=true
+                                glyph={glyph}
+                                label={toggle_label}
+                                @test_id={format!("infinite-canvas.layer.{id}.visibility")}
+                                on_click={toggle}
+                            />
+                        </Toolbar>
                     </Interactive>
                     <ListItem grow=1.0>
                         <Frame

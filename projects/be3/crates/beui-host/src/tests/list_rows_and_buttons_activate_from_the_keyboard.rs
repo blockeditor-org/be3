@@ -10,7 +10,7 @@ fn list_rows_and_buttons_activate_from_the_keyboard() {
     let (document, [_row, _button]) = toolbar_of(|| {
         [
             view! {
-                <ListRow on_click={move || count.update(|count| *count += 1)}>
+                <ListRow on_click={move || count.update(|count| *count += 1)}>||
                     <Text color=Color32::WHITE>"Row"</Text>
                 </ListRow>
             },

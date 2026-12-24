@@ -561,8 +561,8 @@ pub fn LayeredSettingsRow(
             note={note}
             menu_test_id={format!("{id}.menu")}
             menu={menu}
-        >
-            {children}
-        </SettingsRow>
+        >|| {
+            children
+        }</SettingsRow>
     }
 }

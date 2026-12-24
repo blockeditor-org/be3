@@ -244,7 +244,7 @@ where
             description={policy.description.to_owned()}
             separated={separated}
             locked={locked}
-        >
+        >||
             <ListItem grow=1.0>
                 <Select
                     width={Extent::fraction(1.0)}
@@ -309,7 +309,7 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
                             separated={move || index.get() != 0}
                             locked={fixed}
                             compact=true
-                        >
+                        >||
                             <Switch
                                 on={Binding::new(on, move |keep: bool| layered.set(&setting, Some(keep)))}
                                 label="Keep for offline use"

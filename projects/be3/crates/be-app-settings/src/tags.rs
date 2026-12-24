@@ -81,7 +81,7 @@ pub fn TagsView(editor: Editor) -> NodeId {
                 >|tag: Uuid|
                     <TagRow editor={editor} tag={tag} />
                 </ForEach>
-                <SettingsRow label="New tag">
+                <SettingsRow label="New tag">||
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <TextInput
                             value={Binding::new(name, move |text: String| name.set(text))}
@@ -135,7 +135,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
     };
     view! {
         <List spacing=Space::None>
-            <SettingsRow label={name} description={count}>
+            <SettingsRow label={name} description={count}>||
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <TagDot color={color} size=TextSize::Base />
                     <Frame width=NAME_WIDTH>
@@ -190,13 +190,8 @@ fn TaggedBlock(editor: Editor, block: Uuid) -> NodeId {
         }
     };
     view! {
-        <SettingsRow label={label} compact=true>
-            <Button
-                label="Open"
-                role=ButtonRole::Quiet
-                @test_id={format!("tags.block.{block}")}
-                on_click={open}
-            />
+        <SettingsRow label={label} compact=true>||
+            <Button label="Open" @test_id={format!("tags.block.{block}")} on_click={open} />
         </SettingsRow>
     }
 }

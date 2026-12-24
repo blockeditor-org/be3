@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::place::{AtPlace, Place};
 use beui_view::primitives::Interactive;
 use beui_view::types::icons::Glyph;
 
@@ -16,7 +17,7 @@ use crate::list::List;
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
 
-use crate::button::{Button, ButtonSize};
+use crate::button::Button;
 use crate::text::{Icon, Text, TextColor, TextSize};
 use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction};
@@ -143,26 +144,28 @@ fn TextInputFrame(
                     <Show value={move || clearable.get() && !empty.get()}>
                         <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
                             <Interactive capture_presses=true press_focus=false>
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_X
-                                    label="Clear"
-                                    size=ButtonSize::Small
-                                    on_click={clear}
-                                />
+                                <AtPlace place=Place::Row>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_X
+                                        label="Clear"
+                                        on_click={clear}
+                                    />
+                                </AtPlace>
                             </Interactive>
                         </Frame>
                     </Show>
                     <Show value={copyable}>
                         <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
                             <Interactive capture_presses=true press_focus=false>
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_COPY
-                                    label={copy_label}
-                                    size=ButtonSize::Small
-                                    on_click={copy}
-                                />
+                                <AtPlace place=Place::Row>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_COPY
+                                        label={copy_label}
+                                        on_click={copy}
+                                    />
+                                </AtPlace>
                             </Interactive>
                         </Frame>
                     </Show>

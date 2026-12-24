@@ -23,7 +23,7 @@ fn dragging_a_tab_onto_a_window_bar_moves_it_into_the_window() {
     let floated = harness.rect(dock_tab(harness.document(), dock, "Tab 2"));
 
     let tab = harness.center(dock_tab(harness.document(), dock, "Tab 1"));
-    harness.drag(tab, pos2(floated.right() + 20.0, origin.y + 10.0));
+    harness.drag(tab, pos2(floated.right() + 60.0, origin.y + 10.0));
     harness.frame(Vec::new());
 
     let state = harness.document().api::<DockApi>(dock).state();

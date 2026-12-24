@@ -19,7 +19,7 @@ fn a_list_row_activates_on_a_double_press_and_enter_and_reads_as_a_selected_opti
                 selected=true
                 on_click={move || clicks.update(|clicks| *clicks += 1)}
                 on_activate={move || activations.update(|activations| *activations += 1)}
-            >
+            >||
                 <Text color=Color32::WHITE>"Notes"</Text>
             </ListRow>
         }]

@@ -22,7 +22,7 @@ fn Tools(name: &'static str, group: u64, bar: WindowId, hits: Signal<Vec<&'stati
                 <Button @test_id={format!("{name}.page")} label="Page" />
             </Window>
             <Window id={bar} group={Some(group)} size={vec2(200.0, 40.0)}>|_: WindowHandle|
-                <Toolbar>
+                <Toolbar>||
                     <Button @test_id={name} label={name} />
                 </Toolbar>
             </Window>
