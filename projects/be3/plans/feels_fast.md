@@ -18,9 +18,36 @@ plan.
 | Opening something large | its first screen in 200 ms, and nothing blocks while the rest comes |
 | The network | nothing waits for it that this device can show itself |
 | Idle, whatever is open | no frames and no CPU |
+| Power | what an action costs in CPU, over every thread of be-host, is counted beside its time; nothing wakes that shows nothing |
 
 A step is every app's of one kind: while the stack's one thread is in a long step, no app reads or
 writes a block, so its steps matter most.
+
+## The core
+
+What comes first, before anything else in the app: the Linux desktop, the workspace UI, text, the canvas,
+and a deterministic game inside a canvas. They are to be as smooth, fast and sparing of power as they can
+be while they run in wasm, each app apart from the others: a cost that comes from that is made smaller,
+not avoided by moving code out of its app.
+
+Three ways of using them are measured whole, as a person goes through them, not only a gesture at a time.
+Each is a scenario of the suite beside `app-gestures`, and gives for each action when it was answered, its
+longest step and frame, the frames drawn, the CPU it took, and the wakeups in a minute of nothing:
+
+1. **Notes on a phone.** be-host on Linux at a phone's size, with touch and the on-screen keyboard: start,
+   the list, open a note, type a page, scroll it, search, go back, the app put away and brought back,
+   offline and on again. No emulator is needed; what only a device shows (its compositor, its battery)
+   is left out. A phone's cores are slower than the test machine's, so CPU counts for more than time.
+2. **The desktop to live in,** on an ordinary machine and at the PineNote's size and with its display:
+   windows and tabs dragged, docked, split, resized and switched between, the Apps panel, several displays,
+   a program's window beside the apps', an hour of it left alone.
+3. **One board that only grows.** A canvas that gets shapes, pictures, texts, notes and games day after day: open it, pan and zoom from
+   near to far, draw, add, move many, play a game in it while the rest stands still. What is out of view
+   costs nothing, so each action costs the same at 100, 10,000 and 100,000 things.
+
+Dragging a tab about and docking it has not been measured yet: a drag's frames draw the dock and what is
+dragged, no app lays out or draws until something it shows changed its size, and a drop is whole in one
+frame.
 
 ## Measured
 
