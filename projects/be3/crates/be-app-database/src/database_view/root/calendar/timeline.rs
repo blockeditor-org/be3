@@ -5,7 +5,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
 
-use super::{Event, assign_lanes, events_on, forward, today, weekday_abbreviation};
+use super::{Event, ITEM_PADDING, assign_lanes, events_on, forward, today, weekday_abbreviation};
 use beui::Direction;
 
 const HEADER_HEIGHT: Size = Size::Custom(22.0);
@@ -178,9 +178,14 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<usize>) -> CanvasIte
     view! {
         <CanvasItem x={x} y={y} width={width} height={height}>
             <Frame fill=ColorRole::Accent radius=Radius::Xs>
-                <ListRow @test_id={element_test_id} on_click={open} on_activate={open}>||
+                <Pressable
+                    label={title}
+                    padding=ITEM_PADDING
+                    @test_id={element_test_id}
+                    on_click={open}
+                >||
                     <Text style=TextStyle::CAPTION color=TextColor::OnAccent>{title}</Text>
-                </ListRow>
+                </Pressable>
             </Frame>
         </CanvasItem>
     }

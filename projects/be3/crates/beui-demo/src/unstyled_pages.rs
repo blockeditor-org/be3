@@ -86,9 +86,6 @@ pub(crate) fn PressingPage() -> NodeId {
             <Sample title="Toggle" code={vec![SquareCheckbox::SOURCE, SquareCheckboxFace::SOURCE]}>
                 <SquareCheckbox />
             </Sample>
-            <Sample title="List row" code={vec![OpenableFiles::SOURCE, FileRowFace::SOURCE]}>
-                <OpenableFiles />
-            </Sample>
             <Sample title="Link" code={vec![PlainLink::SOURCE, PlainLinkFace::SOURCE]}>
                 <PlainLink />
             </Sample>
@@ -1649,60 +1646,6 @@ fn PlainLinkFace(handle: LinkHandle) -> NodeId {
     view! {
         <Frame focus={focused} radius=Radius::Xs>
             <Text color=TextColor::Accent underline={underlined}>{label}</Text>
-        </Frame>
-    }
-}
-
-#[sample]
-#[component]
-fn OpenableFiles() -> NodeId {
-    let chosen = create_signal(0usize);
-    let opened = create_signal("Double-click a file, or press Enter on it".to_owned());
-    let row = move |index: usize, name: &'static str| {
-        let selected = create_memo(move || chosen.get() == index);
-        view! {
-            <unstyled::ListRow
-                selected={selected}
-                on_click={move || chosen.set(index)}
-                on_activate={move || opened.set(format!("Opened {name}"))}
-            >|handle: CompositeEntryHandle|
-                <FileRowFace handle selected name />
-            </unstyled::ListRow>
-        }
-    };
-    view! {
-        <List spacing=SECTION_SPACING>
-            <Frame width=PANEL_WIDTH>
-                <List spacing=Space::Xs2>
-                    {row(0, "notes.md")}
-                    {row(1, "budget.csv")}
-                    {row(2, "photo.png")}
-                </List>
-            </Frame>
-            <Text color=TextColor::Muted>{opened}</Text>
-        </List>
-    }
-}
-
-#[sample]
-#[component]
-fn FileRowFace(handle: CompositeEntryHandle, selected: Memo<bool>, name: &'static str) -> NodeId {
-    let CompositeEntryHandle {
-        hovered, focused, ..
-    } = handle;
-    let fill = create_memo(move || match (selected.get(), hovered.get()) {
-        (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::State(StateShade::Hover),
-        (false, false) => ColorRole::None,
-    });
-    view! {
-        <Frame
-            fill={fill}
-            radius=Radius::Md
-            focus={focused}
-            padding={Padding::symmetric(Space::Md, Space::Sm)}
-        >
-            <Text>{name.to_owned()}</Text>
         </Frame>
     }
 }

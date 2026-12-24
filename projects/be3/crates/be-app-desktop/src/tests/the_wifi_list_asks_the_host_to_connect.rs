@@ -109,6 +109,7 @@ fn the_wifi_list_asks_the_host_to_connect() {
     fixture.settle();
     assert!(fixture.test.shown("desktop.wifi.hidden"));
     fixture.test.type_text("Attic");
+    fixture.test.reveal("desktop.wifi.hidden.security");
     let security = fixture.test.rect_of("desktop.wifi.hidden.security");
     fixture
         .test

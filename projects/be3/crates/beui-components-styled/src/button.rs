@@ -80,9 +80,10 @@ impl Place {
         }
     }
 
-    pub(crate) fn text(self) -> TextSize {
-        match self {
-            Place::Row => TextSize::Xs,
+    pub(crate) fn text(self, icon_only: bool) -> TextSize {
+        match (self, icon_only) {
+            (Place::Row, true) => TextSize::Xs,
+            (Place::Row, false) => TextSize::Sm,
             _ => TextSize::Base,
         }
     }
@@ -404,7 +405,7 @@ pub fn ButtonFace(
                     <ButtonContent
                         handle
                         role
-                        text={place.text()}
+                        text={move || place.text(icon_only.get())}
                         trailing_glyph
                         image
                         busy
@@ -423,7 +424,7 @@ pub fn ButtonFace(
 fn ButtonContent(
     handle: ButtonHandle,
     role: Memo<ButtonRole>,
-    #[prop(default = TextSize::Base)] text: TextSize,
+    text: Prop<TextSize>,
     #[prop(default = None)] trailing_glyph: Prop<Option<Glyph>>,
     image: Prop<Option<Image>>,
     busy: Prop<bool>,
@@ -447,7 +448,8 @@ fn ButtonContent(
     let trailing_glyph = create_memo(move || trailing_glyph.get());
     let pictured = create_memo(move || image.with(Option::is_some));
     let has_leading = leading.is_some();
-    let picture = Size::Custom(text.icon_px());
+    let text = create_memo(move || text.get());
+    let picture = create_memo(move || Size::Custom(text.get().icon_px()));
     view! {
         <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
             <Show value={busy}>
@@ -455,19 +457,19 @@ fn ButtonContent(
             </Show>
             {leading}
             <Show value={pictured}>
-                <Frame width=picture height=picture>
+                <Frame width={picture} height={picture}>
                     <Picture image />
                 </Frame>
             </Show>
             <Show value={move || !has_leading && !pictured.get() && glyph.with(Option::is_some)}>
-                <Text size=text color={label_color} align=TextAlign::Center>
+                <Text size={text} color={label_color} align=TextAlign::Center>
                     <Icon glyph={glyph} />
                 </Text>
             </Show>
             <Show value={move || !icon_only.get()}>
                 <ListItem shrink=1.0>
                     <Text
-                        size=text
+                        size={text}
                         color={label_color}
                         align=TextAlign::Center
                         overflow=Overflow::Ellipsis
@@ -477,7 +479,7 @@ fn ButtonContent(
                 </ListItem>
             </Show>
             <Show value={move || trailing_glyph.with(Option::is_some)}>
-                <Text size=text color={label_color} align=TextAlign::Center>
+                <Text size={text} color={label_color} align=TextAlign::Center>
                     <Icon glyph={trailing_glyph} />
                 </Text>
             </Show>

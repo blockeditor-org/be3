@@ -9,7 +9,7 @@ fn scroll() -> crate::primitives::Root {
                 <Scroll>
                     <List spacing=Space::None>
                         <ForEach value={(1..=20).collect::<Vec<usize>>()}>|row: usize|
-                            <ListRow label={format!("Row {row}")} />
+                            <ActionRow label={format!("Row {row}")} />
                         </ForEach>
                     </List>
                 </Scroll>

@@ -4,7 +4,7 @@ clock stop
 wait 'Alert "Saving failed"'
 click '#banner.dismiss'
 wait not 'Alert "Saving failed"'
-click 'ListBoxOption "Wi-Fi"'
+click 'Button "Wi-Fi"'
 wait 'value="Chose Wi-Fi"'
 click 'Button "Sign out"'
 wait 'value="Chose Sign out"'

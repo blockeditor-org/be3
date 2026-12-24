@@ -228,20 +228,18 @@ fn ProgramsPanelContent(
             <SessionRows programs_panel close />
             <Separator />
             <Show value={hidden}>
-                <ListRow
+                <ActionRow
                     @test_id={"desktop.apps.bars"}
                     label="Show this display's bars"
                     glyph={Some(ICON_PANEL_BOTTOM_OPEN)}
-                    size=RowSize::Large
                     on_click={show_bars}
                 />
             </Show>
-            <ListRow
+            <ActionRow
                 @test_id={"desktop.apps.menu"}
                 label="Menu"
                 glyph={Some(ICON_MENU)}
                 trailing=RowTrailing::Chevron
-                size=RowSize::Large
                 on_click={open_menu}
             />
         </List>
@@ -272,7 +270,7 @@ fn SessionRows(programs_panel: ProgramsPanel, close: Callback<()>) -> NodeId {
             <ForEach value={keys}>|block: Uuid|
                 <SessionRow programs_panel block close />
             </ForEach>
-            <ListRow
+            <ActionRow
                 @test_id={"desktop.apps.sessions.new"}
                 label="New session"
                 detail={move || match unready.get() {
@@ -280,7 +278,6 @@ fn SessionRows(programs_panel: ProgramsPanel, close: Callback<()>) -> NodeId {
                     false => String::new(),
                 }}
                 glyph={Some(ICON_PLUS)}
-                size=RowSize::Large
                 disabled={unready}
                 on_click={create}
             />
@@ -313,12 +310,11 @@ fn SessionRow(programs_panel: ProgramsPanel, block: Uuid, close: Callback<()>) -
         programs_panel.sessions.open(block);
     };
     view! {
-        <ListRow
+        <ActionRow
             @test_id={format!("desktop.apps.sessions.{block}")}
             label
             detail
             glyph={Some(ICON_BOXES)}
-            size=RowSize::Large
             on_click={choose}
         />
     }

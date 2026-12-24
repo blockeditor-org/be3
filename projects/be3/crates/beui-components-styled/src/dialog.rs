@@ -19,6 +19,7 @@ use beui_view::primitives::{KeepAlive, Kept, Spacer};
 use beui_view::reactive::NodeId;
 
 use crate::list::List;
+use crate::theme::{Density, provide_density, use_density};
 use crate::tokens::{Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction, Justify};
@@ -149,6 +150,11 @@ pub fn DialogBody(
     let id = create_memo(move || id.get());
     let layout = use_context::<DialogLayout>();
     let narrow = create_memo(move || layout.is_some_and(|layout| layout.narrow.get()));
+    let around = use_density();
+    provide_density(create_memo(move || match narrow.get() {
+        true => Density::Comfortable,
+        false => around.get(),
+    }));
     let inset = create_memo(move || layout.map_or(0.0, |layout| layout.bottom_inset.get()));
     view! {
         <unstyled::DialogContent

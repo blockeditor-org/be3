@@ -24,7 +24,7 @@ use beui::{Align, Direction};
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
 const HEADER_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Md;
-const GROUP_SPACING: Space = Space::Xs;
+const GROUP_SPACING: Space = Space::None;
 const CREATION_HEIGHT: f32 = 96.0;
 const CREATION_INSET: Space = Space::Sm;
 
@@ -711,14 +711,13 @@ fn TypeRow(act: Act, entry: ReadSignal<TemplateEntry>) -> NodeId {
     let key = entry.with_untracked(tile_key);
     let theme = use_theme();
     view! {
-        <ListRow
+        <ActionRow
             @test_id={format!("picker.more.{key}")}
             label={move || entry.with(|entry| entry.name.clone())}
             glyph={move || entry.with(|entry| entry.icon)}
             glyph_color={move || {
                 Some(block_icon_color(&theme, entry.with(|entry| entry.color)))
             }}
-            size=RowSize::Regular
             on_click={move || act.call(PickAction::Make(entry.get_untracked()))}
         />
     }

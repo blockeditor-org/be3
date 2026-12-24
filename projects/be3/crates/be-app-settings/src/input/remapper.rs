@@ -139,15 +139,16 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
                     />
                 </ListItem>
             </LayeredSettingsRow>
-            <SettingsLink
-                label="Remaps"
-                description={detail}
-                separated=true
-                disabled={link_off}
-                modified={set_here}
-                @test_id={"input.remaps"}
-                on_click={open}
-            />
+            <GroupedRow separated=true modified={set_here}>
+                <ActionRow
+                    label="Remaps"
+                    detail={detail}
+                    trailing=RowTrailing::Chevron
+                    disabled={link_off}
+                    @test_id={"input.remaps"}
+                    on_click={open}
+                />
+            </GroupedRow>
             <Dialog
                 open={asking}
                 kind=DialogKind::Alert
