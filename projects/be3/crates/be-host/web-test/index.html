@@ -68,6 +68,17 @@
             await navigator.serviceWorker.register("./sw.js");
             const active = await worker();
 
+            // The page reads an answer as it arrives, not once the worker has kept all of it: this
+            // one's connection drops partway, so all of it never comes.
+            if (!navigator.serviceWorker.controller) {
+                await new Promise((resolve) =>
+                    navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }),
+                );
+            }
+            const cut = await fetch("/cut");
+            const { value } = await cut.body.getReader().read();
+            expect(value.length === 4, `the page read ${value.length} bytes`);
+
             // With a window to open it, the notification shows what the window answers.
             answer = { title: "Roadmap", body: "Alice: lunch?", opens: OPENS };
             await deliverPush(message(ascii, "first"));
