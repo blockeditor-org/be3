@@ -14,7 +14,10 @@ read the tree beside screen readers, and none of them may make an app noticeably
 ## Rejected
 
 - Building the accessibility tree only while a screen reader asks for it: switching it off
-  saved about 4%. Kept in reserve for when nothing better is left.
+  saved about 4%.
+- A switch by which the host asks each app for its tree, and each app its views, once a program
+  reads it: an app, a root and the host each held a tree that was there or not, cleared and made
+  again whole as the switch went, and what a program met first was a rebuild of everything open.
 - Finding what to pass on by comparing the whole tree with the one sent before, or sending the
   whole tree again because a part of it moved to another view: in a long list, one row added cost
   every row.
