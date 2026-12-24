@@ -3,15 +3,6 @@ use super::*;
 const GRIP: &str = "#dock.window.grip.block.2";
 const PANE: &str = "Pane \"Files\"";
 
-/// The apps stepped since this was last asked: one steps for all it is sent.
-fn stepped(host: &mut HostTest) -> Vec<String> {
-    let frames = host.run(&["frames"]);
-    let apps = frames.lines().filter_map(|line| line.split_once(": "));
-    apps.map(|(app, _)| app.to_owned())
-        .filter(|app| app.starts_with("be3."))
-        .collect()
-}
-
 /// The root moves the window it is dragging by itself: neither the desktop's app, whose window it
 /// is, nor the editors in it hear of where it is on the way.
 #[test]

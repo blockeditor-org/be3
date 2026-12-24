@@ -265,7 +265,7 @@ impl Root {
                     });
                     let spawning = self.spawning(draws);
                     embedding.place_carried(
-                        || self.carries_window(),
+                        || self.dock_carries(),
                         |embedding| {
                             // Settled again once its editor said something of its dock, whose bodies are
                             // then placed in the frame that shows them.
