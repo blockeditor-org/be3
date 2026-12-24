@@ -57,7 +57,8 @@ target.
 
 | Elsewhere | |
 | --- | --- |
-| Start again with all of this in the account, not all of it sent: shown | **82,690** |
+| Start again with all of this in the account, nothing sent or indexed yet: its folder and canvas shown | **3,831** (settled 19,660) |
+| Close it while it still indexes: gone | **314** |
 | Import a file of 5,000 blocks and 10,000 messages: shown | **15,232** (settled 42,137, step **7,718**) |
 | Switch between a large text and a large canvas: shown | 31 / 29 |
 | Open the settings: settled | **357** / 22 |
@@ -81,15 +82,38 @@ a program reads the accessibility tree.
 In the order a person notices them. Each lands with a test that holds it by a count (rows built, nodes
 laid out, commits written, steps taken), never by time.
 
-### 1. Starting again does not wait for what is still to be sent
+### 1. Starting again shows what this device holds at once
 
-Started again two minutes after the import, the app shows the folder it was in after 83 s. The store's
-thread had used 70 s of CPU some minutes later; what the first screen waits for is not known yet.
+Started again with a large canvas open, the app shows its folder and the canvas after 3.8 s, while the
+store indexes what was imported for another 16 s.
 
 - Find what the first screen waits for, and show it from what this device holds.
 - Hold: the calls answered before the first listing is, which do not grow with what waits.
 
-### 2. Opening a large canvas does not stop the app
+### 2. Opening anything is under 100 ms again
+
+Opening a small block again takes 127–189 ms, of which its app's longest step is 19–24 ms; the rest is
+rounds between the root, the host, the stack and the app, one after another. Bad frames in the same
+openings are being taken out separately; this step takes out the waiting.
+
+- Write down each round of opening a small text, by who waits for whom, then ask for together what
+  is known at the click: the block, its session state, its settings, its view.
+- The New menu (92 / 126, a step of 67) and the settings (357 the first time) are openings too: find what
+  their first pictures wait for or build.
+- Hold: the root's passes and the calls to the stack from the click to the first picture.
+
+### 3. A large list or table touches only what changed
+
+Entering a cell takes 25 ms among 10,000 rows and 3 ms among 20, and opening it takes 450 ms: every
+row is read, filtered, sorted and counted again for each.
+
+- First, `watch_blocks` sends the blocks that changed, by id, not the whole listing whenever a block of
+  it changes (`offer` in projects/be3/crates/be-host-blocks/src/serving.rs).
+- A folder of 5,000 is a step of 303 ms in the file tree or the stack to go into, 149 ms the next
+  time, and 52 ms to filter: every row is made again for each.
+- Hold: rows read when a cell of one is entered, and blocks sent when one of a listing changes.
+
+### 4. Opening a large canvas does not stop the app
 
 Reading 10,000 shapes, a reactive scope for each and what follows from each happen in one step of
 500–950 ms, and closing the canvas tears them all down in another. Four fifths of it is
@@ -101,7 +125,7 @@ shape, a `ForEach` over all of them, then the drop.
 - `./scripts/buck run //projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- open` is the
   measure. Hold: scopes and nodes made on opening do not grow with the shapes out of view.
 
-### 3. An import and an upload do not hold the stack
+### 5. An import and an upload do not hold the stack
 
 One step reads, signs, seals and commits the whole import (2.5 s with 10,000 messages, 7.7 s with
 5,000 blocks as well), an SQLite commit with its fsyncs for each block or message, and no app gets an
@@ -109,41 +133,22 @@ answer until it ends.
 
 - Write what a round of the import makes in one commit, and give the thread back between rounds of a
   few milliseconds.
-- The search index the same: one commit for the blocks it reads in a round, not one for each
-  (projects/be3/crates/be-host-stack/src/search.rs).
+- The store's one thread serves every app, so all its long work gives it back every few milliseconds:
+  the import, sealing and sending what waits (a commit for each block), reading a large block for the
+  search index and merging the index's segments. Find any other by its longest step.
 - The server tells a device of its own creations (`Event::Roots`), so each block made at the top
   lists the whole top level again: leave out the connection that made the change.
 - Hold: commits per 1,000 imported blocks, and the most blocks one step takes.
 
-### 4. Opening anything is under 100 ms again
-
-Opening a small block again takes 127–189 ms, of which its app's longest step is 19–24 ms; the rest is
-rounds between the root, the host, the stack and the app, one after another. Bad frames in the same
-openings are being taken out separately; this step takes out the waiting.
-
-- Write down each round of opening a small text, by who waits for whom, then ask for together what
-  is known at the click: the block, its session state, its settings, its view.
-- Hold: the root's passes and the calls to the stack from the click to the first picture.
-
-### 5. A large list or table touches only what changed
-
-Entering a cell takes 25 ms among 10,000 rows and 3 ms among 20, and opening it takes 450 ms: every
-row is read, filtered, sorted and counted again for each.
-
-- A folder of 5,000 is a step of 303 ms in the file tree or the stack to go into, 149 ms the next
-  time, and 52 ms to filter: every row is made again for each. `watch_blocks` sends the whole
-  listing whenever a block of it changes; send the blocks that changed.
-- Hold: rows read when a cell of one is entered, and blocks sent when one of a listing changes.
-
-### 6. The first gestures in a large text
-
-Undo, Ctrl+End, select all and a paste take 21–46 ms the first time in 1 MB, and select all 23 ms every time.
-
-- Hold: lines measured for each.
-
-### 7. A long upload is not an error
+### 6. A long upload is not an error
 
 The server takes 1,200 log entries a minute from an account, so a chat imported with 10,000 messages
 uploads for over eight minutes, and says meanwhile that a change "could not be sent yet". An
 importing device sends its entries in one call that counts once, or the sender waits without calling
 it a problem.
+
+### 7. The first gestures in a large text
+
+Undo, Ctrl+End, select all and a paste take 21–46 ms the first time in 1 MB, and select all 23 ms every time.
+
+- Hold: lines measured for each.

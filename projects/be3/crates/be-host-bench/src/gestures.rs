@@ -83,12 +83,19 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
     }
     host.around()?;
     host.within(LONG, &["settle"])?;
+    host.driven().shut()?;
     let started = Instant::now();
-    host.driven().restart()?;
+    host.driven().start_again()?;
     // It comes back in the folder it showed, with the canvas open.
     host.within(LONG, &["wait", "TreeItem \"Small text\""])?;
     host.within(LONG, &["wait", KINDS[1].1])?;
     be_tool_bench::time("restart.shown", started.elapsed());
+    // Closed while it still indexes what was imported.
+    let started = Instant::now();
+    host.driven().shut()?;
+    be_tool_bench::time("close-as-it-starts.closed", started.elapsed());
+    let started = Instant::now();
+    host.driven().start_again()?;
     host.within(LONG, &["settle"])?;
     be_tool_bench::time("restart.settled", started.elapsed());
     host.close()

@@ -24,6 +24,11 @@ With --archive, PROGRAM is a path in that program archive (projects/be3/crates/b
 with each --beside=FILE copied in beside it.
 Arguments it does not know go to the program.";
 const STARTUP: Duration = Duration::from_secs(120);
+
+/// What a program is asked first as it starts, which it answers once it settled, or with its first
+/// frame.
+pub(crate) const SETTLED: &[&str] = &["settle"];
+pub(crate) const SHOWN: &[&str] = &["--no-settle", "settle"];
 /// A Unix socket's path fits in 107 bytes, and the drive socket sits in `BE_DRIVE_DIR`, so keep
 /// that directory's path short (`/tmp/be3-123`).
 const SOCKET_PATH: usize = 107;
@@ -111,7 +116,8 @@ impl Launch {
         })
     }
 
-    fn start(&self, dir: &Path, log: Option<&Path>) -> Result<Child, String> {
+    /// Starts it, answering once it answered `first` (`SETTLED`, `SHOWN`).
+    fn start(&self, dir: &Path, log: Option<&Path>, first: &[&str]) -> Result<Child, String> {
         let name = self.name();
         let program = match &self.archive {
             Some(archive) => {
@@ -159,7 +165,7 @@ impl Launch {
         drop(listener);
         let mut child =
             spawned.map_err(|error| format!("could not start {}: {error}", program.display()))?;
-        if let Err(error) = request(&socket, &["settle".to_owned()], STARTUP) {
+        if let Err(error) = answered(&socket, first) {
             kill_group(child.id());
             let status = child.wait().map_err(|error| error.to_string())?;
             return Err(match error {
@@ -268,7 +274,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
     let drive = install_drive(&dir)?;
     let log_path = dir.join("app.log");
-    let child = launch.start(&dir, Some(&log_path))?;
+    let child = launch.start(&dir, Some(&log_path), SETTLED)?;
     fs::write(dir.join("app.pid"), child.id().to_string()).map_err(|error| error.to_string())?;
     let env = dir.join("env");
     let bin = drive.parent().map_or_else(PathBuf::new, Path::to_path_buf);
@@ -296,8 +302,9 @@ pub(crate) fn start(
     fresh: bool,
     dir: &Path,
     log: &Path,
+    first: &[&str],
 ) -> Result<Child, String> {
-    launch(start, fresh).start(dir, Some(log))
+    launch(start, fresh).start(dir, Some(log), first)
 }
 
 /// Starts `start` as [`start`] does, as a session of a shared host ([`crate::shared`]): on the
@@ -309,6 +316,7 @@ pub(crate) fn session(
     before: Option<u32>,
     dir: &Path,
     log: &Path,
+    first: &[&str],
 ) -> Result<crate::shared::Session, String> {
     let launch = launch(start, fresh);
     launch.clear(dir)?;
@@ -321,7 +329,7 @@ pub(crate) fn session(
         log,
     )?;
     let socket = dir.join("drive.sock");
-    if let Err(error) = request(&socket, &["settle".to_owned()], STARTUP) {
+    if let Err(error) = answered(&socket, first) {
         let see = format!("; see {}", log.display());
         session.kill();
         return Err(match error {
@@ -330,6 +338,11 @@ pub(crate) fn session(
         });
     }
     Ok(session)
+}
+
+fn answered(socket: &Path, first: &[&str]) -> Result<(), Unanswered> {
+    let words: Vec<String> = first.iter().map(|word| (*word).to_owned()).collect();
+    request(socket, &words, STARTUP).map(|_| ())
 }
 
 fn launch(start: &crate::driven::Start, fresh: bool) -> Launch {
@@ -390,7 +403,7 @@ pub fn run_script(arguments: &[String]) -> Result<(), String> {
     let dir = directory(&name)?;
     fs::create_dir_all(&dir)
         .map_err(|error| format!("could not create {}: {error}", dir.display()))?;
-    let mut child = launch.start(&dir, None)?;
+    let mut child = launch.start(&dir, None, SETTLED)?;
     if let Err(error) = crate::script(&dir.join("drive.sock"), &[], crate::TIMEOUT) {
         kill_group(child.id());
         let _ = child.wait();

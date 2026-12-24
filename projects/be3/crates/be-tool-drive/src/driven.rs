@@ -42,6 +42,8 @@ pub struct Driven {
     timeout: Duration,
     start: Start,
     starts: u32,
+    /// The shared host the session `shut` closed ran on.
+    ran_on: Option<u32>,
 }
 
 /// The program as it runs: a process of its own, or a session of a shared host
@@ -58,10 +60,11 @@ impl Running {
         before: Option<u32>,
         dir: &Path,
         log: &Path,
+        first: &[&str],
     ) -> Result<Self, String> {
         match crate::shared::enabled() {
-            true => launch::session(start, fresh, before, dir, log).map(Self::Session),
-            false => launch::start(start, fresh, dir, log).map(Self::Own),
+            true => launch::session(start, fresh, before, dir, log, first).map(Self::Session),
+            false => launch::start(start, fresh, dir, log, first).map(Self::Own),
         }
     }
 
@@ -111,6 +114,7 @@ impl Driven {
             timeout: crate::TIMEOUT,
             start,
             starts: 1,
+            ran_on: None,
         };
         driven.log = driven.log_path();
         driven.child = Some(Running::start(
@@ -119,6 +123,7 @@ impl Driven {
             None,
             &driven.dir,
             &driven.log,
+            launch::SETTLED,
         )?);
         Ok(driven)
     }
@@ -156,19 +161,35 @@ impl Driven {
     /// `restart` starts it with them too.
     pub fn restart_with(&mut self, arguments: Vec<String>) -> Result<(), String> {
         self.start.arguments = arguments;
-        let before = match &self.child {
+        self.shut()?;
+        self.start_on_its_data(launch::SETTLED)
+    }
+
+    /// Closes the program, failing unless it exits cleanly, for `start_again` to start it on the
+    /// data it kept.
+    pub fn shut(&mut self) -> Result<(), String> {
+        self.ran_on = match &self.child {
             Some(Running::Session(session)) => session.host(),
             _ => None,
         };
-        self.close_child()?;
+        self.close_child()
+    }
+
+    /// Starts the program `shut` closed, answering with its first frame, whatever it still does.
+    pub fn start_again(&mut self) -> Result<(), String> {
+        self.start_on_its_data(launch::SHOWN)
+    }
+
+    fn start_on_its_data(&mut self, first: &[&str]) -> Result<(), String> {
         self.starts += 1;
         self.log = self.log_path();
         self.child = Some(Running::start(
             &self.start,
             false,
-            before,
+            self.ran_on.take(),
             &self.dir,
             &self.log,
+            first,
         )?);
         Ok(())
     }
