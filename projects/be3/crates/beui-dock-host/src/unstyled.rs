@@ -1419,8 +1419,9 @@ impl State {
             .find(|dragged| !matches!(dragged, DockDragged::Bar(_)))
     }
 
-    /// Counts one more part that moves panes about while `moves` holds.
-    fn counts_moving(&self, moves: Memo<bool>) {
+    /// Counts one more part that moves panes about for as long as it last told what this returns
+    /// that it does.
+    fn counts_moving(&self) -> impl Fn(bool) + Copy + use<> {
         let moving = self.moving;
         let counted = StoredCell::new(false);
         let count = move |moves: bool| {
@@ -1432,11 +1433,8 @@ impl State {
                 });
             }
         };
-        create_effect(move || {
-            let moves = moves.get();
-            untrack(|| count(moves));
-        });
         on_cleanup(move || count(false));
+        count
     }
 
     /// Whether the board carries `dragged` of this dock; tracked.
@@ -1985,7 +1983,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         }),
     };
     dock.bring_forward_when_shown();
-    dock.counts_moving(create_memo(move || dock.carried().is_some()));
+    let carries = dock.counts_moving();
+    let carrying = create_memo(move || dock.carried().is_some());
+    create_effect_on(move || carrying.get(), move |&carrying, _| carries(carrying));
     dock.forget_content_keyboard_when_taken();
     api.fill(DockApi(dock));
     dock.put_down_when_gone();
@@ -2671,7 +2671,7 @@ fn DockTreeCanvas(
     // While a carried tab or pane is over a place, the panes are laid out as the drop there
     // would leave them, and spring between that and where they were drawn.
     let parting = fluid::Parting::new();
-    dock.counts_moving(create_memo(move || !parting.moving().is_empty()));
+    let moves = dock.counts_moving();
     let target = create_memo(move || {
         let after = dock.previewed()?;
         tree_shape(&after, tree)
@@ -2683,6 +2683,13 @@ fn DockTreeCanvas(
                 parting.part(shape.as_ref(), target.as_ref(), thickness, reach);
             }
         },
+    );
+    // Parted, it counts as moving until its panes have sprung back, with no moment between in
+    // which nothing would seem to move.
+    let springs = create_memo(move || !parting.moving().is_empty());
+    create_effect_on(
+        move || (target.with(Option::is_some), springs.get()),
+        move |&(parted, springs), _| moves(parted || springs),
     );
     let arrangement = create_memo(move || {
         let shape = shape.get()?;
