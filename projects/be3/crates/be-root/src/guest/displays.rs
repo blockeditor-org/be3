@@ -11,12 +11,14 @@ use super::Window;
 
 /// A window of the root's its host shows this frame, which shows one display's part of the
 /// desktop.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct DisplayShown {
     /// The window by the root's id for it, none for its host's own.
     pub(super) window: Option<u64>,
     /// The display it is on, counted from the one the host's own window is on.
     pub(super) display: u32,
+    /// The monitor it is (`Display::id`), empty where its host tells no displays.
+    pub(super) id: String,
     /// Where it starts on the desktop.
     pub(super) at: Pos2,
     pub(super) size: Window,
@@ -28,6 +30,7 @@ impl DisplayShown {
         Self {
             window: None,
             display: 0,
+            id: String::new(),
             at: Pos2::ZERO,
             size,
         }
@@ -110,13 +113,19 @@ impl Displays {
             Some(DisplayShown {
                 window: Some(window.raw()),
                 display: at,
+                id: display.id.clone(),
                 at: pos2(display.x - origin.x, display.y - origin.y),
                 size: Window::of(&self.opened.shown(*window)?),
             })
         });
-        std::iter::once(DisplayShown::main(main))
-            .chain(shown)
-            .collect()
+        let first = DisplayShown {
+            id: request
+                .displays
+                .first()
+                .map_or_else(String::new, |display| display.id.clone()),
+            ..DisplayShown::main(main)
+        };
+        std::iter::once(first).chain(shown).collect()
     }
 
     /// What it asked of its windows since the last call (`frame-done.window-requests`).

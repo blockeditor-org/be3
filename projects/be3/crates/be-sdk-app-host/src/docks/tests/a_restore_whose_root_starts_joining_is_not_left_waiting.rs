@@ -11,11 +11,8 @@ fn a_restore_whose_root_starts_joining_is_not_left_waiting() {
 
     docks.heard(
         "inner",
-        vec![DockMessage::Request(DockViewRequest {
-            view: ViewRef {
-                instance: INNER,
-                view: ViewId::MAIN,
-            },
+        vec![DockMessage::Request(DockInstanceRequest {
+            instance: INNER,
             request: DockRequest::Restore(inner.layout),
         })],
     );

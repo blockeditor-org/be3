@@ -210,22 +210,22 @@ impl<A: BeuiRoot> Parts<A> {
         })
     }
 
-    fn display_content(&self, display: u32, docked: bool) -> RenderFn<WindowHandle, NodeId> {
+    fn display_content(&self, display: u32) -> RenderFn<WindowHandle, NodeId> {
         let Some(editor) = self.views.borrow().editor.as_deref().copied() else {
             return empty();
         };
-        let tabs = Rc::clone(&self.docked);
-        let host = self.host.clone();
         RenderFn::new(move |_: WindowHandle| {
-            let view = be_sdk::ViewId::display(display);
-            let shown = tabs.on_display(&host, view, editor, docked, move || {
-                beui::reactive::view! {
-                    <A::Display editor display />
-                }
-            });
+            let shown = editor.shown_on_displays();
             beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::None>
-                    {shown}
+                    <beui::reactive::Show
+                        value={shown}
+                        fallback={|| beui::reactive::view! {
+                            <beui::styled::Frame />
+                        }}
+                    >|shown: beui::reactive::ReadSignal<crate::editor::OnDisplays>| {
+                        shown.get_untracked().on(display)
+                    }</beui::reactive::Show>
                 </beui::styled::Root>
             }
             .child()
@@ -401,9 +401,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             ViewPlacement::Parent(ParentView::Main) => self.frame_content(docked),
             ViewPlacement::Parent(ParentView::Preview) => self.preview_content(),
             ViewPlacement::Parent(ParentView::ArtifactSettings) => self.settings_content(),
-            ViewPlacement::Host(HostView::Display(display)) => {
-                self.display_content(display, docked)
-            }
+            ViewPlacement::Host(HostView::Display(display)) => self.display_content(display),
             ViewPlacement::Dock => self.tab_content(view.id.0),
             ViewPlacement::Host(HostView::Window) | ViewPlacement::Anchored => empty(),
         }

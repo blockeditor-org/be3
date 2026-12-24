@@ -1,6 +1,6 @@
 use super::*;
 use crate::dock::{DockPane, DockTab, DockTabControl, DockingLayout, use_dock_tab};
-use crate::dock_host::styled::{DockArea, DockHostLayout};
+use crate::dock_host::styled::{DockDisplay, DockHostLayout};
 use crate::primitives::*;
 use crate::reactive::*;
 
@@ -52,7 +52,11 @@ fn a_dock_tab_made_fullscreen_from_inside_covers_only_its_display() {
     );
     let bar = harness.rect(harness.find("bar"));
 
-    host.set_areas(vec![DockArea::whole(0, left)]);
+    host.set_displays(vec![DockDisplay {
+        display: 0,
+        name: "display".to_owned(),
+        screen: left,
+    }]);
     control.enter_fullscreen();
     harness.settle();
     assert!(control.fullscreen());

@@ -203,6 +203,7 @@ fn request(time: u64) -> FrameRequest {
 fn second() -> Display {
     Display {
         placement: "second".to_owned(),
+        id: "second".to_owned(),
         x: WINDOW.0,
         y: 100.0,
         size: WindowSize {
@@ -225,6 +226,7 @@ fn frame_on(
     *time += 1;
     let first = Display {
         placement: "first".to_owned(),
+        id: "first".to_owned(),
         x: 0.0,
         y: 0.0,
         size: window(),

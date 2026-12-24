@@ -113,8 +113,9 @@ them under a stopped clock (four for a text or a canvas, five for a chat; be-hos
    content is there, one pass more, and waits for the server for it, twice if the log grew since
    this device last read it (`read_log_tail`), though the page this device keeps could show first.
 
-A root's own dock hosting the workspace's costs two of the rounds in 2 and 3: the dock hosts what is
-declared, and only then are its bodies asked for and placed.
+The root's own dock costs no pass of its own: it hosts what is declared, places its bodies and asks for
+them in the settle that hears it (`Root::place_dock`), and the workspace draws them in the same pass's
+next round of app frames, which it cannot sooner, as it does not know their sizes.
 
 - Ask for together what is known at the click: the app (`editor-of` with what lists the block), the
   block's content, its session state, its settings, its view.

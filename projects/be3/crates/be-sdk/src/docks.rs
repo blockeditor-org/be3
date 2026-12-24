@@ -1,10 +1,8 @@
 use std::rc::Rc;
 
-use be_lib_stable_hash::HashMap;
-
 use be_sdk_api::{
-    ChildDocks, ChildId, DockDeclaration, DockDeclare, DockHold, DockHosted, DockMessage,
-    DockRequest, DockTabPath, DockUpdate, DockViewRequest, EditorInstanceId, ViewId, ViewRef,
+    ChildDocks, ChildId, DockDeclaration, DockDeclare, DockHold, DockHosted, DockInstanceRequest,
+    DockMessage, DockRequest, DockTabPath, DockUpdate, EditorInstanceId,
 };
 
 use crate::EditorHost;
@@ -12,64 +10,49 @@ use crate::host::Pushed;
 
 #[derive(Default)]
 pub(crate) struct Docks {
-    declared: HashMap<ViewId, Option<DockDeclaration>>,
-    sent: HashMap<ViewId, Option<DockDeclaration>>,
-    requests: Vec<(ViewId, DockRequest)>,
-    /// How many restores each view has asked for.
-    restores: HashMap<ViewId, u64>,
-    hosted: HashMap<ViewId, DockHosted>,
-    closed: Vec<(ViewId, DockTabPath)>,
+    declared: Option<DockDeclaration>,
+    sent: Option<DockDeclaration>,
+    requests: Vec<DockRequest>,
+    /// How many restores the editor has asked for.
+    restores: u64,
+    hosted: Option<DockHosted>,
+    closed: Vec<DockTabPath>,
 }
 
 impl EditorHost {
-    pub fn declare_dock(&self, view: ViewId, declaration: Option<DockDeclaration>) {
-        let mut docks = self.docks.borrow_mut();
-        docks.declared.insert(view, declaration);
-        drop(docks);
+    pub fn declare_dock(&self, declaration: Option<DockDeclaration>) {
+        self.docks.borrow_mut().declared = declaration;
         self.changed_docks();
     }
 
-    pub(crate) fn declares_dock(&self, view: ViewId) -> bool {
-        let docks = self.docks.borrow();
-        docks.declared.get(&view).is_some_and(Option::is_some)
+    pub(crate) fn declares_dock(&self) -> bool {
+        self.docks.borrow().declared.is_some()
     }
 
-    pub fn request_dock(&self, view: ViewId, request: DockRequest) {
+    pub fn request_dock(&self, request: DockRequest) {
         let mut docks = self.docks.borrow_mut();
         if matches!(request, DockRequest::Restore(_)) {
-            *docks.restores.entry(view).or_default() += 1;
+            docks.restores += 1;
         }
-        docks.requests.push((view, request));
+        docks.requests.push(request);
         drop(docks);
         self.changed_docks();
     }
 
-    pub fn dock_hosted(&self, view: ViewId) -> Option<DockHosted> {
-        self.docks.borrow().hosted.get(&view).cloned()
+    pub fn dock_hosted(&self) -> Option<DockHosted> {
+        self.docks.borrow().hosted.clone()
     }
 
-    /// Whether the root hosts `view`'s dock as it is after every restore the view asked for:
-    /// what it hosted before it took the last one has a smaller `DockHosted::restored`.
-    pub fn dock_restored(&self, view: ViewId) -> bool {
+    /// Whether the root hosts the dock as it is after every restore the editor asked for: what
+    /// it hosted before it took the last one has a smaller `DockHosted::restored`.
+    pub fn dock_restored(&self) -> bool {
         let docks = self.docks.borrow();
-        let asked = docks.restores.get(&view).copied().unwrap_or(0);
-        docks
-            .hosted
-            .get(&view)
-            .is_some_and(|hosted| hosted.restored >= asked)
+        let hosted = docks.hosted.as_ref();
+        hosted.is_some_and(|hosted| hosted.restored >= docks.restores)
     }
 
-    pub fn take_dock_closes(&self, view: ViewId) -> Vec<DockTabPath> {
-        let mut docks = self.docks.borrow_mut();
-        let mut taken = Vec::new();
-        docks.closed.retain(|(held, tab)| {
-            let here = *held == view;
-            if here {
-                taken.push(tab.clone());
-            }
-            !here
-        });
-        taken
+    pub fn take_dock_closes(&self) -> Vec<DockTabPath> {
+        std::mem::take(&mut self.docks.borrow_mut().closed)
     }
 
     pub fn child_dock(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
@@ -105,15 +88,8 @@ impl EditorHost {
         let mut docks = self.docks.borrow_mut();
         for update in updates {
             match update {
-                DockUpdate::Hosted(hosted) => match hosted.hosted {
-                    Some(held) => {
-                        docks.hosted.insert(hosted.view, held);
-                    }
-                    None => {
-                        docks.hosted.remove(&hosted.view);
-                    }
-                },
-                DockUpdate::Close(close) => docks.closed.push((close.view, close.tab)),
+                DockUpdate::Hosted(hosted) => docks.hosted = hosted,
+                DockUpdate::Close(tab) => docks.closed.push(tab),
                 DockUpdate::Child(child) => {
                     self.child_docks.borrow_mut().hear_child(child);
                 }
@@ -135,30 +111,18 @@ impl EditorHost {
         let mut docks = self.docks.borrow_mut();
         let docks = &mut *docks;
         let mut messages = Vec::new();
-        let mut declared: Vec<_> = docks.declared.iter().collect();
-        declared.sort_by_key(|(view, _)| **view);
-        for (view, declaration) in declared {
-            if docks.sent.get(view) == Some(declaration)
-                || (declaration.is_none() && !docks.sent.contains_key(view))
-            {
-                continue;
-            }
-            let before = docks.sent.insert(*view, declaration.clone()).flatten();
-            let declaration = declaration.clone();
+        if docks.sent != docks.declared {
+            let before = std::mem::replace(&mut docks.sent, docks.declared.clone());
+            let declared = docks.declared.clone();
             messages.push(DockMessage::Declare(DockDeclare {
-                view: ViewRef {
-                    instance,
-                    view: *view,
-                },
-                declaration: declaration.map(|now| now.sent_after(before.as_ref())),
+                instance,
+                declaration: declared.map(|now| now.sent_after(before.as_ref())),
             }));
         }
-        for (view, request) in docks.requests.drain(..) {
-            messages.push(DockMessage::Request(DockViewRequest {
-                view: ViewRef { instance, view },
-                request,
-            }));
-        }
+        let requests = docks.requests.drain(..);
+        messages.extend(
+            requests.map(|request| DockMessage::Request(DockInstanceRequest { instance, request })),
+        );
         messages.extend(self.child_docks.borrow_mut().take_messages(instance));
         messages
     }

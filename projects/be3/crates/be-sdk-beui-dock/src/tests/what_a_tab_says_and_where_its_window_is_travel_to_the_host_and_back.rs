@@ -1,7 +1,7 @@
 use super::*;
 use beui::dock::{
-    DockDeclaredTab, DockMode, DockSnap, DockSpec, DockSpecEntry, DockSpecNode, DockSpecPane,
-    DockWindowPlace,
+    DockDeclaredTab, DockHostedArea, DockMode, DockSnap, DockSpec, DockSpecEntry, DockSpecNode,
+    DockSpecPane, DockWindowPlace,
 };
 use beui::{Rect, pos2, vec2};
 
@@ -94,7 +94,11 @@ fn what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back() {
             fullscreen: None,
             mode: DockMode::Tiled,
             covers: Vec::new(),
-            area: Some(rect),
+            areas: vec![DockHostedArea {
+                display: 1,
+                name: "right".to_owned(),
+                rect,
+            }],
             windows: vec![(tab, place)],
             pointed: None,
             called: Some((tab, 3)),
@@ -103,7 +107,7 @@ fn what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back() {
             Some(TabId::new(path.tab))
         });
         assert_eq!(back.windows, hosted.windows);
-        assert_eq!(back.area, hosted.area);
+        assert_eq!(back.areas, hosted.areas);
         assert_eq!(back.called, hosted.called);
     }
 }

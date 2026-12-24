@@ -12,6 +12,8 @@ fn a_bar_keeps_its_placement_wherever_its_tab_goes() {
             hidden: false,
             pane: None,
             slot: None,
+            home: None,
+            display: None,
         },
         DockSpecBar {
             bar: TabId::new(21),
@@ -20,6 +22,8 @@ fn a_bar_keeps_its_placement_wherever_its_tab_goes() {
             hidden: false,
             pane: None,
             slot: None,
+            home: None,
+            display: None,
         },
     ];
     let declared = DockSpec {

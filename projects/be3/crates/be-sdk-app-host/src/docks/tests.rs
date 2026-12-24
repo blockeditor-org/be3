@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_api::{
-    DockChildClose, DockChildHosted, DockDeclare, DockItem, DockItemKind, DockLayout, DockPane,
-    DockTab, DockTree, DockViewRequest, ViewRef,
+    DockChildClose, DockChildHosted, DockDeclare, DockInstanceRequest, DockItem, DockItemKind,
+    DockLayout, DockPane, DockTab, DockTree,
 };
 
 const ROOT: EditorInstanceId = EditorInstanceId(1);
@@ -75,10 +75,7 @@ fn inner() -> DockDeclaration {
 
 fn declare(instance: EditorInstanceId, declaration: Option<DockDeclaration>) -> DockMessage {
     DockMessage::Declare(DockDeclare {
-        view: ViewRef {
-            instance,
-            view: ViewId::MAIN,
-        },
+        instance,
         declaration,
     })
 }
@@ -128,11 +125,11 @@ fn spliced() -> DockDeclaration {
 fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> {
     let mut queued: Vec<(EditorInstanceId, DockUpdate)> = Vec::new();
     for (to, update) in docks.take(app) {
-        // Of a view's dock or a child's, what it was told last.
+        // Of its dock or a child's, what it was told last.
         queued.retain(|(at, held)| {
             *at != to
                 || match (held, &update) {
-                    (DockUpdate::Hosted(held), DockUpdate::Hosted(now)) => held.view != now.view,
+                    (DockUpdate::Hosted(_), DockUpdate::Hosted(_)) => false,
                     (DockUpdate::Child(held), DockUpdate::Child(now)) => held.child != now.child,
                     _ => true,
                 }
@@ -150,9 +147,7 @@ fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> 
 
 fn hosted(docks: &mut Docks, app: &str, instance: EditorInstanceId) -> DockHosted {
     match updates(docks, app).as_slice() {
-        [(to, DockUpdate::Hosted(hosted))] if *to == instance => {
-            hosted.hosted.clone().expect("the root hosts it")
-        }
+        [(to, DockUpdate::Hosted(Some(hosted)))] if *to == instance => hosted.clone(),
         other => panic!("expected one hosted update, got {other:?}"),
     }
 }
@@ -177,7 +172,7 @@ fn hosted_by_root() -> DockHosted {
         mode: be_sdk_api::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
-        area: None,
+        areas: Vec::new(),
         windows: Vec::new(),
         pointed: None,
         called: None,
@@ -230,7 +225,6 @@ mod a_tabs_picture_is_sent_once_and_named_after;
 mod messages_about_another_apps_instances_are_ignored;
 mod moving_a_window_tells_the_apps_docked_in_it_nothing;
 mod the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks;
-mod the_outermost_instances_docks_of_further_displays_are_hosted_beside_its_own;
 mod the_root_places_a_descendants_dialog_and_empty_pane_bodies;
 mod the_root_places_only_visible_tabs_of_its_docked_descendants;
 mod what_the_root_hosts_is_split_into_each_instances_own_tabs;

@@ -25,7 +25,7 @@ fn a_tab_a_joined_dock_stands_in_for_is_reported_where_its_window_is() {
     let layout = DockHostLayout::new();
     layout.restore(state);
     let whole = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0));
-    layout.set_areas(vec![DockArea::whole(0, whole)]);
+    layout.set_displays(displays([whole]));
     let place = DockWindowPlace::At { rect, display: 0 };
     assert_eq!(
         layout.window_places(),
