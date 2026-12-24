@@ -36,7 +36,7 @@ pub use grid::{Bounds, Cell, Cells, Grid, Paint};
 pub use history::Step;
 pub use items::Items;
 pub use latest::{Latest, LatestMap, Stamp, Stamped};
-pub use parts::{DocumentPart, read as read_stored};
+pub use parts::{DocumentPart, read as read_stored, rewrite_stored};
 pub use references::BlockRef;
 pub use schema::{Kind, Property, Shape};
 pub use series::Series;
