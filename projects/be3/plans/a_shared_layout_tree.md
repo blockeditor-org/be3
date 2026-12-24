@@ -43,18 +43,17 @@ need it. What goes is the rest.
   (projects/be3/decisions/views_with_exactly_one_placer.md).
 - **A tab** stands for a document: its title, icon, unread count, whether it closes, its actions
   (the tab's "…" menu, a `view-state`) and its restore id (below). Its
-  body is any subtree: `Tab[View]` is a plain tab, `Tab[HSplit[DockBar, View]]` a canvas with a
-  docked tool bar, `Tab[HSplit[Tab, Tab]]` a document holding two others. The body is laid out by
+  body is any subtree: `Tab[View]` is a plain tab, `Tab[View[DockBar]]` a canvas with a
+  tool bar, `Tab[HSplit[Tab, Tab]]` a document holding two others. The body is laid out by
   the app that owns the tab, and may hold other apps' tabs, as the body owner's rules allow.
 - **A stack** holds tabs, one shown at a time, shown either with a tab strip or as a bar (below).
   A stack of one tab with its strip hidden is an ordinary window's content.
-- **A split** lays its children side by side or one above another, each sized proportionally,
-  fixed, or to its content.
-- **Floating children.** A node may have floating children, each a subtree, positioned against
-  the node either on one of its edges (a bar over the canvas: `View[DockBar]`) or freely (a window
-  popped out of it). A floating child is shown only while its node is, so a bar popped out of a
+- **A split** lays its children side by side or one above another, each sized by share or in points.
+- **Attached children.** A node may have attached children, each a subtree, placed against
+  the node beside or over one of its edges (a bar: `View[DockBar]`) or freely (a window
+  popped out of it). An attached child is shown only while its node is, so a bar popped out of a
   canvas tab hides when another tab is chosen, and it stays attached when the user moves its node
-  elsewhere. The top-level windows are the root's floating children, so a window is not a kind of
+  elsewhere. The top-level windows are the root's free children, so a window is not a kind of
   node.
 
 What shows with what follows from containment: there is no reference from a bar, panel or window
@@ -104,10 +103,17 @@ program arguments.
 
 A bar is a stack shown as a bar: no tab strip, its length along its edge its view's content size,
 and a grip its view draws, asking the window manager to start moving the stack from a press (the
-same request a window that draws its own decorations makes; `begin_move` today). A docked bar is a
-content-sized child of a split (`Tab[HSplit[DockBar, View]]`), a bar over a view a floating child
-on its edge (`Tab[View[DockBar]]`), and a popped-out bar a free floating child. Each is shown with
-its tab because it is inside it.
+same request a window that draws its own decorations makes; `begin_move` today). Its place is a
+child's, against the node it serves (its tab's body, a pane within it, or a display's area):
+`beside` an edge, which takes room from the node, `over` an edge, or free, popped out. Dragging a
+bar changes that one node's place and never the splits around it, and a split's children are sized
+by share or points alone. Each bar is shown with its tab because it is inside it.
+
+A place at an edge has an alignment (start, centre, end) and a rank, which the window manager
+chooses on a drop: bars at one edge and alignment lie along it by rank. Bars `beside` one edge
+share one band, which is the outermost thing along that edge of their node. A node and one inside
+it may both have a band at an edge: the outer node's then lies outside the inner's, as containment
+says.
 
 By default the owner keeps its bars inside its tab's body, so it always knows where they are: a
 bar moved anywhere there stays the owner's, and the owner saves its place. Bars share no placement
@@ -135,7 +141,7 @@ whoever serves the layout interface, never of the host directly, and that a view
 2. **The tree and bars.** The root runs the dock already (Today); what is left is its types. The
    protocol's layout types become tabs, stacks, splits, views and the
    root's floating windows, with revisions (The tree, The window manager and owners); bars become
-   stacks in the same step (Bars), with the floating children on a node's edge they need, so there
+   stacks in the same step (Bars), attached to a node's edge, so there
    are never two trees. The root reports the tree to the shell, which saves it; the canvas's tool
    bars move onto stacks, their places saved as settings. Apps that publish no tree get their tabs
    placed in their placer's. Done when the desktop, workspace-ui and the canvas run on it with
