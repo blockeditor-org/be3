@@ -24,9 +24,10 @@ fn frames(setup: Setup, within: bool) -> (Vec<String>, usize) {
         .into_iter()
         .flat_map(|key| {
             host.drive(&["type", key]);
-            // Each line's count, without the wall time of its longest frame.
+            // Each line's count, without the wall time of its longest frame, or how long input took.
             host.drive(&["frames"])
                 .lines()
+                .filter(|line| !line.starts_with("input: "))
                 .map(|line| {
                     line.split(", the longest")
                         .next()

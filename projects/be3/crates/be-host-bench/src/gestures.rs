@@ -162,7 +162,10 @@ impl Host {
                 let start: &[&str] = &["key", "ctrl+Home"];
                 self.twice(&name("to the end"), &["key", "ctrl+End"], None, &[start])?;
                 self.twice(&name("select all"), &["key", "ctrl+a"], None, &[start])?;
-                self.run(&["clipboard", &"Pasted words, a line of them.\n".repeat(PASTED)])?;
+                self.run(&[
+                    "clipboard",
+                    &"Pasted words, a line of them.\n".repeat(PASTED),
+                ])?;
                 let undo: &[&str] = &["key", "ctrl+z"];
                 self.twice(&name("paste"), &["key", "ctrl+v"], None, &[undo])?;
             }
@@ -237,7 +240,12 @@ impl Host {
             &[&["click", canvas], &["wait", KINDS[1].1]],
         )?;
         let files: &[&str] = &["click", "Tab \"Files\""];
-        self.twice("open the settings", &["click", "Tab \"Settings\""], None, &[files])?;
+        self.twice(
+            "open the settings",
+            &["click", "Tab \"Settings\""],
+            None,
+            &[files],
+        )?;
         let escape: &[&str] = &["key", "Escape"];
         self.twice(
             "open the palette",
