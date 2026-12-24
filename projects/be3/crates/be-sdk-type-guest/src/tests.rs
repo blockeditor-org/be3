@@ -1975,7 +1975,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             Call::KeepCarried { reply, .. } => self.to(device, |host| reply.send(host, &())),
             Call::ReadLog { reply, from, limit } => {
                 let page = be_block_content::LogPage {
-                    size: self.log.len() as u64,
+                    size: Some(self.log.len() as u64),
                     items: self
                         .log
                         .iter()
@@ -2173,7 +2173,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.log.push(item.clone());
         for device in self.open_devices() {
             self.with_replica(device, |replica, host| {
-                replica.logged(host, vec![item.clone()])
+                replica.logged(host, item.seq + 1, vec![item.clone()])
             });
         }
     }

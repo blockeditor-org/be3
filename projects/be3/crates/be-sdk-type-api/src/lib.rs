@@ -539,7 +539,10 @@ pub mod host {
         async fn let_go_refused(id: uuid::Uuid);
         /// At most `limit` entries of the block's signed log from `from`, or its newest `limit` for
         /// none, verified against the head the device holds; reading follows the log, so what is
-        /// appended after reaches the replica through `replica.logged`.
+        /// appended after reaches the replica through `replica.logged`. The newest are those the
+        /// device kept, if it kept any, what the server has past them following the same way. While
+        /// the device kept none and cannot reach the server the page has no size (`log-page.size`);
+        /// it reads them once it does, and the replica hears them.
         async fn read_log(
             from: Option<u64>,
             limit: u32,
@@ -795,8 +798,10 @@ pub mod replicas {
         /// False when it did not apply.
         async fn change(&self, change: Change) -> bool;
         /// Entries appended to the block's signed log since the replica read it,
-        /// in order: those the device heard of from the server, its own too.
-        async fn logged(&self, items: Vec<be_block_content::LogItem>);
+        /// in order: those the device heard of from the server, its own too; and `size`, the
+        /// log's length as the device verified it. None once a log the device had not read yet
+        /// is known to hold none.
+        async fn logged(&self, size: u64, items: Vec<be_block_content::LogItem>);
         /// Entries this device appended that the server refused as the device's
         /// outbox drained: every such entry of the block the device keeps until
         /// it is let go (`host.let-go-refused`), as `log-page.refused` lists them.

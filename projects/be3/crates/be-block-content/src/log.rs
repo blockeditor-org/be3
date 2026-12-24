@@ -125,13 +125,13 @@ pub struct LogNotAppended {
     pub why: String,
 }
 
-/// A run of a block's signed log read: the log's length as the device verified it, the entries
-/// asked for, the entries the device appended that the server has not taken yet, and those the
+/// A run of a block's signed log read: the log's length as the device verified it, none while the
+/// device kept nothing of it and cannot read it from the server, the entries asked for, the entries the device appended that the server has not taken yet, and those the
 /// server refused that the device keeps until let go.
 #[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct LogPage {
-    pub size: u64,
+    pub size: Option<u64>,
     pub items: Vec<LogItem>,
     pub kept: Vec<KeptEntry>,
     pub refused: Vec<RefusedEntry>,

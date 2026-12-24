@@ -296,7 +296,10 @@ pub(crate) enum Input {
         result: Result<be_block_content::LogPage, String>,
     },
     /// Entries appended to the block's signed log (`replica.logged`).
-    Logged(Vec<be_block_content::LogItem>),
+    Logged {
+        size: u64,
+        items: Vec<be_block_content::LogItem>,
+    },
     /// Every entry this device appended that the server refused and keeps (`replica.refused`).
     Refused(Vec<be_block_content::RefusedEntry>),
     Resumed {
@@ -414,7 +417,7 @@ impl<C> Job<C> {
                         ..
                     } | Input::Attach { .. }
                         | Input::Resent { .. }
-                        | Input::Logged(_)
+                        | Input::Logged { .. }
                         | Input::Detach { .. }
                         | Input::Content { .. }
                         | Input::Lease { .. }
@@ -1166,10 +1169,10 @@ where
             Input::LogRead { token, result } => self.answer_log_read(token, result),
             // While the replica loads, or jobs wait, what is logged waits behind them: the
             // editors attached meanwhile are attached by a job, and would not hear it.
-            Input::Logged(items) if !self.loaded || !self.jobs.is_empty() => {
-                self.jobs.push_back(Job::Input(Input::Logged(items)));
+            Input::Logged { .. } if !self.loaded || !self.jobs.is_empty() => {
+                self.jobs.push_back(Job::Input(input));
             }
-            Input::Logged(items) => self.logged(items),
+            Input::Logged { size, items } => self.logged(size, items),
             Input::Refused(entries) => {
                 let editors: Vec<EditorId> = self.editors.keys().copied().collect();
                 for editor in editors {
@@ -2614,7 +2617,7 @@ where
                 self.lacking.unfollow(editor);
             }
             Input::Head(HeadEvent::Moved { head }) => self.moved(head),
-            Input::Logged(items) => self.logged(items),
+            Input::Logged { size, items } => self.logged(size, items),
             Input::Head(_)
             | Input::Read { .. }
             | Input::PartRead { .. }
@@ -5768,16 +5771,19 @@ where
         fresh
     }
 
-    /// Entries appended to the log, which every editor hears.
-    fn logged(&mut self, items: Vec<be_block_content::LogItem>) {
+    /// Entries appended to the log, or that it holds none, which every editor hears.
+    fn logged(&mut self, size: u64, items: Vec<be_block_content::LogItem>) {
+        let read_none = items.is_empty();
+        self.log_size = self.log_size.max(size);
         let fresh = self.take_log(items);
         self.read_on();
-        if fresh.is_empty() {
+        if fresh.is_empty() && !read_none {
             return;
         }
         let editors: Vec<EditorId> = self.editors.keys().copied().collect();
         for editor in editors {
-            self.tell_editor(editor, &ToEditor::Logged(fresh.clone()));
+            let items = fresh.clone();
+            self.tell_editor(editor, &ToEditor::Logged { size, items });
         }
     }
 
@@ -5785,7 +5791,7 @@ where
     fn answer_log_read(&mut self, token: Token, result: Result<be_block_content::LogPage, String>) {
         let reader = self.log_reads.remove(&token).flatten();
         if let Ok(page) = &result {
-            self.log_size = self.log_size.max(page.size);
+            self.log_size = self.log_size.max(page.size.unwrap_or(0));
             self.take_log(page.items.clone());
             // The replica's own read goes on from where it held up to, a page at a time, while
             // the server answers more; one that failed, or answered nothing, is not tried

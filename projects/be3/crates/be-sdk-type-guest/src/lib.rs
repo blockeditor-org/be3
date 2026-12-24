@@ -1422,8 +1422,8 @@ impl replicas::GuestReplica for OpenReplica {
         Box::pin(ready(()))
     }
 
-    fn logged(&self, items: Vec<be_block_content::LogItem>) -> LocalFuture<()> {
-        self.module.input(self.id, Input::Logged(items));
+    fn logged(&self, size: u64, items: Vec<be_block_content::LogItem>) -> LocalFuture<()> {
+        self.module.input(self.id, Input::Logged { size, items });
         Box::pin(ready(()))
     }
 

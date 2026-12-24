@@ -34,10 +34,9 @@
 //! Docks join across apps (projects/be3/guides/apps/children.md, Docks across apps) through one
 //! be-sdk-app-host `Docks` for every editor shown: a child placed in a dock tab's body is asked
 //! for its frame `docked`, what each app's docks say is heard once its placements are, and what
-//! the docks have for each editor is handed to the stack's instance (`be3:stack`'s `dock`), which
-//! answers the editor's dock watch with it. A docked child stays open while the dock that hosts
-//! it keeps it, placed or not. The bodies of a joined dock's tabs and bars, which the outermost
-//! dock places as `ChildContent::DockTab`, are shown as the views of the editor that owns them,
+//! the docks have for each editor it is told (`Embedded::tell_docks`), the latest alone where
+//! its app is behind. A docked child stays open while the dock that hosts it keeps it, placed or
+//! not. The bodies of a joined dock's tabs and bars, which the outermost dock places as `ChildContent::DockTab`, are shown as the views of the editor that owns them,
 //! each another screen of its app (`ViewPlacement::Dock`), with a frame where it holds the
 //! editor's content.
 //!
@@ -791,7 +790,7 @@ struct Pool {
     settled: Vec<Rc<Editor>>,
     /// How many editors are being opened that frames wait for (`Opening`), and who waits.
     openings: usize,
-    waiting: Vec<Waker>,
+    waiting: Option<Waker>,
 }
 
 /// An editor being opened that the root's frames wait for as they wait for its apps' (`frames`),
@@ -806,6 +805,11 @@ impl Opening {
         Self
     }
 
+    /// Whether any is left.
+    fn any() -> bool {
+        POOL.with_borrow(|pool| pool.openings > 0)
+    }
+
     /// Answers once none is left.
     async fn none_left() {
         std::future::poll_fn(|context| {
@@ -813,13 +817,8 @@ impl Opening {
                 if pool.openings == 0 {
                     return Poll::Ready(());
                 }
-                if !pool
-                    .waiting
-                    .iter()
-                    .any(|waker| waker.will_wake(context.waker()))
-                {
-                    pool.waiting.push(context.waker().clone());
-                }
+                // The root draws one frame at a time.
+                pool.waiting = Some(context.waker().clone());
                 Poll::Pending
             })
         })
@@ -831,12 +830,9 @@ impl Drop for Opening {
     fn drop(&mut self) {
         let waiting = POOL.with_borrow_mut(|pool| {
             pool.openings -= 1;
-            match pool.openings {
-                0 => std::mem::take(&mut pool.waiting),
-                _ => Vec::new(),
-            }
+            pool.waiting.take_if(|_| pool.openings == 0)
         });
-        for waker in waiting {
+        if let Some(waker) = waiting {
             waker.wake();
         }
     }
@@ -2220,20 +2216,11 @@ impl Children {
     }
 
     /// Tells the editors what the docks have for each, and the asks for their docked children's
-    /// details (`tell_editor`).
+    /// details.
     fn tell_docks(&self, parent: &Embedded, docks: &mut Docks) {
         for app in &self.every_app(parent) {
             let key = app_key(app.instance());
-            let mut updates: Vec<(EditorInstanceId, Vec<DockUpdate>)> = Vec::new();
-            for (editor, update) in docks.take(&key) {
-                match updates.iter_mut().find(|(held, _)| *held == editor) {
-                    Some((_, held)) => held.push(update),
-                    None => updates.push((editor, vec![update])),
-                }
-            }
-            for (editor, updates) in updates {
-                tell_editor(app.instance(), editor, SurfaceEvent::Docks(updates));
-            }
+            app.tell_docks(docks.take(&key));
             // An ask for a docked child's details goes to its placer.
             for (placer, child) in docks.take_details(&key) {
                 tell_editor(app.instance(), placer, SurfaceEvent::ChildDetails(child));
@@ -4597,15 +4584,46 @@ fn close(editor: &Editor, embedding: &mut Embedding, mut docks: Option<&mut Dock
     editor.nested.borrow_mut().release_in(embedding, docks);
 }
 
+/// How often one frame of the root asks its apps for theirs at most: every app once, then those the
+/// answers had it tell something, each round within the frame's one deadline. As many as a tab
+/// opening in a joined dock takes from its placer's word (its placer hosts it, its body is placed
+/// there, and its own editor draws the body), so apps that answer each other for ever do not hold
+/// the frame: the next has them answer on. What comes of the apps' calls to the host and the
+/// stack, a round cannot wait for: for those the host steps the whole root again (`ROOT_PASSES` in
+/// be-host's root.rs).
+const FRAME_ROUNDS: usize = 4;
+
+/// Has `apps` draw a frame of the root's for the frame clock's `now`, by `deadline` at the latest:
+/// every app first, then, as long as there is time, those that `settle`, which takes in what they
+/// answered, told something, so a child shows at the size its placer gives it now and a tab's body
+/// with its tab. An editor `settle` had open is waited for too, though no app was told anything.
+pub async fn frame_rounds(
+    apps: impl Fn() -> Vec<Embedded>,
+    settle: impl Fn(),
+    now: Duration,
+    mut deadline: Pin<&mut impl Future>,
+) {
+    for round in 0..FRAME_ROUNDS {
+        let mut asked = apps();
+        if round > 0 {
+            asked.retain(Embedded::retold);
+            if asked.is_empty() && !Opening::any() {
+                return;
+            }
+        }
+        let in_time = frames(asked, now, deadline.as_mut()).await;
+        settle();
+        if !in_time {
+            return;
+        }
+    }
+}
+
 /// Asks each of `apps` for a frame for the frame clock's `now` (`Embedded::frame`), and answers
 /// once each presented or needed none, and every child's editor being opened in an app that runs
 /// is open (`Opening`), or once `deadline` passed: whether they all did before it. What comes
 /// after it is taken in as any answer between frames is, and drawn in the next.
-pub async fn frames(
-    apps: Vec<Embedded>,
-    now: Duration,
-    mut deadline: Pin<&mut impl Future>,
-) -> bool {
+async fn frames(apps: Vec<Embedded>, now: Duration, mut deadline: Pin<&mut impl Future>) -> bool {
     let frames = apps
         .into_iter()
         .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {

@@ -353,6 +353,12 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         self.0.mirror.borrow().log_size()
     }
 
+    /// Whether the log cannot be read now (`EditorMirror::log_unread`), as on a device that is
+    /// offline and never read it: it comes once it can.
+    pub fn log_unread(&self) -> bool {
+        self.0.mirror.borrow().log_unread()
+    }
+
     /// Reads the entries this device appended that the server has not taken yet, in order:
     /// each id and the bytes the app appended (`EditorMirror::kept`).
     pub fn with_kept<R>(

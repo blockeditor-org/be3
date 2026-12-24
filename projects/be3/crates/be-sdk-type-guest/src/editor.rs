@@ -192,9 +192,12 @@ pub enum ToEditor {
     /// Every entry this device appended that the server refused and keeps until let go, each
     /// id with its bytes and why, as a drain refused one.
     Refused(Vec<be_block_content::RefusedEntry>),
-    /// Entries of the block's signed log, in order: what the replica heard appended, every
-    /// editor's own too.
-    Logged(Vec<be_block_content::LogItem>),
+    /// Entries of the block's signed log, in order, and its length: what the replica heard
+    /// appended, every editor's own too, or none of a log that is known to hold none only now.
+    Logged {
+        size: u64,
+        items: Vec<be_block_content::LogItem>,
+    },
     /// The answer to `FromEditor::ReadLog`: the log's length, the entries asked for, and those
     /// this device appended that the server has not taken yet.
     LogRead {
@@ -415,6 +418,8 @@ pub struct EditorMirror<C: LiveEdit> {
     log: HeldLog,
     /// The log's length as last read, none before it was.
     log_size: Option<u64>,
+    /// Whether the log could not be read as last asked (`LogPage::size`).
+    log_unread: bool,
     /// What each `append` not answered yet appends, by token.
     appending: BTreeMap<u64, Vec<u8>>,
     /// The entries this device appended that the server has not taken yet, by id: those this
@@ -468,6 +473,7 @@ impl<C: LiveEdit + Clone + Default> Default for EditorMirror<C> {
             kept: Vec::new(),
             refused: BTreeMap::new(),
             log_size: None,
+            log_unread: false,
             lacking: BTreeMap::new(),
             lacking_revision: 0,
             failed: None,
@@ -675,9 +681,15 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         self.revision += 1;
     }
 
-    fn take_log(&mut self, items: Vec<be_block_content::LogItem>) {
+    /// Whether the log could not be read, and this editor heard nothing of it since: the host
+    /// reads it once it can, and this hears it as entries appended (`ToEditor::Logged`).
+    pub fn log_unread(&self) -> bool {
+        self.log_unread && self.log_size.is_none()
+    }
+
+    fn take_log(&mut self, size: Option<u64>, items: Vec<be_block_content::LogItem>) {
+        self.log_size = self.log_size.max(size);
         for item in items {
-            self.log_size = self.log_size.max(Some(item.seq + 1));
             self.kept.retain(|kept| kept.id != item.id);
             self.log.take(item);
         }
@@ -875,13 +887,13 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                 self.take_refused(entries);
                 None
             }
-            ToEditor::Logged(items) => {
-                self.take_log(items);
+            ToEditor::Logged { size, items } => {
+                self.take_log(Some(size), items);
                 None
             }
             ToEditor::LogRead { token: _, result } => {
                 if let Ok(page) = result {
-                    self.log_size = self.log_size.max(Some(page.size));
+                    self.log_unread = page.size.is_none();
                     // The device's outbox as it was read: what is no longer in it was taken.
                     self.kept = page
                         .kept
@@ -889,7 +901,7 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                         .filter(|kept| !self.log.holds_id(kept.id))
                         .collect();
                     self.take_refused(page.refused);
-                    self.take_log(page.items);
+                    self.take_log(page.size, page.items);
                 }
                 None
             }

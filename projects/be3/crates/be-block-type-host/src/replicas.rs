@@ -331,8 +331,82 @@ impl Drop for SealFetch {
     }
 }
 
+impl Io {
+    /// `items` of `block`'s signed log, heard or read, with its length as `peer` verified it.
+    fn logged<S: be_block_store::ObjectStore>(
+        peer: &Peer<S>,
+        block: Uuid,
+        items: Vec<be_block_content::LogItem>,
+    ) -> Self {
+        Self::Logged {
+            block,
+            size: peer.log_head(block).map_or(0, |head| head.size),
+            items,
+        }
+    }
+}
+
 fn unreachable(error: &ClientError) -> bool {
     error.is_unreachable()
+}
+
+/// `limit` entries of `block`'s signed log from `from`, or its newest for none. A read that lost
+/// a race with another of the log is made again.
+async fn read_log<S: be_block_store::ObjectStore>(
+    peer: &Peer<S>,
+    block: Uuid,
+    from: Option<u64>,
+    limit: u32,
+) -> Result<be_block_client::LogRead, ClientError> {
+    let mut contended = 0;
+    loop {
+        let read = match from {
+            Some(from) => peer.read_log(block, from, limit).await,
+            None => peer.read_log_tail(block, limit).await,
+        };
+        match read {
+            Err(ClientError::Contended) if contended < FOLLOW_CONTENDED => contended += 1,
+            read => return read,
+        }
+    }
+}
+
+/// Has the open `block`, of the app `app`, hear its signed log on from `from` to its end, following
+/// the log (`Peer::read_log`): for none, as where this device never read it, its newest
+/// `LOG_NEWEST`, or that it holds none.
+async fn follow_log<H: Host>(
+    peer: Arc<Peer<H::Store>>,
+    shared: Arc<Mutex<H>>,
+    io: UnboundedSender<Io>,
+    block: Uuid,
+    app: String,
+    mut from: Option<u64>,
+) {
+    loop {
+        // A page at a time on to the head, which a read names: the server caps a page.
+        let limit = from.map_or(LOG_NEWEST, |_| u32::MAX);
+        let read = match read_log(&peer, block, from, limit).await {
+            Ok(read) => read,
+            // Recorded as other reads' failures are; the next reconnect follows on.
+            Err(error) => {
+                if !unreachable(&error) {
+                    H::record(&shared, error);
+                }
+                return;
+            }
+        };
+        let size = read.head.size;
+        let last = read.entries.last().map(|last| last.entry.seq + 1);
+        let items = log_items(&peer, block, &app, read.entries).await;
+        if !items.is_empty() || from.is_none() {
+            let _ = io.send(Io::logged(&peer, block, items));
+            H::wake();
+        }
+        match last {
+            Some(last) if last < size => from = Some(last),
+            _ => return,
+        }
+    }
 }
 
 /// Whether a join of `block` failed as `error` because this account lost it, and this device
@@ -368,9 +442,12 @@ fn failed_submission(error: &ClientError, sent: bool) -> be_sdk_type_api::host::
     }
 }
 
-/// How many times `follow_logs` reads a page again that lost a race with another read of the
-/// log, before it records the failure.
+/// How many times `read_log` reads a page again that lost a race with another read of the
+/// log, before it gives up.
 const FOLLOW_CONTENDED: u32 = 3;
+
+/// How many of a log's newest entries are read where this device kept none of it (`follow_log`).
+const LOG_NEWEST: u32 = 100;
 
 const PUBLISHING: u8 = 0;
 const RELEASED: u8 = 1;
@@ -749,9 +826,11 @@ pub enum Io {
         arrivals: u64,
         early: EarlyJoin,
     },
-    /// Entries appended to an open block's signed log, verified (`Replicas::appended`).
+    /// Entries appended to an open block's signed log, verified (`Replicas::appended`), which is
+    /// `size` long as this device knows it.
     Logged {
         block: Uuid,
+        size: u64,
         items: Vec<be_block_content::LogItem>,
     },
     Answer {
@@ -989,6 +1068,7 @@ pub(crate) enum Replayed {
     /// Entries appended to the block's signed log, verified. Like `Sequenced`, given only to the
     /// replica that heard them: one opened again reads the log afresh.
     Logged {
+        size: u64,
         items: Vec<be_block_content::LogItem>,
     },
     Change {
@@ -1065,8 +1145,8 @@ impl Replayed {
             Replayed::Sequenced { entries } => {
                 replica.sequenced(connection, entries);
             }
-            Replayed::Logged { items } => {
-                replica.logged(connection, items);
+            Replayed::Logged { size, items } => {
+                replica.logged(connection, size, items);
             }
         }
         None
@@ -6224,48 +6304,17 @@ impl<H: Host> Replicas<H> {
     /// Follows the signed log of each open block of a type with one again, as the device
     /// connects: a follow ends with the connection it was made on, and one a replica's editors
     /// asked for offline was never made. Each reads on from the head this device kept to the
-    /// log's head, a page at a time, so what was appended meanwhile (this device's own entries
-    /// the outbox drained among them) reaches the replica as appends told do.
+    /// log's head (`follow_log`), a page at a time, so what was appended meanwhile (this device's
+    /// own entries the outbox drained among them) reaches the replica as appends told do.
     pub fn follow_logs(&mut self, (peer, shared): Ctx<'_, H>) {
         for open in self.open.values() {
             if !crate::kind_of(open.content_type).is_some_and(|kind| kind.log) {
                 continue;
             }
             let (block, app) = (open.block, self.modules.name(open.module).to_owned());
+            let from = peer.log_head(block).map(|head| head.size);
             let (peer, io, shared) = (Arc::clone(peer), self.io.clone(), Arc::clone(shared));
-            H::spawn(async move {
-                // A page at a time on to the head, which a read names: the server caps a page.
-                let mut from = peer.log_head(block).map_or(0, |head| head.size);
-                let mut contended = 0;
-                loop {
-                    let read = match peer.read_log(block, from, u32::MAX).await {
-                        Ok(read) => read,
-                        // A read that lost a race with another of the log is made again.
-                        Err(ClientError::Contended) if contended < FOLLOW_CONTENDED => {
-                            contended += 1;
-                            continue;
-                        }
-                        // Recorded as other reads' failures are; the next reconnect follows on.
-                        Err(error) => {
-                            if !unreachable(&error) {
-                                H::record(&shared, error);
-                            }
-                            return;
-                        }
-                    };
-                    let size = read.head.size;
-                    let read_to = from + read.entries.len() as u64;
-                    let items = log_items(&peer, block, &app, read.entries).await;
-                    if !items.is_empty() {
-                        let _ = io.send(Io::Logged { block, items });
-                        H::wake();
-                    }
-                    if read_to >= size || read_to == from {
-                        return;
-                    }
-                    from = read_to;
-                }
-            });
+            H::spawn(follow_log::<H>(peer, shared, io, block, app, from));
         }
     }
 
@@ -6290,7 +6339,7 @@ impl<H: Host> Replicas<H> {
             };
             let items = log_items(&peer, block, &app, vec![entry]).await;
             if !items.is_empty() {
-                let _ = io.send(Io::Logged { block, items });
+                let _ = io.send(Io::logged(&peer, block, items));
                 H::wake();
             }
         });
@@ -6317,7 +6366,7 @@ impl<H: Host> Replicas<H> {
                 Err(_) => return,
             };
             if !items.is_empty() {
-                let _ = io.send(Io::Logged { block, items });
+                let _ = io.send(Io::logged(&peer, block, items));
                 H::wake();
             }
         });
@@ -6507,9 +6556,9 @@ impl<H: Host> Replicas<H> {
                         .call(module, |connection| scope.answer(connection, *read, result));
                 }
             }
-            Io::Logged { block, items } => {
+            Io::Logged { block, size, items } => {
                 if let Some(replica) = self.blocks.get(&block).copied() {
-                    self.replay(replica, Replayed::Logged { items });
+                    self.replay(replica, Replayed::Logged { size, items });
                 }
             }
             Io::Relayed => self.relaying -= 1,
@@ -8333,7 +8382,7 @@ impl<H: Host> Replicas<H> {
                                 && let Ok(read) = peer.read_log(block, seq, 1).await
                             {
                                 let items = log_items(&peer, block, &app, read.entries).await;
-                                let _ = io.send(Io::Logged { block, items });
+                                let _ = io.send(Io::logged(&peer, block, items));
                             }
                             Ok(be_sdk_type_api::host::Appended {
                                 id,
@@ -8364,21 +8413,51 @@ impl<H: Host> Replicas<H> {
             Call::ReadLog { reply, from, limit } => {
                 let peer = Arc::clone(peer);
                 let app = self.modules.name(module).to_owned();
+                let (io, shared) = (self.io.clone(), Arc::clone(shared));
                 self.answer_later(replica, module, async move {
-                    let read = async {
-                        let read = match from {
-                            Some(from) => peer.read_log(block, from, limit).await?,
-                            None => peer.read_log_tail(block, limit).await?,
-                        };
-                        Ok::<_, ClientError>(be_block_content::LogPage {
-                            size: read.head.size,
-                            items: log_items(&peer, block, &app, read.entries).await,
-                            kept: peer.kept_entries(block),
-                            refused: peer.refused_entries(block),
-                        })
+                    // The newest as this device kept them at once, then what is past them, and
+                    // before them where it kept fewer, as what is appended later comes.
+                    let kept = match from {
+                        Some(_) => None,
+                        None => peer.kept_log_tail(block, limit),
+                    };
+                    if let Some(kept) = &kept {
+                        let (size, held) = (kept.head.size, kept.entries.len() as u64);
+                        let page = size.min(u64::from(limit));
+                        let on = if held < page { size - page } else { size };
+                        let app = app.clone();
+                        H::spawn(follow_log::<H>(
+                            Arc::clone(&peer),
+                            Arc::clone(&shared),
+                            io,
+                            block,
+                            app,
+                            Some(on),
+                        ));
                     }
-                    .await
-                    .map_err(|error| error.to_string());
+                    let read = match kept {
+                        Some(kept) => Ok(kept),
+                        None => read_log(&peer, block, from, limit).await,
+                    };
+                    let (size, entries) = match read {
+                        Ok(read) => (Some(read.head.size), read.entries),
+                        // Its editors hear what it holds as the device connects (`follow_logs`).
+                        Err(error) if from.is_none() => {
+                            if !unreachable(&error) {
+                                H::record(&shared, error);
+                            }
+                            (None, Vec::new())
+                        }
+                        Err(error) => {
+                            return (Answered::ReadLog(reply, Err(error.to_string())), None);
+                        }
+                    };
+                    let read = Ok(be_block_content::LogPage {
+                        size,
+                        items: log_items(&peer, block, &app, entries).await,
+                        kept: peer.kept_entries(block),
+                        refused: peer.refused_entries(block),
+                    });
                     (Answered::ReadLog(reply, read), None)
                 });
                 false

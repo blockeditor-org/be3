@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use crate::root::ChatRoot;
 
+mod a_chat_whose_messages_cannot_be_loaded_says_so_until_they_can;
 mod a_conversation_shows_each_message_with_its_author_and_time;
 mod a_deletion_or_reaction_the_server_refuses_says_so_on_its_message;
 mod a_discarded_message_does_not_return_as_not_sent_when_the_chat_opens_again;
@@ -220,6 +221,13 @@ impl Harness {
             .filter(|word| !word.chars().all(|c| ('\u{e000}'..='\u{f8ff}').contains(&c)))
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// Whether it shows `text` anywhere.
+    fn says(&self, text: &str) -> bool {
+        let document = self.editor.document();
+        let root = document.root().expect("the chat has a root");
+        find_text(&document, root, text, Match::Contains).is_some()
     }
 
     fn snapshot(&mut self, name: &str) {
