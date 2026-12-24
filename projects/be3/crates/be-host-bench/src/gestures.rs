@@ -82,6 +82,7 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
         )?;
     }
     host.around()?;
+    host.within(LONG, &["settle"])?;
     let started = Instant::now();
     host.driven().restart()?;
     // It comes back in the folder it showed, with the canvas open.
@@ -271,7 +272,8 @@ impl Host {
         )?;
         self.run(&["click", FILTER])?;
         self.twice("filter the files", &["type", "i"], None, &[])?;
-        self.run(&["key", "ctrl+a", "Delete"]).map(drop)
+        self.run(&["--no-settle", "key", "ctrl+a", "Delete"])
+            .map(drop)
     }
 }
 
