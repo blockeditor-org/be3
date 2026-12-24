@@ -388,7 +388,6 @@ impl Root {
         }
         let mut layers = Vec::new();
         for held in self.panels.borrow_mut().iter_mut() {
-            // A panel that cannot be drawn shows nothing in its place.
             held.surface.frame();
             let id = held.surface.id();
             layers.push((

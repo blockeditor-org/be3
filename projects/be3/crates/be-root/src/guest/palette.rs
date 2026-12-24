@@ -618,7 +618,6 @@ impl Root {
     /// Draws the palette's frame.
     pub(super) fn palette_frame(&self) {
         if let Some(palette) = &mut *self.palette.borrow_mut() {
-            // The palette is a convenience: one that cannot be drawn shows nothing.
             palette.surface.frame();
         }
     }

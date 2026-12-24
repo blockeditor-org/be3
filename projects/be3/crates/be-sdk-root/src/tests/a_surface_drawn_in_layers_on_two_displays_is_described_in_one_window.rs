@@ -41,7 +41,7 @@ fn a_surface_drawn_in_layers_on_two_displays_is_described_in_one_window() {
     embedding.own_described(vec![OwnTree {
         surface: 7,
         serial: 1,
-        update: Some(update),
+        updates: vec![update],
     }]);
     let panes = [None, Some(3)].map(|window| {
         let tree = embedding.describe(window, size);

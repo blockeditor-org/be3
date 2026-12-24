@@ -12,7 +12,7 @@ fn own_tree(update: Option<TreeUpdate>) -> Vec<OwnTree> {
     vec![OwnTree {
         surface: 7,
         serial: 1,
-        update,
+        updates: update.into_iter().collect(),
     }]
 }
 
@@ -113,7 +113,7 @@ fn the_roots_tree_grafts_each_surface_where_its_layer_shows_it() {
     embedding.own_described(vec![OwnTree {
         surface: 7,
         serial: 2,
-        update: Some(described()),
+        updates: vec![described()],
     }]);
     let tree = embedding
         .describe(None, vec2(100.0, 100.0))

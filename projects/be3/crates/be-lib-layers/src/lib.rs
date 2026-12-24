@@ -315,40 +315,21 @@ impl Layer {
     }
 
     /// This layer as `surface` shows it, `size` pixels, whose pixels `to` takes to those of the
-    /// surface it names: where it shows and takes input is the same in the window, but nothing
-    /// of it past that surface.
+    /// surface it names: at the same place in the window, but nothing of it past that surface.
+    /// Only to be drawn: it takes no input, which the layer itself does.
     pub fn shown_by(&self, surface: Surface, size: (u32, u32), to: &Affine) -> Self {
         let Some(back) = to.inverse() else {
             return self.clone();
         };
         let whole = Rect::from_min_size(Pos2::ZERO, vec2(size.0 as f32, size.1 as f32));
-        let area = |area: &Area| match area {
-            Area::Region(rects) => {
-                Area::Region(rects.iter().map(|rect| back.bounds(*rect)).collect())
-            }
-            area => area.clone(),
-        };
-        let rects = |rects: &[Rect]| rects.iter().map(|rect| back.bounds(*rect)).collect();
-        let holes = self.input.holes.iter().map(|hole| Hole {
-            corners: hole.corners.map(|corner| back.apply(corner)),
-            clip: back.bounds(hole.clip),
-            occluders: rects(&hole.occluders),
-        });
-        let claims = self.input.claims.iter();
         Self {
             surface,
             size,
             transform: to.then(&self.transform),
             clip: back.bounds(self.clip).intersect(whole),
             input: LayerInput {
-                hit: area(&self.input.hit),
-                holes: holes.collect(),
-                gestures: area(&self.input.gestures),
-                keeps_focus: rects(&self.input.keeps_focus),
-                claims: claims
-                    .map(|(held, rect)| (*held, back.bounds(*rect)))
-                    .collect(),
-                ..self.input.clone()
+                hit: Area::Nowhere,
+                ..LayerInput::default()
             },
             ..self.clone()
         }
