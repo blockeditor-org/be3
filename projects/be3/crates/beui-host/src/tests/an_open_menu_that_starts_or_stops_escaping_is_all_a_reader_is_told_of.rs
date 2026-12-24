@@ -20,7 +20,11 @@ fn sent(harness: &mut Harness, held: &mut [AccessibilityDump; 2]) -> [usize; 2] 
         };
         output.escaped_accessibility_tree(layer.id, VIEWPORT, Pos2::ZERO, whole)
     });
-    let trees = [Some(output.window_accessibility_tree(WindowId::MAIN, "Test", VIEWPORT)), layer];
+    let window = match layer.is_some() {
+        true => output.window_accessibility_tree(WindowId::MAIN, "Test", VIEWPORT),
+        false => output.accessibility_tree("Test", VIEWPORT),
+    };
+    let trees = [Some(window), layer];
     let mut sent = [0, 0];
     for (at, tree) in trees.into_iter().enumerate() {
         if let Some(tree) = tree {

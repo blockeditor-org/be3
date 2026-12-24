@@ -1145,8 +1145,12 @@ impl Document {
                 .collect()
         };
         drop(tree);
-        let parts = !self.accessibility_tree.borrow().parts.is_empty();
-        let views = match parts || self.opens_windows() || self.escapes.any() {
+        let (parts, split) = {
+            let tree = self.accessibility_tree.borrow();
+            // What is one view again still has to be told of what was in another.
+            (!tree.parts.is_empty(), tree.roots.len() > 1)
+        };
+        let views = match split || parts || self.opens_windows() || self.escapes.any() {
             true => self.split_into_views(&mut nodes, root, full),
             false => Views::default(),
         };
