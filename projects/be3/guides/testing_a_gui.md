@@ -304,7 +304,8 @@ whole crate each time (a test that fails only beside others often fails only und
   change it.
 - A panic aborts the wasm guest. The runner then runs the tests after the one that panicked in
   another instance, and at the end lists every test that panicked with its message and call stack
-  (function names, no line numbers: wasm has no Rust backtraces).
+  (function names, no line numbers: wasm has no Rust backtraces). Its one `test result:` line then
+  says `FAILED` and how many panicked.
 - A `#[should_panic]` test in a crate tested as wasm is reported as ignored and never runs, since
   a panic aborts the guest: assert on what the code returns instead (a read that fails, an
   error) rather than on a panic.
