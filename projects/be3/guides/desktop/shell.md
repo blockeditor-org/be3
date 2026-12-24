@@ -97,7 +97,8 @@ that display it is centred over the windows' area. It holds:
 children's statuses: displays, then windows, then placeholders, then the block windows the shell
 opened, in tab order. The focused chip is drawn pressed and a hidden one hollow; a click shows and
 focuses a window (`Workspace::show`), and a click on the focused one hides it (`Workspace::hide`).
-Each chip's context menu offers Hide or Show, Close and, with several displays, "Move to display N"
+Each chip's context menu offers Hide or Show, Close, End program (`<chip>.end-program`) while its
+program is not responding and, with several displays, "Move to display N"
 (`<chip>.display.<n>`). Where the host picks (`PicksWindowsWatch`, Windows), it also offers Stop
 showing (`<chip>.unpick`), the empty row says "Nothing shown", and an Add button
 (`desktop.pick`, `root/picker.rs`) after the chips opens the picker: displays, then windows, as

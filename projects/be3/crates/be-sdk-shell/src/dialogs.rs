@@ -1,6 +1,7 @@
 use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block::OrganizationPolicies;
 use be_sdk_beui::beui::NodeId;
+use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::{
     ICON_CAST, ICON_CROWN, ICON_LINK, ICON_LOCK, ICON_TRIANGLE_ALERT, ICON_USER, ICON_USER_PLUS,
     ICON_X,
@@ -13,6 +14,7 @@ use be_sdk_beui::{
 };
 use uuid::Uuid;
 
+use super::program::END_PROGRAM;
 use super::share::{Member, Offered, OwnershipOffer, Person, Share, ShareAction};
 use super::workspace::Workspace;
 use be_sdk_beui::beui::TextAlign;
@@ -31,6 +33,8 @@ pub(crate) enum OpenDialog {
     Unlink(Uuid),
     /// The Export dialog of a block (`ShellDialog::Export`).
     Export(Uuid, ExportRequest),
+    /// Whether to end the program of the window a tab shows, which stopped answering.
+    EndProgram(TabId),
 }
 
 #[component]
@@ -111,6 +115,55 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
                 text="This block keeps what was generated for it, but stops being rebuilt from its source and becomes editable."
             />
             <DialogMessage text="The link and its settings cannot be restored." />
+        </Dialog>
+    }
+}
+
+/// Asks whether to end a program that stopped answering (`Workspace::ask_to_end_program`), for a
+/// shell that shows program windows.
+#[component]
+pub fn EndProgramDialog(workspace: Workspace) -> NodeId {
+    let dialog = workspace.dialog;
+    let tab = create_memo(move || match dialog.get() {
+        Some(OpenDialog::EndProgram(tab)) => Some(tab),
+        _ => None,
+    });
+    // A program that answers again, or whose window closed, has nothing left to ask about.
+    create_effect(move || {
+        let answers = |tab| {
+            !workspace
+                .heard
+                .with(|heard| heard.get(&tab).is_some_and(|heard| heard.unresponsive))
+        };
+        if tab.get().is_some_and(answers) {
+            untrack(|| workspace.close_dialog());
+        }
+    });
+    let title = create_memo(move || {
+        let name = tab.get().and_then(|tab| workspace.program_title(tab));
+        format!("End {}?", name.as_deref().unwrap_or("this program"))
+    });
+    view! {
+        <Dialog
+            open={move || tab.with(Option::is_some)}
+            kind=DialogKind::Alert
+            title
+            id="workspace.end-program"
+            actions={vec![
+                DialogAction::destructive(END_PROGRAM, move || {
+                    if let Some(tab) = tab.get_untracked() {
+                        workspace.end_program(tab);
+                    }
+                    workspace.close_dialog();
+                })
+                .named("end"),
+                DialogAction::cancel("Cancel"),
+            ]}
+            on_dismiss={move || workspace.close_dialog()}
+        >
+            <DialogMessage
+                text="It isn't responding. Ending it closes all its windows, and whatever it hasn't saved is lost."
+            />
         </Dialog>
     }
 }

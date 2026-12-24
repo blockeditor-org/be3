@@ -95,6 +95,7 @@ mod a_window_launched_from_a_placeholder_takes_its_place;
 mod a_window_that_rings_the_bell_flashes_its_chip;
 mod a_window_with_a_dialog_hides_and_comes_back_with_it;
 mod a_windows_menu_offers_the_displays_it_is_not_on;
+mod a_window_whose_program_stopped_responding_offers_to_end_it;
 mod a_windows_note_shows_in_its_tab_in_place_of_its_title;
 mod a_windows_tab_menu_makes_it_full_screen;
 mod a_windows_tab_menu_shows_whole_past_its_window;
@@ -200,6 +201,7 @@ struct TestWindow {
     raised: u64,
     rung: u64,
     origin: WindowOrigin,
+    unresponsive: bool,
     note: Option<String>,
 }
 
@@ -211,6 +213,7 @@ struct Reported {
     raised: u64,
     rung: u64,
     fullscreen: bool,
+    unresponsive: bool,
     notice: Option<String>,
     intrinsic: Option<Vec2>,
 }
@@ -320,6 +323,7 @@ impl Fixture {
             raised: window.raised + self.raises.get(&window.id.0).copied().unwrap_or_default(),
             rung: window.rung,
             fullscreen: window.fullscreen.is_some(),
+            unresponsive: window.unresponsive,
             notice: window.note.clone(),
             intrinsic: (window.size.x >= 1.0 && window.size.y >= 1.0).then_some(window.size),
         }
@@ -352,6 +356,7 @@ impl Fixture {
                 held.raised = status.raised;
                 held.rung = status.rung;
                 held.state.presents = status.fullscreen;
+                held.unresponsive = status.unresponsive;
                 held.notice = status.notice;
                 held.state.intrinsic = status.intrinsic.map(|size| be_sdk_beui::Vec2 {
                     x: size.x,
@@ -894,6 +899,7 @@ fn host_window(id: u64, focused: bool) -> TestWindow {
         raised: 0,
         rung: 0,
         origin: Default::default(),
+        unresponsive: false,
         note: None,
     }
 }

@@ -252,6 +252,7 @@ fn menu_entries(nodes: &[MenuNode], actions: &mut Vec<be_sdk_api::Action>) -> Ve
                     id: action.id().to_owned(),
                     label: label.clone(),
                     radio: action.is_radio(),
+                    danger: action.is_danger(),
                     pin: match action.pinned() {
                         None => MenuPin::None,
                         Some(Pin::Icon) => MenuPin::Icon,

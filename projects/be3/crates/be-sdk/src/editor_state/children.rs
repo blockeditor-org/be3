@@ -34,6 +34,7 @@ pub struct ChildState {
     pub group: Option<String>,
     pub raised: u64,
     pub rung: u64,
+    pub unresponsive: bool,
     pub notice: Option<String>,
 }
 
@@ -67,6 +68,7 @@ impl ChildState {
             group: status.group,
             raised: status.raised,
             rung: status.rung,
+            unresponsive: status.unresponsive,
             notice: status.notice,
         }
     }

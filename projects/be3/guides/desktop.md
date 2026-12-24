@@ -120,8 +120,9 @@ workspace-ui puts them in its editors pane, or floating where the host opens win
 **Child status to the tab** (`program::WindowBody`, `Workspace::hear`): `title` and `icon` onto the
 tab, chip and dialog header; `group` onto `DockTab::group`; a count up of `raised` shows the tab and
 gives it the keyboard; `fullscreen` toggles the tab's full screen, whose state goes back as
-`child-placement.fullscreen`; `rung` flashes the chip; `notice` replaces the tab's title while set
-(the Windows host uses it to say how to get back; Linux sets none); `intrinsic` is the size the
+`child-placement.fullscreen`; `rung` flashes the chip; `unresponsive` shows "Not responding" in place
+of the tab's title, and else `notice` its words (the Windows host uses it to say how to get back;
+Linux sets none); `intrinsic` is the size the
 program picked, which only a dialog's card follows (a new card opens at the listing's `size` until
 the status is first heard, so it never shows or configures its program at a placeholder size first).
 A new window's dock window is declared at the listing's `size` (or a default size when there is
@@ -177,11 +178,18 @@ arguments are not saved (projects/be3/decisions/kept_windows_store_no_program_ar
 
 **Drawing.** `RootShell` draws a placed window child from the desktop host's picture of it
 (`DesktopHost::picture`), in its layer's place. Window pictures paint, so paintings and `drive
-paint` show what programs drew. A program that stopped answering has the notice `Not responding`
-in its tab's title. Closing its window asks it, as it may still answer; under Linux the notice then
-says that closing it again ends it, while the Windows host only ever asks (`WM_CLOSE`), as a process
-there may own windows the person did not close. The root asks the host to close a program window its
-session's editor placed (`close-child`, be-sdk-root's `children`, `host.close-window`).
+paint` show what programs drew. Closing a window only ever asks its
+program. The root asks the host to close a program window its session's editor placed
+(`close-child`, be-sdk-root's `children`, `host.close-window`).
+
+**A program that stopped answering** is told by its window's `child-status.unresponsive` (missed
+pings under Linux, `IsHungAppWindow` on Windows). Its tab says "Not responding" in place of its
+title, and the menus of its tab and chip then offer End program, which asks once
+(`OpenDialog::EndProgram`), as whatever it had not saved is lost, and calls `windows.end-program`.
+The host ends the window's own process (`DesktopHost::end_program`), and nothing if the program
+answered meanwhile. Linux kills it only if the compositor launched it and no other window of the
+process answers, and else disconnects it; Windows refuses, saying so, for Explorer and for a Store
+app whose own process it cannot find (be-host-win32's `ending`).
 
 ## Displays
 

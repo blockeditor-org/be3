@@ -1,13 +1,13 @@
 use be_sdk_beui::beui::dock::{DockWindowPlace, TabId};
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_ARCHIVE_RESTORE, ICON_CIRCLE_MINUS, ICON_EXTERNAL_LINK, ICON_EYE,
-    ICON_EYE_OFF, ICON_MONITOR, ICON_X,
+    ICON_EYE_OFF, ICON_MONITOR, ICON_OCTAGON_X, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Direction, Extent, NodeId, Rect};
 use be_sdk_beui::{DisplaysWatch, HostWindowId};
-use be_sdk_shell::Workspace;
+use be_sdk_shell::{END_PROGRAM, Workspace};
 
 use super::picker::PickButton;
 
@@ -342,10 +342,12 @@ fn WindowChip(
     let ringing = bell_flash(workspace.tab_rung(tab));
     let editor = workspace.editor();
     let picks = super::picker::picks(editor);
+    let unresponsive = workspace.tab_unresponsive(tab);
     let status = create_memo(move || {
         match (waiting, shown.get()) {
             (true, _) if picks.get() => "Not shown",
             (true, _) => "Not running",
+            (false, _) if unresponsive.get() => "Not responding",
             (false, false) => "Hidden",
             (false, true) => "",
         }
@@ -362,6 +364,7 @@ fn WindowChip(
     let prefix = chip.test_id();
     let close_id = format!("{prefix}.close");
     let visibility_id = format!("{prefix}.visibility");
+    let end_id = format!("{prefix}.end-program");
     let open_id = format!("{prefix}.open");
     let dismiss_id = format!("{prefix}.dismiss");
     let targets = windows.targets(chip);
@@ -437,6 +440,15 @@ fn WindowChip(
                         on_click={move || windows.close(chip)}
                     />
                 })}
+                <Show value={unresponsive}>
+                    <MenuItem
+                        label=END_PROGRAM
+                        glyph=ICON_OCTAGON_X
+                        danger=true
+                        @test_id={end_id.clone()}
+                        on_click={move || workspace.ask_to_end_program(tab)}
+                    />
+                </Show>
             }}
         >
             <Button

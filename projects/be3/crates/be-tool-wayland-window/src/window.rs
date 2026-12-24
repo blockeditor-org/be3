@@ -22,6 +22,9 @@ const CHOSEN: (i32, i32) = (320, 240);
 /// again.
 const KEY_I: u32 = 23;
 
+/// The evdev code of H, at which it stops answering for good, as a program that hangs.
+const KEY_H: u32 = 35;
+
 /// The evdev code of M, which asks it to be minimized.
 const KEY_M: u32 = 50;
 
@@ -491,6 +494,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
                 state: WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..
             } => state.minimize = true,
+            wl_keyboard::Event::Key {
+                key: KEY_H,
+                state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } => loop {
+                std::thread::park();
+            },
             // P opens a popup, reaching past its bottom edge.
             wl_keyboard::Event::Key {
                 key: KEY_P,

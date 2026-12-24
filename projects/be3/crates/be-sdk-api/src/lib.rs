@@ -75,6 +75,8 @@ pub mod types {
         pub label: Option<String>,
         /// Whether it is one of several of which one is ticked.
         pub radio: bool,
+        /// Whether it loses something that cannot be brought back, so the menu marks it.
+        pub danger: bool,
         /// Where it also shows outside the menu.
         pub pin: MenuPin,
     }
@@ -2671,6 +2673,9 @@ pub mod shell_types {
         /// Counts up each time the child asks for attention (a program's
         /// bell). The placer flashes its tab and chip.
         pub rung: u64,
+        /// For a program window, whether its program stopped answering. The
+        /// placer says so with the tab's title, before `notice`.
+        pub unresponsive: bool,
         /// What the host wants said about the child right now; the placer
         /// shows it with the tab's title.
         pub notice: Option<String>,
@@ -4322,7 +4327,7 @@ pub mod desktop {
     ///
     /// A shell places each window as a `window` child (`child-content.window`) and
     /// hears the rest from that child's `child-status`: its title, icon, group,
-    /// raises, bell, full screen ask, notice and menu ask. It closes one with
+    /// raises, bell, full screen ask, whether its program answers, notice and menu ask. It closes one with
     /// `close-child` and gives it the keyboard by asking in its placement
     /// (`keyboard-ask`); a window placed nowhere is suspended.
     #[be_wasm_ops::interface(package = "be3:desktop")]
@@ -4437,6 +4442,10 @@ pub mod desktop {
             /// Stops showing `window`, a window or display the host shows because it was picked or
             /// its program was launched from the shell: it leaves `windows-watch`, with its dialogs.
             async fn unpick(window: crate::HostWindowId);
+            /// Ends the program of `window`, whose `child-status` says it is `unresponsive`: its
+            /// own process alone, with all its windows and whatever it had not saved, so a shell
+            /// asks the person first. A program that answered meanwhile goes on.
+            async fn end_program(window: crate::HostWindowId);
         }
     }
 

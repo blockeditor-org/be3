@@ -15,6 +15,8 @@ pub struct WindowStatus {
     pub rung: u64,
     pub minimized: u64,
     pub fullscreen: bool,
+    /// Its program stopped answering.
+    pub unresponsive: bool,
     pub notice: Option<String>,
     pub menu: Option<(u64, Vec2)>,
     pub grab: Option<(u64, Option<WindowEdge>)>,
@@ -38,11 +40,8 @@ impl WindowStatus {
             rung: window.rung,
             minimized: window.minimized,
             fullscreen: window.fullscreen.is_some(),
-            notice: match (window.responding, window.close_ends) {
-                (true, _) => window.note.clone(),
-                (false, false) => Some("Not responding".to_owned()),
-                (false, true) => Some("Not responding. Close again to end it".to_owned()),
-            },
+            unresponsive: !window.responding,
+            notice: window.note.clone(),
             menu: window.menu,
             grab: window.grab,
             size: window.size,

@@ -62,10 +62,9 @@ that changes only its viewport keeps its old view (`held_view.rs`).
 - `xdg_activation_v1` (`activation.rs`) bumps the window's `raised` through `Windows::activate`;
   programs the compositor starts get a token as `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`.
 - The compositor pings a client when its window is clicked, typed into, focused or asked to close;
-  no answer within `PING_TIMEOUT` (`state.rs`) is "not responding". Closing such a window still
-  only asks it; closing it again, before it answers a ping and once the notice was up for
-  `NOTICE_READ` (a double click ends nothing), kills the process if the compositor launched it, and
-  disconnects the client. X11 windows have no ping.
+  no answer within `PING_TIMEOUT` (`state.rs`) is "not responding", and only then can its
+  program be ended (`Windows::end_program`, projects/be3/guides/desktop.md). X11 windows have no
+  ping, so theirs are never found not responding.
 
 **Focus.** The root's router says which window has the keyboard (`Input::Focus`, which `deliver`
 takes out); a window placed nowhere loses it. For X11 `focus::KeyboardFocus` also sets the X input focus.

@@ -110,8 +110,8 @@ pub struct InStep {
 }
 
 /// What a program window says of itself, as its host keeps it: what its placer's status of
-/// it says (the app protocol's `child-status`: title, icon, group, raises, bell, full screen and
-/// notice), and what the root serves itself: its minimizes, menu and grab asks, the size its
+/// it says (the app protocol's `child-status`: title, icon, group, raises, bell, full screen,
+/// whether its program answers and notice), and what the root serves itself: its minimizes, menu and grab asks, the size its
 /// program asks for, and what it asks of the window that shows it.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -124,6 +124,8 @@ pub struct WindowState {
     pub rung: u64,
     pub minimized: u64,
     pub fullscreen: bool,
+    /// Whether its program stopped answering.
+    pub unresponsive: bool,
     pub notice: Option<String>,
     pub menu_asked: Option<WindowMenuAsk>,
     /// The last its program asked to be moved or resized by the press it held.

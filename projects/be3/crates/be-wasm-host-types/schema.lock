@@ -95,3 +95,4 @@ struct WindowState
   10 intrinsic
   11 asks
   12 grab_asked
+  13 unresponsive

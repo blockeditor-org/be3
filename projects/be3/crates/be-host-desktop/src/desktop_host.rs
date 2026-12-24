@@ -200,6 +200,10 @@ pub trait DesktopHost {
 
     fn close(_window: HostWindowId) {}
 
+    /// Ends the program of `window`, which stopped answering, with whatever it had not saved: its
+    /// own process alone. One that answered since goes on.
+    fn end_program(_window: HostWindowId) {}
+
     fn fullscreen(_window: HostWindowId, _fullscreen: bool) {}
 
     fn exec(_arguments: Vec<String>, _launch: Option<u64>) -> bool {
