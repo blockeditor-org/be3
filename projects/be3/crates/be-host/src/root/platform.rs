@@ -615,6 +615,7 @@ fn window_state(
         rung: status.rung,
         minimized: status.minimized,
         fullscreen: status.fullscreen,
+        unresponsive: status.unresponsive,
         notice: status.notice,
         menu_asked: (status.menu).map(|(asked, at)| be_wasm_host_types::WindowMenuAsk {
             asked,

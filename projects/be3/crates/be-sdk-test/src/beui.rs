@@ -2780,6 +2780,7 @@ fn available_status(
         group: None,
         raised: 0,
         rung: 0,
+        unresponsive: false,
         notice: None,
     }
 }

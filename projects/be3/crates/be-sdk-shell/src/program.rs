@@ -3,10 +3,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_sdk_beui::beui::dock::{
     DockDialog, DockEntry, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, TabId,
-    use_dock_tab,
+    dock_menu, use_dock_tab,
 };
 use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
-use be_sdk_beui::beui::icons::{ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_MONITOR, ICON_X};
+use be_sdk_beui::beui::icons::{
+    ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_MONITOR, ICON_OCTAGON_X, ICON_X,
+};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Image, NodeId, Vec2};
@@ -18,6 +20,7 @@ use be_sdk_beui::{
 };
 use beui::{Align, Direction, Justify};
 
+use super::dialogs::OpenDialog;
 use super::window_picker::PickableList;
 use super::workspace::Workspace;
 
@@ -83,9 +86,20 @@ pub(crate) struct Heard {
     pub(crate) raised: u64,
     pub(crate) rung: u64,
     pub(crate) fullscreen: bool,
+    pub(crate) unresponsive: bool,
     pub(crate) notice: Option<String>,
     pub(crate) intrinsic: Option<Vec2>,
     pub(crate) closing: bool,
+}
+
+impl Heard {
+    /// What shows in place of the window's title.
+    fn says(&self) -> Option<String> {
+        match self.unresponsive {
+            true => Some("Not responding".to_owned()),
+            false => self.notice.clone(),
+        }
+    }
 }
 
 pub(crate) type Programs = BTreeMap<TabId, Program>;
@@ -428,6 +442,25 @@ impl Workspace {
         })
     }
 
+    /// Whether the program of the window `tab` shows stopped answering.
+    pub fn tab_unresponsive(&self, tab: TabId) -> Memo<bool> {
+        let heard = self.heard;
+        create_memo(move || heard.with(|heard| heard.get(&tab).is_some_and(|it| it.unresponsive)))
+    }
+
+    /// Asks the person whether to end the program of the window `tab` shows, which stopped
+    /// answering.
+    pub fn ask_to_end_program(&self, tab: TabId) {
+        self.open_dialog(OpenDialog::EndProgram(tab));
+    }
+
+    pub(crate) fn end_program(&self, tab: TabId) {
+        if let Some(window) = self.program_window(tab) {
+            self.editor
+                .act(move || desktop::windows::guest::end_program(window).detach());
+        }
+    }
+
     pub fn tab_rung(&self, tab: TabId) -> Memo<u64> {
         let heard = self.heard;
         create_memo(move || heard.with(|heard| heard.get(&tab).map_or(0, |heard| heard.rung)))
@@ -471,6 +504,7 @@ impl Workspace {
             next.raised = state.raised;
             next.rung = state.rung;
             next.fullscreen = state.said.presents;
+            next.unresponsive = state.unresponsive;
             next.notice.clone_from(&state.notice);
             next.intrinsic = state.said.intrinsic;
         }
@@ -693,6 +727,9 @@ impl Workspace {
     }
 }
 
+/// What a window's menus call ending its program.
+pub const END_PROGRAM: &str = "End program";
+
 #[component]
 pub fn ProgramTab(
     workspace: Workspace,
@@ -717,7 +754,7 @@ pub fn ProgramTab(
         group.map(|group| format!("program:{group}"))
     });
     let window = create_memo(move || workspace.program_window(tab));
-    let notice = create_memo(move || heard.with(|heard| heard.notice.clone()));
+    let notice = create_memo(move || heard.with(Heard::says));
     let may_fullscreen = create_memo(move || floating && window.with(Option::is_some));
     view! {
         <DockTab
@@ -780,7 +817,7 @@ pub fn WindowDialog(workspace: Workspace, window: HostWindowId, parent: HostWind
             .with(|heard| heard.title.clone())
             .unwrap_or_else(|| "Window".to_owned())
     });
-    let notice = create_memo(move || heard.with(|heard| heard.notice.clone()));
+    let notice = create_memo(move || heard.with(Heard::says));
     // The listing's size until the window's status is first heard, so a new dialog opens at the
     // size its program picked rather than at the placeholder's for a frame (and its program is
     // never configured to that first).
@@ -818,6 +855,20 @@ fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId) -> NodeId 
     let layout = workspace.layout();
     let heard = workspace.heard_of(tab);
     let control = use_dock_tab();
+    let unresponsive = workspace.tab_unresponsive(tab);
+    dock_menu(create_memo(move || {
+        let offered = unresponsive.get() && workspace.program_window(tab).is_some();
+        let end = offered.then(|| {
+            let end = Action::new("workspace.end-program", END_PROGRAM, move || {
+                workspace.ask_to_end_program(tab);
+            })
+            .glyph(ICON_OCTAGON_X)
+            .danger()
+            .detached();
+            MenuNode::action(&end)
+        });
+        end.into_iter().collect()
+    }));
     let fullscreen = create_memo(move || control.is_some_and(|control| control.fullscreen()));
     on_cleanup(move || workspace.forget_child(tab));
     // The asks that the window take the keyboard: when it is raised with no dock tab to give

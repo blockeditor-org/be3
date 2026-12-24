@@ -67,6 +67,11 @@ pub fn pick_window(started: &Started) -> Option<(u64, Option<u64>)> {
     args::<WindowsPickArgs>(started, WINDOWS_PICK).map(|args| (args.id, args.launch))
 }
 
+/// A `windows::end_program`: a window of the program to end.
+pub fn end_program(started: &Started) -> Option<HostWindowId> {
+    args::<WindowsEndProgramArgs>(started, WINDOWS_END_PROGRAM).map(|args| args.window)
+}
+
 pub fn unpick_window(started: &Started) -> Option<HostWindowId> {
     args::<WindowsUnpickArgs>(started, WINDOWS_UNPICK).map(|args| args.window)
 }

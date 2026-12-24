@@ -1,5 +1,6 @@
 pub mod command_line;
 pub mod cursor;
+pub mod ending;
 pub mod events;
 pub mod filter;
 pub mod focus;

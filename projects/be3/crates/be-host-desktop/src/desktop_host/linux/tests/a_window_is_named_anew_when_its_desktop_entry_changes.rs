@@ -41,7 +41,6 @@ fn a_window_is_named_anew_when_its_desktop_entry_changes() {
         maximized: false,
         fullscreen: None,
         responding: true,
-        close_ends: false,
         icon: None,
         inhibits_shortcuts: false,
         pointer: None,

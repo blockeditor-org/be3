@@ -14,6 +14,7 @@ fn window(minimized: u64, menu: Option<u64>) -> WindowState {
         rung: 0,
         minimized,
         fullscreen: false,
+        unresponsive: false,
         notice: None,
         menu_asked: menu.map(|asked| WindowMenuAsk {
             asked,
