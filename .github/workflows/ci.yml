@@ -66,7 +66,7 @@ jobs:
   # The paint previews are every painting a pull request changes, drawn
   # before, after, and with what changed marked, for one comment on the pull
   # request that each run edits rather than adding to, which also counts the
-  # lines of Rust the pull request adds and removes outside its tests. The paintings
+  # lines the pull request adds and removes, by kind and by crate. The paintings
   # compared are the ones committed on the head, so a painting the autofix job
   # accepts shows up in the run its commit starts. A fork's run has no build
   # server token to build with and no token to comment with, so it has no previews.

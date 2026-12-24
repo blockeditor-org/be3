@@ -3,7 +3,7 @@ use super::super::lines::{Kind, kind};
 #[test]
 fn each_changed_file_counts_toward_one_kind_of_line() {
     for (path, expected) in [
-        ("projects/be3/crates/beui/src/layout.rs", Some(Kind::Rust)),
+        ("projects/be3/crates/beui/src/layout.rs", Some(Kind::Code)),
         ("projects/be3/crates/beui/src/tests.rs", Some(Kind::Tests)),
         (
             "projects/be3/crates/beui/src/tests/a_row_fits.rs",
@@ -30,15 +30,19 @@ fn each_changed_file_counts_toward_one_kind_of_line() {
         ("projects/be3/crates/beui/Cargo.toml", Some(Kind::Build)),
         ("projects/monorepo/buck/dev/test.bxl", Some(Kind::Build)),
         ("scripts/verify", Some(Kind::Build)),
-        ("Cargo.lock", Some(Kind::Build)),
-        ("projects/be3/guides/beui.md", Some(Kind::Markdown)),
+        ("Cargo.lock", None),
+        ("projects/be3/crates/beui/PACKAGE", None),
+        ("projects/be3/PACKAGE", Some(Kind::Build)),
+        ("crates/beui/src/layout.rs", Some(Kind::Code)),
+        ("projects/be3/crates/be-host/web-test/index.html", Some(Kind::Tests)),
+        ("projects/be3/guides/beui.md", Some(Kind::Docs)),
         (
             "projects/be3/crates/be-tool-local/README.md",
-            Some(Kind::Markdown),
+            Some(Kind::Docs),
         ),
         (
             "projects/be3/crates/be-host/web/index.js",
-            Some(Kind::Other),
+            Some(Kind::Code),
         ),
         (
             "projects/be3/crates/be-app-pdf/manifest.json",
