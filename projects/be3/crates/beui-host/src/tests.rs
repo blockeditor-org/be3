@@ -230,6 +230,7 @@ mod a_finger_dragged_across_a_color_area_picks_rather_than_scrolls;
 mod a_finger_dragged_across_a_list_lifts_its_row;
 mod a_finger_dragging_a_tab_out_of_its_bar_moves_it_where_it_is_dropped;
 mod a_finger_held_on_a_source_lifts_its_carry_and_drops_it_where_it_moves;
+mod a_finger_held_on_an_item_of_a_collection_selects_it_and_taps_put_in_others;
 mod a_finger_in_a_list_inside_a_swipe_row_goes_to_the_owner_of_its_axis;
 mod a_finger_landing_outside_a_narrowed_drawing_claim_is_lost_to_the_scroll_around_it;
 mod a_finger_moves_a_window_up_and_down_by_its_bar;
@@ -307,6 +308,7 @@ mod a_grip_touch_cancelled_by_a_second_finger_lets_the_sheet_go;
 mod a_growing_child_stops_at_its_max_and_hands_the_rest_on;
 mod a_half_typed_date_field_goes_back_to_its_value_when_the_focus_leaves;
 mod a_headless_window_fills_its_screen_when_the_program_goes_fullscreen;
+mod a_held_finger_drags_what_it_selected_once_it_moves;
 mod a_held_finger_lifts_a_row_of_a_collection_that_has_no_menu;
 mod a_hidden_show_gives_its_share_of_the_space_to_its_visible_siblings;
 mod a_hidden_tabs_content_taking_the_keyboard_late_leaves_the_tab_shown_in_its_place;
@@ -2200,7 +2202,7 @@ pub(crate) struct CollectionRows {
     pub(crate) selected: Signal<Vec<usize>>,
     pub(crate) disabled: Signal<Vec<usize>>,
     opened: Signal<Vec<CollectionOpen<usize>>>,
-    lifted: Signal<Vec<usize>>,
+    pub(crate) lifted: Signal<Vec<usize>>,
 }
 
 impl CollectionRows {
@@ -2272,6 +2274,26 @@ impl CollectionRows {
         self.harness
             .frame(vec![crate::Input::Modifiers(Modifiers::NONE)]);
         self.selected.get_untracked()
+    }
+
+    /// Puts a finger down on a row and holds it still.
+    pub(crate) fn hold(&mut self, row: usize) {
+        let at = self.at(row);
+        self.harness.touch(TouchPhase::Start, at);
+        self.harness.advance(crate::input::LONG_PRESS_DELAY);
+        self.harness.frame(Vec::new());
+    }
+
+    pub(crate) fn let_go(&mut self, row: usize) {
+        let at = self.at(row);
+        self.harness.touch(TouchPhase::End, at);
+        self.harness.settle();
+    }
+
+    pub(crate) fn tap(&mut self, row: usize) {
+        let at = self.at(row);
+        self.harness.touch(TouchPhase::Start, at);
+        self.let_go(row);
     }
 
     pub(crate) fn key(&mut self, key: Key, held: Modifiers) -> Vec<usize> {
