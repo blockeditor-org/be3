@@ -36,7 +36,10 @@ fn a_monitor_is_known_by_its_edid_or_else_its_connector() {
             name: Some("DELL AW2524H".to_owned()),
         }
     );
-    assert_eq!(monitor_id(Some(&named), "DP-1", &[]), "DEL|DELL AW2524H|7XQ2B34");
+    assert_eq!(
+        monitor_id(Some(&named), "DP-1", &[]),
+        "DEL|DELL AW2524H|7XQ2B34"
+    );
     assert_eq!(
         monitor_id(Some(&named), "DP-2", &["DEL|DELL AW2524H|7XQ2B34"]),
         "DEL|DELL AW2524H|7XQ2B34|DP-2",
