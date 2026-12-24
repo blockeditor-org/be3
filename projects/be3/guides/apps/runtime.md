@@ -873,7 +873,10 @@ frame does not show as a layer that is not shown (`Embedded::kept_layers`, added
 `Embedding::drew`), and shows a screen shown again from the kept frame (`Embedded::layer`) until
 the present that draws it anew is taken in; where that present did not paint the screen, the
 kept frame goes back to being what the app last painted of it, until it paints it, so the
-screen never leaves the list in between, and is kept again if it is hidden first. A layer list
+screen never leaves the list in between, and is kept again if it is hidden first. The
+children placed in a view it left out are kept with its frame and show in it again
+(`State::show_left_out`), and what an editor places in a tab of the root's dock shows as that dock says
+(`Docks::resolve`), so a tab switched to or dropped is never empty until its app answers. A layer list
 names a
 surface whether it shows it or not, and the host keeps what a surface it names showed after its
 app let it go: natively be-host hands the root host the surfaces its frame's list names

@@ -123,7 +123,7 @@ impl Host {
         Ok(())
     }
 
-    fn power(&mut self) -> Result<Power, String> {
+    pub fn power(&mut self) -> Result<Power, String> {
         let process = self.driven().process();
         Power::of(process.ok_or("the host is no process of its own")?)
     }
