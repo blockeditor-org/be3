@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
 use be_sdk_api::{
-    ChildDocks, ChildId, DockDeclaration, DockDeclare, DockHold, DockHosted, DockInstanceRequest,
-    DockMessage, DockRequest, DockTabPath, DockUpdate, EditorInstanceId,
+    ChildDocks, ChildId, ChildTree, DockDeclaration, DockDeclare, DockEdit, DockHold, DockHosted,
+    DockInstanceEdit, DockInstanceRequest, DockMessage, DockNodeId, DockRefusal, DockRequest,
+    DockTabPath, DockTreeNode, DockUpdate, EditorInstanceId, OwnedTree,
 };
 
 use crate::EditorHost;
@@ -12,9 +13,10 @@ use crate::host::Pushed;
 pub(crate) struct Docks {
     declared: Option<DockDeclaration>,
     sent: Option<DockDeclaration>,
+    /// The dock's layout tree, and what the editor changed of it that is yet to be sent.
+    tree: OwnedTree,
+    edits: Vec<DockEdit>,
     requests: Vec<DockRequest>,
-    /// How many restores the editor has asked for.
-    restores: u64,
     hosted: Option<DockHosted>,
     closed: Vec<DockTabPath>,
 }
@@ -29,26 +31,36 @@ impl EditorHost {
         self.docks.borrow().declared.is_some()
     }
 
-    pub fn request_dock(&self, request: DockRequest) {
+    /// The nodes of the dock's layout tree, as the root has it once it heard of every change.
+    pub fn dock_nodes(&self) -> Vec<DockTreeNode> {
+        self.docks.borrow().tree.nodes().cloned().collect()
+    }
+
+    /// Changes the dock's layout tree: puts these nodes in it and takes those away, or neither
+    /// where it would be no tree. Whether that changed it. The root has the last word: what it
+    /// changed meanwhile stays, so an editor looks at the tree again after each change it hears of.
+    pub fn edit_dock(
+        &self,
+        put: Vec<DockTreeNode>,
+        gone: Vec<DockNodeId>,
+    ) -> Result<bool, DockRefusal> {
         let mut docks = self.docks.borrow_mut();
-        if matches!(request, DockRequest::Restore(_)) {
-            docks.restores += 1;
-        }
-        docks.requests.push(request);
+        let Some(edit) = docks.tree.change(put, gone)? else {
+            return Ok(false);
+        };
+        docks.edits.push(edit);
         drop(docks);
+        self.changed_docks();
+        Ok(true)
+    }
+
+    pub fn request_dock(&self, request: DockRequest) {
+        self.docks.borrow_mut().requests.push(request);
         self.changed_docks();
     }
 
     pub fn dock_hosted(&self) -> Option<DockHosted> {
         self.docks.borrow().hosted.clone()
-    }
-
-    /// Whether the root hosts the dock as it is after every restore the editor asked for: what
-    /// it hosted before it took the last one has a smaller `DockHosted::restored`.
-    pub fn dock_restored(&self) -> bool {
-        let docks = self.docks.borrow();
-        let hosted = docks.hosted.as_ref();
-        hosted.is_some_and(|hosted| hosted.restored >= docks.restores)
     }
 
     pub fn take_dock_closes(&self) -> Vec<DockTabPath> {
@@ -59,15 +71,32 @@ impl EditorHost {
         self.child_docks.borrow().declared(child)
     }
 
-    /// Hands `take` what `child` and its descendants ask (`ChildDocks::take_requests`).
-    pub fn take_child_dock_requests(
+    /// The layout trees of `child`'s dock and of those within it (`ChildDocks::trees`).
+    pub fn child_dock_trees(&self, child: ChildId) -> Vec<ChildTree> {
+        self.child_docks.borrow().trees(child)
+    }
+
+    /// Whether `child`, or one within it, changed a layout tree since the last call.
+    pub fn take_child_dock_edited(&self, child: ChildId) -> bool {
+        self.child_docks.borrow_mut().take_edited(child)
+    }
+
+    /// Changes the layout tree `tree` of a child's as the user did.
+    pub fn change_child_dock(
         &self,
-        child: ChildId,
-        take: &mut dyn FnMut(&[ChildId], &DockRequest) -> bool,
-    ) {
-        if ChildDocks::take_requests(&self.child_docks, child, take) {
+        tree: u64,
+        put: Vec<DockTreeNode>,
+        gone: Vec<DockNodeId>,
+    ) -> Result<(), DockRefusal> {
+        if self.child_docks.borrow_mut().change(tree, put, gone)? {
             self.changed_docks();
         }
+        Ok(())
+    }
+
+    /// What `child` and those within it asked since the last call.
+    pub fn take_child_dock_requests(&self, child: ChildId) -> Vec<DockRequest> {
+        ChildDocks::take_requests(&self.child_docks, child)
     }
 
     pub fn host_child_dock(&self, child: ChildId, hold: DockHold) {
@@ -90,12 +119,12 @@ impl EditorHost {
             match update {
                 DockUpdate::Hosted(hosted) => docks.hosted = hosted,
                 DockUpdate::Close(tab) => docks.closed.push(tab),
-                DockUpdate::Child(child) => {
-                    self.child_docks.borrow_mut().hear_child(child);
+                DockUpdate::Edit(edit) => {
+                    if let Err(why) = docks.tree.hear(&edit) {
+                        eprintln!("the root's change of the dock was not made: {why:?}");
+                    }
                 }
-                DockUpdate::ChildRequest(request) => {
-                    self.child_docks.borrow_mut().hear_request(request);
-                }
+                child => self.child_docks.borrow_mut().hear(child),
             }
         }
         drop(docks);
@@ -119,6 +148,10 @@ impl EditorHost {
                 declaration: declared.map(|now| now.sent_after(before.as_ref())),
             }));
         }
+        let edits = docks.edits.drain(..);
+        messages.extend(
+            edits.map(|edit| DockMessage::Edit(DockInstanceEdit { instance, edit })),
+        );
         let requests = docks.requests.drain(..);
         messages.extend(
             requests.map(|request| DockMessage::Request(DockInstanceRequest { instance, request })),

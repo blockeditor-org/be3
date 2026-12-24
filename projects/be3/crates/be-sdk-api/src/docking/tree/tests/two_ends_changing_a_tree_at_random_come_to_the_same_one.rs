@@ -30,7 +30,7 @@ fn drag(ends: &mut Ends, random: &mut Random, made: &mut u64) {
         0 => {
             *made += 1;
             let id = DockNodeId::Made(*made);
-            put.push(node(id.clone(), None, window(*made as f32), stack()));
+            put.extend(floating(&id, *made as f32));
             id
         }
         _ => {
@@ -44,7 +44,13 @@ fn drag(ends: &mut Ends, random: &mut Random, made: &mut u64) {
         ..tab
     });
     ends.drag(put, Vec::new());
-    // A window left empty goes.
+    // A stack left empty goes, and then the window it was in.
+    for _ in 0..2 {
+        drop_empty(ends);
+    }
+}
+
+fn drop_empty(ends: &mut Ends) {
     let holds: HashSet<DockNodeId> = (ends.holder.nodes())
         .filter_map(|held| own_parent(held).cloned())
         .collect();

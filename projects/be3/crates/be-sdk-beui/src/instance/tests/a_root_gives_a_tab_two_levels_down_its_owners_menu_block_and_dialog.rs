@@ -1,17 +1,13 @@
 use super::*;
 use be_sdk_api::shell_types::{ActionOf, DockedTab, ShellMessage};
-use be_sdk_api::{
-    ChildContent, ChildId, DockDeclaration, DockDeclaredChild, DockDialog, DockItem, DockItemKind,
-    DockPane, DockTab, DockTabPath, DockTree, DockUpdate, MenuAction, MenuEntry, Vec2, ViewState,
-    dock_prefix,
-};
+use be_sdk_api::{ChildContent, ChildId, DockDeclaration, DockDialog, DockTab, DockTabPath, DockUpdate, MenuAction, MenuEntry, Vec2, ViewState, dock_prefix};
 use beui::reactive::untrack;
 use beui::styled::menu_action;
 
 const NESTED: Uuid = Uuid::from_u128(0x77);
 const NESTED_CHILD: ChildId = ChildId(40);
 
-fn one(key: &str, tab: u64, menu: &[&str]) -> DockDeclaration {
+fn one(title: &str, tab: u64, menu: &[&str]) -> DockDeclaration {
     let named = |id: &&str| {
         MenuEntry::Action(MenuAction {
             id: (*id).to_owned(),
@@ -28,49 +24,10 @@ fn one(key: &str, tab: u64, menu: &[&str]) -> DockDeclaration {
         actions: menu.iter().map(action).collect(),
         menu: menu.iter().map(named).collect(),
     };
-    DockDeclaration {
-        tree: DockTree {
-            items: vec![
-                DockItem {
-                    depth: 0,
-                    kind: DockItemKind::Pane(DockPane {
-                        key: key.to_owned(),
-                        active: None,
-                        vertical: false,
-                        icons_only: false,
-                        sidebar: 180.0,
-                        keep: false,
-                        area: None,
-                        empty: None,
-                        bare: false,
-                        hide_empty_bar: false,
-                    }),
-                },
-                DockItem {
-                    depth: 1,
-                    kind: DockItemKind::Tab(DockTabPath::own(tab)),
-                },
-            ],
-            focus: None,
-        },
-        tabs: vec![DockTab {
-            tab: DockTabPath::own(tab),
-            key: tab.to_string(),
-            title: key.to_owned(),
-            glyph: String::new(),
-            closable: false,
-            back_closes: true,
-            unread: 0,
-            group: None,
-            notice: None,
-            picture: None,
-            may_fullscreen: false,
-            may_hide: false,
-            view,
-        }],
-        dialogs: Vec::new(),
-        bars: Vec::new(),
-    }
+    dock_of(vec![DockTab {
+        view,
+        ..dock_tab(tab, title)
+    }])
 }
 
 #[test]
@@ -94,14 +51,20 @@ fn a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog() {
     });
     let mut middle = one("middle", 6, &[]);
     let prefix = dock_prefix("6", NESTED.into_bytes());
-    assert_eq!(middle.splice(6, NESTED_CHILD, &prefix, &deep), Ok(true));
-    session
-        .host()
-        .receive_dock_updates(vec![DockUpdate::Child(DockDeclaredChild {
-            child,
-            declaration: Some(middle),
-            epoch: 1,
-        })]);
+    assert!(middle.splice(6, NESTED_CHILD, &prefix, &deep, None));
+    let mut updates = child_dock(child, middle, pane_tree(dock_stack(), &[6]));
+    let [mut joined, edit] = joined_tree(
+        child,
+        2,
+        &[NESTED_CHILD],
+        6,
+        pane_tree(dock_stack(), &[7]),
+    );
+    if let DockUpdate::Joined(joined) = &mut joined {
+        joined.block = NESTED.into_bytes();
+    }
+    updates.extend([joined, edit]);
+    session.host().receive_dock_updates(updates);
     for _ in 0..3 {
         show_docked(&mut session, &[(View::MAIN, 0)], false);
     }

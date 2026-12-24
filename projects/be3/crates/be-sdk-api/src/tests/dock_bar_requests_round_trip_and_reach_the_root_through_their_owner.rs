@@ -46,7 +46,7 @@ fn dock_bar_requests_round_trip_and_reach_the_root_through_their_owner() {
     assert_eq!(message.validate(), Ok(()));
 
     let child = ChildId(3);
-    let through = requests[2].through(child, "host/03").unwrap();
+    let through = requests[2].through(child);
     assert_eq!(
         through,
         DockRequest::MoveBar(DockBarMove {
@@ -57,13 +57,12 @@ fn dock_bar_requests_round_trip_and_reach_the_root_through_their_owner() {
     );
     let update = DockUpdate::ChildRequest(DockChildRequest {
         child,
-        owner: Vec::new(),
         request: through,
     });
     round_trips(&update);
     assert_eq!(update.validate(), Ok(()));
     assert_eq!(
-        requests[4].through(child, "host/03").unwrap(),
+        requests[4].through(child),
         DockRequest::HideBar(DockBarHide {
             bar: DockTabPath::own(7).through(child),
             hidden: true,

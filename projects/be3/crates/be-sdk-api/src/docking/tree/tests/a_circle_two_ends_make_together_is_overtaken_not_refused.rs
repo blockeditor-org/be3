@@ -8,7 +8,7 @@ fn a_circle_two_ends_make_together_is_overtaken_not_refused() {
             id.clone(),
             Some(parent),
             DockNodePlace::At(0),
-            DockNodeKind::Tab(false),
+            DockNodeKind::Tab(DockTabHold::Locked),
         )
     };
     let inside = |id: &DockNodeId, parent: &DockNodeId| {

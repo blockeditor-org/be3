@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_placed() {
     let mut docks = nested();
-    host_seen(&mut docks, DockHold::Placing, 0);
+    host_heard(&mut docks, DockHold::Placing, 0);
     docks.placed(ROOT, &[], None);
     assert!(
         docks.docked(OUTER),
