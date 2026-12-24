@@ -34,7 +34,10 @@ fn a_database_view_given_content_references_its_database() {
 
     seed(&mut editor, view, other);
     be_host_stack::flush_and_send();
-    let held = be_host_stack::content(view).expect("the view is still open");
+    // The seed wrote its references with no replica open: the editor's may still be opening.
+    let held = be_host_stack::wait_until("the editor's replica shows the view", |shared| {
+        shared.blocks.get(&view).cloned()
+    });
     let shown = DatabaseViewContent::decode(held.bytes()).expect("a database view");
     assert_eq!(shown.root().database, Some(database));
 }
