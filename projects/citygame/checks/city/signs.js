@@ -19,3 +19,4 @@ for (const W of GUIDE.filter(Boolean)) {
     });
     ok(`${PLAT[W[0].p].name}: the signs to the station lead to the trains`, trips > 300 && !lost.length && !mute.length, `${trips} spots, ${lost.length} astray ${lost.slice(0, 4)} without a sign: ${mute}`);
 }
+for (const p of PS) { const n = SCREENS.filter(s => s.k === "books" && platAt(s.x) === p).length; ok(`the city's books are up on a wall of ${PLAT[p].name}`, n > 0, n); }
