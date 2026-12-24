@@ -36,7 +36,10 @@ impl App {
             .map(|held| held.id.clone())
             .filter(|id| !self.open.iter().any(|name| *id == own(name)))
             .collect();
-        let edit = self.owned.change(put, gone).expect("what it wants is a tree");
+        let edit = self
+            .owned
+            .change(put, gone)
+            .expect("what it wants is a tree");
         edit.map(|edit| {
             DockMessage::Edit(DockInstanceEdit {
                 instance: INNER,
@@ -60,7 +63,10 @@ fn an_app_the_host_and_the_root_changing_a_tree_at_random_come_to_the_same_one()
         };
         app.owned.change(tree(&INNER_TABS), Vec::new()).unwrap();
         let mut root = ChildDocks::default();
-        docks.take("shell").into_iter().for_each(|(_, told)| root.hear(told));
+        docks
+            .take("shell")
+            .into_iter()
+            .for_each(|(_, told)| root.hear(told));
         docks.take("inner");
         let shown = root.trees(OUTER_CHILD)[1].joined.tree;
         let (mut to_app, mut to_root) = (VecDeque::new(), VecDeque::new());
@@ -142,7 +148,10 @@ fn pass(
                 from_app.extend(app.declare());
             }
         }
-        5 => to_root.pop_front().into_iter().for_each(|told| root.hear(told)),
+        5 => to_root
+            .pop_front()
+            .into_iter()
+            .for_each(|told| root.hear(told)),
         _ => {
             if let Some(said) = from_app.pop_front() {
                 docks.heard("inner", vec![said]);

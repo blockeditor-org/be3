@@ -42,9 +42,8 @@ fn a_dock_tab_over_a_locked_area_is_offered_no_place_there_and_goes_home() {
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     harness.frame(Vec::new());
     let root = harness.document().root().expect("the dock was built");
-    let tab = |harness: &Harness, title: &str| {
-        harness.center(dock_tab(harness.document(), root, title))
-    };
+    let tab =
+        |harness: &Harness, title: &str| harness.center(dock_tab(harness.document(), root, title));
     let (home, over, beside) = (
         tab(&harness, "Tab 10"),
         tab(&harness, "Tab 1"),
