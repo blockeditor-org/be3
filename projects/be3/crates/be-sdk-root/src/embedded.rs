@@ -1119,8 +1119,8 @@ impl Embedded {
         let docks = std::mem::take(&mut state.docks);
         let (said, others) = docks.into_iter().partition(|message| {
             let editor = match message {
-                DockMessage::Declare(declare) => declare.view.instance,
-                DockMessage::Request(request) => request.view.instance,
+                DockMessage::Declare(declare) => declare.instance,
+                DockMessage::Request(request) => request.instance,
                 DockMessage::Host(host) => host.child.instance,
                 DockMessage::Close(close) => close.child.instance,
             };

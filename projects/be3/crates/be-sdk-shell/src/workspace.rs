@@ -104,6 +104,7 @@ pub struct Workspace {
     pub(crate) launchable: Memo<bool>,
     unreadable: Signal<Option<String>>,
     panels: Signal<Vec<HostPanel>>,
+    bar_homes: Signal<Vec<String>>,
     history_request: Signal<Option<be_sdk_beui::HistoryRequest>>,
     landing_for: Signal<Option<Uuid>>,
     default_editors: Memo<EditorSettings>,
@@ -220,6 +221,7 @@ impl Workspace {
             launchable: editor.offered::<ProgramsWatch>(),
             unreadable: create_signal(None),
             panels,
+            bar_homes: create_signal(Vec::new()),
             history_request: create_signal(None),
             landing_for: create_signal(None),
         };
@@ -370,6 +372,11 @@ impl Workspace {
 
     pub fn focus(&self) -> ReadSignal<Focus> {
         self.focus.read_only()
+    }
+
+    /// The displays but the first the layout it restored has bars of, by their names.
+    pub fn bar_homes(&self) -> ReadSignal<Vec<String>> {
+        self.bar_homes.read_only()
     }
 
     pub fn panels(&self) -> ReadSignal<Vec<HostPanel>> {
@@ -994,6 +1001,7 @@ impl Workspace {
             self.tabs.set(tabs);
             self.views.set(views);
             self.panels.set(panels);
+            self.bar_homes.set(restored.dock.state().bar_homes());
             self.programs.set(programs);
             inner.layout.restore(restored.dock);
         }

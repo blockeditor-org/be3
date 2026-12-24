@@ -153,10 +153,19 @@ impl DockBarPane {
     }
 }
 
+/// A band of the dock's own bars: the one along `edge` of a display, as `Bar::home` names it.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct DockBand {
+    pub display: Option<String>,
+    pub edge: DockEdge,
+}
+
 /// `pane` is a tab of the joined dock its owner hosts: the bar shows on the pane that holds that
-/// tab, else on the joined dock's first pane. `slot` is where a saved layout had the bar among
-/// its pane's bars, counting every layer's: a restore puts the bars of layers saved apart back
-/// in that order, whichever layer comes back first.
+/// tab, else on the joined dock's first pane. A bar of the dock itself is on a display instead,
+/// `home` the one it was declared on and `display` the one it was moved to since, each by the name
+/// its host knows it by, or none for the first display, whichever that is. `slot` is where a saved
+/// layout had the bar among its pane's bars, counting every layer's: a restore puts the bars of
+/// layers saved apart back in that order, whichever layer comes back first.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Bar {
     pub(super) bar: TabId,
@@ -164,7 +173,20 @@ pub(super) struct Bar {
     pub(super) placement: DockBarPlacement,
     pub(super) hidden: bool,
     pub(super) pane: Option<DockBarPane>,
+    pub(super) home: Option<String>,
+    pub(super) display: Option<String>,
     pub(super) slot: Option<usize>,
+}
+
+impl Bar {
+    fn shown_on(&self, displays: &[String]) -> Option<usize> {
+        let place = |name: &String| displays.iter().position(|display| display == name);
+        let moved = self.display.as_ref().and_then(place);
+        moved.or_else(|| match &self.home {
+            Some(home) => place(home).filter(|at| *at > 0),
+            None => Some(0),
+        })
+    }
 }
 
 impl DockState {
@@ -182,6 +204,35 @@ impl DockState {
 
     pub fn bar_owner(&self, bar: TabId) -> Option<TabId> {
         self.bar(bar)?.owner
+    }
+
+    /// The place among `displays`, the names of those the dock is on, of the one the dock's own bar
+    /// `bar` shows on: the one it was moved to while that is there, else its home. None shows it
+    /// while neither is, or while its home is the first, whose own bars show there.
+    pub fn bar_display(&self, bar: TabId, displays: &[String]) -> Option<usize> {
+        self.bar(bar)?.shown_on(displays)
+    }
+
+    /// The display the dock's own bar `bar` was declared on, none for the first.
+    pub fn bar_home(&self, bar: TabId) -> Option<&str> {
+        self.bar(bar)?.home.as_deref()
+    }
+
+    /// The displays but the first the dock's own bars were declared on.
+    pub fn bar_homes(&self) -> Vec<String> {
+        let homes = self.bars.iter().filter_map(|bar| bar.home.clone());
+        let mut homes: Vec<String> = homes.collect();
+        homes.sort();
+        homes.dedup();
+        homes
+    }
+
+    /// The dock's own bars that show on the display at `at` among `displays`.
+    pub fn bars_on(&self, at: usize, displays: &[String]) -> Vec<TabId> {
+        let own = self.bars.iter().filter(|bar| bar.owner.is_none());
+        own.filter(|bar| bar.shown_on(displays) == Some(at))
+            .map(|bar| bar.bar)
+            .collect()
     }
 
     pub fn is_dock_bar(&self, bar: TabId) -> bool {
@@ -218,6 +269,8 @@ impl DockState {
                     placement,
                     hidden: false,
                     pane: None,
+                    home: None,
+                    display: None,
                     slot: None,
                 };
                 let at = self.layer_place(&added);
@@ -263,31 +316,16 @@ impl DockState {
             .is_some_and(|tab| self.is_shown(tab, mode))
     }
 
-    /// Whether the band of the dock's own bars along `edge` hides until its owner reveals it.
-    pub fn is_edge_auto_hidden(&self, edge: DockEdge) -> bool {
-        self.auto_hidden.contains(&edge)
+    /// Whether `band` hides until the dock's owner reveals it.
+    pub fn is_band_auto_hidden(&self, band: &DockBand) -> bool {
+        self.auto_hidden.contains(band)
     }
 
-    pub fn set_edge_auto_hidden(&mut self, edge: DockEdge, hidden: bool) {
-        self.auto_hidden.retain(|held| *held != edge);
+    pub fn set_band_auto_hidden(&mut self, band: DockBand, hidden: bool) {
+        self.auto_hidden.retain(|held| *held != band);
         if hidden {
-            self.auto_hidden.push(edge);
+            self.auto_hidden.push(band);
         }
-    }
-
-    /// The edges with a band of the dock's own bars, auto-hidden or not.
-    pub fn dock_bands(&self) -> Vec<DockEdge> {
-        DockEdge::ALL
-            .into_iter()
-            .filter(|edge| {
-                self.bars.iter().any(|held| {
-                    held.owner.is_none()
-                        && !held.hidden
-                        && held.placement.is_beside()
-                        && held.placement.edge() == *edge
-                })
-            })
-            .collect()
     }
 
     pub fn bar_tab(&self, bar: TabId) -> Option<TabId> {
@@ -339,17 +377,28 @@ impl DockState {
             .collect()
     }
 
-    pub fn bars_with(&self, bar: TabId) -> Vec<TabId> {
-        if self.is_dock_bar(bar) {
-            return self.bars_of(None);
-        }
-        self.bar_tab(bar)
-            .map(|tab| self.pane_bars(tab))
-            .unwrap_or_default()
+    /// Moves the dock's own bar `bar` to `placement` on the display at `at` among `displays`
+    /// (`bar_display`), `slot` places in among the bars already there.
+    pub fn place_dock_bar(
+        &mut self,
+        bar: TabId,
+        at: usize,
+        displays: &[String],
+        placement: DockBarPlacement,
+        slot: usize,
+    ) {
+        self.move_bar(bar, placement, slot, |state, moved| {
+            moved.display = None;
+            if moved.shown_on(displays) != Some(at) {
+                moved.display = displays.get(at).cloned();
+            }
+            let on = |held: &&Bar| held.owner.is_none() && held.shown_on(displays) == Some(at);
+            state.bars.iter().filter(on).map(|held| held.bar).collect()
+        });
     }
 
-    /// Moves a bar to `placement`, `slot` places in among the bars already there. `pane`, one of
-    /// `bar_panes`, moves it to the pane holding that tab (a tab that is none of them, to its
+    /// Moves a tab's bar to `placement`, `slot` places in among the bars already there. `pane`, one
+    /// of `bar_panes`, moves it to the pane holding that tab (a tab that is none of them, to its
     /// joined dock's first pane); `None` keeps it on its pane.
     pub fn place_bar_on(
         &mut self,
@@ -358,27 +407,38 @@ impl DockState {
         placement: DockBarPlacement,
         slot: usize,
     ) {
+        self.move_bar(bar, placement, slot, |state, moved| {
+            if let (Some(pane), Some(owner)) = (pane, moved.owner) {
+                moved.pane = state
+                    .pane_under(owner, pane)
+                    .is_some()
+                    .then(|| DockBarPane::own(pane));
+            }
+            let tab = state.bar_pane(moved).map(|(tab, _)| tab);
+            tab.map(|tab| state.pane_bars(tab)).unwrap_or_default()
+        });
+    }
+
+    /// Moves `bar` as `onto` puts it somewhere else, which answers the bars there.
+    fn move_bar(
+        &mut self,
+        bar: TabId,
+        placement: DockBarPlacement,
+        slot: usize,
+        onto: impl FnOnce(&Self, &mut Bar) -> Vec<TabId>,
+    ) {
         let Some(from) = self.bars.iter().position(|held| held.bar == bar) else {
             return;
         };
         let mut moved = self.bars.remove(from);
         moved.placement = placement;
-        if let (Some(pane), Some(owner)) = (pane, moved.owner) {
-            moved.pane = self
-                .pane_under(owner, pane)
-                .is_some()
-                .then(|| DockBarPane::own(pane));
-        }
-        let pane = |held: &Bar| self.bar_pane(held).map(|(tab, _)| tab);
-        let tab = pane(&moved);
+        let there = onto(self, &mut moved);
         let siblings: Vec<usize> = self
             .bars
             .iter()
             .enumerate()
             .filter(|(_, held)| {
-                held.owner.is_some() == moved.owner.is_some()
-                    && held.placement.same_place(placement)
-                    && pane(held) == tab
+                there.contains(&held.bar) && held.placement.same_place(placement)
             })
             .map(|(at, _)| at)
             .collect();
@@ -458,23 +518,6 @@ impl DockState {
         }
     }
 
-    pub fn bar_slot(&self, bar: TabId) -> usize {
-        let Some(held) = self.bar(bar) else {
-            return 0;
-        };
-        let pane = |held: &Bar| self.bar_pane(held).map(|(tab, _)| tab);
-        let tab = pane(held);
-        self.bars
-            .iter()
-            .take_while(|other| other.bar != bar)
-            .filter(|other| {
-                other.owner.is_some() == held.owner.is_some()
-                    && other.placement.same_place(held.placement)
-                    && pane(other) == tab
-            })
-            .count()
-    }
-
     pub fn bar_windows(&self, key: &dyn Fn(TabId) -> String) -> Vec<(String, Vec<TabId>)> {
         let mut windows: Vec<(String, Vec<TabId>)> = Vec::new();
         for held in self.bars.iter().filter(|held| held.placement.is_window()) {
@@ -516,6 +559,9 @@ impl DockState {
         }
     }
 
+    /// Places each bar this has and `before` had not as the bar of its key `before` had: one on its
+    /// own home, else the first display's. A display none of whose bars it had hides the bands the
+    /// first does.
     pub fn adopt_bar_placements(&mut self, before: &DockState, key: &dyn Fn(TabId) -> String) {
         let arrived: Vec<TabId> = self
             .bars
@@ -525,14 +571,25 @@ impl DockState {
             .collect();
         for bar in arrived {
             let shared = key(bar);
-            let kept = before
-                .bars
-                .iter()
-                .find(|held| self.bar(held.bar).is_some() && key(held.bar) == shared)
-                .map(|held| (held.placement, held.hidden));
-            if let Some((placement, hidden)) = kept {
+            let home = self.bar_home(bar).map(str::to_owned);
+            let there = self.bars.iter().map(|held| held.bar).collect::<Vec<_>>();
+            let alike = |home: &Option<String>| {
+                let mut held = before.bars.iter();
+                held.find(|held| {
+                    held.home == *home && there.contains(&held.bar) && key(held.bar) == shared
+                })
+                .map(|held| (held.placement, held.hidden))
+            };
+            if let Some((placement, hidden)) = alike(&home).or_else(|| alike(&None)) {
                 self.set_bar_placement(bar, placement);
                 self.set_bar_hidden(bar, hidden);
+            }
+            if home.is_some() && !before.bars.iter().any(|held| held.home == home) {
+                for edge in DockEdge::ALL {
+                    let band = |display| DockBand { display, edge };
+                    let hidden = before.is_band_auto_hidden(&band(None));
+                    self.set_band_auto_hidden(band(home.clone()), hidden);
+                }
             }
         }
     }

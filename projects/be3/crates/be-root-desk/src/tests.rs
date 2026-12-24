@@ -11,10 +11,12 @@ use beui_host::native::build;
 
 use super::*;
 
+mod a_bar_dragged_to_another_display_stays_there_and_comes_home_without_it;
 mod a_band_opened_another_way_mid_swipe_goes_all_the_way_once_let_go;
 mod a_band_opened_with_the_pointer_already_away_goes_once_the_host_says_so;
 mod a_band_over_a_full_screen_window_comes_out_only_for_a_long_push;
 mod a_display_is_known_by_its_number_where_one_before_it_shows_nothing;
+mod a_display_keeps_its_own_bars_and_a_new_one_starts_like_the_first;
 mod a_finger_swiping_in_from_a_hidden_bands_edge_brings_it_out;
 mod a_maximized_window_fills_whatever_becomes_of_its_display;
 mod a_panel_opened_by_its_key_brings_its_auto_hidden_band_out;
@@ -45,6 +47,8 @@ struct Fixture {
     around: Signal<Around>,
     input: Signal<Option<ScreenInputState>>,
     layout: DockingLayout<u64>,
+    /// The displays it has a bar of.
+    bars: Signal<Vec<u32>>,
     /// What the panel opened from the first display's bar is bound to.
     panel: Signal<bool>,
     closed: Signal<Vec<u64>>,
@@ -57,23 +61,19 @@ struct Fixture {
 struct Shell {
     layout: DockingLayout<u64>,
     windows: Signal<Vec<u64>>,
+    /// The displays it has a bar of.
+    bars: Signal<Vec<u32>>,
     panel: Signal<bool>,
     closed: Signal<Vec<u64>>,
     asking: Signal<Option<u64>>,
 }
 
 #[component]
-fn ShellDock(shell: Shell, display: u32) -> NodeId {
-    let layout = match display {
-        0 => shell.layout,
-        _ => DockingLayout::new(),
-    };
-    let windows = create_memo(move || match display {
-        0 => shell.windows.get(),
-        _ => Vec::new(),
-    });
-    let asking = move || shell.asking.get().filter(|_| display == 0);
-    let foot = DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center);
+fn ShellDock(shell: Shell) -> NodeId {
+    let layout = shell.layout;
+    let windows = shell.windows;
+    let asking = move || shell.asking.get();
+    let bars = shell.bars;
     view! {
         <Docking layout>
             <DockPane id={"desk".to_owned()} bare=true></DockPane>
@@ -91,21 +91,50 @@ fn ShellDock(shell: Shell, display: u32) -> NodeId {
                     <Frame />
                 </DockDialog>
             </ForEach>
-            <DockBar id={BARS + u64::from(display)} placement=foot>
-                <DockBarSurface label="Tools" @test_id={format!("bar.{display}")}>||
-                    <DockBarGrip />
-                    <Text>"A bar"</Text>
-                    <Button
-                        label="Panel"
-                        open={shell.panel}
-                        @test_id={format!("panel.{display}")}
-                    >|_: PopupHandle|
-                        <Text @test_id={"panel.content"}>"What the panel holds"</Text>
-                    </Button>
-                </DockBarSurface>
-            </DockBar>
+            <ForEach value={bars}>|display: u32|
+                <ShellBar shell display />
+            </ForEach>
         </Docking>
     }
+}
+
+/// The bar declared on `display`, the first's one of whichever display is first.
+#[component]
+fn ShellBar(shell: Shell, display: u32) -> beui::dock::DockNode {
+    let foot = DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center);
+    view! {
+        <DockBar
+            id={BARS + u64::from(display)}
+            placement=foot
+            display={(display > 0).then(|| name_of(display))}
+            like={(display > 0).then_some(BARS)}
+        >
+            <DockBarSurface label="Tools" @test_id={format!("bar.{display}")}>||
+                <DockBarGrip />
+                <Text>"A bar"</Text>
+                <Button
+                    label="Panel"
+                    open={shell.panel}
+                    @test_id={format!("panel.{display}")}
+                >|_: PopupHandle|
+                    <Text @test_id={"panel.content"}>"What the panel holds"</Text>
+                </Button>
+            </DockBarSurface>
+        </DockBar>
+    }
+}
+
+fn name_of(display: u32) -> String {
+    format!("display {display}")
+}
+
+fn shown(displays: impl IntoIterator<Item = (u32, Rect)>) -> Vec<DockDisplay> {
+    let displays = displays.into_iter().map(|(display, screen)| DockDisplay {
+        display,
+        name: name_of(display),
+        screen,
+    });
+    displays.collect()
 }
 
 #[component]
@@ -145,7 +174,7 @@ impl Fixture {
     fn on(displays: &[Rect], windows: &[u64]) -> Self {
         let root = RootScope::new();
         let around = create_signal(Around {
-            displays: (0..).zip(displays.iter().copied()).collect(),
+            displays: shown((0..).zip(displays.iter().copied())),
             programs: true,
             ..Around::default()
         });
@@ -154,26 +183,22 @@ impl Fixture {
         let shell = Shell {
             layout: DockingLayout::new(),
             windows: create_signal(windows.to_vec()),
+            bars: create_signal((0..displays.len() as u32).collect()),
             panel: create_signal(false),
             closed: create_signal(Vec::new()),
             asking: create_signal(None),
         };
         let document = build(move || {
-            let further = create_memo(move || {
-                let displays = around.with(|around| around.displays.clone());
-                displays.into_keys().filter(|on| *on > 0).collect()
-            });
             view! {
                 <Root clear_color=ColorRole::Background>
                     <Desk
                         around
                         input
-                        further
                         on_works={|_: BTreeMap<u32, Rect>| {}}
                         on_carry={|_: bool| {}}
                         on_watch={move |asked| watched.set(asked)}
-                    >|display: u32|
-                        <ShellDock shell display />
+                    >
+                        <ShellDock shell />
                     </Desk>
                 </Root>
             }
@@ -187,6 +212,7 @@ impl Fixture {
             around,
             input,
             layout: shell.layout,
+            bars: shell.bars,
             panel: shell.panel,
             closed: shell.closed,
             asking: shell.asking,
@@ -201,7 +227,14 @@ impl Fixture {
     }
 
     fn show_on(&mut self, displays: impl IntoIterator<Item = (u32, Rect)>) {
-        let displays = displays.into_iter().collect();
+        let displays = shown(displays);
+        self.bars.update(|bars| {
+            for shown in &displays {
+                if !bars.contains(&shown.display) {
+                    bars.push(shown.display);
+                }
+            }
+        });
         self.around.update(|around| around.displays = displays);
         self.test.settle();
     }
@@ -224,6 +257,19 @@ impl Fixture {
         self.wait(300);
         self.screen_input(at_foot(0.0, false, false));
         band
+    }
+
+    /// Drags the bar `id` by its grip and lets it go at the middle of the top or foot of `display`.
+    fn carry(&mut self, id: &str, display: Rect, edge: DockEdge) {
+        let y = match edge {
+            DockEdge::Top => display.top() + 4.0,
+            _ => display.bottom() - 4.0,
+        };
+        let to = pos2(display.center().x, y);
+        let bar = self.test.rect_of(id);
+        self.test.drag(pos2(bar.left() + 12.0, bar.center().y), to);
+        self.wait(500);
+        self.test.settle();
     }
 
     fn open_bar_menu(&mut self) {

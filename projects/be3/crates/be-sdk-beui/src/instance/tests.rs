@@ -158,7 +158,7 @@ fn dock_messages(session: &mut EditorSession) -> Vec<be_sdk_api::DockMessage> {
 
 fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_api::DockUpdate {
     use be_sdk_api::{
-        DockHosted, DockHostedView, DockItem, DockItemKind, DockLayout, DockPane, DockTabPath,
+        DockHosted, DockItem, DockItemKind, DockLayout, DockPane, DockTabPath,
         DockTree, DockUpdate,
     };
     let mut items = vec![DockItem {
@@ -183,9 +183,7 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
         kind: DockItemKind::Tab(DockTabPath::own(*tab)),
     }));
     let own = |tabs: &[u64]| tabs.iter().copied().map(DockTabPath::own).collect();
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
+    DockUpdate::Hosted(Some(DockHosted {
             layout: DockLayout {
                 tree: DockTree {
                     items,
@@ -206,12 +204,11 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored: 0,
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: None,
-        }),
-    })
+        }))
 }
 
 thread_local! {

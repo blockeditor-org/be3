@@ -232,8 +232,8 @@ An editor learns its view block from `Open { view_block }`
 `get()` is tracked and returns `Ready<Option<K>>` (`Loading` until the view
 block is read, `Ok(None)` when nothing is kept or there is no view block,
 `Failed` when what is kept does not decode). Most kinds, and `keep`, start
-afresh on `Failed` and write over it; only the shell's layout and the
-desktop's further-display bars keep an unreadable value until it is reset.
+afresh on `Failed` and write over it; only the shell's layout
+keeps an unreadable value until it is reset.
 `set(Option<K>)` writes at once unless the value is the one
 kept, skipping editability since view state is the viewer's own. `keep(restore,
 current)` is the usual pairing: put back once, then write whatever is shown.

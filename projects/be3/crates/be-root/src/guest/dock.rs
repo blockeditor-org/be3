@@ -4,9 +4,8 @@
 //! whose dock's bodies show through it where it places them (`Children::place_docked`). It is
 //! there while the editor declares a dock.
 //!
-//! What the editor's main view declares is on the first display, its windows on any of them; what
-//! its view of a further display declares, that display's bars, is hosted there: be-root-desk's
-//! `Desk`, the session's window manager whatever it shows.
+//! Its windows and its bars go on any of the displays: be-root-desk's `Desk`, the session's window
+//! manager whatever it shows.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -18,20 +17,19 @@ use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, DockDeclaration,
     DockHold, DockMessage, DockRequest, DockTabPath, DockUpdate, EditorInstanceId, HostTransform,
-    Occluder, TopBar, Vec2 as ViewVec2, ViewId,
+    Occluder, TopBar, Vec2 as ViewVec2,
 };
 use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
     stacked, tab_menu,
 };
 use be_sdk_beui_root::{Canvas, CanvasPart};
-use be_sdk_root::{
-    DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk, outermost_in,
-};
+use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
 use beui::WindowId;
 use beui::dock::{
     DockHostSlot, DockPaneControl, DockTabControl, dock_menu, use_dock_pane, use_dock_tab,
 };
+use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
 
 use super::*;
@@ -164,13 +162,15 @@ fn canvas(shown: &[DisplayShown], whole: Rect) -> Canvas {
     }
 }
 
-/// The areas of `shown` from the corner of `whole`, by the displays' numbers.
-fn within(shown: &[DisplayShown], whole: Rect) -> BTreeMap<u32, Rect> {
+/// The displays `shown` from the corner of `whole`.
+fn within(shown: &[DisplayShown], whole: Rect) -> Vec<DockDisplay> {
     let corner = whole.min.to_vec2();
-    let areas = shown.iter();
-    areas
-        .map(|shown| (shown.display, shown.clear().translate(-corner)))
-        .collect()
+    let displays = shown.iter().map(|shown| DockDisplay {
+        display: shown.display,
+        name: shown.id.clone(),
+        screen: shown.clear().translate(-corner),
+    });
+    displays.collect()
 }
 
 impl RootDock {
@@ -251,9 +251,9 @@ impl RootDock {
         self.held.forget_gone();
     }
 
-    /// Whether the session's editor declares a dock in any of its views.
+    /// Whether the session's editor declares a dock.
     fn declared(&self) -> bool {
-        self.held.docks.borrow().declarations().next().is_some()
+        self.held.docks.borrow().declared(OUTERMOST).is_some()
     }
 
     fn take_messages(&self) -> Vec<DockMessage> {
@@ -610,7 +610,7 @@ impl Root {
     }
 }
 
-/// The desk the session's docks are on.
+/// The desk the session's dock is on.
 #[component]
 fn SessionDesk(
     held: Rc<Held>,
@@ -618,40 +618,21 @@ fn SessionDesk(
     around: Signal<Around>,
     input: Signal<Option<ScreenInputState>>,
 ) -> NodeId {
-    let declaring = Rc::clone(&held);
-    let further = create_memo(move || {
-        heard.track();
-        let mut shown = around.with(|around| around.displays.keys().copied().collect::<Vec<_>>());
-        let docks = declaring.docks.borrow();
-        shown.retain(|&display| display > 0 && docks.declared(child_on(display)).is_some());
-        shown
-    });
     let (told, watching) = (Rc::clone(&held), Rc::clone(&held));
     let on_works = Callback::new(move |works| *told.works.borrow_mut() = works);
     let on_watch = Callback::new(move |watched| *watching.watching.borrow_mut() = watched);
     let carrying = Rc::clone(&held);
     let on_carry = Callback::new(move |carries| carrying.carries.set(carries));
     view! {
-        <Desk around input further on_works on_watch on_carry>|display: u32| {
-            let held = Rc::clone(&held);
-            view! {
-                <SessionDock held heard child={child_on(display)} />
-            }
-        }</Desk>
+        <Desk around input on_works on_watch on_carry>
+            <SessionDock held heard />
+        </Desk>
     }
 }
 
-/// The child the session's editor is to the root's dock on `display`.
-fn child_on(display: u32) -> ChildId {
-    match display {
-        0 => OUTERMOST,
-        _ => outermost_in(ViewId::display(display)),
-    }
-}
-
-/// The dock the session's editor declares as `child`, in place of a `Docking`.
+/// The dock the session's editor declares, in place of a `Docking`.
 #[component]
-fn SessionDock(held: Rc<Held>, heard: Trigger, child: ChildId) -> NodeId {
+fn SessionDock(held: Rc<Held>, heard: Trigger) -> NodeId {
     let link = use_context::<DockHostSlot>()
         .and_then(|slot| slot.claim())
         .expect("a DockHost offers its slot");
@@ -687,7 +668,7 @@ fn SessionDock(held: Rc<Held>, heard: Trigger, child: ChildId) -> NodeId {
             _ => body,
         }
     });
-    let child = create_signal(Some(child)).read_only();
+    let child = create_signal(Some(OUTERMOST)).read_only();
     host_child(hosting, heard, child, Rc::clone(&link), body);
     link.view().unwrap_or_else(|| {
         view! {

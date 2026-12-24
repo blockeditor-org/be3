@@ -17,6 +17,8 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
         size: Vec2 { x: 40.0, y: 40.0 },
         open: false,
         pane: None,
+display: None,
+
     });
     assert_eq!(
         inner.validate_own(),
@@ -50,6 +52,9 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
                 }),
                 hidden: false,
                 pane: None,
+home: None,
+display: None,
+
             }],
             outside: Vec::new(),
         },
@@ -61,7 +66,7 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
         mode: crate::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
-        area: None,
+        areas: Vec::new(),
         windows: Vec::new(),
         pointed: None,
         called: None,
@@ -82,6 +87,9 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
             }),
             hidden: false,
             pane: None,
+home: None,
+display: None,
+
         }],
         "the child hears it back as its dock's own"
     );

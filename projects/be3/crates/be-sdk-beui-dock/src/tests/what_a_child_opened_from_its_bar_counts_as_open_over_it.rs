@@ -31,6 +31,8 @@ impl HostsChildren for Barred {
                 size: beui::vec2(160.0, 32.0),
                 open: self.0.get(),
                 pane: None,
+display: None,
+
             }],
         }))
     }
