@@ -1005,8 +1005,8 @@ impl State {
             .state
             .with_untracked(|state| state.pane_key(leaf).map(str::to_owned))
         {
-            Some(key) => format!("{prefix}.{key}"),
-            None => prefix.to_owned(),
+            Some(key) if !is_made(&key) => format!("{prefix}.{key}"),
+            _ => prefix.to_owned(),
         }
     }
 
@@ -1015,8 +1015,8 @@ impl State {
             .state
             .with_untracked(|state| state.split_key(split).map(str::to_owned))
         {
-            Some(key) => format!("dock.splitter.{key}"),
-            None => "dock.splitter".to_owned(),
+            Some(key) if !is_made(&key) => format!("dock.splitter.{key}"),
+            _ => "dock.splitter".to_owned(),
         }
     }
 
