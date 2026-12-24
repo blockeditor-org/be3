@@ -34,7 +34,7 @@ Hands (game/life/hands.js): `handTo` puts a hand at a place in the person's own 
 
 Parts and current: game/days/materials.js books what repairs use up, from the rock through the dock, the stores and a storekeeper's crate (`HAULS`) to the workshop, and the worn parts back; the rock shrinks and the ship leaves with the rest, and those two accounts alone do not end the day as they began it. game/days/power.js adds up what everybody uses and sizes the sails to it. game/page/yonder.js draws what floats outside: sails, cables, rock, pods and ship.
 
-The player's hands (game/player/carry.js): `lookAhead` says what a press would do and `myHands` does it. Everything taken or given goes through `slip`, which moves it between accounts outside the plan of the day.
+The player's hands (game/player/carry.js): `lookAhead` says what a press would do and `myHands` does it. Everything taken or given goes through `slip`, which moves it between accounts outside the plan of the day. What stands in rooms and can be used is in game/player/fixtures.js: `FIXTURES`, by the name the object was built under.
 
 Time and tenants: game/city/homes.js decides which flats, offices and studios are to let (`vacant`, a plain function of the place, so planning, walls and rooms agree) and how old each building is (`settleAges`). The age is in the material of an outside wall, `material + 32 * step`, and the fragment shader stains and chips the wall by it. game/life/belongings.js hangs what the residents own in their homes, once the furniture stands; it may not add places to be, or a floor would differ from what the days were planned with. Any text a room can show must be drawn once in game/page/game.js before the sign texture is uploaded, or it stays black.
 
