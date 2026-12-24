@@ -20,7 +20,7 @@ fn a_subtree_names_where_its_moved_out_tabs_went_and_grafting_puts_them_back() {
     );
     state.reconcile(&spec(main.clone()));
     let group = state.find_group("nested").expect("the group is open");
-    state.set_locked(DockHome::Group(group), false);
+    state.set_locked(DockLock::Group("nested".to_owned()), false);
     let right = leaf_of(&state, 2);
     state.drop_tab(
         TabId::new(12),

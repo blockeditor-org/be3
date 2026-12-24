@@ -1,5 +1,6 @@
 use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::rc::Rc;
 
@@ -25,8 +26,8 @@ pub use joined::{
     DockMapping, DockOutside, DockOutsidePlace, joined_host, joined_key, joined_prefix,
 };
 pub use spec::{
-    DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane, DockSpecPlace,
-    DockSpecWindow, DockWindowOpening,
+    DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
+    DockWindowOpening,
 };
 pub use switch::DockSwitch;
 
@@ -399,141 +400,12 @@ struct Group {
     key: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum DockTree {
-    Tabs {
-        entries: Vec<DockTreeEntry>,
-        active: usize,
-        vertical: bool,
-        icons_only: bool,
-        sidebar: f32,
-        bare: bool,
-    },
-    Split {
-        direction: Direction,
-        size: SplitSize,
-        first: Box<DockTree>,
-        second: Box<DockTree>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum DockTreeEntry {
-    Tab(TabId),
-    Group(DockTree),
-}
-
-impl Default for DockTree {
-    fn default() -> Self {
-        DockTree::Tabs {
-            entries: Vec::new(),
-            active: 0,
-            vertical: false,
-            icons_only: false,
-            sidebar: SIDEBAR_WIDTH,
-            bare: false,
-        }
-    }
-}
-
-impl DockTree {
-    pub fn tabs(&self) -> Vec<TabId> {
-        let mut tabs = Vec::new();
-        self.collect_tabs(&mut tabs);
-        tabs
-    }
-
-    fn collect_tabs(&self, out: &mut Vec<TabId>) {
-        match self {
-            DockTree::Tabs { entries, .. } => {
-                for entry in entries {
-                    match entry {
-                        DockTreeEntry::Tab(tab) => out.push(*tab),
-                        DockTreeEntry::Group(group) => group.collect_tabs(out),
-                    }
-                }
-            }
-            DockTree::Split { first, second, .. } => {
-                first.collect_tabs(out);
-                second.collect_tabs(out);
-            }
-        }
-    }
-
-    pub fn without(&self, dropped: &[TabId]) -> DockTree {
-        match self {
-            DockTree::Tabs {
-                entries,
-                active,
-                vertical,
-                icons_only,
-                sidebar,
-                bare,
-            } => {
-                let shown = entries.get(*active);
-                let kept: Vec<DockTreeEntry> = entries
-                    .iter()
-                    .filter_map(|entry| match entry {
-                        DockTreeEntry::Tab(tab) => {
-                            (!dropped.contains(tab)).then_some(DockTreeEntry::Tab(*tab))
-                        }
-                        DockTreeEntry::Group(group) => {
-                            let group = group.without(dropped);
-                            (!group.tabs().is_empty()).then_some(DockTreeEntry::Group(group))
-                        }
-                    })
-                    .collect();
-                let active = shown
-                    .and_then(|shown| kept.iter().position(|entry| entry == shown))
-                    .unwrap_or_else(|| (*active).min(kept.len().saturating_sub(1)));
-                DockTree::Tabs {
-                    entries: kept,
-                    active,
-                    vertical: *vertical,
-                    icons_only: *icons_only,
-                    sidebar: *sidebar,
-                    bare: *bare,
-                }
-            }
-            DockTree::Split {
-                direction,
-                size,
-                first,
-                second,
-            } => {
-                let emptied = |before: &DockTree, after: &DockTree| {
-                    !before.tabs().is_empty() && after.tabs().is_empty()
-                };
-                let kept_first = first.without(dropped);
-                let kept_second = second.without(dropped);
-                let first_gone = emptied(first, &kept_first);
-                let second_gone = emptied(second, &kept_second);
-                match (first_gone, second_gone) {
-                    (false, false) => DockTree::Split {
-                        direction: *direction,
-                        size: *size,
-                        first: Box::new(kept_first),
-                        second: Box::new(kept_second),
-                    },
-                    (true, false) => kept_second,
-                    (false, true) | (true, true) => kept_first,
-                }
-            }
-        }
-    }
-}
-
+/// A part of the dock that keeps its tabs in and others out while it is locked: a pane declared
+/// locked with those split off it, or a pinned group, each by its key.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum DockHome {
-    Group(GroupId),
+pub enum DockLock {
     Area(String),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct Home {
-    tab: TabId,
-    place: DockHome,
-    within: Option<GroupId>,
+    Group(String),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -597,16 +469,16 @@ impl fmt::Debug for Lookup {
 }
 
 /// Everything about a dock's layout as plain data, with no reactivity: surfaces (the main one, then
-/// floating windows bottom to top, the focused one topmost), their trees, groups, homes and locks,
+/// floating windows bottom to top, the focused one topmost), their trees, groups and locks,
 /// history, bars and compact sizes. The tree tidies itself after every change: a group left with
 /// one tab becomes that tab, and a tab bar holding only a group takes the group's contents.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockState {
     surfaces: Vec<Surface>,
     groups: Vec<Group>,
-    homes: Vec<Home>,
-    unlocked: Vec<DockHome>,
-    unlocked_keys: Vec<String>,
+    unlocked: Vec<DockLock>,
+    /// The pinned group each tab was last declared in, by its key: the one it may come back into.
+    declared_in: BTreeMap<TabId, String>,
     focus: Option<LeafId>,
     recent: Vec<TabId>,
     history: Vec<DockVisit>,
@@ -636,9 +508,8 @@ impl DockState {
         let mut state = Self {
             surfaces: Vec::new(),
             groups: Vec::new(),
-            homes: Vec::new(),
             unlocked: Vec::new(),
-            unlocked_keys: Vec::new(),
+            declared_in: BTreeMap::new(),
             focus: None,
             recent: Vec::new(),
             history: Vec::new(),
@@ -1287,6 +1158,7 @@ impl DockState {
             side,
             share,
             tabs.into_iter().map(Entry::Tab).collect(),
+            self.leaf(leaf).and_then(|leaf| leaf.area.clone()),
         )
     }
 
@@ -1296,23 +1168,19 @@ impl DockState {
         side: Side,
         share: f32,
         entries: Vec<Entry>,
+        area: Option<String>,
     ) -> Option<LeafId> {
-        let area = self
-            .leaf(leaf)
-            .and_then(|leaf| leaf.area.clone())
-            .filter(|area| {
-                let home = Some(DockHome::Area(area.clone()));
-                entries.iter().any(|entry| {
-                    self.entry_tabs(*entry)
-                        .into_iter()
-                        .any(|tab| self.home(tab) == home)
-                })
-            });
         let mut added = self.new_leaf(entries);
         added.area = area;
         let id = self.split_off(leaf, side, SplitSize::Fraction(share), added, None)?;
         self.focus(id);
         Some(id)
+    }
+
+    /// The area a pane split off `onto` for what was in `source` is in: `onto`'s, if that was in it.
+    fn area_split_off(&self, source: LeafId, onto: LeafId) -> Option<String> {
+        let area = self.leaf(onto)?.area.clone()?;
+        (self.area_of(source) == Some(area.as_str())).then_some(area)
     }
 
     fn split_off(
@@ -1354,7 +1222,6 @@ impl DockState {
     }
 
     pub fn remove(&mut self, tab: TabId) -> bool {
-        self.homes.retain(|home| home.tab != tab);
         if !self.take(Entry::Tab(tab)) {
             return false;
         }
@@ -1436,9 +1303,10 @@ impl DockState {
                 if leaf == source && alone {
                     return;
                 }
+                let area = self.area_split_off(source, leaf);
                 self.take(entry);
                 self.place(leaf, entry, |state, leaf| {
-                    state.split_with(leaf, side, 0.5, vec![entry]);
+                    state.split_with(leaf, side, 0.5, vec![entry], area);
                 });
             }
             DockDrop::Window { pos } => {
@@ -1506,9 +1374,10 @@ impl DockState {
                 self.join(target, entries, shown)
             }
             DockDrop::Split { leaf: onto, side } => {
+                let area = self.area_split_off(leaf, onto);
                 self.prune(leaf);
                 let landed = match self.leaf(onto).is_some() {
-                    true => self.split_with(onto, side, 0.5, entries),
+                    true => self.split_with(onto, side, 0.5, entries, area),
                     false => self.insert_entries(onto, usize::MAX, entries, shown),
                 };
                 if let Some(landed) = landed {
@@ -1669,10 +1538,7 @@ impl DockState {
     fn join(&mut self, onto: Entry, entries: Vec<Entry>, shown: Option<Entry>) -> Option<LeafId> {
         match onto {
             Entry::Group(group) => {
-                let inner = self
-                    .focus
-                    .filter(|focus| self.tree_of(*focus) == Some(Tree::Group(group)))
-                    .or_else(|| self.group(group).map(|group| group.root.first_leaf().id))?;
+                let inner = self.joining(group)?;
                 let landed = self.insert_entries(inner, usize::MAX, entries, shown)?;
                 self.focus(landed);
                 Some(landed)
@@ -1860,50 +1726,24 @@ impl DockState {
         self.group(group).is_some_and(|group| group.pinned)
     }
 
-    /// The locked area or pinned group a tab was declared in. While that place is locked, the tab at
-    /// home is held (`is_tab_locked`): it moves and splits inside but cannot leave or float. A tab away
-    /// from home is free, so locking again holds only the tabs in the place.
-    pub fn home(&self, tab: TabId) -> Option<DockHome> {
-        self.homes
-            .iter()
-            .find(|home| home.tab == tab)
-            .map(|home| home.place.clone())
+    pub fn is_locked(&self, lock: &DockLock) -> bool {
+        !self.unlocked.contains(lock)
     }
 
-    pub fn is_locked(&self, place: &DockHome) -> bool {
-        !self.unlocked.contains(place)
-    }
-
-    pub fn set_locked(&mut self, place: DockHome, locked: bool) {
-        self.unlocked.retain(|held| *held != place);
+    /// Locks a part of the dock or unlocks it. A group keeps which it is while its dock is not
+    /// joined.
+    pub fn set_locked(&mut self, lock: DockLock, locked: bool) {
+        self.unlocked.retain(|held| *held != lock);
         if !locked {
-            self.unlocked.push(place);
+            self.unlocked.push(lock);
         }
     }
 
-    fn park_lock(&mut self, group: GroupId) {
-        let place = DockHome::Group(group);
-        if !self.is_locked(&place)
-            && let Some(key) = self.group(group).and_then(|group| group.key.clone())
-        {
-            self.unlocked_keys.push(key);
-        }
-        self.unlocked.retain(|held| *held != place);
-    }
-
-    fn unpark_lock(&mut self, group: GroupId) {
-        let Some(key) = self.group(group).and_then(|group| group.key.clone()) else {
-            return;
-        };
-        if self.unlocked_keys.contains(&key) {
-            self.unlocked_keys.retain(|held| *held != key);
-            self.set_locked(DockHome::Group(group), false);
-        }
-    }
-
+    /// Whether the tab is held where it is: it moves and splits inside but cannot leave or float.
     pub fn is_tab_locked(&self, tab: TabId) -> bool {
-        self.home(tab)
-            .is_some_and(|home| self.is_locked(&home) && self.at_home(tab))
+        self.placed(tab)
+            .and_then(|(leaf, _)| self.lock_of(leaf))
+            .is_some_and(|lock| self.is_locked(&lock))
     }
 
     fn placed(&self, tab: TabId) -> Option<(LeafId, usize)> {
@@ -1913,34 +1753,17 @@ impl DockState {
         })
     }
 
-    pub fn at_home(&self, tab: TabId) -> bool {
-        self.home(tab)
-            .zip(self.placed(tab))
-            .is_some_and(|(home, (leaf, _))| self.is_home(leaf, &home))
-    }
-
-    fn is_home(&self, leaf: LeafId, home: &DockHome) -> bool {
-        match home {
-            DockHome::Group(group) => {
-                self.contains_leaf(Entry::Group(*group), leaf)
-                    && self
-                        .area_leaf(leaf)
-                        .is_none_or(|area| !self.contains_leaf(Entry::Group(*group), area))
-            }
-            DockHome::Area(area) => self.area_of(leaf) == Some(area.as_str()),
-        }
-    }
-
-    pub fn lock_of(&self, leaf: LeafId) -> Option<DockHome> {
+    /// The innermost part of the dock `leaf` is in that can be locked.
+    pub fn lock_of(&self, leaf: LeafId) -> Option<DockLock> {
         let mut leaf = leaf;
         loop {
             if let Some(area) = &self.leaf(leaf)?.area {
-                return Some(DockHome::Area(area.clone()));
+                return Some(DockLock::Area(area.clone()));
             }
             match self.tree_of(leaf)? {
                 Tree::Surface(_) => return None,
                 Tree::Group(group) if self.is_pinned(group) => {
-                    return Some(DockHome::Group(group));
+                    return self.group(group)?.key.clone().map(DockLock::Group);
                 }
                 Tree::Group(group) => leaf = self.holder(group)?.0,
             }
@@ -1962,14 +1785,6 @@ impl DockState {
                 Tree::Group(group) => leaf = self.holder(group)?.0,
             }
         }
-    }
-
-    fn area_leaves(&self, area: &str) -> Vec<LeafId> {
-        self.surfaces
-            .iter()
-            .flat_map(|surface| self.leaves(surface.id))
-            .filter(|leaf| self.area_of(*leaf) == Some(area))
-            .collect()
     }
 
     pub fn pinned_group_of(&self, leaf: LeafId) -> Option<GroupId> {
@@ -2002,92 +1817,53 @@ impl DockState {
         {
             return false;
         }
-        let destination = match target {
+        let Some((source, _)) = self.locate(entry) else {
+            return false;
+        };
+        let landing = match target {
             DockDrop::Window { .. } => None,
+            DockDrop::Tab { leaf, .. } | DockDrop::Split { leaf, .. } => Some(leaf),
             DockDrop::Group { leaf, index } => match self.entries(leaf).get(index) {
                 None => return false,
                 Some(onto) if *onto == entry => return false,
-                Some(Entry::Group(group)) if self.is_pinned(*group) => Some(*group),
-                _ => self.pinned_group_of(leaf),
+                Some(Entry::Group(group)) => self.joining(*group),
+                Some(Entry::Tab(_)) => Some(leaf),
             },
-            DockDrop::Tab { leaf, .. } | DockDrop::Split { leaf, .. } => self.pinned_group_of(leaf),
         };
-        let tabs = self.entry_tabs(entry);
-        let mut guarded = tabs.clone();
-        if let Entry::Group(group) = entry {
-            guarded.extend(self.stands_for(group));
-        }
-        let held = guarded.iter().any(|tab| {
-            let Some(home) = self.home(*tab).filter(|_| self.is_tab_locked(*tab)) else {
-                return false;
-            };
-            match &home {
-                DockHome::Group(group) => {
-                    entry != Entry::Group(*group) && !self.lands_in(target, *group)
-                }
-                DockHome::Area(_) => {
-                    let carried = self
-                        .placed(*tab)
-                        .and_then(|(leaf, _)| self.area_leaf(leaf))
-                        .is_some_and(|area| self.contains_leaf(entry, area));
-                    !carried && !target.leaf().is_some_and(|leaf| self.is_home(leaf, &home))
-                }
-            }
-        });
-        if held || self.keeps_out(entry, &guarded, target) {
+        let from = self.lock_of(source);
+        let to = landing
+            .and_then(|leaf| self.lock_of(leaf))
+            .filter(|_| !self.splits_a_stage(target));
+        let held = |lock: &Option<DockLock>| lock.as_ref().is_some_and(|lock| self.is_locked(lock));
+        if from != to && (held(&from) || held(&to)) {
             return false;
         }
-        let Some(destination) = destination else {
+        let Some(group) = landing
+            .and_then(|leaf| self.pinned_group_of(leaf))
+            .filter(|group| self.pinned_group_of(source) != Some(*group))
+        else {
             return true;
         };
-        if matches!(entry, Entry::Group(group) if self.is_pinned(group)) {
-            return false;
-        }
-        tabs.into_iter()
-            .all(|tab| self.home_group(tab) == Some(destination))
+        let key = self.group_key(group);
+        !matches!(entry, Entry::Group(moved) if self.is_pinned(moved))
+            && self
+                .entry_tabs(entry)
+                .iter()
+                .all(|tab| self.declared_in.get(tab).map(String::as_str) == key)
     }
 
-    fn keeps_out(&self, entry: Entry, tabs: &[TabId], target: DockDrop) -> bool {
-        let Some(area) = target.leaf().and_then(|leaf| self.area_of(leaf)) else {
-            return false;
-        };
-        if !self.is_locked(&DockHome::Area(area.to_owned()))
-            || self
-                .locate(entry)
-                .is_some_and(|(leaf, _)| self.area_of(leaf) == Some(area))
-        {
-            return false;
-        }
-        let outsiders: Vec<TabId> = tabs
-            .iter()
-            .copied()
-            .filter(|tab| !self.carries_home(entry, *tab))
-            .collect();
-        outsiders.is_empty()
-            || outsiders.into_iter().any(|tab| match self.home(tab) {
-                Some(DockHome::Area(home)) if home == area => false,
-                Some(_) => self.is_tab_locked(tab),
-                None => true,
-            })
+    /// Whether `target` puts a pane beside an editor's stage, which shows no bar to unlock it by and
+    /// takes no tab itself.
+    fn splits_a_stage(&self, target: DockDrop) -> bool {
+        matches!(target, DockDrop::Split { leaf, .. }
+            if self.is_bare(leaf) && !self.shows_see_through(leaf))
     }
 
-    fn carries_home(&self, entry: Entry, tab: TabId) -> bool {
-        let Entry::Group(carried) = entry else {
-            return false;
-        };
-        match self.home(tab) {
-            Some(DockHome::Group(group)) => {
-                group == carried
-                    || self
-                        .holder(group)
-                        .is_some_and(|(leaf, _)| self.contains_leaf(entry, leaf))
-            }
-            Some(DockHome::Area(_)) => self
-                .placed(tab)
-                .and_then(|(leaf, _)| self.area_leaf(leaf))
-                .is_some_and(|area| self.contains_leaf(entry, area)),
-            None => false,
-        }
+    /// The pane of `group` that takes what is dropped on the group's own tab.
+    fn joining(&self, group: GroupId) -> Option<LeafId> {
+        self.focus
+            .filter(|focus| self.tree_of(*focus) == Some(Tree::Group(group)))
+            .or_else(|| self.group(group).map(|group| group.root.first_leaf().id))
     }
 
     pub fn is_see_through(&self, tab: TabId) -> bool {
@@ -2108,145 +1884,6 @@ impl DockState {
             .all(|entry| self.admits(entry, target))
     }
 
-    fn lands_in(&self, target: DockDrop, group: GroupId) -> bool {
-        if let DockDrop::Group { leaf, index } = target
-            && self.entries(leaf).get(index) == Some(&Entry::Group(group))
-        {
-            return true;
-        }
-        target
-            .leaf()
-            .is_some_and(|leaf| self.contains_leaf(Entry::Group(group), leaf))
-    }
-
-    /// A pinned group is never tidied away, cannot be ungrouped or closed from its menu, and admits only
-    /// the tabs whose home it is. While locked its tabs are held in it.
-    pub fn insert_pinned_group(
-        &mut self,
-        leaf: LeafId,
-        index: usize,
-        layout: &DockTree,
-    ) -> GroupId {
-        let group = GroupId(self.mint());
-        let root = Node::Leaf(self.new_leaf(Vec::new()));
-        self.invalidate();
-        self.groups.push(Group {
-            id: group,
-            root,
-            pinned: true,
-            key: None,
-        });
-        if let Some(target) = self.leaf_mut(leaf) {
-            let index = index.min(target.entries.len());
-            target.entries.insert(index, Entry::Group(group));
-            target.active = index;
-        }
-        self.set_tree(Tree::Group(group), layout);
-        group
-    }
-
-    pub fn unpin(&mut self, group: GroupId) {
-        let Some(pinned) = self
-            .groups
-            .iter_mut()
-            .find(|candidate| candidate.id == group)
-        else {
-            return;
-        };
-        pinned.pinned = false;
-        self.homes
-            .retain(|home| home.place != DockHome::Group(group));
-        self.unlocked
-            .retain(|place| *place != DockHome::Group(group));
-        self.normalize();
-        self.settle_focus();
-    }
-
-    pub fn from_tree(layout: &DockTree) -> Self {
-        let mut state = Self::new(Vec::new());
-        let main = Tree::Surface(state.main());
-        state.set_tree(main, layout);
-        state
-    }
-
-    /// Names tabs but no leaf, split or group ids, so it can be compared, sent and rebuilt.
-    pub fn tree(&self, tree: Tree) -> Option<DockTree> {
-        self.root(tree).map(|root| self.export(root))
-    }
-
-    fn export(&self, node: &Node) -> DockTree {
-        match node {
-            Node::Leaf(leaf) => DockTree::Tabs {
-                entries: leaf
-                    .entries
-                    .iter()
-                    .map(|entry| match entry {
-                        Entry::Tab(tab) => DockTreeEntry::Tab(*tab),
-                        Entry::Group(group) => {
-                            DockTreeEntry::Group(self.tree(Tree::Group(*group)).unwrap_or_default())
-                        }
-                    })
-                    .collect(),
-                active: leaf.active,
-                vertical: leaf.vertical,
-                icons_only: leaf.icons_only,
-                sidebar: leaf.sidebar,
-                bare: leaf.bare,
-            },
-            Node::Split(split) => DockTree::Split {
-                direction: split.direction,
-                size: split.size,
-                first: Box::new(self.export(&split.first)),
-                second: Box::new(self.export(&split.second)),
-            },
-        }
-    }
-
-    /// Moves in any of the layout's tabs that were elsewhere and keeps the focused tab focused.
-    pub fn set_tree(&mut self, tree: Tree, layout: &DockTree) {
-        if self.tree(tree).as_ref() == Some(layout) || self.root(tree).is_none() {
-            return;
-        }
-        let shown = self
-            .focus
-            .filter(|focus| self.within(*focus, tree))
-            .and_then(|focus| self.active_entry(focus))
-            .and_then(Entry::tab);
-        let nested = self.nested_groups(tree);
-        self.invalidate();
-        self.groups.retain(|group| !nested.contains(&group.id));
-        let emptied = Node::Leaf(self.new_leaf(Vec::new()));
-        if let Some(root) = self.root_mut(tree) {
-            *root = emptied;
-        }
-        let incoming = layout.tabs();
-        for tab in &incoming {
-            self.take(Entry::Tab(*tab));
-        }
-        let built = self.build(layout);
-        if let Some(root) = self.root_mut(tree) {
-            *root = built;
-        }
-        if let Tree::Group(group) = tree
-            && self.is_pinned(group)
-        {
-            self.homes.retain(|home| !incoming.contains(&home.tab));
-            self.homes.extend(incoming.iter().map(|tab| Home {
-                tab: *tab,
-                place: DockHome::Group(group),
-                within: None,
-            }));
-        }
-        self.normalize();
-        let refocus = shown
-            .and_then(|tab| self.locate(Entry::Tab(tab)))
-            .map(|(leaf, _)| leaf);
-        match refocus {
-            Some(leaf) => self.focus = Some(leaf),
-            None => self.settle_focus(),
-        }
-    }
-
     fn within(&self, leaf: LeafId, tree: Tree) -> bool {
         let mut leaf = leaf;
         loop {
@@ -2262,63 +1899,6 @@ impl DockState {
                     Some((holder, _)) => leaf = holder,
                     None => return false,
                 },
-            }
-        }
-    }
-
-    fn build(&mut self, layout: &DockTree) -> Node {
-        match layout {
-            DockTree::Tabs {
-                entries,
-                active,
-                vertical,
-                icons_only,
-                sidebar,
-                bare,
-            } => {
-                let entries: Vec<Entry> = entries
-                    .iter()
-                    .map(|entry| match entry {
-                        DockTreeEntry::Tab(tab) => Entry::Tab(*tab),
-                        DockTreeEntry::Group(inner) => {
-                            let root = self.build(inner);
-                            let group = GroupId(self.mint());
-                            self.invalidate();
-                            self.groups.push(Group {
-                                id: group,
-                                root,
-                                pinned: false,
-                                key: None,
-                            });
-                            Entry::Group(group)
-                        }
-                    })
-                    .collect();
-                let mut leaf = self.new_leaf(entries);
-                leaf.active = (*active).min(leaf.entries.len().saturating_sub(1));
-                leaf.vertical = *vertical;
-                leaf.icons_only = *icons_only;
-                leaf.sidebar = sidebar.max(MIN_SIDEBAR_WIDTH);
-                leaf.bare = *bare;
-                Node::Leaf(leaf)
-            }
-            DockTree::Split {
-                direction,
-                size,
-                first,
-                second,
-            } => {
-                let first = self.build(first);
-                let second = self.build(second);
-                Node::Split(Split {
-                    id: SplitId(self.mint()),
-                    direction: *direction,
-                    size: size.clamped(),
-                    first: Box::new(first),
-                    second: Box::new(second),
-                    key: None,
-                    adjusted: false,
-                })
             }
         }
     }

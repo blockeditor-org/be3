@@ -2,22 +2,8 @@ use super::*;
 
 #[test]
 fn two_tabs_of_an_unlocked_group_can_be_grouped_outside_it() {
-    let mut state = DockState::new([TabId::new(1)]);
-    let leaf = state.leaves(state.main())[0];
-    let layout = DockTree::Tabs {
-        entries: vec![
-            DockTreeEntry::Tab(TabId::new(10)),
-            DockTreeEntry::Tab(TabId::new(11)),
-            DockTreeEntry::Tab(TabId::new(12)),
-        ],
-        active: 0,
-        vertical: false,
-        icons_only: false,
-        sidebar: SIDEBAR_WIDTH,
-        bare: false,
-    };
-    let group = state.insert_pinned_group(leaf, 1, &layout);
-    state.set_locked(DockHome::Group(group), false);
+    let (mut state, leaf, group) = beside_a_pinned_group(&[10, 11, 12]);
+    state.set_locked(DockLock::Group("nested".to_owned()), false);
     for tab in [10, 11] {
         state.drop_tab(TabId::new(tab), DockDrop::Tab { leaf, index: 0 });
     }

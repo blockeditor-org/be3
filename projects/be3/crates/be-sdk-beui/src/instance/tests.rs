@@ -188,7 +188,6 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
                 items,
                 focus: focused.map(DockTabPath::own),
             },
-            homes: Vec::new(),
             bars: Vec::new(),
             outside: Vec::new(),
             unlocked: Vec::new(),
