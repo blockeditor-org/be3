@@ -368,6 +368,11 @@ impl DrawnPart {
             described: Vec::new(),
         }
     }
+
+    /// Its tree's number (`Accessibility::set_parts`).
+    fn number(&self) -> u64 {
+        self.shows.surface.into()
+    }
 }
 
 /// The surface's window, whose platform is the root's host: a copy and a paste go to the host's
@@ -608,7 +613,7 @@ impl BeuiSurface {
     /// Has the document describe itself in a tree for each surface it is drawn on.
     fn describe_parts(&self) {
         let parts = self.drawn.parts.borrow();
-        let shown = parts.iter().map(|part| part.shows.area);
+        let shown = parts.iter().map(|part| (part.number(), part.shows.area));
         let shown = shown.filter(|_| parts.len() > 1).collect();
         self.runner.context().accessibility().set_parts(shown);
     }
@@ -783,7 +788,7 @@ impl BeuiSurface {
         };
         let mut parts = self.drawn.parts.borrow_mut();
         let several = parts.len() > 1;
-        for (at, part) in parts.iter_mut().enumerate() {
+        for part in &mut *parts {
             let CanvasPart { area, raster, .. } = part.shows;
             let update = match several {
                 true => {
@@ -793,7 +798,7 @@ impl BeuiSurface {
                         scale: Vec2::splat(raster),
                     };
                     output.escaped_accessibility_tree(
-                        at as u64,
+                        part.number(),
                         vec2(width as f32, height as f32),
                         to_surface.point(area.min),
                         to_surface,
