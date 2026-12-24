@@ -119,6 +119,8 @@ pub(crate) trait ActionsHost {
     fn focus_ancestry() -> Vec<NodeId>;
     /// Whether `window` is of the view that has the keyboard.
     fn in_key_view(window: WindowId) -> bool;
+    /// Whether both windows are of one view.
+    fn in_one_view(one: WindowId, other: WindowId) -> bool;
     /// Which window hosts which, as (hosted, host) pairs.
     fn window_hosts() -> Vec<(WindowId, WindowId)>;
     /// The focused node, as it changes.

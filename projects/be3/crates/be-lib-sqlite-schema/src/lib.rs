@@ -47,21 +47,30 @@ struct Object {
 /// lock before failing with `SQLITE_BUSY`.
 pub const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// The bytes of a guest's rollback journal that stay on disk between commits.
+#[cfg(any(target_os = "wasi", test))]
+const JOURNAL_KEPT: i64 = 1 << 20;
+
 /// Opens the database at `path`, waiting up to `BUSY_TIMEOUT` on other connections to it.
 pub fn open(path: impl AsRef<std::path::Path>) -> rusqlite::Result<Connection> {
-    // No one else has a guest's files, and SQLite leaves WAL out of a wasm build, so each commit
-    // goes through a rollback journal: holding the database keeps that journal's file and the
-    // pages read, rather than making, deleting and reading them again at every commit.
     #[cfg(target_os = "wasi")]
-    let connection = {
-        let flags = rusqlite::OpenFlags::default();
-        let connection = Connection::open_with_flags_and_vfs(path, flags, "unix-none")?;
-        connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
-        connection
-    };
+    let connection = open_alone(path)?;
     #[cfg(not(target_os = "wasi"))]
     let connection = Connection::open(path)?;
     connection.busy_timeout(BUSY_TIMEOUT)?;
+    Ok(connection)
+}
+
+/// Opens a guest's database, whose files no one else has. SQLite leaves WAL out of a wasm build,
+/// so each commit goes through a rollback journal: holding the database keeps that journal's file
+/// and the pages read, rather than making, deleting and reading them again at every commit.
+#[cfg(any(target_os = "wasi", test))]
+fn open_alone(path: impl AsRef<std::path::Path>) -> rusqlite::Result<Connection> {
+    let flags = rusqlite::OpenFlags::default();
+    let connection = Connection::open_with_flags_and_vfs(path, flags, "unix-none")?;
+    connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+    // Kept, the file would stay as long as the largest commit made it.
+    connection.pragma_update(None, "journal_size_limit", JOURNAL_KEPT)?;
     Ok(connection)
 }
 

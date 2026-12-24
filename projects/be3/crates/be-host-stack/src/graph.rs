@@ -1528,8 +1528,6 @@ impl Graph {
         self.follows.keys().copied().collect()
     }
 
-    /// A block made here, kept until the drain sends it: what the server lists before then
-    /// cannot hold it (`unpublished`).
     /// The organization the mirror is of: its settings block is never a root block.
     /// A root listing made before this took the settings in as it took any block at the root:
     /// they leave it, and the mirror, unless something else holds them.
@@ -1545,6 +1543,8 @@ impl Graph {
         self.moved();
     }
 
+    /// A block made here, kept until the drain sends it: what the server lists before then
+    /// cannot hold it (`unpublished`).
     pub fn made(&mut self, block: Uuid) {
         self.unpublished.insert(block);
     }
@@ -1592,15 +1592,13 @@ impl Graph {
     /// Changes a node, copied first if a `Seen` handed over shares it: the persistent map
     /// copies the path to it, and the node itself only when shared.
     fn change_node(&mut self, block: Uuid, change: impl FnOnce(&mut Node)) {
-        let Some(node) = self.nodes.get(&block) else {
+        if !self.nodes.contains_key(&block) {
             return;
-        };
+        }
         #[cfg(test)]
-        if Arc::strong_count(node) > 1 {
+        if Arc::strong_count(&self.nodes[&block]) > 1 {
             self.copied_on_write += 1;
         }
-        #[cfg(not(test))]
-        let _ = node;
         self.nodes_moved.insert(block);
         self.to_count.insert(block);
         self.nodes.change(block, change);
@@ -1733,6 +1731,7 @@ impl Graph {
             !placed
         });
         for child in taken {
+            self.listings.check(child);
             if self.placed_recently.len() == PLACED_REMEMBERED {
                 self.placed_recently.pop_front();
             }

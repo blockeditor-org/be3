@@ -11,9 +11,8 @@ use crate::types::input::KeyChord;
 use crate::types::{ActionGroup, KeyPhase, WindowId};
 
 /// Runs the actions asked for by id (`Actions::request_in`), each in the window it names,
-/// given the focus path and which window hosts which, and answers the ids it ran.
-pub type RunRequested =
-    dyn Fn(&[(Option<WindowId>, String)], &[NodeId], &[(WindowId, WindowId)]) -> Vec<String>;
+/// given the focus path, and answers the ids it ran.
+pub type RunRequested = dyn Fn(&[(Option<WindowId>, String)], &[NodeId]) -> Vec<String>;
 
 /// The focused node and its ancestors, innermost first.
 pub fn focus_ancestry() -> Vec<NodeId> {
@@ -24,6 +23,11 @@ pub fn focus_ancestry() -> Vec<NodeId> {
 /// each a window of its own, are one.
 pub fn in_key_view(window: WindowId) -> bool {
     Active::in_key_view(window)
+}
+
+/// Whether both windows are of one view (`in_key_view`).
+pub fn in_one_view(one: WindowId, other: WindowId) -> bool {
+    Active::in_one_view(one, other)
 }
 
 /// Which window hosts which, as (hosted, host) pairs.

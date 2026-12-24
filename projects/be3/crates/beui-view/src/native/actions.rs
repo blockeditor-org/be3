@@ -20,6 +20,10 @@ impl crate::contract::ActionsHost for super::Native {
         with_document(|document| document.window_in_key_view(window))
     }
 
+    fn in_one_view(one: WindowId, other: WindowId) -> bool {
+        with_document(|document| document.windows_in_one_view(one, other))
+    }
+
     fn window_hosts() -> Vec<(WindowId, WindowId)> {
         with_document(|document| document.window_hosts())
     }
@@ -29,13 +33,11 @@ impl crate::contract::ActionsHost for super::Native {
     }
 
     fn register(run: Rc<RunRequested>) -> Rc<dyn Any> {
-        let hook: Rc<ActionsHook> = Rc::new(
-            move |context: &Context, path: &[NodeId], hosts: &[(WindowId, WindowId)]| {
-                for ran in run(&context.actions().pending(), path, hosts) {
-                    context.actions().ran(&ran);
-                }
-            },
-        );
+        let hook: Rc<ActionsHook> = Rc::new(move |context: &Context, path: &[NodeId]| {
+            for ran in run(&context.actions().pending(), path) {
+                context.actions().ran(&ran);
+            }
+        });
         with_document(|document| document.actions().register(Rc::downgrade(&hook)));
         Rc::new(hook)
     }
