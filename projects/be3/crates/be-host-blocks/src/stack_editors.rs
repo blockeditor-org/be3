@@ -646,6 +646,10 @@ impl be_host_stack::instance::Editors for StackEditors {
             .collect()
     }
 
+    fn transfers(&self) -> usize {
+        self.transfers.len()
+    }
+
     fn start(&mut self, desktop: bool) {
         self.desktop = desktop;
     }

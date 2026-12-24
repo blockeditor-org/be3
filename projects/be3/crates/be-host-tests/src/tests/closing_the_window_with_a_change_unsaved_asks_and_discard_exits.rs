@@ -12,7 +12,7 @@ fn closing_the_window_with_a_change_unsaved_asks_and_discard_exits() {
     host.run(&["store", "hold"]);
     host.run(&["--no-settle", "type", "Notes"]);
     host.run(&["--no-settle", "close"]);
-    host.run(&["--no-settle", "pause", "500"]);
+    host.run(&["--no-settle", "pause", "1100"]);
     host.run(&["--no-settle", "wait", DISCARD]);
     host.run(&["--no-settle", "click", "Button \"Discard and close\""]);
     // The disk catches up meanwhile, and the host, closing, stops once it saved.

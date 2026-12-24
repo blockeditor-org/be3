@@ -730,8 +730,9 @@ impl Server {
     }
 
     /// How many steps its instances finished on frames sent to them since last asked, and the
-    /// longest step's time, one they took on their own (`Event::Ran`) included, by name (`Instance::take_stepped`): the
-    /// frames `drive frames` counts for each app, as be-host's runtimes count their own.
+    /// longest step's time, by name (`Instance::take_stepped`): the frames `drive frames` counts
+    /// for each app, as be-host's runtimes count their own. A step an instance took on its own
+    /// (`Event::Ran`) counts for the time.
     pub fn take_steps(&mut self) -> Vec<(String, u64, std::time::Duration)> {
         let mut steps: BTreeMap<String, (u64, std::time::Duration)> = BTreeMap::new();
         for served in self.instances.values_mut() {
