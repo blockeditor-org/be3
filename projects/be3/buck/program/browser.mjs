@@ -74,6 +74,9 @@ export async function serve(directory) {
     const held = [];
     let reach = "half";
     let unplugged = false;
+    let front = "index.html";
+    const stalled = new Map();
+    let flowing = Promise.withResolvers();
     const server = createServer(async (request, response) => {
         const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
         if (path === "/echo-sockets") {
@@ -96,9 +99,9 @@ export async function serve(directory) {
             response.on("close", () => (silent.closed += 1));
             return;
         }
-        // `/held` sends the first half of its file and no more, until `/cut` drops its connection. From
+        // `/app/held` sends the first half of its file and no more, until `/cut` drops its connection. From
         // then on it is cut there at once, until `/uncut`, after which it is whole.
-        if (path === "/held") {
+        if (path === "/app/held") {
             response.writeHead(200, { "Content-Type": "application/wasm", "Content-Length": 8, "Cache-Control": "no-store" });
             if (reach === "whole") return void response.end("\0asm\x01\0\0\0");
             response.write("\0asm", () => reach === "cut" && response.destroy());
@@ -121,7 +124,35 @@ export async function serve(directory) {
             response.destroy();
             return;
         }
-        const file = join(directory, path === "/" ? "index.html" : path);
+        // `/front/FILE` has `/app/` answer with that file, as a deploy does. `/stall/PATH` holds the
+        // requests for PATH until `/flow`; `/stalled/PATH` answers once one is held.
+        if (path.startsWith("/front/")) {
+            front = path.slice("/front/".length);
+            response.writeHead(204).end();
+            return;
+        }
+        if (path.startsWith("/stall/")) {
+            stalled.set(path.slice("/stall".length), Promise.withResolvers());
+            response.writeHead(204).end();
+            return;
+        }
+        if (path.startsWith("/stalled/")) {
+            await stalled.get(path.slice("/stalled".length)).promise;
+            response.writeHead(204).end();
+            return;
+        }
+        if (path === "/flow") {
+            flowing.resolve();
+            flowing = Promise.withResolvers();
+            stalled.clear();
+            response.writeHead(204).end();
+            return;
+        }
+        if (stalled.has(path)) {
+            stalled.get(path).resolve();
+            await flowing.promise;
+        }
+        const file = join(directory, path === "/" ? "index.html" : path === "/app/" ? front : path);
         if (!file.startsWith(directory)) {
             response.writeHead(403).end();
             return;

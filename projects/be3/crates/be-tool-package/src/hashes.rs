@@ -3,6 +3,10 @@
 //! (projects/be3/buck/program/defs.bzl's program), by which be-host's service worker keeps its files
 //! (`web/sw.js`) and `be` checks each app file it downloads (projects/be3/guides/apps/runtime.md,
 //! "Headless"). It leaves out `build-info.json`, which a deploy writes anew.
+//!
+//! A service worker lives on while any page of its site is open, so one of an old build reads the
+//! `hashes.json` of new ones: it must be able to read any change to this format
+//! (projects/be3/guides/running/web.md).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

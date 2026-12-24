@@ -64,6 +64,12 @@ fn root() -> &'static str {
 /// An app linked against `root()`, which calls a function of the root's through its table, counts
 /// in the root's data and reads its own relocated data, and sends 42 + 5 when every one held.
 fn linked_app() -> Vec<u8> {
+    let (app, root) = unplanned_app();
+    be_wasm_dylink::planned(&app, &[root]).unwrap()
+}
+
+/// `linked_app()` before its plan is made, and the library it names.
+fn unplanned_app() -> (Vec<u8>, Vec<u8>) {
     let root = wat::parse_str(root()).unwrap();
     let app = r#"(module
         (import "env" "memory" (memory 1 4))
@@ -93,7 +99,7 @@ fn linked_app() -> Vec<u8> {
             (call $send (i32.add (global.get $memory_base) (i32.const 200)) (i32.const 1)))
     )"#
     .replace("{IDENTITY}", &be_wasm_dylink::identity(&root));
-    be_wasm_dylink::planned(&wat::parse_str(app).unwrap(), &[root]).unwrap()
+    (wat::parse_str(app).unwrap(), root)
 }
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));
@@ -222,6 +228,7 @@ mod an_app_linked_against_a_library_runs_on_it;
 mod an_app_runs_its_constructors_before_it_starts;
 mod an_app_runs_on_a_thread_of_its_own;
 mod an_app_runs_on_when_another_is_interrupted;
+mod an_app_that_names_libraries_without_a_plan_is_refused;
 mod an_app_that_panics_reports_its_panic_message;
 mod an_interrupted_app_stops_while_it_runs;
 mod an_interrupted_host_loads_no_app;

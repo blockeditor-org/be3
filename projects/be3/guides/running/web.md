@@ -192,14 +192,19 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   the same time in the page and the worker.
 - `web/sw.js`, the service worker, keeps the files a page asked for, each under the SHA-256 the
   bundle's `hashes.json` lists and checked against it, so a new build fetches only the files that
-  changed. The page itself comes from the network, or after 3 s of silence from the build that is
-  kept. A build becomes the kept one, its page and its list in one entry, once its host settled for
-  the first time (`beSettled`) and every file it asked for, and every one the kept build before it
-  had used, is there; a build with a file that could not be kept is forgotten until its page is
-  opened again. Then what is listed neither by it nor by a build whose page is open goes, which the
+  changed. It answers the host's own page alone, no other below its scope (the downloads). The page
+  comes from the network, or after 3 s of silence from the build that is kept; one that came too
+  late is answered at the next start that waits as long. Neither the page nor its files wait longer
+  for a list that is late. A build becomes the kept one, its page and its list in one entry, once
+  its host settled for the first time (`beSettled`) and every file it asked for, and every one the
+  kept build before it had used, is there: from the second start on, since the worker sees nothing
+  of the first. Where there is no room for two builds the kept one's files go as the next one's
+  come. Then what is listed neither by it nor by a build whose page is open goes, which the
   worker tells from the Web Lock each page holds on its build (host.js).
   A new build's worker waits until no page is open (no `skipWaiting`): replacing the old one under
-  a loading page could leave a request of it unanswered for good.
+  a loading page could leave a request of it unanswered for good. So who never closes the last tab
+  stays on an old worker, through any number of builds: a new build's page must work with old
+  workers, in what it posts to them, its `<base>`, `hashes.json` and `build-info.json`.
   `//projects/be3/crates/be-host:kept-web-test` holds it to this.
 - Push notifications (projects/be3/plans/deferred/notifications_on_a_device.md). The browser decrypts a Web Push payload before
   `sw.js` sees it, so the worker holds a `PushMessage`'s bytes, never a key.

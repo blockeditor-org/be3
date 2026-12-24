@@ -8,7 +8,18 @@ export default async function (test) {
         const name = new URL(request.url()).pathname.split("/").pop();
         if (request.serviceWorker() && name.endsWith(".wasm")) asked.push(name);
     });
-    // The first page was here before the worker, which keeps the build from the second.
+    // The first page was here before the worker, which knows nothing of the files it had, so it
+    // has it keep nothing, and the build is kept from the second.
+    await test.until(() => test.page.evaluate(() => navigator.serviceWorker.controller !== null), "the worker to answer the page");
+    const told = await test.page.evaluate(() => {
+        const messages = [];
+        const { postMessage } = ServiceWorker.prototype;
+        ServiceWorker.prototype.postMessage = (message) => messages.push(message);
+        globalThis.beSettled();
+        ServiceWorker.prototype.postMessage = postMessage;
+        return messages;
+    });
+    if (told.length > 0) throw new Error(`the first page told the worker ${JSON.stringify(told)}`);
     await test.drive("synced");
     await test.close();
     await test.openPage();

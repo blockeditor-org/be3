@@ -304,7 +304,7 @@ page_test(
 )
 
 # What the service worker keeps of two builds deployed one after the other: the real sw.js, in a
-# worker the page can have settle a build, keep nothing more or know no Web Locks.
+# worker the page can have settle a build, with little room, nothing it can read or its waits over.
 page_test(
     name = "kept-web-test",
     files = {
@@ -318,13 +318,14 @@ page_test(
         "data/two/web/mixed.txt": "web-test/kept/two/mixed.txt",
         "data/two/web/new.txt": "web-test/kept/two/new.txt",
         "data/two/web/shared.txt": "web-test/kept/shared.txt",
-        "build-info.json": "web-test/kept/build-info.json",
-        "hashes.json": "web-test/kept/hashes.json",
+        "app/downloads.html": "web-test/kept/downloads.html",
+        "app/build-info.json": "web-test/kept/build-info.json",
+        "app/hashes.json": "web-test/kept/hashes.json",
         "here.html": "web-test/kept/page.html",
         "index.html": "web-test/kept/index.html",
         "one.html": "web-test/kept/one/page.html",
-        "sw-under-test.js": "web/sw.js",
-        "sw.js": "web-test/kept/sw.js",
+        "app/sw-under-test.js": "web/sw.js",
+        "app/sw.js": "web-test/kept/sw.js",
         "two.html": "web-test/kept/two/page.html",
     },
 )

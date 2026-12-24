@@ -333,6 +333,13 @@ impl Host {
         beside: &Beside<'_>,
     ) -> Result<Program, String> {
         let Some(plan) = dylink::planned(&app.shape) else {
+            if app.shape.linked {
+                return Err(
+                    "the app names libraries but has no link plan, which its build adds \
+                     (be-tool-package's `plan`)"
+                        .to_owned(),
+                );
+            }
             return Ok(Program::Whole(app));
         };
         let identities = plan.libraries.clone();
