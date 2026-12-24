@@ -2270,6 +2270,7 @@ impl Embedded {
             over: over.map(|over| over.screen),
         });
         let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
+        state.retold |= running;
         state.wire.send(send);
         state.flush();
     }

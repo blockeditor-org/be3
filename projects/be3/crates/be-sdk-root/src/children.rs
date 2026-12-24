@@ -4614,18 +4614,19 @@ const FRAME_ROUNDS: usize = 4;
 /// every app first, then, as long as there is time, those that `settle`, which takes in what they
 /// answered, told something, so a child shows at the size its placer gives it now and a tab's body
 /// with its tab. An editor `settle` had open is waited for too, though no app was told anything.
+/// Answers whether they were all in by then.
 pub async fn frame_rounds(
     apps: impl Fn() -> Vec<Embedded>,
     settle: impl Fn(),
     now: Duration,
     mut deadline: Pin<&mut impl Future>,
-) {
+) -> bool {
     for round in 0..FRAME_ROUNDS {
         let mut asked = apps();
         if round > 0 {
             asked.retain(Embedded::retold);
             if asked.is_empty() && !Opening::any() {
-                return;
+                return true;
             }
         }
         let in_time = frames(asked, now, deadline.as_mut()).await;
@@ -4634,9 +4635,10 @@ pub async fn frame_rounds(
         }
         settle();
         if !in_time {
-            return;
+            return false;
         }
     }
+    true
 }
 
 /// Asks each of `apps` for a frame for the frame clock's `now` (`Embedded::frame`), and answers
