@@ -60,11 +60,6 @@ pub async fn run_review(root_id: String) -> Result<(), JsValue> {
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
-#[wasm_bindgen]
-pub fn accessibility_tree() -> Option<String> {
-    beui_host::native::accessibility_tree()
-}
-
 fn is_hash(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

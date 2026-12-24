@@ -31,7 +31,7 @@ fn a_view_describes_itself_and_does_what_a_screen_reader_asks() {
 
     let tree = one(&mut surface, &described)
         .description
-        .and_then(|description| description.tree)
+        .map(|description| description.tree)
         .expect("the first described frame carries the whole tree");
     let root = tree
         .tree
@@ -52,11 +52,8 @@ fn a_view_describes_itself_and_does_what_a_screen_reader_asks() {
 
     let again = one(&mut surface, &described)
         .description
-        .and_then(|description| description.tree);
-    assert!(
-        again.as_ref().is_none_or(|tree| button(tree).is_none()),
-        "an unchanged button is not sent again"
-    );
+        .map(|description| description.tree);
+    assert!(again.is_none(), "an unchanged view is not sent again");
 
     surface.node_action(
         &described,
@@ -75,7 +72,7 @@ fn a_view_describes_itself_and_does_what_a_screen_reader_asks() {
     described.describe = Some(2);
     let tree = one(&mut surface, &described)
         .description
-        .and_then(|description| description.tree)
+        .map(|description| description.tree)
         .expect("describing again sends the whole tree again");
     assert_eq!(button(&tree), Some(save));
 }

@@ -20,7 +20,7 @@ fn spaced() -> ShownView {
 }
 
 fn row(frame: &Frame, label: &str) -> Option<Rect> {
-    let tree = frame.description.as_ref()?.tree.as_ref()?;
+    let tree = &frame.description.as_ref()?.tree;
     let node = |id| {
         tree.nodes
             .iter()

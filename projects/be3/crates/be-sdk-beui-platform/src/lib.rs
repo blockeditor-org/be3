@@ -19,6 +19,7 @@ use be_sdk::{
 };
 #[cfg(target_arch = "wasm32")]
 use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
+use beui_core::accessibility::View as Described;
 use beui_core::context::Context;
 use beui_core::document::Document;
 use beui_core::frame_output::FrameOutput;
@@ -112,7 +113,6 @@ fn launch(
         windows: HashMap::default(),
         sized: HashMap::default(),
         origins: HashMap::default(),
-        described: Vec::new(),
         actions: Vec::new(),
         actions_version: 0,
         sent_actions: HashMap::default(),
@@ -146,16 +146,12 @@ struct ModuleRunner {
     windows: HashMap<ViewRef, WindowId>,
     sized: HashMap<WindowId, Laid>,
     origins: HashMap<WindowId, Pos2>,
-    described: Vec<(ViewRef, u64)>,
     /// Every window's actions as the document last published them, at which of the context's
     /// `actions_version`.
     actions: Vec<ActionGroup>,
     actions_version: u64,
     /// What each view last sent of them, at which change.
     sent_actions: HashMap<ViewRef, (SentActions, Vec<be_sdk::Action>)>,
-    /// Each described view's accessibility nodes as its host holds them: a description sends
-    /// only the nodes that changed since (`changed_nodes`), as the host grafts each update onto
-    /// what it holds (`be_sdk_app_host::accessibility::Graft`).
     /// Each described view's accessibility tree as its host holds it, so a description sends
     /// what changed (`SentTree`), with the `describe` number it was sent under: a new one means
     /// the host holds none.
@@ -512,17 +508,26 @@ impl ModuleRunner {
         }
     }
 
+    /// Has the document tell the whole of each view the host holds no tree of, and only of those.
     fn describe_views(&mut self, regions: &[ShownView]) {
-        let described: Vec<(ViewRef, u64)> = regions
-            .iter()
-            .filter_map(|region| Some((region.id(), region.describe?)))
-            .collect();
-        if self.described == described {
-            return;
+        for region in regions {
+            let id = region.id();
+            let Some(describe) = region.describe else {
+                continue;
+            };
+            let sent = self.sent_nodes.get(&id);
+            if sent.is_some_and(|(held, _)| *held == describe) {
+                continue;
+            }
+            let view = match anchored_layer(id.view) {
+                Some(layer) => Some(Described::Layer(layer)),
+                None => self.windows.get(&id).copied().map(Described::Window),
+            };
+            // One with no window yet is all new in the frame that opens it.
+            if let Some(view) = view {
+                self.runner.context().accessibility().describe_whole(view);
+            }
         }
-        // A tree the host holds none of is described whole.
-        self.runner.context().accessibility().reset();
-        self.described = described;
     }
 
     fn match_windows(&mut self, ratio: f32, regions: &[ShownView], active: Option<ViewRef>) {
@@ -687,22 +692,27 @@ impl ModuleRunner {
         state.scaled(ratio.recip()).requests
     }
 
-    fn describe(&mut self, id: ViewRef, region: &ShownView, ratio: f32) -> Description {
-        let window = self.windows.get(&id).copied();
-        let output = self.runner.output();
-        let tree = window.zip(output).map(|(window, output)| {
-            let tree = output.window_accessibility_tree(window, "", region.rect.size() * ratio);
-            placed(tree, ratio)
-        });
-        match tree {
-            Some(tree) => self.changed_nodes(id, region.describe.unwrap_or_default(), tree),
-            None => Description::default(),
-        }
+    fn describe(
+        &mut self,
+        id: ViewRef,
+        region: &ShownView,
+        describe: u64,
+        ratio: f32,
+    ) -> Option<Description> {
+        let window = self.windows.get(&id).copied()?;
+        let output = self.runner.output()?;
+        let tree = output.window_accessibility_tree(window, "", region.rect.size() * ratio);
+        self.changed_nodes(id, describe, placed(tree, ratio))
     }
 
     /// `tree`, an update of the view's accessibility tree, less what the host holds of it
     /// (`SentTree::describe`), starting over when `describe` says the host holds none.
-    fn changed_nodes(&mut self, id: ViewRef, describe: u64, tree: TreeUpdate) -> Description {
+    fn changed_nodes(
+        &mut self,
+        id: ViewRef,
+        describe: u64,
+        tree: TreeUpdate,
+    ) -> Option<Description> {
         let held = self.sent_nodes.entry(id).or_default();
         if held.0 != describe {
             *held = (describe, be_sdk_api::SentTree::default());
@@ -876,7 +886,7 @@ impl ModuleRunner {
                 .collect(),
             window: self.requests(id, keyboard, ratio),
             description: match region.describe {
-                Some(_) => Some(self.describe(id, region, ratio)),
+                Some(describe) => self.describe(id, region, describe, ratio),
                 // Described again later, it sends its whole tree.
                 None => {
                     self.sent_nodes.remove(&id);
@@ -913,11 +923,10 @@ impl ModuleRunner {
     }
 
     fn anchored_frame(&mut self, region: &ShownView) -> Frame {
-        let describe = region.describe.is_some();
         let output = self.runner.output();
         let context = self.runner.context();
         let mut description = None;
-        if describe
+        if let Some(describe) = region.describe
             && let Some(owner) = self.owner_of(region.id())
             && let Some(window) = self.windows.get(&owner).copied()
             && let Some(space) = context.windows().layer_space(window)
@@ -934,14 +943,9 @@ impl ModuleRunner {
                 layer.rect.min,
                 space.to_host,
             );
-            description = Some(match tree {
-                Some(tree) => {
-                    self.changed_nodes(region.id(), region.describe.unwrap_or_default(), tree)
-                }
-                None => Description::default(),
-            });
+            description = tree.and_then(|tree| self.changed_nodes(region.id(), describe, tree));
         }
-        if !describe {
+        if region.describe.is_none() {
             self.sent_nodes.remove(&region.id());
         }
         match self.anchored_shown(region.id()) {

@@ -8,7 +8,7 @@ use accesskit::ActionRequest;
 use be_lib_stable_hash::HashSet;
 use beui_types::{Rect, Vec2};
 
-use crate::accessibility::Fragment;
+use crate::accessibility::{Fragment, View};
 use crate::program::accessibility_dump::AccessibilityDump;
 
 #[derive(Default)]
@@ -26,6 +26,8 @@ pub(crate) struct AccessibilityState {
     pub(crate) published: RefCell<HashSet<u32>>,
     pub(crate) kept: RefCell<Option<Kept>>,
     pub(crate) parts: RefCell<Rc<[(u64, Rect)]>>,
+    /// The views to describe whole this frame (`Accessibility::describe_whole`).
+    pub(crate) asked: RefCell<Vec<View>>,
 }
 
 impl AccessibilityState {
@@ -101,8 +103,9 @@ impl AccessibilityState {
             actions: RefCell::new(Vec::new()),
             known: RefCell::new(HashSet::default()),
             published: RefCell::new(HashSet::default()),
-            kept: RefCell::new(Some(Kept::default())),
+            kept: RefCell::new(None),
             parts: RefCell::new(Rc::from([])),
+            asked: RefCell::new(Vec::new()),
         }
     }
 }
