@@ -31,7 +31,6 @@ struct SearchListRoot<K: 'static> {
     active: Signal<Option<NodeId>>,
     quiet: Stored<RefCell<Option<K>>>,
     gridded: Memo<bool>,
-    reads: RowAccessibility<K>,
     highlight: Selector<Option<K>>,
     on_select: Callback<K>,
 }
@@ -152,12 +151,6 @@ pub fn SearchList<K>(
     #[prop(default = false)] focused: Prop<bool>,
     on_focus_change: Callback<bool>,
     search_accessibility: Option<Prop<Node>>,
-    /// Each row's accessible name.
-    row_label: Func<K, String>,
-    /// Whether a row reads as selected; else the highlighted row does.
-    row_selected: Option<Func<K, bool>>,
-    /// Whether a checkbox row is checked, or `None` for one that is not a checkbox.
-    row_toggled: Option<Func<K, Option<bool>>>,
     #[prop(children)] face: Render<Memo<Vec<K>>, NodeId>,
 ) -> NodeId
 where
@@ -187,11 +180,6 @@ where
         active: create_signal(None),
         quiet: store(RefCell::default()),
         gridded: create_memo(move || gridded.get()),
-        reads: RowAccessibility {
-            label: row_label,
-            selected: row_selected,
-            toggled: row_toggled,
-        },
         highlight: create_selector(move || highlighted.get()),
         on_select,
     };
@@ -292,26 +280,18 @@ pub fn SearchListField(
     }
 }
 
-/// What a search list's rows read as, besides their role.
-struct RowAccessibility<K: 'static> {
-    label: Func<K, String>,
-    selected: Option<Func<K, bool>>,
-    toggled: Option<Func<K, Option<bool>>>,
-}
-
-impl<K> Clone for RowAccessibility<K> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<K> Copy for RowAccessibility<K> {}
-
 /// The row of `key` in the [`SearchList`] it is placed in: the pointer over it highlights it and
 /// a press on it chooses it.
 #[component]
 pub fn SearchListRow<K>(
     key: K,
+    /// Its accessible name.
+    label: Prop<String>,
+    /// Whether it reads as selected; else it does while it is highlighted.
+    selected: Option<Prop<bool>>,
+    /// Whether a checkbox row is checked, or `None` for one that is not a checkbox.
+    #[prop(default = None)]
+    toggled: Prop<Option<bool>>,
     #[prop(children)] face: Render<SearchListRowHandle, NodeId>,
 ) -> NodeId
 where
@@ -325,12 +305,7 @@ where
         let key = key.clone();
         move || state.enabled.call(key.clone())
     });
-    let RowAccessibility {
-        label,
-        selected,
-        toggled,
-    } = state.reads;
-    let (label_key, selected_key, toggled_key) = (key.clone(), key.clone(), key.clone());
+    let selected = selected.unwrap_or_else(|| highlighted.into_prop());
     let (hover_key, click_key) = (key.clone(), key.clone());
     let built = view! {
         <CompositeEntry
@@ -339,12 +314,9 @@ where
             item_key=key
             role=Role::ListBoxOption
             cursor=beui_view::types::CursorIcon::PointingHand
-            label={move || label.call(label_key.clone())}
-            selected={move || Some(match selected {
-                Some(selected) => selected.call(selected_key.clone()),
-                None => highlighted.get(),
-            })}
-            toggled={move || toggled.and_then(|toggled| toggled.call(toggled_key.clone()))}
+            label
+            selected={move || Some(selected.get())}
+            toggled
             on_click={move || state.choose(click_key.clone())}
         >|handle: CompositeEntryHandle| {
             let (hovered, pointed) = (handle.hovered, handle.pointed);

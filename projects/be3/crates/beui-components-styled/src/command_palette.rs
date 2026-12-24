@@ -4,14 +4,15 @@ use crate::backdrop::{Backdrop, Scrim};
 use crate::list::List;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
-use crate::text::{Icon, Text, TextColor};
+use crate::text::{Icon, Text, TextColor, TextStyle};
 use crate::text_area::FieldText;
 use crate::text_input::{FieldFace, field_geometry};
 use crate::theme::use_density;
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CommandPaletteApi, CommandPaletteItems, CommandPaletteRowHandle, TextInputHandle, TextRowHandle,
+    CommandPaletteApi, CommandPaletteEntry, CommandPaletteItems, CommandPaletteRowHandle,
+    TextInputHandle, TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -26,6 +27,7 @@ const PADDING: Space = Space::Sm;
 const SEARCH_HEIGHT: Size = Size::Custom(38.0);
 const PADDING_HORIZONTAL: Space = Space::Md;
 const ROW_SPACING: Space = Space::Lg;
+const HEADING_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 
 #[component]
 pub fn CommandPalette(
@@ -49,7 +51,7 @@ pub fn CommandPalette(
             label
             shown_in
             on_select={move |key: String| on_select.call(key)}
-        >|shown: Memo<Vec<String>>| {
+        >|shown: Memo<Vec<CommandPaletteEntry>>| {
             let placeholder = placeholder.clone();
             view! {
                 <Backdrop scrim=Scrim::Soft>
@@ -61,12 +63,7 @@ pub fn CommandPalette(
                             />
                             <ListItem max=LIST_HEIGHT shrink=1.0>
                                 <Scroll fit=true>
-                                    <ForEach value={shown}>|key: String|
-                                        <CommandPaletteRow
-                                            @test_id={id.with(|id| format!("{id}.item.{key}"))}
-                                            key={key.clone()}
-                                        />
-                                    </ForEach>
+                                    <CommandPaletteRows shown id={id.with(String::clone)} />
                                 </Scroll>
                             </ListItem>
                         </List>
@@ -74,6 +71,31 @@ pub fn CommandPalette(
                 </Backdrop>
             }
         }</unstyled::CommandPalette>
+    }
+}
+
+/// The rows of a palette or a search in a column, under the headings of their groups.
+#[component]
+pub(crate) fn CommandPaletteRows(shown: Memo<Vec<CommandPaletteEntry>>, id: String) -> NodeId {
+    let id = store(id);
+    view! {
+        <List spacing=Space::None>
+            <ForEach value={shown}>|entry: CommandPaletteEntry| {
+                match entry {
+                    CommandPaletteEntry::Heading(title) => view! {
+                        <Frame padding=HEADING_PADDING>
+                            <Text style=TextStyle::CAPTION>{title}</Text>
+                        </Frame>
+                    },
+                    CommandPaletteEntry::Item(key) => view! {
+                        <CommandPaletteRow
+                            @test_id={id.with(|id| format!("{id}.item.{key}"))}
+                            key={key.clone()}
+                        />
+                    },
+                }
+            }</ForEach>
+        </List>
     }
 }
 
@@ -127,7 +149,7 @@ pub(crate) fn CommandPaletteField(placeholder: Prop<String>) -> NodeId {
 }
 
 #[component]
-pub(crate) fn CommandPaletteRow(key: String) -> NodeId {
+fn CommandPaletteRow(key: String) -> NodeId {
     let density = use_density();
     view! {
         <unstyled::CommandPaletteRow key>|row: CommandPaletteRowHandle| {
@@ -145,6 +167,7 @@ pub(crate) fn CommandPaletteRow(key: String) -> NodeId {
                     label={row.label}
                     detail={row.detail}
                     glyph={row.glyph}
+                    glyph_color={move || row.glyph_color.get().map(TextColor::Custom)}
                     image={row.image}
                     leading=true
                     shortcut={row.shortcut}

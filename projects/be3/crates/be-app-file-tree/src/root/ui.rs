@@ -20,7 +20,7 @@ use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::hits::{ContentHits, content_hits};
+use super::hits::{ContentHits, HitKey, content_hits, open_hit};
 use super::icons::IconGrid;
 use super::menu::{RowMenu, RowTools, has_menu, paste_into};
 use super::rename::Renaming;
@@ -212,88 +212,102 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     };
     let content_node = NodeRef::new();
     editor.content(&content_node);
+    let hit_keys =
+        create_memo(move || content.with(|hits| hits.iter().map(HitKey::of).collect::<Vec<_>>()));
     view! {
-        <List spacing=Space::None>
-            <FilesToolbar adding shown={chrome} />
-            <ListItem grow=1.0>
-                <Frame @node_ref={&content_node}>
-                    <BackSlide
-                        enabled={move || narrow.get() && focus.with(Option::is_some)}
-                        on_back={move || zoom.up()}
-                    >
-                        <Frame fill=ColorRole::Background>
-                            <List spacing=Space::None>
-                                <Show value={filtering}>
-                                    <Frame
-                                        padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
-                                    >
-                                        <Text
-                                            style=TextStyle::CAPTION
-                                            @test_id={"file-tree.matches"}
+        <SearchResults
+            query
+            results={hit_keys}
+            label="Filter files"
+            on_select={move |key: HitKey| open_hit(editor, content, &key)}
+        >||
+            <List spacing=Space::None>
+                <FilesToolbar adding shown={chrome} />
+                <ListItem grow=1.0>
+                    <Frame @node_ref={&content_node}>
+                        <BackSlide
+                            enabled={move || narrow.get() && focus.with(Option::is_some)}
+                            on_back={move || zoom.up()}
+                        >
+                            <Frame fill=ColorRole::Background>
+                                <List spacing=Space::None>
+                                    <Show value={filtering}>
+                                        <Frame
+                                            padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
                                         >
-                                            {count}
-                                        </Text>
-                                    </Frame>
-                                    <ContentHits editor hits={content} />
-                                </Show>
-                                <ListItem grow=1.0>
-                                    <PointerOver over={tree.under_pointer()}>
-                                        <Collection
-                                            api=collection
-                                            item={item}
-                                            current={focused}
-                                            menu={move |key: RowKey| {
-                                                has_menu(tree, &key).then(|| {
-                                                    ItemMenu::new(move || view! {
-                                                        <RowMenu tools key={key.clone()} />
+                                            <Text
+                                                style=TextStyle::CAPTION
+                                                @test_id={"file-tree.matches"}
+                                            >
+                                                {count}
+                                            </Text>
+                                        </Frame>
+                                        <ContentHits editor hits={content} keys={hit_keys} />
+                                    </Show>
+                                    <ListItem grow=1.0>
+                                        <PointerOver over={tree.under_pointer()}>
+                                            <Collection
+                                                api=collection
+                                                item={item}
+                                                current={focused}
+                                                menu={move |key: RowKey| {
+                                                    has_menu(tree, &key).then(|| {
+                                                        ItemMenu::new(move || view! {
+                                                            <RowMenu tools key={key.clone()} />
+                                                        })
                                                     })
-                                                })
-                                            }}
-                                            editing={renaming.editing()}
-                                            drag={drag}
-                                            drops={row_drops(editor, tree)}
-                                            pastes={move |key: RowKey| {
-                                                match tree.find(&key).is_some_and(|row| row.can_add) {
-                                                    true => vec![formats::BLOCKS.to_owned()],
-                                                    false => Vec::new(),
-                                                }
-                                            }}
-                                            on_paste={move |(key, pasted): (RowKey, ClipItem)| {
-                                                paste_into(editor, tree.find(&key), pasted)
-                                            }}
-                                            on_open={open}
-                                            on_select={selection}
-                                            on_edit={move |key: RowKey| renaming.start(key)}
-                                            on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
-                                            on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
-                                        >||
-                                            <Dynamic value={display}>|shown: Display| {
-                                                let size = match shown {
-                                                    Display::Tree => return view! {
-                                                        <RowTree
+                                                }}
+                                                editing={renaming.editing()}
+                                                drag={drag}
+                                                drops={row_drops(editor, tree)}
+                                                pastes={move |key: RowKey| {
+                                                    match tree.find(&key).is_some_and(|row| row.can_add) {
+                                                        true => vec![formats::BLOCKS.to_owned()],
+                                                        false => Vec::new(),
+                                                    }
+                                                }}
+                                                on_paste={move |(key, pasted): (RowKey, ClipItem)| {
+                                                    paste_into(editor, tree.find(&key), pasted)
+                                                }}
+                                                on_open={open}
+                                                on_select={selection}
+                                                on_edit={move |key: RowKey| renaming.start(key)}
+                                                on_rename={move |(key, name): (RowKey, String)| renaming.rename(&key, &name)}
+                                                on_cancel_edit={move |key: RowKey| renaming.finish(&key)}
+                                            >||
+                                                <Dynamic value={display}>|shown: Display| {
+                                                    let size = match shown {
+                                                        Display::Tree => return view! {
+                                                            <RowTree
+                                                                tools
+                                                                shown={shown_keys}
+                                                                filter
+                                                                on_reveal={reveal}
+                                                            />
+                                                        },
+                                                        Display::SmallIcons => TileSize::Small,
+                                                        Display::LargeIcons => TileSize::Large,
+                                                    };
+                                                    view! {
+                                                        <IconGrid
                                                             tools
+                                                            size
+                                                            focus
                                                             shown={shown_keys}
-                                                            filter
-                                                            on_reveal={reveal}
                                                         />
-                                                    },
-                                                    Display::SmallIcons => TileSize::Small,
-                                                    Display::LargeIcons => TileSize::Large,
-                                                };
-                                                view! {
-                                                    <IconGrid tools size focus shown={shown_keys} />
-                                                }
-                                            }</Dynamic>
-                                        </Collection>
-                                    </PointerOver>
-                                </ListItem>
-                            </List>
-                        </Frame>
-                    </BackSlide>
-                </Frame>
-            </ListItem>
-            <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
-        </List>
+                                                    }
+                                                }</Dynamic>
+                                            </Collection>
+                                        </PointerOver>
+                                    </ListItem>
+                                </List>
+                            </Frame>
+                        </BackSlide>
+                    </Frame>
+                </ListItem>
+                <Inspector editor inspecting={inspecting} opened_from={inspected_from} />
+            </List>
+        </SearchResults>
     }
 }
 

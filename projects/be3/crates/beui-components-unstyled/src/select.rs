@@ -264,8 +264,6 @@ pub fn SelectList(
                     root.searching.set(false);
                 }
             }}
-            row_label={root.label_of}
-            row_selected={move |key: u64| root.chosen.get() == Some(key)}
             face
         />
     }
@@ -279,10 +277,15 @@ pub fn SelectOption(
     #[prop(children)] face: Render<SelectOptionHandle, NodeId>,
 ) -> NodeId {
     let root = SelectRoot::of("SelectOption");
+    let label = create_memo(move || root.label_of.call(key));
     let option = view! {
-        <SearchListRow key>|row: SearchListRowHandle| {
+        <SearchListRow
+            key
+            label
+            selected={move || root.chosen.get() == Some(key)}
+        >|row: SearchListRowHandle| {
             face.call(SelectOptionHandle {
-                label: create_memo(move || root.label_of.call(key)),
+                label,
                 highlighted: row.highlighted,
                 hovered: row.hovered,
             })

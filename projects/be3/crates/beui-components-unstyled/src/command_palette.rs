@@ -5,8 +5,8 @@ use std::rc::Rc;
 use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
+use beui_view::types::{Color, Image};
 
 use crate::search_list::{SearchList, SearchListApi, SearchListRow, SearchListRowHandle};
 use crate::window::{Window, WindowAnchor};
@@ -20,7 +20,11 @@ pub struct CommandPaletteItem {
     pub title: String,
     pub detail: String,
     pub terms: Vec<String>,
+    /// The heading it is listed under with those beside it of the same group, while nothing is
+    /// typed: what is typed orders the items by how well they answer it. Empty is under none.
+    pub group: String,
     pub glyph: Option<Glyph>,
+    pub glyph_color: Option<Color>,
     pub image: Option<Image>,
     pub shortcut: String,
     pub checked: Option<bool>,
@@ -64,6 +68,14 @@ impl CommandPaletteItems {
     }
 }
 
+/// What a [`CommandPaletteList`] shows, in its order: the name of a group over the first of its items,
+/// and items by their key.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum CommandPaletteEntry {
+    Heading(String),
+    Item(String),
+}
+
 /// The items of a [`CommandPaletteList`], found by its rows through context.
 #[derive(Clone, Copy)]
 struct CommandPaletteRoot {
@@ -76,10 +88,35 @@ impl CommandPaletteRoot {
         let at = self.by_key.with(|keys| keys.get(key).copied())?;
         self.items.with(|items| items.get(at).cloned())
     }
+
+    /// The items of `keys`, under the headings of their groups.
+    fn grouped(&self, keys: &[String]) -> Vec<CommandPaletteEntry> {
+        let mut entries = Vec::with_capacity(keys.len());
+        let mut last = String::new();
+        self.items.with(|items| {
+            self.by_key.with(|at| {
+                for key in keys {
+                    let group = at
+                        .get(key)
+                        .and_then(|at| items.get(*at))
+                        .map(|item| &item.group);
+                    if let Some(group) = group.filter(|group| **group != last) {
+                        last.clone_from(group);
+                        if !group.is_empty() {
+                            entries.push(CommandPaletteEntry::Heading(group.clone()));
+                        }
+                    }
+                    entries.push(CommandPaletteEntry::Item(key.clone()));
+                }
+            });
+        });
+        entries
+    }
 }
 
 /// A [`SearchList`] of [`CommandPaletteItem`]s, ranked by how well each answers what is typed: what it
-/// builds places a `SearchListField` and a [`CommandPaletteRow`] for each key it is given.
+/// builds places a `SearchListField`, and a heading or a [`CommandPaletteRow`] for each entry it is
+/// given.
 #[component]
 pub fn CommandPaletteList(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SearchListApi<String>>,
@@ -91,7 +128,7 @@ pub fn CommandPaletteList(
     /// What the field reads as.
     search_accessibility: Prop<Node>,
     on_select: Callback<String>,
-    #[prop(children)] face: Render<Memo<Vec<String>>, NodeId>,
+    #[prop(children)] face: Render<Memo<Vec<CommandPaletteEntry>>, NodeId>,
 ) -> NodeId {
     let items = create_memo(move || items.get());
     let by_key = create_memo(move || {
@@ -126,12 +163,15 @@ pub fn CommandPaletteList(
             focused
             search_accessibility
             on_select
-            row_label={move |key: String| {
-                listed.item(&key).map(|item| item.title).unwrap_or_default()
-            }}
-            row_toggled={move |key: String| listed.item(&key).and_then(|item| item.checked)}
-            face
-        />
+        >|shown: Memo<Vec<String>>| {
+            let typed = create_memo(move || query.with(|query| !query.trim().is_empty()));
+            face.call(create_memo(move || {
+                shown.with(|keys| match typed.get() {
+                    true => keys.iter().cloned().map(CommandPaletteEntry::Item).collect(),
+                    false => listed.grouped(keys),
+                })
+            }))
+        }</SearchList>
     }
 }
 
@@ -140,6 +180,7 @@ pub struct CommandPaletteRowHandle {
     pub label: Memo<String>,
     pub detail: Memo<String>,
     pub glyph: Memo<Option<Glyph>>,
+    pub glyph_color: Memo<Option<Color>>,
     pub image: Memo<Option<Image>>,
     pub shortcut: Memo<String>,
     pub checked: Memo<Option<bool>>,
@@ -163,15 +204,18 @@ pub fn CommandPaletteRow(
     let text = move |read: fn(&CommandPaletteItem) -> String| {
         create_memo(move || item.with(|item| item.as_ref().map(read).unwrap_or_default()))
     };
+    let label = text(|item| item.title.clone());
+    let checked = create_memo(move || item.with(|item| item.as_ref()?.checked));
     view! {
-        <SearchListRow key>|row: SearchListRowHandle| {
+        <SearchListRow key label toggled={checked}>|row: SearchListRowHandle| {
             face.call(CommandPaletteRowHandle {
-                label: text(|item| item.title.clone()),
+                label,
                 detail: text(|item| item.detail.clone()),
                 glyph: create_memo(move || item.with(|item| item.as_ref()?.glyph)),
+                glyph_color: create_memo(move || item.with(|item| item.as_ref()?.glyph_color)),
                 image: create_memo(move || item.with(|item| item.as_ref()?.image.clone())),
                 shortcut: text(|item| item.shortcut.clone()),
-                checked: create_memo(move || item.with(|item| item.as_ref()?.checked)),
+                checked,
                 disabled: create_memo(move || !row.enabled.get()),
                 highlighted: row.highlighted,
                 hovered: row.hovered,
@@ -203,7 +247,7 @@ pub fn CommandPalette(
     on_select: Callback<String>,
     #[prop(default = "Command palette".to_owned())] label: Prop<String>,
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
-    #[prop(children)] face: RenderFn<Memo<Vec<String>>, NodeId>,
+    #[prop(children)] face: RenderFn<Memo<Vec<CommandPaletteEntry>>, NodeId>,
 ) -> NodeId {
     let lists_actions = matches!(items, CommandPaletteItems::Actions);
     let actions = create_signal(Rc::new(Vec::<Action>::new()));
@@ -259,7 +303,7 @@ pub fn CommandPalette(
                 focused={state.searching}
                 search_accessibility={accessibility}
                 on_select={move |key: String| choose(state, key)}
-            >|shown: Memo<Vec<String>>| {
+            >|shown: Memo<Vec<CommandPaletteEntry>>| {
                 face.call(shown)
             }</CommandPaletteList>
         </Window>

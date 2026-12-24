@@ -358,14 +358,8 @@ pub(crate) fn slides(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> 
         .collect()
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TypeGroup {
-    pub(crate) title: String,
-    pub(crate) types: Vec<TemplateEntry>,
-}
-
-pub(crate) fn groups(catalog: &BlockCatalog, pick: &Pick) -> Vec<TypeGroup> {
-    let query = pick.search.trim().to_lowercase();
+/// Every template offered, each with what it is listed under.
+pub(crate) fn listed(catalog: &BlockCatalog, pick: &Pick) -> Vec<(&'static str, TemplateEntry)> {
     [
         (TemplateCategory::Important, "Common"),
         (TemplateCategory::Regular, "All blocks"),
@@ -373,18 +367,12 @@ pub(crate) fn groups(catalog: &BlockCatalog, pick: &Pick) -> Vec<TypeGroup> {
         (TemplateCategory::Debug, "Debug"),
     ]
     .into_iter()
-    .map(|(category, title)| TypeGroup {
-        title: title.to_owned(),
-        types: sorted(
-            offered(catalog, pick)
-                .filter(|template| template.category == category)
-                .filter(|template| {
-                    query.is_empty() || template.name.to_lowercase().contains(&query)
-                })
-                .collect(),
-        ),
+    .flat_map(|(category, title)| {
+        let templates = offered(catalog, pick).filter(|template| template.category == category);
+        sorted(templates.collect())
+            .into_iter()
+            .map(move |template| (title, template))
     })
-    .filter(|group| !group.types.is_empty())
     .collect()
 }
 

@@ -521,7 +521,7 @@ fn choose_type(host: &mut HostTest, label: &str) {
     host.type_text(label);
     // The card lays its filtered types out again, which the tree names once the root drew it.
     host.run(&["settle"]);
-    host.click(&format!("Button \"{label}\" #picker.more."));
+    host.click(&format!("ListBoxOption \"{label}\" selected #picker.item."));
     host.gone("#picker.search");
 }
 
@@ -737,7 +737,7 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     host.wait("#picker.search");
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
     host.settles_at_once("a chat made", |host| {
-        tap(host, "Button \"Chat\" #picker.more.")
+        tap(host, "ListBoxOption \"Chat\" selected #picker.item.")
     });
     host.wait("TextInput \"Name\" value=\"Chat\" focused");
     host.key("Enter");
@@ -757,7 +757,7 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     });
     host.settles_at_once("the session's menu closing", |host| host.key("Escape"));
     host.settles_at_once("a tap into the files' filter", |host| {
-        tap(host, "TextInput \"Filter files\"");
+        tap(host, "SearchInput \"Filter files\"");
     });
     tap(host, "Button \"Close tab\"");
     host.settles_at_once("the chat opening", |host| tap(host, "TreeItem \"Talk\""));

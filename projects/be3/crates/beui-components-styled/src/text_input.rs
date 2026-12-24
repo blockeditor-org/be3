@@ -94,7 +94,7 @@ pub fn TextInput(
 }
 
 #[component]
-fn TextInputFrame(
+pub(crate) fn TextInputFrame(
     handle: TextInputHandle,
     plain: Memo<bool>,
     glyph: Memo<Option<Glyph>>,

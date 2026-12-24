@@ -28,15 +28,49 @@ pub(crate) fn content_hits(editor: Editor, filter: Memo<String>) -> Memo<Vec<Sea
     })
 }
 
+/// What names a hit: its block, and where in the block it is.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct HitKey {
+    block: Uuid,
+    key: String,
+}
+
+impl HitKey {
+    pub(crate) fn of(hit: &SearchHit) -> Self {
+        Self {
+            block: hit.block,
+            key: hit.key.clone(),
+        }
+    }
+}
+
+/// Shows the block of the hit `key` names at its match, where its editor supports a location.
+pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey) {
+    let hit = hits.with_untracked(|hits| hits.iter().find(|hit| HitKey::of(hit) == *key).cloned());
+    let info = untrack(|| editor.blocks().info(key.block));
+    let (Some(hit), Some(info)) = (hit, info) else {
+        return;
+    };
+    match hit.matches.first() {
+        Some(range) => editor.host().open_block_at(
+            hit.block,
+            info.block_type,
+            be_sdk_beui::SearchLocation {
+                text: hit.snippet[range.clone()].to_owned(),
+                key: hit.key,
+            },
+        ),
+        None => editor.host().open_block(hit.block, info.block_type),
+    }
+}
+
+/// The rows of the hits in content, each a result of the `SearchResults` they are placed in.
 #[component]
-pub(crate) fn ContentHits(editor: Editor, hits: Memo<Vec<SearchHit>>) -> DynamicSegment<ListItem> {
-    let keys = create_memo(move || {
-        hits.with(|hits| {
-            hits.iter()
-                .map(|hit| (hit.block, hit.key.clone()))
-                .collect::<Vec<_>>()
-        })
-    });
+pub(crate) fn ContentHits(
+    editor: Editor,
+    hits: Memo<Vec<SearchHit>>,
+    keys: Memo<Vec<HitKey>>,
+) -> DynamicSegment<ListItem> {
     let shown = create_memo(move || !hits.with(Vec::is_empty));
     view! {
         <Show value={shown}>
@@ -47,19 +81,9 @@ pub(crate) fn ContentHits(editor: Editor, hits: Memo<Vec<SearchHit>>) -> Dynamic
             </Frame>
             <Frame padding={Padding::ZERO.top(Space::Xs2).left(PADDING).right(PADDING)}>
                 <List spacing=Space::Xs2>
-                    <ForEach value={keys}>|(block, key): (Uuid, String)| {
-                        let hit = create_memo(move || {
-                            hits.with(|hits| {
-                                hits.iter()
-                                    .find(|hit| hit.block == block && hit.key == key)
-                                    .cloned()
-                                    .unwrap_or_default()
-                            })
-                        });
-                        view! {
-                            <HitRow editor hit block />
-                        }
-                    }</ForEach>
+                    <ForEach value={keys}>|key: HitKey|
+                        <HitRow editor hits key />
+                    </ForEach>
                 </List>
             </Frame>
         </Show>
@@ -67,7 +91,15 @@ pub(crate) fn ContentHits(editor: Editor, hits: Memo<Vec<SearchHit>>) -> Dynamic
 }
 
 #[component]
-fn HitRow(editor: Editor, hit: Memo<SearchHit>, block: Uuid) -> NodeId {
+fn HitRow(editor: Editor, hits: Memo<Vec<SearchHit>>, key: HitKey) -> NodeId {
+    let block = key.block;
+    let named = key.clone();
+    let hit = create_memo(move || {
+        hits.with(|hits| {
+            let hit = hits.iter().find(|hit| HitKey::of(hit) == named);
+            hit.cloned().unwrap_or_default()
+        })
+    });
     let info = editor.watch_blocks(BlockQuery::Block(block));
     let found = create_memo(move || info.get().ok().and_then(|infos| infos.first().cloned()));
     let label = create_memo(move || {
@@ -98,26 +130,8 @@ fn HitRow(editor: Editor, hit: Memo<SearchHit>, block: Uuid) -> NodeId {
             false => format!("{label}, {}", hit.snippet),
         })
     });
-    // Opening the row shows the block at its match, where its editor supports a location.
-    let open = move || {
-        let Some(info) = found.get_untracked() else {
-            return;
-        };
-        let hit = hit.get_untracked();
-        match hit.matches.first() {
-            Some(range) => editor.host().open_block_at(
-                block,
-                info.block_type,
-                be_sdk_beui::SearchLocation {
-                    key: hit.key.clone(),
-                    text: hit.snippet[range.clone()].to_owned(),
-                },
-            ),
-            None => editor.host().open_block(block, info.block_type),
-        }
-    };
     view! {
-        <ActionRow label={spoken} on_click={open} @test_id={format!("file-tree.hit.{block}")}>||
+        <SearchResult key label={spoken} @test_id={format!("file-tree.hit.{block}")}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Text color=TextColor::Muted>
                     <Icon glyph={ICON_FILE_TEXT} />
@@ -133,6 +147,6 @@ fn HitRow(editor: Editor, hit: Memo<SearchHit>, block: Uuid) -> NodeId {
                     </List>
                 </ListItem>
             </List>
-        </ActionRow>
+        </SearchResult>
     }
 }
