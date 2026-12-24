@@ -5,11 +5,13 @@
 const SPARES = { Cobbler: 'soles', Tailor: 'cloth', Suits: 'cloth', Hats: 'felt', 'Lab coats': 'cloth', Keys: 'metal parts', Clocks: 'metal parts', Optics: 'glass', Lenses: 'glass', Repairs: 'metal parts', Drones: 'metal parts', Radio: 'metal parts', Scooters: 'metal parts', Oxygen: 'metal parts', Baskets: 'cane', Candles: 'wax', Seeds: 'jars' };
 const LOOKS9 = { soles: 0x6b4a34, cloth: 0x2f6f8f, felt: 0xb8452f, 'metal parts': 0xaab4b8, glass: 0x9fd3df, cane: 0xd9b877, wax: 0xf3e3b4, jars: 0x7fb0a0, paper: 0xf6f1e2 };
 const PODS = { n: 24, dock: 2, trip: 95, extra: 4 }, SHIP = { comes: 9, goes: 17 }, HAULS = []; // one pod an hour; a trip takes so many seconds; that much more ore a pod than the city needs
-/** One round of a storekeeper: a crate to a workshop and the worn parts back. Shops that were seldom called at come first. */
+/** One round of a storekeeper: a crate to a workshop, or a few that lie on the way, and the worn parts back. Shops that were seldom called at come first. */
 function haulParts(c, t, cur, go, stay, until) {
   let best = null, bw = 0; for (const o of OUTS) { if (!SPARES[o.shop] || !o.crew.length || o.buy.n < 0 || o.pl.p !== cur.pl.p || (o.hauls || 0) > 1) continue; const d = between(cur, o.buy), w = 1 / (120 + d) / (1 + (o.hauls || 0) * 6); if (d > 520 || t() + d / WALK * 2.6 + 40 > until || w <= bw || !isOpen(o, t() + d / WALK + 6) || !free(o.buy, t() + d / WALK - 14, t() + d / WALK + 24)) continue; bw = w; best = o; }
-  if (!best || !isOpen(best, t() + 8)) return false; const S = c.segs, i0 = S.length; if (!go(best.buy, 7, 'delivering')) return false; const seg = S[S.length - 1]; let ok = false; for (let i = 0; i < 40 && !ok; i++) if (!(ok = go(c.job.s, 9, 'at work'))) stay(4, S[S.length - 1].act); if (!ok) return true;
-  best.hauls = (best.hauls || 0) + 1; for (let i = i0; i < S.length; i++) if (S[i].a) S[i].hold = 'crate'; HAULS.push({ c, o: best, store: c.job.s.pl, seg, out: S[i0], end: S[S.length - 1], n: 0 }); return true;
+  if (!best || !isOpen(best, t() + 8)) return false; const S = c.segs, i0 = S.length, home = q => between(q, c.job.s) / WALK * 1.8 + 25; if (!go(best.buy, 7, 'delivering')) return false; const stops = [[best, S[S.length - 1]]]; best.hauls = (best.hauls || 0) + 1;
+  // what else is in the crate goes to workshops close by that nobody has called at yet
+  while (stops.length < 4) { const at = S[S.length - 1].s, next = OUTS.filter(o => SPARES[o.shop] && o.crew.length && o.buy.n >= 0 && o.pl.p === at.pl.p && !o.hauls).map(o => [between(at, o.buy), o]).filter(([d, o]) => d < 130 && t() + d / WALK * 1.4 + 12 + home(o.buy) < until && isOpen(o, t() + d / WALK * 1.4 + 6) && free(o.buy, t() + d / WALK - 14, t() + d / WALK * 1.4 + 24)).sort((a, b) => a[0] - b[0])[0]; if (!next || !go(next[1].buy, 7, 'delivering')) break; stops.push([next[1], S[S.length - 1]]); next[1].hauls = 1; }
+  let ok = false; for (let i = 0; i < 40 && !ok; i++) if (!(ok = go(c.job.s, 9, 'at work'))) stay(4, S[S.length - 1].act); if (!ok) return true; for (let i = i0; i < S.length; i++) if (S[i].a) S[i].hold = 'crate'; for (const [o, seg] of stops) HAULS.push({ c, o, store: c.job.s.pl, seg, out: S[i0], end: S[S.length - 1], n: 0 }); return true;
 }
 /** Books every part of the day. */
 function supplies() {
@@ -23,7 +25,7 @@ function supplies() {
   for (const s of stores) for (const [k, n] of Object.entries(s.need)) { handOver(2.5 * HOUR, ends[k][1], s.parts, n); handOver(2.5 * HOUR, s.worn, ends[k][0], n); }
   for (let i = 0; i < PODS.n; i++) { const t = (i + .5) * DAYS / PODS.n, n = Math.floor(M8.oven * (i + 1) / PODS.n) - Math.floor(M8.oven * i / PODS.n); handOver(t, M9.worn, M9.oven, n); handOver(t, M9.oven, M9.dock, n + PODS.extra); handOver(t - 20, M9.rock, M9.oven, PODS.extra); } handOver((SHIP.goes - .3) * HOUR, M9.dock, M9.ship, PODS.n * PODS.extra);
 }
-const haulOf = c => HAULS.find(h => h.c === c && c.T >= h.out.t0 - 1 && c.T <= h.end.t0);
+const haulOf = c => { let last = null; for (const h of HAULS) if (h.c === c && c.T >= h.out.t0 - 1 && c.T <= h.end.t0) { if (c.T < h.seg.t0 + 3) return h; last = h; } return last; };
 /** What a storekeeper says about the crate in their arms. */
 function haulTalk(c) { const h = haulOf(c); if (!h || !h.n) return null; const what = SPARES[h.o.shop], mill = { cloth: ['The weaving room on Warren made them yesterday.', 'Tonight they go to the rag room.'], glass: ['They were blown and ground on Warren yesterday.', 'Tonight they are melted again.'] }[millOf(h.o)] || ['They came off the rock and through the furnace last night.', 'Tonight they go back into the furnace.']; return c.T < h.seg.t0 + 3 ? `${h.n} × ${what} for ${stallName(h.o)}. ${mill[0]}` : `Worn ${what} from ${stallName(h.o)}. ${mill[1]}`; }
 /** A crate of parts: rows of whatever it is, dull when worn. */
