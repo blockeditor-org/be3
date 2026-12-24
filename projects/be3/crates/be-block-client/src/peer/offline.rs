@@ -1670,6 +1670,14 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.discard_set_aside(block)? || entries)
     }
 
+    /// Discards what was set aside of `block`, which is made from other blocks: no replica of it
+    /// may still hold what was discarded, so what is made of it next is kept at once
+    /// (`refs::Dropped`).
+    pub fn discard_derived(&self, block: Uuid) -> Result<(), ClientError> {
+        self.discard_set_aside(block)?;
+        Ok(self.refs.may_edit_again(block)?)
+    }
+
     /// Discards what losing access to `block` deletes of what was not sent of it: what was set
     /// aside, and once this account may not read it the entries refused, which a person who may
     /// read it lets go of themselves (`discard_unsent`).

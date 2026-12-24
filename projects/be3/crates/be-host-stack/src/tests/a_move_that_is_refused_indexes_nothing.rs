@@ -33,7 +33,14 @@ fn indexed() -> usize {
 fn a_move_that_is_refused_indexes_nothing() {
     let harness = Harness::relayed();
     harness.connect();
-    let workspace = |name| made(WorkspaceContent::CONTENT_TYPE, BlockParent::Root, name, None);
+    let workspace = |name| {
+        made(
+            WorkspaceContent::CONTENT_TYPE,
+            BlockParent::Root,
+            name,
+            None,
+        )
+    };
     let (team, crew) = (workspace("Team"), workspace("Crew"));
     let folder = |name, within| {
         let within = BlockParent::Block(within);

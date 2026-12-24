@@ -120,3 +120,10 @@ Each fails a whole `./scripts/verify` when it flakes.
   catch-up, and the index it left keeps finding it. `search::block_moved` (be-host-stack) queues the
   block and what the mirror holds below it. Done when: everything below is found where it is now, and
   by nothing where it was.
+
+## 80. Writing offline in a workspace whose index was never read here
+
+- **It is not found until the device connects.** `search::head_of` writes offline on the newest head
+  of the index this device holds whole; when it holds none, because others wrote parts it never read,
+  what is typed waits for the server. Done when: it is found at once, whatever this device read of
+  the index.

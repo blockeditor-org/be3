@@ -129,7 +129,6 @@ mod a_linked_block_moved_out_of_view_shows_as_no_access_not_where_it_was;
 mod a_listing_fails_unless_another_connection_replaced_the_one_it_was_asked_on;
 mod a_local_account_finds_the_text_it_wrote;
 mod a_local_accounts_stack_saves_with_no_server;
-mod a_move_that_is_refused_indexes_nothing;
 mod a_long_queue_the_mirror_does_not_hold_is_asked_for_a_block_at_most_twice;
 mod a_long_text_is_found_by_every_part_after_an_edit_reads_one;
 mod a_member_is_admitted_hears_its_host_and_goes_when_revoked;
@@ -139,6 +138,7 @@ mod a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen;
 mod a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
 mod a_message_written_after_a_late_join_is_cut_off_shows_as_sending;
 mod a_move_of_one_chats_read_place_recounts_that_chat_alone;
+mod a_move_that_is_refused_indexes_nothing;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
 mod a_new_name_stays_shown_until_the_server_answers;
@@ -177,6 +177,7 @@ mod a_search_index_that_could_not_reach_the_server_is_made_on_the_next_connectio
 mod a_search_index_that_fails_every_write_waits_for_the_next_connection;
 mod a_search_index_write_that_could_not_reach_the_server_waits_for_the_next_connection;
 mod a_search_index_write_that_fails_is_queued_again;
+mod a_search_index_write_the_server_refuses_is_no_unsent_edit;
 mod a_search_shows_its_answer_while_it_runs_again;
 mod a_second_checkout_copies_the_tree_under_the_same_local_ids;
 mod a_second_host_hears_the_players_it_inherits_join_once;
@@ -295,9 +296,9 @@ mod undo_steps_back_through_what_this_peer_did;
 mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
 mod what_is_imported_is_found_by_search;
 mod what_is_typed_is_found_through_the_workspaces_search_index;
-mod what_is_written_offline_is_found_by_search;
 mod what_is_typed_while_a_reconnect_waits_on_a_silent_server_survives_a_crash;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
+mod what_is_written_offline_is_found_by_search;
 mod what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_merge;
 mod who_hosts_a_block_this_device_left_is_not_taken;
 #[cfg(not(target_os = "android"))]
@@ -1975,14 +1976,14 @@ impl Member {
     }
 }
 
-/// A counter `Someone` made and shares with this account to edit, open here: their peer, the
-/// runtime it runs in, and the block.
-fn shared_counter(
+/// Someone else in the personal space, who took this account as a contact: their peer, and this
+/// account's keys to share with.
+fn sharer(
     harness: &Harness,
 ) -> (
     std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
     tokio::runtime::Runtime,
-    Uuid,
+    be_block_keys::PublicIdentity,
 ) {
     let sharer = Someone::register(
         harness.server.directory(),
@@ -2010,6 +2011,19 @@ fn shared_counter(
     let public = peer
         .verified_identity(harness.account)
         .expect("the sharer verified this account through the link");
+    (peer, runtime, public)
+}
+
+/// A counter `Someone` made and shares with this account to edit, open here: their peer, the
+/// runtime it runs in, and the block.
+fn shared_counter(
+    harness: &Harness,
+) -> (
+    std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    tokio::runtime::Runtime,
+    Uuid,
+) {
+    let (peer, runtime, public) = sharer(harness);
     let block = runtime.block_on(async {
         let block = peer
             .create::<CounterContent>(be_block_graph::BlockParent::Root)
