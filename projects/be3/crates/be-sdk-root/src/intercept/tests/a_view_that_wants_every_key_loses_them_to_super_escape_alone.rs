@@ -1,33 +1,5 @@
 use super::*;
 
-const PROGRAM: LayerId = LayerId(9);
-const PROGRAM_SURFACE: Surface = Surface::Host(4);
-
-/// The input each layer hears of `key` pressed with `held`, which the router handed the root's
-/// layer.
-fn pressed(
-    keys: &mut Intercepting,
-    hearer: Hearer,
-    key: Key,
-    held: Modifiers,
-) -> Vec<(LayerId, Input)> {
-    let press = Input::Key(Keystroke {
-        key: Some(key),
-        pressed: true,
-        repeat: false,
-        evdev: None,
-        text: None,
-    });
-    let screen = Some(Handed::Screen(SESSION, SESSION_SURFACE));
-    let routed = vec![to(ROOT, Surface::Root(0), press, held)];
-    let heard = keys.hand(None, ROOT, session(screen), hearer, routed, None);
-    let heard = heard.into_iter();
-    heard
-        .map(|delivery| (delivery.target, delivery.input))
-        .filter(|(_, input)| !matches!(input, Input::Modifiers(_)))
-        .collect()
-}
-
 #[test]
 fn a_view_that_wants_every_key_loses_them_to_super_escape_alone() {
     let mut keys = intercepting();
