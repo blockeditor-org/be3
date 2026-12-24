@@ -25,6 +25,19 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
         "nothing on the way"
     );
 
+    // Put down, it glides back over them.
+    host.run(&["frames"]);
+    host.key("Escape");
+    host.pause(1000);
+    assert_eq!(
+        stepped(&mut host),
+        Vec::<String>::new(),
+        "nothing on the way back"
+    );
+    host.run(&["up"]);
+    host.run(&["down", "Tab \"Text\""]);
+    host.run(&["move", "700,300"]);
+
     // Dropped with the panes still on their way from another place.
     host.run(&["move", "275,400"]);
     host.pause(50);
