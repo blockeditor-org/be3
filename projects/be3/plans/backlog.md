@@ -113,3 +113,10 @@ Each fails a whole `./scripts/verify` when it flakes.
 
 - **It keeps the size it filled.** A snapped or maximized window dragged by its bar moves as large
   as it was. Done when: it goes back to the size it had before, under the pointer.
+
+## 79. A folder moved to another workspace is searched only as it was listed
+
+- **What this device never listed of it is not indexed where it went** until the next start's
+  catch-up, and the index it left keeps finding it. `search::block_moved` (be-host-stack) queues the
+  block and what the mirror holds below it. Done when: everything below is found where it is now, and
+  by nothing where it was.
