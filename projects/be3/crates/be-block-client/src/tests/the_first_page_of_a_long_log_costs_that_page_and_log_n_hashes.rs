@@ -53,12 +53,12 @@ async fn the_first_page_of_a_long_log_costs_that_page_and_log_n_hashes() {
     drop(owner);
     let offline = harness.offline(&maker, &refs, &store);
     let kept_first = offline.read_log(chat, 0, u32::MAX).await.unwrap();
-    let kept_hit = offline.read_log(chat, ENTRIES / 2, u32::MAX).await.unwrap();
+    let kept_hit = offline.read_log(chat, ENTRIES / 2, u32::MAX).await;
     assert_eq!(kept_first.head, first.head);
-    assert_eq!(
-        (kept_first.entries.len(), kept_hit.entries.len()),
-        (50, 0),
-        "the device kept more than the pages it read"
+    assert_eq!(kept_first.entries.len(), 50);
+    assert!(
+        matches!(kept_hit, Err(ClientError::Disconnected(_))),
+        "the device kept more than the pages it read, or says nothing of what it lacks"
     );
     assert_eq!(
         offline

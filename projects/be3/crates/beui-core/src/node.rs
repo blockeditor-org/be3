@@ -1,6 +1,7 @@
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
+use std::ops::ControlFlow;
 
 use crate::painter::Painter;
 use beui_types::PixelGrid;
@@ -226,9 +227,16 @@ pub trait Element: Any {
     }
 
     /// Its children in order, and how a scroll looking for its anchor among them takes each.
-    fn scroll_anchors(&self) -> Vec<(NodeId, ScrollAnchor)> {
-        let hold = |child| (child, ScrollAnchor::Holds);
-        self.children().into_iter().map(hold).collect()
+    fn for_each_scroll_anchor(
+        &self,
+        visit: &mut dyn FnMut(NodeId, ScrollAnchor) -> ControlFlow<()>,
+    ) {
+        let mut on = ControlFlow::Continue(());
+        self.for_each_child(&mut |child| {
+            if on.is_continue() {
+                on = visit(child, ScrollAnchor::Holds);
+            }
+        });
     }
 
     fn turns_children(&self) -> bool {

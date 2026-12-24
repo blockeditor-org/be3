@@ -404,7 +404,7 @@ async fn follow_log<H: Host>(
     let again = loop {
         let read = match read_log(&peer, block, from, LOG_NEWEST).await {
             Ok(read) => read,
-            Err(error) => break read_again::<H>(&peer, &shared, error),
+            Err(error) => break read_again::<H>(&peer, &shared, block, error),
         };
         let size = read.head.size;
         let last = read.entries.last().map(|last| last.entry.seq + 1);
@@ -435,13 +435,18 @@ async fn follow_log<H: Host>(
 
 /// Answers whether a read of a log that failed is made again after a while
 /// (`Replicas::follows_at`), and records why one that is not failed: while disconnected neither, as
-/// reconnecting follows every log.
-fn read_again<H: Host>(peer: &Peer<H::Store>, shared: &Arc<Mutex<H>>, error: ClientError) -> bool {
+/// reconnecting follows every log, and of a held log (`Peer::log_held`) nothing more is to come.
+fn read_again<H: Host>(
+    peer: &Peer<H::Store>,
+    shared: &Arc<Mutex<H>>,
+    block: Uuid,
+    error: ClientError,
+) -> bool {
     let for_now = error.is_for_now() || matches!(error, ClientError::Contended);
     if !for_now && !unreachable(&error) {
         H::record(shared, error);
     }
-    for_now && peer.is_attached()
+    for_now && peer.is_attached() && !peer.log_held(block)
 }
 
 /// Whether a join of `block` failed as `error` because this account lost it, and this device
@@ -1111,7 +1116,7 @@ pub(crate) enum Replayed {
     /// Entries appended to the block's signed log, verified. Like `Sequenced`, given only to the
     /// replica that heard them: one opened again reads the log afresh.
     Logged {
-        size: u64,
+        size: Option<u64>,
         items: Vec<be_block_content::LogItem>,
     },
     Change {
@@ -6667,16 +6672,28 @@ impl<H: Host> Replicas<H> {
                     if let Some(open) = self.open.get_mut(&replica) {
                         open.handed(places(size, &items), newest);
                     }
+                    let size = Some(size);
                     self.replay(replica, Replayed::Logged { size, items });
                 }
             }
             Io::Followed { block, again } => {
                 let now = self.modules.clock().now().as_millis() as u64;
-                let replica = self.blocks.get(&block);
-                if let Some(open) = replica.and_then(|replica| self.open.get_mut(replica)) {
+                if let Some(replica) = self.blocks.get(&block).copied()
+                    && let Some(open) = self.open.get_mut(&replica)
+                {
+                    let lasted = open.log_retry.failures() > 0;
                     match again {
                         true => open.log_retry.failed(now),
                         false => open.log_retry = be_sdk_type_guest::Retry::default(),
+                    }
+                    // A failure that a first retry did not pass is told, until one does.
+                    let size = peer
+                        .log_head(block)
+                        .map(|head| head.size)
+                        .filter(|_| !again);
+                    if lasted && (again || size.is_some()) {
+                        let items = Vec::new();
+                        self.replay(replica, Replayed::Logged { size, items });
                     }
                 }
             }
@@ -8553,7 +8570,7 @@ impl<H: Host> Replicas<H> {
                         }
                         // Its editors hear what it holds as it can be read (`follow_log`).
                         Err(error) if from.is_none() => {
-                            let again = read_again::<H>(&peer, &shared, error);
+                            let again = read_again::<H>(&peer, &shared, block, error);
                             let _ = io.send(Io::Followed { block, again });
                             (None, Vec::new())
                         }

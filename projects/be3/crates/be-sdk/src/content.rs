@@ -359,10 +359,16 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         self.0.mirror.borrow().log_gaps()
     }
 
-    /// Whether the log cannot be read now (`EditorMirror::log_unread`), as on a device that is
-    /// offline and never read it: it comes once it can.
+    /// Whether the newest of the log cannot be read now (`EditorMirror::log_unread`), as on a
+    /// device that is offline and never read it: it comes once it can.
     pub fn log_unread(&self) -> bool {
         self.0.mirror.borrow().log_unread()
+    }
+
+    /// Whether a page asked for from one of `places` of the log could not be read
+    /// (`EditorMirror::log_page_unread`).
+    pub fn log_page_unread(&self, places: &std::ops::Range<u64>) -> bool {
+        self.0.mirror.borrow().log_page_unread(places)
     }
 
     /// Reads the entries this device appended that the server has not taken yet, in order:

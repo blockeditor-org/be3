@@ -221,8 +221,8 @@ impl crate::contract::Backend for Native {
         nodes::enclosing_scroll(node)
     }
 
-    fn node_drive_offset(node: NodeId, value: f32) {
-        nodes::drive_offset(node, value)
+    fn node_drive_offset(node: NodeId, value: f32, holds: bool) {
+        nodes::drive_offset(node, value, holds)
     }
 
     fn node_offset_to_end(node: NodeId) {

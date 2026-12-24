@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use crate::root::ChatRoot;
 
+mod a_chat_says_while_newer_messages_keep_failing_to_load;
 mod a_chat_whose_messages_cannot_be_loaded_says_so_until_they_can;
 mod a_conversation_shows_each_message_with_its_author_and_time;
 mod a_deletion_or_reaction_the_server_refuses_says_so_on_its_message;

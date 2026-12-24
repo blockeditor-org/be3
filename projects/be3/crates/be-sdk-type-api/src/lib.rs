@@ -799,9 +799,10 @@ pub mod replicas {
         async fn change(&self, change: Change) -> bool;
         /// Entries appended to the block's signed log since the replica read it,
         /// in order: those the device heard of from the server, its own too; and `size`, the
-        /// log's length as the device verified it. None once a log the device had not read yet
-        /// is known to hold none.
-        async fn logged(&self, size: u64, items: Vec<be_block_content::LogItem>);
+        /// log's length as the device verified it. No entries once a log the device had not read yet
+        /// is known to hold none; no size once what the server has past them keeps failing to be
+        /// read, until a size says that it was.
+        async fn logged(&self, size: Option<u64>, items: Vec<be_block_content::LogItem>);
         /// Entries this device appended that the server refused as the device's
         /// outbox drained: every such entry of the block the device keeps until
         /// it is let go (`host.let-go-refused`), as `log-page.refused` lists them.
