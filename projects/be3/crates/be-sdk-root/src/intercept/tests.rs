@@ -63,6 +63,6 @@ fn intercepting() -> Intercepting {
 
 mod a_chord_handed_to_the_focus_keeps_its_place_among_what_follows;
 mod a_chord_the_roots_dock_takes_goes_to_it_before_the_session;
-mod a_tap_of_super_alone_reaches_the_session_beside_the_key;
+mod a_modifier_pressed_and_let_go_alone_is_a_tap;
 mod a_view_that_wants_every_key_loses_them_to_super_escape_alone;
 mod the_session_hears_only_the_modifiers_let_go_after_its_chord;
