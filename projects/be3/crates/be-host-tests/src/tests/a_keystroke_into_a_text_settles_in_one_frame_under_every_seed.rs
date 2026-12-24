@@ -2,9 +2,9 @@ use super::*;
 
 /// The times one key's frame passes the root: the text draws the key and sends its edit; the edit
 /// reaches the block's store, whose new name goes to those that watch the block; the files and the
-/// session draw it, and the session keeps its tab's; that edit reaches the session's store; and
-/// the frame the text asked for meanwhile.
-const PASSES: u32 = 5;
+/// session draw it; the session, once its dock is told, keeps its tab's; that edit reaches the
+/// session's store; and the frame the text asked for meanwhile.
+const PASSES: u32 = 6;
 
 /// Each key renames the block, which the files and the tab show, in the frame that hears it, every
 /// run and under every seed: in process, what an app answers lands in the rounds of the frame
