@@ -1,5 +1,5 @@
 //! The faces of unstyled's `Collection`: [`Collection`] with a [`CollectionTree`], a
-//! [`CollectionGrid`] or a [`CollectionList`] in it.
+//! [`CollectionGrid`], a [`CollectionList`] or a [`CollectionTable`] in it.
 
 use std::hash::Hash;
 
@@ -7,7 +7,7 @@ use crate::context_menu::MenuFace;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::state_shade::StateShade;
-use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_text_style};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
 use crate::theme::{Density, use_density};
@@ -26,19 +26,21 @@ use beui_view::types::{Align, Direction, TextAlign};
 mod grid;
 mod groups;
 mod list;
+mod table;
 mod tree;
 
 pub use grid::CollectionGrid;
 pub use groups::CollectionGroups;
 pub use list::CollectionList;
+pub use table::{CollectionCell, CollectionTable};
 pub use tree::CollectionTree;
 
 const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 
 /// Items addressed by their keys, which a [`CollectionTree`], a [`CollectionGrid`], a
-/// [`CollectionList`] or [`CollectionGroups`] in it shows: unstyled's `Collection`, which says how
-/// they are selected in and opened, with menus, and entries that glide aside for what is carried
-/// over them. A name is edited in the entry, and an entry that what is carried would drop into is
+/// [`CollectionList`], [`CollectionGroups`] or a [`CollectionTable`] in it shows: unstyled's
+/// `Collection`, which says how they are selected in and opened, with menus, and entries that glide
+/// aside for what is carried over them. A name is edited in the entry, and an entry that what is carried would drop into is
 /// outlined.
 #[component]
 pub fn Collection<K>(
@@ -122,10 +124,22 @@ fn RenameField(height: Prop<Size>, padding: Space) -> NodeId {
     }
 }
 
+/// Has the text that the entry of `handle` shows muted while it is disabled, where the text says no
+/// colour of its own. Called where its face begins.
+fn mute<K>(handle: &CollectionEntryHandle<K>) {
+    let item = handle.item;
+    let style = create_memo(move || match item.with(|item| item.disabled) {
+        true => TextStyle::default().color(TextColor::Muted),
+        false => TextStyle::default(),
+    });
+    provide_text_style(style.into_prop());
+}
+
 /// An entry's highlight, which is selected, open, pointed at or pressed, and its outline while what
 /// is carried would drop into it.
 fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Option<Border>>) {
     let CollectionEntryHandle {
+        item,
         selected,
         current,
         landing,
@@ -133,16 +147,21 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
         active,
         ..
     } = *handle;
-    let fill = create_memo(
-        move || match (selected.get(), hovered.get(), active.get()) {
+    let fill = create_memo(move || {
+        let enabled = item.with(|item| !item.disabled);
+        match (
+            selected.get(),
+            enabled && hovered.get(),
+            enabled && active.get(),
+        ) {
             (_, _, true) => ColorRole::State(StateShade::Pressed),
             (true, true, _) => ColorRole::State(StateShade::AccentSoftHover),
             (true, false, _) => ColorRole::AccentSoft,
             (false, true, _) => ColorRole::State(StateShade::Hover),
             (false, false, _) if current.get() => ColorRole::Control,
             (false, false, _) => ColorRole::None,
-        },
-    );
+        }
+    });
     let border = create_memo(move || {
         landing
             .get()

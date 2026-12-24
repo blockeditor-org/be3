@@ -42,6 +42,7 @@ fn a_groups_title_travels_to_the_host_and_back() {
             group: None,
             notice: None,
             may_fullscreen: false,
+            may_hide: false,
         }],
         dialogs: Vec::new(),
         bars: Vec::new(),

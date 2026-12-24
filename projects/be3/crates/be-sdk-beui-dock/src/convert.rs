@@ -6,8 +6,8 @@ use beui::dock::{
     DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
     DockDragStage, DockEdge, DockHosted, DockMode, DockOutside, DockOutsidePlace, DockRequest,
     DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane,
-    DockSpecPlace, DockSpecWindow, DockState, DockWindowPlace, SplitSize, TabId, joined_host,
-    joined_key,
+    DockSpecPlace, DockSpecWindow, DockState, DockWindowOpening, DockWindowPlace, SplitSize, TabId,
+    joined_host, joined_key,
 };
 use beui::icons::Glyph;
 
@@ -190,7 +190,7 @@ fn spec_nodes(spec: &DockSpec, names: &dyn Names, empty: EmptyOf<'_>) -> api::Do
             .map(|window| api::DockFloating {
                 window: api::DockWindow {
                     key: window.key.clone(),
-                    rect: window.rect,
+                    opens: opening_to_api(window.opens),
                     placed: window.placed.clone(),
                     hidden: window.hidden,
                 },
@@ -241,6 +241,7 @@ pub fn declaration_to_api(
                     notice: tab.notice.clone(),
                     picture: tab.picture.as_ref().map(image_picture),
                     may_fullscreen: tab.may_fullscreen,
+                    may_hide: tab.may_hide,
                     view: ViewState::default(),
                 })
             })
@@ -348,7 +349,7 @@ fn nodes_spec(nodes: &api::DockNodes, tab: TabOf<'_>) -> DockSpec {
             .iter()
             .map(|window| DockSpecWindow {
                 key: window.window.key.clone(),
-                rect: window.window.rect,
+                opens: opening_from_api(window.window.opens),
                 placed: window.window.placed.clone(),
                 hidden: window.window.hidden,
                 root: window.root.as_ref().map(|root| api_node(root, tab)),
@@ -402,6 +403,7 @@ pub(crate) fn declaration_from_api(
             group: tab.group.clone(),
             notice: tab.notice.clone(),
             may_fullscreen: tab.may_fullscreen,
+            may_hide: tab.may_hide,
         })
         .collect();
     let dialogs = declaration
@@ -930,5 +932,21 @@ fn placement_from_api(placement: &api::DockBarPlacement) -> DockBarPlacement {
             edge: edge_from_api(window.edge),
             origin: window.origin,
         },
+    }
+}
+
+fn opening_to_api(opens: DockWindowOpening) -> api::DockWindowOpening {
+    match opens {
+        DockWindowOpening::At(rect) => api::DockWindowOpening::At(rect),
+        DockWindowOpening::Sized(size) => api::DockWindowOpening::Sized(size),
+        DockWindowOpening::Filling(size) => api::DockWindowOpening::Filling(size),
+    }
+}
+
+fn opening_from_api(opens: api::DockWindowOpening) -> DockWindowOpening {
+    match opens {
+        api::DockWindowOpening::At(rect) => DockWindowOpening::At(rect),
+        api::DockWindowOpening::Sized(size) => DockWindowOpening::Sized(size),
+        api::DockWindowOpening::Filling(size) => DockWindowOpening::Filling(size),
     }
 }

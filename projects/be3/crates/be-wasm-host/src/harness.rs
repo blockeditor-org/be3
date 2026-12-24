@@ -6,10 +6,12 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use crate::wasi::{EXITED, Output, Wasi};
+use crate::wasi::{EXITED, LinesWithout, Output, Wasi};
 use crate::{Host, Running, Setup, Stored, wake::Wake};
 
 const START: &str = "_start";
+/// What the test harness's summary of a run starts with.
+pub(crate) const SUMMARY: &str = "test result: ";
 const MAIN: &str = "__main_void";
 const CARRIED: [&str; 2] = ["--ignored", "--include-ignored"];
 const PANICKED: &str = " panicked at ";
@@ -46,14 +48,23 @@ impl Host {
         let mut left: Option<Vec<String>> = None;
         let mut panicked = Vec::new();
         loop {
-            let (stdout, stderr) = (Output::Tee(kept()), Output::Tee(kept()));
-            let failure = match self.run_instance(
+            // A run after a panic knows of its own tests alone: the summary of all is below.
+            let stdout = match panicked.is_empty() {
+                true => Output::Tee(kept()),
+                false => {
+                    Output::TeeWithout(kept(), Arc::new(Mutex::new(LinesWithout::new(SUMMARY))))
+                }
+            };
+            let stderr = Output::Tee(kept());
+            let ran = self.run_instance(
                 &tests,
                 &arguments,
                 directories,
                 stdout.clone(),
                 stderr.clone(),
-            ) {
+            );
+            stdout.finish(true);
+            let failure = match ran {
                 // The harness ran to its end, and said which tests failed.
                 Ok(code) if panicked.is_empty() => return Ok(i32::from(code != 0)),
                 Ok(_) => break,
@@ -95,6 +106,7 @@ impl Host {
                 eprintln!("        {line}");
             }
         }
+        println!("{SUMMARY}FAILED. {} panicked", panicked.len());
         Ok(1)
     }
 

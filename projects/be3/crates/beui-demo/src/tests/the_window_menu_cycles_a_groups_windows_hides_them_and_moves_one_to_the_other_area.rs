@@ -24,6 +24,17 @@ fn the_window_menu_cycles_a_groups_windows_hides_them_and_moves_one_to_the_other
         "the next window of the notes' group took the focus, so it is the one hidden"
     );
 
+    test.frame(vec![Input::Modifiers(beui::Modifiers::ALT)]);
+    test.click("wm.menu");
+    test.settle();
+    test.click("wm.menu.dock.switch.next");
+    test.settle();
+    test.snapshot("the_switcher_lists_a_hidden_window_last_and_dim");
+    test.frame(vec![Input::Modifiers(beui::Modifiers::NONE)]);
+    test.settle();
+    test.click("wm.window.1");
+    test.settle();
+
     act(&mut test, "show_desktop");
     assert!(
         !test.shown("wm.window.1") && !test.shown("wm.window.3"),

@@ -314,15 +314,19 @@ pub struct AccessibilityTree {
     inspected: bool,
     scale: Option<f32>,
     inert: HashSet<NodeId>,
-    /// The nodes that root a view's tree, in the order they were found: each node whose parent
-    /// is in another view, or that has none (`Document::split_into_views`).
+    /// The nodes that root a view's tree, in the order the whole tree has them: each node whose
+    /// parent is in another view, or that has none (`Document::split_into_views`).
     roots: Vec<(AccessNodeId, View)>,
+    /// `roots` and the nodes that hold them, as they were put in order last.
+    rooted: HashSet<NodeId>,
     /// What each surface the document is drawn on shows of it, while it is drawn on several
-    /// (`Accessibility::set_parts`): each a view of its own.
-    parts: Rc<[Rect]>,
+    /// (`Accessibility::set_parts`): each, by its number, a view of its own.
+    parts: Rc<[(u64, Rect)]>,
     /// The outermost nodes that show in one part alone, but for overlays, with that part: what
     /// they hold is in it.
-    parted: Rc<NodeMap<u32>>,
+    parted: Rc<NodeMap<u64>>,
+    /// The nodes that are in no one part, with where each was as what it holds was looked at.
+    spanning: NodeMap<Rect>,
 }
 
 /// Where a node of a document whose windows or escaped layers are each a view of their own is
@@ -398,15 +402,19 @@ struct Views {
 /// first.
 struct Parting<'a> {
     document: &'a Document,
-    parts: Rc<[Rect]>,
-    parted: Rc<NodeMap<u32>>,
-    overlays: HashMap<NodeId, u32>,
+    parts: Rc<[(u64, Rect)]>,
+    parted: Rc<NodeMap<u64>>,
+    overlays: HashMap<NodeId, u64>,
 }
 
 impl Parting<'_> {
+    fn first(&self) -> u64 {
+        self.parts.first().map_or(0, |(part, _)| *part)
+    }
+
     /// The part `node` is in, and what it is there with.
-    fn of(&self, node: NodeId) -> (u32, Option<NodeId>) {
-        let mut outermost = (0, None);
+    fn of(&self, node: NodeId) -> (u64, Option<NodeId>) {
+        let mut outermost = (self.first(), None);
         let mut current = Some(node);
         for _ in 0..ANCESTOR_LIMIT {
             let Some(id) = current else {
@@ -482,6 +490,7 @@ impl AccessibilityTree {
         self.reached.remove(&id);
         self.gathered.remove(&id);
         self.detached.remove(&id);
+        self.spanning.remove(&id);
         if self.parted.contains_key(&id) {
             Rc::make_mut(&mut self.parted).remove(&id);
         }
@@ -517,10 +526,11 @@ impl AccessibilityTree {
     }
 
     /// The part all of `rect` is in.
-    fn part_holding(&self, rect: Option<Rect>) -> Option<u32> {
+    fn part_holding(&self, rect: Option<Rect>) -> Option<u64> {
         let rect = rect?;
-        let holds = |part: &Rect| part.expand(PART_SLACK).contains_rect(rect);
-        Some(self.parts.iter().position(holds)? as u32)
+        let mut parts = self.parts.iter();
+        let held = parts.find(|(_, part)| part.expand(PART_SLACK).contains_rect(rect));
+        held.map(|(part, _)| *part)
     }
 
     fn stale(&self, id: NodeId) -> bool {
@@ -729,7 +739,18 @@ impl Pass<'_> {
             afresh: frame.afresh || part_before.is_some() != own_part.is_some(),
             ..frame
         };
-        let stale = frame.afresh || self.tree.stale(id);
+        // One in no one part takes what it holds from one to another as it moves, though it moves
+        // with what holds it and so is as it was there.
+        let rect = document.rects.get(&id);
+        let spanning = rect.filter(|_| parts && !frame.parted);
+        let moved = self.tree.spanning.get(&id) != spanning.as_ref();
+        if moved {
+            match spanning {
+                Some(rect) => _ = self.tree.spanning.insert(id, rect),
+                None => _ = self.tree.spanning.remove(&id),
+            }
+        }
+        let stale = frame.afresh || (moved && spanning.is_some()) || self.tree.stale(id);
 
         let inert = self.tree.inert.contains(&id);
         let explicit = document.accessibility.get(&id);
@@ -962,10 +983,22 @@ impl Document {
             .context()
             .map(|context| context.accessibility().parts());
         if let Some(parts) = parts.filter(|parts| *parts != tree.parts) {
-            let root = tree.root;
-            tree.reset();
-            tree.root = root;
+            if parts.is_empty() != tree.parts.is_empty() {
+                tree.reset();
+                tree.root = Some(root);
+            }
             tree.parts = parts;
+            // Looks again at what each of them holds.
+            tree.spanning = NodeMap::default();
+            tree.mark(root, &self.arena);
+        }
+        if !tree.parts.is_empty() {
+            let moved: Vec<NodeId> = tree.moved.iter().map(|space| space.node()).collect();
+            for id in moved {
+                if tree.spanning.contains_key(&id) {
+                    tree.mark(id, &self.arena);
+                }
+            }
         }
         for id in self.arena.changed() {
             tree.mark(*id, &self.arena);
@@ -1103,7 +1136,7 @@ impl Document {
         let focused = focus.and_then(|focus| self.local_key(focus));
         let focus_window = focused.map(|focus| self.window_of(focus.node()));
         let focus_layer = focused.and_then(|focus| match parts {
-            true => Some(self.parting().of(focus.node()).0.into()),
+            true => Some(self.parting().of(focus.node()).0),
             false => self.escape_holding(focus.node()),
         });
         Some(Fragment {
@@ -1144,7 +1177,7 @@ impl Document {
                 let node = self.local_key(id)?.node();
                 if !parting.parts.is_empty() {
                     let (part, head) = parting.of(node);
-                    return Some((View::Layer(part.into()), head));
+                    return Some((View::Layer(part), head));
                 }
                 if escapes && let Some(layer) = self.escape_holding(node) {
                     return Some((View::Layer(layer), None));
@@ -1164,20 +1197,27 @@ impl Document {
             roots.insert(0, (root, view));
         }
         let mut sent: HashSet<AccessNodeId> = nodes.iter().map(|(id, _)| *id).collect();
-        // An overlay that went to another part goes there whole, though it may not have changed.
-        for (overlay, part) in &parting.overlays {
-            let id = self.access_node_id(*overlay);
-            if let Some(entry) = tree.entries.get(overlay)
-                && entry.view != Some(View::Layer((*part).into()))
+        // An overlay that went to another part goes there whole, though it may not have changed,
+        // and so does what is in no one part once another is the first.
+        let whole = parting.overlays.iter().map(|(id, part)| (*id, *part));
+        let first = tree.root.filter(|_| !parting.parts.is_empty());
+        let first = first.map(|top| (top, parting.of(top).0));
+        for (node, part) in whole.chain(first) {
+            let id = self.access_node_id(node);
+            if let Some(entry) = tree.entries.get(&node)
+                && entry.view != Some(View::Layer(part))
                 && sent.insert(id)
             {
                 nodes.push((id, entry.node.clone()));
             }
         }
+        let mut reordered = full;
         let mut at = 0;
         while let Some((id, node)) = nodes.get(at) {
             let (id, children) = (*id, node.children().to_vec());
             at += 1;
+            let key = self.local_key(id);
+            reordered |= key.is_some_and(|key| tree.rooted.contains(&key.node()));
             let Some((view, head)) = view_of(id) else {
                 continue;
             };
@@ -1206,7 +1246,10 @@ impl Document {
                 let at = roots.iter().position(|(held, _)| held == child);
                 match ((own, own_head) != (view, head), at) {
                     (true, Some(at)) => roots[at].1 = own,
-                    (true, None) => roots.push((*child, own)),
+                    (true, None) => {
+                        roots.push((*child, own));
+                        reordered = true;
+                    }
                     (false, Some(at)) => {
                         roots.remove(at);
                     }
@@ -1219,6 +1262,9 @@ impl Document {
             self.local_key(*id)
                 .is_some_and(|key| tree.entry(key).is_some())
         });
+        if reordered && roots.len() > 1 {
+            (roots, tree.rooted) = self.in_tree_order(&tree, root, &roots);
+        }
         for (id, view) in &roots {
             match *view {
                 View::Window(window) => views.window_roots.push((window, *id)),
@@ -1227,6 +1273,36 @@ impl Document {
         }
         tree.roots = roots;
         views
+    }
+
+    /// `roots` in the order the tree under `top` has them, and the nodes that are or hold one.
+    fn in_tree_order(
+        &self,
+        tree: &AccessibilityTree,
+        top: AccessNodeId,
+        roots: &[(AccessNodeId, View)],
+    ) -> (Vec<(AccessNodeId, View)>, HashSet<NodeId>) {
+        let mut rooted: HashSet<NodeId> = HashSet::default();
+        for (root, _) in roots {
+            let mut current = self.local_key(*root).map(|key| key.node());
+            while let Some(id) = current.filter(|id| rooted.insert(*id)) {
+                current = self.arena.parent(id);
+            }
+        }
+        let views: HashMap<AccessNodeId, View> = roots.iter().copied().collect();
+        let mut ordered = Vec::new();
+        let mut pending = vec![top];
+        while let Some(id) = pending.pop() {
+            let key = self.local_key(id);
+            let Some(key) = key.filter(|key| rooted.contains(&key.node())) else {
+                continue;
+            };
+            ordered.extend(views.get(&id).map(|view| (id, *view)));
+            if let Some(entry) = tree.entry(key) {
+                pending.extend(entry.node.children().iter().rev());
+            }
+        }
+        (ordered, rooted)
     }
 
     /// Which part each open overlay shows most in, and what the main tree's parts are.
@@ -1246,10 +1322,10 @@ impl Document {
                 let shown = part.intersect(rect);
                 shown.width().max(0.0) * shown.height().max(0.0)
             };
-            let mut most = (0, 0.0);
-            for (at, part) in parts.iter().enumerate() {
-                if shown(part) > most.1 {
-                    most = (at as u32, shown(part));
+            let mut most = (parts.first().map_or(0, |(part, _)| *part), 0.0);
+            for (part, area) in parts.iter() {
+                if shown(area) > most.1 {
+                    most = (*part, shown(area));
                 }
             }
             (overlay.id(), most.0)
@@ -1264,10 +1340,11 @@ impl Document {
 
     /// Each escaped layer's frame: where its overlay, described, is drawn in its window.
     fn escaped_frames(&self) -> Vec<(u64, SpaceTransform)> {
-        let parts = self.accessibility_tree.borrow().parts.len() as u64;
-        if parts > 0 {
-            return (0..parts)
-                .map(|part| (part, SpaceTransform::IDENTITY))
+        let parts = Rc::clone(&self.accessibility_tree.borrow().parts);
+        if !parts.is_empty() {
+            let parts = parts.iter();
+            return parts
+                .map(|(part, _)| (*part, SpaceTransform::IDENTITY))
                 .collect();
         }
         if !self.escapes.any() {

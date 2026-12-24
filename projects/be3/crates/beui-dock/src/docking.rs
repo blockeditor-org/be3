@@ -906,12 +906,12 @@ impl AnyDockingLayout {
             match &node.kind {
                 NodeKind::Window {
                     key,
-                    rect,
+                    opens,
                     hidden,
                     children,
                 } => spec.windows.push(DockSpecWindow {
                     key: key.clone(),
-                    rect: *rect,
+                    opens: *opens,
                     placed: None,
                     hidden: *hidden,
                     root: self.root(children, key, found),
@@ -1192,7 +1192,7 @@ impl AnyDockingLayout {
                 .map(|root| self.foreign_node(host, &joined, root, found));
             found.windows.push(DockSpecWindow {
                 key: format!("{}{}", joined_prefix(host), window.key),
-                rect: window.rect,
+                opens: window.opens,
                 placed: window.placed.clone(),
                 hidden: window.hidden,
                 root,
@@ -1400,6 +1400,7 @@ impl Found {
                     on_close,
                     back_closes,
                     may_fullscreen,
+                    may_hide,
                     group,
                     notice,
                     ..
@@ -1416,6 +1417,7 @@ impl Found {
                         group: group.is_alive().then(|| group.get()).flatten(),
                         notice: notice.is_alive().then(|| notice.get()).flatten(),
                         may_fullscreen: may_fullscreen.is_alive() && may_fullscreen.get(),
+                        may_hide: *may_hide,
                     })
                 }
                 EntryKind::Tab { .. } | EntryKind::Group { .. } => None,

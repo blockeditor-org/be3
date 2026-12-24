@@ -1,8 +1,8 @@
 use crate::place::Place;
 use std::hash::Hash;
 
-use super::highlight;
 use super::list::{Row, Rows};
+use super::{highlight, mute};
 use crate::frame::Frame;
 use crate::row::RowSize;
 use crate::tokens::Space;
@@ -53,6 +53,7 @@ where
     K: Clone + 'static,
 {
     provide_context(Place::Row);
+    mute(&handle);
     let focused = handle.focused;
     let (_, border) = highlight(&handle);
     view! {

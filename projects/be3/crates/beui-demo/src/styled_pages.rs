@@ -3750,6 +3750,9 @@ pub(crate) fn TreePage() -> NodeId {
             >
                 <DiskFiles />
             </Sample>
+            <Sample title="A collection, as the cells of a table" code={vec![Slots::SOURCE]}>
+                <Slots />
+            </Sample>
             <Sample
                 title="Treemap"
                 code={vec![DiskTreemap::SOURCE, disk_level::SOURCE, disk_size::SOURCE]}
@@ -3859,6 +3862,7 @@ fn DiskFiles() -> NodeId {
                         depth: disk_depth(at),
                         expandable: DISK[at].3,
                         expanded: expanded.with(|expanded| expanded.contains(&at)),
+                        ..CollectionItem::default()
                     }}
                     editing
                     pastes={|_: usize| vec![beui::clipboard::formats::TEXT.to_owned()]}
@@ -3950,6 +3954,64 @@ fn DiskFiles() -> NodeId {
                     }</Dynamic>
                 </Collection>
             </ListItem>
+        </List>
+    }
+}
+
+/// The hours free for a meeting, a cell for each over the days. One that is taken is disabled, which
+/// the arrow keys pass, and one that is not offered has no cell.
+#[sample]
+#[component]
+fn Slots() -> NodeId {
+    let picked = create_signal(None::<usize>);
+    // A cell's key is its row's number times the columns, and its column's.
+    let offered = |slot: &usize| *slot != 5;
+    let day = |slot: usize| ["Monday", "Tuesday", "Wednesday"][slot % 3];
+    let hour = |slot: usize| ["9:00", "10:00", "11:00"][slot / 3];
+    let said = create_memo(move || match picked.get() {
+        Some(slot) => format!("{} at {}", day(slot), hour(slot)),
+        None => "Nothing picked yet".to_owned(),
+    });
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Collection
+                label="Hours"
+                item={move |slot: usize| CollectionItem {
+                    label: hour(slot).to_owned(),
+                    description: day(slot).to_owned(),
+                    disabled: slot == 4,
+                    ..CollectionItem::default()
+                }}
+                on_open={move |open: CollectionOpen<usize>| picked.set(Some(open.key))}
+            >||
+                <CollectionTable keys={(0..9).filter(offered).collect::<Vec<usize>>()}>||
+                    <List spacing=Space::Xs>
+                        <ForEach value={vec![0usize, 1, 2]}>|row: usize|
+                            <List direction=Direction::Horizontal spacing=Space::Xs>
+                                <ForEach value={vec![0usize, 1, 2]}>|column: usize| {
+                                    let slot = row * 3 + column;
+                                    view! {
+                                        <ListItem grow=1.0>
+                                            {match offered(&slot) {
+                                                true => view! {
+                                                    <CollectionCell
+                                                        key={slot}
+                                                        @test_id={format!("demo.slot.{slot}")}
+                                                    />
+                                                },
+                                                false => view! {
+                                                    <Frame />
+                                                },
+                                            }}
+                                        </ListItem>
+                                    }
+                                }</ForEach>
+                            </List>
+                        </ForEach>
+                    </List>
+                </CollectionTable>
+            </Collection>
+            <Text style=TextStyle::CAPTION @test_id="demo.slot.picked">{said}</Text>
         </List>
     }
 }
@@ -5844,7 +5906,7 @@ pub(crate) fn WindowManagerPage() -> NodeId {
                             view! {
                                 <DockWindow
                                     id={format!("wm.window.{id}")}
-                                    rect={Rect::from_min_size(at, DESK_WINDOW_SIZE)}
+                                    opens={DockWindowOpening::At(Rect::from_min_size(at, DESK_WINDOW_SIZE))}
                                 >
                                     <DockPane id={format!("wm.pane.{id}")}>
                                         <DockTab
@@ -5852,6 +5914,7 @@ pub(crate) fn WindowManagerPage() -> NodeId {
                                             title
                                             icon=ICON_APP_WINDOW
                                             group={Some(group.to_owned())}
+                                            may_hide=true
                                             on_close={move || closed.update(|closed| closed.push(id))}
                                         >
                                             <Frame

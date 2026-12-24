@@ -118,16 +118,24 @@ workspace-ui puts them in its editors pane, or floating where the host opens win
 `program::place` binds windows to tabs.
 
 **Child status to the tab** (`program::WindowBody`, `Workspace::hear`): `title` and `icon` onto the
-tab, chip and dialog header; `group` onto `DockTab::group`; a count up of `raised` shows the tab
-and gives it the keyboard; `fullscreen` toggles the tab's full screen, whose state goes back as
+tab, chip and dialog header; `group` onto `DockTab::group`; a count up of `raised` shows the tab and
+gives it the keyboard; `fullscreen` toggles the tab's full screen, whose state goes back as
 `child-placement.fullscreen`; `rung` flashes the chip; `notice` replaces the tab's title while set
-(the Windows host uses it to say how to get back; Linux sets none); `menu-asked` opens the tab menu;
-a count up of `minimized` hides the tab's dock window; `intrinsic` is the size the program picked,
-which only a dialog's card follows (a new card opens at the listing's `size` until the status is first heard, so it never shows or configures its program at a placeholder size first). A new window's dock window opens at the listing's `size` (or a
-default size when there is none), snapped to fill its area when the listing says `maximized`, so
-the program is never told another size first; a window
-filling a placeholder takes the placeholder's place and size (`program::cascaded`).
-`close-child` asks the program to close; the tab stays until the window leaves the list.
+(the Windows host uses it to say how to get back; Linux sets none); `intrinsic` is the size the
+program picked, which only a dialog's card follows (a new card opens at the listing's `size` until
+the status is first heard, so it never shows or configures its program at a placeholder size first).
+A new window's dock window is declared at the listing's `size` (or a default size when there is
+none), filling its area when the listing says `maximized`, so the program is never told another size
+first, unless its display has no room for that one; the window manager says where it opens
+(`DockWindowOpening`, projects/be3/guides/beui/docking.md); a window filling a placeholder takes the
+placeholder's place and size. `close-child` asks the program to close; the tab stays until the
+window leaves the list.
+
+**What the root does itself.** What a program asks of the window that shows it goes to the root's
+dock without the shell (`WindowAsk`, be-root's `serve_windows`): to be moved or resized by the press
+it holds, its window menu, which is its tab's opened where it asked, and to be minimized, which
+hides the dock window until its chip or a raise shows it, where the shell lists hidden windows
+(`DockTab`'s `may_hide`), and nowhere else.
 
 **Which windows are listed.** On Linux be-host is the compositor, so every program window is its
 own and is listed as it opens. On Windows be-host is one program among others: it lists, reads and
@@ -140,13 +148,12 @@ a shell watches it. `pick` shows one of its entries (answering a launch id, as a
 does) and `unpick` stops showing an entry, which then leaves `windows-watch`.
 
 **Shown and hidden.** The host keeps no shown state: whether an entry shows is the dock's. A new
-window's tab opens shown. A
-hidden dock window (`DockHostLayout::hide_window`) places no body for its tabs, so `UnshownWindows`
-(placed by both shells beside `WorkspaceDialogs`) keeps every listed window the dock does not place
-(`DockHostLayout::is_shown`) placed with `ChildMode::Hidden`. It takes no room and draws nothing,
-the host suspends it (Linux) or stops capturing it (Windows), but its status keeps arriving, so a
-hidden window's raise can show it again. The first status heard is taken as it stands, so a
-restarted shell does not replay old raises or bells.
+window's tab opens shown. A hidden dock window (`DockHostLayout::hide_window`) places no body for
+its tabs, so `UnshownWindows` (placed by both shells beside `WorkspaceDialogs`) keeps every listed
+window the dock does not place (`DockingLayout::window_place`) placed with `ChildMode::Hidden`. It
+takes no room and draws nothing, the host suspends it (Linux) or stops capturing it (Windows), but
+its status keeps arriving, so a hidden window's raise can show it again. The first status heard is
+taken as it stands, so a restarted shell does not replay old raises or bells.
 
 **Dialogs** (a toplevel with a parent: an xdg parent or xdg-dialog, an X11 transient, a Windows
 owned window) are not tabs: be-sdk-shell's `WindowDialog` declares each as a `DockDialog` of its

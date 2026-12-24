@@ -8,7 +8,8 @@ use be_sdk_api as api;
 use be_wasm_schema::Schema;
 use beui::dock::{
     DockHostLink, DockKeeper, DockKept, DockOutside, DockOutsidePlace, DockRequest, DockSpec,
-    DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow, DockState, SIDEBAR_WIDTH, TabId,
+    DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow, DockState, DockWindowOpening,
+    SIDEBAR_WIDTH, TabId,
 };
 use beui::reactive::*;
 
@@ -283,7 +284,9 @@ fn windows_outside(mut spec: DockSpec) -> DockSpec {
         }
         spec.outside.extend(tabs.into_iter().map(|tab| DockOutside {
             tab,
-            place: DockOutsidePlace::Window { rect: window.rect },
+            place: DockOutsidePlace::Window {
+                rect: window.opens.rect(),
+            },
         }));
     }
     spec
@@ -300,7 +303,7 @@ fn outside_windows(mut spec: DockSpec) -> DockSpec {
         };
         spec.windows.push(DockSpecWindow {
             key: String::new(),
-            rect,
+            opens: DockWindowOpening::At(rect),
             placed: None,
             hidden: false,
             root: Some(DockSpecNode::Pane(DockSpecPane {

@@ -1595,6 +1595,7 @@ impl Children {
         spawning: &Spawning,
         now: Duration,
     ) {
+        windows::watch(&spawning.wake);
         let mut docks = std::mem::take(&mut self.docks);
         POOL.with_borrow_mut(|pool| pool.settled.clear());
         let mut live = HashSet::default();
@@ -1650,7 +1651,7 @@ impl Children {
                 );
             }
         }
-        self.hand_grabs(settling.embedding);
+        self.hand_asks(settling.embedding);
         self.hear_told(parent, &mut docks);
         docks.hear_outermost(std::mem::take(&mut self.root_dock.said));
         // A child whose dock just joined tells its placer of no menu, which its tabs show from the
@@ -1663,27 +1664,23 @@ impl Children {
         let _ = sweep_apps(embedding);
     }
 
-    /// Hands the press each program window that asked to be moved or resized by it holds to the
-    /// editor that placed the window, told first what it is for. An ask of a window that holds
-    /// none any more does nothing.
-    fn hand_grabs(&mut self, embedding: &mut Embedding) {
-        for (window, edge) in windows::take_grabs() {
+    /// Hands what each program window in a body of the root's dock asked of its window to the dock.
+    fn hand_asks(&mut self, embedding: &Embedding) {
+        let placed = |window| self.surface_of(window_layer(window)).is_some();
+        for (window, ask) in windows::take_asks(placed) {
             let layer = window_layer(window);
-            if let Some(body) = self.docked_window(layer) {
-                let grab = DockGrab { layer, body, edge };
-                self.root_dock.grabs.push(grab);
+            let Some(body) = self.docked_window(layer) else {
                 continue;
-            }
-            let placer = embedding.windows.layer(None, layer);
-            let placer = placer.and_then(|layer| layer.input.placer);
-            if let (Some(&(instance, editor, child)), Some(placer)) =
-                (self.focused_into(layer).first(), placer)
-            {
-                embedding.hand_over(layer, placer, || {
-                    let grab = be_sdk_api::shell_types::ChildGrab { child, edge };
-                    tell_editor(instance, editor, SurfaceEvent::ChildGrabbed(grab));
-                });
-            }
+            };
+            let ask = match (ask, embedding.windows.layer(None, layer)) {
+                (WindowAsk::Menu(at), Some(shown)) => {
+                    let corner = shown.transform.apply(Pos2::ZERO);
+                    WindowAsk::Menu(corner + at.to_vec2())
+                }
+                (WindowAsk::Menu(_), None) => continue,
+                (ask, _) => ask,
+            };
+            self.root_dock.asks.push(DockAsk { layer, body, ask });
         }
     }
 
@@ -1871,7 +1868,7 @@ impl Children {
                             shows: None,
                             window: Some(ShownWindow {
                                 id: window.0,
-                                state: windows::state(window.0, &settling.spawning.wake),
+                                state: windows::state(window.0),
                             }),
                             shown_in: None,
                             active: takes_input(placement.mode),
@@ -4572,7 +4569,8 @@ pub(crate) mod thumbnails;
 
 pub use pictures::settle_pictures;
 use root_dock::RootDock;
-pub use root_dock::{DockGrab, OUTERMOST, RootBody, outermost_in};
+pub use root_dock::{DockAsk, OUTERMOST, RootBody, outermost_in};
+pub use windows::WindowAsk;
 pub(crate) mod windows;
 
 #[cfg(test)]

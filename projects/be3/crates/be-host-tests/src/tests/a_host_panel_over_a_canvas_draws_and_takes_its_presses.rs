@@ -14,7 +14,7 @@ fn a_host_panel_over_a_canvas_draws_and_takes_its_presses() {
     host.wait("#debug.apps.crash.be3.file-tree");
     host.run(&["settle"]);
     // Without the lines under each app, which number the instances and surfaces.
-    host.crop("152,92,556,108");
+    host.crop("88,88,556,108");
     host.snapshot("a_host_panel_over_a_canvas_draws_and_takes_its_presses");
     host.click("#debug.apps.crash.be3.file-tree");
     host.wait("It was crashed from be-host's Running Apps panel.");

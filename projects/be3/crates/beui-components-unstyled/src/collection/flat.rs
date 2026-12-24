@@ -1,7 +1,7 @@
 use std::hash::Hash;
 
 use super::{CollectionEntriesHandle, CollectionRoot, Layout, RowDrop};
-use crate::roving::{Navigation, Roving, RovingLayout, RovingOptions};
+use crate::roving::{Navigation, RovingLayout};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Direction, KeyPress};
@@ -17,7 +17,7 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         face: Render<CollectionEntriesHandle<K>, NodeId>,
     ) -> NodeId {
         let current = self.current;
-        let roving = Roving::new(keys, self.tab_stop(keys), RovingOptions::default());
+        let roving = self.roving(keys);
         self.arrange(
             Layout {
                 roving,

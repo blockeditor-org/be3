@@ -9,9 +9,9 @@ use crate::reactive::*;
 const ROWS: usize = 100;
 const HALF: Vec2 = Vec2::new(200.0, 2000.0);
 
-fn parts() -> [Rect; 2] {
-    let left = Rect::from_min_size(Pos2::ZERO, HALF);
-    [left, left.translate(vec2(HALF.x, 0.0))]
+fn parts() -> [(u64, Rect); 2] {
+    let left = Rect::from_min_size(Pos2::ZERO, HALF + vec2(0.0, 400.0));
+    [(0, left), (1, left.translate(vec2(HALF.x, 0.0)))]
 }
 
 /// The second is drawn at twice the scale.
@@ -21,7 +21,7 @@ fn tree(output: &FrameOutput, part: usize) -> accesskit::TreeUpdate {
         origin: Pos2::ZERO,
         scale: Vec2::splat(scale),
     };
-    let origin = to_surface.point(parts()[part].min);
+    let origin = to_surface.point(parts()[part].1.min);
     output
         .escaped_accessibility_tree(part as u64, HALF * scale, origin, to_surface)
         .expect("each surface has a tree")
@@ -131,6 +131,33 @@ fn a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own() {
         Some(Rect::from_min_size(pos2(100.0, 100.0), size)),
         "where it is on that one"
     );
+
+    // The second is resized, as a keyboard opening on it does.
+    let [first, (number, second)] = parts();
+    let shorter = Rect::from_min_max(second.min, second.max - vec2(0.0, 300.0));
+    let resized = [first, (number, shorter)];
+    harness.context().accessibility().set_parts(resized.into());
+    let (nodes, _) = sent(&mut harness, &mut held);
+    assert_eq!(nodes, [0, 0], "what stays on each is not told again");
+    harness.context().accessibility().set_parts(parts().into());
+    assert_eq!(sent(&mut harness, &mut held).0, [0, 0]);
+
+    // Another display stands in for the second: only what was on that goes there,
+    // and the first hears again only of the node that holds both.
+    let swapped = [first, (2, second)];
+    harness.context().accessibility().set_parts(swapped.into());
+    let output = harness.frame(Vec::new());
+    let whole = HostTransform {
+        origin: Pos2::ZERO,
+        scale: Vec2::splat(1.0),
+    };
+    let told = [0, 2].map(|part| {
+        let tree = output.escaped_accessibility_tree(part, HALF, Pos2::ZERO, whole);
+        tree.expect("each surface has a tree").nodes.len() - 1
+    });
+    assert!(told[0] <= 1 && told[1] > 2 * ROWS, "{told:?}");
+    harness.context().accessibility().set_parts(parts().into());
+    sent(&mut harness, &mut held);
 
     let followed = held
         .each_ref()

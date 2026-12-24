@@ -254,15 +254,16 @@ impl<'a> Accessibility<'a> {
     }
 
     /// Describes the main window's documents, drawn on several surfaces, in a tree for each:
-    /// `parts` is what each surface shows of the window, in its points, and the escaped tree of
-    /// its number (`FrameOutput::escaped_accessibility_tree`) its tree. In the window's one tree
+    /// `parts` is what each surface shows of the window, in its points, by a number the surface
+    /// keeps while it stands, and the escaped tree of that number
+    /// (`FrameOutput::escaped_accessibility_tree`) its tree. In the window's one tree
     /// again with none. Each overlay is whole in the part it shows most in, and so is each node
     /// that shows in one alone.
-    pub fn set_parts(&self, parts: Rc<[Rect]>) {
+    pub fn set_parts(&self, parts: Rc<[(u64, Rect)]>) {
         self.context.inner.accessibility.set_parts(parts)
     }
 
-    pub(crate) fn parts(&self) -> Rc<[Rect]> {
+    pub(crate) fn parts(&self) -> Rc<[(u64, Rect)]> {
         Rc::clone(&self.context.inner.accessibility.parts.borrow())
     }
 

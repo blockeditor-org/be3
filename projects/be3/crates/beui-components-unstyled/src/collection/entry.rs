@@ -123,19 +123,30 @@ where
 {
     let key = store(entry_key.clone());
     let item = create_memo(move || root.item.call(key.with(K::clone)));
-    let selected = root.chosen.memo(entry_key.clone());
+    let chosen = root.chosen.memo(entry_key.clone());
     let named = Some(entry_key.clone());
     let current = root.opened.memo(named.clone());
     let editing = root.editing.memo(named.clone());
     let buries_current = arrangement.buried.memo(named.clone());
     let landing = arrangement.landing.memo(named);
+    let disabled = create_memo(move || item.with(|item| item.disabled));
+    let selected = create_memo(move || chosen.get() && !disabled.get());
     let click = Callback::new(move |press: PointerPress| {
-        root.click(&key.value(), press.clicks, press.modifiers);
+        if !disabled.get_untracked() {
+            root.click(&key.value(), press.clicks, press.modifiers);
+        }
     });
-    let open_beside = Callback::new(move |()| root.open(&key.value(), 1, true));
+    let open_beside = Callback::new(move |()| {
+        if !disabled.get_untracked() {
+            root.open(&key.value(), 1, true);
+        }
+    });
     let toggle = Callback::new(move |()| {
         let key = key.with(K::clone);
-        root.focus(key.clone());
+        // What is beneath a disabled one can still be looked at.
+        if !disabled.get_untracked() {
+            root.focus(key.clone());
+        }
         let item = item.get_untracked();
         if let Some(on_expand) = arrangement.on_expand.filter(|_| item.expandable) {
             on_expand.call((key, !item.expanded));
@@ -143,10 +154,12 @@ where
     });
     // Its name being typed, it stays where it is: a drag there selects the text.
     let lift = root.drag.map(|drag| {
-        Func::new(move |()| match editing.get_untracked() {
-            true => None,
-            false => untrack(|| root.lift(drag, &key.value())),
-        })
+        Func::new(
+            move |()| match editing.get_untracked() || disabled.get_untracked() {
+                true => None,
+                false => untrack(|| root.lift(drag, &key.value())),
+            },
+        )
     });
     let dragged = StoredCell::new(false);
     let (hovered, active) = (create_signal(false), create_signal(false));
@@ -182,11 +195,16 @@ where
                 current
                 expanded={move || item.with(|item| item.expandable.then_some(item.expanded))}
                 level={move || tree.then(|| item.with(|item| item.depth + 1))}
+                disabled
                 press_clicks=false
                 on_click={move || root.choose(&key.value(), 1)}
                 on_activate={move || root.choose(&key.value(), 2)}
                 on_key={move |press: KeyPress| {
                     let key = key.with(K::clone);
+                    // One disabled with the keyboard on it only lets it go on.
+                    if disabled.get_untracked() {
+                        return arrangement.key_press.call((key, press));
+                    }
                     let held = press.modifiers;
                     if press.key == Key::Enter && commanded(held) && !held.shift && !held.alt {
                         if press.pressed && !press.repeat {
@@ -256,6 +274,7 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
         click,
         open_beside,
         editing,
+        item,
         dragged,
         hovered,
         active,
@@ -285,7 +304,7 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
             presses={press.presses()}
             on_pointer={press.on_pointer()}
             leaves_controls=true
-            cursor=CursorIcon::PointingHand
+            cursor={move || item.with(|item| (!item.disabled).then_some(CursorIcon::PointingHand))}
             on_hover_change={hovered}
         >
             {children}

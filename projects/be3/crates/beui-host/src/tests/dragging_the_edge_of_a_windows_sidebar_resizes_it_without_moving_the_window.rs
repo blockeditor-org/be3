@@ -1,5 +1,8 @@
 use super::*;
-use crate::dock::{DockPane, DockTab, DockWindow, DockingLayout, MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH};
+use crate::dock::{
+    DockPane, DockTab, DockWindow, DockWindowOpening, DockingLayout, MIN_SIDEBAR_WIDTH,
+    SIDEBAR_WIDTH,
+};
 use crate::dock_host::unstyled::DockApi;
 use crate::geometry::vec2;
 
@@ -19,7 +22,7 @@ fn dragging_the_edge_of_a_windows_sidebar_resizes_it_without_moving_the_window()
                     </DockPane>
                     <DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(80.0, 60.0), vec2(520.0, 320.0))}
+                        opens={DockWindowOpening::At(Rect::from_min_size(pos2(80.0, 60.0), vec2(520.0, 320.0)))}
                     >
                         <DockPane id="side" vertical=true>
                             <DockTab id=2u64 title="Tab 2">

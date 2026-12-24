@@ -19,7 +19,7 @@ fn a_modifier_drag_moves_a_floating_window_by_its_content_or_its_tab_bar() {
                     />
                     <dock::DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(100.0, 80.0), vec2(360.0, 240.0))}
+                        opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(100.0, 80.0), vec2(360.0, 240.0)))}
                     >
                         <dock::DockPane id="program">
                             <dock::DockTab id=1u64 title="Program">

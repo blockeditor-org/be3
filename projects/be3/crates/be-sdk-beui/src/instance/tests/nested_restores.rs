@@ -55,6 +55,7 @@ pub(super) fn dock_tab(tab: DockTabPath, key: &str) -> DockTab {
         notice: None,
         picture: None,
         may_fullscreen: false,
+        may_hide: false,
         view: Default::default(),
     }
 }

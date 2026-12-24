@@ -1164,12 +1164,6 @@ impl Editor {
             },
             move || details.call(()),
             move || focus.call(()),
-            // Its dock goes on with the press the child hands it, moving its window by it.
-            move |edge| {
-                if let Some(tab) = tab {
-                    tab.carry_window(edge);
-                }
-            },
         );
         let key = editor_state.next_child.get();
         editor_state.next_child.set(key + 1);

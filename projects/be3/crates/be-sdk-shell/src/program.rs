@@ -2,21 +2,19 @@ use be_wasm_schema::Schema;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_sdk_beui::beui::dock::{
-    DockDialog, DockEntry, DockNode, DockPane, DockSnap, DockTab, DockWindow, DockWindowPlace,
-    DockingLayout, TabId, use_dock_tab,
+    DockDialog, DockEntry, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, TabId,
+    use_dock_tab,
 };
 use be_sdk_beui::beui::dock_host::styled::WINDOW_CHROME;
-use be_sdk_beui::beui::icons::{
-    ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_EYE_OFF, ICON_FULLSCREEN, ICON_MONITOR, ICON_X,
-};
+use be_sdk_beui::beui::icons::{ICON_APP_WINDOW, ICON_EXTERNAL_LINK, ICON_MONITOR, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Image, NodeId, Pos2, Rect, Vec2, pos2, vec2};
+use be_sdk_beui::beui::{Image, NodeId, Vec2};
 use be_sdk_beui::desktop;
 use be_sdk_beui::picture_image;
 use be_sdk_beui::{
-    ChildId, ChildMode, ChildState, HostProgram, HostWindow, HostWindowId, MenuAsk, Picture,
-    ProgramAction, Subregion, SubregionContent, WindowKind,
+    ChildId, ChildMode, ChildState, HostProgram, HostWindow, HostWindowId, Picture, ProgramAction,
+    Subregion, SubregionContent, WindowKind,
 };
 use beui::{Align, Direction, Justify};
 
@@ -24,9 +22,6 @@ use super::window_picker::PickableList;
 use super::workspace::Workspace;
 
 const DIALOG_TABS: u64 = 1 << 41;
-const WINDOW_ORIGIN: f32 = 80.0;
-const WINDOW_CASCADE: f32 = 32.0;
-const WINDOW_CASCADES: u64 = 8;
 const PLACEHOLDER_SIZE: Vec2 = Vec2::new(800.0, 500.0);
 const ICON_POINTS: f32 = 64.0;
 const PICTURE_SIZE: Size = Size::Xl3;
@@ -67,7 +62,6 @@ impl ProgramRecord {
 pub(crate) struct Program {
     pub(crate) window: Option<HostWindowId>,
     pub(crate) record: ProgramRecord,
-    pub(crate) sized: bool,
 }
 
 impl Program {
@@ -75,7 +69,6 @@ impl Program {
         Self {
             window: None,
             record,
-            sized: true,
         }
     }
 }
@@ -89,10 +82,8 @@ pub(crate) struct Heard {
     pub(crate) reported: bool,
     pub(crate) raised: u64,
     pub(crate) rung: u64,
-    pub(crate) minimized: u64,
     pub(crate) fullscreen: bool,
     pub(crate) notice: Option<String>,
-    pub(crate) menu: Option<MenuAsk>,
     pub(crate) intrinsic: Option<Vec2>,
     pub(crate) closing: bool,
 }
@@ -112,29 +103,6 @@ pub(crate) fn listed_windows(entries: &[HostWindow]) -> Vec<HostWindow> {
             ..window.clone()
         })
         .collect()
-}
-
-/// Where a new program window or restored placeholder opens: a cascade step from its tab key,
-/// with fewer steps when the area leaves little room. A new window opens at the size its program
-/// picked (`HostWindow::size`), so the program is never told another size first; a placeholder, a
-/// window filling one, and a window whose program picked no size open at the placeholder's size.
-/// A new window whose program asked to be maximized opens snapped to fill its area.
-/// There is no size negotiation after that: the dock sizes the window and the host fits the
-/// program to it.
-pub(crate) fn cascaded(key: u64, size: Vec2, area: Rect) -> Rect {
-    if !area.is_positive() {
-        let step = (key % WINDOW_CASCADES) as f32 * WINDOW_CASCADE;
-        return Rect::from_min_size(pos2(WINDOW_ORIGIN + step, WINDOW_ORIGIN + step), size);
-    }
-    let size = size.min(area.size());
-    let free = area.size() - size;
-    let room = (free.x.min(free.y) - WINDOW_ORIGIN) / WINDOW_CASCADE;
-    let cascades = match room >= 0.0 {
-        true => (room as u64 + 1).min(WINDOW_CASCADES),
-        false => 1,
-    };
-    let step = WINDOW_ORIGIN + (key % cascades) as f32 * WINDOW_CASCADE;
-    Rect::from_min_size(area.min + vec2(step.min(free.x), step.min(free.y)), size)
 }
 
 /// Binds each parentless listed window to a tab: the tab whose key is its `origin.launch`, else a
@@ -224,7 +192,6 @@ pub(crate) fn place(
                     Program {
                         window: Some(window.id),
                         record: ProgramRecord::of(window),
-                        sized: false,
                     },
                 );
             }
@@ -503,10 +470,8 @@ impl Workspace {
             next.group.clone_from(&state.group);
             next.raised = state.raised;
             next.rung = state.rung;
-            next.minimized = state.minimized;
             next.fullscreen = state.said.presents;
             next.notice.clone_from(&state.notice);
-            next.menu = state.menu_asked;
             next.intrinsic = state.said.intrinsic;
         }
         let close = next.closing && next.child.is_some();
@@ -708,29 +673,22 @@ impl Workspace {
         });
     }
 
-    /// The listing of a new tab's window, whose size it opens at; none for a tab that was
-    /// restored or already sized.
-    pub(crate) fn opening_window(&self, tab: TabId) -> Option<HostWindow> {
-        if !self.needs_size(tab) || self.is_display(tab) {
-            return None;
-        }
-        let window = self.program_window(tab)?;
-        self.windows
-            .with(|windows| windows.iter().find(|listed| listed.id == window).cloned())
-    }
-
-    pub(crate) fn needs_size(&self, tab: TabId) -> bool {
-        self.programs
-            .with_untracked(|programs| programs.get(&tab).is_some_and(|program| !program.sized))
-    }
-
-    pub(crate) fn sized(&self, tab: TabId) {
-        if self.needs_size(tab) {
-            self.programs.update(|programs| {
-                if let Some(program) = programs.get_mut(&tab) {
-                    program.sized = true;
-                }
-            });
+    /// How the window of `tab` opens: at the size its program picked (`HostWindow::size`), so the
+    /// program is never told another size first, filling its display if it asked to be maximized.
+    /// A placeholder, and a window whose program picked no size, open at the placeholder's size,
+    /// and a window filling a placeholder takes that one's place. There is no size negotiation
+    /// after that: the dock sizes the window and the host fits the program to it.
+    fn window_opens(&self, tab: TabId) -> DockWindowOpening {
+        let window = self.program_window(tab).filter(|_| !self.is_display(tab));
+        let listed = window.and_then(|window| {
+            self.windows
+                .with(|windows| windows.iter().find(|listed| listed.id == window).cloned())
+        });
+        let picked = listed.as_ref().and_then(|listed| listed.size);
+        let size = picked.unwrap_or(PLACEHOLDER_SIZE) + WINDOW_CHROME;
+        match listed.is_some_and(|listed| listed.maximized) {
+            true => DockWindowOpening::Filling(size),
+            false => DockWindowOpening::Sized(size),
         }
     }
 }
@@ -740,6 +698,7 @@ pub fn ProgramTab(
     workspace: Workspace,
     tab: TabId,
     #[prop(default = false)] floating: bool,
+    #[prop(default = false)] may_hide: bool,
 ) -> DockEntry {
     let title = workspace.tab_title(tab);
     let picture = workspace.tab_picture(tab);
@@ -769,6 +728,7 @@ pub fn ProgramTab(
             group
             notice
             may_fullscreen
+            may_hide
             on_close={move || workspace.close(tab)}
             back_closes=false
         >
@@ -778,48 +738,26 @@ pub fn ProgramTab(
                     <Placeholder workspace tab />
                 }}
             >|window: HostWindowId|
-                <WindowBody workspace tab window floating />
+                <WindowBody workspace tab window />
             </Dynamic>
         </DockTab>
     }
 }
 
-/// Snaps `tab`'s window to fill its area once the dock has placed it.
-pub fn open_filling(layout: DockingLayout<TabId>, tab: TabId) {
-    let snapped = StoredCell::new(false);
-    create_effect(move || {
-        let shown = layout.window_place(&tab).and_then(DockWindowPlace::display);
-        if let Some(display) = shown
-            && !snapped.replace(true)
-        {
-            let snap = DockSnap::Fill;
-            layout.place_window(&tab, DockWindowPlace::Snapped { snap, display });
-        }
-    });
-}
-
 #[component]
-pub fn ProgramWindow(workspace: Workspace, tab: TabId) -> DockNode {
-    let reach = Vec2::splat(be_sdk_beui::beui::dock_host::styled::HANDLE_REACH);
-    let layout = workspace.layout();
-    let area = untrack(|| layout.area()).map_or(Vec2::ZERO, |area| area.size());
-    let area = Rect::from_min_max(Pos2::ZERO + reach, Pos2::ZERO + area - reach);
-    let opening = untrack(|| workspace.opening_window(tab));
-    let picked = opening.as_ref().and_then(|listed| listed.size);
-    let rect = cascaded(
-        tab.value(),
-        picked.unwrap_or(PLACEHOLDER_SIZE) + WINDOW_CHROME,
-        area,
-    );
-    if opening.is_some_and(|listed| listed.maximized) {
-        open_filling(layout, tab);
-    }
-    create_effect(move || untrack(|| workspace.sized(tab)));
+pub fn ProgramWindow(
+    workspace: Workspace,
+    tab: TabId,
+    /// The shell lists the window while it is hidden (`DockTab`'s `may_hide`).
+    #[prop(default = false)]
+    may_hide: bool,
+) -> DockNode {
+    let opens = untrack(|| workspace.window_opens(tab));
     let pane = format!("window.{}", tab.value());
     view! {
-        <DockWindow id={pane.clone()} rect>
+        <DockWindow id={pane.clone()} opens>
             <DockPane id={pane}>
-                <ProgramTab workspace tab floating=true />
+                <ProgramTab workspace tab floating=true may_hide />
             </DockPane>
         </DockWindow>
     }
@@ -869,28 +807,19 @@ pub fn WindowDialog(workspace: Workspace, window: HostWindowId, parent: HostWind
             modal
             on_close={move || workspace.close(tab)}
         >
-            <WindowBody workspace tab window floating=false />
+            <WindowBody workspace tab window />
         </DockDialog>
     }
 }
 
 #[component]
-fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId, floating: bool) -> NodeId {
+fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId) -> NodeId {
     let editor = workspace.editor();
     let layout = workspace.layout();
     let heard = workspace.heard_of(tab);
     let control = use_dock_tab();
     let fullscreen = create_memo(move || control.is_some_and(|control| control.fullscreen()));
     on_cleanup(move || workspace.forget_child(tab));
-    let minimized = create_memo(move || heard.with(|heard| heard.minimized));
-    create_effect_on_change(
-        move || minimized.get(),
-        move |now, before| {
-            if now > before {
-                workspace.hide(workspace.root_tab(tab));
-            }
-        },
-    );
     // The asks that the window take the keyboard: when it is raised with no dock tab to give
     // it, and when its dock tab calls for attention.
     let asks = create_signal(0_u64);
@@ -921,81 +850,16 @@ fn WindowBody(workspace: Workspace, tab: TabId, window: HostWindowId, floating: 
             }
         });
     }
-    let panel = NodeRef::new();
-    let menu_open = create_signal(false);
-    let menu_at = create_signal(Vec2::ZERO);
-    let asked = create_memo(move || heard.with(|heard| heard.menu));
-    // The last ask heard, kept while the report says nothing, so only a new one opens it.
-    let last_asked = create_memo(move |previous: Option<&Option<_>>| {
-        asked
-            .get()
-            .map(|menu| menu.asked)
-            .or(previous.copied().flatten())
-    });
-    create_effect_on_change(
-        move || last_asked.get(),
-        move |_, _| {
-            let Some(asked) = asked.get_untracked() else {
-                return;
-            };
-            // A window shown again repeats an ask it answered, before its panel is laid out.
-            let shown = panel
-                .try_get()
-                .and_then(|node| measure(node).get_untracked());
-            if shown.is_some() {
-                menu_at.set(asked.at.to_vec2());
-                menu_open.set(true);
-            }
-        },
-    );
-    let fullscreen_label = move || match fullscreen.get() {
-        true => "Leave full screen".to_owned(),
-        false => "Full screen".to_owned(),
-    };
     view! {
-        <Layers>
-            <MenuPopup
-                anchor={move || MenuAnchor::Point(panel, menu_at.get())}
-                open=menu_open
-                items={view! {
-                    {floating.then(|| view! {
-                        <MenuItem
-                            label="Hide"
-                            glyph=ICON_EYE_OFF
-                            @test_id="workspace.window.menu.hide"
-                            on_click={move || workspace.hide(tab)}
-                        />
-                        <MenuItem
-                            label={fullscreen_label}
-                            glyph=ICON_FULLSCREEN
-                            @test_id="workspace.window.menu.fullscreen"
-                            on_click={move || {
-                                match layout.fullscreen() == Some(tab) {
-                                    true => layout.leave_fullscreen(),
-                                    false => layout.enter_fullscreen(&tab),
-                                }
-                            }}
-                        />
-                    })}
-                    <MenuItem
-                        label="Close"
-                        glyph=ICON_X
-                        @test_id="workspace.window.menu.close"
-                        on_click={move || workspace.close(tab)}
-                    />
-                }}
-            />
-            <Subregion
-                editor={editor}
-                placed={Some(SubregionContent::Window(window))}
-                mode=ChildMode::Live
-                fullscreen={fullscreen}
-                keyboard={move || asks.get()}
-                on_state={Callback::new(move |state: ChildState| workspace.hear(tab, &state))}
-                @test_id={"workspace.window"}
-                @node_ref=&panel
-            />
-        </Layers>
+        <Subregion
+            editor={editor}
+            placed={Some(SubregionContent::Window(window))}
+            mode=ChildMode::Live
+            fullscreen={fullscreen}
+            keyboard={move || asks.get()}
+            on_state={Callback::new(move |state: ChildState| workspace.hear(tab, &state))}
+            @test_id={"workspace.window"}
+        />
     }
 }
 

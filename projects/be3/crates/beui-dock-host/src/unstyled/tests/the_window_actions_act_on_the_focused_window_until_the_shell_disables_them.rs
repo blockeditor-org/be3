@@ -49,8 +49,12 @@ fn acts_on_the_focused_window() {
     );
     assert!(restore.run());
     assert_eq!(layout.window_rect(tab(4)), Some(rect));
-    assert!(hide.run());
-    assert!(layout.is_hidden(tab(4)));
+    assert!(
+        !hide.is_enabled(),
+        "no tab here says that anything lists its window while it is hidden"
+    );
+    layout.hide_window(tab(4));
+    assert!(is_hidden(&layout, tab(4)));
     assert_eq!(layout.focused(), Some(tab(3)));
 
     assert!(fullscreen.run());

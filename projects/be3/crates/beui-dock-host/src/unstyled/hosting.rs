@@ -1,4 +1,5 @@
-mod manager;
+pub(super) mod manager;
+mod opening;
 mod snap;
 mod switch;
 
@@ -11,8 +12,8 @@ use beui_dock::{
     DockHostSlot, DockHosted, DockJoin, DockRequest, DockSnap, DockWindowPlace,
 };
 use beui_dock_state::{
-    DockEdge, DockMode, DockSpec, DockSpecNode, DockState, GroupId, LeafId, TabId, joined_host,
-    joined_key,
+    DockEdge, DockMode, DockSpec, DockSpecNode, DockState, DockWindowOpening, GroupId, LeafId,
+    SurfaceId, TabId, joined_host, joined_key,
 };
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::*;
@@ -134,6 +135,8 @@ pub struct DockHostLayout {
     reveal: super::reveal::BandReveal,
     area: Signal<Rect>,
     snaps: Signal<HashMap<TabId, Snapped>>,
+    /// The windows just added that no area has placed yet.
+    opening: Signal<Vec<(SurfaceId, DockWindowOpening)>>,
     areas: Signal<Vec<DockArea>>,
     dragged_window: Signal<Option<(super::SurfaceId, Rect)>>,
     pointed: Signal<Option<u32>>,
@@ -199,6 +202,7 @@ impl DockHostLayout {
             reveal: super::reveal::BandReveal::new(),
             area: create_signal(Rect::ZERO),
             snaps: create_signal(HashMap::default()),
+            opening: create_signal(Vec::new()),
             areas: create_signal(Vec::new()),
             dragged_window: create_signal(None),
             pointed: create_signal(None),
@@ -260,7 +264,7 @@ impl DockHostLayout {
         Some(rect.translate(self.area.get().min.to_vec2()))
     }
 
-    pub fn move_window(&self, tab: TabId, to: Pos2) {
+    pub(crate) fn move_window(&self, tab: TabId, to: Pos2) {
         let Some(rect) = untrack(|| self.window_rect(tab)) else {
             return;
         };
@@ -327,6 +331,10 @@ impl DockHostLayout {
         self.tabs.try_get(&tab).map(|declared| declared.with(read))
     }
 
+    fn may_hide(&self, tab: TabId) -> bool {
+        self.declared_tab(tab, |tab| tab.may_hide) == Some(true)
+    }
+
     fn dialog_parent(&self, tab: TabId) -> Option<TabId> {
         self.declared
             .with(|declared| Some(declared.as_ref()?.dialog(tab)?.parent))
@@ -370,6 +378,7 @@ impl DockHostLayout {
         match request {
             DockRequest::Show(tab) => self.show(tab),
             DockRequest::Restore(state) => {
+                self.opening.set(Vec::new());
                 self.state.set(state);
                 let structure = self.inner().structure.borrow().clone();
                 if let Some(structure) = structure {
@@ -407,6 +416,12 @@ impl DockHostLayout {
             }
         }
         next.reconcile(&structure.spec);
+        let windows = structure.spec.windows.iter();
+        let added = windows.filter(|window| current.surface_by_key(&window.key).is_none());
+        let opening: Vec<_> = added
+            .filter(|window| !matches!(window.opens, DockWindowOpening::At(_)))
+            .filter_map(|window| Some((next.surface_by_key(&window.key)?, window.opens)))
+            .collect();
         let kinds: HashMap<TabId, String> = structure.bar_kinds.iter().cloned().collect();
         let bar_key = |bar: TabId| super::bars::shared_key(kinds.get(&bar).cloned(), bar);
         next.adopt_bar_placements(&current, &bar_key);
@@ -415,6 +430,9 @@ impl DockHostLayout {
         held.set(hosts);
         if next != current {
             self.state.set(next);
+        }
+        if !opening.is_empty() {
+            self.opening.update(|held| held.extend(opening));
         }
     }
 
@@ -700,6 +718,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let may_fullscreen = Func::new(move |tab: TabId| {
         layout.declared_tab(tab, |tab| tab.may_fullscreen) == Some(true)
     });
+    let may_hide = Func::new(move |tab: TabId| layout.may_hide(tab));
     let closable =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
     let back_closes =
@@ -839,6 +858,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 unread,
                 notice,
                 may_fullscreen,
+                may_hide,
                 closable,
                 back_closes,
                 menu,
@@ -1052,6 +1072,7 @@ pub fn DockHost(
         areas.track();
         untrack(|| layout.snap_again());
     });
+    create_effect(move || layout.open_windows());
     let hosted = create_memo(move || Some(layout.hosted_now()));
     let bars = bars.or_else(|| use_context::<BarsAbove>().map(|above| above.0));
     if let Some(bars) = &bars {

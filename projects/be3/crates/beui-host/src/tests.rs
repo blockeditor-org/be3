@@ -85,9 +85,11 @@ mod a_closed_overlay_leaves_its_content_out_of_the_tree;
 mod a_closure_child_receives_the_handle_its_slot_hands_over;
 mod a_collapsed_frame_in_a_list_takes_no_space_or_spacing;
 mod a_collapsed_frame_in_a_wrapping_list_neither_breaks_a_line_nor_spaces_one;
+mod a_collection_asks_what_an_item_says_once_for_each_entry;
 mod a_collection_keeps_the_keyboard_when_its_focused_item_is_taken_away;
 mod a_collection_nobody_hears_the_selection_of_picks_one_item;
 mod a_collection_side_by_side_is_walked_along_and_parts_sideways;
+mod a_collection_whose_items_are_all_disabled_takes_no_keyboard;
 mod a_colon_in_a_text_area_offers_emoji_that_enter_inserts;
 mod a_color_input_opens_its_picker_from_the_swatch;
 mod a_color_input_reports_the_hex_it_was_typed;
@@ -141,7 +143,9 @@ mod a_dialogs_title_and_description_parts_name_and_describe_it;
 mod a_disabled_action_ignores_its_shortcut_and_disables_its_button;
 mod a_disabled_button_prop_tracks_a_signal_and_blocks_clicks_while_true;
 mod a_disabled_checkbox_ignores_clicks_and_keeps_its_state;
+mod a_disabled_item_of_a_collection_is_passed_by;
 mod a_disabled_reorder_list_lifts_nothing;
+mod a_disabled_row_of_a_tree_still_shows_what_is_beneath_it;
 mod a_disabled_select_does_not_open_when_its_trigger_is_clicked;
 mod a_disabled_text_input_ignores_typing_and_reads_as_dimmed;
 mod a_disposed_animation_cancels_without_completion;
@@ -285,6 +289,7 @@ mod a_gap_in_rich_text_takes_room_but_no_bytes;
 mod a_gap_opening_over_the_first_row_in_view_pushes_it_down;
 mod a_gap_shares_the_width_its_text_wraps_at;
 mod a_gathered_pane_folds_to_its_tabs_and_unfolds_for_a_tab;
+mod a_gathered_tab_asked_for_its_menu_opens_it_with_nothing_to_hide;
 mod a_glide_armed_by_a_reorder_paints_where_it_was_and_springs_to_its_new_place;
 mod a_glide_given_no_spring_arrives_at_once;
 mod a_glide_handed_a_starting_point_settles_from_it;
@@ -821,6 +826,7 @@ mod an_interactive_that_lifts_a_carry_hears_none_of_its_drags;
 mod an_intercepted_press_keeps_its_physical_key_repeats_and_release_from_the_program;
 mod an_intercepting_action_names_its_chords_and_answers_keys_intercepted_for_it;
 mod an_isolated_span_marks_its_bytes_for_the_bidi_step;
+mod an_item_disabled_while_selected_is_selected_no_more;
 mod an_item_whose_source_goes_mid_carry_is_put_down_dropping_nothing;
 mod an_items_menu_is_built_only_while_it_is_open;
 mod an_occluded_window_shows_itself_for_a_shot_once_the_program_has_drawn;
@@ -902,7 +908,9 @@ mod compacting_virtual_rows_clamps_the_scroll_anchor_at_the_end;
 mod component_children_keep_their_owner_when_rendered_later;
 mod content_flung_past_a_sheets_top_carries_the_sheet_down_with_it;
 mod content_past_the_windows_edge_is_cut_off;
+mod content_that_asks_for_its_tabs_menu_gets_it_there_wherever_it_shows;
 mod content_that_hands_on_its_press_moves_or_resizes_its_floating_window_or_dialog;
+mod content_that_hides_its_window_hides_the_one_its_dialog_is_over;
 mod copy_and_cut_export_only_selected_text_and_cut_can_be_undone;
 mod ctrl_a_selects_everything_so_typing_replaces_the_value;
 mod ctrl_f_opens_the_find_bar_over_a_text_area;
@@ -1241,6 +1249,7 @@ mod the_inspector_swipes_back_as_far_as_its_slider_is_dragged;
 mod the_inspectors_dock_bar_holds_a_pick_toggle_on_its_tree_tools;
 mod the_inspectors_drag_tool_lists_a_carrys_places_and_the_chosen_one;
 mod the_inspectors_theme_overrides_the_programs_until_it_is_cleared;
+mod the_keyboard_and_typing_skip_the_disabled_items_of_a_collection;
 mod the_keyboard_is_asked_for_at_the_caret_and_after_an_ime_composition;
 mod the_keyboard_opening_scrolls_the_focused_field_into_what_is_left;
 mod the_left_and_right_arrows_collapse_and_expand_an_inspector_row;
@@ -2186,6 +2195,7 @@ impl LongCollections {
 pub(crate) struct CollectionRows {
     pub(crate) harness: Harness,
     pub(crate) selected: Signal<Vec<usize>>,
+    pub(crate) disabled: Signal<Vec<usize>>,
     opened: Signal<Vec<CollectionOpen<usize>>>,
     lifted: Signal<Vec<usize>>,
 }
@@ -2202,13 +2212,15 @@ impl CollectionRows {
 
     fn selecting(several: bool) -> Self {
         let selected = create_signal(Vec::new());
+        let disabled = create_signal(Vec::new());
         let opened = create_signal(Vec::new());
         let lifted = create_signal(Vec::new());
         let document = build_node(move || {
             view! {
                 <Collection
-                    item={|key: usize| CollectionItem {
+                    item={move |key: usize| CollectionItem {
                         label: format!("row {key}"),
+                        disabled: disabled.with(|disabled: &Vec<usize>| disabled.contains(&key)),
                         ..CollectionItem::default()
                     }}
                     on_select={match several {
@@ -2239,6 +2251,7 @@ impl CollectionRows {
         Self {
             harness,
             selected,
+            disabled,
             opened,
             lifted,
         }

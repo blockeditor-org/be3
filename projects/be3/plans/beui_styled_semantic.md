@@ -47,11 +47,10 @@ radius, border, translate, rotate, opacity):
 
 5. **Rows by role.** `Item` for the rows that act as buttons, and the action row with its
    accessories and grouped `Section`s. Move every app; delete `ListRow` (styled's and unstyled's), `SettingsLink` (if
-   merged) and the hand-built grouped lists. The two roles stay two components. Depends on:
-   projects/be3/plans/beui_collections.md steps 7 and 8, whose rows are `ListRow`s.
+   merged) and the hand-built grouped lists. The two roles stay two components.
 9. **Settings.** Move be-app-settings onto the settings components left. Depends on: step 5.
 
-Order: projects/be3/plans/beui_collections.md; 5; the rest. Each step updates the guides for what it changes.
+Order: 5; the rest. Each step updates the guides for what it changes.
 
 ## Kept
 

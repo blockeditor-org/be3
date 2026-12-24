@@ -9,7 +9,7 @@ use accesskit::{Node, Role};
 use be_lib_stable_hash::HashSet;
 
 use crate::parting::Parting;
-use crate::roving::{ItemMenus, Roving};
+use crate::roving::{ItemMenus, Roving, RovingOptions};
 use beui_view::drag::Carry;
 use beui_view::reactive::*;
 use beui_view::types::{Direction, KeyPress, Modifiers, Pos2, Rect, Vec2};
@@ -33,12 +33,14 @@ pub use list::CollectionList;
 pub use reveal::{CollectionReveal, CollectionRevealHandle};
 pub use tree::{CollectionTree, CollectionTreeToggle, CollectionTreeToggleHandle};
 
-/// What an item says of itself: its name, which typing jumps by, a description, and, in a tree,
-/// how deep it is and whether it has rows beneath it to show.
+/// What an item says of itself: its name, which typing jumps by, a description, whether it is
+/// `disabled`, which presses and the keyboard pass by, and, in a tree, how deep it is and whether it
+/// has rows beneath it to show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CollectionItem {
     pub label: String,
     pub description: String,
+    pub disabled: bool,
     pub depth: usize,
     pub expandable: bool,
     pub expanded: bool,
@@ -288,6 +290,19 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         built
     }
 
+    /// The focus of `keys`, one at a time, past those disabled.
+    fn roving(self, keys: Memo<Vec<K>>) -> Roving<K> {
+        let options = RovingOptions {
+            disabled: Some(Func::new(move |key| self.item.call(key).disabled)),
+            ..RovingOptions::default()
+        };
+        Roving::new(keys, self.tab_stop(keys), options)
+    }
+
+    fn disabled(self, key: &K) -> bool {
+        untrack(|| self.item.call(key.clone()).disabled)
+    }
+
     /// Which of `keys` the Tab key comes to: a selected one, else the current item.
     fn tab_stop(self, keys: Memo<Vec<K>>) -> Memo<Option<K>> {
         create_memo(move || {
@@ -295,7 +310,9 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             self.selected.with(|selected| {
                 keys.with(|keys| {
                     keys.iter()
-                        .find(|key| selected.contains(key))
+                        .find(|key| {
+                            selected.contains(key) && !self.item.call((*key).clone()).disabled
+                        })
                         .or_else(|| keys.iter().find(|key| Some(*key) == current.as_ref()))
                         .cloned()
                 })
@@ -373,7 +390,8 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
     fn select_all(self) {
         if let Some(arrangement) = self.arranged.get_untracked() {
             let keys = arrangement.roving.keys().get_untracked();
-            self.selected.set(keys.into_iter().collect());
+            let enabled = keys.into_iter().filter(|key| !self.disabled(key));
+            self.selected.set(enabled.collect());
         }
     }
 
@@ -393,7 +411,8 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
             true => self.picked_now(),
             false => HashSet::default(),
         };
-        selected.extend(keys[start.min(end)..=start.max(end)].iter().cloned());
+        let between = keys[start.min(end)..=start.max(end)].iter();
+        selected.extend(between.filter(|key| !self.disabled(key)).cloned());
         self.select(selected, &keys[start], to);
     }
 
@@ -425,10 +444,10 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
 }
 
 impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
-    /// The node of the entry of `key`, while it is shown: a `VirtualList` keeps rows that it no
-    /// longer shows, to show others in.
+    /// The node of the entry of `key`, while it is shown: a `VirtualList`, whose entries are all in
+    /// `rows`, keeps rows that it no longer shows, to show others in.
     fn entry(&self, key: &K) -> Option<NodeId> {
-        let shown = !self.rows.nodes_of(key).is_empty();
+        let shown = self.virtual_list.try_get().is_none() || !self.rows.nodes_of(key).is_empty();
         shown.then(|| self.roving.node_of(key)).flatten()
     }
 
@@ -548,7 +567,7 @@ where
         selected.with(|selected| {
             arrangement.roving.keys().with(|keys| {
                 keys.iter()
-                    .filter(|key| selected.contains(key))
+                    .filter(|key| selected.contains(key) && !item.call((*key).clone()).disabled)
                     .cloned()
                     .collect()
             })

@@ -262,27 +262,32 @@ impl Root {
                         false => WindowRoom::HostWindow,
                     });
                     let spawning = self.spawning(draws);
-                    // Settled again once its editor said something of its dock, whose bodies are
-                    // then placed in the frame that shows them.
-                    for _ in 0..2 {
-                        let docked = self.place_dock(hosted, children, &shown);
-                        embedding.hold_places(self.carries_window());
-                        let mut screens: Vec<_> = views.iter().cloned().chain(docked).collect();
-                        children.withdraw_chrome(&hosted.app, &mut screens);
-                        hosted.app.show_editor(hosted.editor, screens);
-                        children.settle(
-                            &hosted.app,
-                            hosted.editor,
-                            &[*block],
-                            &mut embedding,
-                            &spawning,
-                            time,
-                        );
-                        if !self.hear_dock(hosted, children, &shown) {
-                            break;
-                        }
-                    }
-                    grabbed = self.carry_windows(children, &mut embedding);
+                    embedding.place_carried(
+                        || self.carries_window(),
+                        |embedding| {
+                            // Settled again once its editor said something of its dock, whose bodies are
+                            // then placed in the frame that shows them.
+                            for _ in 0..2 {
+                                let docked = self.place_dock(hosted, children, &shown);
+                                let mut screens: Vec<_> =
+                                    views.iter().cloned().chain(docked).collect();
+                                children.withdraw_chrome(&hosted.app, &mut screens);
+                                hosted.app.show_editor(hosted.editor, screens);
+                                children.settle(
+                                    &hosted.app,
+                                    hosted.editor,
+                                    &[*block],
+                                    embedding,
+                                    &spawning,
+                                    time,
+                                );
+                                if !self.hear_dock(hosted, children, &shown) {
+                                    break;
+                                }
+                            }
+                        },
+                    );
+                    grabbed = self.serve_windows(children, &mut embedding);
                 }
             }
         }

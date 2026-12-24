@@ -5,10 +5,12 @@ use std::cell::RefCell;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use beui_dock_state::{DockAlign, DockBarPlacement, DockEdge, SIDEBAR_WIDTH, SplitSize, TabId};
+use beui_dock_state::{
+    DockAlign, DockBarPlacement, DockEdge, DockWindowOpening, SIDEBAR_WIDTH, SplitSize, TabId,
+};
 use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, Image, Rect, Vec2};
+use beui_view::types::{Direction, Image, Vec2};
 
 #[derive(Clone, Copy)]
 pub(crate) struct DialogParts {
@@ -217,7 +219,7 @@ pub(crate) enum NodeKind {
     },
     Window {
         key: String,
-        rect: Rect,
+        opens: DockWindowOpening,
         hidden: bool,
         children: Run<DockNode>,
     },
@@ -248,6 +250,7 @@ pub(crate) enum EntryKind {
         on_close: Option<Callback<()>>,
         back_closes: bool,
         may_fullscreen: Memo<bool>,
+        may_hide: bool,
         see_through: bool,
         bare: bool,
         group: Memo<Option<String>>,
@@ -330,20 +333,20 @@ pub fn DockPane(
     }
 }
 
-/// A floating window holding `children`. `hidden` opens it hidden and unfocused the first time
-/// it is added, as `DockState::hide_window` leaves a window: placed nowhere until one of its tabs
-/// is shown; a window already there keeps whether it shows.
+/// A floating window holding `children`, which `opens` there the first time it is added. `hidden`
+/// opens it hidden and unfocused then, as `DockState::hide_window` leaves a window: placed nowhere
+/// until one of its tabs is shown; a window already there keeps whether it shows.
 #[component]
 pub fn DockWindow(
     id: String,
-    rect: Rect,
+    opens: DockWindowOpening,
     #[prop(default = false)] hidden: bool,
     children: Children<DockNode>,
 ) -> DockNode {
     DockNode {
         kind: NodeKind::Window {
             key: id,
-            rect,
+            opens,
             hidden,
             children: children.into_run(),
         },
@@ -432,7 +435,9 @@ where
 /// reader) when it is not zero: what is unread in a tab's block. `notice` shows in place
 /// of the title while there is one, such as how to come back from what the tab does with the
 /// pointer. `may_fullscreen` adds Full screen / Leave full screen to the tab's menu; the dock binds
-/// no key to leave it, so content that enters it some other way offers its own way out.
+/// no key to leave it, so content that enters it some other way offers its own way out. `may_hide`
+/// lets the person and the content hide its floating window: only for a shell that lists hidden
+/// windows (the desktop's window bar), as nothing else in the dock but the switcher shows one again.
 #[component]
 pub fn DockTab(
     id: Option<DockId>,
@@ -443,6 +448,7 @@ pub fn DockTab(
     on_close: Option<Callback<()>>,
     #[prop(default = true)] back_closes: bool,
     #[prop(default = false)] may_fullscreen: Prop<bool>,
+    #[prop(default = false)] may_hide: bool,
     #[prop(default = false)] see_through: bool,
     #[prop(default = false)] bare: bool,
     #[prop(default = None)] group: Prop<Option<String>>,
@@ -459,6 +465,7 @@ pub fn DockTab(
             on_close,
             back_closes,
             may_fullscreen: create_memo(move || may_fullscreen.get()),
+            may_hide,
             see_through,
             bare,
             group: create_memo(move || group.get()),

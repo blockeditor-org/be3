@@ -1,6 +1,6 @@
 //! What the window asks of the desktop beside its picture, each on its key while it has the
 //! keyboard, and what it hears of it: a pointer lock, the desktop's shortcuts, a text field, the
-//! clipboard, and to be moved or resized by a press on it.
+//! clipboard, its window's menu, and to be moved or resized by a press on it.
 
 use std::io::{Read as _, Write as _};
 
@@ -44,6 +44,11 @@ const KEY_G: u32 = 34;
 
 /// The evdev code of R, which has the next press resize it from its bottom right corner.
 const KEY_R: u32 = 19;
+
+/// The evdev code of U, which asks for the window's menu at `MENU_AT`.
+const KEY_U: u32 = 22;
+
+const MENU_AT: (i32, i32) = (40, 12);
 
 /// The evdev code of F, which takes files dropped on the window.
 const KEY_F: u32 = 33;
@@ -106,7 +111,7 @@ impl Asks {
 
     /// Whether `key` asks for something, which `ask` then does.
     pub(super) fn pressed(&mut self, key: u32) -> bool {
-        let asks = matches!(key, KEY_L | KEY_O | KEY_K | KEY_T | KEY_C | KEY_F);
+        let asks = matches!(key, KEY_L | KEY_O | KEY_K | KEY_T | KEY_C | KEY_F | KEY_U);
         if matches!(key, KEY_G | KEY_R) {
             self.grab = Some((key, None));
         }
@@ -178,6 +183,11 @@ impl Asks {
                 KEY_K => {
                     if let (Some(shortcuts), Some(seat)) = (&self.shortcuts, &self.seat) {
                         shortcuts.inhibit_shortcuts(surface, seat, handle, ());
+                    }
+                }
+                KEY_U => {
+                    if let Some(seat) = &self.seat {
+                        toplevel.show_window_menu(seat, self.serial, MENU_AT.0, MENU_AT.1);
                     }
                 }
                 KEY_F => {

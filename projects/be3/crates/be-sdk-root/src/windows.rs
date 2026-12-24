@@ -569,6 +569,12 @@ impl Windows {
         deliveries
     }
 
+    /// The modifiers held in `window`.
+    pub(crate) fn modifiers(&self, window: Option<u64>) -> Modifiers {
+        let routing = self.routing(window);
+        routing.map_or(Modifiers::NONE, |routing| routing.router.modifiers())
+    }
+
     /// Where `window`'s routing is, made for it if it has none: one never drawn routes against
     /// no layers, and is forgotten once nothing holds it.
     fn at(&mut self, window: Option<u64>) -> usize {

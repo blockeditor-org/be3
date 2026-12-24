@@ -7,7 +7,7 @@ use crate::{
     DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockOutside,
     DockOutsidePlace, DockPane, DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow,
     DockRequest, DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockUpdate, DockWindow,
-    DockWindowPlace, Rect, collection, nesting, string,
+    DockWindowOpening, DockWindowPlace, Pos2, Rect, collection, nesting, string,
 };
 
 mod children;
@@ -364,7 +364,12 @@ fn built(kind: DockItemKind, children: Vec<Built>) -> Result<Built, DecodeError>
         }
         DockItemKind::Window(window) => {
             string(&window.key)?;
-            finite(window.rect)?;
+            match window.opens {
+                DockWindowOpening::At(rect) => finite(rect)?,
+                DockWindowOpening::Sized(size) | DockWindowOpening::Filling(size) => {
+                    finite(Rect::from_min_size(Pos2::ZERO, size))?;
+                }
+            }
             let mut children = children.into_iter();
             let root = match (children.next(), children.next()) {
                 (None, _) => None,
