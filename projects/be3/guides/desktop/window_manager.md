@@ -13,7 +13,7 @@ only what changed of it: a window, a bar or a menu is described whole on the dis
 on (`Accessibility::set_parts`). The root's layers and input go by the whole
 (`Embedding::show_pieces` says which window shows which piece). While a window is moved or resized no
 app hears where it is, but one with a menu or sheet open; the rest hear once it is let go
-(`Embedding::hold_places`).
+(`Embedding::place_carried`).
 
 The shell declares its dock as any docked app does (projects/be3/guides/beui/docking.md, the host
 seam): its main view the windows and the first display's bars, its view of each further display
@@ -61,7 +61,7 @@ keep it.
 | Close window | Alt+F4 | Ctrl+F4 |
 | Snap left or right half | Super+Left/Right | Ctrl+Alt+Left/Right |
 | Maximize | Super+Up | Ctrl+Alt+Up |
-| Restore a snapped window, else hide it | Super+Down | Ctrl+Alt+Down |
+| Restore a snapped window, else hide it where the shell lists hidden windows | Super+Down | Ctrl+Alt+Down |
 | Show desktop | Super+D | Ctrl+Alt+D |
 | Move to next or previous display | Super+Shift+Right/Left | Ctrl+Alt+Shift+Right/Left |
 | The program's next window | Super+` | Ctrl+Alt+` |

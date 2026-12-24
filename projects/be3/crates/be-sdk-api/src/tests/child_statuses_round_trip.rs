@@ -51,9 +51,7 @@ fn child_statuses_round_trip() {
             group: None,
             raised: 0,
             rung: 0,
-            minimized: 0,
             notice: None,
-            menu_asked: None,
         },
         ChildStatus {
             instance: EditorInstanceId(4),
@@ -83,12 +81,7 @@ fn child_statuses_round_trip() {
             group: Some("org.example.Terminal".into()),
             raised: 3,
             rung: 1,
-            minimized: 1,
             notice: Some("Not responding".into()),
-            menu_asked: Some(MenuAsk {
-                asked: 2,
-                at: Pos2::new(12.0, 4.0),
-            }),
         },
     ];
     assert_eq!(

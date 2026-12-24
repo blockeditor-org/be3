@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::{HostWindowId, MenuAsk, Picture, Pos2, Subregion, SubregionContent};
+use be_sdk_beui::{HostWindowId, Picture, Subregion, SubregionContent};
 use std::cell::RefCell;
 
 thread_local! {
@@ -48,10 +48,6 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
         height: 1,
         rgba: vec![9, 8, 7, 255],
     };
-    let ask = MenuAsk {
-        asked: 1,
-        at: Pos2::new(10.0, 20.0),
-    };
     test.report_child(placement.child, |status| {
         status.title = Some("Terminal".to_owned());
         status.icon = Some(icon.clone());
@@ -60,7 +56,6 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
         status.rung = 1;
         status.state.presents = true;
         status.notice = Some("Not responding".to_owned());
-        status.menu_asked = Some(ask);
     });
     test.run();
     let state = WINDOW_STATE.with(|held| held.borrow().clone());
@@ -70,7 +65,6 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
     assert_eq!((state.raised, state.rung), (2, 1));
     assert!(state.said.presents);
     assert_eq!(state.notice.as_deref(), Some("Not responding"));
-    assert_eq!(state.menu_asked, Some(ask));
 
     test.host().close_child(placement.child);
     test.run();

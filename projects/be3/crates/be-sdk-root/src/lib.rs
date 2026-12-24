@@ -82,8 +82,8 @@ mod unheard;
 mod windows;
 
 pub use children::{
-    ALREADY_OPEN_ABOVE, Around, Children, DockGrab, Escaping, KeyboardMove, NOT_SHOWN_YET,
-    OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, apps_in_use, child_screen,
+    ALREADY_OPEN_ABOVE, Around, Children, DockAsk, Escaping, KeyboardMove, NOT_SHOWN_YET,
+    OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, WindowAsk, apps_in_use, child_screen,
     closes_answered, closing_app, display_screen, embed_pooled, framing_screen, input_taken,
     let_go_of_apps, main_screen, outermost_in, preview_screen, preview_screen_of, release_pooled,
     set_host_popups, set_memory_pressure, set_window, settle_pictures, stop_idle_apps,
@@ -576,13 +576,16 @@ impl Embedding {
         self.forward(told).own
     }
 
-    /// While `held`, as a window is moved or resized, no app hears of its screens' places but one
-    /// with a view anchored to one (a menu, a sheet), which follows it. The rest hear where they
-    /// went once it is let go.
-    pub fn hold_places(&self, held: bool) {
-        for app in &self.apps {
-            app.hold_places(held);
-        }
+    /// Has `place` place what the session shows. While `carries`, as a window is moved or resized,
+    /// no app hears of its screens' places but one with a view anchored to one (a menu, a sheet),
+    /// which follows it. The rest hear where they went once `place` lets it go, each once.
+    pub fn place_carried(&mut self, carries: impl Fn() -> bool, place: impl FnOnce(&mut Self)) {
+        let hold = |embedding: &mut Self, held| {
+            for app in &embedding.apps {
+                app.hold_places(held);
+            }
+        };
+        embedded::place_carried(self, carries, hold, place);
     }
 
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
@@ -745,27 +748,22 @@ impl Embedding {
         // session's editor intercepts) keeps its place among the rest.
         let mut routed = Vec::new();
         for event in events {
-            let modifiers = match event.input {
-                input::Input::Modifiers(modifiers) => Some((modifiers, event.time)),
-                _ => None,
-            };
-            let raw = event.input.clone();
-            let mut delivered = self.windows.route(window, vec![event]);
+            let mut delivered = self.windows.route(window, vec![event.clone()]);
             delivered.retain(|delivery| {
                 !(points(&delivery.input) && blocked.contains(&delivery.target))
             });
-            let delivered = self.hand_intercepted(window, delivered, modifiers);
+            let delivered = self.hand_intercepted(window, &event, delivered);
             let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).
             if window.is_none() {
                 let windows = &self.windows;
                 delivered = self
                     .cameras
-                    .gestures(&raw, delivered, |layer| windows.layer(None, layer));
+                    .gestures(&event.input, delivered, |layer| windows.layer(None, layer));
                 let modifiers = delivered
                     .first()
                     .map_or(input::Modifiers::NONE, |delivery| delivery.modifiers);
-                self.handoff.heard(&raw, modifiers);
+                self.handoff.heard(&event.input, modifiers);
                 let windows = &self.windows;
                 delivered = delivered
                     .into_iter()

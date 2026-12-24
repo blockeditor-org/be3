@@ -27,8 +27,8 @@ type Post = Box<dyn Fn(Passed)>;
 pub enum Change<E> {
     Given(E),
     /// The holder had sent `sent` messages over it, as far as its spawner had heard
-    /// (`Piped::crossed`). Nothing orders the pipe against what the spawner tells the other instance,
-    /// so that one may hear of this before it has them all.
+    /// (`Piped::crossed`). Nothing orders the pipe against what the spawner tells the other
+    /// instance, so that one may hear of this before it has them all.
     TakenBack {
         sent: u32,
     },
@@ -85,7 +85,7 @@ impl Drop for End {
         self.mailbox.clear(|mail| {
             *mail = Mail {
                 gone: true,
-                cleared: mail.cleared.take(),
+                done: mail.done.take(),
                 ..Mail::default()
             };
         });
@@ -108,14 +108,15 @@ struct Mail {
     /// Whether the instance let go of its end.
     gone: bool,
     step: Option<Step>,
-    /// Wakes the two instances' spawner once nothing waits here any more, which may settle them.
-    cleared: Option<Step>,
+    /// Wakes the two instances' spawner as the instance is done with some of what came.
+    done: Option<Step>,
 }
 
 impl Mail {
-    /// Whether something waits for the instance to take it in, or for the step that does to end.
-    fn waits(&self) -> bool {
-        self.arrived + self.taken > 0
+    /// How many messages the instance is not done with: they wait for it to take them in, or for
+    /// the step that does to end.
+    fn waiting(&self) -> u32 {
+        self.arrived + self.taken
     }
 }
 
@@ -143,16 +144,17 @@ impl Mailbox {
         }
     }
 
-    /// Changes what waits with `change`, and wakes the spawner if nothing does any more.
+    /// Changes what waits with `change`, and wakes the spawner if less does.
     fn clear(&self, change: impl FnOnce(&mut Mail)) {
-        let cleared = {
+        let done = {
             let mut mail = self.lock();
-            let waited = mail.waits();
+            let waited = mail.waiting();
             change(&mut mail);
-            mail.cleared.clone().filter(|_| waited && !mail.waits())
+            let less = mail.waiting() < waited;
+            mail.done.clone().filter(|_| less)
         };
-        if let Some(cleared) = cleared {
-            cleared();
+        if let Some(done) = done {
+            done();
         }
     }
 }
@@ -226,16 +228,19 @@ mod native {
     impl Piped {
         /// Whether frames wait for either instance to take in, or for the step that does to end.
         pub fn waits(&self) -> bool {
-            self.mailboxes.iter().any(|mailbox| mailbox.lock().waits())
+            self.mailboxes
+                .iter()
+                .any(|mailbox| mailbox.lock().waiting() > 0)
         }
 
-        /// How many messages were sent over it to `end` (0 the holder's, 1 the server's), and how many of them it is done with,
-        /// the steps that took them in ended: all, once it let go of its end.
+        /// How many messages were sent over it to `end` (0 the holder's, 1 the server's), and how
+        /// many of them it is done with, the steps that took them in ended: all, once it let go
+        /// of its end.
         pub fn crossed(&self, end: usize) -> (u32, u32) {
             let mail = self.mailboxes[end].lock();
             match mail.gone {
                 true => (mail.total, u32::MAX),
-                false => (mail.total, mail.total - mail.arrived - mail.taken),
+                false => (mail.total, mail.total - mail.waiting()),
             }
         }
 
@@ -248,11 +253,11 @@ mod native {
     }
 
     /// A pipe between two instances on threads of this process: an end for each, and what their
-    /// spawner sees of it, which `wake` wakes once nothing waits on it any more.
+    /// spawner sees of it, which `wake` wakes as either is done with some of what came over it.
     pub fn pipe(wake: &crate::Wake) -> Result<(End, End, Piped), String> {
         let mailboxes = [(); 2].map(|()| {
             let mailbox = Mailbox::default();
-            mailbox.lock().cleared = Some(Arc::clone(wake));
+            mailbox.lock().done = Some(Arc::clone(wake));
             Arc::new(mailbox)
         });
         let known = Arc::new(Mutex::new(Some(OpenOps::new(MethodNames::installed()))));
@@ -367,8 +372,8 @@ mod web {
     struct Seen {
         ends: [Said; 2],
         first: u32,
-        /// Wakes the spawner once nothing waits here any more, which may settle the two.
-        cleared: crate::Wake,
+        /// Wakes the spawner as either end is done with some of what came over it.
+        done: crate::Wake,
     }
 
     impl Seen {
@@ -396,8 +401,9 @@ mod web {
             self.0.borrow().waits()
         }
 
-        /// How many messages were sent over it to `end` (0 the holder's, 1 the server's), and how many of them it is done with,
-        /// as of the latest step heard of each end: all, once it is done with the pipe.
+        /// How many messages were sent over it to `end` (0 the holder's, 1 the server's), and how
+        /// many of them it is done with, as of the latest step heard of each end: all, once it is
+        /// done with the pipe.
         pub fn crossed(&self, end: usize) -> (u32, u32) {
             let ends = &self.0.borrow().ends;
             let (to, from) = (&ends[end], &ends[1 - end]);
@@ -435,7 +441,7 @@ mod web {
         let seen = Rc::new(RefCell::new(Seen {
             ends: Default::default(),
             first,
-            cleared: Arc::clone(wake),
+            done: Arc::clone(wake),
         }));
         SEEN.with_borrow_mut(|held| {
             held.insert(first, Rc::downgrade(&seen));
@@ -491,20 +497,21 @@ mod web {
             let Some(seen) = SEEN.with_borrow(|seen| seen.get(&end).and_then(Weak::upgrade)) else {
                 continue;
             };
-            let cleared = {
+            let done = {
                 let mut seen = seen.borrow_mut();
-                let waited = seen.waits();
                 let own = (end - seen.first) as usize;
-                seen.ends[own] = Said {
+                let said = Said {
                     sent: number(said.get(1)),
                     taken: number(said.get(2)),
                     ended: said.get(3).is_truthy(),
                     awaited: Array::from(&said.get(4)).iter().map(number).collect(),
                 };
-                (waited && !seen.waits()).then(|| Arc::clone(&seen.cleared))
+                let was = std::mem::replace(&mut seen.ends[own], said);
+                let now = &seen.ends[own];
+                ((was.taken, was.ended) != (now.taken, now.ended)).then(|| Arc::clone(&seen.done))
             };
-            if let Some(cleared) = cleared {
-                cleared();
+            if let Some(done) = done {
+                done();
             }
         }
     }
@@ -627,3 +634,6 @@ mod web {
 
 #[cfg(target_arch = "wasm32")]
 pub use web::*;
+
+#[cfg(test)]
+mod tests;

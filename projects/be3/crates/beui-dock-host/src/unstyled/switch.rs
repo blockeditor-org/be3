@@ -19,6 +19,8 @@ pub struct DockSwitchHandle {
     pub test_key: Func<TabId, String>,
     pub title: Func<TabId, String>,
     pub icon: Func<TabId, Option<Glyph>>,
+    /// Whether its window is hidden, which picking it shows.
+    pub hidden: Func<TabId, bool>,
     pub pick: Callback<TabId>,
 }
 
@@ -53,6 +55,7 @@ pub(super) fn DockSwitchView(dock: State) -> NodeId {
             test_key: Func::new(move |tab| dock.test_key(tab)),
             title: Func::new(move |tab| dock.title(tab)),
             icon: Func::new(move |tab| dock.icon(tab)),
+            hidden: Func::new(move |tab| state.with(|state| state.is_tab_hidden(tab))),
             pick: Callback::new(move |tab| dock.pick_switch(tab)),
         }),
         None => view! {

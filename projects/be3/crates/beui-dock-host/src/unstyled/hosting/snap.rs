@@ -34,7 +34,7 @@ impl DockHostLayout {
 
     /// Remembers the window's rect before the first snap for `unsnap_window`. `area` is in the dock's
     /// window points, as `window_rect`.
-    pub fn snap_window(&self, tab: TabId, snap: DockSnap, area: Rect) {
+    pub(crate) fn snap_window(&self, tab: TabId, snap: DockSnap, area: Rect) {
         let Some(rect) = untrack(|| self.window_rect(tab)) else {
             return;
         };
@@ -56,7 +56,7 @@ impl DockHostLayout {
         });
     }
 
-    pub fn unsnap_window(&self, tab: TabId) -> bool {
+    pub(crate) fn unsnap_window(&self, tab: TabId) -> bool {
         let snapped = untrack(|| self.window_snap(tab)).and_then(|_| self.kept_snap(tab));
         if self.kept_snap(tab).is_some() {
             self.snaps.update(|snaps| {

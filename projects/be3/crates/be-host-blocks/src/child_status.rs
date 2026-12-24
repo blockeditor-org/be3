@@ -123,9 +123,7 @@ pub fn child_status<H: ServingHost + Default>(
         group: None,
         raised: 0,
         rung: 0,
-        minimized: 0,
         notice: None,
-        menu_asked: None,
     }
 }
 
@@ -174,14 +172,7 @@ fn window_status(
             .filter(|group| !group.is_empty()),
         raised: state.map_or(0, |state| state.raised),
         rung: state.map_or(0, |state| state.rung),
-        minimized: state.map_or(0, |state| state.minimized),
         notice: state.and_then(|state| state.notice.clone()),
-        menu_asked: state
-            .and_then(|state| state.menu_asked)
-            .map(|ask| be_sdk_api::MenuAsk {
-                asked: ask.asked,
-                at: be_lib_geometry::pos2(ask.x, ask.y),
-            }),
     }
 }
 

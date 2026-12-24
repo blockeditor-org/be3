@@ -19,7 +19,6 @@ use be_sdk_beui::{
     PushDevice, PushDeviceWatch,
 };
 use be_type_settings::EditorSettingsContent;
-use beui::Overflow;
 use uuid::Uuid;
 
 use super::block;
@@ -27,11 +26,8 @@ use super::setup::{
     DeviceSection, DeviceSetup, DifferencesSection, SET_UP, SET_UP_CAPTION, SetUpDone,
 };
 use super::{DEVICES_EDITOR, ORGANIZATION_EDITOR, STORAGE_EDITOR};
-use beui::{Align, Direction};
 
 const ROW_SPACING: Space = Space::Xs2;
-const ROW_PADDING: Space = Space::Xs;
-const ROW_GAP: Space = Space::Lg;
 const CARD_PADDING: Space = Space::Sm;
 
 const NOT_OURS: &str = "These settings belong to another account. This device never uses them, and they stay as they are.";
@@ -72,8 +68,18 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let blocks = editor.blocks();
     let roots = store(blocks.watch(BlockQuery::Roots));
     let _children = store(blocks.watch(BlockQuery::Children(block)));
-    let shown = shown_block(editor);
+    let shown = page_shown(editor, settings);
     let push_device = editor.watch::<PushDeviceWatch>();
+    let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
+    let kept_offline = kept_offline(editor);
+    let summary =
+        move |link: Link| match link {
+            Link::Display if own.get() => Some(display.with(|display| {
+                format!("{} · {}%", display.theme().name(), display.scale_percent())
+            })),
+            Link::Offline => Some(kept_offline.get()),
+            _ => None,
+        };
     // Nothing of it shows before the account's settings are known, which say what of it can be
     // changed: it would be drawn twice.
     let known = create_memo(move || ours.get().is_some());
@@ -104,15 +110,11 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                         <Kinds
                             editor={editor}
                             layer={settings}
+                            label="This device"
+                            links={vec![Link::Display, Link::Input, Link::DefaultEditors, Link::Offline]}
                             blocked={blocked}
                             shown={shown}
-                            summarize={own}
-                        />
-                        <OfflineRow
-                            editor={editor}
-                            settings={settings}
-                            blocked={blocked}
-                            shown={shown}
+                            summary={summary}
                         />
                         <Show value={move || push_device.with(Option::is_some)}>
                             <PushRow editor={editor} device={push_device} />
@@ -124,18 +126,7 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                 <Show value={own}>
                     <Section title="You">
                         <List spacing=ROW_SPACING>
-                            <StorageRow editor={editor} />
-                            <SettingRow
-                                label="Your tags"
-                                detail="Only you see them"
-                                glyph=ICON_TAG
-                                @test_id={"settings.personal-tags"}
-                                on_click={move || {
-                                    if let Some(tags) = editor.personal_tags() {
-                                        editor.host().open_block(tags, TagsContent::CONTENT_TYPE);
-                                    }
-                                }}
-                            />
+                            <Yours editor={editor} shown={shown} />
                             <Show value={move || editor.organization_settings().is_some()}>
                                 <Text style=TextStyle::CAPTION @test_id={"settings.only-yours"}>
                                     {ONLY_YOURS}
@@ -150,23 +141,119 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     }
 }
 
-/// The way into the Storage page. It says no numbers: the page follows the server's usage
-/// while it is open, and the list, open far more often, opens no stream for it.
+/// A page the list opens beside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Link {
+    Display,
+    Input,
+    DefaultEditors,
+    Offline,
+    Devices,
+    Profile(Uuid),
+    /// The settings of a workspace.
+    Workspace(Uuid),
+    Storage,
+    Tags,
+    Policies,
+}
+
+impl Link {
+    fn glyph(self) -> Glyph {
+        match self {
+            Link::Display => ICON_MONITOR,
+            Link::Input => ICON_KEYBOARD,
+            Link::DefaultEditors => ICON_LAYOUT_GRID,
+            Link::Offline => ICON_CLOUD_OFF,
+            Link::Devices => ICON_COLUMNS_3,
+            Link::Profile(_) => ICON_MONITOR_SMARTPHONE,
+            Link::Workspace(_) => ICON_FOLDER_COG,
+            Link::Storage => ICON_HARD_DRIVE,
+            Link::Tags => ICON_TAG,
+            Link::Policies => ICON_BUILDING,
+        }
+    }
+
+    fn test_id(self) -> String {
+        match self {
+            Link::Display => "settings.display".to_owned(),
+            Link::Input => "settings.input".to_owned(),
+            Link::DefaultEditors => "settings.default-editors".to_owned(),
+            Link::Offline => "settings.offline".to_owned(),
+            Link::Devices => "settings.devices".to_owned(),
+            Link::Profile(profile) => format!("settings.profile.{profile}"),
+            Link::Workspace(workspace) => format!("settings.workspace.{workspace}"),
+            Link::Storage => "settings.storage".to_owned(),
+            Link::Tags => "settings.personal-tags".to_owned(),
+            Link::Policies => "settings.organization".to_owned(),
+        }
+    }
+}
+
+/// The links of one section. `shown` is the one whose page is shown, of any section's: each of
+/// them lets go of what was clicked in it as another's page comes.
 #[component]
-fn StorageRow(editor: Editor) -> NodeId {
-    let block = editor.block_id();
-    let selected = shown_with(editor, block, STORAGE_EDITOR);
+fn Links(
+    label: &'static str,
+    links: Prop<Vec<Link>>,
+    item: Func<Link, CollectionItem>,
+    shown: Memo<Option<Link>>,
+    on_open: Callback<Link>,
+) -> NodeId {
     view! {
-        <SettingRow
-            label="Storage"
-            detail="What your blocks take on the server"
-            glyph=ICON_HARD_DRIVE
-            selected={selected}
-            @test_id={"settings.storage"}
-            on_click={move || {
-                editor
+        <Collection
+            label
+            item
+            current={shown}
+            on_open={move |open: CollectionOpen<Link>| on_open.call(open.key)}
+        >||
+            <CollectionList
+                keys={links}
+                size=RowSize::Regular
+                spacing=ROW_SPACING
+                entry_test_id={Link::test_id}
+                leading={|row: CollectionEntryHandle<Link>| {
+                    Children::from([into_segment(view! {
+                        <Text color=TextColor::Muted align=TextAlign::Center>
+                            <Icon glyph={row.key.glyph()} />
+                        </Text>
+                    })])
+                }}
+            />
+        </Collection>
+    }
+}
+
+/// What is the account's own, whichever device it uses. Storage says no numbers: the page follows
+/// the server's usage while it is open, and the list, open far more often, opens no stream for it.
+#[component]
+fn Yours(editor: Editor, shown: Memo<Option<Link>>) -> NodeId {
+    let block = editor.block_id();
+    let item = |link: Link| {
+        let (label, description) = match link {
+            Link::Tags => ("Your tags", "Only you see them"),
+            _ => ("Storage", "What your blocks take on the server"),
+        };
+        CollectionItem {
+            label: label.to_owned(),
+            description: description.to_owned(),
+            ..CollectionItem::default()
+        }
+    };
+    view! {
+        <Links
+            label="You"
+            links={vec![Link::Storage, Link::Tags]}
+            item
+            shown
+            on_open={move |link: Link| match link {
+                Link::Tags => {
+                    if let Some(tags) = editor.personal_tags() {
+                        editor.host().open_block(tags, TagsContent::CONTENT_TYPE);
+                    }
+                }
+                _ => editor
                     .host()
-                    .open_block_with(block, SettingsContent::CONTENT_TYPE, STORAGE_EDITOR)
+                    .open_block_with(block, SettingsContent::CONTENT_TYPE, STORAGE_EDITOR),
             }}
         />
     }
@@ -213,17 +300,11 @@ fn PushRow(editor: Editor, device: Memo<Option<PushDevice>>) -> NodeId {
     }
 }
 
-#[component]
-fn OfflineRow(
-    editor: Editor,
-    settings: ContentProjection<SettingsContent>,
-    blocked: Memo<bool>,
-    shown: Memo<Option<Uuid>>,
-) -> NodeId {
-    let (open, offline) = opener::<SettingsContent, OfflineSettingsContent>(editor, settings);
+/// How many of the workspaces this device keeps offline, in words.
+fn kept_offline(editor: Editor) -> Memo<String> {
     let workspaces = workspaces(editor);
     let resolved = editor.resolved_settings::<OfflineSettings>(editor.block_id());
-    let detail = move || {
+    create_memo(move || {
         let personal = editor.organization_settings().is_none();
         let all = workspaces.get();
         let kept = resolved.with(|resolved| {
@@ -237,22 +318,7 @@ fn OfflineRow(
             1 => "Your workspace is not kept".to_owned(),
             count => format!("{kept} of {count} workspaces kept"),
         }
-    };
-    view! {
-        <SettingRow
-            label="Offline"
-            detail={detail}
-            glyph=ICON_CLOUD_OFF
-            selected={move || {
-                offline
-                    .get()
-                    .is_some_and(|block| shown.get() == Some(block))
-            }}
-            disabled={blocked}
-            @test_id={"settings.offline"}
-            on_click={open}
-        />
-    }
+    })
 }
 
 pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
@@ -277,35 +343,44 @@ pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
 }
 
 #[component]
-fn Workspaces(editor: Editor, shown: Memo<Option<Uuid>>) -> DynamicSegment<ListItem> {
+fn Workspaces(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<ListItem> {
     let workspaces = workspaces(editor);
+    let links = create_memo(move || {
+        let workspaces = workspaces.get().into_iter();
+        workspaces.map(Link::Workspace).collect::<Vec<_>>()
+    });
+    let item = move |link: Link| {
+        let Link::Workspace(workspace) = link else {
+            return CollectionItem::default();
+        };
+        let set = editor.settings_block(workspace).is_some();
+        let manages = editor.blocks().access(workspace).can_manage();
+        CollectionItem {
+            label: block::name_of(editor, workspace),
+            description: match (set, manages) {
+                (true, _) => "Has settings of its own",
+                (false, true) => "Nothing set yet",
+                (false, false) => "Nothing set, and only its managers set them",
+            }
+            .to_owned(),
+            disabled: !set && !manages,
+            ..CollectionItem::default()
+        }
+    };
     view! {
-        <Show value={move || !workspaces.with(Vec::is_empty)}>
+        <Show value={move || !links.with(Vec::is_empty)}>
             <Section title="Workspaces">
-                <List spacing=ROW_SPACING>
-                    <ForEach value={workspaces}>|workspace: Uuid| {
-                        let settings = create_memo(move || editor.settings_block(workspace));
-                        let manages =
-                            create_memo(move || editor.blocks().access(workspace).can_manage());
-                        view! {
-                            <SettingRow
-                                label={move || block::name_of(editor, workspace)}
-                                detail={move || match (settings.get().is_some(), manages.get()) {
-                                    (true, _) => "Has settings of its own".to_owned(),
-                                    (false, true) => "Nothing set yet".to_owned(),
-                                    (false, false) => "Nothing set, and only its managers set them".to_owned(),
-                                }}
-                                glyph=ICON_FOLDER_COG
-                                selected={move || {
-                                    settings.get().is_some_and(|settings| shown.get() == Some(settings))
-                                }}
-                                disabled={move || settings.get().is_none() && !manages.get()}
-                                @test_id={format!("settings.workspace.{workspace}")}
-                                on_click={move || block::open_settings_of(editor, workspace)}
-                            />
+                <Links
+                    label="Workspaces"
+                    links={links}
+                    item
+                    shown
+                    on_open={move |link: Link| {
+                        if let Link::Workspace(workspace) = link {
+                            block::open_settings_of(editor, workspace);
                         }
-                    }</ForEach>
-                </List>
+                    }}
+                />
             </Section>
         </Show>
     }
@@ -316,71 +391,70 @@ fn Devices(
     editor: Editor,
     settings: ContentProjection<SettingsContent>,
     blocked: Memo<bool>,
-    shown: Memo<Option<Uuid>>,
+    shown: Memo<Option<Link>>,
 ) -> NodeId {
     let block = editor.block_id();
     let profiles = settings.project(|settings| settings.root().profiles());
     let client = editor.host().client_id();
     let used = settings.project(move |settings| settings.root().profile(client));
     let children = editor.watch_blocks(BlockQuery::Children(block));
-    let comparing = shown_with(editor, block, DEVICES_EDITOR);
+    let links = create_memo(move || {
+        let profiles = profiles.get().into_iter().map(Link::Profile);
+        std::iter::once(Link::Devices)
+            .chain(profiles)
+            .collect::<Vec<_>>()
+    });
+    let item = move |link: Link| {
+        let Link::Profile(profile) = link else {
+            return CollectionItem {
+                label: "Compare devices".to_owned(),
+                description: "Where each device differs".to_owned(),
+                ..CollectionItem::default()
+            };
+        };
+        let kind = editor
+            .content_of::<SettingsProfileContent>(profile)
+            .read(|content| content.root().class)
+            .ok()
+            .flatten()
+            .map(|class| class.name().to_owned());
+        CollectionItem {
+            label: children
+                .get()
+                .into_iter()
+                .flatten()
+                .find(|info| info.id == profile)
+                .and_then(|info| info.name())
+                .unwrap_or_else(|| "Profile".to_owned()),
+            description: match (used.get() == Some(profile), kind) {
+                (true, Some(kind)) => format!("This device · {kind}"),
+                (true, None) => "This device".to_owned(),
+                (false, kind) => kind.unwrap_or_default(),
+            },
+            ..CollectionItem::default()
+        }
+    };
     view! {
         <Section title="Devices">
             <List spacing=ROW_SPACING>
-                <SettingRow
-                    label="Compare devices"
-                    detail="Where each device differs"
-                    glyph=ICON_COLUMNS_3
-                    selected={comparing}
-                    @test_id={"settings.devices"}
-                    on_click={move || {
-                        editor
+                <Links
+                    label="Devices"
+                    links={links}
+                    item
+                    shown
+                    on_open={move |link: Link| match link {
+                        Link::Profile(profile) => editor
                             .host()
-                            .open_block_with(block, SettingsContent::CONTENT_TYPE, DEVICES_EDITOR)
+                            .open_block(profile, SettingsProfileContent::CONTENT_TYPE),
+                        _ => editor.host().open_block_with(
+                            block,
+                            SettingsContent::CONTENT_TYPE,
+                            DEVICES_EDITOR,
+                        ),
                     }}
                 />
-                <ForEach value={profiles}>|profile: Uuid| {
-                    let label = move || {
-                        children
-                            .get()
-                            .into_iter()
-                            .flatten()
-                            .find(|info| info.id == profile)
-                            .and_then(|info| info.name())
-                            .unwrap_or_else(|| "Profile".to_owned())
-                    };
-                    let class = create_memo(move || {
-                        editor
-                            .content_of::<SettingsProfileContent>(profile)
-                            .read(|content| content.root().class)
-                            .ok()
-                            .flatten()
-                    });
-                    let detail = move || {
-                        let kind = class.get().map(|class| class.name().to_owned());
-                        match (used.get() == Some(profile), kind) {
-                            (true, Some(kind)) => format!("This device · {kind}"),
-                            (true, None) => "This device".to_owned(),
-                            (false, Some(kind)) => kind,
-                            (false, None) => String::new(),
-                        }
-                    };
-                    view! {
-                        <SettingRow
-                            label={label}
-                            detail={detail}
-                            glyph=ICON_MONITOR_SMARTPHONE
-                            selected={move || shown.get() == Some(profile)}
-                            @test_id={format!("settings.profile.{profile}")}
-                            on_click={move || {
-                                editor
-                                    .host()
-                                    .open_block(profile, SettingsProfileContent::CONTENT_TYPE)
-                            }}
-                        />
-                    }
-                }</ForEach>
-                <SettingRow
+                <ListRow
+                    size=RowSize::Regular
                     label="New settings profile"
                     glyph=ICON_PLUS
                     disabled={blocked}
@@ -406,23 +480,25 @@ fn Devices(
 }
 
 #[component]
-fn Organization(editor: Editor, shown: Memo<Option<Uuid>>) -> DynamicSegment<ListItem> {
+fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<ListItem> {
     let settings = create_memo(move || editor.organization_settings());
     view! {
         <Show value={settings}>|settings: ReadSignal<Uuid>|
             <Section title="Organization">
-                <SettingRow
-                    label="Policies"
-                    detail={move || {
-                        match editor.blocks().access(settings.get()).can_manage() {
-                            true => "You administer them".to_owned(),
-                            false => "Set by its administrators".to_owned(),
+                <Links
+                    label="Organization"
+                    links={vec![Link::Policies]}
+                    item={move |_| CollectionItem {
+                        label: "Policies".to_owned(),
+                        description: match editor.blocks().access(settings.get()).can_manage() {
+                            true => "You administer them",
+                            false => "Set by its administrators",
                         }
+                        .to_owned(),
+                        ..CollectionItem::default()
                     }}
-                    glyph=ICON_BUILDING
-                    selected={move || shown.get() == Some(settings.get())}
-                    @test_id={"settings.organization"}
-                    on_click={move || {
+                    shown
+                    on_open={move |_| {
                         editor.host().open_block_with(
                             settings.get_untracked(),
                             SettingsContent::CONTENT_TYPE,
@@ -462,7 +538,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                 .flatten()
         }) == Some(block)
     });
-    let shown = shown_block(editor);
+    let shown = kind_shown(editor, profile);
     let differs = setup.differs();
     let finished = create_signal(false);
     let setting_up =
@@ -498,7 +574,15 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
             </Section>
             <Section grouped=true title="In this profile">
                 <Frame padding=CARD_PADDING>
-                    <Kinds editor={editor} layer={profile} blocked={blocked} shown={shown} />
+                    <Kinds
+                        editor={editor}
+                        layer={profile}
+                        label="In this profile"
+                        links={vec![Link::Display, Link::Input, Link::DefaultEditors]}
+                        blocked={blocked}
+                        shown={shown}
+                        summary={|_| None}
+                    />
                 </Frame>
             </Section>
         }
@@ -528,67 +612,55 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
     }
 }
 
-#[component]
-fn SettingRow(
-    label: Prop<String>,
-    #[prop(default = String::new())] detail: Prop<String>,
-    glyph: Prop<Option<Glyph>>,
-    #[prop(default = false)] selected: Prop<bool>,
-    #[prop(default = false)] disabled: Prop<bool>,
-    on_click: Callback<()>,
-) -> NodeId {
-    let label = create_memo(move || label.get());
-    let detail = create_memo(move || detail.get());
-    let off = create_memo(move || disabled.get());
-    let selected = create_memo(move || selected.get());
-    view! {
-        <ListRow label={label} selected={selected} disabled={off} on_click={on_click}>||
-            <Frame padding={Padding::vertical(ROW_PADDING)}>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_GAP>
-                    <Text
-                        color={move || match (off.get(), selected.get()) {
-                            (false, true) => TextColor::Accent,
-                            _ => TextColor::Muted,
-                        }}
-                        align=TextAlign::Center
-                    >
-                        <Icon glyph={glyph} />
-                    </Text>
-                    <ListItem grow=1.0>
-                        <List spacing=Space::None>
-                            <Text
-                                color={move || match off.get() {
-                                    true => TextColor::Muted,
-                                    false => TextColor::Default,
-                                }}
-                                overflow=Overflow::Ellipsis
-                            >
-                                {label}
-                            </Text>
-                            <Show value={move || detail.with(|detail| !detail.is_empty())}>
-                                <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
-                                    {detail}
-                                </Text>
-                            </Show>
-                        </List>
-                    </ListItem>
-                </List>
-            </Frame>
-        </ListRow>
-    }
-}
+/// The links whose page is a block that a layer of settings holds, and the type of each block.
+const KINDS: [(Link, Uuid); 5] = [
+    (Link::Display, DisplaySettingsContent::CONTENT_TYPE),
+    (Link::Input, InputSettingsContent::CONTENT_TYPE),
+    (Link::DefaultEditors, EditorSettingsContent::CONTENT_TYPE),
+    (Link::Offline, OfflineSettingsContent::CONTENT_TYPE),
+    (Link::Tags, TagsContent::CONTENT_TYPE),
+];
 
-fn shown_block(editor: Editor) -> Memo<Option<Uuid>> {
+/// Which of `KINDS` has the page shown beside the list, of those `layer` holds.
+fn kind_shown<C: Layer>(editor: Editor, layer: ContentProjection<C>) -> Memo<Option<Link>> {
     let focused = editor.focused_block();
-    create_memo(move || focused.with(|focused| focused.block_id))
-}
-
-/// Whether `block` is shown beside the list in the editor `with`, for the pages that open a
-/// block with an editor of their own.
-fn shown_with(editor: Editor, block: Uuid, with: Uuid) -> Memo<bool> {
-    let focused = editor.focused_block();
+    let blocks = layer.project(|layer| KINDS.map(|(_, kind)| layer.kind(kind)));
     create_memo(move || {
-        focused.with(|focused| focused.block_id == Some(block) && focused.editor == Some(with))
+        let shown = focused.with(|focused| focused.block_id)?;
+        let at = blocks.with(|blocks| blocks.iter().position(|block| *block == Some(shown)))?;
+        Some(KINDS[at].0)
+    })
+}
+
+/// The link whose page is shown beside the list of `settings`: one, whichever section it is in.
+fn page_shown(editor: Editor, settings: ContentProjection<SettingsContent>) -> Memo<Option<Link>> {
+    let focused = editor.focused_block();
+    let kind = kind_shown(editor, settings);
+    let profiles = settings.project(|settings| settings.root().profiles());
+    let workspaces = workspaces(editor);
+    create_memo(move || {
+        let (shown, with) = focused.with(|focused| (focused.block_id, focused.editor));
+        let shown = shown?;
+        if shown == editor.block_id() {
+            return match with? {
+                DEVICES_EDITOR => Some(Link::Devices),
+                STORAGE_EDITOR => Some(Link::Storage),
+                _ => None,
+            };
+        }
+        if profiles.with(|profiles| profiles.contains(&shown)) {
+            return Some(Link::Profile(shown));
+        }
+        if editor.organization_settings() == Some(shown) {
+            return Some(Link::Policies);
+        }
+        kind.get().or_else(|| {
+            let workspaces = workspaces.get();
+            workspaces
+                .into_iter()
+                .find(|workspace| editor.settings_block(*workspace) == Some(shown))
+                .map(Link::Workspace)
+        })
     })
 }
 
@@ -598,72 +670,55 @@ fn blocked<C: Layer>(editor: Editor, layer: ContentProjection<C>, own: Memo<bool
     create_memo(move || !loaded.get() || read_only.get() || !own.get())
 }
 
+/// The kinds of settings `layer` holds a block for, each made when it is first opened. `summary` says
+/// more of one than what is in it.
 #[component]
 fn Kinds<C: Layer>(
     editor: Editor,
     layer: ContentProjection<C>,
+    label: &'static str,
+    links: Vec<Link>,
     blocked: Memo<bool>,
-    shown: Memo<Option<Uuid>>,
-    #[prop(default = false)] summarize: Prop<bool>,
+    shown: Memo<Option<Link>>,
+    summary: Func<Link, Option<String>>,
 ) -> NodeId {
-    let display_now = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
-    let (open_input, input) = opener::<C, InputSettingsContent>(editor, layer);
-    let (open_display, display) = opener::<C, DisplaySettingsContent>(editor, layer);
-    let (open_editors, editors) = opener::<C, EditorSettingsContent>(editor, layer);
-    let showing = move |block: Memo<Option<Uuid>>| {
-        create_memo(move || block.get().is_some_and(|block| shown.get() == Some(block)))
+    let item = move |link: Link| {
+        let (label, description) = match link {
+            Link::Input => ("Input", "Keyboard, pointers and pasting"),
+            Link::DefaultEditors => ("Default editors", "Which editor opens each type"),
+            Link::Offline => ("Offline", "Workspaces kept on this device"),
+            _ => ("Display", "Theme, scale, screens, sleep and lock"),
+        };
+        CollectionItem {
+            label: label.to_owned(),
+            description: summary.call(link).unwrap_or_else(|| description.to_owned()),
+            disabled: blocked.get(),
+            ..CollectionItem::default()
+        }
     };
     view! {
-        <List spacing=ROW_SPACING>
-            <SettingRow
-                label="Display"
-                detail={move || match summarize.get() {
-                    true => display_now.with(|display| {
-                        format!("{} · {}%", display.theme().name(), display.scale_percent())
-                    }),
-                    false => "Theme, scale, screens, sleep and lock".to_owned(),
-                }}
-                glyph=ICON_MONITOR
-                selected={showing(display)}
-                disabled={blocked}
-                @test_id={"settings.display"}
-                on_click={open_display}
-            />
-            <SettingRow
-                label="Input"
-                detail="Keyboard, pointers and pasting"
-                glyph=ICON_KEYBOARD
-                selected={showing(input)}
-                disabled={blocked}
-                @test_id={"settings.input"}
-                on_click={open_input}
-            />
-            <SettingRow
-                label="Default editors"
-                detail="Which editor opens each type"
-                glyph=ICON_LAYOUT_GRID
-                selected={showing(editors)}
-                disabled={blocked}
-                @test_id={"settings.default-editors"}
-                on_click={open_editors}
-            />
-        </List>
+        <Links
+            label
+            links
+            item
+            shown
+            on_open={move |link: Link| match link {
+                Link::Display => open::<C, DisplaySettingsContent>(editor, layer),
+                Link::Input => open::<C, InputSettingsContent>(editor, layer),
+                Link::DefaultEditors => open::<C, EditorSettingsContent>(editor, layer),
+                Link::Offline => open::<C, OfflineSettingsContent>(editor, layer),
+                _ => {}
+            }}
+        />
     }
 }
 
-fn opener<C: Layer, K: BlockContent + Default>(
-    editor: Editor,
-    layer: ContentProjection<C>,
-) -> (impl Fn() + Clone + use<C, K>, Memo<Option<Uuid>>) {
-    let resolved = layer.project(|layer| layer.kind(K::CONTENT_TYPE));
-    let host = editor.host();
-    let open = move || {
-        let id = resolved.get_untracked().unwrap_or_else(|| {
-            let block = editor.create_child(&K::default());
-            layer.operate(C::set_kind(K::CONTENT_TYPE, block));
-            block
-        });
-        host.open_block(id, K::CONTENT_TYPE);
-    };
-    (open, resolved)
+fn open<C: Layer, K: BlockContent + Default>(editor: Editor, layer: ContentProjection<C>) {
+    let held = layer.read(|layer| layer.kind(K::CONTENT_TYPE));
+    let id = held.ok().flatten().unwrap_or_else(|| {
+        let block = editor.create_child(&K::default());
+        layer.operate(C::set_kind(K::CONTENT_TYPE, block));
+        block
+    });
+    editor.host().open_block(id, K::CONTENT_TYPE);
 }

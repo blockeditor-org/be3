@@ -25,7 +25,7 @@ pub(crate) struct AccessibilityState {
     pub(crate) known: RefCell<HashSet<u32>>,
     pub(crate) published: RefCell<HashSet<u32>>,
     pub(crate) kept: RefCell<Option<Kept>>,
-    pub(crate) parts: RefCell<Rc<[Rect]>>,
+    pub(crate) parts: RefCell<Rc<[(u64, Rect)]>>,
 }
 
 impl AccessibilityState {
@@ -40,9 +40,9 @@ impl AccessibilityState {
         self.known.borrow().contains(&document)
     }
 
-    pub(crate) fn set_parts(&self, parts: Rc<[Rect]>) {
-        if *self.parts.borrow() != parts {
-            *self.parts.borrow_mut() = parts;
+    pub(crate) fn set_parts(&self, parts: Rc<[(u64, Rect)]>) {
+        let held = self.parts.replace(Rc::clone(&parts));
+        if held.is_empty() != parts.is_empty() {
             self.reset();
         }
     }

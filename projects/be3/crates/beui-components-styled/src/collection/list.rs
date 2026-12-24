@@ -2,7 +2,7 @@ use crate::place::Place;
 use std::hash::Hash;
 
 use super::groups::Header;
-use super::{RenameField, highlight, part_id};
+use super::{RenameField, highlight, mute, part_id};
 use crate::Length;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
@@ -184,6 +184,7 @@ where
     K: Clone + 'static,
 {
     provide_context(Place::Row);
+    mute(&handle);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
     let renaming = store(renaming);
@@ -221,7 +222,10 @@ where
                                 Some(content) => content.call(handle.clone()),
                                 None => {
                                     let item = handle.item;
-                                    let color = create_memo(|| TextColor::Default);
+                                    let color = create_memo(move || match item.with(|item| item.disabled) {
+                                        true => TextColor::Muted,
+                                        false => TextColor::Default,
+                                    });
                                     view! {
                                         <RowLabel
                                             size

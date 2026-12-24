@@ -195,9 +195,14 @@ impl Transfers {
         ]
     }
 
+    /// How many are under way.
+    pub fn len(&self) -> usize {
+        self.transfers.len() + self.reorders.len() + self.copies.len()
+    }
+
     /// Whether nothing is under way.
     pub fn is_empty(&self) -> bool {
-        self.transfers.is_empty() && self.reorders.is_empty() && self.copies.is_empty()
+        self.len() == 0
     }
 
     /// Lets go of everything under way, as another account signs in or the account signs out:

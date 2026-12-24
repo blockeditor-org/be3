@@ -864,8 +864,12 @@ impl Searching {
     }
 
     /// Records a block the index holds as it is now, for a page of a catch-up to count: only one
-    /// a pending page names, so what live edits put is not kept.
+    /// a pending page names, so what live edits put is not kept. One queued again since it was read
+    /// is recorded once it was read again.
     pub(crate) fn put(&mut self, block: Uuid) {
+        if self.dirty.contains(&block) {
+            return;
+        }
         self.caught.remove(&block);
         let mut pages = self.settle.values().flatten();
         if pages.any(|page| page.blocks.contains(&block)) {
@@ -1481,8 +1485,8 @@ async fn index(
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.search.gathered.remove(&index).unwrap_or_default()
         };
-        // One block with something to write a round: asking its type for text holds up the loop,
-        // so edits and opens queued meanwhile go first and the rest wait for the next round.
+        // One block read a round: asking its type for text or the server for its log holds up the
+        // loop, so edits and opens queued meanwhile go first and the rest wait for the next round.
         let mut again = false;
         while let Some(block) = blocks.pop_front() {
             // It changed since it was gathered: written as it was before it is read again.
@@ -1505,8 +1509,7 @@ async fn index(
                 None => Vec::new(),
             };
             // None: held back (a commit or part that could not be read), so not put.
-            let Some((put, removed)) = puts_of(peer, shared, replicas, block, &held, whole).await
-            else {
+            let Some(read) = puts_of(peer, shared, replicas, block, &held, whole).await else {
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 if whole {
                     held.search.whole.insert(block);
@@ -1527,9 +1530,13 @@ async fn index(
                 .search
                 .read(block);
             forget_let_go(peer, block);
-            if put.is_empty() && removed.is_empty() {
+            let Read::Changes(put, removed) = read else {
                 done.push(block);
                 continue;
+            };
+            if put.is_empty() && removed.is_empty() {
+                done.push(block);
+                break;
             }
             gathered.batch.put.extend(put);
             gathered.batch.removed.extend(removed);
@@ -1757,6 +1764,14 @@ fn make_indexes(
     }
 }
 
+/// What reading a block for its index found (`puts_of`).
+enum Read {
+    /// The index has nothing to take of it, told without reading it.
+    Held,
+    /// It was read: what to put, and what to remove.
+    Changes(Vec<Put>, Vec<(DocId, be_lib_search::Commit)>),
+}
+
 /// What a block's documents hold at its head: its name, and each document its type answers
 /// `search-text` with. A type that answers nothing is found by its name alone. The name is the
 /// one the indexed commit carries: a rename is a commit of its own, which reaches the indexer
@@ -1772,7 +1787,7 @@ async fn puts_of(
     block: Uuid,
     held: &[be_lib_search::Entry],
     whole: bool,
-) -> Option<(Vec<Put>, Vec<(DocId, be_lib_search::Commit)>)> {
+) -> Option<Read> {
     let Some((content_type, head)) = ({
         let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         match held.graph.get(block) {
@@ -1785,7 +1800,7 @@ async fn puts_of(
         }
     }) else {
         // Gone from the mirror and from what a catch-up named: nothing to index.
-        return Some((Vec::new(), Vec::new()));
+        return Some(Read::Held);
     };
     let caught_head = shared
         .lock()
@@ -1798,8 +1813,10 @@ async fn puts_of(
     // a newer one (an edit not sent yet); a local head that lags the server's is not used, and
     // a local head that is not a descendant (a concurrent edit not sent) is indexed once it is
     // sent. The walk of the local head's history is what it costs.
+    let mut walked = false;
     let head = match (peer.local_head(block), caught_head) {
         (Some(local), Some(listed)) if local != listed => {
+            walked = true;
             match peer.descends(local, listed).await {
                 Ok(true) => Some(local),
                 _ => Some(listed),
@@ -1810,7 +1827,7 @@ async fn puts_of(
     };
     let Some(head) = head else {
         // A block no one has written to has nothing to index.
-        return Some((Vec::new(), Vec::new()));
+        return Some(Read::Held);
     };
     // A commit that cannot be fetched now (a connection, a key) is held back: the block is not
     // put, and a catch-up that listed it does not move its watermark past it.
@@ -1821,14 +1838,18 @@ async fn puts_of(
     // A head the index already holds the block at, put in full, is not read again, only its
     // log: a commit is queued once as its replica seals it and again as it settles here (a
     // local account's), and an append or a redaction queues a block whose head stays.
-    let held_at_head = held.iter().any(|entry| {
+    let at_head = held.iter().find(|entry| {
         entry.doc.key.is_empty()
             && !entry.is_removed()
-            && !entry.partial
             && entry.commit.id == *head.hash().as_bytes()
     });
-    if held_at_head && !whole {
-        return log_puts(peer, shared, replicas, block, content_type, held).await;
+    if at_head.is_some_and(|entry| !entry.partial) && !whole {
+        let logged = be_block_type_host::kind_of(content_type).is_some_and(|kind| kind.log);
+        if !logged && !walked {
+            return Some(Read::Held);
+        }
+        let (put, removed) = log_puts(peer, shared, replicas, block, content_type, held).await?;
+        return Some(Read::Changes(put, removed));
     }
     let Ok(commit) = peer.load_head(block, head).await else {
         return None;
@@ -1872,7 +1893,9 @@ async fn puts_of(
             .entry(content_type)
             .or_default()
             .insert(block);
-        return Some((vec![put], Vec::new()));
+        // The index may hold it so at this head already.
+        let put = at_head.is_none().then_some(put);
+        return Some(Read::Changes(put.into_iter().collect(), Vec::new()));
     }
     let indexed: Vec<[u8; 32]> = held
         .iter()
@@ -1948,7 +1971,7 @@ async fn puts_of(
     let (logged, gone) = log_puts(peer, shared, replicas, block, content_type, held).await?;
     puts.extend(logged);
     removed.extend(gone);
-    Some((puts, removed))
+    Some(Read::Changes(puts, removed))
 }
 
 /// The commit a redacted log document's removal is as of: the server's clock now, after every
@@ -1976,8 +1999,8 @@ const LOG_PER_ROUND: u64 = 4 * be_block_type_host::LOG_SEARCHED as u64;
 /// The documents a block's signed log changes (`Replicas::search_log`), for a type with one: a
 /// document per entry its type says is searchable, keyed by its place (`LOG_KEY`), put or
 /// removed as of the entry that last changed it (when the server took it, which a later entry
-/// never precedes). It reads on from the furthest place the index holds a document of, a
-/// round at a time, so nothing the index holds is read again but the entries since. None when
+/// never precedes). It reads on from the entry after the furthest the index holds a document of, a
+/// round at a time, and what the index holds as it reads it is left out. None when
 /// the log could not be read now (offline with nothing kept), held back as a commit is.
 async fn log_puts(
     peer: &Arc<Peer<Store>>,
@@ -1994,7 +2017,7 @@ async fn log_puts(
         .iter()
         .filter_map(|entry| entry.doc.key.strip_prefix(LOG_KEY)?.parse::<u64>().ok())
         .max()
-        .unwrap_or(0);
+        .map_or(0, |furthest| furthest + 1);
     let start = from;
     let (mut puts, mut removed) = (Vec::new(), Vec::new());
     // What was redacted since says nothing any more, whoever redacted it, and nothing after
@@ -2039,6 +2062,10 @@ async fn log_puts(
                 time: change.arrival,
                 id: *be_lib_parts::Hash::of(change.id.as_bytes()).as_bytes(),
             };
+            let mut same = held.iter().filter(|entry| entry.doc == doc);
+            if same.any(|entry| entry.commit == commit) {
+                continue;
+            }
             match change.text {
                 Some(text) => puts.push(Put {
                     doc,

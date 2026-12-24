@@ -77,13 +77,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   whether it changed. Done when: a publish derives again only the listings that hold what it
   changed.
 
-## 69. A tab two docks deep, and its host's menu
-
-- **A tab's own host adds nothing to its menu there.** A session's tab shows its editor's menu and
-  the workspace's block entries after it, but a tab of an editor's own dock that joined the
-  session's shows the editor's entries alone, though be-sdk-api's PROTOCOL.md says the hosting
-  tab's are appended at the root. Done when: they are, or the protocol says they are not.
-
 ## 70. A slide's block as it opens
 
 - **A presentation may say a block could not be found while it opens.** `SlideStatus`
@@ -126,17 +119,3 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **It lays out every view at its first one's scale** (`ModuleRunner::ratio`, be-sdk-beui-platform),
   so its bars on the other display are laid out for the wrong pixels. Done when: each view is laid
   out at its own display's.
-
-## 77. Docks sent whole
-
-- **A change to one part of a dock sends all of it.** One tab renamed, or one window moved, sends the
-  dock's whole declaration (`dock-declaration`) or its whole layout (`dock-hosted`), found by
-  comparing it with the last, and any screen changed sends the app all of its screens
-  (`AppCall::Screens`). Only a tab's picture is left out while it is the same. Done when: each sends
-  the tabs, windows, bars and screens that changed, by their ids, and none is compared whole.
-
-## 78. Super with nothing focused
-
-- **It does nothing.** A key goes to what has the keyboard, and Super tapped alone is heard only on
-  its way there (be-sdk-root's `intercept.rs`), so on a desktop where nothing was pressed yet it
-  opens no Apps panel. Done when: it opens it whatever has the keyboard, or nothing.

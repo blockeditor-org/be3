@@ -292,9 +292,6 @@ impl Guest for Exports {
             SurfaceEvent::ChildFocused(child) => {
                 wire.call(instance, move |session| session.child_focused(child));
             }
-            SurfaceEvent::ChildGrabbed(grab) => {
-                wire.call(instance, move |session| session.child_grabbed(grab));
-            }
             SurfaceEvent::Drag(drag) => {
                 wire.call(instance, move |session| {
                     session.drag_heard(crate::DragHeard::Over(drag));

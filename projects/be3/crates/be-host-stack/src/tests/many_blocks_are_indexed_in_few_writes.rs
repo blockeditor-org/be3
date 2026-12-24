@@ -30,9 +30,8 @@ fn many_blocks_are_indexed_in_few_writes() {
             .then_some((search.blocks_written, search.batches_written))
     });
 
-    harness.stop_server();
-    wait_until("noticed the server was gone", |shared| !shared.connected);
-    harness.start_server();
+    // It hears of none of them until all are there.
+    with_shared_mut(|shared| shared.search.off = true);
     let other = Device::online(&harness);
     other.runtime.block_on(async {
         let peer = std::sync::Arc::clone(&other.peer.borrow());
@@ -49,11 +48,9 @@ fn many_blocks_are_indexed_in_few_writes() {
             .await
             .expect("the other device publishes them");
     });
-    // The host may have come back before the notes were published.
     harness.stop_server();
-    wait_until("noticed the server was gone again", |shared| {
-        !shared.connected
-    });
+    wait_until("noticed the server was gone", |shared| !shared.connected);
+    with_shared_mut(|shared| shared.search.off = false);
     harness.start_server();
     retry_now();
     let after = crate::wait_until("indexed them", |shared| {
@@ -62,5 +59,5 @@ fn many_blocks_are_indexed_in_few_writes() {
         all.then_some(search.batches_written)
     });
     let batches = after - before.1;
-    assert!(batches <= 20, "{batches} writes for 100 blocks");
+    assert!(batches <= 3, "{batches} writes for 100 blocks");
 }

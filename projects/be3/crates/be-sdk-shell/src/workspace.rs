@@ -9,7 +9,8 @@ use std::rc::Rc;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockNode, DockPane, DockTab, DockWindow, DockWindowPlace, DockingLayout, TabId,
+    DockEntry, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
+    DockingLayout, TabId,
 };
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
@@ -24,7 +25,7 @@ use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTa
 use uuid::Uuid;
 
 use super::dialogs::OpenDialog;
-use super::host_panel::{HostPanelView, panel_icon, panel_tab, panel_window, tab_panel};
+use super::host_panel::{HostPanelView, panel_icon, panel_size, panel_tab, tab_panel};
 use super::panel::BlockPanel;
 use super::program::{Heard, Program, Programs, listed_windows};
 use super::saved::{self, ClosedView, ClosedViews, MAX_CLOSED_VIEWS, SavedLayout, SavedTitles};
@@ -1504,6 +1505,7 @@ pub fn BlockTab(
     bar: Option<BuildFn<NodeId>>,
     #[prop(default = None)] preview: Prop<Option<ChildTarget>>,
     on_details: Callback<()>,
+    #[prop(default = false)] may_hide: bool,
 ) -> DockEntry {
     let title = workspace.tab_title(tab);
     let icon = workspace.tab_glyph(tab);
@@ -1520,7 +1522,7 @@ pub fn BlockTab(
             .map(|item| format!("block:{}", item.block_type))
     });
     view! {
-        <DockTab id=tab title icon unread group on_close={move || workspace.close(tab)}>
+        <DockTab id=tab title icon unread group may_hide on_close={move || workspace.close(tab)}>
             <BlockPanel workspace={workspace} tab bar={move || bar.call(())} preview on_details />
         </DockTab>
     }
@@ -1531,7 +1533,7 @@ pub fn PanelWindow(workspace: Workspace, panel: HostPanel) -> DockNode {
     let key = format!("panel.{panel:?}");
     let editor = workspace.editor();
     view! {
-        <DockWindow id={key.clone()} rect={panel_window(panel)}>
+        <DockWindow id={key.clone()} opens={DockWindowOpening::Sized(panel_size(panel))}>
             <DockPane id={key}>
                 <DockTab
                     id={panel_tab(panel)}

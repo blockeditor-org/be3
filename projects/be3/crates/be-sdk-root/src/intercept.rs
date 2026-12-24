@@ -22,7 +22,7 @@
 
 use be_lib_layers::{LayerId, Surface};
 use be_lib_ui_types::KeyChord;
-use be_lib_ui_types::input::{Input, Key, KeyPress, Modifiers};
+use be_lib_ui_types::input::{Input, Key, KeyPress, Modifiers, Timed};
 use be_sdk_api::ScreenId;
 
 use crate::{Delivery, Embedding, app_surface, asks};
@@ -207,13 +207,19 @@ impl Embedding {
     /// What `routed`, the deliveries one event of `window`'s made, become: what reached the
     /// root's own layer that the intercepting screen took and the root did not is handed on in
     /// its place. An event that changed the `modifiers` (with when) tells the screen holding a
-    /// chord those it let go of after it.
+    /// chord those it let go of after it. A tap that `event` ends is the screen's whatever has the
+    /// keyboard, or nothing.
     pub(crate) fn hand_intercepted(
         &mut self,
         window: Option<u64>,
+        event: &Timed,
         routed: Vec<Delivery>,
-        modifiers: Option<(Modifiers, Option<u64>)>,
     ) -> Vec<Delivery> {
+        let Timed { input, time } = event;
+        let modifiers = match input {
+            Input::Modifiers(modifiers) => Some((*modifiers, *time)),
+            _ => None,
+        };
         let compositor = self.windows.compositor();
         let to = self.hand_to(window);
         if let Some((at, layer)) = self.intercepting.taken_back
@@ -233,10 +239,25 @@ impl Embedding {
             true => self.hearer(window),
             false => Hearer::default(),
         };
+        let held = self.windows.modifiers(window);
+        let tap = self.intercepting.tap(window, input, held);
+        let tap = tap.filter(|_| !focus.every_key && self.own_capturing(window).is_none());
         let before = self.intercepting.taken_back.take();
-        let mut handed = self
-            .intercepting
-            .hand(window, compositor, to, focus, routed, modifiers);
+        let mut handed = Vec::new();
+        if let Some((tap, Handed::Screen(target, surface))) = tap.zip(to.screen) {
+            handed.push(Delivery {
+                target,
+                surface,
+                input: Input::InterceptedTap(tap),
+                time: *time,
+                modifiers: held,
+                over: None,
+            });
+        }
+        handed.extend(
+            self.intercepting
+                .hand(window, compositor, to, focus, routed, modifiers),
+        );
         match self.intercepting.taken_back {
             Some(_) => handed.extend(self.windows.take_back(window)),
             None => self.intercepting.taken_back = before,
@@ -303,17 +324,6 @@ impl Intercepting {
         let to_focus = focus.at.map(|(id, surface)| Handed::Focus(id, surface));
         let mut out = Vec::with_capacity(routed.len());
         for delivery in routed {
-            if let Some(tap) = self.tap(window, &delivery)
-                && let Some(Handed::Screen(target, surface)) = to.screen
-                && !focus.every_key
-            {
-                out.push(Delivery {
-                    target,
-                    surface,
-                    input: Input::InterceptedTap(tap),
-                    ..delivery.clone()
-                });
-            }
             let Input::Key(stroke) = &delivery.input else {
                 out.push(delivery);
                 continue;
@@ -449,18 +459,18 @@ impl Intercepting {
 }
 
 impl Intercepting {
-    /// The key whose tap `delivery` ends in `window`, if it does and the screen intercepts its
-    /// taps: its release after it was pressed alone, with nothing pressed, scrolled or touched
+    /// The key whose tap `event` ends in `window`, with `held` held, if it does and the screen
+    /// intercepts its taps: its release after it was pressed alone, with nothing pressed, scrolled or touched
     /// since, as beui-core counts a tap.
-    fn tap(&mut self, window: Option<u64>, delivery: &Delivery) -> Option<Key> {
+    fn tap(&mut self, window: Option<u64>, event: &Input, held: Modifiers) -> Option<Key> {
         let tapping = self.tapping.iter().position(|(at, _)| *at == window);
-        match &delivery.input {
+        match event {
             Input::Key(stroke) if stroke.pressed && !stroke.repeat => {
                 if let Some(at) = tapping {
                     self.tapping.remove(at);
                 }
                 let key = stroke.key?;
-                if key.is_modifier() && alone(key, delivery.modifiers) {
+                if key.is_modifier() && alone(key, held) {
                     self.tapping.push((window, key));
                 }
                 None

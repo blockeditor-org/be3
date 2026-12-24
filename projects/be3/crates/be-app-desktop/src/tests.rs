@@ -11,7 +11,7 @@ use be_sdk_beui::{
     AudioOutput, BlockInfo, BlockParent, ChildContent, ChildId, DisplaysWatch, EditorHost,
     EndingAnswer, EpaperWatch, HostDisplay, HostImage, HostProgram, HostWindow, HostWindowId,
     IncomingNotification, KeyboardLayout, KeyboardLayouts, KeyboardLayoutsWatch, MediaLevel,
-    MediaLevels, MediaRequest, MediaWatch, MenuAsk, NotificationInbox, NotificationRequest,
+    MediaLevels, MediaRequest, MediaWatch, NotificationInbox, NotificationRequest,
     NotificationSignal, NotificationsWatch, OwnedEditor, PickableWindow, Picture, PlayerCommand,
     PowerAction, PowerAvailability, PowerWatch, ProgramAction, ProgramCatalog, ProgramsWatch,
     SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch,
@@ -72,7 +72,6 @@ mod a_program_tile_whose_name_is_cut_short_shows_it_whole_on_hover;
 mod a_programs_dialog_that_resizes_itself_still_points_at_its_windows_tab;
 mod a_programs_modal_dialog_points_at_its_windows_tab_and_dims_it;
 mod a_programs_window_given_a_parent_later_becomes_its_dialog_and_back;
-mod a_programs_window_menu_opens_where_it_asked_and_hides_or_closes_it;
 mod a_programs_window_shows_its_icon_on_its_chip_and_tab;
 mod a_query_no_program_matches_runs_as_a_command;
 mod a_query_runs_as_a_command_only_once_the_host_names_a_shell;
@@ -91,7 +90,6 @@ mod a_volume_key_shows_the_level_the_host_reports_until_it_fades;
 mod a_volume_louder_than_full_shows_how_much_louder;
 mod a_window_from_last_time_on_a_host_that_picks_is_picked_into_its_placeholder;
 mod a_window_holding_one_tab_closes_from_its_tab_and_its_bar;
-mod a_window_its_program_minimizes_is_hidden;
 mod a_window_its_program_raises_comes_in_front_with_the_keyboard;
 mod a_window_launched_from_a_placeholder_takes_its_place;
 mod a_window_that_rings_the_bell_flashes_its_chip;
@@ -201,16 +199,8 @@ struct TestWindow {
     icon: Option<HostImage>,
     raised: u64,
     rung: u64,
-    minimized: u64,
     origin: WindowOrigin,
     note: Option<String>,
-    menu: Option<WindowMenu>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct WindowMenu {
-    asked: u64,
-    at: Vec2,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -220,10 +210,8 @@ struct Reported {
     group: String,
     raised: u64,
     rung: u64,
-    minimized: u64,
     fullscreen: bool,
     notice: Option<String>,
-    menu: Option<MenuAsk>,
     intrinsic: Option<Vec2>,
 }
 
@@ -331,13 +319,8 @@ impl Fixture {
             group: window.program_id.clone(),
             raised: window.raised + self.raises.get(&window.id.0).copied().unwrap_or_default(),
             rung: window.rung,
-            minimized: window.minimized,
             fullscreen: window.fullscreen.is_some(),
             notice: window.note.clone(),
-            menu: window.menu.map(|menu| MenuAsk {
-                asked: menu.asked,
-                at: Pos2::ZERO + menu.at,
-            }),
             intrinsic: (window.size.x >= 1.0 && window.size.y >= 1.0).then_some(window.size),
         }
     }
@@ -368,10 +351,8 @@ impl Fixture {
                 held.group = Some(status.group);
                 held.raised = status.raised;
                 held.rung = status.rung;
-                held.minimized = status.minimized;
                 held.state.presents = status.fullscreen;
                 held.notice = status.notice;
-                held.menu_asked = status.menu;
                 held.state.intrinsic = status.intrinsic.map(|size| be_sdk_beui::Vec2 {
                     x: size.x,
                     y: size.y,
@@ -912,10 +893,8 @@ fn host_window(id: u64, focused: bool) -> TestWindow {
         icon: None,
         raised: 0,
         rung: 0,
-        minimized: 0,
         origin: Default::default(),
         note: None,
-        menu: None,
     }
 }
 

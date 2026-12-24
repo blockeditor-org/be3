@@ -44,7 +44,6 @@ pub(crate) struct Escapes {
     next: u64,
     pub(crate) paintings: Vec<(WindowId, Painting)>,
     asked: Vec<NodeOf<OverlayNode>>,
-    regrouped: bool,
 }
 
 impl Escapes {
@@ -73,10 +72,6 @@ impl Escapes {
 
     pub(crate) fn paints_into(&self, window: WindowId) -> bool {
         self.held.iter().any(|escape| escape.paint == window)
-    }
-
-    pub(crate) fn take_regrouped(&mut self) -> bool {
-        std::mem::take(&mut self.regrouped)
     }
 }
 
@@ -149,19 +144,23 @@ impl Document {
             .collect();
         let open: Vec<NodeOf<OverlayNode>> =
             layers.iter().filter_map(|layer| layer.overlay).collect();
-        let returned =
-            self.escapes.held.iter().any(|escape| {
-                !escaping.contains(&escape.overlay) && open.contains(&escape.overlay)
-            });
+        // The overlays whose layer is another view of the accessibility tree than it was.
+        let mut regrouped: Vec<NodeId> = self
+            .escapes
+            .held
+            .iter()
+            .map(|escape| escape.overlay)
+            .filter(|overlay| !escaping.contains(overlay) && open.contains(overlay))
+            .map(|overlay| overlay.id())
+            .collect();
         self.escapes
             .held
             .retain(|escape| escaping.contains(&escape.overlay));
-        let mut regrouped = returned;
         for overlay in escaping {
             if self.escapes.paint_window(overlay).is_some() {
                 continue;
             }
-            regrouped |= self.accessibility_tree.borrow().describes(overlay.id());
+            regrouped.push(overlay.id());
             self.escapes.next += 1;
             let id = self.escapes.next;
             self.escapes.held.push(Escape {
@@ -171,7 +170,7 @@ impl Document {
                 shown: None,
             });
         }
-        self.escapes.regrouped |= regrouped;
+        self.accessibility_tree.borrow_mut().regroup(&regrouped);
     }
 
     fn escape_id(&self, overlay: NodeOf<OverlayNode>) -> Option<u64> {

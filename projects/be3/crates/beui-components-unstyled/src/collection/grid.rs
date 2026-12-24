@@ -6,7 +6,8 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 
 /// The [`Collection`](super::Collection) it is placed in as tiles in rows that wrap: `keys` are
-/// one container's children, which its face lays out in a wrapping `List`.
+/// one container's children, which its face lays out in a wrapping `List`, or in rows of its own
+/// (a table's cells) where nothing is dropped among them.
 ///
 /// Left and Right move along the tiles, Up and Down to the nearest one in the row above or below
 /// as they wrapped, Home and End to the first and last, PageUp and PageDown a scroll's height of

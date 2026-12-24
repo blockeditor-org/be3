@@ -2,6 +2,7 @@ use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
 
+mod a_carry_let_go_as_it_is_placed_tells_the_places_it_held;
 mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
 mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
 mod an_app_owes_its_root_only_what_is_due_now;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::dock::{DockPane, DockTab, DockWindow, DockingLayout};
+use crate::dock::{DockPane, DockTab, DockWindow, DockWindowOpening, DockingLayout};
 use crate::dock_host::unstyled::DockApi;
 use crate::geometry::vec2;
 
@@ -19,7 +19,7 @@ fn a_window_with_tabs_in_a_sidebar_has_no_title_bar() {
                     </DockPane>
                     <DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(80.0, 60.0), vec2(520.0, 320.0))}
+                        opens={DockWindowOpening::At(Rect::from_min_size(pos2(80.0, 60.0), vec2(520.0, 320.0)))}
                     >
                         <DockPane id="side" vertical=true>
                             <DockTab id=2u64 title="Tab 2">

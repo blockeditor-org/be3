@@ -15,7 +15,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -72,6 +72,8 @@ pub(crate) enum Output {
     Kept(Arc<Mutex<Vec<u8>>>),
     /// Kept, and written to the host's stream.
     Tee(Arc<Mutex<Vec<u8>>>),
+    /// As `Tee`, but for the lines the host's stream does without.
+    TeeWithout(Arc<Mutex<Vec<u8>>>, Arc<Mutex<LinesWithout>>),
 }
 
 impl Output {
@@ -95,8 +97,11 @@ impl Output {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .extend_from_slice(bytes),
-            Self::Tee(kept) => {
-                echo(bytes);
+            Self::Tee(kept) | Self::TeeWithout(kept, _) => {
+                match self {
+                    Self::TeeWithout(_, lines) => echo(&lock(lines).write(bytes)),
+                    _ => echo(bytes),
+                }
                 kept.lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .extend_from_slice(bytes);
@@ -104,14 +109,63 @@ impl Output {
         }
     }
 
+    /// Writes the line it still holds back: nothing more is written to it.
+    pub(crate) fn finish(&self, stdout: bool) {
+        if let Self::TeeWithout(_, lines) = self {
+            let left = lock(lines).finish();
+            Self::Inherited.write(stdout, &left);
+        }
+    }
+
     /// What it kept, as text.
     pub(crate) fn contents(&self) -> String {
         match self {
-            Self::Kept(kept) | Self::Tee(kept) => {
+            Self::Kept(kept) | Self::Tee(kept) | Self::TeeWithout(kept, _) => {
                 String::from_utf8_lossy(&kept.lock().unwrap_or_else(PoisonError::into_inner))
                     .into_owned()
             }
             Self::Dropped | Self::Inherited => String::new(),
+        }
+    }
+}
+
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What a guest writes without the lines starting with `start`, a whole line at a time: the test
+/// harness writes one in pieces.
+pub(crate) struct LinesWithout {
+    start: &'static str,
+    line: Vec<u8>,
+}
+
+impl LinesWithout {
+    pub(crate) fn new(start: &'static str) -> Self {
+        Self {
+            start,
+            line: Vec::new(),
+        }
+    }
+
+    /// The lines `written` ends, but for those left out.
+    pub(crate) fn write(&mut self, written: &[u8]) -> Vec<u8> {
+        let mut ended = Vec::new();
+        for piece in written.split_inclusive(|byte| *byte == b'\n') {
+            self.line.extend_from_slice(piece);
+            if piece.ends_with(b"\n") {
+                ended.extend(self.finish());
+            }
+        }
+        ended
+    }
+
+    /// The line it holds, ended or not, unless it is left out.
+    pub(crate) fn finish(&mut self) -> Vec<u8> {
+        let line = std::mem::take(&mut self.line);
+        match line.starts_with(self.start.as_bytes()) {
+            true => Vec::new(),
+            false => line,
         }
     }
 }

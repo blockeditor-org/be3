@@ -7,7 +7,10 @@ fn a_window_declared_hidden_opens_hidden_and_unfocused_until_shown() {
     let focused = state.focused_tab();
     let window = |key: &str, tab: u64, hidden: bool| DockSpecWindow {
         key: key.to_owned(),
-        rect: Rect::from_min_size(Pos2::new(40.0, 30.0), Vec2::new(320.0, 240.0)),
+        opens: DockWindowOpening::At(Rect::from_min_size(
+            Pos2::new(40.0, 30.0),
+            Vec2::new(320.0, 240.0),
+        )),
         placed: None,
         hidden,
         root: Some(pane(key, &[tab])),
