@@ -7,7 +7,7 @@ use super::*;
 
 /// A block set aside as this account lost access to it, whose summary then says it may edit it
 /// again, moves `unsent_revision` though nothing more is set aside: the unsent list offers to
-/// restore it (`UnsentBlock::offerable`) only once the host reads it again. Its kept edits
+/// restore it (`UnsentBlock::access`) only once the host reads it again. Its kept edits
 /// changing, going aside or being dropped move it too; forgetting it does nothing, as a block set
 /// aside is not forgotten.
 #[test]
