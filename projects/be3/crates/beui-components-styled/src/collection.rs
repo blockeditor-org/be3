@@ -126,6 +126,7 @@ fn RenameField(height: Prop<Size>, padding: Space) -> NodeId {
 /// is carried would drop into it.
 fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Option<Border>>) {
     let CollectionEntryHandle {
+        item,
         selected,
         current,
         landing,
@@ -133,16 +134,21 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
         active,
         ..
     } = *handle;
-    let fill = create_memo(
-        move || match (selected.get(), hovered.get(), active.get()) {
+    let fill = create_memo(move || {
+        let enabled = item.with(|item| !item.disabled);
+        match (
+            selected.get(),
+            enabled && hovered.get(),
+            enabled && active.get(),
+        ) {
             (_, _, true) => ColorRole::State(StateShade::Pressed),
             (true, true, _) => ColorRole::State(StateShade::AccentSoftHover),
             (true, false, _) => ColorRole::AccentSoft,
             (false, true, _) => ColorRole::State(StateShade::Hover),
             (false, false, _) if current.get() => ColorRole::Control,
             (false, false, _) => ColorRole::None,
-        },
-    );
+        }
+    });
     let border = create_memo(move || {
         landing
             .get()

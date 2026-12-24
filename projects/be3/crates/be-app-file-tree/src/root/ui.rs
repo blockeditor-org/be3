@@ -91,6 +91,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             depth: zoom.depth(row.as_ref().map_or(0, |row| row.depth)),
             expandable: row.as_ref().is_some_and(|row| row.expandable),
             expanded: row.as_ref().is_some_and(|row| row.expanded),
+            ..CollectionItem::default()
         }
     };
 

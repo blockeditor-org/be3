@@ -129,10 +129,17 @@ where
     let editing = root.editing.memo(named.clone());
     let buries_current = arrangement.buried.memo(named.clone());
     let landing = arrangement.landing.memo(named);
+    let disabled = move || item.with_untracked(|item| item.disabled);
     let click = Callback::new(move |press: PointerPress| {
-        root.click(&key.value(), press.clicks, press.modifiers);
+        if !disabled() {
+            root.click(&key.value(), press.clicks, press.modifiers);
+        }
     });
-    let open_beside = Callback::new(move |()| root.open(&key.value(), 1, true));
+    let open_beside = Callback::new(move |()| {
+        if !disabled() {
+            root.open(&key.value(), 1, true);
+        }
+    });
     let toggle = Callback::new(move |()| {
         let key = key.with(K::clone);
         root.focus(key.clone());
@@ -143,7 +150,7 @@ where
     });
     // Its name being typed, it stays where it is: a drag there selects the text.
     let lift = root.drag.map(|drag| {
-        Func::new(move |()| match editing.get_untracked() {
+        Func::new(move |()| match editing.get_untracked() || disabled() {
             true => None,
             false => untrack(|| root.lift(drag, &key.value())),
         })
@@ -187,6 +194,10 @@ where
                 on_activate={move || root.choose(&key.value(), 2)}
                 on_key={move |press: KeyPress| {
                     let key = key.with(K::clone);
+                    // One disabled with the keyboard on it only lets it go on.
+                    if disabled() {
+                        return arrangement.key_press.call((key, press));
+                    }
                     let held = press.modifiers;
                     if press.key == Key::Enter && commanded(held) && !held.shift && !held.alt {
                         if press.pressed && !press.repeat {
@@ -256,6 +267,7 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
         click,
         open_beside,
         editing,
+        item,
         dragged,
         hovered,
         active,
@@ -285,7 +297,7 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
             presses={press.presses()}
             on_pointer={press.on_pointer()}
             leaves_controls=true
-            cursor=CursorIcon::PointingHand
+            cursor={move || item.with(|item| (!item.disabled).then_some(CursorIcon::PointingHand))}
             on_hover_change={hovered}
         >
             {children}

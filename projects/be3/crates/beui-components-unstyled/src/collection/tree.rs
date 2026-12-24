@@ -5,7 +5,7 @@ use be_lib_stable_hash::HashMap;
 use super::entry::CollectionEntryRoot;
 use super::{CollectionEntriesHandle, CollectionItem, CollectionRoot, Layout, RowDrop};
 use crate::button::{Button, ButtonHandle};
-use crate::roving::{Navigation, Roving, RovingLayout, RovingOptions};
+use crate::roving::{Navigation, Roving, RovingLayout};
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -45,7 +45,7 @@ where
                 .find(|key| keys.contains(key))
         })
     });
-    let roving = Roving::new(keys, root.tab_stop(keys), RovingOptions::default());
+    let roving = root.roving(keys);
     // The rows part among the siblings of a drop: the group its gap is in.
     let group = create_signal(Vec::new());
     root.arrange(
