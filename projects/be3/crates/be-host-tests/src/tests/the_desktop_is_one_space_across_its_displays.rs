@@ -63,7 +63,7 @@ fn the_desktop_is_one_space_across_its_displays() {
     let state = host.run(&["state", "in", &second]);
     assert!(state.contains("cursor Grab"), "over the grip: {state}");
     assert!(host.run(&["state"]).contains("cursor Default"));
-    let filter = host.place("TextInput \"Filter files\"");
+    let filter = host.place("SearchInput \"Filter files\"");
     let point = |(x, y, width, height): (f32, f32, f32, f32)| {
         format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
     };

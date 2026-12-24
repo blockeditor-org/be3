@@ -74,7 +74,7 @@ export default async function (test) {
     await test.drive("wait", "#picker.more");
     await press(test, "#picker.more");
     // The root's picker lists the types as rows that each make one.
-    const chat = 'Button "Chat" #picker.more.';
+    const chat = 'ListBoxOption "Chat" #picker.item.';
     await test.drive("wait", chat);
     await press(test, chat);
     await test.drive("wait", 'TextInput "Name" value="Chat"');

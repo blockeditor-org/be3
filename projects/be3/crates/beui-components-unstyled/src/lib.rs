@@ -108,8 +108,8 @@ pub use color_wheel::{
 };
 pub use combo_box_trigger::{ComboBoxTrigger, ComboBoxTriggerApi, ComboBoxTriggerHandle};
 pub use command_palette::{
-    CommandPalette, CommandPaletteApi, CommandPaletteItem, CommandPaletteItems, CommandPaletteList,
-    CommandPaletteRow, CommandPaletteRowHandle,
+    CommandPalette, CommandPaletteApi, CommandPaletteEntry, CommandPaletteItem,
+    CommandPaletteItems, CommandPaletteList, CommandPaletteRow, CommandPaletteRowHandle,
 };
 pub use container::{Container, ContainerSize, container_size, narrower_than, shorter_than};
 pub use context_menu::{

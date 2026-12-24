@@ -15,7 +15,7 @@ fn makes_a_block_its_expanded_picker_offers() {
     host.click("#picker.more");
     host.run(&["settle"]);
     host.snapshot("be_root_shows_its_pickers_card_of_every_type");
-    host.click("Button \"Chat\" #picker.more.");
+    host.click("ListBoxOption \"Chat\" #picker.item.");
     host.wait(NAME);
     host.key("Enter");
     host.gone(NAME);

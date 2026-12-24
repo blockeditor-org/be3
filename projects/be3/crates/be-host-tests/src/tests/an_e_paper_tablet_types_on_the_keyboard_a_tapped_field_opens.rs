@@ -15,14 +15,14 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
     host.run(&["settle"]);
     host.gone("#keyboard.close");
     host.run(&["tap", "#desktop.apps.sessions.new"]);
-    host.wait("TextInput \"Filter files\"");
+    host.wait("SearchInput \"Filter files\"");
     host.gone("#keyboard.close");
-    host.run(&["tap", "TextInput \"Filter files\""]);
+    host.run(&["tap", "SearchInput \"Filter files\""]);
     host.wait("#keyboard.close");
     for key in ["t", "e", "a"] {
         host.run(&["tap", &format!("Button \"{key}\"")]);
     }
-    host.wait("TextInput \"Filter files\" value=\"tea\" focused");
+    host.wait("SearchInput \"Filter files\" value=\"tea\" focused");
     host.snapshot("an_e_paper_tablet_types_on_the_on_screen_keyboard");
 
     host.run(&["tap", "Button \"Clear\""]);
@@ -33,16 +33,16 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
     host.run(&["tap", NEW_IN_MY_FILES]);
     host.wait("#picker.more");
     host.run(&["tap", "#picker.more"]);
-    host.wait("TextInput \"Search\" focused");
+    host.wait("SearchInput \"Search block types\" focused");
     host.run(&["settle"]);
     host.gone("#keyboard.close");
-    host.run(&["tap", "TextInput \"Search\""]);
+    host.run(&["tap", "SearchInput \"Search block types\""]);
     host.wait("#keyboard.close");
     for key in ["t", "e", "x", "t"] {
         host.run(&["tap", &format!("Button \"{key}\"")]);
     }
     host.run(&["settle"]);
-    host.run(&["tap", "Button \"Text\" #picker.more."]);
+    host.run(&["tap", "ListBoxOption \"Text\" selected #picker.item."]);
     host.gone("#picker.search");
     host.run(&["tap", "#keyboard.close"]);
     host.gone("#keyboard.close");

@@ -146,7 +146,7 @@ pub use reorder::{LIFT_DROP, Reorder, ReorderEntry};
 pub use root::Root;
 pub use row::RowTrailing;
 pub use scroll::Scroll;
-pub use search_list::SearchList;
+pub use search_list::{SearchField, SearchList, SearchResult, SearchResults};
 pub use segmented_control::SegmentedControl;
 pub use select::Select;
 pub use selectable_text::SelectableText;
