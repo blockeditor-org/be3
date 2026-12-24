@@ -53,7 +53,9 @@ fn an_open_menu_that_starts_or_stops_escaping_is_all_a_reader_is_told_of() {
                     >
                         <Frame @test_id="menu" width=80.0 height=100.0>
                             <List spacing=0.0>
-                                <ForEach value={move || (0..ITEMS).collect::<Vec<_>>()}>|item: usize|
+                                <ForEach
+                                    value={move || (0..ITEMS).collect::<Vec<_>>()}
+                                >|item: usize|
                                     <Text>{format!("item {item}")}</Text>
                                 </ForEach>
                             </List>
