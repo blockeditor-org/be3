@@ -116,11 +116,13 @@ fn the_desktop_is_one_space_across_its_displays() {
     host.run(&["settle"]);
     host.pause(1000);
     let back = host.place(&grip);
-    assert!(holds(back, (1000.0, 300.0)), "back on the first: {back:?}");
+    // Most of it is still on the second display, which describes it whole, in its own points.
+    let let_go = (1000.0 - 1100.0, 300.0);
+    assert!(holds(back, let_go), "back on the first: {back:?}");
     host.paint_window(&second);
     host.snapshot("the_desktop_is_one_space_across_its_displays");
 
-    // Most of it is still on the second display: the menu of its chip there sends it to the first.
+    // So the menu of its chip there sends it to the first.
     let tree = host.tree();
     let chip = tree
         .split_whitespace()

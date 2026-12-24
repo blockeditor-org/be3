@@ -576,6 +576,15 @@ impl Embedding {
         self.forward(told).own
     }
 
+    /// While `held`, as a window is moved or resized, no app hears of its screens' places but one
+    /// with a view anchored to one (a menu, a sheet), which follows it. The rest hear where they
+    /// went once it is let go.
+    pub fn hold_places(&self, held: bool) {
+        for app in &self.apps {
+            app.hold_places(held);
+        }
+    }
+
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
     /// its instance stops.
     pub fn remove(&mut self, instance: u64) {
@@ -1759,7 +1768,7 @@ impl Embedding {
         let origin = self.origin(window);
         // A surface drawn in several layers is all in the window of its first.
         let mut told = be_lib_stable_hash::HashSet::default();
-        let layers: Vec<(bool, Layer)> = self
+        let layers: Vec<(bool, Surface, Layer)> = self
             .windows
             .layers(space)
             .iter()
@@ -1770,7 +1779,7 @@ impl Embedding {
                 let mut shown = self.desktop.pieced(window, layer);
                 shown.transform.x -= origin.x;
                 shown.transform.y -= origin.y;
-                (focused == Some(layer.surface), shown)
+                (focused == Some(layer.surface), layer.surface, shown)
             })
             .collect();
         let mut nodes = Vec::new();
@@ -1784,7 +1793,7 @@ impl Embedding {
         // graft's focus counts only while its screen has the keyboard, `has_keyboard`): of
         // those, the one grafted last, drawn over the rest, holds it.
         let mut inner = None;
-        for (focused, layer) in &layers {
+        for &(focused, own, ref layer) in &layers {
             // A surface's pixel (0, 0) is drawn at its layer's origin: each screen and each of
             // the root's own surfaces is a surface of its own.
             let placing = Placing {
@@ -1797,7 +1806,7 @@ impl Embedding {
             let grafted = match layer.surface {
                 Surface::Root(surface) => self.own_trees.get_mut(&surface).map(|(_, graft)| {
                     let full = left_out || !graft.grafted_yet();
-                    graft.grafted(placing, *focused, full)
+                    graft.grafted(placing, focused, full)
                 }),
                 Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
                     self.apps
@@ -1817,8 +1826,10 @@ impl Embedding {
             );
             children.push(grafted.root);
             nodes.extend(grafted.nodes);
-            if *focused {
-                focus = grafted.focus.or(Some(grafted.root));
+            if focused {
+                // Of a surface shown in pieces, only the piece holding the focus says it has it.
+                let whole = self.desktop.pieces(own).is_empty();
+                focus = grafted.focus.or(whole.then_some(grafted.root));
             }
             inner = grafted.focus.or(inner);
         }

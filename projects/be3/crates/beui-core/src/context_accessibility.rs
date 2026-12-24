@@ -2,10 +2,11 @@
 //! the actions asked of them, whether anything listens, and a dump kept for tests and tools.
 
 use std::cell::{Cell, Ref, RefCell};
+use std::rc::Rc;
 
 use accesskit::ActionRequest;
 use be_lib_stable_hash::HashSet;
-use beui_types::Vec2;
+use beui_types::{Rect, Vec2};
 
 use crate::accessibility::Fragment;
 use crate::program::accessibility_dump::AccessibilityDump;
@@ -26,6 +27,7 @@ pub(crate) struct AccessibilityState {
     pub(crate) known: RefCell<HashSet<u32>>,
     pub(crate) published: RefCell<HashSet<u32>>,
     pub(crate) kept: RefCell<Option<Kept>>,
+    pub(crate) parts: RefCell<Rc<[Rect]>>,
 }
 
 impl AccessibilityState {
@@ -46,6 +48,13 @@ impl AccessibilityState {
     /// Whether `document`'s whole tree was published since the last reset.
     pub(crate) fn known(&self, document: u32) -> bool {
         self.known.borrow().contains(&document)
+    }
+
+    pub(crate) fn set_parts(&self, parts: Rc<[Rect]>) {
+        if *self.parts.borrow() != parts {
+            *self.parts.borrow_mut() = parts;
+            self.reset();
+        }
     }
 
     /// Whether the accessibility tree is built.
@@ -116,6 +125,7 @@ impl AccessibilityState {
             known: RefCell::new(HashSet::default()),
             published: RefCell::new(HashSet::default()),
             kept: RefCell::new(Some(Kept::default())),
+            parts: RefCell::new(Rc::from([])),
         }
     }
 }

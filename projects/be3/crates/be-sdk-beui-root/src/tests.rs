@@ -2,5 +2,4 @@ use super::*;
 
 mod a_dialog_made_in_place_of_another_has_its_field_edit_with_the_keyboard;
 mod a_root_surface_is_drawn_again_only_where_its_texture_missed_damage;
-mod a_tree_is_cut_among_the_surfaces_its_document_is_drawn_on;
 mod what_moves_on_one_display_draws_nothing_on_the_other;

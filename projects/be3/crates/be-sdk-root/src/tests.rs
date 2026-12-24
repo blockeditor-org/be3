@@ -6,6 +6,7 @@ use super::*;
 
 mod a_press_or_escape_takes_back_an_active_child_and_a_release_does_not;
 mod a_surface_drawn_in_layers_on_two_displays_is_described_in_one_window;
+mod a_surface_shown_in_pieces_names_its_focus_in_the_one_window_showing_it;
 mod a_turned_layers_tree_is_turned_with_it;
 mod a_view_laid_out_on_whole_pixels_is_covered_by_just_those;
 mod a_window_asks_for_what_the_screens_it_shows_ask_of_theirs;

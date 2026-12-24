@@ -135,6 +135,7 @@ pub struct DockHostLayout {
     area: Signal<Rect>,
     snaps: Signal<HashMap<TabId, Snapped>>,
     areas: Signal<Vec<DockArea>>,
+    dragged_window: Signal<Option<(super::SurfaceId, Rect)>>,
     pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,
     declared: Signal<Option<Rc<Declared>>>,
@@ -199,6 +200,7 @@ impl DockHostLayout {
             area: create_signal(Rect::ZERO),
             snaps: create_signal(HashMap::default()),
             areas: create_signal(Vec::new()),
+            dragged_window: create_signal(None),
             pointed: create_signal(None),
             cleared: create_signal(None),
             declared: create_signal(None),
@@ -271,6 +273,12 @@ impl DockHostLayout {
 
     pub fn focused(&self) -> Option<TabId> {
         self.state.with(DockState::focused_tab)
+    }
+
+    /// Whether the person is moving or resizing a floating window, whose place the state has once it
+    /// is let go.
+    pub fn carries_window(&self) -> bool {
+        self.dragged_window.with(Option::is_some)
     }
 
     pub fn fullscreen(&self) -> Option<TabId> {
@@ -875,6 +883,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 reveal: layout.reveal,
                 area: layout.area,
                 areas: layout.areas,
+                dragged_window: layout.dragged_window,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
                     hosted: create_memo(move || bars_hosted.get()),
