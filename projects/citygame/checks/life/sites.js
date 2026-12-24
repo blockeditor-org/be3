@@ -1,5 +1,5 @@
 // The public places of city/sites.js: people come to every one of them, every spot in it can be reached, somebody stands behind
-// every counter, and one can walk in at each gate and out at any other without leaving the place.
+// every counter, and one can get from each gate to any other without leaving the place, on foot or in its lifts.
 census(); for (const p of PS) buildNet(p); seatSlots(); populate();
 for (const s of SITES) {
   const slots = PLACES.filter(q => q.p === s.p).flatMap(q => q.slots).filter(q => q.pl.out && siteAt(q) === s), lost = slots.filter(q => q.n < 0), acts = {};
@@ -8,7 +8,7 @@ for (const s of SITES) {
   ok(`${s.name}: people come`, Object.values(acts).reduce((a, b) => a + b, 0) > slots.length, acts);
   for (const o of OUTS) if (siteAt(o.staff) === s && o.staff.pl.out) ok(`${s.name}: ${o.shop || 'fruit'} has a keeper`, o.crew.length > 0);
   const N = NET[s.p], at = g => (s.net ? Object.values(s.net) : N.near(g[0], g[1], 4)).filter(n => Math.abs(n.y - g[2]) < .3 && Math.hypot(n.x - g[0], n.z - g[1]) < 4).sort((a, b) => Math.hypot(a.x - g[0], a.z - g[1]) - Math.hypot(b.x - g[0], b.z - g[1])), inside = n => s.net ? n.k === 'site' : s.gates.some(g => Math.abs(n.y - g[2]) < .3 && Math.hypot(n.x - g[0], n.z - g[1]) < 4) || inPoly(s.ground, n.x, n.z) && n.y < s.y1 && n.y > s.y0 - .5;
-  const from = at(s.gates[0]), been = new Set(from), Q = [...from]; while (Q.length) for (const l of Q.pop().e) { const n = N[l.to]; if (!been.has(n) && inside(n)) { been.add(n); Q.push(n); } }
+  const from = at(s.gates[0]), been = new Set(from), Q = [...from]; while (Q.length) for (const l of Q.pop().e) { const n = N[l.to]; if (!been.has(n) && inside(n)) { been.add(n); Q.push(n); } if (!Q.length) for (const h of s.hoists || []) { const [x, z] = toW(s.F, h.u, h.z), S9 = Object.values(s.net || {}).filter(n => Math.hypot(n.x - x, n.z - z) < 4 && h.y.some(y => Math.abs(n.y - y) < .3)); if (S9.some(n => been.has(n))) for (const n of S9) if (!been.has(n)) { been.add(n); Q.push(n); } } }
   ok(`${s.name}: every gate leads to every other`, s.gates.every(g => at(g).some(n => been.has(n))), s.gates.map(g => at(g).some(n => been.has(n))));
   // the width code (checks/city/widths.js), for the ways that are on no street plan
   if (!s.net) continue; const blocked = (x, y, z) => s.cols.some(b => { if (b[4] < y + .3 || b[1] > y + 2.25) return false; const [u, v] = toL(b[6], x, z); return u > b[0] && u < b[3] && v > b[2] && v < b[5]; }), bad = []; let least = 9, metres = 0;

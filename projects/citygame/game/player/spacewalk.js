@@ -19,7 +19,7 @@ function setBelow() {
 const pushHoist = (d, h) => { push(box9(d, [h.u - .78, h.at - .1, h.z - .78], [h.u + .78, h.at, h.z + .78])); h.y.forEach((y, i) => { if (h.open[i] < .8) push(box9(d, ...gateSolid(h, y))); }); };
 /** What moves down here and stands in the way. */
 function pushBelow() {
-  for (const d of SHAFTS) if (Math.hypot(P.x - d.F.x, P.z - d.F.z) < 12) for (const h of d.hoists) pushHoist(d, h);
+  for (const d of SHAFTS) if (siteNear(d, P.x, P.z, 12)) for (const h of d.hoists) pushHoist(d, h);
   for (const d of UNDER) { if (Math.abs(P.x - PLAT[d.p].cx) > 105 || P.y > 5) continue; const add = (a, b) => push(box9(d, a, b));
     for (const h of d.hoists) pushHoist(d, h);
     for (const l of d.locks) { const b = l.box; if (l.inner < .75) add([b.u0, b.y0, b.z0], [b.u1, b.y1, b.z1]); if (!l.down) add([l.hatch[0] + .02, l.y, l.z0], [l.hatch[0] + .3, l.y + 2.5, l.z1]); } // the way out is not walked: hands take over at the rail
@@ -29,7 +29,7 @@ function pushBelow() {
 const dugOut = (x, y, z) => !!underAir(x, y, z, .1) || !!siteAir(x, y, z, .1);
 const lockHere = () => { for (const d of UNDER) if (Math.abs(P.x - PLAT[d.p].cx) < 105 && P.y < 0) { const [u, z] = underL(d, P.x, P.z); for (const l of d.locks) if (Math.abs(P.y - l.y) < 1.2) { if (u > l.u0 - .05 && u < l.u1 + .4 && z > l.z0 && z < l.z1) return { l, d, u, z, in: 1 }; if (Math.hypot(u - l.u0, z - (l.box.z0 + l.box.z1) / 2) < 2.4) return { l, d, u, z, in: 0 }; } } return null; };
 const rackHere = () => { for (const d of UNDER) if (Math.abs(P.x - PLAT[d.p].cx) < 105 && P.y < 0) { const [u, z] = underL(d, P.x, P.z); for (const l of d.locks) if (Math.abs(P.y - l.y) < 1.2) { const [su, sz, r] = l.suits, c = Math.cos(r * HPI), s = Math.sin(r * HPI), du = u - su, dz = z - sz, a = du * c - dz * s, b = du * s + dz * c; if (Math.abs(a) < 1.9 && b > 0 && b < 1.5) return l; } } return null; };
-const hoistHere = () => { for (const d of [...UNDER, ...SHAFTS]) if (d.F ? Math.hypot(P.x - d.F.x, P.z - d.F.z) < 12 : Math.abs(P.x - PLAT[d.p].cx) < 105 && P.y < 4) { const [u, z] = underL(d, P.x, P.z); for (const h of d.hoists) { if (inBox9(u, z, h) && Math.abs(P.y - h.at) < .5) return { h, on: 1 }; const n = [[0, 1], [1, 0], [0, -1], [-1, 0]][h.side], i = h.y.findIndex(y => Math.abs(P.y - y) < .6); if (i >= 0 && Math.hypot(u - h.u - n[0] * 1.4, z - h.z - n[1] * 1.4) < 1.1) return { h, on: 0, i }; } } return null; };
+const hoistHere = () => { for (const d of [...UNDER, ...SHAFTS]) if (d.F ? siteNear(d, P.x, P.z, 12) : Math.abs(P.x - PLAT[d.p].cx) < 105 && P.y < 4) { const [u, z] = underL(d, P.x, P.z); for (const h of d.hoists) { if (inBox9(u, z, h) && Math.abs(P.y - h.at) < .5) return { h, on: 1 }; const n = [[0, 1], [1, 0], [0, -1], [-1, 0]][h.side], i = h.y.findIndex(y => Math.abs(P.y - y) < .6); if (i >= 0 && Math.hypot(u - h.u - n[0] * 1.4, z - h.z - n[1] * 1.4) < 1.1) return { h, on: 0, i }; } } return null; };
 /** Where a lift goes from here: with more than two stops, down for whoever looks down, else up. */
 const nextStop = h => { const i = h.y.indexOf(h.at), n = h.y.length; return h.y[i === 0 ? 1 : i === n - 1 ? n - 2 : i + (P.pitch < -.3 ? -1 : 1)]; };
 /** What E or a click would do here, in words, or null. */
@@ -86,7 +86,7 @@ function showsBelow(d) {
 }
 const DRAWN9 = { was: new Float64Array(96), n: 0, moved: false }, note9 = v => { const q = DRAWN9; if (q.was[q.n] !== v) { q.was[q.n] = v; q.moved = true; } q.n++; };
 const lampOf = l => l.no > 0 ? Math.floor(l.no * 6) & 1 ? 0xff4a3a : 0x5a1a14 : l.air === 1 ? 0x5fe08a : l.air ? 0xffb35a : 0xff4a3a;
-const showsShaft = d => Math.hypot(camera.position.x - d.F.x, camera.position.z - d.F.z) < 30;
+const showsShaft = d => siteNear(d, camera.position.x, camera.position.z, 30);
 /** Has anything of it changed since it was last drawn? */
 function movedBelow() {
   DRAWN9.n = 0; DRAWN9.moved = !!P.hull; note9(P.hull ? 1 : 0); for (const d of SHAFTS) { const on = showsShaft(d); note9(on ? 1 : 0); if (on) for (const h of d.hoists) { note9(h.at); note9(h.moving ? 1 : 0); h.open.forEach(note9); } } for (const d of UNDER) { const on = showsBelow(d); note9(on ? camera.position.y < 1 ? 2 : 1 : 0); if (!on) continue; for (const h of d.hoists) { note9(h.at); note9(h.open[0]); note9(h.open[1]); note9(h.moving ? 1 : 0); } for (const l of d.locks) { note9(l.inner); note9(l.outer); note9(lampOf(l)); note9(l.n); } } return DRAWN9.moved;
