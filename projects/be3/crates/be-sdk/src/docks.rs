@@ -12,7 +12,6 @@ use crate::host::Pushed;
 
 #[derive(Default)]
 pub(crate) struct Docks {
-    used: bool,
     declared: HashMap<ViewId, Option<DockDeclaration>>,
     sent: HashMap<ViewId, Option<DockDeclaration>>,
     requests: Vec<(ViewId, DockRequest)>,
@@ -25,7 +24,6 @@ pub(crate) struct Docks {
 impl EditorHost {
     pub fn declare_dock(&self, view: ViewId, declaration: Option<DockDeclaration>) {
         let mut docks = self.docks.borrow_mut();
-        docks.used = true;
         docks.declared.insert(view, declaration);
         drop(docks);
         self.changed_docks();
@@ -38,7 +36,6 @@ impl EditorHost {
 
     pub fn request_dock(&self, view: ViewId, request: DockRequest) {
         let mut docks = self.docks.borrow_mut();
-        docks.used = true;
         if matches!(request, DockRequest::Restore(_)) {
             *docks.restores.entry(view).or_default() += 1;
         }
@@ -91,14 +88,12 @@ impl EditorHost {
     }
 
     pub fn host_child_dock(&self, child: ChildId, hold: DockHold) {
-        self.mark_docks_used();
         if self.child_docks.borrow_mut().host(child, hold) {
             self.changed_docks();
         }
     }
 
     pub fn close_child_dock_tab(&self, child: ChildId, tab: DockTabPath) {
-        self.mark_docks_used();
         self.child_docks.borrow_mut().close(child, tab);
         self.changed_docks();
     }
@@ -120,7 +115,6 @@ impl EditorHost {
                 },
                 DockUpdate::Close(close) => docks.closed.push((close.view, close.tab)),
                 DockUpdate::Child(child) => {
-                    docks.used = true;
                     self.child_docks.borrow_mut().hear_child(child);
                 }
                 DockUpdate::ChildRequest(request) => {
@@ -133,16 +127,8 @@ impl EditorHost {
         self.waker().wake();
     }
 
-    pub(crate) fn uses_docks(&self) -> bool {
-        self.docks.borrow().used
-    }
-
     pub(crate) fn hosting_children(&self) -> Vec<ChildId> {
         self.child_docks.borrow().hosting()
-    }
-
-    pub(crate) fn mark_docks_used(&self) {
-        self.docks.borrow_mut().used = true;
     }
 
     pub(crate) fn take_dock_messages(&self, instance: EditorInstanceId) -> Vec<DockMessage> {

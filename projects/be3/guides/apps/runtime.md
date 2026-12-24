@@ -563,8 +563,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
     (`be_sdk_root::closes_answered`), then on the stack's instance, and once that takes a while says
     for what, with a way to close anyway. After half a minute the root gives up on the close and takes the grant back; a
     toast says the app's last changes may be lost, as when it stops without answering;
-  - what the root shows of an editor's children, what it saw of them and what its docks have
-    for the editor, the instance tells the editor (`show-children`, `tell-placer`, `dock`;
+  - what the root shows of an editor's children and what it saw of them the instance tells
+    the editor (`show-children`, `tell-placer`;
     projects/be3/guides/apps/children.md, Under a root).
 
   The grants of an instance that stops end with it, so its editors detach from their blocks'
@@ -717,8 +717,13 @@ input for a screen it was never given.
 ### What an opening editor shows
 
 An editor's first word is followed by more: its placer's header takes its menu, its dock joins
-the placer's, and it draws its tabs and bars in the room those leave. No frame waits for that, as
-everything else in the window would wait with it, input included. What keeps it to few frames is
+the placer's, and it draws its tabs and bars in the room those leave. A root's frame waits, until
+its deadline as for its apps' frames, for the stack to open an editor in an app that runs
+(be-sdk-root's `Opening`), and asks again those of its apps that an answer had it tell something,
+up to `FRAME_ROUNDS` times (be-root's `session_frame`). What the apps then ask of the stack and the
+host a frame does not wait for, but another pass of the root takes it in while the frame has time
+left (be-host's `ROOT_PASSES`). What misses the deadline comes in the next frame, and input never
+waits for any of it. Beyond that, what keeps an opening to few rounds is
 that an app is told and tells at once what goes together: it opens knowing its settings' blocks
 (`opening.settings`), declares a bar with its measured size, says a card with its size
 (`view-size.card`), and its first word waits for its content.

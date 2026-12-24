@@ -499,6 +499,7 @@ struct ChildStatus
   26 state
   27 frame
   28 answer
+  29 card
 
 struct Color
   1 red
@@ -678,11 +679,6 @@ struct DockDialog
 enum DockDirection
   1 Horizontal
   2 Vertical
-
-struct DockDockWatchNewArgs
-  1 retired instance
-
-struct DockDockWatchNextArgs
 
 enum DockDragStage
   1 Move
@@ -975,7 +971,7 @@ struct EditorState
   2 accepts_drag
   3 focus
   4 handles_dismiss
-  5 card
+  5 retired card
   6 presents
   7 artifact
   8 artifact_failure
@@ -1731,6 +1727,7 @@ struct Opening
   6 offers_share
   7 kind
   8 context
+  9 settings
 
 enum OpeningKind
   1 Block
@@ -2279,6 +2276,7 @@ enum SurfaceEvent
   5 Dismiss
   6 StopPresenting
   7 retired ChildGrabbed
+  8 Docks
 
 struct SurfaceEvent#DragEnded
   1 taken
@@ -2568,6 +2566,7 @@ struct ViewReport
 struct ViewSize
   1 screen
   2 logical
+  3 card
 
 struct ViewState
   1 menu
@@ -2767,10 +2766,6 @@ interface displays
   5 retired screen_input_watch.new
   6 retired screen_input_watch.next
   7 retired set_screen_input
-
-interface dock
-  1 dock_watch.new
-  2 dock_watch.next
 
 interface epaper
   1 epaper_watch.new

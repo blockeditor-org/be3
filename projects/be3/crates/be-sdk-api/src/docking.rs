@@ -771,27 +771,3 @@ impl DockUpdate {
         }
     }
 }
-
-impl DockUpdate {
-    pub fn queue(updates: &mut Vec<Self>, mut update: Self) {
-        // One still waiting is never heard, so the one in its place has the pictures it brought.
-        if let Self::Child(child) = &mut update
-            && let Some(Self::Child(waiting)) = updates
-                .iter()
-                .find(|waiting| matches!(waiting, Self::Child(held) if held.child == child.child))
-        {
-            let before = waiting.declaration.as_ref();
-            child.declaration = child.declaration.take().map(|now| now.heard_after(before));
-        }
-        match &update {
-            Self::Hosted(hosted) => updates.retain(
-                |waiting| !matches!(waiting, Self::Hosted(held) if held.view == hosted.view),
-            ),
-            Self::Child(child) => updates.retain(
-                |waiting| !matches!(waiting, Self::Child(held) if held.child == child.child),
-            ),
-            Self::Close(_) | Self::ChildRequest(_) => {}
-        }
-        updates.push(update);
-    }
-}

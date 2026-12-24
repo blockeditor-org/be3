@@ -419,6 +419,9 @@ struct State {
     failure: Option<String>,
     /// The frames waiting for the app to say hello or present.
     waiting: Vec<Waker>,
+    /// Whether it was told what it shows changed (its screens, a `SurfaceEvent`) since its last
+    /// frame was asked for.
+    retold: bool,
     /// Stops the task hearing the app once the state goes.
     stop: Rc<Stop>,
 }
@@ -619,6 +622,7 @@ impl Embedded {
             failure: None,
             pasting: 0,
             waiting: Vec::new(),
+            retold: false,
             stop: Rc::clone(&stop),
         }));
         state.borrow_mut().this = Rc::downgrade(&state);
@@ -675,13 +679,18 @@ impl Embedded {
             name: name.clone(),
             server: stack.instance(),
         });
-        instance
-            .grant(grant)
-            .await
-            .map_err(|error| error.to_string())??;
-        let opened = match ask(&stack, self.instance, name.clone()).await {
-            Ok(Ok(opened)) => opened,
-            Ok(Err(why)) | Err(why) => {
+        // Both asked at once: calls go out in the order they are made and the sandbox grants as it
+        // hears it, so the stack holds its end before it hears it is to serve it.
+        let granted = instance.grant(grant);
+        let opened = ask(&stack, self.instance, name.clone());
+        let granted = granted.await.map_err(|error| error.to_string());
+        let opened = match granted.and_then(|granted| granted) {
+            Ok(()) => opened.await.and_then(|opened| opened),
+            Err(why) => Err(why),
+        };
+        let opened = match opened {
+            Ok(opened) => opened,
+            Err(why) => {
                 self.state.borrow().take_back(name);
                 return Err(why);
             }
@@ -1440,6 +1449,7 @@ impl Embedded {
             let mut state = self.state.borrow_mut();
             state.now = now;
             state.pass += 1;
+            state.retold = false;
             // The frame asked for now shows the cursor as it is.
             state.restyled = false;
             // What came after its last frame was answered while the clock is stopped is taken in
@@ -1507,6 +1517,13 @@ impl Embedded {
             Poll::Pending
         })
         .await;
+    }
+
+    /// Whether the root told it something its last frame was laid out without: another frame asked
+    /// of it now shows that a frame of the root's earlier. Never while the root's host takes
+    /// presents in late, as each frame asked for then takes in what the one before kept.
+    pub fn retold(&self) -> bool {
+        self.state.borrow().retold && !presents_late()
     }
 
     /// The frame clock's time the app wants its next frame drawn for, and whether it owes the
@@ -2240,8 +2257,8 @@ impl Embedded {
     }
 }
 
-/// Tells the editor `editor` of the app whose handle is `instance` what the person did with it
-/// where the root shows it (`app.surface-event`), if that app still runs.
+/// Tells the editor `editor` of the app whose handle is `instance` what happened to it where
+/// the root shows it (`app.surface-event`), if that app still runs.
 pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: SurfaceEvent) {
     let Some(state) = running(instance) else {
         return;
@@ -2253,6 +2270,7 @@ pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: SurfaceEvent)
     let send = state
         .run
         .send_for_frame(vec![AppCall::Surface(editor, event)]);
+    state.retold = true;
     state.wire.send(send);
     state.flush();
 }
@@ -2602,6 +2620,7 @@ impl State {
     fn send_screens(&mut self) {
         let screens = self.run.screens.clone();
         self.places.sent();
+        self.retold = true;
         self.configured += 1;
         let serial = self.configured;
         for screen in &screens {

@@ -16,7 +16,7 @@ interfaces
   11 be3:app/app
   12 be3:app/blocks
   13 be3:app/contacts
-  14 be3:app/dock
+  14 retired be3:app/dock
   15 be3:app/host
   16 be3:app/host_services
   17 be3:app/network

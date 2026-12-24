@@ -2638,9 +2638,6 @@ impl EditorHost {
         let clip = clip
             .intersect(be_lib_geometry::Rotation::new(placed.center(), rotation).bounds(placed));
         let docks = dock_tab.filter(|_| docks && matches!(content, ChildContent::Block { .. }));
-        if docks.is_some() {
-            self.mark_docks_used();
-        }
         let mut children = self.children.borrow_mut();
         let child = children.identify(view, dock_tab, Identity::of(&content));
         children

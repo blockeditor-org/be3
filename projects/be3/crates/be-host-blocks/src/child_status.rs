@@ -41,10 +41,10 @@ pub const WINDOW_UNAVAILABLE: &str = "only the desktop shows a program's window"
 
 /// The status of `child`, which `view` places: available once an editor shows it and said its first
 /// word, having its content (`ServedApp::said`), with what its app's manifest says of that editor.
-/// A preview is available at once: waiting while its editor opens, then shown in its placer as a picture, or drawn as its block's label by its placer when
-/// its editor draws none. A dialog (a picker, a rename form, an Export dialog) is available at
-/// once too: its placer shows its frame while its editor opens. One neither available nor in error
-/// is still opening.
+/// A preview is available at once: waiting while its editor opens, then shown in its placer as a
+/// picture, or drawn as its block's label by its placer when its editor draws none. A dialog (a
+/// picker, a rename form, an Export dialog) is available at once too: its placer shows its frame
+/// while its editor opens. One neither available nor in error is still opening.
 pub fn child_status<H: ServingHost + Default>(
     (_, placer, view): PlacingView,
     child: &ShownChild,

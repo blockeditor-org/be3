@@ -57,7 +57,7 @@ fn a_tabs_picture_is_sent_once_and_named_after() {
     assert_eq!(declared.tabs[0].title, "vim");
     assert_eq!(declared.tabs[0].picture, Some(picture.clone()));
 
-    // Two declared before the root looks: the one it hears brings what the other did.
+    // Several declared before the root looks: it hears each, so the last still has its picture.
     docks.heard(
         "outer",
         vec![
@@ -66,6 +66,12 @@ fn a_tabs_picture_is_sent_once_and_named_after() {
             declare(OUTER, Some(sent)),
         ],
     );
-    let child = heard(&mut docks);
-    assert_eq!(picture_of(&child), Some(picture));
+    for (_, update) in docks.take("shell") {
+        let DockUpdate::Child(child) = update else {
+            panic!("expected declarations, got {update:?}");
+        };
+        held.hear_child(child);
+    }
+    let declared = held.declared(OUTER_CHILD).expect("the root holds it");
+    assert_eq!(declared.tabs[0].picture, Some(picture));
 }

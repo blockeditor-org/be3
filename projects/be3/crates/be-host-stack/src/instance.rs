@@ -95,7 +95,6 @@ pub trait Editors {
     /// The ids by which the editor `to` knows the blocks the editor `from` knows as `blocks`.
     fn known_as(&self, blocks: Vec<BlockId>, from: (u64, u64), to: (u64, u64)) -> Vec<BlockId>;
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
-    fn dock(&mut self, instance: u64, editor: u64, updates: Vec<u8>);
     /// Acts on what the editors raised (a block one opens, a dialog it asks for), the
     /// session's editor being the one showing `showing` (the `shell`, once its editor is
     /// known), and serves the editors what they asked and what the stack changed. Whether it
@@ -1374,11 +1373,6 @@ impl stack::Guest for Stack {
             .editors
             .borrow_mut()
             .show_panel(instance, editor, panel);
-        Box::pin(async {})
-    }
-
-    fn dock(&self, instance: u64, editor: u64, updates: Vec<u8>) -> LocalFuture<()> {
-        self.0.editors.borrow_mut().dock(instance, editor, updates);
         Box::pin(async {})
     }
 }

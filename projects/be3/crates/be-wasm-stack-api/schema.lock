@@ -499,6 +499,7 @@ struct ShownChild
   10 retired menu
   11 room
   12 frame
+  13 card
 
 struct ShownDialog
   1 content
@@ -537,11 +538,6 @@ struct StackDeviceSettingsArgs
 
 struct StackDismissNoticeArgs
   1 id
-
-struct StackDockArgs
-  1 instance
-  2 editor
-  3 updates
 
 struct StackEditorAsksArgs
   1 seen
@@ -753,7 +749,7 @@ interface stack
   13 retired tell_editor
   14 show_panel
   15 retired assign_size
-  16 dock
+  16 retired dock
   17 make_secret
   18 retired let_go
   19 sign_in_pages

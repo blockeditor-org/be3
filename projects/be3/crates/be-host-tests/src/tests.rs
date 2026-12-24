@@ -228,6 +228,7 @@ mod on_e_paper_what_a_person_does_with_a_text_is_drawn_once;
 mod on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in;
 mod on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in;
 mod on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in;
+mod opening_a_document_again_takes_few_passes_of_the_root;
 mod opens_a_block_its_files_open;
 mod opens_a_joined_blocks_details_from_its_tab;
 mod opens_a_picker_as_a_sheet_on_a_phone;
@@ -647,6 +648,32 @@ fn colors_of_halves(host: &mut HostTest) -> [usize; 2] {
     })
 }
 
+/// The frames the program ran for `act`, and the passes of the root in them, until it settled, with
+/// the clock stopped and `step on`, so each frame runs only once what the last asked of the apps
+/// and the block store is done. Under `step on`, drive runs one frame of its own for `frames`,
+/// which is not the act's.
+fn frames_until_settled(
+    host: &mut HostTest,
+    act: impl FnOnce(&mut HostTest) -> String,
+) -> (u32, u32) {
+    const DRIVES_OWN: u32 = 1;
+    host.run(&["frames"]);
+    act(host);
+    let frames = host.run(&["frames"]);
+    let counted = |name: &str| -> u32 {
+        frames
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
+            .and_then(|rest| rest.split(' ').next())
+            .and_then(|count| count.parse().ok())
+            .unwrap_or_else(|| panic!("drive counts {name}:\n{frames}"))
+    };
+    (
+        counted("window").saturating_sub(DRIVES_OWN),
+        counted("root passes").saturating_sub(DRIVES_OWN),
+    )
+}
+
 fn tap(host: &mut HostTest, target: &str) {
     host.run(&["tap", target]);
 }
@@ -671,7 +698,7 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the block picker opening", |host| {
         tap(host, NEW_IN_MY_FILES);
     });
-    tap(host, "MenuItem \"Text\"");
+    host.settles_at_once("a text made", |host| tap(host, "MenuItem \"Text\""));
     host.wait("TextInput \"Name\" value=\"Text\" focused");
     host.key("Enter");
     host.wait("TreeItem \"Text\"");
@@ -697,6 +724,7 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the text closing", |host| {
         tap(host, "Button \"Close tab\"");
     });
+    host.settles_at_once("the text opening", |host| tap(host, "TreeItem \"N\""));
 }
 
 /// What a person does with a chat and in the files pane, each settling at once on an e-paper
@@ -706,7 +734,7 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     tap(host, "#picker.more");
     host.wait("#picker.search");
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
-    tap(host, "ListBoxOption \"Chat\"");
+    host.settles_at_once("a chat made", |host| tap(host, "ListBoxOption \"Chat\""));
     host.wait("TextInput \"Name\" value=\"Chat\" focused");
     host.key("Enter");
     host.wait("TreeItem \"Chat\"");
@@ -734,7 +762,12 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
 /// What a person does with a pen and their fingers on a canvas, each settling at once on an
 /// e-paper panel, with the ink of each pen sample in the frame that delivers it.
 fn work_on_a_canvas(host: &mut HostTest) {
-    add_to_my_files(host, "Canvas");
+    open_add_to_my_files(host);
+    host.settles_at_once("a canvas made", |host| {
+        tap(host, "MenuItem \"Canvas\"");
+    });
+    host.key("Enter");
+    host.wait("TreeItem \"Canvas\"");
     tap(host, "Button \"Close tab\"");
     host.settles_at_once("the canvas opening", |host| {
         tap(host, "TreeItem \"Canvas\"")

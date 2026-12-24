@@ -65,7 +65,7 @@ use std::{
     future::Future,
     pin::Pin,
     rc::{Rc, Weak},
-    task::{Context, Poll},
+    task::{Context, Poll, Waker},
     time::Duration,
 };
 
@@ -789,6 +789,57 @@ struct Pool {
     /// The editors the settle under way followed, in order: each is asked for its screens
     /// once every level was.
     settled: Vec<Rc<Editor>>,
+    /// How many editors are being opened that frames wait for (`Opening`), and who waits.
+    openings: usize,
+    waiting: Vec<Waker>,
+}
+
+/// An editor being opened that the root's frames wait for as they wait for its apps' (`frames`),
+/// until it is dropped: what opening it asks of the stack and the sandbox is answered at once, so
+/// it is asked for its first frame in the frame that placed it. One whose app has yet to start is
+/// not waited for.
+struct Opening;
+
+impl Opening {
+    fn new() -> Self {
+        POOL.with_borrow_mut(|pool| pool.openings += 1);
+        Self
+    }
+
+    /// Answers once none is left.
+    async fn none_left() {
+        std::future::poll_fn(|context| {
+            POOL.with_borrow_mut(|pool| {
+                if pool.openings == 0 {
+                    return Poll::Ready(());
+                }
+                if !pool
+                    .waiting
+                    .iter()
+                    .any(|waker| waker.will_wake(context.waker()))
+                {
+                    pool.waiting.push(context.waker().clone());
+                }
+                Poll::Pending
+            })
+        })
+        .await;
+    }
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        let waiting = POOL.with_borrow_mut(|pool| {
+            pool.openings -= 1;
+            match pool.openings {
+                0 => std::mem::take(&mut pool.waiting),
+                _ => Vec::new(),
+            }
+        });
+        for waker in waiting {
+            waker.wake();
+        }
+    }
 }
 
 /// How long an app the root runs keeps running once no editor is open in it, so an editor
@@ -2168,9 +2219,8 @@ impl Children {
         }
     }
 
-    /// Hands the stack's instance what the docks have for each editor (`stack.dock`), and the
-    /// editors the asks for their docked children's details (`tell_editor`): after how their
-    /// children are (`tell_all`), so an app lays out once for both.
+    /// Tells the editors what the docks have for each, and the asks for their docked children's
+    /// details (`tell_editor`).
     fn tell_docks(&self, parent: &Embedded, docks: &mut Docks) {
         for app in &self.every_app(parent) {
             let key = app_key(app.instance());
@@ -2182,22 +2232,15 @@ impl Children {
                 }
             }
             for (editor, updates) in updates {
-                let told = crate::stack::reached(|stack| {
-                    stack.dock(app.instance(), editor.0, be_wasm_ops::encode(&updates))
-                });
-                be_wasm_ops::guest::spawn(async move {
-                    // A host that stopped answering stops the root too.
-                    let _ = told.await;
-                });
+                tell_editor(app.instance(), editor, SurfaceEvent::Docks(updates));
             }
             // An ask for a docked child's details goes to its placer.
             for (placer, child) in docks.take_details(&key) {
                 tell_editor(app.instance(), placer, SurfaceEvent::ChildDetails(child));
             }
         }
-        // Every app's updates were just handed to the stack, whose answer to an editor's dock
-        // watch wakes its app, and what the app lays out then reaches the root as any layout does
-        // (`Embedded::wants`): there is nothing left to mark.
+        // Every app was just told its updates, and what it lays out then reaches the root as any
+        // layout does (`Embedded::wants`): there is nothing left to mark.
         let _ = docks.take_changed();
     }
 
@@ -3276,23 +3319,6 @@ impl Children {
             pictures.extend(child.editor.nested.borrow().pictures());
         }
         pictures
-    }
-
-    /// Asks every child's app for a frame for the frame clock's `now` (`Embedded::frame`), any
-    /// number of levels deep, and answers once each presented or needed none. All but `besides`,
-    /// the app of their placer, which its caller asks itself: the children's apps are a pool the
-    /// session's editor's is one of (`Embedded::spawn_block`), and an app is asked once a frame.
-    pub fn frame(&self, now: Duration, besides: &Embedded) -> impl Future<Output = ()> + use<> {
-        let besides = besides.instance();
-        let frames: Vec<Pin<Box<dyn Future<Output = ()>>>> = self
-            .apps()
-            .into_iter()
-            .filter(|app| app.instance() != besides)
-            .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
-                Box::pin(async move { app.frame(now).await })
-            })
-            .collect();
-        All(frames)
     }
 
     /// The apps of every child shown, any number of levels deep, each once.
@@ -4450,8 +4476,9 @@ fn spawn(child: &Child, placer: u64, spawning: &Spawning, now: Duration) {
         now,
     };
     let wake = Rc::clone(&spawning.wake);
+    let opening = Opening::new();
     be_wasm_ops::guest::spawn(async move {
-        let opened = open(shown, after, preview, &with).await;
+        let opened = open(shown, after, preview, &with, opening).await;
         opened_editor(&editor, opened, &wake);
     });
 }
@@ -4495,13 +4522,22 @@ async fn open(
     after: Option<PlacedAfter>,
     preview: bool,
     with: &SpawnWith,
+    opening: Opening,
 ) -> Result<Hosted, Unopened> {
     let editor = crate::stack::reached(|stack| stack.editor_of(shown.clone(), after))
         .await
         .map_err(|error| format!("the host did not answer which app edits the block: {error}"))
         .and_then(|editor| editor)
         .map_err(Unopened::Failed)?;
-    open_with(editor, shown, preview, with).await
+    // One whose app is not running yet starts it, which no frame waits for.
+    let running = POOL.with_borrow(|pool| {
+        let pooled = pool.apps.get(&editor.app);
+        pooled.is_some_and(|pooled| pooled.app.started())
+    });
+    let opening = running.then_some(opening);
+    let opened = open_with(editor, shown, preview, with).await;
+    drop(opening);
+    opened
 }
 
 /// Opens `shown`'s editor in the app `editor`, as the host named it (`open`).
@@ -4559,6 +4595,31 @@ fn close(editor: &Editor, embedding: &mut Embedding, mut docks: Option<&mut Dock
     }
     editor.tabs.borrow_mut().clear();
     editor.nested.borrow_mut().release_in(embedding, docks);
+}
+
+/// Asks each of `apps` for a frame for the frame clock's `now` (`Embedded::frame`), and answers
+/// once each presented or needed none, and every child's editor being opened in an app that runs
+/// is open (`Opening`), or once `deadline` passed: whether they all did before it. What comes
+/// after it is taken in as any answer between frames is, and drawn in the next.
+pub async fn frames(
+    apps: Vec<Embedded>,
+    now: Duration,
+    mut deadline: Pin<&mut impl Future>,
+) -> bool {
+    let frames = apps
+        .into_iter()
+        .map(|app| -> Pin<Box<dyn Future<Output = ()>>> {
+            Box::pin(async move { app.frame(now).await })
+        });
+    let opened: Pin<Box<dyn Future<Output = ()>>> = Box::pin(Opening::none_left());
+    let mut all = All(frames.chain([opened]).collect());
+    std::future::poll_fn(|context| {
+        if Pin::new(&mut all).poll(context).is_ready() {
+            return Poll::Ready(true);
+        }
+        deadline.as_mut().poll(context).map(|_| false)
+    })
+    .await
 }
 
 /// Every one of a list of futures, polled together until each finished.
