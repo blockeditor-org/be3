@@ -3265,10 +3265,12 @@ fn indexes(graph: &Graph, named: &HashMap<Uuid, Uuid>, within: Option<Uuid>) -> 
     let roots: Vec<Uuid> = match within {
         Some(block) => match place(graph, block) {
             Place::Root(root) => vec![root],
-            Place::Unknown | Place::Skip | Place::Detached(_) => match graph.get(block).and_then(|node| node.parent) {
-                Some(BlockParent::Root) => vec![block],
-                _ => Vec::new(),
-            },
+            Place::Unknown | Place::Skip | Place::Detached(_) => {
+                match graph.get(block).and_then(|node| node.parent) {
+                    Some(BlockParent::Root) => vec![block],
+                    _ => Vec::new(),
+                }
+            }
         },
         None => graph
             .below(BlockParent::Root)
