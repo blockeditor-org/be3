@@ -479,7 +479,7 @@ core's half of checking paint).
   each frame, each document's as it last published them, and those it is
   asked to run.
 - `AccessibilityState` (`context_accessibility.rs`): its accessibility
-  fragments, actions and kept dump.
+  fragments and actions.
 - `PaintRecorder` (`paint_recorder.rs`): what its documents paint in a frame
   (layers, groups, the frame of each node painting, reported damage and moves)
   and what the frame before was painted at; it settles the moves.

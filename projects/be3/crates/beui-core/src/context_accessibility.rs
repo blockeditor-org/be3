@@ -1,30 +1,22 @@
-//! What a context publishes to assistive technology and hears back: the documents' fragments,
-//! the actions asked of them, and a dump kept for tests and tools.
+//! What a context publishes to assistive technology and hears back: the documents' fragments
+//! and the actions asked of them.
 
-use std::cell::{Ref, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use accesskit::ActionRequest;
 use be_lib_stable_hash::HashSet;
-use beui_types::{Rect, Vec2};
+use beui_types::Rect;
 
 use crate::accessibility::{Fragment, View};
-use crate::program::accessibility_dump::AccessibilityDump;
-
-#[derive(Default)]
-pub(crate) struct Kept {
-    pub(crate) dump: AccessibilityDump,
-    pub(crate) viewport: Option<Vec2>,
-}
 
 /// A context's accessibility (`Context::accessibility`): the fragments its documents publish
-/// each frame, the actions asked of them, and the dump a driver keeps.
+/// each frame and the actions asked of them.
 pub(crate) struct AccessibilityState {
     pub(crate) fragments: RefCell<Vec<Fragment>>,
     pub(crate) actions: RefCell<Vec<ActionRequest>>,
     pub(crate) known: RefCell<HashSet<u32>>,
     pub(crate) published: RefCell<HashSet<u32>>,
-    pub(crate) kept: RefCell<Option<Kept>>,
     pub(crate) parts: RefCell<Rc<[(u64, Rect)]>>,
     /// The views to describe whole this frame (`Accessibility::describe_whole`).
     pub(crate) asked: RefCell<Vec<View>>,
@@ -47,31 +39,6 @@ impl AccessibilityState {
         if held.is_empty() != parts.is_empty() {
             self.reset();
         }
-    }
-
-    /// Keeps each frame's accessibility dump for a driver to read (`kept`), or stops.
-    pub(crate) fn keep(&self, keep: bool) {
-        let mut kept = self.kept.borrow_mut();
-        if keep != kept.is_some() {
-            *kept = keep.then(Kept::default);
-            drop(kept);
-            self.reset();
-        }
-    }
-
-    /// Sets the viewport the kept dump places nodes in.
-    pub(crate) fn set_viewport(&self, viewport: Vec2) {
-        if let Some(kept) = &mut *self.kept.borrow_mut() {
-            kept.viewport = Some(viewport);
-        }
-    }
-
-    /// The accessibility dump kept from the last frame, while `keep` holds.
-    pub(crate) fn kept(&self) -> Option<Ref<'_, AccessibilityDump>> {
-        Ref::filter_map(self.kept.borrow(), |kept| {
-            kept.as_ref().map(|kept| &kept.dump)
-        })
-        .ok()
     }
 
     /// Adds `document`'s fragment to the window's tree this frame. A document is one fragment of
@@ -103,7 +70,6 @@ impl AccessibilityState {
             actions: RefCell::new(Vec::new()),
             known: RefCell::new(HashSet::default()),
             published: RefCell::new(HashSet::default()),
-            kept: RefCell::new(None),
             parts: RefCell::new(Rc::from([])),
             asked: RefCell::new(Vec::new()),
         }

@@ -4,10 +4,7 @@
 
 use super::*;
 
-use std::cell::Ref;
-
 use crate::accessibility::{Fragment, View};
-use crate::program::accessibility_dump::AccessibilityDump;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;
 use be_lib_window_system::clip::Clip;
@@ -256,22 +253,6 @@ impl<'a> Accessibility<'a> {
 
     pub(crate) fn parts(&self) -> Rc<[(u64, Rect)]> {
         Rc::clone(&self.context.inner.accessibility.parts.borrow())
-    }
-
-    /// Keeps each frame's accessibility dump for a driver to read (`kept`), or stops.
-    pub fn keep(&self, keep: bool) {
-        self.context.inner.accessibility.keep(keep)
-    }
-
-    /// Sets the viewport the kept dump places nodes in.
-    pub fn set_viewport(&self, viewport: Vec2) {
-        self.context.inner.accessibility.set_viewport(viewport)
-    }
-
-    /// The accessibility dump kept from the last frame, while `keep` holds. Don't hold the
-    /// `Ref` across a frame or a call to `keep`, which write it.
-    pub fn kept(&self) -> Option<Ref<'a, AccessibilityDump>> {
-        self.context.inner.accessibility.kept()
     }
 
     /// Adds `document`'s fragment to the window's tree this frame. A document is one fragment of

@@ -27,10 +27,10 @@ fn a_toast_changed_as_its_time_runs_out_comes_back_but_not_one_sent_off() {
     });
     let mut harness = Harness::new(document);
     harness.settle();
-    let rests = harness.frame(Vec::new()).test_id_rect("toast.1");
+    let rests = harness.next_rect("toast.1");
     let slides = |harness: &mut Harness| {
         harness.advance(Duration::from_millis(30));
-        let sliding = harness.frame(Vec::new()).test_id_rect("toast.1");
+        let sliding = harness.next_rect("toast.1");
         assert!(sliding.is_some());
         assert_ne!(sliding, rests, "it is on its way off");
     };
@@ -40,7 +40,7 @@ fn a_toast_changed_as_its_time_runs_out_comes_back_but_not_one_sent_off() {
     toasts.set(vec![toast("Copying 2 of 2")]);
     harness.settle();
     assert_eq!(
-        harness.frame(Vec::new()).test_id_rect("toast.1"),
+        harness.next_rect("toast.1"),
         rests,
         "what it says now is new"
     );

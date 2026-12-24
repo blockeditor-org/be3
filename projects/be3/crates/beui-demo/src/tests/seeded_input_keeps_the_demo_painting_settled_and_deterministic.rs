@@ -302,9 +302,9 @@ fn window_id(shape: &beui::native::Shape) -> Option<&str> {
     }
 }
 
-fn trace(output: &beui::native::FrameOutput) -> Traced {
+fn trace(test: &DocumentTest, output: &beui::native::FrameOutput) -> Traced {
     let main = output.main();
-    let mut test_ids: Vec<(String, beui::Rect, bool)> = output
+    let mut test_ids: Vec<(String, beui::Rect, bool)> = test
         .test_ids()
         .iter()
         .flat_map(|(name, shown)| {
@@ -340,7 +340,7 @@ fn run(seed: u64, run: u32, steps: usize) -> Vec<Traced> {
     let mut frame = |test: &mut DocumentTest, inputs: Vec<Raw>, targets: &mut Vec<beui::Rect>| {
         AT.set((seed, run, traced.len()));
         let output = test.frame(inputs);
-        let shown = trace(&output);
+        let shown = trace(test, &output);
         *targets = shown
             .test_ids
             .iter()

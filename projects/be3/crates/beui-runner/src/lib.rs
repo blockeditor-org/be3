@@ -602,7 +602,6 @@ impl Runner {
         let seen = (!self.occluded && visible.is_some())
             || self.layers.iter().any(|layer| layer.wants_sight());
         self.context.pacing().set_seen(seen);
-        self.context.accessibility().set_viewport(screen);
         self.context.windows().set_safe_area(Sides::new(
             safe_area.left / scale,
             safe_area.top / scale,

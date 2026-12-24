@@ -38,13 +38,15 @@ fn a_toast_with_actions_reports_them_and_stays_until_answered() {
     let mut harness = Harness::new(document);
     // The toast slides in before it can be pressed where it rests.
     harness.settle();
-    let output = harness.frame(Vec::new());
-    let reply = output
-        .test_id_rect("toast.7.action.reply")
+    harness.frame(Vec::new());
+    let reply = harness
+        .test_ids()
+        .rect("toast.7.action.reply")
         .expect("the toast shows its action")
         .center();
-    let body = output
-        .test_id_rect("toast.7.activate")
+    let body = harness
+        .test_ids()
+        .rect("toast.7.activate")
         .expect("a toast that activates can be clicked")
         .center();
     harness.click(reply);
@@ -55,9 +57,9 @@ fn a_toast_with_actions_reports_them_and_stays_until_answered() {
 
     harness.advance(TOAST_DURATION * 2);
     harness.frame(Vec::new());
-    let output = harness.frame(Vec::new());
+    harness.frame(Vec::new());
     assert!(
-        output.test_id_rect("toast.7").is_some(),
+        harness.test_ids().rect("toast.7").is_some(),
         "a sticky toast waits to be answered"
     );
 }
