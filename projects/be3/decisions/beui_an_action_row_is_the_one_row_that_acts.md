@@ -16,7 +16,9 @@ no `SettingsLink`.
   enough to tap under `Density::Comfortable`, which a phone's frame, a sheet
   and a narrow or touched dialog provide. An `ActionRow`, a row of a
   `CollectionList` and a menu's item measure the same, from one place in code
-  (`RowSize`), so they line up wherever they are beneath each other.
+  (`RowSize`), so they line up wherever they are beneath each other. A menu
+  that drops down is for a mouse, so its items are compact whatever is around
+  it; a finger's menu is a sheet, whose rows are tall.
 - A `SettingsLink` was a row with a chevron. The line above it and the mark
   while a setting is changed are its place's, so a `GroupedRow` around an
   `ActionRow` draws them, as a `SettingsRow` draws its own.

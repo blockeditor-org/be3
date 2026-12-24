@@ -26,7 +26,7 @@ pub(crate) enum RowSize {
     /// Under `Density::Comfortable`, tall enough to tap.
     Touch,
     /// A command palette's, whose pictures are as large as its rows are tall.
-    Palette,
+    Palette(Density),
     /// A table's cell.
     Cell,
 }
@@ -44,7 +44,7 @@ impl RowSize {
         match self {
             RowSize::Compact => Padding::symmetric(Space::Lg, Space::Sm),
             RowSize::Touch => Padding::symmetric(Space::Lg, Space::Xs),
-            RowSize::Palette => Padding::symmetric(Space::Md, Space::Sm),
+            RowSize::Palette(_) => Padding::symmetric(Space::Md, Space::Sm),
             RowSize::Cell => Padding::symmetric(Space::Md, Space::Xs),
         }
     }
@@ -52,20 +52,22 @@ impl RowSize {
     pub(crate) fn spacing(self) -> Space {
         match self {
             RowSize::Compact | RowSize::Cell => Space::Md,
-            RowSize::Touch | RowSize::Palette => Space::Lg,
+            RowSize::Touch | RowSize::Palette(_) => Space::Lg,
         }
     }
 
     pub(crate) fn height(self) -> Length {
         match self {
-            RowSize::Touch => Length::AtLeast(Size::TouchRow),
+            RowSize::Touch | RowSize::Palette(Density::Comfortable) => {
+                Length::AtLeast(Size::TouchRow)
+            }
             _ => Length::INTRINSIC,
         }
     }
 
     pub(crate) fn leading(self) -> Size {
         match self {
-            RowSize::Palette => Size::Lg,
+            RowSize::Palette(_) => Size::Lg,
             _ => Size::Custom(TextSize::Base.icon_px()),
         }
     }
@@ -221,7 +223,7 @@ pub(crate) fn RowLabel(
 ) -> NodeId {
     let detail = create_memo(move || detail.get());
     let overflow = create_memo(move || match size.get() {
-        RowSize::Palette => Overflow::Ellipsis,
+        RowSize::Palette(_) => Overflow::Ellipsis,
         _ => Overflow::default(),
     });
     view! {

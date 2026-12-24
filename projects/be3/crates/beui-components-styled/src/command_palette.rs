@@ -7,6 +7,7 @@ use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor};
 use crate::text_area::FieldText;
 use crate::text_input::{FieldFace, field_geometry};
+use crate::theme::use_density;
 use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
@@ -127,6 +128,7 @@ pub(crate) fn CommandPaletteField(placeholder: Prop<String>) -> NodeId {
 
 #[component]
 pub(crate) fn CommandPaletteRow(key: String) -> NodeId {
+    let density = use_density();
     view! {
         <unstyled::CommandPaletteRow key>|row: CommandPaletteRowHandle| {
             let checked = row.checked;
@@ -139,7 +141,7 @@ pub(crate) fn CommandPaletteRow(key: String) -> NodeId {
                     hovered={row.hovered}
                     selected={row.highlighted}
                     disabled={row.disabled}
-                    size=RowSize::Palette
+                    size={move || RowSize::Palette(density.get())}
                     label={row.label}
                     detail={row.detail}
                     glyph={row.glyph}

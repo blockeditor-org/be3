@@ -175,17 +175,6 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
 }
 
 #[component]
-fn Disconnect(editor: Editor, named: String) -> NodeId {
-    let disconnect =
-        move || editor.act(|| desktop::wifi::guest::request(WifiRequest::Disconnect).detach());
-    view! {
-        <Toolbar>||
-            <Button label="Disconnect" @test_id={named} on_click={disconnect} />
-        </Toolbar>
-    }
-}
-
-#[component]
 fn NetworkRow(
     editor: Editor,
     status: Memo<WifiStatus>,
@@ -250,7 +239,9 @@ fn NetworkRow(
         }
     };
     let id = format!("desktop.wifi.network.{ssid}");
-    let disconnect_id = format!("{id}.disconnect");
+    let disconnect =
+        move || editor.act(|| desktop::wifi::guest::request(WifiRequest::Disconnect).detach());
+    let disconnect_id = store(format!("{id}.disconnect"));
     let lock_id = format!("{id}.lock");
     let entered = ssid.clone();
     view! {
@@ -258,7 +249,11 @@ fn NetworkRow(
             <RowWithControls
                 controls={move || view! {
                     <Show value={connected}>
-                        <Disconnect editor named={disconnect_id.clone()} />
+                        <Button
+                            label="Disconnect"
+                            @test_id={disconnect_id.with(String::clone)}
+                            on_click={disconnect}
+                        />
                     </Show>
                 }}
             >
