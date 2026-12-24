@@ -29,7 +29,8 @@ use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2, vec2};
 use be_sdk_beui::{Editor, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{
-    BlockTab, EndProgramDialog, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
+    BlockTab, EndProgramDialog, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog,
+    Workspace, WorkspaceDialogs,
 };
 use uuid::Uuid;
 
