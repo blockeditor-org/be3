@@ -136,8 +136,6 @@ answer until it ends.
 - The store's one thread serves every app, so all its long work gives it back every few milliseconds:
   the import, sealing and sending what waits (a commit for each block), reading a large block for the
   search index and merging the index's segments. Find any other by its longest step.
-- What this device imports is indexed only as the next start's catch-up lists it, so until then no
-  search finds it. Index it as it is imported, like any other edit.
 - Closing waits for the step the store is in, so how long it takes varies with what that is.
 - The server tells a device of its own creations (`Event::Roots`), so each block made at the top
   lists the whole top level again: leave out the connection that made the change.

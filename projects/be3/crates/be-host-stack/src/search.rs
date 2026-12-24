@@ -2,7 +2,8 @@
 //! devices that edit its tree write, and the searches the host and its apps ask for.
 //!
 //! **Indexing.** A head this device's session moved (`Host::status` while it owns the session)
-//! queues its block (`Searching::dirty`). Each round of the worker's loop (`step`) takes the
+//! queues its block (`Searching::dirty`), as do its import (`Searching::sealed`) and its going
+//! under another root, or under one at last (`Searching::block_moved`). Each round of the worker's loop (`step`) takes the
 //! queued blocks whose root it may edit, reads their documents' text with `search-text` and
 //! the block's name from the mirror, and hands each
 //! index one batch in a task (`write`), which applies it to the index's local head and seals

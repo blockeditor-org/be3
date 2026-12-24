@@ -140,3 +140,10 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **It does nothing.** A key goes to what has the keyboard, and Super tapped alone is heard only on
   its way there (be-sdk-root's `intercept.rs`), so on a desktop where nothing was pressed yet it
   opens no Apps panel. Done when: it opens it whatever has the keyboard, or nothing.
+
+## 79. A folder moved to another workspace is searched only as it was listed
+
+- **What this device never listed of it is not indexed where it went** until the next start's
+  catch-up, and the index it left keeps finding it. `Command::SetParent` (be-host-stack's
+  `worker.rs`) queues the block and what the mirror holds below it. Done when: everything below is
+  found where it is now, and by nothing where it was.
