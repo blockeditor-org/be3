@@ -1938,7 +1938,6 @@ pub mod types {
         Left(DockLeft),
         ChildRequest(DockChildRequest),
     }
-
 }
 
 /// What an app describes to assistive technology, and what it is asked to
@@ -5429,7 +5428,16 @@ pub use types::{
     PickedBlock,
 };
 pub use types::{
-    DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildEdit, DockChildHosted, DockChildRequest, DockCompact, DockCover, DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit, DockFree, DockGroupTitle, DockHold, DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockPicture, DockPlacedBar, DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab, DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening, DockWindowPlace,
+    DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
+    DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose,
+    DockChildEdit, DockChildHosted, DockChildRequest, DockCompact, DockCover, DockDeclaration,
+    DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit,
+    DockFree, DockGroupTitle, DockHold, DockHosted, DockHostedArea, DockInstanceEdit,
+    DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength, DockMessage, DockMode,
+    DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockPicture, DockPlacedBar,
+    DockPlacedWindow, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab,
+    DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening,
+    DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,
@@ -5509,8 +5517,7 @@ pub use be_sdk_descriptors::{
 };
 pub use block_ids::BlockIdRole;
 pub use docking::{
-    ChildDocks, ChildTree, DockRefusal, HeldTree, MAX_DOCK_NESTING, OwnedTree,
-    dock_prefix,
+    ChildDocks, ChildTree, DockRefusal, HeldTree, MAX_DOCK_NESTING, OwnedTree, dock_prefix,
 };
 pub use watch::{Encoded, Watch};
 

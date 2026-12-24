@@ -165,7 +165,8 @@ fn encoded(kept: &impl Kept) -> Option<Vec<u8>> {
 
 fn tab_keys(keys: &[(u64, String)]) -> TabKeys {
     let keys = keys.iter();
-    keys.map(|(tab, key)| (TabId::new(*tab), key.clone())).collect()
+    keys.map(|(tab, key)| (TabId::new(*tab), key.clone()))
+        .collect()
 }
 
 /// Lays the dock out as another instance kept it. What it comes to is no change to keep, even where

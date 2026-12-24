@@ -1,5 +1,8 @@
 use super::*;
-use be_sdk_api::{ChildId, DockChildRequest, DockMessage, DockNodeKind, DockRequest, DockStack, DockTabPath, DockUpdate, dock_prefix};
+use be_sdk_api::{
+    ChildId, DockChildRequest, DockMessage, DockNodeKind, DockRequest, DockStack, DockTabPath,
+    DockUpdate, dock_prefix,
+};
 
 const NESTED: ChildId = ChildId(40);
 
@@ -61,6 +64,8 @@ fn a_root_changes_the_tree_of_the_dock_the_user_changed() {
         panic!("by the pane alone: {edit:?}");
     };
     assert_eq!(node.id, own_node("pane"));
-    assert!(matches!(&node.kind, DockNodeKind::Stack(stack) if stack.active == Some(own_node("8"))));
+    assert!(
+        matches!(&node.kind, DockNodeKind::Stack(stack) if stack.active == Some(own_node("8")))
+    );
     assert_eq!(edit.gone, []);
 }

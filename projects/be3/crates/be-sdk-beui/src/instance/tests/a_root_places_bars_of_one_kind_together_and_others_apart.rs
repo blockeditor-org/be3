@@ -1,5 +1,8 @@
 use super::*;
-use be_sdk_api::{DockAlign, DockBar, DockBarEdge, DockBarPlace, DockBarPlacement, DockChildRequest, DockDeclaration, DockEdge, DockRequest, DockStack, DockTabPath, DockUpdate, Vec2};
+use be_sdk_api::{
+    DockAlign, DockBar, DockBarEdge, DockBarPlace, DockBarPlacement, DockChildRequest,
+    DockDeclaration, DockEdge, DockRequest, DockStack, DockTabPath, DockUpdate, Vec2,
+};
 
 fn bar(tab: u64, key: &str, kind: &str) -> DockBar {
     DockBar {
@@ -35,9 +38,17 @@ fn a_root_places_bars_of_one_kind_together_and_others_apart() {
     show_docked(&mut session, &[(View::MAIN, 6)], false);
     let child = session.placed_children(ViewId::MAIN)[0].child;
     dock_messages(&mut session);
-    session
-        .host()
-        .receive_dock_updates(child_dock(child, barred(), pane_tree(DockStack { bare: true, ..dock_stack() }, &[5])));
+    session.host().receive_dock_updates(child_dock(
+        child,
+        barred(),
+        pane_tree(
+            DockStack {
+                bare: true,
+                ..dock_stack()
+            },
+            &[5],
+        ),
+    ));
     show_docked(&mut session, &[(View::MAIN, 6)], false);
     show_docked(&mut session, &[(View::MAIN, 6)], false);
 

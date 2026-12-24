@@ -1,6 +1,7 @@
 use super::*;
-use be_sdk_api::{ChildContent, DockDeclaredChild, DockHold, DockLeft, DockMessage, DockTabPath, DockUpdate};
-
+use be_sdk_api::{
+    ChildContent, DockDeclaredChild, DockHold, DockLeft, DockMessage, DockTabPath, DockUpdate,
+};
 
 fn declare(
     session: &mut EditorSession,

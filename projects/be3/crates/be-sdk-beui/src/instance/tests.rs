@@ -263,7 +263,12 @@ fn dock_stack() -> be_sdk_api::DockStack {
 /// A layout tree of one pane, `stack`, that holds `tabs`.
 fn pane_tree(stack: be_sdk_api::DockStack, tabs: &[u64]) -> Vec<be_sdk_api::DockTreeNode> {
     use be_sdk_api::{DockNodeKind, DockNodePlace, DockTabHold};
-    let pane = dock_node("pane", None, DockNodePlace::Body, DockNodeKind::Stack(stack));
+    let pane = dock_node(
+        "pane",
+        None,
+        DockNodePlace::Body,
+        DockNodeKind::Stack(stack),
+    );
     let tabs = tabs.iter().zip(0..).map(|(tab, at)| {
         let kind = DockNodeKind::Tab(DockTabHold::Locked);
         dock_node(&tab.to_string(), Some("pane"), DockNodePlace::At(at), kind)

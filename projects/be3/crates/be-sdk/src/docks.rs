@@ -149,9 +149,7 @@ impl EditorHost {
             }));
         }
         let edits = docks.edits.drain(..);
-        messages.extend(
-            edits.map(|edit| DockMessage::Edit(DockInstanceEdit { instance, edit })),
-        );
+        messages.extend(edits.map(|edit| DockMessage::Edit(DockInstanceEdit { instance, edit })));
         let requests = docks.requests.drain(..);
         messages.extend(
             requests.map(|request| DockMessage::Request(DockInstanceRequest { instance, request })),

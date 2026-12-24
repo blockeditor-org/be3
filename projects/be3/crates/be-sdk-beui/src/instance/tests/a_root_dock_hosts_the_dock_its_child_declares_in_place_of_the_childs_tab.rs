@@ -1,7 +1,6 @@
 use super::*;
 use be_sdk_api::{ChildContent, DockMessage, DockTabPath};
 
-
 #[test]
 fn a_root_dock_hosts_the_dock_its_child_declares_in_place_of_the_childs_tab() {
     let mut session = docked_session();
@@ -9,9 +8,11 @@ fn a_root_dock_hosts_the_dock_its_child_declares_in_place_of_the_childs_tab() {
     let child = session.placed_children(ViewId::MAIN)[0].child;
     dock_messages(&mut session);
 
-    session
-        .host()
-        .receive_dock_updates(child_dock(child, dock_of(vec![dock_tab(5, "Inner")]), pane_tree(dock_stack(), &[5])));
+    session.host().receive_dock_updates(child_dock(
+        child,
+        dock_of(vec![dock_tab(5, "Inner")]),
+        pane_tree(dock_stack(), &[5]),
+    ));
     show_docked(&mut session, &[(View::MAIN, 0)], false);
     show_docked(&mut session, &[(View::MAIN, 0)], false);
 

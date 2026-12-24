@@ -1,5 +1,8 @@
 use super::*;
-use be_sdk_api::{DockAlign, DockBar, DockBarEdge, DockBarPlacement, DockDeclaration, DockEdge, DockHold, DockMessage, DockStack, DockTabPath, Vec2};
+use be_sdk_api::{
+    DockAlign, DockBar, DockBarEdge, DockBarPlacement, DockDeclaration, DockEdge, DockHold,
+    DockMessage, DockStack, DockTabPath, Vec2,
+};
 
 fn declared() -> DockDeclaration {
     DockDeclaration {
@@ -27,9 +30,17 @@ fn a_root_gives_a_joined_editors_dock_bar_to_the_tab_hosting_it() {
     show_docked(&mut session, &[(View::MAIN, 6)], false);
     let child = session.placed_children(ViewId::MAIN)[0].child;
     dock_messages(&mut session);
-    session
-        .host()
-        .receive_dock_updates(child_dock(child, declared(), pane_tree(DockStack { bare: true, ..dock_stack() }, &[5])));
+    session.host().receive_dock_updates(child_dock(
+        child,
+        declared(),
+        pane_tree(
+            DockStack {
+                bare: true,
+                ..dock_stack()
+            },
+            &[5],
+        ),
+    ));
     show_docked(&mut session, &[(View::MAIN, 6)], false);
     show_docked(&mut session, &[(View::MAIN, 6)], false);
 

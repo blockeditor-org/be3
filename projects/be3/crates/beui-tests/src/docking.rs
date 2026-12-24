@@ -1,8 +1,8 @@
 use beui::Direction;
 use beui::dock::Docking;
 use beui::dock::{
-    DockPane, DockSpecEntry, DockSpecNode, DockSplit, DockState, DockTab, DockingLayout,
-    SplitSize, TabId,
+    DockPane, DockSpecEntry, DockSpecNode, DockSplit, DockState, DockTab, DockingLayout, SplitSize,
+    TabId,
 };
 use beui::dock_host::styled::DockHost;
 use beui::reactive::*;
@@ -67,7 +67,10 @@ fn report(state: &DockState) -> String {
         Some(format!("window at {:.0},{:.0} {held}", at.x, at.y))
     });
     let main = spec.main.as_ref().map(describe);
-    main.into_iter().chain(windows).collect::<Vec<_>>().join(" + ")
+    main.into_iter()
+        .chain(windows)
+        .collect::<Vec<_>>()
+        .join(" + ")
 }
 
 #[component]

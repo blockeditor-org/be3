@@ -4,8 +4,8 @@ use be_lib_stable_hash::{HashSet, State};
 
 use crate::{
     ChildId, DecodeError, DockArranged, DockBar, DockBarPlacement, DockCompact, DockDeclaration,
-    DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar, DockPlacedWindow, DockRequest,
-    DockTab, DockTabPath, DockUpdate, DockWindowPlace, Rect, collection, string,
+    DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar, DockPlacedWindow,
+    DockRequest, DockTab, DockTabPath, DockUpdate, DockWindowPlace, Rect, collection, string,
 };
 
 mod children;
@@ -188,11 +188,10 @@ impl DockDeclaration {
         let own = self.tabs.iter().all(|tab| tab.tab.is_own())
             && self.focus.as_ref().is_none_or(DockTabPath::is_own)
             && self.groups.iter().all(|group| group.via.is_empty())
-            && (self.dialogs.iter())
-                .all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
-            && bars.into_iter().all(|bar| {
-                bar.tab.is_own() && bar.owner.as_ref().is_none_or(DockTabPath::is_own)
-            });
+            && (self.dialogs.iter()).all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
+            && bars
+                .into_iter()
+                .all(|bar| bar.tab.is_own() && bar.owner.as_ref().is_none_or(DockTabPath::is_own));
         own.then_some(()).ok_or(DecodeError::MalformedPayload)
     }
 }

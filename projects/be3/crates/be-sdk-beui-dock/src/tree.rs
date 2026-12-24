@@ -144,7 +144,10 @@ impl<'a> Building<'a> {
                     of = of.and_then(|of| Some(layers[of].joined?.0));
                 }
                 match of.filter(|of| there.contains(&(*of, &parent.id))) {
-                    Some(of) => children.entry((of, &parent.id)).or_default().push((layer, *node)),
+                    Some(of) => children
+                        .entry((of, &parent.id))
+                        .or_default()
+                        .push((layer, *node)),
                     None => lost.push((layer, *node)),
                 }
             }
@@ -155,16 +158,18 @@ impl<'a> Building<'a> {
                 matches!(held.kind, DockNodeKind::Stack(_)) && node.parent.is_some()
             });
             if let Some(stack) = stacks.min_by_key(|held| &held.id) {
-                children.entry((layer, &stack.id)).or_default().push((layer, node));
+                children
+                    .entry((layer, &stack.id))
+                    .or_default()
+                    .push((layer, node));
             }
         }
         for ((of, _), held) in &mut children {
             held.sort_by_key(|(layer, node)| (rank(node), layer.abs_diff(*of), &node.id));
         }
         let panes = current.into_iter().flat_map(crate::convert::spec_panes);
-        let shown = panes.filter_map(|pane| {
-            Some((pane.key.clone(), pane.entries.get(pane.active)?.clone()))
-        });
+        let shown = panes
+            .filter_map(|pane| Some((pane.key.clone(), pane.entries.get(pane.active)?.clone())));
         Self {
             layers,
             children,
@@ -212,8 +217,7 @@ impl<'a> Building<'a> {
                 for (_, child) in self.held(layer, &node.id) {
                     if let DockNodePlace::Side(side) = &child.place {
                         let built = self.part(layer, child);
-                        sides[usize::from(side.second)] =
-                            built.map(|built| (built, side.length));
+                        sides[usize::from(side.second)] = built.map(|built| (built, side.length));
                     }
                 }
                 match sides {
@@ -244,7 +248,10 @@ impl<'a> Building<'a> {
             let Some(entry) = self.entry(of, tab) else {
                 continue;
             };
-            let shown = self.shown.get(&key).is_some_and(|shown| same(shown, &entry));
+            let shown = self
+                .shown
+                .get(&key)
+                .is_some_and(|shown| same(shown, &entry));
             if (of == layer && stack.active.as_ref() == Some(&tab.id))
                 || (stack.active.is_none() && shown)
             {
@@ -288,7 +295,9 @@ impl<'a> Building<'a> {
         };
         let mut joined = self.layers.iter();
         let joined = joined.position(|held| {
-            held.joined.map(|(_, host)| host).is_some_and(|host| Some(host) == tab)
+            held.joined
+                .map(|(_, host)| host)
+                .is_some_and(|host| Some(host) == tab)
         });
         let root = match joined {
             Some(joined) => self.dock(joined),
@@ -749,7 +758,9 @@ impl Owners for OwnOwners<'_> {
 
     fn id(&mut self, _: usize, part: Part, key: &str) -> DockNodeId {
         match made(key) {
-            Some(number) if self.made.as_ref().is_none_or(|made| made.contains(&number)) => DockNodeId::Made(number),
+            Some(number) if self.made.as_ref().is_none_or(|made| made.contains(&number)) => {
+                DockNodeId::Made(number)
+            }
             // Only the one who shows the dock numbers what is made.
             None if !is_made(key) => part.id(key),
             _ => {
@@ -933,7 +944,9 @@ impl<'a> Trees<'a> {
                 None if joined.is_empty() => None,
                 None => continue,
                 Some((_, around)) => {
-                    let at = joined.iter().position(|held| held.held.joined.owner == around);
+                    let at = joined
+                        .iter()
+                        .position(|held| held.held.joined.owner == around);
                     let Some(at) = at else {
                         continue;
                     };
@@ -1060,8 +1073,7 @@ impl<'a> Trees<'a> {
             let there: HashMap<&DockNodeId, &DockTreeNode> =
                 held.iter().map(|node| (&node.id, *node)).collect();
             let same = |node: &&DockTreeNode| there.get(&node.id) == Some(node);
-            let put: Vec<DockTreeNode> =
-                nodes.iter().filter(|node| !same(node)).cloned().collect();
+            let put: Vec<DockTreeNode> = nodes.iter().filter(|node| !same(node)).cloned().collect();
             let kept: HashSet<&DockNodeId> = nodes.iter().map(|node| &node.id).collect();
             let gone = held.iter().map(|node| &node.id);
             let mut gone: HashSet<DockNodeId> = gone
@@ -1106,7 +1118,10 @@ impl<'a> Trees<'a> {
                 }
             }
         }
-        let windows = spec.windows.iter().filter_map(|window| window.root.as_ref());
+        let windows = spec
+            .windows
+            .iter()
+            .filter_map(|window| window.root.as_ref());
         (spec.main.iter().chain(windows)).for_each(|root| hosts(root, &mut tabs));
         let there: Vec<bool> = self
             .joined
@@ -1141,7 +1156,9 @@ impl<'a> Trees<'a> {
             .filter(|(_, (tree, id))| {
                 let mut held = joined.iter().map(|joined| joined.held);
                 let held = held.find(|held| held.joined.tree == *tree);
-                let put = split.get(tree).is_some_and(|put| put.iter().any(|node| node.id == *id));
+                let put = split
+                    .get(tree)
+                    .is_some_and(|put| put.iter().any(|node| node.id == *id));
                 !put && held.is_none_or(|held| held.tree.node(id).is_none())
             })
             .map(|(key, _)| key.clone())

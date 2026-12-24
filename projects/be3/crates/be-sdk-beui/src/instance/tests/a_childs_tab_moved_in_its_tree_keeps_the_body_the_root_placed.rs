@@ -86,7 +86,11 @@ fn a_childs_tab_moved_in_its_tree_keeps_the_body_the_root_placed() {
     let (_, body, left) = find(&session).expect("the left pane shows its first tab");
 
     let moved = tab("5", "right", 1);
-    edit(&mut session, vec![moved, pane("right", true, "5")], Vec::new());
+    edit(
+        &mut session,
+        vec![moved, pane("right", true, "5")],
+        Vec::new(),
+    );
     let (_, after, right) = find(&session).expect("the right pane shows the tab moved to it");
     assert!(right > left, "it is in the other pane: {left} to {right}");
     assert_eq!(after, body, "its body was moved, not made anew");
