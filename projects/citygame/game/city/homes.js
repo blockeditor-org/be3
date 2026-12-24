@@ -3,7 +3,7 @@
 const YEAR = 63;
 const TO_LET = { bg: '#f4efe4', fg: '#9c2f22' }, DATED = { bg: '#5b4a3a', fg: '#f4e6c8' }, NAMEPLATE = { bg: '#f4ecd8', fg: '#3a2f24' };
 /** Is nobody renting this room? One in twenty or so, and in a few buildings more. */
-const vacant = (b, f, ui) => { const t = floorType(b, f); return t[0] === 'priv' && ['flat', 'office', 'studio'].includes(t[1]) && !isSky(b, f) && hsh(b.id, f, ui, 71) < (hsh(b.id, 72) < .14 ? .2 : .055); };
+const EMPTY9 = { flat: .055, office: .3, lab: .25, studio: .25 }, vacant = (b, f, ui) => { const t = floorType(b, f); return t[0] === 'priv' && t[1] in EMPTY9 && !isSky(b, f) && hsh(b.id, f, ui, 71) < (hsh(b.id, 72) < .14 ? .2 : EMPTY9[t[1]]); };
 /** Ages go into the material of an outside wall, 32 a step from 0 to 6, and the shader stains, fades and chips it by that. The middle was built first, and what was put on top came later. */
 function settleAges() {
   const step = y => Math.min(6, Math.round(y / 8)) * 32;

@@ -1,6 +1,7 @@
 // Homes: some stand empty, everybody's name is by their door, and nothing on the walls stands in the way.
 census(); for (const p of PS) buildNet(p); seatSlots(); populate();
-const rooms = B.flatMap(b => Array.from({ length: b.hi - b.lo }, (_, i) => b.lo + i).filter(f => floorType(b, f)[1] === "flat").flatMap(f => units(b, f).map((u, i) => ({ b, f, u, i }))));
+const homesOf = (type) => B.flatMap(b => Array.from({ length: b.hi - b.lo }, (_, i) => b.lo + i).filter(f => floorType(b, f)[1] === type).flatMap(f => units(b, f).map((u, i) => ({ b, f, u, i }))));
+const rooms = homesOf("flat"), together = homesOf("shared");
 const empty = rooms.filter(q => vacant(q.b, q.f, q.i));
 ok("some flats are to let, most are not", empty.length / rooms.length > 0.03 && empty.length / rooms.length < 0.12, `${empty.length} of ${rooms.length}`);
 ok("nobody lives in an empty flat", empty.every(q => !tenants(q.b, q.f, q.i).length), "");
@@ -9,7 +10,7 @@ const old = B.filter(b => b.seg).map(b => b.seg[0].m >> 5);
 ok("buildings are of all ages", old.some(k => k < 2) && old.some(k => k > 4), old.join(""));
 ok("painters hang from a few towers", B.filter(b => b.hung).length > 2, B.filter(b => b.hung).map(b => b.name).join());
 let homes = 0, named = 0, coats = 0, things = 0, blocked = 0;
-const floors = [...new Set(rooms.map(q => q.b.id * 64 + q.f + 16))].filter((k, i) => i % 9 === 0);
+const floors = [...new Set([...rooms, ...together].map(q => q.b.id * 64 + q.f + 16))].filter((k, i) => i % 9 === 0);
 for (const k of floors) {
     const b = B[k >> 6], f = (k & 63) - 16, dry = placeOf.get(k).slots, chunk = buildChunk(b, f), marks = chunk.mesh.geometry.userData.marks.filter((_, i) => i % 3 === 2), names = chunk.sign?.geometry.userData.names || [];
     if (chunk.spots.length !== dry.length) blocked++;
