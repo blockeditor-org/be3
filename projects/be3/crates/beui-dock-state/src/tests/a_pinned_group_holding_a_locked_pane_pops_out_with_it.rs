@@ -43,7 +43,7 @@ fn a_pinned_group_holding_a_locked_pane_pops_out_with_it() {
         vec![TabId::new(10), TabId::new(11)]
     );
     assert!(
-        state.at_home(TabId::new(10)),
+        state.is_tab_locked(TabId::new(10)),
         "the locked tab is still in its area"
     );
 }

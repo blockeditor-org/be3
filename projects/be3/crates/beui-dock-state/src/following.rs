@@ -1,6 +1,6 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 
-use super::{DockHome, DockState, Entry, GroupId, Leaf, LeafId, Node, SplitId, SurfaceId, TabId};
+use super::{DockState, Entry, GroupId, Leaf, LeafId, Node, SplitId, SurfaceId, TabId};
 
 /// The ids of a state's parts by those of the one it follows, each given once.
 struct Ids {
@@ -61,11 +61,6 @@ impl DockState {
         let ids = self.ids_in(held);
         let surface = |id: SurfaceId| SurfaceId(ids.of(id.0));
         let group = |id: GroupId| GroupId(ids.of(id.0));
-        let home = |home: &mut DockHome| {
-            if let DockHome::Group(held) = home {
-                *held = group(*held);
-            }
-        };
         for shown in &mut self.surfaces {
             shown.id = surface(shown.id);
             ids.renumber(&mut shown.root);
@@ -74,11 +69,6 @@ impl DockState {
             held.id = group(held.id);
             ids.renumber(&mut held.root);
         }
-        for held in &mut self.homes {
-            home(&mut held.place);
-            held.within = held.within.map(group);
-        }
-        self.unlocked.iter_mut().for_each(home);
         self.focus = self.focus.map(|leaf| LeafId(ids.of(leaf.0)));
         self.next += held.next;
         self.shows = held.shows;
