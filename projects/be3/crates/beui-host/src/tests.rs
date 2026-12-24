@@ -141,6 +141,7 @@ mod a_dialogs_title_and_description_parts_name_and_describe_it;
 mod a_disabled_action_ignores_its_shortcut_and_disables_its_button;
 mod a_disabled_button_prop_tracks_a_signal_and_blocks_clicks_while_true;
 mod a_disabled_checkbox_ignores_clicks_and_keeps_its_state;
+mod a_disabled_item_of_a_collection_is_passed_by;
 mod a_disabled_reorder_list_lifts_nothing;
 mod a_disabled_select_does_not_open_when_its_trigger_is_clicked;
 mod a_disabled_text_input_ignores_typing_and_reads_as_dimmed;
@@ -2186,6 +2187,7 @@ impl LongCollections {
 pub(crate) struct CollectionRows {
     pub(crate) harness: Harness,
     pub(crate) selected: Signal<Vec<usize>>,
+    pub(crate) disabled: Signal<Vec<usize>>,
     opened: Signal<Vec<CollectionOpen<usize>>>,
     lifted: Signal<Vec<usize>>,
 }
@@ -2202,13 +2204,15 @@ impl CollectionRows {
 
     fn selecting(several: bool) -> Self {
         let selected = create_signal(Vec::new());
+        let disabled = create_signal(Vec::new());
         let opened = create_signal(Vec::new());
         let lifted = create_signal(Vec::new());
         let document = build_node(move || {
             view! {
                 <Collection
-                    item={|key: usize| CollectionItem {
+                    item={move |key: usize| CollectionItem {
                         label: format!("row {key}"),
+                        disabled: disabled.with(|disabled: &Vec<usize>| disabled.contains(&key)),
                         ..CollectionItem::default()
                     }}
                     on_select={match several {
@@ -2239,6 +2243,7 @@ impl CollectionRows {
         Self {
             harness,
             selected,
+            disabled,
             opened,
             lifted,
         }

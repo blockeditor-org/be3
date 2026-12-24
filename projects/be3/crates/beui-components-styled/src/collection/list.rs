@@ -221,7 +221,10 @@ where
                                 Some(content) => content.call(handle.clone()),
                                 None => {
                                     let item = handle.item;
-                                    let color = create_memo(|| TextColor::Default);
+                                    let color = create_memo(move || match item.with(|item| item.disabled) {
+                                        true => TextColor::Muted,
+                                        false => TextColor::Default,
+                                    });
                                     view! {
                                         <RowLabel
                                             size

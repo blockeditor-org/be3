@@ -473,6 +473,8 @@ A collection behaves one way, whatever its arrangement:
 - A middle click and Ctrl+Enter open an item `beside` what is shown and select nothing, and a
   middle click leaves the keyboard where it was.
 - The arrows, Home, End and typing move the focus alone.
+- An item that is `disabled` is muted, and the keyboard, presses, drags and a selection of all or
+  of a range pass it by.
 
 One given `on_select` selects several, which is all that tells it to; any other picks one item, and
 in it a click with Ctrl (Command) opens an item beside, as a middle click does, and Shift changes

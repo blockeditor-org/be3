@@ -3859,6 +3859,7 @@ fn DiskFiles() -> NodeId {
                         depth: disk_depth(at),
                         expandable: DISK[at].3,
                         expanded: expanded.with(|expanded| expanded.contains(&at)),
+                        ..CollectionItem::default()
                     }}
                     editing
                     pastes={|_: usize| vec![beui::clipboard::formats::TEXT.to_owned()]}
