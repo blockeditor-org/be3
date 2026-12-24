@@ -651,18 +651,12 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    pub(super) fn record_creation(&self, creation: &Creation) -> Result<BlockSummary, ClientError> {
-        let scope = match creation.parent {
-            BlockParent::Block(_) if creation.owner_only => Some(creation.block),
-            BlockParent::Block(parent) => {
-                self.refs.summary(parent).and_then(|summary| summary.scope)
-            }
-            BlockParent::Root | BlockParent::Detached => Some(creation.block),
-        };
-        let access = match creation.parent {
-            BlockParent::Block(parent) if self.refs.summary(parent).is_some() => {
+    /// What this account may do with a block of `content_type` it makes in `parent`.
+    fn made_access(&self, content_type: Uuid, parent: BlockParent) -> Access {
+        match parent {
+            BlockParent::Block(above) if self.refs.summary(above).is_some() => {
                 let mut below_settings = false;
-                let mut current = self.refs.summary(parent);
+                let mut current = self.refs.summary(above);
                 let parent_access = current.as_ref().map_or(Access::None, |held| held.access);
                 for _ in 0..256 {
                     let Some(held) = current else {
@@ -677,19 +671,57 @@ impl<S: ObjectStore> Peer<S> {
                     }
                     current = up.block().and_then(|up| self.refs.summary(up));
                 }
-                be_block_graph::created_access(
-                    creation.content_type,
-                    creation.parent,
-                    parent_access,
-                    below_settings,
-                )
+                be_block_graph::created_access(content_type, parent, parent_access, below_settings)
             }
             BlockParent::Block(_) | BlockParent::Root | BlockParent::Detached => Access::Manage,
+        }
+    }
+
+    /// What this account may do with the block of `summary`: of one set aside before the server
+    /// had it, as this account lost access to where it was made, no summary of the server's tells,
+    /// so it is what making it there again gives.
+    fn access_again(&self, summary: &BlockSummary) -> Access {
+        if !self.refs.creation_set_aside(summary.id)
+            || self.refs.refused_creation(summary.id).is_some()
+        {
+            return summary.access;
+        }
+        let may_edit = |above| {
+            self.refs
+                .summary(above)
+                .is_some_and(|above| above.access.can_edit())
+        };
+        match summary.parent {
+            Some(BlockParent::Block(above)) if !may_edit(above) => Access::None,
+            Some(parent) => self.made_access(summary.content_type, parent),
+            None => summary.access,
+        }
+    }
+
+    /// `Refs::restore_unsent`, the block's summary no longer saying that access to it was lost:
+    /// read as the server's, it would set the block aside again (`Peer::note`).
+    fn restore_set_aside(&self, block: Uuid) -> Result<bool, ClientError> {
+        if let Some(summary) = self.refs.summary(block) {
+            let access = self.access_again(&summary);
+            if access != summary.access {
+                self.refs.note(&BlockSummary { access, ..summary })?;
+            }
+        }
+        Ok(self.refs.restore_unsent(block)?)
+    }
+
+    pub(super) fn record_creation(&self, creation: &Creation) -> Result<BlockSummary, ClientError> {
+        let scope = match creation.parent {
+            BlockParent::Block(_) if creation.owner_only => Some(creation.block),
+            BlockParent::Block(parent) => {
+                self.refs.summary(parent).and_then(|summary| summary.scope)
+            }
+            BlockParent::Root | BlockParent::Detached => Some(creation.block),
         };
         let summary = BlockSummary {
             id: creation.block,
             content_type: creation.content_type,
-            access,
+            access: self.made_access(creation.content_type, creation.parent),
             author: Some(self.account),
             parent: Some(creation.parent),
             head: None,
@@ -1633,7 +1665,7 @@ impl<S: ObjectStore> Peer<S> {
             since: 0,
             access: summary
                 .as_ref()
-                .map_or(Access::None, |summary| summary.access),
+                .map_or(Access::None, |summary| self.access_again(summary)),
             refused: None,
             entries: 0,
             kept_edits: self
@@ -1653,7 +1685,7 @@ impl<S: ObjectStore> Peer<S> {
     /// Puts what was set aside of `block` back in the outbox, with what was made under it and
     /// set aside for its refusal: the blocks restored, none when nothing was set aside.
     pub fn restore_unsent(&self, block: Uuid) -> Result<Vec<Uuid>, ClientError> {
-        if !self.refs.restore_unsent(block)? {
+        if !self.restore_set_aside(block)? {
             return Ok(Vec::new());
         }
         let mut restored = vec![block];
@@ -1665,7 +1697,7 @@ impl<S: ObjectStore> Peer<S> {
                     .refs
                     .summary(child)
                     .is_some_and(|summary| summary.parent == Some(BlockParent::Block(parent)));
-                if under && unsent.refused.is_some() && self.refs.restore_unsent(child)? {
+                if under && unsent.refused.is_some() && self.restore_set_aside(child)? {
                     restored.push(child);
                 }
             }

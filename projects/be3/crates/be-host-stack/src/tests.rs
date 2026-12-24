@@ -142,6 +142,7 @@ mod a_move_that_is_refused_indexes_nothing;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
 mod a_new_name_stays_shown_until_the_server_answers;
+mod a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sent;
 mod a_note_typed_in_while_its_move_waits_is_indexed_only_where_the_server_has_it;
 mod a_note_written_outside_its_session_is_taken_as_written;
 mod a_page_that_takes_nothing_is_handed_one_whole_seen_not_a_backlog;
@@ -2014,6 +2015,63 @@ fn sharer(
         .verified_identity(harness.account)
         .expect("the sharer verified this account through the link");
     (peer, runtime, public)
+}
+
+/// A workspace `Someone` made and shares with this account to edit, listed here.
+struct SharedWorkspace {
+    peer: std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    runtime: tokio::runtime::Runtime,
+    account: Uuid,
+    block: Uuid,
+}
+
+impl SharedWorkspace {
+    /// With `indexed`, this device makes the workspace an index as it would; without, it makes
+    /// none until `search.off` is cleared.
+    fn new(harness: &Harness, indexed: bool) -> Self {
+        let (peer, runtime, public) = sharer(harness);
+        with_shared_mut(|shared| shared.search.off = !indexed);
+        let block = runtime.block_on(async {
+            let block = peer
+                .create::<be_type_workspace::WorkspaceContent>(be_block_graph::BlockParent::Root)
+                .await
+                .expect("the sharer makes a workspace");
+            peer.share(
+                block,
+                harness.account,
+                be_block_graph::Access::Edit,
+                &public,
+            )
+            .await
+            .expect("the sharer shares it");
+            block
+        });
+        ask_for(vec![Query::Roots, Query::Shared]);
+        let shared = Self {
+            peer,
+            runtime,
+            account: harness.account,
+            block,
+        };
+        shared.heard(be_block_graph::Access::Edit);
+        shared
+    }
+
+    /// The sharer changes what this account may do with it.
+    fn grant(&self, access: be_block_graph::Access) {
+        self.runtime
+            .block_on(self.peer.grant(self.block, self.account, access))
+            .expect("the sharer changes what this account may do");
+    }
+
+    /// Waits until this device heard that it may do `access` with it, and has its keys.
+    fn heard(&self, access: be_block_graph::Access) {
+        let block = self.block;
+        crate::wait_until("heard what it may do with the workspace", move |held| {
+            let node = held.graph.get(block)?;
+            (node.access == access && !node.locked && held.waiting == 0).then_some(())
+        });
+    }
 }
 
 /// A counter `Someone` made and shares with this account to edit, open here: their peer, the

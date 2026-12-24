@@ -847,7 +847,9 @@ sends it. `Peer::write` does both.
   re-reading the summary) moves its entries to `Peer::unsent`;
   `restore_unsent` brings them back, `discard_unsent` deletes them (with the
   refused entries of its log, which `expire_unsent`, on a company's timer, keeps), and
-  `UnsentBlock::offerable` says the summary allows editing again.
+  `UnsentBlock::access` says whether it may be edited again: as its summary
+  says, or for one made here that the server never had, as making it in its
+  parent would give now.
   `UnsentBlock::belongs_to` names the block one its parent holds by metadata (a
   search index, a thumbnail, settings, an edit kind) belongs to: be-host-stack's
   `unsent` lists a row for each block a person knows, with those folded into

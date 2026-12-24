@@ -1353,9 +1353,18 @@ impl State {
 
     /// Bumps `unsent_revision` when `block` is set aside or has refused entries: what
     /// `Peer::unsent` lists of it (its kept edits, whether it may be edited, its name) may have
-    /// changed.
+    /// changed. So may what it lists of a block made in `block` that the server does not have,
+    /// which may be edited again once `block` may be.
     fn unsent_changed(&mut self, block: Uuid) {
-        if self.unsent.contains_key(&block) || self.not_appended.contains_key(&block) {
+        let made_in = |(made, unsent): (&Uuid, &Unsent)| {
+            unsent.holds_creation_of(*made)
+                && self.summaries.get(made).and_then(|made| made.parent)
+                    == Some(BlockParent::Block(block))
+        };
+        if self.unsent.contains_key(&block)
+            || self.not_appended.contains_key(&block)
+            || self.unsent.iter().any(made_in)
+        {
             self.unsent_revision += 1;
         }
     }

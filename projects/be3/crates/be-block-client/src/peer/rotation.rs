@@ -385,7 +385,9 @@ impl<S: ObjectStore> Peer<S> {
             let children: Vec<BlockSummary> = children
                 .into_iter()
                 .flatten()
-                .filter(|child| child.access.can_view())
+                // The server takes no keys of a block it does not have: one that waits in the
+                // outbox, and what is in it, keeps the keys it goes with.
+                .filter(|child| child.access.can_view() && !self.uncreated(child.id))
                 .collect();
             level = children.iter().map(|child| child.id).collect();
             walked.extend(children);
