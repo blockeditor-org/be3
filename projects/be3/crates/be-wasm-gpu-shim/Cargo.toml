@@ -11,7 +11,6 @@ crate-type = ["cdylib", "rlib"]
 be-wasm-canonical = { path = "../be-wasm-canonical" }
 be-wasm-gpu-host = { path = "../be-wasm-gpu-host" }
 js-sys.workspace = true
-serde_json.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 be-wasm-dylink = { path = "../be-wasm-dylink" }

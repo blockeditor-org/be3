@@ -147,7 +147,8 @@ impl Host {
         stderr: Output,
     ) -> Result<i32, String> {
         let wasi = Wasi::run(arguments, stdout, stderr, directories)?;
-        let identities = crate::dylink::libraries(&crate::engine::Shape::read(&tests.module)?)?;
+        let shape = crate::engine::Shape::read(&tests.module)?;
+        let identities = crate::dylink::planned(&shape).map_or(&[][..], |plan| &plan.libraries);
         if identities.len() != tests.libraries.len() {
             return Err(format!(
                 "the tests are linked against {} libraries, and {} were given",

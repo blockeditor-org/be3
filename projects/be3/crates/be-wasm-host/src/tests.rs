@@ -61,14 +61,11 @@ fn root() -> &'static str {
     )"#
 }
 
-fn root_identity() -> String {
-    be_wasm_dylink::identity(root().as_bytes())
-}
-
 /// An app linked against `root()`, which calls a function of the root's through its table, counts
 /// in the root's data and reads its own relocated data, and sends 42 + 5 when every one held.
-fn linked_app(identity: &str) -> String {
-    r#"(module
+fn linked_app() -> Vec<u8> {
+    let root = wat::parse_str(root()).unwrap();
+    let app = r#"(module
         (import "env" "memory" (memory 1 4))
         (import "env" "__indirect_function_table" (table 0 funcref))
         (import "env" "__stack_pointer" (global $stack (mut i32)))
@@ -95,7 +92,8 @@ fn linked_app(identity: &str) -> String {
                     (i32.load (global.get $own_value))))
             (call $send (i32.add (global.get $memory_base) (i32.const 200)) (i32.const 1)))
     )"#
-    .replace("{IDENTITY}", identity)
+    .replace("{IDENTITY}", &be_wasm_dylink::identity(&root));
+    be_wasm_dylink::planned(&wat::parse_str(app).unwrap(), &[root]).unwrap()
 }
 
 const ECHO: &[u8] = include_bytes!(env!("GUEST_ECHO_WASM"));

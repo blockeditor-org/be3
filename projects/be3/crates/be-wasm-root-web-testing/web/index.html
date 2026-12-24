@@ -21,7 +21,17 @@ globalThis.outcome = (async () => {
         bindThreads(module, wasm.memory);
         // Which checks this page runs: its page test stages the group's name beside it.
         const group = (await (await fetch("../group.txt")).text()).trim();
-        return { passed: true, message: await run(group) };
+        // A library exports every symbol it defines, some hundred thousand names. The page links
+        // its root by the plan that was made as it was built, so it reads those of none.
+        const { exports } = WebAssembly.Module;
+        let read = 0;
+        WebAssembly.Module.exports = (module) => {
+            read += [...(globalThis.be3Libraries?.values() ?? [])].some((library) => library.module === module);
+            return exports(module);
+        };
+        const message = await run(group);
+        if (read > 0) throw new Error(`the page read what a library exports ${read} times`);
+        return { passed: true, message };
     } catch (error) {
         return { error: String(error?.stack ?? error) };
     }

@@ -1,6 +1,7 @@
 pub mod apk;
 pub mod archive;
 pub mod hashes;
+pub mod plan;
 pub mod stage;
 
 use std::process::Command;

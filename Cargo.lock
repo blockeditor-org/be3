@@ -3761,6 +3761,7 @@ name = "be-wasm-dylink"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "wasm-encoder 0.257.1",
  "wasmparser 0.257.1",
@@ -3814,7 +3815,6 @@ dependencies = [
  "be-wasm-dylink",
  "be-wasm-gpu-host",
  "js-sys",
- "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

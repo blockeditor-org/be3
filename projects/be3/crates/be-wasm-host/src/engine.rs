@@ -347,17 +347,10 @@ pub(crate) struct Import {
     pub(crate) kind: Kind,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct Export {
-    pub(crate) name: String,
-    pub(crate) kind: Kind,
-}
-
-/// What a module imports and exports, in its order.
+/// What a module imports, in its order, and what it is made of.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Shape {
     pub(crate) imports: Vec<Import>,
-    pub(crate) exports: Vec<Export>,
     /// The tables it defines.
     pub(crate) tables: usize,
     /// Whether it declares garbage-collected types (structs, arrays).
@@ -366,6 +359,8 @@ pub(crate) struct Shape {
     pub(crate) functions: usize,
     /// Whether a memory it imports or defines is shared.
     pub(crate) shared: bool,
+    /// How it is linked to its libraries, if it is to any.
+    pub(crate) plan: Option<Arc<be_wasm_dylink::Plan>>,
 }
 
 impl Shape {
@@ -373,7 +368,6 @@ impl Shape {
         let invalid =
             |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
         let mut shape = Self::default();
-        let mut memories = Vec::new();
         for payload in Parser::new(0).parse_all(bytes) {
             match payload.map_err(invalid)? {
                 Payload::TypeSection(reader) => {
@@ -417,39 +411,13 @@ impl Shape {
                 }
                 Payload::MemorySection(reader) => {
                     for memory in reader {
-                        let memory = memory.map_err(invalid)?;
-                        shape.shared |= memory.shared;
-                        memories.push(Memory {
-                            initial: memory.initial,
-                            maximum: memory.maximum,
-                            shared: memory.shared,
-                        });
+                        shape.shared |= memory.map_err(invalid)?.shared;
                     }
                 }
-                Payload::ExportSection(reader) => {
-                    for export in reader {
-                        let export = export.map_err(invalid)?;
-                        let kind = match export.kind {
-                            ExternalKind::Func | ExternalKind::FuncExact => Kind::Function,
-                            ExternalKind::Table => Kind::Table,
-                            ExternalKind::Memory => Kind::Memory(
-                                memories
-                                    .get(export.index as usize)
-                                    .cloned()
-                                    .unwrap_or(Memory {
-                                        initial: 0,
-                                        maximum: None,
-                                        shared: false,
-                                    }),
-                            ),
-                            ExternalKind::Global => Kind::Global,
-                            ExternalKind::Tag => Kind::Tag,
-                        };
-                        shape.exports.push(Export {
-                            name: export.name.to_owned(),
-                            kind,
-                        });
-                    }
+                Payload::CustomSection(section)
+                    if section.name() == be_wasm_dylink::PLAN_SECTION =>
+                {
+                    shape.plan = Some(Arc::new(be_wasm_dylink::Plan::read(section.data())?));
                 }
                 _ => {}
             }

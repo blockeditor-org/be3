@@ -2,11 +2,11 @@ use super::*;
 
 #[test]
 fn an_app_linked_against_a_library_runs_on_it() {
-    let identity = root_identity();
+    let root = wat::parse_str(root()).unwrap();
     let mut app = host()
-        .load_bytes_with_libraries(linked_app(&identity).as_bytes(), |named| {
-            assert_eq!(named, identity);
-            Ok(root().as_bytes().to_vec())
+        .load_bytes_with_libraries(&linked_app(), |named| {
+            assert_eq!(named, be_wasm_dylink::identity(&root));
+            Ok(root.clone())
         })
         .unwrap();
     app.start().unwrap();

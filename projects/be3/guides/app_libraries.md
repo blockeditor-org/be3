@@ -133,10 +133,14 @@ module has a thread-local block or imports another's thread-locals.
 
 ## Loading
 
-`projects/be3/crates/be-wasm-dylink` plans the link as plain data (`plan`): where each
-module's data goes, its table slots and what answers each import. `projects/be3/crates/be-wasm-host/src/dylink.rs` (natively, on V8 through the JavaScript
+`projects/be3/crates/be-wasm-dylink` plans the link as plain data (`Plan`): the libraries, where
+each module's data goes, its table slots and what answers each import. The build makes the plan
+once a module is linked and optimized (`package-tools plan`, in projects/be3/buck/wasm/defs.bzl's
+module and test harness rules) and appends it to the module as the custom section `be3.plan`, so no
+start reads the hundred thousand names a library exports; the module's data is placed relative to
+where the memory grows. A module without the section is a standalone one. `projects/be3/crates/be-wasm-host/src/dylink.rs` (natively, on V8 through the JavaScript
 WebAssembly API called from Rust) and `projects/be3/crates/be-host/web/dylink.js` (the
-browser, through be-wasm-gpu-shim) only carry it out the same way: instantiate the root against the memory and run
+browser) only carry it out the same way: instantiate the root against the memory and run
 `_initialize`, grow the memory for the other modules' data, then instantiate
 and relocate each module in order and run its constructors before anything
 above it is instantiated, once, on the guest's one thread. The browser

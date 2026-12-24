@@ -331,11 +331,11 @@ impl Host {
         scope: &mut v8::PinScope<'_, '_>,
         app: Module,
         beside: &Beside<'_>,
-    ) -> Result<(Program, Vec<String>), String> {
-        let identities = dylink::libraries(&app.shape)?;
-        if identities.is_empty() {
-            return Ok((Program::Whole(app), identities));
-        }
+    ) -> Result<Program, String> {
+        let Some(plan) = dylink::planned(&app.shape) else {
+            return Ok(Program::Whole(app));
+        };
+        let identities = plan.libraries.clone();
         // Each library's shape, and its bytes when this load read them: a library is kept by its
         // shape alone, and read again only to be trimmed for a set of exports no load needed yet.
         let mut sources = Vec::with_capacity(identities.len());
@@ -405,12 +405,12 @@ impl Host {
             modules.push(module);
         }
         modules.push(app);
-        Ok((Program::Linked(modules.into()), identities))
+        Ok(Program::Linked(modules.into()))
     }
 }
 
 impl Host {
-    /// A library's bytes, checked against its identity once, and what it imports and exports.
+    /// A library's bytes, checked against its identity once, and what it imports.
     /// The library `identity`'s shape, with its bytes when this call read them: the shapes are
     /// kept for the life of the process, as every load of an app linking the library reads
     /// its imports, but not its bytes, which only a library trimmed afresh needs
@@ -587,7 +587,7 @@ impl Running {
             }
             Code::Compiled(module) => module,
         };
-        let (program, identities) = host.program(scope, app, beside)?;
+        let program = host.program(scope, app, beside)?;
         single_threaded(&program)?;
         let cap = host.memory_limit.map(engine::pages);
         let declared = match program.first().shape.memory_import() {
@@ -642,15 +642,7 @@ impl Running {
             isolate: handle,
         };
         let state = NonNull::from(Box::leak(Box::new(state)));
-        let made = Self::instantiate(
-            scope,
-            host,
-            &program,
-            &identities,
-            memory,
-            state,
-            setup.initialize,
-        );
+        let made = Self::instantiate(scope, host, &program, memory, state, setup.initialize);
         match made {
             Ok(exports) => Ok((state, v8::Global::new(scope, exports))),
             Err(error) => {
@@ -666,7 +658,6 @@ impl Running {
         scope: &mut v8::PinScope<'s, '_>,
         host: &Host,
         program: &Program,
-        identities: &[String],
         memory: Option<v8::Local<'s, v8::Object>>,
         state: NonNull<State>,
         initialize_whole: bool,
@@ -712,7 +703,11 @@ impl Running {
             Program::Linked(modules) => {
                 let memory = memory.ok_or("the root library does not import its memory")?;
                 initialize(scope, first)?;
-                let linked = dylink::plan(scope, modules, identities, first, memory)?;
+                let plan = modules
+                    .last()
+                    .and_then(|app| dylink::planned(&app.shape))
+                    .ok_or("the app holds no plan of its link")?;
+                let linked = dylink::place(scope, plan, first, memory)?;
                 dylink::link(scope, &answers, modules, &linked, first)
             }
         }

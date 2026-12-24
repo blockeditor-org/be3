@@ -60,8 +60,8 @@ function loadShim() {
     return gpuShim;
 }
 
-const linkedTo = (shim, app) =>
-    Promise.all(dylink.libraries(shim, app).map((identity) => dylink.library(shim, identity, import.meta.url)));
+const linkedTo = (shim, plan) =>
+    Promise.all((plan?.libraries ?? []).map((identity) => dylink.library(shim, identity, import.meta.url)));
 
 // Fetches and compiles the modules `names`, beside this file, and the libraries they are linked to,
 // ahead of whatever runs them, which takes each from `be3Ahead` (be-wasm-guest-host's `web::ahead`):
@@ -74,7 +74,7 @@ export function prepare(names) {
         globalThis.be3Ahead.set(url, fetched);
         // Whatever runs it, or links to them, hears what failed.
         Promise.all([fetched, loadShim()])
-            .then(([{ module }, shim]) => linkedTo(shim.module, module))
+            .then(([{ module }, shim]) => linkedTo(shim.module, dylink.planned(module)))
             .catch(() => {});
     }
 }
@@ -98,8 +98,8 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
     }
     const { module: shimModule, exports: shim } = await loadShim();
     if (display) await shimModule.start();
-    const identities = dylink.libraries(shimModule, app);
-    const libraries = await linkedTo(shimModule, app);
+    const plan = dylink.planned(app);
+    const libraries = await linkedTo(shimModule, plan);
     const modules = [...libraries.map(({ module }) => module), app];
     const first = modules[0];
     const imported = libraries.length > 0 ? libraries[0].memory : (handed ?? (bytes && dylink.importedMemory(bytes)));
@@ -127,8 +127,7 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
     shimModule.bind_realloc(guest.realloc);
     if (first !== app) {
         initialize(runtime.exports);
-        const plan = dylink.plan(shimModule, modules, identities, runtime, memory);
-        exports = (await dylink.link(modules, plan, runtime, resolve)).exports;
+        exports = (await dylink.link(modules, plan, runtime, memory, resolve)).exports;
     } else {
         if (memory === null && exports.memory instanceof WebAssembly.Memory) {
             memory = exports.memory;

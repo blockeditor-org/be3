@@ -127,6 +127,8 @@ def role_link_flags(role):
 # wasm-opt would empty them, so it skips the pass that does, and wasm-bindgen drops
 # what is unused. be-wasm-release-testing's page starts such a module in every
 # build, since only a release build has the rest.
+# One linked against libraries ends as that module with the plan of its link, which the
+# hosts carry out (projects/be3/guides/app_libraries.md, "Loading"); a library has none of its own.
 def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
     shared = ctx.attrs.library[DefaultInfo].sub_targets["shared"][DefaultInfo].default_outputs[0]
     name = (ctx.attrs.module or ctx.attrs.name) + ".wasm"
@@ -135,6 +137,7 @@ def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
         for module in library[WasmLibrariesInfo].closure + [library[DefaultInfo].default_outputs[0]]:
             if module not in closure:
                 closure.append(module)
+    linked = list(closure)
     workers = []
     for worker in ctx.attrs.workers:
         for module in worker[WasmLibrariesInfo].closure:
@@ -143,9 +146,11 @@ def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
         workers.append(worker[DefaultInfo].default_outputs[0])
     libraries = WasmLibrariesInfo(closure = closure)
     staged = AppWorkersInfo(modules = workers)
+    planned = linked and not ctx.attrs.is_library
     if not ctx.attrs.optimize:
-        return [DefaultInfo(default_output = ctx.actions.copy_file(name, shared)), libraries, staged]
-    module = ctx.actions.declare_output(name)
+        module = _planned(ctx, name, shared, linked) if planned else ctx.actions.copy_file(name, shared)
+        return [DefaultInfo(default_output = module), libraries, staged]
+    module = ctx.actions.declare_output("optimized.wasm" if planned else name)
     ctx.actions.run(
         cmd_args(
             ctx.attrs._wasm_opt[RunInfo],
@@ -159,13 +164,27 @@ def _wasm_module_impl(ctx: AnalysisContext) -> list[Provider]:
         ),
         category = "wasm_opt",
     )
+    if planned:
+        module = _planned(ctx, name, module, linked)
     return [DefaultInfo(default_output = module), libraries, staged]
+
+# The module with the plan of its link against `libraries`, its closure.
+def _planned(ctx: AnalysisContext, name: str, module: Artifact, libraries: list) -> Artifact:
+    planned = ctx.actions.declare_output(name)
+    ctx.actions.run(
+        cmd_args(ctx.attrs._package_tools[RunInfo], "plan", planned.as_output(), module, libraries),
+        category = "wasm_plan",
+    )
+    return planned
+
+_PACKAGE_TOOLS = attrs.exec_dep(default = "root//projects/be3/crates/be-tool-package:bin")
 
 def _module_rule(cfg, bound = True):
     return rule(
         attrs = {
             # Whether wasm-bindgen binds it.
             "bound": attrs.default_only(attrs.bool(default = bound)),
+            "is_library": attrs.bool(default = False),
             # The libraries it is linked against (wasm_library), whose
             # closure it gives as WasmLibrariesInfo.
             "libraries": attrs.list(attrs.dep(providers = [WasmLibrariesInfo]), default = []),
@@ -183,6 +202,7 @@ def _module_rule(cfg, bound = True):
             # under workers/<app id>/ beside it (AppWorkersInfo), with every
             # library they need in its closure.
             "workers": attrs.list(attrs.dep(providers = [WasmLibrariesInfo]), default = []),
+            "_package_tools": _PACKAGE_TOOLS,
             "_wasm_opt": attrs.exec_dep(default = "root//projects/monorepo/buck/tools:wasm-opt"),
         },
         impl = _wasm_module_impl,
@@ -417,6 +437,7 @@ def wasm_library(module, libraries = [], rustc_flags = []):
     )
     wasi_module(
         name = "module",
+        is_library = True,
         libraries = libraries,
         library = ":wasm",
         module = module,
@@ -599,6 +620,8 @@ def _wasm_test_harness_impl(ctx: AnalysisContext) -> list[Provider]:
         for wasm in library[WasmLibrariesInfo].closure + [library[DefaultInfo].default_outputs[0]]:
             if wasm not in closure:
                 closure.append(wasm)
+    if closure:
+        module = _planned(ctx, "tests.wasm", module, closure)
     libraries = [cmd_args("--library", wasm) for wasm in closure]
     return [
         DefaultInfo(default_output = module),
@@ -610,6 +633,7 @@ wasm_test_harness = rule(
         "libraries": attrs.list(attrs.dep(providers = [WasmLibrariesInfo]), default = []),
         "module": attrs.transition_dep(cfg = wasi_transition),
         "runner": attrs.dep(providers = [RunInfo]),
+        "_package_tools": _PACKAGE_TOOLS,
     },
     impl = _wasm_test_harness_impl,
 )

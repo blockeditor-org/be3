@@ -21,6 +21,7 @@ fn module(
             .chain(globals.iter().copied())
             .map(str::to_owned)
             .collect(),
+        table_size: 10,
     }
 }
 

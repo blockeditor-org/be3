@@ -1,15 +1,14 @@
 // Linking an app to the libraries it needs, in a browser.
 //
-// A linked app (projects/be3/guides/app_libraries.md) names the libraries in its closure,
-// in dependency order, by the SHA-256 of each module: the first is the root,
-// linked at fixed addresses with std and wasi-libc, and each one after it, the
+// A linked app (projects/be3/guides/app_libraries.md) holds the plan of its link, which names the
+// libraries in its closure, in dependency order, by the SHA-256 of each module: the first is the
+// root, linked at fixed addresses with std and wasi-libc, and each one after it, the
 // app last, is a position-independent module that imports what the modules
 // below it have: their functions by name from "env", the addresses of their
 // data through "GOT.mem" and the table slots of their functions through
-// "GOT.func". Where everything goes is planned by projects/be3/crates/be-wasm-dylink, the
-// same plan projects/be3/crates/be-wasm-host carries out natively on V8 through the same
-// WebAssembly API, called from Rust. The app worker reaches the planner
-// through be-wasm-gpu-shim; this only carries the plan out. A guest is
+// "GOT.func". Where everything goes is planned by projects/be3/crates/be-wasm-dylink as the app
+// is built, the same plan projects/be3/crates/be-wasm-host carries out natively on V8 through the
+// same WebAssembly API, called from Rust. This only carries it out. A guest is
 // single-threaded (projects/be3/decisions/guests_are_single_threaded.md), so it is linked
 // once, on its one thread.
 
@@ -17,19 +16,13 @@ const TABLE = "__indirect_function_table";
 const STACK_POINTER = "__stack_pointer";
 const PAGE_SIZE = 65536;
 
-function names(entries) {
-    return entries.map(({ name }) => name);
-}
-
-/** The libraries a module needs, root first; none for a standalone module. */
-export function libraries(shim, module) {
-    return shim.libraries(named(shim, WebAssembly.Module.exports(module)));
-}
-
-/** The names of `entries` the planner reads by name (`named_export_prefixes`). */
-function named(shim, entries) {
-    const prefixes = shim.named_export_prefixes();
-    return names(entries).filter((name) => prefixes.some((prefix) => name.startsWith(prefix)));
+/**
+ * How `module` is linked to its libraries (be-wasm-dylink's `Plan`), which it holds as a custom
+ * section, or null for a standalone module.
+ */
+export function planned(module) {
+    const [plan] = WebAssembly.Module.customSections(module, "be3.plan");
+    return plan ? JSON.parse(new TextDecoder().decode(plan)) : null;
 }
 
 /**
@@ -179,60 +172,22 @@ async function checkLibrary(shim, bytes, identity) {
 }
 
 /**
- * A module as the planner reads it (be-wasm-dylink's `Described`): of the functions and globals
- * it exports, only those some module of the closure imports (`wanted`), and of its other
- * exports only those the planner reads by name. A library exports every symbol it defines,
- * hundreds of thousands, which the shim's memory would keep room for after.
+ * Places every module above the root, by the plan: its data in pages the memory grows by before
+ * any of its code runs, its functions in the root's table after the root's own.
  */
-function describe(shim, module, name, wanted) {
-    const functions = [];
-    const globals = [];
-    const exports = WebAssembly.Module.exports(module);
-    for (const { name: exported, kind } of exports) {
-        if (!wanted.has(exported)) continue;
-        if (kind === "function" || kind === "tag") {
-            functions.push(exported);
-        } else if (kind === "global") {
-            globals.push(exported);
-        }
+function place(plan, root, memory) {
+    if (root.exports[TABLE].length !== plan.tableSize) {
+        throw new Error("the root library's table is not of the size the app is linked to");
     }
-    return {
-        name,
-        imports: WebAssembly.Module.imports(module).map(({ module: from, name: imported }) => [from, imported]),
-        functions,
-        globals,
-        exports: named(shim, exports),
-    };
-}
-
-/**
- * Lays out every module above the root: its data in pages the memory grows by
- * before any of its code runs, its functions in the root's table after the
- * root's own, and a slot for every function an address is taken of.
- */
-export function plan(shim, modules, identities, root, memory) {
-    const wanted = new Set(
-        modules.flatMap((module) => WebAssembly.Module.imports(module).map(({ name }) => name)),
-    );
-    const described = JSON.stringify(
-        modules.map((module, index) =>
-            describe(
-                shim,
-                module,
-                index === modules.length - 1 ? "the app" : `the library ${identities[index]}`,
-                wanted,
-            ),
-        ),
-    );
-    const pages = shim.link_pages(described);
     let had;
     try {
-        had = memory.grow(pages);
+        had = memory.grow(plan.pages);
     } catch {
         throw new Error("the memory could not grow to hold the app");
     }
-    const placed = had * PAGE_SIZE;
-    return JSON.parse(shim.link_plan(described, placed, root.exports[TABLE].length));
+    for (const placed of plan.modules.slice(1)) {
+        placed.memoryBase += had * PAGE_SIZE;
+    }
 }
 
 function constant(value, mutable) {
@@ -262,7 +217,8 @@ function fillSlots(plan, table, instance, module) {
  * app's instance. Each is instantiated asynchronously, as a page's main thread
  * must instantiate a module past 8MB (a root linked on the page).
  */
-export async function link(modules, plan, root, host) {
+export async function link(modules, plan, root, memory, host) {
+    place(plan, root, memory);
     const table = root.exports[TABLE];
     table.grow(plan.tableGrow);
     fillSlots(plan, table, root, 0);
@@ -279,8 +235,10 @@ export async function link(modules, plan, root, host) {
                 group[name] = table;
             } else if (kind === "stackPointer") {
                 group[name] = root.exports[STACK_POINTER];
-            } else if (kind === "constant") {
-                group[name] = constant(value, false);
+            } else if (kind === "memoryBase") {
+                group[name] = constant(placed.memoryBase, false);
+            } else if (kind === "tableBase") {
+                group[name] = constant(placed.tableBase, false);
             } else if (kind === "functionSlot") {
                 group[name] = constant(value, true);
             } else if (kind === "function") {
