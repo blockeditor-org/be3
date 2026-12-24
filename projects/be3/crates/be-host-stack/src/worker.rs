@@ -4410,6 +4410,17 @@ async fn apply(
             if settled {
                 tasks.refresh(peer, shared, block);
             }
+            {
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut below = vec![block];
+                let mut at = 0;
+                while let Some(above) = below.get(at).copied() {
+                    let children = held.graph.below(BlockParent::Block(above));
+                    below.extend(children.map(|node| node.id));
+                    at += 1;
+                }
+                held.search.block_moved(block, below);
+            }
             tasks.sync(peer, shared);
             true
         }
@@ -5288,6 +5299,12 @@ async fn imported(
         record(shared, error);
     }
     remember_head(peer, shared, block);
+    // Made here, as `create`'s blocks are: its root's index has yet to take it.
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .search
+        .sealed(block);
 }
 
 async fn heard(
