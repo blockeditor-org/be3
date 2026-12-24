@@ -4563,7 +4563,8 @@ impl<S: ObjectStore> Peer<S> {
         .find(|head| self.holds(*head))
     }
 
-    fn holds(&self, head: CommitId) -> bool {
+    /// Whether this device holds the content of the commit `head` whole.
+    pub fn holds(&self, head: CommitId) -> bool {
         if self.whole.lock().unwrap().contains(&head) {
             return true;
         }
