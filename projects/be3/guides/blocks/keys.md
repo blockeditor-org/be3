@@ -757,10 +757,10 @@ names the organization's head in its signed record (`EscrowKey::head`).
   path uploads (an outbox commit, a snapshot or a fork through `Peer::hold`),
   an object the server lacks that is sealed under an outdated key
   is not uploaded (`ClientError::Outdated`), so what was first sealed never
-  leaves the device. A creation is judged by the scope its keys are wrapped
-  under: outdated, its keys are made again under a current one and its name
-  sealed again before it goes (`Peer::creation_now`, kept in the outbox first, as
-  its answer may be lost), and the keys the server did not get are noted unmade
+  leaves the device. A creation is compared with its place as it goes: where its
+  parent, the root of it, the scope there or its epoch is another than it was made
+  with, its keys are made again for there and its name sealed again
+  (`Peer::creation_now`, kept in the outbox first, as its answer may be lost), and the keys the server did not get are noted unmade
   (`Peer::made_as`). A name given offline is sealed again as it goes too
   (`Peer::drain_define`). `write_content`, public, is strict; only the outbox's own
   writes keep. As for an edit the server refuses, only what goes on one set
