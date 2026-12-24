@@ -3,8 +3,8 @@
 beui keeps the accessibility tree built all the time, instead of only while an assistive
 technology is reading it. What changes in it is passed on, from the app to the root and from the
 root to the host, as the change that made it: each step takes the nodes that changed and works out
-what follows for those that name, hold or move with them, so an update costs what changed and not
-what the tree holds.
+what follows for those that name, hold or move with them, so an update costs the nodes that changed
+and their lists of children, and not what the tree holds.
 
 ## Why
 
