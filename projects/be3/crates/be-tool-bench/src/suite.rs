@@ -23,6 +23,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host end to end against a server 30 ms away: canvas and text blocks made, saved, painted, closed, exported and reopened on a new device",
     },
     Benchmark {
+        name: "app-gestures",
+        program: "host-bench",
+        arguments: &["gestures"],
+        about: "be-host answering what a person does in small and large blocks, the first time and again, a server 30 ms away: opening, typing, scrolling, dragging, undo, menus, resizing",
+    },
+    Benchmark {
         name: "canvas",
         program: "canvas-bench",
         arguments: &[],

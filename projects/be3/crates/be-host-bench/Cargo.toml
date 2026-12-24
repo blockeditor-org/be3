@@ -11,6 +11,8 @@ path = "src/main.rs"
 [dependencies]
 be-block-content = { path = "../be-block-content" }
 be-block-client = { path = "../be-block-client" }
+be-block-keys = { path = "../be-block-keys" }
+be-block-protocol = { path = "../be-block-protocol" }
 be-tool-drive = { path = "../be-tool-drive" }
 be-server = { path = "../be-server" }
 be-tool-bench = { path = "../be-tool-bench" }

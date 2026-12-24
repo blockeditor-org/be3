@@ -1,0 +1,149 @@
+# The app feels fast
+
+Depends on: none.
+
+A person never waits for the app to answer, whatever they do and however much they keep in it.
+`./scripts/buck run //projects/be3/crates/be-tool-bench:suite -- run app-gestures` measures it: be-host and a
+be-server 30 ms away, each gesture the first time and again, in a small and a large block of each kind
+(projects/be3/guides/performance.md). Bad frames (one that shows the wrong thing for a moment) are not this
+plan.
+
+## Targets
+
+| What | Target |
+| --- | --- |
+| Input is answered | in the frame that takes it, or the next |
+| The longest step of an app, or frame of the host | 8 ms of CPU, 16 ms in a large block |
+| Opening something small | 100 ms again, 250 ms the first time (its app's code is cold) |
+| Opening something large | its first screen in 200 ms, and nothing blocks while the rest comes |
+| The network | nothing waits for it that this device can show itself |
+| Idle, whatever is open | no frames and no CPU |
+
+A step is every app's of one kind: while the stack's one thread is in a long step, no app reads or
+writes a block, so its steps matter most.
+
+## Measured
+
+Milliseconds on a 4-core VM without a GPU, first / again. *Shown* is when what was asked for is on
+screen, *step* the longest step of an app. Small is 1 KB of text, 100 shapes, 20 rows, 20 messages or
+10 blocks; large is 1 MB, 10,000 shapes, 10,000 rows, 10,000 messages or 5,000 blocks. Bold misses its
+target.
+
+| Gesture | Small | Large |
+| --- | --- | --- |
+| Open a text: shown | **487** / **127** | 196 / 137 (step **29** / **27**) |
+| Open a canvas: shown | **496** / **189** | **1,636** / **1,387** (step **634** / **505**) |
+| Open a database: shown | **475** / **189** | **486** / **459** (step **77** / **63**) |
+| Open a chat: shown | **324** / **176** | **255** / **224** (step **43** / **44**) |
+| Go into a folder: shown | 66 / 15 (step **21** / 8) | **260** / 43 (step **303** / **149**) |
+| Type in a text: answered | 9 / 6 | 15 / 12 (step 14 / 11) |
+| Undo there | 16 / 19 | **29** / 14 |
+| Ctrl+End there | 29 / 13 | **21** / 10 (step **18** / 8) |
+| Select all there | 16 / 20 | **25** / **23** (step **19** / 15) |
+| Paste 1,000 lines there | **37** / **31** (step **32** / **26**) | **46** / 19 (step **40** / 15) |
+| Scroll a text | 8 / 4 | 12 / 8 |
+| Scroll a canvas | 4 / 2 | 4 / 4 |
+| Scroll a database | 3 / 2 | 7 / 4 |
+| Scroll a chat | 3 / 3 | 4 / 3 |
+| Select a shape | 20 / 7 (step 11 / 1) | **36** / 4 (step **29** / 1) |
+| Drag a shape | 7 / 7 (step 4 / 2) | 6 / 11 (step 2 / 2) |
+| Undo the drag | 9 / 2 | 9 / 2 |
+| Search a database, a letter | 5 / 3 | 7 / 5 |
+| Type in a cell | 4 / 3 | 2 / 2 |
+| Enter a cell | 5 / 4 | **28** / **26** (step **26** / **24**) |
+| Type a message | 4 / 3 | 2 / 2 |
+| Send it | 4 / 2 | 2 / 2 (step **18** / **17**) |
+| Resize the window: settled | 13 / 11 | 16 / 13 |
+
+| Elsewhere | |
+| --- | --- |
+| Start again with all of this in the account, not all of it sent: shown | **82,690** |
+| Import a file of 5,000 blocks and 10,000 messages: shown | **15,232** (settled 42,137, step **7,718**) |
+| Switch between a large text and a large canvas: shown | 31 / 29 |
+| Open the settings: settled | **357** / 22 |
+| Open the palette: shown | 33 / 20 |
+| Type in it | 3 / 4 |
+| Open the New menu: shown | **92** / **126** (step **67** / **66**) |
+| Drag the splitter: settled | 126 / 117 (step **45** / 7) |
+| Filter the files, in a folder that holds the large one | **55** / **26** (step **52** / **24**) |
+| Type to find a row in that tree: step | **72** |
+| Move a window: longest frame | 5 |
+| Idle with nine tabs open | no frames, no CPU |
+
+150 ms away, every one of these is as fast as 30 ms away, and offline too (by hand: a text opened and shown
+again in 28, the New menu in 108).
+
+Not measured yet: unlocking, dragging between apps, a chat message arriving, and every gesture while
+a program reads the accessibility tree.
+
+## Steps
+
+In the order a person notices them. Each lands with a test that holds it by a count (rows built, nodes
+laid out, commits written, steps taken), never by time.
+
+### 1. Starting again does not wait for what is still to be sent
+
+Started again two minutes after the import, the app shows the folder it was in after 83 s. The store's
+thread had used 70 s of CPU some minutes later; what the first screen waits for is not known yet.
+
+- Find what the first screen waits for, and show it from what this device holds.
+- Hold: the calls answered before the first listing is, which do not grow with what waits.
+
+### 2. Opening a large canvas does not stop the app
+
+Reading 10,000 shapes, a reactive scope for each and what follows from each happen in one step of
+500–950 ms, and closing the canvas tears them all down in another. Four fifths of it is
+be-app-infinite-canvas's own: decoding the block, `Entities::new` and its signals and outline for every
+shape, a `ForEach` over all of them, then the drop.
+
+- Keep the shapes as plain data in the grid that hit testing already has, and make the reactive
+  part (`Entities`' signals, the node) only for shapes in view or selected.
+- `./scripts/buck run //projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- open` is the
+  measure. Hold: scopes and nodes made on opening do not grow with the shapes out of view.
+
+### 3. An import and an upload do not hold the stack
+
+One step reads, signs, seals and commits the whole import (2.5 s with 10,000 messages, 7.7 s with
+5,000 blocks as well), an SQLite commit with its fsyncs for each block or message, and no app gets an
+answer until it ends.
+
+- Write what a round of the import makes in one commit, and give the thread back between rounds of a
+  few milliseconds.
+- The search index the same: one commit for the blocks it reads in a round, not one for each
+  (projects/be3/crates/be-host-stack/src/search.rs).
+- The server tells a device of its own creations (`Event::Roots`), so each block made at the top
+  lists the whole top level again: leave out the connection that made the change.
+- Hold: commits per 1,000 imported blocks, and the most blocks one step takes.
+
+### 4. Opening anything is under 100 ms again
+
+Opening a small block again takes 127–189 ms, of which its app's longest step is 19–24 ms; the rest is
+rounds between the root, the host, the stack and the app, one after another. Bad frames in the same
+openings are being taken out separately; this step takes out the waiting.
+
+- Write down each round of opening a small text, by who waits for whom, then ask for together what
+  is known at the click: the block, its session state, its settings, its view.
+- Hold: the root's passes and the calls to the stack from the click to the first picture.
+
+### 5. A large list or table touches only what changed
+
+Entering a cell takes 25 ms among 10,000 rows and 3 ms among 20, and opening it takes 450 ms: every
+row is read, filtered, sorted and counted again for each.
+
+- A folder of 5,000 is a step of 303 ms in the file tree or the stack to go into, 149 ms the next
+  time, and 52 ms to filter: every row is made again for each. `watch_blocks` sends the whole
+  listing whenever a block of it changes; send the blocks that changed.
+- Hold: rows read when a cell of one is entered, and blocks sent when one of a listing changes.
+
+### 6. The first gestures in a large text
+
+Undo, Ctrl+End, select all and a paste take 21–46 ms the first time in 1 MB, and select all 23 ms every time.
+
+- Hold: lines measured for each.
+
+### 7. A long upload is not an error
+
+The server takes 1,200 log entries a minute from an account, so a chat imported with 10,000 messages
+uploads for over eight minutes, and says meanwhile that a change "could not be sent yet". An
+importing device sends its entries in one call that counts once, or the sender waits without calling
+it a problem.

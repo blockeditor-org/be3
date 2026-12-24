@@ -11,6 +11,7 @@ use beui_paint_snapshot::Snapshot;
 
 mod cores;
 mod documents;
+mod gestures;
 mod server;
 
 const SIZE: &str = "1100x720";
@@ -43,14 +44,17 @@ fn main() -> ExitCode {
             .parse()
             .map_err(|_| format!("{items} is no count of items"))
             .and_then(|items| {
-                std::fs::write(file, documents::large_and_small(items))
+                let author = documents::Author {
+                    account: uuid::Uuid::now_v7(),
+                    secret: be_block_keys::RecoveryPhrase::generate().secret(),
+                };
+                std::fs::write(file, documents::large_and_small(items, &author))
                     .map_err(|error| error.to_string())
             }),
-        _ => {
-            // unsafe(env)
-            unsafe { std::env::set_var("BE_LATENCY", LATENCY) };
-            run()
-        }
+        [] => run(LATENCY, documents_and_devices),
+        [gestures] if gestures == "gestures" => run(LATENCY, gestures::measure),
+        [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
+        _ => Err(format!("{arguments:?} names nothing to measure")),
     };
     match ran {
         Ok(()) => ExitCode::SUCCESS,
@@ -78,7 +82,12 @@ fn setting(name: &str, default: usize) -> Result<usize, String> {
     }
 }
 
-fn run() -> Result<(), String> {
+type Measures = fn(&Settings, &server::Server) -> Result<(), String>;
+
+/// Runs `measures` against a server `latency` milliseconds away and back.
+fn run(latency: &str, measures: Measures) -> Result<(), String> {
+    // unsafe(env)
+    unsafe { std::env::set_var("BE_LATENCY", latency) };
     let program = std::env::var("BE_HOST")
         .map_err(|_| "BE_HOST names the be-host to run; run this through //projects/be3/crates/be-tool-bench:suite (projects/be3/guides/performance.md)".to_owned())?;
     let out = std::env::temp_dir().join(format!("host-bench-{}", std::process::id()));
@@ -92,7 +101,7 @@ fn run() -> Result<(), String> {
         text_bytes: setting("HOST_BENCH_TEXT_BYTES", TEXT_BYTES)?,
         out,
     };
-    let measured = measure(&settings);
+    let measured = measure(&settings, measures);
     match &measured {
         Ok(()) => {
             let _ = std::fs::remove_dir_all(&settings.out);
@@ -105,15 +114,19 @@ fn run() -> Result<(), String> {
     measured
 }
 
-fn measure(settings: &Settings) -> Result<(), String> {
+fn measure(settings: &Settings, measures: Measures) -> Result<(), String> {
     let build_info = Path::new(&settings.program).with_file_name(be_lib_build_id::FILE);
     let cores = cores::Cores::split()?;
     eprintln!("{}", cores.describe());
     let server = server::Server::start(&build_info, &settings.out.join("server"), &cores)?;
     cores.keep_to_app()?;
+    measures(settings, &server)
+}
+
+fn documents_and_devices(settings: &Settings, server: &server::Server) -> Result<(), String> {
     let url = server.url.clone();
-    let (first, stroke) = first_device(settings, &server, &url)?;
-    let second = second_device(settings, &server, &url, &first.phrase)?;
+    let (first, stroke) = first_device(settings, server, &url)?;
+    let second = second_device(settings, server, &url, &first.phrase)?;
     validate(&first, &second)?;
     stroke.check(&first.export)
 }
@@ -514,7 +527,7 @@ impl Host {
     }
 
     fn save_phrase(&mut self) -> Result<Vec<String>, String> {
-        self.wait("Heading \"Check that you saved them\"")?;
+        self.wait("Label value=\"1. ")?;
         let tree = self.run(&["tree"])?;
         let phrase: Vec<String> = tree
             .lines()
@@ -668,6 +681,17 @@ fn longest(frames: &str, name: &str) -> Result<Duration, String> {
         })
         .map(|milliseconds| Duration::from_secs_f64(milliseconds / 1000.0))
         .ok_or_else(|| format!("frames names no frames of {name}:\n{frames}"))
+}
+
+/// The longest step of any app `frames` names.
+fn longest_app(frames: &str) -> Duration {
+    frames
+        .lines()
+        .filter_map(|line| line.split_once(": "))
+        .filter(|(name, _)| !matches!(*name, "window" | "root passes" | "input"))
+        .filter_map(|(name, _)| longest(frames, name).ok())
+        .max()
+        .unwrap_or_default()
 }
 
 struct Stroke {
