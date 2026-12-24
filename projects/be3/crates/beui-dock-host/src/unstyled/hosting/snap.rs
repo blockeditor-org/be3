@@ -8,6 +8,7 @@ const SNAP_SLACK: f32 = 0.5;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Snapped {
     snap: DockSnap,
+    /// Where that put it, in the dock's coordinates, which a bar taking room moves with it.
     rect: Rect,
     restore: Rect,
 }
@@ -22,7 +23,7 @@ impl DockHostLayout {
     /// Only while the window stays at the snapped rect: moved or resized away, it is unsnapped with
     /// nothing to go back to.
     pub fn window_snap(&self, tab: TabId) -> Option<DockSnap> {
-        let rect = self.window_rect(tab)?;
+        let rect = self.own_rect(tab)?;
         self.snaps.with(|snaps| {
             snaps
                 .get(&tab)
@@ -48,7 +49,7 @@ impl DockHostLayout {
                 tab,
                 Snapped {
                     snap,
-                    rect: snapped,
+                    rect: self.to_own(snapped),
                     restore,
                 },
             );
@@ -69,12 +70,35 @@ impl DockHostLayout {
         true
     }
 
+    /// Snaps the windows that are snapped to what their areas are by now.
+    pub(super) fn snap_again(&self) {
+        let snaps = self.snaps.with(|snaps| {
+            let tabs = snaps.keys().copied();
+            tabs.filter_map(|tab| Some((tab, self.window_snap(tab)?)))
+                .collect::<Vec<_>>()
+        });
+        for (tab, snap) in snaps {
+            self.snap_in_area(tab, snap);
+        }
+    }
+
+    pub(super) fn own_rect(&self, tab: TabId) -> Option<Rect> {
+        self.state.with(|state| {
+            let surface = state.find(standing_in(state, tab))?.surface;
+            state.window_rect(surface)
+        })
+    }
+
+    fn to_own(&self, rect: Rect) -> Rect {
+        rect.translate(-self.area.get_untracked().min.to_vec2())
+    }
+
     fn kept_snap(&self, tab: TabId) -> Option<Snapped> {
         self.snaps.with_untracked(|snaps| snaps.get(&tab).copied())
     }
 
     pub(super) fn place_window(&self, tab: TabId, rect: Rect) {
-        let rect = rect.translate(-self.area.get_untracked().min.to_vec2());
+        let rect = self.to_own(rect);
         self.state.update(|state| {
             let Some(surface) = state
                 .find(standing_in(state, tab))

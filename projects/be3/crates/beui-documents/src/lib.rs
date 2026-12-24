@@ -12,8 +12,7 @@ pub use beui_view::layers;
 pub use beui_view::primitives;
 pub use beui_view::types::*;
 pub use beui_view::window::{
-    WindowHandle, opens_windows, placed_windows, provide_window, set_work_area, use_window,
-    window_origin,
+    WindowHandle, opens_windows, placed_windows, provide_window, use_window, window_origin,
 };
 pub use beui_view::{CORE, Core, child_type, value_child_type};
 

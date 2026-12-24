@@ -16,6 +16,7 @@ fn bar(tab: u64, owner: u64, placement: DockBarPlacement) -> DockBar {
         owner: Some(path(&[], owner)),
         placement,
         size: Vec2 { x: 160.0, y: 32.0 },
+        open: false,
         pane: None,
     }
 }
@@ -44,6 +45,7 @@ fn root_hosts(docks: &mut Docks, bars: Vec<DockPlacedBar>, covers: Vec<DockCover
             restored: 0,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: None,
         }),
     );
@@ -239,5 +241,11 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
                     DockUpdate::Hosted(DockHostedView { hosted: None, .. })
                 )),
         "and the child draws its bars itself again"
+    );
+
+    root_hosts(&mut docks, Vec::new(), Vec::new());
+    assert_eq!(
+        docks.hosted[&OUTER].layout.bars, kept.layout.bars,
+        "what the root says before it heard of the bar leaves it where it was"
     );
 }

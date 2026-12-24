@@ -10,7 +10,7 @@ fn a_middle_press_is_not_handed_to_the_placer() {
         pressed,
     };
     router.route(&test, middle(true));
-    assert_eq!(router.hand_over(&test, EDITOR), []);
+    assert_eq!(router.hand_over(&test, EDITOR, CANVAS), []);
     let released = router.route(&test, middle(false));
     assert_eq!(targets(&released), [EDITOR], "it stays the editor's");
 }

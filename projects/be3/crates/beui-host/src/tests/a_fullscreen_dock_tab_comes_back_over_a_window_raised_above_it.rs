@@ -74,7 +74,7 @@ fn a_fullscreen_dock_tab_comes_back_over_a_window_raised_above_it() {
     let over_other = harness.center(harness.find("other"));
 
     layout.show(&1);
-    layout.enter_fullscreen(&1, None);
+    layout.enter_fullscreen(&1);
     harness.settle();
     hover(&mut harness, over_other);
     assert!(program.get(), "the fullscreen tab covers the other window");

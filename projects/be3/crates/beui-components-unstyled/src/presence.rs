@@ -29,7 +29,8 @@ impl OverlaysWithin {
         self.0.get() > 0
     }
 
-    pub(crate) fn follow(self, open: Memo<bool>) {
+    /// Counts one more open while `open` is, until the scope it is called in ends.
+    pub fn follow(self, open: Memo<bool>) {
         let counted = StoredCell::new(false);
         let count = move |open: bool| {
             if counted.replace(open) != open && self.0.is_alive() {

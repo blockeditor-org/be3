@@ -14,7 +14,7 @@ use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
 pub trait DockTabDriver {
     fn handle(&self, tab: TabId) -> Option<NodeId>;
     fn fullscreen(&self, tab: TabId) -> bool;
-    fn enter_fullscreen(&self, tab: TabId, area: Option<Rect>);
+    fn enter_fullscreen(&self, tab: TabId);
     fn leave_fullscreen(&self, tab: TabId);
     fn focused(&self, tab: TabId) -> bool;
     fn attention(&self, tab: TabId) -> Option<u64>;
@@ -127,10 +127,10 @@ impl DockTabControl {
             .is_some_and(|driver| driver.fullscreen(self.tab))
     }
 
-    pub fn enter_fullscreen(&self, area: Option<Rect>) {
-        self.ask(DockRequest::Fullscreen(Some((self.tab, area))));
+    pub fn enter_fullscreen(&self) {
+        self.ask(DockRequest::Fullscreen(Some(self.tab)));
         if let Some(driver) = self.driver() {
-            driver.enter_fullscreen(self.tab, area);
+            driver.enter_fullscreen(self.tab);
         }
     }
 

@@ -764,13 +764,6 @@ pub mod types {
         /// The view closes when the app's layout no longer lists its
         /// screen.
         pub anchored: Option<AnchoredPlacement>,
-        /// Where the windows the app opens from this view are kept, as
-        /// insets from the view's edges: the view less the bars it keeps
-        /// along them. The host keeps each window it shows for the app
-        /// wholly inside the work area of the display the window is on,
-        /// on the edges where that area is inset. `none` when the view
-        /// keeps no such area.
-        pub work_area: Option<Insets>,
         /// The opaque color the view is cleared to, when it is opaque: the
         /// host fills the view's rect with it under the view's children, so
         /// space the view leaves for a child shows it, never what is behind
@@ -1329,6 +1322,16 @@ pub mod types {
         pub focus: Option<DockTabPath>,
     }
 
+    /// A picture a tab shows. `name` is made of what it shows, so the same
+    /// picture has the same name everywhere. `pixels` are left out where the
+    /// declaration the dock made before this one has a picture of that name.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockPicture {
+        pub name: u64,
+        pub pixels: Option<super::types::Picture>,
+    }
+
     /// How a declared tab looks. `key` names it for good, across runs, in
     /// the declaring instance: what a layout is saved under, which the host
     /// prefixes when it splices. `glyph` is a glyph of the host's icon font,
@@ -1355,7 +1358,7 @@ pub mod types {
         /// come back from what the tab does with the pointer.
         pub notice: Option<String>,
         /// Shown in place of the glyph.
-        pub picture: Option<super::types::Picture>,
+        pub picture: Option<DockPicture>,
         /// Whether the tab's menu offers full screen.
         pub may_fullscreen: bool,
         /// The menu of the tab's view, with the actions it names, which the
@@ -1451,7 +1454,8 @@ pub mod types {
     /// bar's own key (`{block type}/{key}`), which the host passes on
     /// unchanged. The root places every bar of one kind the same way and
     /// shows the popped-out ones in one window. `pane`, as in
-    /// `dock-placed-bar`, is the pane it starts on.
+    /// `dock-placed-bar`, is the pane it starts on. `open` while a menu or panel its owner opened
+    /// from it shows, which keeps a band that hides out from under it.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBar {
@@ -1461,6 +1465,7 @@ pub mod types {
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
         pub size: be_lib_geometry::Vec2,
+        pub open: bool,
         pub pane: Option<DockTabPath>,
     }
 
@@ -1604,13 +1609,16 @@ pub mod types {
         /// the child's `child-request`s. What the root hosted before it
         /// took the last restore asked shows a smaller count.
         pub restored: u64,
-        /// What the dock's own docked bars leave of it, in the points of the
-        /// view that declares it. `none` for a dock joined in place of a tab
+        /// What the dock's own docked bars leave of it, in points from the
+        /// corner of the display it is on. `none` for a dock joined in place of a tab
         /// of another app's.
         pub area: Option<be_lib_geometry::Rect>,
         /// Where the floating window of each tab in one is, empty for a dock
         /// joined in place of a tab of another app's.
         pub windows: Vec<DockPlacedWindow>,
+        /// The number of the display the pointer is on, over whatever is shown there. `none` for
+        /// a dock joined in place of a tab of another app's.
+        pub pointed: Option<u32>,
         /// The tab the user was last called back to, such as a modal dialog
         /// by a press on what it blocks.
         pub called: Option<DockCalled>,
@@ -1674,15 +1682,6 @@ pub mod types {
         pub place: DockWindowPlace,
     }
 
-    /// `area` is the rectangle the tab covers, in the points of the view
-    /// that shows the tab's body; `none` covers the whole dock.
-    #[derive(Clone, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockFullscreen {
-        pub tab: DockTabPath,
-        pub area: Option<be_lib_geometry::Rect>,
-    }
-
     /// `none` pops the bar out into a window where it now is.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -1719,18 +1718,17 @@ pub mod types {
         pub hidden: bool,
     }
 
-    /// What a hosted dock asks of its holder: to show a tab, to replace the
-    /// group with a layout (restoring one saved, or a fresh one to reset),
-    /// to show a tab full screen (`none` leaves full screen), or to place,
-    /// move, hide or show one of its bars. `place-window` puts the floating
-    /// window holding a tab somewhere, showing it unless that is `hidden`;
-    /// the root keeps it inside what the display's bars leave.
+    /// What a hosted dock asks of its holder: to show a tab, to replace the group with a layout
+    /// (restoring one saved, or a fresh one to reset), to show a tab full screen, covering the
+    /// display it is on (`none` leaves full screen), or to place, move, hide or show one of its
+    /// bars. `place-window` puts the floating window holding a tab somewhere, showing it unless
+    /// that is `hidden`; the root keeps it inside what the display's bars leave.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
         Show(DockTabPath),
         Restore(DockLayout),
-        Fullscreen(Option<DockFullscreen>),
+        Fullscreen(Option<DockTabPath>),
         PlaceBar(DockBarPlace),
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
@@ -4456,15 +4454,6 @@ pub mod desktop {
             async fn next(&self) -> Vec<PickableWindow>;
         }
 
-        /// Whether the system keeps Super's chords for itself, as Windows does, so the
-        /// shell's window keys use Ctrl+Alt in their place; answered only where it does.
-        #[resource]
-        pub trait SuperKeptWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> bool;
-        }
-
         pub trait Windows {
             /// Shows the window or display numbered `id` in the open `pickable-windows-watch`, listing
             /// it in `windows-watch`. A window answers `launch` as its `origin.launch`, so it fills the
@@ -4659,95 +4648,6 @@ pub mod desktop {
             #[constructor]
             fn new();
             async fn next(&self) -> bool;
-        }
-
-        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-        #[schema(unfrozen, closed)]
-        pub enum ScreenSide {
-            Top,
-            Bottom,
-            Left,
-            Right,
-        }
-
-        /// A stretch of `side` of `display`, from `start` to `end` along it, all in desktop points,
-        /// that relative pointer motion cannot cross, whether the desktop ends there or another
-        /// display begins. Absolute pointers (tablets) and a locked pointer pass it.
-        #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-        #[schema(unfrozen)]
-        pub struct ScreenWall {
-            pub id: u32,
-            pub display: be_lib_geometry::Rect,
-            pub side: ScreenSide,
-            pub start: f32,
-            pub end: f32,
-        }
-
-        /// A rect of the desktop, in desktop points, where the shell hears the pointer and fingers.
-        /// With `captures-touch`, a finger landing in it is the shell's until it lifts and never
-        /// reaches what is under it.
-        #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-        #[schema(unfrozen)]
-        pub struct ScreenRegion {
-            pub id: u32,
-            pub rect: be_lib_geometry::Rect,
-            pub captures_touch: bool,
-        }
-
-        /// Everything the shell watches the pointer and fingers at, set as one.
-        #[derive(Clone, Debug, PartialEq, Schema)]
-        #[schema(unfrozen)]
-        pub struct ScreenInput {
-            pub walls: Vec<ScreenWall>,
-            pub regions: Vec<ScreenRegion>,
-        }
-
-        /// `against`: the pointer rests against the wall. `pushed`: how far relative motion that
-        /// began with the pointer against it has run on past it, in all, in points; it only grows, so
-        /// a reader that misses changes still sees all of it.
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
-        #[schema(unfrozen)]
-        pub struct ScreenWallState {
-            pub id: u32,
-            pub against: bool,
-            pub pushed: f32,
-        }
-
-        /// `pointer`: the pointer is in the region. `touch-downs` counts fingers that landed in it.
-        /// `touch` is where the finger it captured is, while one is down; when that finger lifts,
-        /// `lifts` counts one more and `lifted` is where it lifted (nothing when it was cancelled).
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
-        #[schema(unfrozen)]
-        pub struct ScreenRegionState {
-            pub id: u32,
-            pub pointer: bool,
-            pub touch_downs: u32,
-            pub touch: Option<be_lib_geometry::Pos2>,
-            pub lifts: u32,
-            pub lifted: Option<be_lib_geometry::Pos2>,
-        }
-
-        /// Each wall and region as it stands, and `touch-downs`, every finger that landed on a
-        /// display. A wall or region keeps its counts while its `id` stays.
-        #[derive(Clone, Debug, Default, PartialEq, Schema)]
-        #[schema(unfrozen)]
-        pub struct ScreenInputState {
-            pub walls: Vec<ScreenWallState>,
-            pub regions: Vec<ScreenRegionState>,
-            pub touch_downs: u32,
-        }
-
-        /// Answered only where the host moves the pointer itself (a login session).
-        #[resource]
-        pub trait ScreenInputWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> ScreenInputState;
-        }
-
-        pub trait Displays {
-            /// Replaces the walls and regions the shell watches.
-            async fn set_screen_input(input: ScreenInput);
         }
     }
 
@@ -5472,9 +5372,9 @@ pub use types::{
 pub use types::{
     DockAlign, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace, DockBarPlacement,
     DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted, DockCompact, DockCover,
-    DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge,
-    DockFullscreen, DockGroup, DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout,
-    DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPlace,
+    DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage, DockEdge, DockGroup,
+    DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockMode,
+    DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPicture, DockPlace,
     DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize,
     DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
 };
@@ -5494,27 +5394,7 @@ pub use be_wasm_ops::Watched;
 pub use contacts::HostContact;
 pub use contacts::guest::ContactsWatch;
 pub use desktop::{
-    displays::guest::{DesktopBarWatch, DisplaysWatch, ScreenInputWatch},
-    epaper::guest::EpaperWatch,
-    input::guest::{
-        InputCaptureWatch, InputDevicesWatch, InputReachWatch, KeyboardLayoutsWatch, RemapsWatch,
-    },
-    media::guest::MediaWatch,
-    notifications::guest::NotificationsWatch,
-    power::guest::PowerWatch,
-    programs::guest::ProgramsWatch,
-    screen_lock::guest::ScreenLockedWatch,
-    tray::guest::TrayWatch,
-    wifi::guest::WifiWatch,
-    windows::guest::{
-        OpenProgramsWatch, PickableWindowsWatch, PicksWindowsWatch, SuperKeptWatch, WindowsWatch,
-    },
-};
-pub use desktop::{
-    displays::{
-        HostDisplay, ScreenInput, ScreenInputState, ScreenRegion, ScreenRegionState, ScreenSide,
-        ScreenWall, ScreenWallState,
-    },
+    displays::HostDisplay,
     input::{
         CapturedChord, CapturedTrigger, InputCapture, InputReach, KeyboardLayout, KeyboardLayouts,
         PointerDevice, Pointing, RemapState, WheelTurn,
@@ -5530,6 +5410,21 @@ pub use desktop::{
     types::HostImage,
     wifi::{WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus},
     windows::{HostWindow, OpenProgram, PickableWindow, WindowKind, WindowOrigin},
+};
+pub use desktop::{
+    displays::guest::{DesktopBarWatch, DisplaysWatch},
+    epaper::guest::EpaperWatch,
+    input::guest::{
+        InputCaptureWatch, InputDevicesWatch, InputReachWatch, KeyboardLayoutsWatch, RemapsWatch,
+    },
+    media::guest::MediaWatch,
+    notifications::guest::NotificationsWatch,
+    power::guest::PowerWatch,
+    programs::guest::ProgramsWatch,
+    screen_lock::guest::ScreenLockedWatch,
+    tray::guest::TrayWatch,
+    wifi::guest::WifiWatch,
+    windows::guest::{OpenProgramsWatch, PickableWindowsWatch, PicksWindowsWatch, WindowsWatch},
 };
 pub use desktop_types::TrayMenuEntry;
 

@@ -207,6 +207,7 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
             restored: 0,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: None,
         }),
     })
@@ -222,6 +223,8 @@ thread_local! {
     static LAYOUT: std::cell::Cell<Option<beui::dock::DockingLayout<u64>>> =
         const { std::cell::Cell::new(None) };
     static BAR: std::cell::Cell<Option<beui::dock::DockBarControl>> =
+        const { std::cell::Cell::new(None) };
+    static BAR_ASKING: std::cell::Cell<Option<beui::reactive::Signal<bool>>> =
         const { std::cell::Cell::new(None) };
 }
 
@@ -299,8 +302,19 @@ fn BarProbe() -> beui::NodeId {
     let length = |length: f32| beui::styled::Length::Size(beui::styled::Size::Custom(length));
     let width = create_memo(move || length(if vertical.get() { 24.0 } else { 120.0 }));
     let height = create_memo(move || length(if vertical.get() { 120.0 } else { 24.0 }));
+    let asking = create_signal(false);
+    BAR_ASKING.with(|held| held.set(Some(asking)));
     view! {
-        <beui::styled::Frame width={width} height={height} />
+        <beui::styled::Frame width={width} height={height}>
+            <beui::styled::Dialog
+                open={asking}
+                title="Power off?"
+                actions={Vec::new()}
+                on_dismiss={move || asking.set(false)}
+            >
+                <beui::styled::Frame />
+            </beui::styled::Dialog>
+        </beui::styled::Frame>
     }
 }
 

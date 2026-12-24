@@ -398,10 +398,7 @@ impl DockRequest {
             Self::Show(tab) => Self::Show(tab.clone().through(child)),
             Self::Restore(layout) => Self::Restore(layout.through(child, prefix)?),
             Self::Fullscreen(fullscreen) => {
-                Self::Fullscreen(fullscreen.clone().map(|fullscreen| crate::DockFullscreen {
-                    tab: fullscreen.tab.through(child),
-                    area: fullscreen.area,
-                }))
+                Self::Fullscreen(fullscreen.clone().map(|tab| tab.through(child)))
             }
             Self::PlaceBar(place) => Self::PlaceBar(crate::DockBarPlace {
                 bar: place.bar.clone().through(child),
@@ -504,6 +501,7 @@ impl DockHosted {
             restored: 0,
             area: self.area,
             windows: self.windows_as(&path),
+            pointed: self.pointed,
             called: self.called_as(&path),
         })
     }
@@ -567,6 +565,7 @@ impl DockHosted {
             restored: 0,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: None,
         }
     }
@@ -653,6 +652,7 @@ impl DockHosted {
             restored: 0,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: self.called_as(&within),
         }))
     }

@@ -145,6 +145,7 @@ pub(super) fn hosted(
             restored,
             area: None,
             windows: Vec::new(),
+            pointed: None,
             called: None,
         }),
     })

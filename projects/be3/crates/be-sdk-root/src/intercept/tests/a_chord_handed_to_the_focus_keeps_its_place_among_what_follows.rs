@@ -9,7 +9,7 @@ fn a_chord_handed_to_the_focus_keeps_its_place_among_what_follows() {
     let heard = keys.hand(
         None,
         ROOT,
-        focus,
+        session(focus),
         Hearer::default(),
         vec![
             to(ROOT, Surface::Root(0), tab(true), CTRL),
@@ -26,7 +26,7 @@ fn a_chord_handed_to_the_focus_keeps_its_place_among_what_follows() {
     let heard = keys.hand(
         None,
         ROOT,
-        Some(Handed::Screen(SESSION, SESSION_SURFACE)),
+        session(Some(Handed::Screen(SESSION, SESSION_SURFACE))),
         Hearer::default(),
         vec![to(ROOT, Surface::Root(0), tab(false), CTRL)],
         None,

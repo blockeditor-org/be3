@@ -9,6 +9,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 
 mod bars;
 mod compact;
+mod following;
 mod hidden;
 mod history;
 mod joined;
@@ -595,13 +596,6 @@ impl fmt::Debug for Lookup {
     }
 }
 
-/// `area` is a rect in document coordinates, or `None` for the screen the tab opens on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DockFullscreen {
-    pub tab: TabId,
-    pub area: Option<Rect>,
-}
-
 /// Everything about a dock's layout as plain data, with no reactivity: surfaces (the main one, then
 /// floating windows bottom to top, the focused one topmost), their trees, groups, homes and locks,
 /// history, bars and compact sizes. The tree tidies itself after every change: a group left with
@@ -620,7 +614,7 @@ pub struct DockState {
     seeded: bool,
     bars: Vec<Bar>,
     outside: Vec<DockOutside>,
-    fullscreen: Option<DockFullscreen>,
+    fullscreen: Option<TabId>,
     switch: Option<DockSwitch>,
     lookup: Lookup,
     shows: u64,
@@ -998,15 +992,15 @@ impl DockState {
         })
     }
 
-    pub fn fullscreen(&self) -> Option<DockFullscreen> {
-        self.fullscreen
-            .filter(|fullscreen| self.contains(fullscreen.tab))
+    /// The tab that covers its display, bars and all.
+    pub fn fullscreen(&self) -> Option<TabId> {
+        self.fullscreen.filter(|tab| self.contains(*tab))
     }
 
-    pub fn set_fullscreen(&mut self, fullscreen: Option<DockFullscreen>) {
-        let fullscreen = fullscreen.filter(|fullscreen| self.contains(fullscreen.tab));
-        if let Some(fullscreen) = fullscreen {
-            self.show(fullscreen.tab);
+    pub fn set_fullscreen(&mut self, tab: Option<TabId>) {
+        let fullscreen = tab.filter(|tab| self.contains(*tab));
+        if let Some(tab) = fullscreen {
+            self.show(tab);
         }
         self.fullscreen = fullscreen;
     }
@@ -1016,7 +1010,7 @@ impl DockState {
     }
 
     pub fn is_shown(&self, tab: TabId, mode: crate::DockMode) -> bool {
-        if self.fullscreen().is_some_and(|shown| shown.tab == tab) {
+        if self.fullscreen() == Some(tab) {
             return true;
         }
         match mode {
@@ -1356,7 +1350,7 @@ impl DockState {
         }
         self.recent.retain(|other| *other != tab);
         self.forget_visits(tab);
-        if self.fullscreen.is_some_and(|shown| shown.tab == tab) {
+        if self.fullscreen == Some(tab) {
             self.fullscreen = None;
         }
         self.normalize();

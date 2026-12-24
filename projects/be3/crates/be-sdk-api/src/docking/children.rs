@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 
@@ -12,7 +13,7 @@ use crate::{
 /// instance says it does with each (`DockMessage::Host`, `DockMessage::Close`).
 #[derive(Default)]
 pub struct ChildDocks {
-    declared: HashMap<ChildId, DockDeclaration>,
+    declared: HashMap<ChildId, Rc<DockDeclaration>>,
     /// The `epoch` of the last declaration or withdrawal heard for each child.
     seen: HashMap<ChildId, u64>,
     requests: Vec<(ChildId, Vec<ChildId>, DockRequest)>,
@@ -28,7 +29,11 @@ impl ChildDocks {
     pub fn hear_child(&mut self, child: DockDeclaredChild) {
         self.seen.insert(child.child, child.epoch);
         match child.declaration {
-            Some(declaration) => self.declared.insert(child.child, declaration),
+            Some(declaration) => {
+                let declaration =
+                    declaration.heard_after(self.declared.get(&child.child).map(|held| &**held));
+                self.declared.insert(child.child, Rc::new(declaration))
+            }
             None => self.declared.remove(&child.child),
         };
     }
@@ -38,8 +43,13 @@ impl ChildDocks {
             .push((request.child, request.owner, request.request));
     }
 
-    pub fn declared(&self, child: ChildId) -> Option<&DockDeclaration> {
-        self.declared.get(&child)
+    pub fn declared(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
+        self.declared.get(&child).cloned()
+    }
+
+    /// What each child that declares a dock declares.
+    pub fn declarations(&self) -> impl Iterator<Item = &DockDeclaration> {
+        self.declared.values().map(|declaration| &**declaration)
     }
 
     /// Hands `take` the requests `child` and its descendants made, in order, with the owner
