@@ -89,6 +89,7 @@ function gesture(c, hold, x, y, z, yaw, ph, amp, dt, far) {
   if (hold && amp > -1) holding(hold, ph, amp > 0);
   if (talk && talk.c === c && amp > -1.05) { facing(x, z, yaw, P.x, P.z); TARGET[19] = .8; if (talk.t > 5.3 && !hold && amp >= -1) armR(2.5, .35, .7 + .35 * Math.sin(t * 11), -.2); else { const o = converse(c, HOST, t, !hold && amp === 0); open = Math.max(open, talk.t > 3 ? o : 0); } }
   else if (near < 3.2 && amp > -1.05 && m.talk > .45 && started && !(does & DOES.quiet)) { const a = Math.atan2(P.x - x, P.z - z) - yaw, w = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(w) < 1.3 && hash1(Math.floor(t / 4) + c.id) < .6) { TARGET[16] = clamp(w * .8, -1, 1); TARGET[19] = Math.max(TARGET[19], m.cheer * .9); } }
+  hands(c, q, S, hold, amp, t, m, does, x, y, z, yaw, !far);
   // the body follows
   const p = c.pose, tick2 = crowdNow.tick, fresh = !p || c.poseT < tick2 - 5 || lapse > 5; c.poseT = tick2; if (fresh) { (c.pose ??= new Float32Array(20)).set(TARGET); return open; }
   const e = easing(dt), kl = amp > 0 ? e[0] : e[1], ka = amp > 0 && !hold ? e[2] : e[3], kh = e[4]; for (let i = 0; i < 20; i++) p[i] += (TARGET[i] - p[i]) * (i < 4 || i === 15 ? kl : i < 14 ? ka : i === 14 ? kl : kh); return open;
