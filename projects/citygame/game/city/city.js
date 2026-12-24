@@ -35,12 +35,6 @@ const typeName = t => t[0] === 'roof' ? 'Roof' : t[0] === 'attic' ? 'Attic' : t[
 const FLATS = { 5: [2, 3], 6: [3, 3], 8: [3, 2, 3], 9: [3, 3, 3], 10: [3, 4, 3], 11: [4, 3, 4], 12: [4, 4, 4], 13: [3, 4, 3, 3] };
 /** A slim floor has rooms on the side of the core only; its corridor looks out of the windows opposite. */
 const oneSided = E => -E[1] < 3.4;
-/** The largest useful rectangles in front of, beside and behind the core of a round tower. */
-function polyZones(b, f) {
-  const A = pts(b, f, -.3), din = openings(b, f).map(d => [d.x - Math.sin(d.a) * 1.3, d.z - Math.cos(d.a) * 1.3]), walled = isSky(b, f) && floorType(b, f)[0] === 'priv' ? 99 : 0, inside = z => din.every(d => Math.hypot(Math.max(0, z[0] - d[0], d[0] - z[1]), Math.max(0, z[2] - (z[2] < 0 ? walled : 0) - d[1], d[1] - z[3] - (z[2] > 0 ? walled : 0))) > 1) && [[z[0], z[2]], [z[1], z[2]], [z[0], z[3]], [z[1], z[3]]].every(p => sdPoly(A, ...p) < -.35), best = (list) => list.filter(inside).sort((p, q) => (q[1] - q[0]) * (q[3] - q[2]) - (p[1] - p[0]) * (p[3] - p[2]))[0], zs = []; const Q = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-  for (const s of [-1, 1]) { zs.push(best(Q.flatMap(x => Q.map(z => s < 0 ? [-x - 1.4, -1.6, -z - 1.6, -1.9] : [1.6, x + 1.4, -z - 1.6, -1.9])))); zs.push(best(Q.flatMap(x => Q.map(z => s < 0 ? [-CW - x, -CW - 1.3, 1.5, z] : [CW + 1.3, CW + x, 1.5, z])))); }
-  return zs;
-}
 /** The front of a shop on a corridor: a door that stands open to everybody, and a window to one side of it or to both. */
 function shopFront(b, f, u, ui) {
   const a = u.x0 - .05, c = u.x1 + .05, z = 1.1, col = CLOTH[(b.id * 3 + f + ui) % CLOTH.length], holes = [{ c: u.dx, w: 1 }], sash = (x0, x1) => { if (x1 - x0 > .8) holes.push({ c: (x0 + x1) / 2, w: x1 - x0, h: 2.4, open: 1, sill: 1 }); };
@@ -195,12 +189,12 @@ function hat(b, W, D) {
 }
 function roofTop(b, W, D) {
   R = 0; core(b, b.hi, 'roof'); box(-CW - .2, 3, .6, CW + .2, 3.2, 4.4, b.acc, 0, 1); box(-CW, 2.96, .7, CW, 3, 1, 0xffe2b8, 14, 0, 8); railZ(2.6, 4.05, HX0);
-  const L = W / 2 - 1.2, z = D / 2 - 1.2, rn = rng(b.seed); RN = rn; SPOTS = B[b.id].roofSpots = []; const k = b.roof; SOFTQ = []; RBS = [];
+  const L = W / 2 - 1.2, z = D / 2 - 1.2, rn = rng(b.seed); RN = rn; SPOTS = B[b.id].roofSpots = []; const k = b.hat === 'turbine' && b.roof === 4 ? 9 : b.roof; SOFTQ = []; RBS = [];
   if (B[b.id].roofDeck) { } else if (k === 0) { for (const [x, q] of [[-L + 1.6, -z + 1.6], [L - 1.6, -z + 1.6], [L - 1.4, z - .8], [-L + 1.4, z - .8]]) if (Math.abs(q) > 4.6 || q < -1) { cyl(x, 0, q, 1.4, 1.4, .5, 0xf4efe4, 0, 16, 1); cyl(x, .5, q, 1.3, 1.3, .02, 0x4a6a32, 13, 16); if (![4.4, 3, 2].some(e => ifFree(() => F.tree(x, .5, q, e), .1))) for (let i = 0; i < 6; i++) blob(x + Math.sin(i * 1.05) * .7, .72, q + Math.cos(i * 1.05) * .7, .4, pick(LEAF)); } F.seatBench(0, -z + .6, 0, 2.4); F.planter(0, -z - .4, 3, .7); }
   else if (k === 1) { cyl(0, 0, -z * .55 - .3, Math.min(4, z * .55), Math.min(4, z * .55), .08, 0x4a5158, 2, 28); cyl(0, .08, -z * .55 - .3, Math.min(3.3, z * .45), Math.min(3.3, z * .45), .02, 0xf4efe4, 0, 28); cyl(0, .1, -z * .55 - .3, Math.min(3, z * .4), Math.min(3, z * .4), .02, b.acc, 0, 28); }
   else if (k === 2) { for (let x = -L + 1; x < L - .5; x += 2.4) for (let q = -z + .8; q < -1.2; q += 2.6) hex([[x - 1, .5, q - .8], [x + 1, .5, q - .8], [x - 1, .56, q - .8], [x + 1, .56, q - .8], [x - 1, 1.3, q + .8], [x + 1, 1.3, q + .8], [x - 1, 1.36, q + .8], [x + 1, 1.36, q + .8]], 0x23447a, 5), bx(x, 0, q, .1, .9, .1, 0xcccccc, 11), solid(x - 1, 0, q - .8, x + 1, 1.2, q + .8); }
   else if (k === 9) { } else if (k === 3) { cyl(-L + 1.7, 0, -z + 1.7, 1.5, 1.5, 3.4, 0xf4efe4, 1, 20, 1); cyl(-L + 1.7, 3.4, -z + 1.7, 1.5, .3, .8, b.acc, 0, 20); cyl(L - 1.7, 0, -z + 1.7, 1.2, 1.2, 2.4, b.acc, 1, 20, 1); box(-1.4, 0, -z, 1.4, 1.5, -z + 2, 0xc9ced0, 1, 1); }
-  else { const pw = L * .8, pl = Math.max(2, z - 1.6); at(0, 0, -z * .5 - .5, 0, () => PUBLIC.pool[4](-pw / 1, pw / 1, -pl / 2 - .9, pl / 2 + .9, 2)); }
+  else { const pw = L * .8, pl = Math.max(2, z - 1.6); at(0, 0, -z * .5 - .5, 0, () => F.pool(0, 0, 0, pw * 2 - 1.6, pl)); }
   const H = 4 + rn() * 9; cyl(CW - .6, 3.2, 3.4, .14, .05, H, 0xf4efe4, 11, 8); blob(CW - .6, 3.2 + H, 3.4, .16, 0xff5a3a, 6); cyl(-CW + 1, 3.2, 2.6, .05, .8, .5, 0xf4efe4, 11, 16); if (rn() < .8) spot(1, 0, -.4, 0); setDown(OUT); RBS = null; SPOTS = null;
 }
 // ---------- floor interiors
@@ -220,13 +214,7 @@ function buildChunk(b, f, dry = 0) {
     if (!roof) for (const w of walls(b, f)) at(0, 0, 0, w.a / HPI, () => noteBox(w.x0, 0, w.h - .3, w.x1, 3.7, w.h, 1));
     door(2.8, 1.1, 0, 1.3, 2.25, { lift: b, f, c: 0xd9dcdc, m: 11 });
     if (roof) { if (attic(b)) furnishAttic(b); return; }
-    if (ty[0] === 'priv') roomsFloor(b, f, ty, low); else if (b.poly) polyFloor(b, f, ty, low); else {
-      const [lab, fc, fm, li, fill] = PUBLIC[ty[1]], ax = E[0] + .3, az = E[1] + .3, hx = E[2] - .3, hz = E[3] - .3; finish(ax, az, hx, hz, fc, fm, li, 1, low ? 1 : 2);
-      const od = openings(b, f), g = r => od.some(d => d.r === r && Math.min(Math.abs(d.x), Math.abs(d.z)) > .1) ? 1.6 : .7, n = g(2), so = g(0), e = g(1), w = g(3), zones = [[ax + w, -1.7, az + n, -1.9], [1.7, hx - e, az + n, -1.9], [ax + w, -CW - 1.5, 1.6, hz - so], [CW + 1.5, hx - e, 1.6, hz - so]];
-      zones.forEach((z, k) => { if (z[1] - z[0] > 1.1 && z[3] - z[2] > 1.1) fill(...z, k); });
-      at(-.3, 2.95, 1.04, 2, () => sign(lab, 0, 0, 0, .55, { bg: '#0d5456' })); for (const s of [-1, 1]) for (const q of [-1, 1]) if ((s > 0 ? hx : -ax) > 7 && (q > 0 || az < -4)) cyl(s * (CW + .7), 0, q > 0 ? 4.8 : -1.75, .2, .2, 3.55, b.acc, 0, 12, 1);
-      at(0, 0, 4.16, 0, () => { F.art(-2, 0, 0, 1.8, 1.2, 1.1); F.art(1.6, 0, 0, 1.8, 1.2, 1.1); }); if (hz > 7) { F.plant(-3.6, 4.6, 1.3); F.plant(3.6, 4.6, 1.3); }
-    }
+    if (ty[0] === 'priv') roomsFloor(b, f, ty, low); else publicFloor(b, f, ty, low);
     R = b.rooms[f]; for (const d of openings(b, f)) at(d.x, 0, d.z, d.a / HPI, () => { at(0, 2.85, -.306, 2, () => doorBoards(b, f, d)); const lv = levelOf(b, f), o = d.join && b.grp.find(q => q.name === d.to); if (o && (lv === 'open' || lv === levelOf(o, f))) return; /* the corridor runs on */ door(0, -.15, 0, 1.9, 2.5, { c: 0x9fd0ce, m: 0, lock: lv !== 'open' && { level: lv, side: -1, at: 1.07, off: .2 } }); if (lv !== 'open') at(0, 2.38, .06, 0, () => sign(LOCKED[lv], 0, 0, 0, .2, { bg: '#7c2f22', em: 1 })); });
     if (hasBalcony(b, f)) for (const u of units(b, f)) if (u.balcony !== undefined) at(0, 0, 0, u.r, () => door(u.balcony, side(E, u.r).h - .15, 0, 1.2, 2.5, { c: 0x9fd0ce, m: 0 }));
   });
@@ -236,16 +224,6 @@ function buildChunk(b, f, dry = 0) {
     const k = s ? -.16 : .16, [u, w] = toL(b.F, d.x + Math.sin(d.a) * k, d.z + Math.cos(d.a) * k); d[s ? 'back' : 'room'] = sdPoly(pts(b, f), u, w) > 0 ? 0 : lightAt(b.rooms[f], u, d.y + 1, w); } }
   ch.mesh = new THREE.Mesh(chunkM.geo(), MAT.main); if (S.p.length) ch.sign = new THREE.Mesh(signGeo(S), MAT.sign); for (const m of [ch.mesh, ch.sign]) if (m) { m.position.set(b.x, 0, b.z); m.rotation.y = b.a; }
   FR = F_WORLD; CH = null; SPOTS = null; return ch;
-}
-/** Open floor of a round or many-sided tower. */
-function polyFloor(b, f, ty, low) {
-  const [lab, fc, fm, li, fill] = PUBLIC[ty[1]], A = pts(b, f, -.3), top = 3.55, ap = walls(b, f)[0].h - .3, big = Math.max(...A.map(p => Math.hypot(...p))); R = newRoom(-big, 0, -big, big, top, big, li, 1);
-  polySlab(A, 0, .02, fc, fm, low ? [] : [HOLE], 1); polySlab(A, top, 3.7, 0xf4f1ea, 0, [HOLE], 2); polySolid(A, top, 3.7, [HX0, HZ0, HX1, HZ1]);
-  for (let x = -9; x <= 9; x += 3) for (let z = -9; z <= 9; z += 3) if (Math.hypot(x, z) < ap - 1 && !(Math.abs(x) < 4.6 && z > .7 && z < 4.6)) box(x - .35, top - .02, z - .35, x + .35, top, z + .35, li, 6, 0, 59);
-  // largest useful rectangles in front of, beside and behind the core
-  const zs = polyZones(b, f);
-  zs.forEach((z, k) => { if (z && z[1] - z[0] > 1.1 && z[3] - z[2] > 1.1) fill(...z, k); });
-  at(-.3, 2.95, 1.04, 2, () => sign(lab, 0, 0, 0, .55, { bg: '#0d5456' })); at(0, 0, 4.16, 0, () => { F.art(-2, 0, 0, 1.8, 1.2, 1.1); F.art(1.6, 0, 0, 1.8, 1.2, 1.1); });
 }
 /** How high the ridge or the tip of a roof is above its own floor. */
 const atticTop = b => { const rect = !b.poly, E = ext(b, b.hi - 1), D = rect ? E[3] - E[1] : 0, ap = rect ? D / 2 : walls(b, b.hi - 1)[0].h; return b.hat === 'hull' ? 3.6 : 1 + ap * (b.hat === 'spire' ? 2.3 : b.hat === 'dome' ? 1.15 : b.hat === 'cone' ? 1.5 : D < 14 ? 1.02 : .78); };

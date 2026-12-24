@@ -19,7 +19,7 @@ const F = {
   round(x, z, r = .45, c = 0xf4efe4, h = .74) { cyl(x, 0, z, .26, .2, .046, 0x555b61, 11, 10); cyl(x, .04, z, .04, .04, h - .08, 0x555b61, 11, 6); cyl(x, h - .04, z, r, r, .04, c, 0, 16, 0); solid(x - r * .7, 0, z - r * .7, x + r * .7, h, z + r * .7); },
   cafe(x, z, who = .4) { F.round(x, z); const c = pick(CLOTH); F.chair(x, z - .75, 0, c, who); F.chair(x, z + .75, 2, c, who); if (chance(.4)) F.chair(x + .75, z, 3, c, who); cyl(x + .15, .74, z, .035, .045, .1, 0xffffff, 0, 8); bx(x - .15, .74, z + .1, .12, .1, .12, pick(CLOTH)); },
   desk(x, z, r, who = .4) { at(x, 0, z, r, () => { F.table(0, 0, 1.5, .7, pick([0xe9e4da, 0xc79a68])); bx(0, .74, -.18, .22, .03, .16, 0x333333, 11); bx(0, .77, -.2, .04, .14, .03, 0x333333); bx(0, .88, -.2, .66, .38, .03, 0x20242a); box(-.31, .9, -.19, .31, 1.24, -.172, pick([0x4fc3c9, 0xe9b04c, 0x86c98a, 0xd98ab0]), 9, 0, 16); bx(0, .74, .1, .42, .02, .14, 0xd8d8d4); bx(.55, .74, .05, .2, .05, .28, 0xffffff, 8); F.chair(0, .62, 2, 0x39424c, who, 'desk'); }); },
-  books(x, z, r, w = 1.8, h = 2.2) { at(x, 0, z, r, () => { const c = pick(WOOD); box(-w / 2, 0, -.17, w / 2, h, -.13, c, 3); box(-w / 2, 0, -.13, w / 2, h - .05, .12, 0x6b4a34, 8, 1, 49); for (const s of [-1, 1]) bx(s * w / 2, 0, 0, .05, h, .34, c, 3); for (let y = 0; y <= h; y += .4) bx(0, y === 0 ? 0 : Math.min(y, h - .05), .01, w, .035, .3, c, 3); }); },
+  books(x, z, r, w = 1.8, h = 2.2) { at(x, 0, z, r, () => { const c = pick(WOOD); box(-w / 2, 0, -.17, w / 2, h, -.13, c, 3); box(-w / 2, 0, -.13, w / 2, h - .05, .12, 0x6b4a34, 8, 1, 49); for (const s of [-1, 1]) bx(s * w / 2, 0, 0, .05, h, .34, c, 3); for (let y = 0; y <= h; y += .4) bx(0, y && Math.min(y, h - .05), .01, w, y ? .035 : .07, .3, c, 3); }); },
   shelf(x, z, r, w = 1.8, h = 2) { at(x, 0, z, r, () => { for (const s of [-1, 1]) bx(s * w / 2, 0, 0, .04, h, .5, 0x8f979d, 11); for (let y = .15; y < h; y += .6) { bx(0, y, 0, w, .03, .5, 0x8f979d, 11); let q = -w / 2 + .1; while (q < w / 2 - .4) { const s = Math.min(.2 + RN() * .3, w / 2 - .06 - q); bx(q + s / 2, y + .03, 0, s, .15 + RN() * .3, .36, pick([0xc79a68, 0xb5854f, 0xe07a50, 0x2f7f7c, 0xe9e4da]), 0); q += s + .06; } } solid(-w / 2, 0, -.25, w / 2, h, .25); }); },
   wardrobe(x, z, r, w = 1.4) { at(x, 0, z, r, () => { const c = pick([0xe9e4da, ...WOOD]); bx(0, 0, 0, w, 2.2, .56, c, 3, 1); bx(0, .05, .285, .015, 2.1, .01, 0x3a2f28); for (const s of [-1, 1]) bx(s * .06, 1, .3, .02, .2, .03, 0xd8c9a0, 11); }); },
   counter(x, z, r, w = 3, c = 0xe07a50, h = 1.05) { at(x, 0, z, r, () => { bx(0, 0, 0, w, h - .06, .55, c, 1, 1); bx(0, h - .06, .03, w + .1, .06, .72, 0xf4efe4, 5); box(-w / 2, .02, .276, w / 2, .06, .285, 0xffd9a0, 6); }); },
@@ -51,22 +51,20 @@ const F = {
 };
 { const NAMES = { cafe: 'café table', round: 'round table', books: 'bookshelf', art: 'picture', tv: 'television', rack: 'server rack', hydro: 'grow rack', bench: 'workbench', stall: 'market stall', pack: 'packing table', vending: 'vending machine', seatBench: 'bench', model: 'display model', weights: 'weight rack', arcade: 'arcade machine', kitchen: 'kitchen units', plant: 'potted plant', lamp: 'floor lamp' }; for (const k in F) { const f = named(NAMES[k] || k, F[k]); F[k] = k in SLIDE || k in LOOSE || k === 'rug' ? softly2(k, f) : f; } }
 const grid = (x0, x1, z0, z1, dx, dz, fn) => { const nx = Math.floor((x1 - x0) / dx + .01), nz = Math.floor((z1 - z0) / dz + .01); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) fn(x0 + (x1 - x0) * (i + .5) / nx, z0 + (z1 - z0) * (j + .5) / nz, i, j); };
-/** Public floors: fill one clear zone. Each entry: [label, floor colour, floor material, light, zone filler]. */
+/** Public floors: [label, floor colour, floor material, light]; public.js says what stands on them. Farms and works are filled zone by zone by the last entry. */
 const PUBLIC = {
-  lobby: ['Lobby', 0xd8cdb8, 5, 0xffe6c4, (a, b, c, d, k) => { if (k === 0) { F.rug((a + b) / 2, (c + d) / 2, Math.min(4, b - a - 1), 3.4); F.sofa((a + b) / 2, (c + d) / 2 - 1.2, 0, 2.4, pick(CLOTH)); F.sofa((a + b) / 2, (c + d) / 2 + 1.3, 2, 2.4, pick(CLOTH)); F.round((a + b) / 2, (c + d) / 2, .5, 0xffffff, .42); } else if (k === 1) { F.counter((a + b) / 2, (c + d) / 2, 0, 3.4, 0x2f7f7c); spot((a + b) / 2, 0, (c + d) / 2 - .8, 0, 'staff'); F.books((a + b) / 2, c + .4, 0, 3); } else { F.planter((a + b) / 2, (c + d) / 2, Math.min(4, b - a - 1.2), 1.1); F.model(a + 1.4, d - 1.3); } F.plant(a + .8, c + .6, 1.7); F.plant(b - .8, d - .8, 1.5); }],
-  cafe: ['Café', 0xc79a68, 3, 0xffd9a8, (a, b, c, d, k) => { if (k === 1) { F.counter((a + b) / 2, c + 1.7, 0, b - a - 2.4, 0xe07a50); F.shelf((a + b) / 2, c + .4, 0, 3, 2); spot((a + b) / 2, 0, c + 1, 0, 'staff'); slot(a + 1.6, 0, c + 2.45, 2, 0, 'order'); for (let i = 0; i < 10; i++) good(a + 1.36 + (i % 5) * .12, 1.09, c + 1.6 + (i / 5 | 0) * .14, 'show', 0xe0a040); for (let x = a + 2.4; x < b - 2.3; x += .8) F.stool(x, c + 2.5); slot(b - 1.6, 0, c + 2.45, 2, 0, 'tray'); good(b - 1.75, 1.09, c + 1.68, 'dishes', 1); good(a + 2.25, 1.09, c + 1.62, 'dishes', 0); c += 3.2; } grid(a + .4, b - .4, c + .3, d - .3, 2.7, 2.7, (x, z) => F.cafe(x, z)); F.plant(a + .5, d - .5, 1.4); }],
-  market: ['Market hall', 0xb9a58c, 2, 0xffe2b6, (a, b, c, d) => grid(a, b, c, d, Math.min(3.6, Math.max(2.9, b - a)), Math.min(3.7, Math.max(2.5, d - c)), (x, z, i, j) => F.stall(x, z, j & 1 ? 2 : 0))],
-  library: ['Library', 0x8a5a38, 3, 0xffdcae, (a, b, c, d, k) => { if (k === 1) { grid(a, b, c, d, 3, 3, (x, z) => { F.table(x, z, 1.8, .9); F.chair(x - .4, z - .75, 0, 0x2f7f7c, .5); F.chair(x + .4, z + .75, 2, 0x2f7f7c, .5); cyl(x, .74, z, .1, .06, .3, 0xffd9a0, 6, 8); }); } else grid(a + .3, b - .3, c, d, Math.min(3.2, b - a - .7), 1.7, (x, z, i, j) => { F.books(x, z - .17, 2, 2.4); F.books(x, z + .17, 0, 2.4); spotIf(.15, x, 0, z + .8, 2, 'look'); }); }],
-  gallery: ['Gallery', 0xe9e4da, 5, 0xfff4e6, (a, b, c, d) => grid(a, b, c, d, 3.8, 3.8, (x, z, i, j) => { if (i + j & 1) F.model(x, z); else { bx(x, 0, z, 2.4, 2.7, .16, 0xffffff, 0, 1); F.art(x, z + .08, 0, 1.7, 1.2, 1); F.art(x, z - .08, 2, 1.7, 1.2, 1); spotIf(.4, x + .3, 0, z + 1.5, 2, 'look'); } })],
-  gym: ['Gym', 0x39424c, 4, 0xf0f6ff, (a, b, c, d, k) => { if (k & 1) { F.weights((a + b) / 2, c + .5, 0); grid(a, b, c + 1.5, d, 2.4, 2.6, (x, z) => { F.table(x, z, .5, 1.4, 0x222222, .5); cyl(x, .5, z - .6, .02, .02, .5, 0xcccccc, 11, 6); }); } else grid(a + .3, b - .3, c, d, 1.6, 2.7, (x, z) => { F.treadmill(x, z, 0); spotIf(.5, x, .18, z - .1, 0, 'run'); }); }],
-  arcade: ['Arcade', 0x4a2f4f, 4, 0xffb0d0, (a, b, c, d) => grid(a, b, c, d, 1.3, 3, (x, z, i, j) => { if (i % 4 < 3) F.arcade(x, z, j & 1 ? 2 : 0); })],
-  farm: ['Hydroponic farm', 0xdfe3e4, 5, 0xffe9f6, (a, b, c, d, k) => grid(a, b, c, d, 3.6, 1.9, (x, z, i, j) => { if (!k && !i && !j) return F.pack(x, z); F.hydro(x, z, 0, 3.1, 1); spotIf(.15, x, 0, z + .8, 2, 'farm'); })],
-  garden: ['Winter garden', 0xb9a58c, 2, 0xfff2d2, (a, b, c, d, k) => { grid(a, b, c, d, Math.min(3.9, Math.max(2.8, b - a)), Math.min(3.9, Math.max(2.6, d - c)), (x, z, i, j) => { if (i + j + k & 1) { F.planter(x, z - .6, 2.4, 1); F.seatBench(x, z + .45, 0, 1.8); } else { cyl(x, 0, z, 1.2, 1.2, .45, 0xf4efe4, 0, 18, 1); cyl(x, .45, z, 1.1, 1.1, .02, 0x4a6a32, 13, 18); F.tree(x, .45, z, 2.85); for (let q = 0; q < 5; q++) blob(x + Math.cos(q * 1.3) * .75, .6, z + Math.sin(q * 1.3) * .75, .28, pick(LEAF)); } }); }],
-  lab: ['Laboratory', 0xe6ebec, 5, 0xf2f8ff, (a, b, c, d) => grid(a, b, c, d, 3.8, 2.6, (x, z) => F.bench(x, z, 0, 3))],
-  office: ['Open office', 0x7f8a8f, 4, 0xfff4e4, (a, b, c, d) => grid(a, b, c, d, 2.1, 2.7, (x, z, i) => { F.desk(x, z - .3, 0); if (i % 3 === 2) F.plant(x + .95, z - .4, .9); })],
-  pool: ['Baths', 0xbfdedb, 5, 0xe8fbff, (a, b, c, d, k) => { const w = b - a - 1.6, l = d - c - 1.8, x = (a + b) / 2, z = (c + d) / 2; if (l < 2.5 || w < 2) return F.plant(x, z, 1.6); const h = .55; box(x - w / 2, 0, z - l / 2, x + w / 2, h, z - l / 2 + .3, 0xf4f8f7, 5, 1); box(x - w / 2, 0, z + l / 2 - .3, x + w / 2, h, z + l / 2, 0xf4f8f7, 5, 1); box(x - w / 2, 0, z - l / 2 + .3, x - w / 2 + .3, h, z + l / 2 - .3, 0xf4f8f7, 5, 1); box(x + w / 2 - .3, 0, z - l / 2 + .3, x + w / 2, h, z + l / 2 - .3, 0xf4f8f7, 5, 1); box(x - w / 2 + .3, .4, z - l / 2 + .3, x + w / 2 - .3, .42, z + l / 2 - .3, 0x3fb3bd, 12, 0, 4); bx(x, 0, z - l / 2 - .3, 1, .28, .5, 0xf4f8f7, 5, 1); if (chance(.7)) RN(); for (const q of [-.28, .2]) slot(x + w * q, -.42, z, k + (q > 0 ? 0 : 1), 0, 'swim'); }],
-  works: ['Air and water', 0x8b959a, 11, 0xffe4bd, (a, b, c, d, k) => { const x = (a + b) / 2, z = (c + d) / 2; if (k === 0) grid(a + .3, b - .3, c + .3, d - .3, 2.4, 2.4, (u, v) => { cyl(u, 0, v, .8, .8, 2.5, 0xdfe3e4, 11, 16, 1); cyl(u, 2.5, v, .8, .25, .3, 0xe0b04c, 11, 16); cyl(u, 2.8, v, .1, .1, .75, 0x3d86b5, 11, 8); }); else if (k === 2) grid(a + .2, b - .2, c + .3, d - .3, 1.5, 1.7, (u, v) => F.rack(u, v, 0)); else if (b - a > 1.6) { bx(x, 0, z, Math.min(1.8, b - a - .5), 1.5, Math.min(2.4, d - c - .9), 0x4a7f86, 11, 1); cyl(x, 1.5, z, .3, .3, 2, 0xe07a50, 11, 10); } if (k < 3) slot(k === 0 ? b - .2 : a - .2, 0, d + (d < 0 ? .4 : -.2), k === 0 ? 3 : 1, 0, 'tend'); }],
-  cinema: ['Picture house', 0x5a2430, 4, 0xff9a80, (a, b, c, d, k) => { if (k < 2) { box(a + .5, .7, c + .1, b - .5, 3.1, c + .2, 0x222222); box(a + .6, .8, c + .2, b - .6, 3, c + .21, 0x9fd0e0, 9, 0, 16); for (const x of [a + .8, b - .8]) bx(x, 0, c + .15, .1, .7, .08, 0x222222); grid(a + .3, b - .3, c + 2.6, d, .8, 1.35, (x, z) => F.chair(x, z, 2, 0xb5432e, .35)); } else { F.counter((a + b) / 2, (c + d) / 2, 2, 3, 0xb5432e); spot((a + b) / 2, 0, (c + d) / 2 + .8, 2, 'staff'); } }],
+  lobby: ['Lobby', 0xd8cdb8, 5, 0xffe6c4],
+  cafe: ['Café', 0xc79a68, 3, 0xffd9a8],
+  market: ['Market hall', 0xb9a58c, 2, 0xffe2b6],
+  library: ['Library', 0x8a5a38, 3, 0xffdcae],
+  gallery: ['Gallery', 0xe9e4da, 5, 0xfff4e6],
+  gym: ['Gym', 0x39424c, 4, 0xf0f6ff],
+  arcade: ['Arcade', 0x4a2f4f, 4, 0xffb0d0],
+  farm: ['Hydroponic farm', 0xdfe3e4, 5, 0xffe9f6],
+  garden: ['Winter garden', 0xb9a58c, 2, 0xfff2d2],
+  pool: ['Baths', 0xbfdedb, 5, 0xe8fbff],
+  works: ['Air and water', 0x8b959a, 11, 0xffe4bd],
+  cinema: ['Picture house', 0x5a2430, 4, 0xff9a80],
 };
 /** Private floors: [floor label, room word, wall colour choices, floor colour, floor material, light] */
 const PRIVATE = {
@@ -83,27 +81,28 @@ const PRIVATE = {
 };
 /** A shop behind the counter and before it. The counter stands far enough back for a few people to wait. */
 function shopRoom(u) {
-  const { x0, x1, z0, z1, dx, trade } = u, w = x1 - x0, d = z1 - z0, W = Math.min(2.2, w - 1), z = Math.min(z1 - 1.75, z0 + 4), x = clamp(dx, x0 + W / 2 + .1, x1 - W / 2 - .85), c = WARES[trade];
-  F.counter(x, z, 0, W, pick(CLOTH)); at(x, 0, z, 2, () => { spot(0, 0, .65, 2, 'staff'); }); slot(x, 0, z - .75, 0, 0, 'buy');
-  if (c) for (let i = 0; i < 12; i++) good(x - .3 + (i % 6) * .12, 1.09, z - .08 + (i / 6 | 0) * .14, 'show', c[1]); else { for (let i = 0; i < 6; i++) good(x + [-.36, -.13, .1][i % 3] * W, 1.09, z + [-.12, .18][i / 3 | 0], 'thing', i); for (let i = 0; i < 2; i++) good(x + .34 * W, 1.09, z + [-.12, .18][i], 'worn', i); }
-  F.shelf(x, z1 - .3, 2, Math.min(2.4, w - .6), 2); for (const [X, r] of [[x0 + .3, 1], [x1 - .3, 3]]) if (Math.abs(X - dx) > 1.5) F.shelf(X, z0 + 2, r, 2, 2); if (w > 3.6) { F.rug(dx, z0 + 1.7, 1.6, 1.4); F.crate(x1 - .5, z0 + .5); } if (d > 7) { F.crate(x0 + .6, z1 - .8); F.lamp(x1 - .5, z1 - .6); }
+  const { x0, x1, z0, dx, trade } = u, w = x1 - x0, d = u.z1 - z0, stock = d > 6.4 && !u.poly ? u.z1 - 2.4 : 0, z1 = stock ? stock - .05 : u.z1, c = WARES[trade], keep = R, nest = NEST;
+  const goods = (o, door) => { shelvesIn(o, 3, { far: door }); many(3, () => o.corner(.75, (x, z) => F.crate(x, z), { far: door })); };
+  const o = stock ? new Fit(x0, z0, x1, z1).walls().door(dx, z0, 0, 1.1, 1.85) : mainOf(u);
+  if (u.back) backIn(u, goods); if (stock && u.back) o.door(u.back.at - u.back.s * .05, u.back.c, u.back.s > 0 ? 3 : 1, 1, .9);
+  o.W = o.W.filter(q => q.r); o.body.push([x0, z0, dx - .7, z0 + .3], [dx + .7, z0, x1, z0 + .3]); // the shop window and its ledge
+  // the counter stands across the back with its lower end towards the door, whoever sells behind it
+  const W = Math.min(2.2, w - 1), z = Math.min(z1 - 1.75, z0 + 4), x = clamp(dx, x0 + W / 2 + .1, x1 - W / 2 - .85), low = Math.min(.8, W * .4), col = pick(CLOTH);
+  F.counter(x - low / 2, z, 0, W - low, col); at(x + W / 2 - low / 2, 0, z, 0, () => { box(-low / 2 + .06, .7, -.3, low / 2, .75, .36, 0xf4efe4, 5, 1); box(-low / 2 + .06, 0, .1, low / 2, .7, .27, col, 1, 1); });
+  o.body.push([x - W / 2 - .05, z - .36, x + W / 2, z + .36]); o.free.push([x - W / 2, z - 1.1, x + W / 2, z - .36], [x - W / 2, z + .36, x + W / 2 + .8, z + .95]); o.goals.push([x, z - .75], [x, z + .7]);
+  at(x, 0, z, 2, () => { spot(0, 0, .65, 2, 'staff'); }); slot(x, 0, z - .75, 0, 0, 'buy'); const M9 = W - low - .3, m = x - low / 2;
+  if (c) for (let i = 0; i < 12; i++) good(m - M9 / 2 + (i % 6) * M9 / 5.5, 1.09, z - .08 + (i / 6 | 0) * .14, 'show', c[1]); else { for (let i = 0; i < 6; i++) good(m + [-.4, -.12, .16][i % 3] * M9, 1.09, z + [-.12, .18][i / 3 | 0], 'thing', i); for (let i = 0; i < 2; i++) good(m + .44 * M9, 1.09, z + [-.12, .18][i], 'worn', i); }
+  if (stock) { // what is not on the shelves yet is behind the wall
+    const c9 = [x1 - .75, x0 + .75].sort((a, b) => Math.abs(b - x) - Math.abs(a - x))[0]; wallsOf(u, () => partX(x0 - (u.ends[0] ? 0 : .05), x1 + (u.ends[1] ? 0 : .05), stock, [{ c: c9, w: .9 }], u.wall)); o.door(c9, z1, 2, 1, .8); NEST = 1; roomIn(u, x0, stock + .05, x1, u.z1, 0x9a9184, 2, u.li, .7, true); const q = roomsIn(u, x0, stock + .05, x1, u.z1, true, '').door(c9, stock + .05, 0, 1, .9); for (const v of u.outs) q.door(v, u.z1, 2, 2, .8); goods(q, [c9, stock]); q.put(1.84, .66, .7, stood(0, (a, b, r) => F.pantry(a, b, r)), { tall: 1 }); R = keep; NEST = nest;
+  }
+  o.put(Math.min(2.4, w - .6) + .06, .54, .1, stood(.265, (a, b, r) => F.shelf(a, b, r, Math.min(2.4, w - .6), 2)), { near: [x, z1], r: '2', tall: stock ? 1 : 0 }); shelvesIn(o, w > 6 ? 4 : 3, { near: [dx, z0 + 2] });
+  many(w > 9 ? 3 : 2, () => o.island(1.5, 1, .75, (a, b, r) => at(a, 0, b, r, () => { F.table(0, 0, 1.46, .96, pick(WOOD), .8); for (let i = 0; i < 6; i++) bx(-.5 + (i % 3) * .5, .8, i < 3 ? -.22 : .22, .3, .08 + RN() * .2, .28, pick(CLOTH), RN() < .5 ? 4 : 0); }), { near: [x < (x0 + x1) / 2 ? x1 : x0, z0 + 2] }));
+  o.corner(.75, (a, b) => F.crate(a, b), { near: [dx, z0] }); o.corner(.5, (a, b) => F.plant(a, b, 1.2), { near: [dx, z0] });
 }
 /** Furnish a unit: x0..x1 along the corridor, z0 (corridor) .. z1 (window). dx = door x. */
 function furnish(type, u) {
-  const { x0, x1, z0, z1, dx } = u, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, wall = u.wall;
   if (type === 'shops') return shopRoom(u);
   if (type === 'shared' && u.share) return sharedHome(u);
   if (['flat', 'shared', 'hotel'].includes(type)) return dwell(u, type === 'hotel');
-  if (u.bare) return bareRoom(u);
-  if (w < 3.2) { // slim tower rooms
-    if (type === 'store') { F.shelf(x0 + .3, cz, 1, 2.6); F.crate(x1 - .5, z1 - .6); } else F.desk(x0 + .5, cz + .6, 1, .5);
-    F.plant(x1 - .35, z1 - .4, 1); return;
-  }
-  const zz = z0 + 1.5, near = x1 - dx < 1.2, wx1 = d => near ? x0 + d : x1 - d, wr = near ? 1 : 3; /* what lines a side wall stands away from the door */ if (type !== 'school') F.art(near ? x1 - .01 : x0 + .01, z0 + 1, near ? 3 : 1, .9, .7); F.plant(x1 - .5, z1 - .5, 1.4);
-  if (type === 'office') { if (chance(.35) && w > 5) { const tw = Math.min(w - 3, 4.5); F.table(cx, cz + .4, tw, 1.2); for (let x = cx - tw / 2 + .5; x < cx + tw / 2; x += .8) { F.chair(x, cz - .55, 0, 0x2f7f7c, .45); F.chair(x, cz + 1.35, 2, 0x2f7f7c, .45); } F.tv(x0 + .4, cz + .4, 1, 1.8); } else grid(x0 + .3, x1 - .3, zz + .4, z1 - .4, 2.2, 2.6, (x, z) => F.desk(x, z - .2, 0)); F.books(wx1(.25), z0 + 1.4, wr, 1.8); }
-  else if (type === 'lab') { grid(x0 + .3, x1 - .3, zz + .3, z1 - .3, 3.5, 2.5, (x, z) => F.bench(x, z, 0, Math.min(2.8, w - 1.6))); F.shelf(wx1(.35), z0 + 1.3, wr, 1.8); }
-  else if (type === 'clinic') { grid(x0 + .3, x1 - .3, zz + 1, z1 - .1, 2.6, 2.6, (x, z) => { F.bed(x - .3, z, 2, 1, 0x9cc4c0); bx(x + .75, 0, z + .7, .5, .7, .45, 0xffffff, 0, 1); bx(x + .75, 1.2, z + .75, .4, .3, .06, 0x222222); box(x + .57, 1.23, z + .705, x + .93, 1.47, z + .73, 0x4fc3c9, 9, 0, 32); cyl(x + .75, .7, z + .75, .02, .02, .5, 0xcccccc, 11, 5); box(x + 1.15, .3, z - .6, x + 1.18, 2.1, z + 1.3, 0xbfe0da, 4, 1); for (const q of [-.6, 1.3]) bx(x + 1.165, 0, z + q, .04, 2.14, .04, 0xdfe3e4, 11); slot(x + .55, 0, z - .1, 3, 0, 'nurse'); }); F.basin(x1 - .5, z0 + .3, 0); }
-  else if (type === 'school') { box(x0 + .02, .9, cz - 1.5, x0 + .06, 2.2, cz + 1.5, 0x2d4f42, 0); at(x0 + 1.2, 0, cz, 0, () => { F.table(0, 0, .7, 1.5); spot(.0, 0, -1.1, 1, 'teach'); }); grid(x0 + 1.95, x1 - .2, zz + .6, z1 - .3, 1.36, 1.15, (x, z) => { F.table(x, z, .6, .9, 0xc79a68, .66); F.chair(x + .6, z, 3, pick(CLOTH), .55); }); F.books(x1 - .2, z0 + .95, 3, 1.4, 1.4); }
-  else if (type === 'studio') { grid(x0 + .4, x1 - .4, zz + .4, z1 - .4, 3.1, 3, (x, z) => { const k = RN(); if (k < .35) { F.table(x, z, 2, 1); bx(x, .74, z, .5, .3, .4, pick(CLOTH)); spot(x, 0, z + .85, 2, 'make'); } else if (k < .7) { for (const s of [-1, 1]) bx(x + s * .4, 0, z, .05, 1.9, .05, 0xa9764a, 3); F.art(x, z + .03, 0, 1.1, .9, .8); spotIf(.6, x, 0, z + 1, 2, 'make'); solid(x - .5, 0, z - .1, x + .5, 1.9, z + .1); } else F.model(x, z); }); F.shelf(wx1(.3), z0 + 1.6, wr, 2); }
-  else { grid(x0 + .2, x1 - .2, zz + .2, z1 - .1, 2.6, 1.9, (x, z) => { slot(x + .1, 0, z + .8, 2, 0, 'stock'); if (chance(.55)) F.shelf(x, z, 0, 2); else if (chance(.5)) { F.crate(x - .5, z, .9); F.crate(x + .5, z + .1, .7); } else if (chance(.5)) F.rack(x, z, 0); else { cyl(x, 0, z, .7, .7, 2.2, 0xdfe3e4, 11, 14, 1); cyl(x, 2.2, z, .7, .2, .4, 0xe0b04c, 11, 14); cyl(x + .9, 0, z, .1, .1, 3.5, 0xe07a50, 11, 8); } }); }
+  workplace(type, u);
 }

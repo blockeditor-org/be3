@@ -8,9 +8,9 @@
 //   back   the room behind the lift: { x0, x1, z0, z1, at, c, s }, its door at height c of the wall x = at, s the side it lies on
 //   outs   doors to a terrace or a balcony, along x        col   { s, w }: bath and bedroom on side s, up to x = w
 //   share  how a shared home is divided, see shareOut()
-const Z9 = 1.15, BACK0 = 4.15, PLANS = new Map();
+const LETTERS = 'ABCDEFGHIJKLMN', Z9 = 1.15, BACK0 = 4.15, PLANS = new Map();
 /** How wide one tenant's rooms are, in metres, by what they are for. */
-const WIDE = { flat: 7.4, hotel: 5.4, office: 11, lab: 11, studio: 8.2, clinic: 11, school: 9, store: 8, shops: 8.2, shared: 99 };
+const WIDE = { flat: 8.6, hotel: 5.8, office: 11, lab: 11, studio: 8.2, clinic: 11, school: 9, store: 8, shops: 8.2, shared: 99 };
 const units = (b, f) => planOf(b, f).units;
 /** Outline of a floor as one side sees it, how deep it is at x, and where a partition may meet the outer wall. */
 function sideOf(b, f, r) {
@@ -18,7 +18,7 @@ function sideOf(b, f, r) {
   if (!b.poly) { const S = side(ext(b, f), r), n = Math.round((S.x1 - S.x0) / M); return { A, lo: S.x0, hi: S.x1, deep: () => S.h - .3, cuts: Array.from({ length: n + 1 }, (_, i) => S.x0 + i * M) }; }
   const deep = x => { let z = -99; for (let i = 0; i < A.length; i++) { const p = A[i], q = A[(i + 1) % A.length]; if (p[0] > x !== q[0] > x) z = Math.max(z, p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0])); } return z; }, cuts = [];
   for (const w of walls(b, f)) { const c = Math.cos(w.a), n = Math.sin(w.a), h = w.h - .3, k = h / w.h; for (let i = 0; i < w.n; i++) { const u = (w.x0 + (w.x1 - w.x0) * i / w.n) * (i ? 1 : k), x = s * (u * c + h * n), z = s * (h * c - u * n); if (z > Z9 + 1) cuts.push(x); } }
-  let lo = 0, hi = 0; while (deep(hi + .05) > Z9 + 2.5) hi += .05; while (deep(lo - .05) > Z9 + 2.5) lo -= .05; return { A, lo, hi, deep, cuts: cuts.sort((p, q) => p - q) };
+  const ok = x => deep(x) > Z9 + 2.5 && sdPoly(A, x, Z9) < 0; let lo = 0, hi = 0; while (ok(hi + .05)) hi += .05; while (ok(lo - .05)) lo -= .05; return { A, lo, hi, deep, cuts: cuts.sort((p, q) => p - q) };
 }
 /** The part of an outline between two walls and beyond a third. */
 const clipTo = (A, xa, xb, z0) => { let Q = A; for (const [n, q, k] of [[0, xa, 1], [0, xb, -1], [1, z0, 1]]) Q = Q.flatMap((a, i) => { const b = Q[(i + 1) % Q.length], da = (a[n] - q) * k, db = (b[n] - q) * k, o = da >= 0 ? [a] : []; if (da >= 0 !== db >= 0) { const t = da / (da - db); o.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]); } return o; }); return Q; };
@@ -50,13 +50,13 @@ function planOf(b, f) {
       }
     }
     function unit(xa, xb) {
-      const ends = [xa === lo, xb === hi], u = { r, xa, xb, ends, outs: outs.filter(x => x > xa && x < xb), deep, A, cuts: cuts.filter(c => c > xa + .2 && c < xb - .2), z0: Z9, i0: Math.round((xa - lo) / M), i1: Math.round((xb - lo) / M), mx0: xa, letter: 'ABCDEFGHIJ'[o.units.length], giant };
+      const ends = [xa === lo, xb === hi], u = { r, xa, xb, ends, outs: outs.filter(x => x > xa && x < xb), deep, A, cuts: cuts.filter(c => c > xa + .2 && c < xb - .2), z0: Z9, i0: Math.round((xa - lo) / M), i1: Math.round((xb - lo) / M), mx0: xa, letter: LETTERS[o.units.length], giant };
       if (b.poly) { u.poly = 1; u.x0 = ends[0] ? xa : xa + .05; u.x1 = ends[1] ? xb : xb - .05; let best = 0; const a0 = u.x0, b0 = u.x1; for (let i = 0; i < 8; i++) for (let k = 0; k < 8; k++) { const p = ends[0] ? a0 + i * .35 : a0, q = ends[1] ? b0 - k * .35 : b0, z = Math.min(deep(p), deep(q)), v = (q - p) * (z - Z9); if (q - p > 2.2 && v > best) { best = v; u.x0 = p; u.x1 = q; u.z1 = z; } } u.z1 ??= Math.min(deep(a0), deep(b0)); u.n = Math.max(1, Math.round((xb - xa) / M)); }
       else { u.x0 = ends[0] ? xa + .3 : xa + .05; u.x1 = ends[1] ? xb - .3 : xb - .05; u.z1 = deep(); u.n = u.i1 - u.i0; }
       o.units.push(u); return u;
     }
     if (!r) { // behind the lift
-      const z1 = Math.min(deep(-CW), deep(CW), deep(0)), rest = way ? way[1] === CW ? [-CW, way[0]] : [way[1], CW] : [-CW, CW], left = mine.find(u => u.xb === -CW), right = mine.find(u => u.xa === CW), give = (u, a, c, sd) => { if (c - a < .6 || z1 - BACK0 < .5) return; u.back = { x0: a + .05, x1: c - .05, xa: a, xb: c, z0: BACK0, z1, at: sd * -CW, s: sd, c: clamp(BACK0 + .75, BACK0 + .55, z1 - .55), outs: outs.filter(x => x > a && x < c) }; };
+      const z1 = Math.min(deep(-CW), deep(CW), deep(0)), rest = way ? way[1] === CW ? [-CW, way[0]] : [way[1], CW] : [-CW, CW], left = mine.find(u => u.xb === -CW), right = mine.find(u => u.xa === CW), give = (u, a, c, sd) => { if (c - a < .6 || z1 - BACK0 < .5) return; const e = b.poly ? 0 : .25; u.back = { x0: Math.max(a, lo + e) + .05, x1: Math.min(c, hi - e) - .05, xa: a, xb: c, z0: BACK0, z1, at: sd * -CW, s: sd, c: clamp(BACK0 + .75, BACK0 + .55, z1 - .55), outs: outs.filter(x => x > a && x < c) }; };
       if (rest[1] - rest[0] > .6) { const both = !way && left && right, C = cuts.filter(c => Math.abs(c) < 2.2), m = both && z1 - BACK0 > 1.9 && t !== 'shops' ? C.length ? C[h * C.length | 0] : 0 : null; if (m !== null) { give(left, -CW, m, 1); give(right, m, CW, -1); o.lines.push({ r, x: m, z0: BACK0 }); } else { const u = way ? way[1] === CW ? left : right : right || left, sd = u === left ? 1 : -1; if (u) give(u, rest[0], rest[1], sd); else o.ways.push({ r, x0: rest[0], x1: rest[1], z0: BACK0, z1 }); if (way && u) o.lines.push({ r, x: way[1] === CW ? way[0] : way[1], z0: BACK0 }); } }
       for (const q of [-1, 1]) { const u = q < 0 ? left : right, open = o.ways.some(w => !w.r && w.z0 === BACK0 && (q < 0 ? w.x0 === -CW : w.x1 === CW)) && !u; if (!open) o.lines.push({ r, x: q * CW, z0: BACK0, hole: u?.back?.c }); }
     }
@@ -68,7 +68,7 @@ function planOf(b, f) {
 /** Where the door of a tenant is, and on which side of it the bath and the bedroom lie. */
 function doorOf(b, f, t, u) {
   const w = u.x1 - u.x0, k = hsh(b.id, f, u.r, Math.round(u.xa * 8)), home = ['flat', 'hotel', 'shared'].includes(t); u.k = k; u.dx = w < 3.2 ? (u.x0 + u.x1) / 2 : u.x0 + 3.3 < u.x1 - .6 ? u.x0 + 3.3 : u.x1 - .7;
-  if (!home) return; if (t === 'shared' && shareOut(u, k)) return;
+  if (!home) { u.side = SIDE9[t] && sideRooms(u, ...SIDE9[t]); if (u.side) { const x = u.side.s < 0 ? u.x0 + u.side.w : u.x1 - u.side.w; if ((u.dx - x) * -u.side.s < .8) u.dx = x - u.side.s * .8; } return; } if (t === 'shared' && shareOut(u, k)) return;
   // the bath stands against the lift, or on the side away from the end of a round tower, or on either
   const core = !u.r && (u.xb === -CW ? 1 : u.xa === CW ? -1 : 0), s = (u.back && w > 7.6 ? -core : core) || (u.poly && u.ends[0] !== u.ends[1] ? u.ends[0] ? 1 : -1 : k < .5 ? -1 : 1), edge = s < 0 ? u.x0 : u.x1, far = s < 0 ? u.x1 : u.x0, room = Math.abs(far - edge);
   const C = u.cuts.filter(c => Math.abs(c - edge) > 2.2 && Math.abs(c - edge) < 3.7 && Math.abs(far - c) > 2.3 && !u.outs.some(x => Math.abs(x - c) < 1.1)), c = room > 4.9 ? nearCut(C, edge - s * 2.7) : 1e9;
