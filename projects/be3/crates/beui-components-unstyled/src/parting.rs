@@ -120,6 +120,18 @@ where
                 Rc::new(places)
             })
         });
+        // A row folded as it was carried off for good is no longer folded should it come back.
+        let folded = state.with(|state| state.folded);
+        create_effect(move || {
+            let gone = places.with(|places| {
+                folded.with_untracked(|folded| {
+                    (folded.as_ref()).is_some_and(|(key, _)| !places.contains_key(key))
+                })
+            });
+            if gone {
+                folded.set(None);
+            }
+        });
         Parting {
             state,
             places,
