@@ -49,15 +49,14 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
         None => dock.close_entry(entry),
     };
     let docked = dialog.is_none();
+    let leaf = state.with_untracked(|state| state.locate(entry));
+    let floats = leaf.is_some_and(|(leaf, _)| dock.floats(leaf));
     // The tab whose floating window it hides.
-    let first = tab.or_else(|| untrack(|| dock.entry_tabs(entry)).first().copied());
-    let hides = first.filter(|first| match docked {
-        true => {
-            let leaf = state.with_untracked(|state| state.locate(entry));
-            leaf.is_some_and(|(leaf, _)| dock.floats(leaf))
-        }
-        false => dock.in_window(*first),
+    let hides = untrack(|| {
+        let stands = dock.standing_tab(entry);
+        stands.or_else(|| dock.entry_tabs(entry).first().copied())
     });
+    let hides = hides.filter(|tab| (floats || !docked) && dock.hides(*tab));
     let anchored = create_memo(move || {
         state.with(|state| !state.admits(entry, DockDrop::Window { pos: Pos2::ZERO }))
     });
@@ -92,7 +91,7 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
         Some(false) | None => "Full screen".to_owned(),
     });
     view! {
-        {(docked && hides.is_none()).then(|| view! {
+        {(docked && !floats).then(|| view! {
             <MenuItem
                 label="Pop out into a window"
                 disabled={anchored}

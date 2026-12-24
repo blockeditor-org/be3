@@ -80,4 +80,11 @@ fn the_dock_switcher_shows_the_recent_tabs_and_a_pick_shows_one() {
     harness.frame(Vec::new());
     assert_eq!(layout.focused(), Some(4), "picking a row shows its tab");
     assert!(!host.switching(), "and ends the switch");
+
+    host.hide_window(crate::dock::TabId::new(4));
+    host.begin_switch(false);
+    harness.frame(Vec::new());
+    harness.click(harness.center(harness.find("dock.switch.4")));
+    harness.frame(Vec::new());
+    assert_eq!(layout.focused(), Some(4), "a hidden window's shows it");
 }

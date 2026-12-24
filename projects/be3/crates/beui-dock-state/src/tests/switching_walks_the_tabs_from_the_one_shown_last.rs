@@ -55,4 +55,17 @@ fn switching_walks_the_tabs_from_the_one_shown_last() {
     );
     state.commit_switch();
     assert_eq!(state.focused_tab(), Some(TabId::new(3)));
+
+    let window = state.windows()[0];
+    state.hide_window(window);
+    state.begin_switch(false);
+    let switch = state.switch().expect("a switch has begun");
+    assert_eq!(
+        switch.tabs,
+        [3, 2, 1, 4].map(TabId::new),
+        "one in a hidden window is listed last"
+    );
+    state.choose_switch(TabId::new(4));
+    state.commit_switch();
+    assert!(!state.is_hidden(window), "and picking it shows its window");
 }

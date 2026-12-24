@@ -698,6 +698,7 @@ pub fn ProgramTab(
     workspace: Workspace,
     tab: TabId,
     #[prop(default = false)] floating: bool,
+    #[prop(default = false)] may_hide: bool,
 ) -> DockEntry {
     let title = workspace.tab_title(tab);
     let picture = workspace.tab_picture(tab);
@@ -727,6 +728,7 @@ pub fn ProgramTab(
             group
             notice
             may_fullscreen
+            may_hide
             on_close={move || workspace.close(tab)}
             back_closes=false
         >
@@ -743,13 +745,19 @@ pub fn ProgramTab(
 }
 
 #[component]
-pub fn ProgramWindow(workspace: Workspace, tab: TabId) -> DockNode {
+pub fn ProgramWindow(
+    workspace: Workspace,
+    tab: TabId,
+    /// The shell lists the window while it is hidden (`DockTab`'s `may_hide`).
+    #[prop(default = false)]
+    may_hide: bool,
+) -> DockNode {
     let opens = untrack(|| workspace.window_opens(tab));
     let pane = format!("window.{}", tab.value());
     view! {
         <DockWindow id={pane.clone()} opens>
             <DockPane id={pane}>
-                <ProgramTab workspace tab floating=true />
+                <ProgramTab workspace tab floating=true may_hide />
             </DockPane>
         </DockWindow>
     }

@@ -250,6 +250,7 @@ pub(crate) enum EntryKind {
         on_close: Option<Callback<()>>,
         back_closes: bool,
         may_fullscreen: Memo<bool>,
+        may_hide: bool,
         see_through: bool,
         bare: bool,
         group: Memo<Option<String>>,
@@ -434,7 +435,9 @@ where
 /// reader) when it is not zero: what is unread in a tab's block. `notice` shows in place
 /// of the title while there is one, such as how to come back from what the tab does with the
 /// pointer. `may_fullscreen` adds Full screen / Leave full screen to the tab's menu; the dock binds
-/// no key to leave it, so content that enters it some other way offers its own way out.
+/// no key to leave it, so content that enters it some other way offers its own way out. `may_hide`
+/// lets the person and the content hide its floating window: only for a shell that lists hidden
+/// windows (the desktop's window bar), as nothing else in the dock but the switcher shows one again.
 #[component]
 pub fn DockTab(
     id: Option<DockId>,
@@ -445,6 +448,7 @@ pub fn DockTab(
     on_close: Option<Callback<()>>,
     #[prop(default = true)] back_closes: bool,
     #[prop(default = false)] may_fullscreen: Prop<bool>,
+    #[prop(default = false)] may_hide: bool,
     #[prop(default = false)] see_through: bool,
     #[prop(default = false)] bare: bool,
     #[prop(default = None)] group: Prop<Option<String>>,
@@ -461,6 +465,7 @@ pub fn DockTab(
             on_close,
             back_closes,
             may_fullscreen: create_memo(move || may_fullscreen.get()),
+            may_hide,
             see_through,
             bare,
             group: create_memo(move || group.get()),

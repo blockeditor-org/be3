@@ -8,7 +8,7 @@ use beui_components_styled::{
 use beui_dock::TabId;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::TextAlign;
+use beui_view::types::{Overflow, TextAlign};
 
 use crate::unstyled::DockSwitchHandle;
 
@@ -24,8 +24,20 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
         test_key,
         title,
         icon,
+        hidden,
         pick,
     } = handle;
+    let named = title.clone();
+    let shade = {
+        let hidden = hidden.clone();
+        Func::new(
+            move |(tab, shown): (TabId, TextColor)| match hidden.call(tab) {
+                true => TextColor::Muted,
+                false => shown,
+            },
+        )
+    };
+    let glyph_shade = shade.clone();
     view! {
         <Frame
             width=PANEL_WIDTH
@@ -38,6 +50,10 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
                 label="Recent tabs"
                 item={move |tab: TabId| CollectionItem {
                     label: title.call(tab),
+                    description: match hidden.call(tab) {
+                        true => "Hidden".to_owned(),
+                        false => String::new(),
+                    },
                     ..CollectionItem::default()
                 }}
                 current={chosen}
@@ -51,16 +67,27 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
                     leading={move |row: CollectionEntryHandle<TabId>| {
                         let glyph = create_memo(move || icon.call(row.key));
                         let some = create_memo(move || glyph.with(Option::is_some));
+                        let shade = glyph_shade.clone();
+                        let color = create_memo(move || shade.call((row.key, TextColor::Accent)));
                         let shown = view! {
                             <Show value={some}>
-                                <Text color=TextColor::Accent align=TextAlign::Center>
+                                <Text color={color} align=TextAlign::Center>
                                     <Icon glyph={glyph} />
                                 </Text>
                             </Show>
                         };
                         Children::from(shown)
                     }}
-                />
+                >|row: CollectionEntryHandle<TabId>| {
+                    let (named, shade) = (named.clone(), shade.clone());
+                    let label = create_memo(move || named.call(row.key));
+                    let color = create_memo(move || shade.call((row.key, TextColor::Default)));
+                    view! {
+                        <Text color={color} align=TextAlign::Start overflow=Overflow::Ellipsis>
+                            {label}
+                        </Text>
+                    }
+                }</CollectionList>
             </Collection>
         </Frame>
     }

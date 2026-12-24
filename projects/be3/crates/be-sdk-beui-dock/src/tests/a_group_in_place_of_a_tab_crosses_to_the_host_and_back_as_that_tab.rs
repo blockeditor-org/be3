@@ -23,6 +23,7 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
         group: None,
         notice: None,
         may_fullscreen: false,
+        may_hide: false,
     };
     let declare = |name: &str, held: DockDeclaredTab| {
         let declaration = DockDeclaration {

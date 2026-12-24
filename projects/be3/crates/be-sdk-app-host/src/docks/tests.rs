@@ -56,6 +56,7 @@ fn declaration(key: &str, tabs: &[(u64, &str)]) -> DockDeclaration {
                 notice: None,
                 picture: None,
                 may_fullscreen: false,
+                may_hide: false,
                 view: Default::default(),
             })
             .collect(),

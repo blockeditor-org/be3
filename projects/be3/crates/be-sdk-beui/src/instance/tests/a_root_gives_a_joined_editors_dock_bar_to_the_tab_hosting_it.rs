@@ -43,6 +43,7 @@ fn declared() -> DockDeclaration {
             notice: None,
             picture: None,
             may_fullscreen: false,
+            may_hide: false,
             view: Default::default(),
         }],
         dialogs: Vec::new(),

@@ -241,6 +241,7 @@ pub fn declaration_to_api(
                     notice: tab.notice.clone(),
                     picture: tab.picture.as_ref().map(image_picture),
                     may_fullscreen: tab.may_fullscreen,
+                    may_hide: tab.may_hide,
                     view: ViewState::default(),
                 })
             })
@@ -402,6 +403,7 @@ pub(crate) fn declaration_from_api(
             group: tab.group.clone(),
             notice: tab.notice.clone(),
             may_fullscreen: tab.may_fullscreen,
+            may_hide: tab.may_hide,
         })
         .collect();
     let dialogs = declaration

@@ -217,7 +217,7 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
                             <BlockWindow workspace tab />
                         </ForEach>
                         <ForEach value={program_windows}>|tab: TabId|
-                            <ProgramWindow workspace tab />
+                            <ProgramWindow workspace tab may_hide=true />
                         </ForEach>
                         <ForEach
                             value={dialog_windows}
@@ -275,7 +275,7 @@ fn BlockWindow(workspace: Workspace, tab: TabId) -> DockNode {
     view! {
         <DockWindow id={key.clone()} opens={DockWindowOpening::Sized(WINDOW_SIZE)}>
             <DockPane id={key}>
-                <BlockTab workspace tab />
+                <BlockTab workspace tab may_hide=true />
             </DockPane>
         </DockWindow>
     }

@@ -85,6 +85,8 @@ pub struct DockDeclaredTab {
     pub notice: Option<String>,
     /// The tab's menu offers full screen.
     pub may_fullscreen: bool,
+    /// The menu offers to hide the tab's floating window, as something lists it then.
+    pub may_hide: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

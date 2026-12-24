@@ -1361,6 +1361,10 @@ pub mod types {
         pub picture: Option<DockPicture>,
         /// Whether the tab's menu offers full screen.
         pub may_fullscreen: bool,
+        /// Whether its floating window can be hidden, by the tab's menu, the
+        /// window keys or its content: set by an instance that lists hidden
+        /// windows, so each can be found again.
+        pub may_hide: bool,
         /// The menu of the tab's view, with the actions it names, which the
         /// root shows on the tab's bar. The host fills it in as it splices a
         /// declaration; a declaring instance leaves it empty. The root runs one

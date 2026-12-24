@@ -847,6 +847,7 @@ struct DockTab
   11 notice
   12 picture
   13 may_fullscreen
+  14 may_hide
 
 struct DockTabPath
   1 via

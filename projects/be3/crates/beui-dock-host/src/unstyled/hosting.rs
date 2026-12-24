@@ -331,6 +331,10 @@ impl DockHostLayout {
         self.tabs.try_get(&tab).map(|declared| declared.with(read))
     }
 
+    fn may_hide(&self, tab: TabId) -> bool {
+        self.declared_tab(tab, |tab| tab.may_hide) == Some(true)
+    }
+
     fn dialog_parent(&self, tab: TabId) -> Option<TabId> {
         self.declared
             .with(|declared| Some(declared.as_ref()?.dialog(tab)?.parent))
@@ -714,6 +718,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let may_fullscreen = Func::new(move |tab: TabId| {
         layout.declared_tab(tab, |tab| tab.may_fullscreen) == Some(true)
     });
+    let may_hide = Func::new(move |tab: TabId| layout.may_hide(tab));
     let closable =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
     let back_closes =
@@ -853,6 +858,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 unread,
                 notice,
                 may_fullscreen,
+                may_hide,
                 closable,
                 back_closes,
                 menu,

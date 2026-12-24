@@ -65,6 +65,7 @@ fn one(key: &str, tab: u64, menu: &[&str]) -> DockDeclaration {
             notice: None,
             picture: None,
             may_fullscreen: false,
+            may_hide: false,
             view,
         }],
         dialogs: Vec::new(),

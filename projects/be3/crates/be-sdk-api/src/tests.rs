@@ -226,6 +226,7 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
         notice: None,
         picture: None,
         may_fullscreen: false,
+        may_hide: false,
         view: ViewState::default(),
     }
 }
