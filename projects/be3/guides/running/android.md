@@ -18,7 +18,7 @@ storage. These variants install side by side:
 | Target | Package id | Launcher label |
 | --- | --- | --- |
 | `:android` (local) | `com.be3.host.dev` | be-host (Dev) |
-| `:android-dist` (CI) | `com.be3.host.ci` | be-host (CI) |
+| `:android-dist` (CI and the build helper) | `com.be3.host.ci` | be-host (CI) |
 | `:android-release` (deploy) | `com.be3.host` | be-host |
 
 Deploy can override its id and label with `-c be3.android_id=ID` and `-c be3.android_label=LABEL`.
@@ -173,6 +173,11 @@ machine with `be-tool-local apk-sign` (its doc comment has the key sources and f
 `target/android/be-host.apk` or `target/android/be-launcher.apk`. The build helper
 (projects/be3/guides/build_helper.md) and `./scripts/deploy` sign through the same tool, so no key is ever an
 action input.
+
+Every pull request from this repository has its APK, `be-host-<number>-<commit>.apk`, among the
+artifacts of its CI run for 7 days. The `android` job builds it with the release profile, and
+`sign-android` signs it with CI's key (the `ANDROID_CI_KEYSTORE_BASE64` secret), running nothing from
+the pull request.
 
 Android accepts an update only when it is signed with the same key as the installed app, so
 losing a key means its installs can never be updated; replacing one means uninstalling first.
