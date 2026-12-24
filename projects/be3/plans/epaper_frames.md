@@ -52,8 +52,10 @@ headless at the PineNote's size (936 × 1248 points at 1.5), each gesture's seco
 met its targets is in the tests above, except a text's scroll position across a restart and
 bringing a window to the front, which no test judges.
 
-7. **An opening editor's first frame is whole.** It is under a fixed order: opening a text, a canvas
-   or a chat, and making a canvas, draw once (the tests above hold them, over seeds). Left:
+7. **An opening editor's first frame is whole.** Under a fixed order, opening a text, a canvas or a
+   chat draws once (the tests above hold it, a canvas and a chat over seeds). Left:
+   - **A text opens in two frames in some orders of its apps' steps**: its tab, then the editor (seed 2
+     of the seeded test, with the opening judged there). Done when: `work_in_a_text` judges it.
    - **Live, an opening shows in pieces**: the tab, its More button about 100 ms later, then a text's
      or a canvas's header and its tool bar in a frame or two. Over two runs of 18 openings (a release
      build on lavapipe, 700 × 800, six each of a text, a canvas and a chat, counting the press) a
@@ -67,9 +69,9 @@ bringing a window to the front, which no test judges.
      only for a chat (3.2 to 3.5). If the slow display needs a wait, it belongs where a frame goes to
      that display. Done when: opening an existing text in a session, live, changes the picture twice at
      most, the tab and then the editor whole.
-   - **Making a text or a chat takes nine passes of the root**, one more than a frame has
-     (`ROOT_PASSES`, be-host's root.rs), so under a fixed order it draws twice. Done when: the
-     gesture tests judge `a text made` and `a chat made`, as they do a canvas, within the eight.
+   - **Making a block draws twice**: the picker closes, then the tab shows. A text or a chat takes nine
+     passes of the root, one more than a frame has (`ROOT_PASSES`, be-host's root.rs), a canvas so in
+     some orders. Done when: the seeded gesture tests judge each made, within the eight.
    - **A view open already that takes another size is drawn at the old one first**: More blocks'
      card shows for a frame before its placer hears its size.
    - **What is chosen in a menu shows a frame after the menu closed**, under `--desktop`: New in My
