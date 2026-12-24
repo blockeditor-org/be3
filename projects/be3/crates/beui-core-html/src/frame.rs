@@ -239,6 +239,7 @@ fn layout_pass() -> bool {
         passes.iter().filter_map(Weak::upgrade).collect()
     });
     let mut changed = crate::insets::work_out();
+    changed |= crate::scroll::tell_wanted();
     changed |= crate::measure::pass();
     for pass in passes {
         changed |= pass();

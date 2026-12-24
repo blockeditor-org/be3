@@ -433,9 +433,9 @@ control crate-private.
   same ask again; `Document` decides when an answer is current.
 - `Placements` (`placements.rs`): what each node was placed with, the
   children it placed, and the nodes placed so far in a pass.
-- `Culling` (`culling.rs`): the lines of the open overlays and the focused
-  node (down to a scroll within it), walked once a layout pass, which layout
-  never culls.
+- `Culling` (`culling.rs`): the lines of the open overlays, of what is to be
+  revealed and of the focused node (down to a scroll within it), walked once a
+  layout pass, which layout never culls.
 
 A concern is reached one way: through the accessor named above
 (`document.requests().copy(clip)`, `document.preferences().motion()`), never

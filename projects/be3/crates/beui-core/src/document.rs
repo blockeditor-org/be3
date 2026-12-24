@@ -131,7 +131,7 @@ pub struct Document {
     pinned_to_end: Option<beui_types::Direction>,
     /// Each viewer's node to reveal, and the part of it (fractions of its size), if not the
     /// whole.
-    pub(crate) reveals: NodeMap<(NodeId, Option<Rect>)>,
+    pub(crate) reveals: HashMap<NodeId, (NodeId, Option<Rect>)>,
     pub(crate) viewport: Option<(Context, Rect, f32)>,
     pub(crate) hidden: bool,
     pub(crate) embeds: Vec<std::rc::Weak<crate::base::embed::EmbedState>>,
@@ -308,7 +308,7 @@ impl Document {
             anchor_shift: 0.0,
             rows_missing: false,
             pinned_to_end: None,
-            reveals: NodeMap::default(),
+            reveals: HashMap::default(),
             viewport: None,
             hidden: false,
             embeds: Vec::new(),
@@ -1551,23 +1551,23 @@ impl Document {
     pub(crate) fn culls(&mut self, id: NodeId, size: Vec2, own: PainterState) -> bool {
         !Sight::shows(size, own)
             && !self.is_overlay_open(id)
-            && !self.holds_open_overlay(id)
+            && !self.holds_kept(id)
             && !self.holds_focus(id)
     }
 
-    /// Whether an open overlay lies within `id`: an overlay shows wherever
-    /// what holds it was scrolled, so what holds it is never culled.
-    fn holds_open_overlay(&mut self, id: NodeId) -> bool {
+    /// Whether an open overlay or what is to be revealed lies within `id`: an overlay shows
+    /// wherever what holds it was scrolled, and where a scroll goes to reveal something is known
+    /// once that is laid out, so what holds either is never culled.
+    fn holds_kept(&mut self, id: NodeId) -> bool {
         let pass = self.layout_pass;
-        if !self.culling.walked_overlays(pass) {
-            let overlays = self
-                .open_overlays()
-                .iter()
-                .map(|overlay| overlay.id())
-                .collect();
-            self.culling.walk_overlays(&self.arena, pass, overlays);
+        if !self.culling.walked_kept(pass) {
+            let overlays = self.open_overlays();
+            let overlays = overlays.iter().map(|overlay| overlay.id());
+            let revealed = self.reveals.values().map(|(target, _)| *target);
+            let kept = overlays.chain(revealed).collect();
+            self.culling.walk_kept(&self.arena, pass, kept);
         }
-        self.culling.holds_open_overlay(pass, id)
+        self.culling.holds_kept(pass, id)
     }
 
     fn holds_focus(&mut self, id: NodeId) -> bool {
