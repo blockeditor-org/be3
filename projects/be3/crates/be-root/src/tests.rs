@@ -34,6 +34,7 @@ mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are;
 mod a_root_takes_each_change_of_the_apps_lifecycle_and_waits_for_the_next;
 mod a_roots_document_draws_a_character_its_fonts_lack_in_a_face_its_host_answers;
+mod the_palette_is_gone_from_the_frame_that_takes_in_the_escape_closing_it;
 mod typing_through_the_input_method_reaches_the_palettes_field_and_the_clipboard_is_the_hosts;
 
 /// The name the tests' host ships be-root under.

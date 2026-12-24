@@ -11,7 +11,7 @@ use std::{
 };
 
 use be_lib_geometry::pos2;
-use be_lib_layers::{Area, LayerId, LayerInput, LayerList, WindowLayers};
+use be_lib_layers::{Area, Layer, LayerId, LayerInput, LayerList, WindowLayers};
 use be_lib_ui_types::ScreenInputState;
 use be_lib_ui_types::input::{Input, Key, KeyChord, KeyPress, Modifiers};
 use be_lib_ui_types::window::TabEnd;
@@ -2635,6 +2635,103 @@ fn background_frame(next: Option<Duration>) -> FrameDone {
     }
 }
 
+/// How often one frame of the root is drawn at most, each time for what drawing it told the apps:
+/// the keyboard goes back to the session's editor as what covered it goes, which passes it on to
+/// the child it was in. Apps that answer each other for ever do not hold the frame.
+const FRAME_DRAWS: usize = 4;
+
+impl Root {
+    /// The layers of a frame of its, back to front: `own`, its own surface, those of the session,
+    /// `session`, and what it draws over them.
+    fn layers(&self, own: Layer, session: Vec<Layer>) -> LayerList {
+        // Its own surface under everything, then the session's editor filling the window with
+        // the children it places, and its notice over it while it loads or after it stopped.
+        let mut layers = vec![own];
+        layers.extend(self.display_backdrops());
+        layers.extend(session);
+        layers.extend(self.session_notice_layer());
+        // Its accounts while the block stack waits for one, over the app, taking every press.
+        if let Some(accounts) = &*self.onboarding.borrow() {
+            let mut layer = accounts.surface.layer(ONBOARDING_LAYER, pos2(0.0, 0.0));
+            layer.input = LayerInput {
+                hit: Area::Whole,
+                captures: true,
+                focuses: true,
+                ..LayerInput::default()
+            };
+            layers.push(layer);
+        }
+        // Its menu while an organization's blocks are open and the session's editor, which
+        // opens the menu from a button of its own (the files' Account and settings, the
+        // desktop's Apps panel), is not running, or while it is open: over the rest, hit
+        // only where its button and what it opens show.
+        if let Some(menu) = &*self.menu.borrow()
+            && waits_for(&self.core.borrow()).is_none()
+            && (self.session_app().is_none() || !matches!(menu.overlay_area(), Area::Nowhere))
+        {
+            let mut layer = menu.layer(MENU_LAYER, pos2(0.0, 0.0));
+            layer.input = LayerInput {
+                hit: menu_area(menu, self.window.get()),
+                ..LayerInput::default()
+            };
+            layers.push(layer);
+        }
+        // While the dialog is open, over the rest, filling the window: its card over beui's
+        // scrim, which takes every press.
+        if let Some(dialog) = &*self.dialog.borrow() {
+            let mut layer = dialog.surface.layer(DIALOG_LAYER, pos2(0.0, 0.0));
+            layer.input = LayerInput {
+                hit: Area::Whole,
+                captures: true,
+                focuses: true,
+                ..LayerInput::default()
+            };
+            layers.push(layer);
+        }
+        // While its palette is open, over everything else, filling the window.
+        layers.extend(self.palette_layer());
+        // What an app's editor drags out of itself, over whatever it is dragged over.
+        layers.extend(self.carried_layer());
+        // While the session is locked, its lock screen over everything, taking every press,
+        // with no toast over it: it shows nothing it would not show a stranger. The host's
+        // window's, beneath the other windows', captures for them all: a press beside one of
+        // them may be on another.
+        let locked = self.lock.borrow().is_some();
+        if let Some(locked) = &*self.lock.borrow() {
+            layers.extend(locked.screens.iter().map(|screen| {
+                let mut layer = screen.surface.layer(lock_layer(screen.window), screen.at);
+                layer.input = LayerInput {
+                    hit: Area::Whole,
+                    captures: screen.window.is_none(),
+                    focuses: true,
+                    ..LayerInput::default()
+                };
+                layer
+            }));
+        }
+        // Over everything, while a toast shows: hit only where one is, and never taking the
+        // focus from what the person works in.
+        if let Some(toasts) = &*self.toasts.borrow()
+            && !locked
+            && let hit @ Area::Region(_) = toasts.overlay_area()
+        {
+            let mut layer = toasts.layer(TOAST_LAYER, pos2(0.0, 0.0));
+            layer.input = LayerInput {
+                hit,
+                focuses: false,
+                ..LayerInput::default()
+            };
+            layers.push(layer);
+        }
+        LayerList {
+            windows: vec![WindowLayers {
+                window: None,
+                layers,
+            }],
+        }
+    }
+}
+
 impl frames::exports::Guest for Root {
     fn frame(&self, request: FrameRequest) -> LocalFuture<FrameDone> {
         let root = self.clone();
@@ -2748,136 +2845,73 @@ impl frames::exports::Guest for Root {
             // The dialog's own actions closed it: gone from this frame already.
             root.settle_dialog()
                 .expect("the root draws its dialog with beui");
-            // Its own surface under everything, then the session's editor filling the window with
-            // the children it places, and its notice over it while it loads or after it stopped.
-            let mut layers = vec![own];
-            layers.extend(root.display_backdrops());
             // The headless editors the stack wants run (host components) are paced by the
             // root's frames too, which do not wait on them, as they draw nothing: each frame's
             // ends by that frame's deadline at the latest.
             be_wasm_ops::guest::spawn(be_sdk_root::headless::frame(time));
-            layers.extend(root.session_frame(time).await);
-            root.tab_on();
-            root.keys_on();
-            layers.extend(root.session_notice_layer());
-            // Its accounts while the block stack waits for one, over the app, taking every press.
-            if let Some(accounts) = &*root.onboarding.borrow() {
-                let mut layer = accounts.surface.layer(ONBOARDING_LAYER, pos2(0.0, 0.0));
-                layer.input = LayerInput {
-                    hit: Area::Whole,
-                    captures: true,
-                    focuses: true,
-                    ..LayerInput::default()
+            // What a frame draws may tell its apps something: the keyboard goes to one as what had
+            // it closes, or a mouse that rests is over another. They answer it in this frame while
+            // it has time, which is then drawn anew.
+            let mut deadline = pin!(host::deadline());
+            let mut draws = 1;
+            let drawn = loop {
+                let (session, in_time) =
+                    root.session_frame(time, draws > 1, deadline.as_mut()).await;
+                root.tab_on();
+                root.keys_on();
+                let list = root.layers(own.clone(), session);
+                let drawn_layers: Vec<LayerId> = list
+                    .windows
+                    .iter()
+                    .flat_map(|window| window.layers.iter().map(|layer| layer.id))
+                    .collect();
+                // The list is taken as drawn first, so an ask can focus a layer it holds.
+                // The session's editor takes the chords it intercepts over its children's views.
+                let interceptor = match &*root.session.borrow() {
+                    Some(Session {
+                        state: Showing::Running(hosted),
+                        ..
+                    }) => Some((
+                        hosted.app.instance(),
+                        session::session_screen(hosted.editor),
+                    )),
+                    _ => None,
                 };
-                layers.push(layer);
-            }
-            // Its menu while an organization's blocks are open and the session's editor, which
-            // opens the menu from a button of its own (the files' Account and settings, the
-            // desktop's Apps panel), is not running, or while it is open: over the rest, hit
-            // only where its button and what it opens show.
-            if let Some(menu) = &*root.menu.borrow()
-                && waits_for(&root.core.borrow()).is_none()
-                && (root.session_app().is_none() || !matches!(menu.overlay_area(), Area::Nowhere))
-            {
-                let mut layer = menu.layer(MENU_LAYER, pos2(0.0, 0.0));
-                layer.input = LayerInput {
-                    hit: menu_area(menu, root.window.get()),
-                    ..LayerInput::default()
-                };
-                layers.push(layer);
-            }
-            // While the dialog is open, over the rest, filling the window: its card over beui's
-            // scrim, which takes every press.
-            if let Some(dialog) = &*root.dialog.borrow() {
-                let mut layer = dialog.surface.layer(DIALOG_LAYER, pos2(0.0, 0.0));
-                layer.input = LayerInput {
-                    hit: Area::Whole,
-                    captures: true,
-                    focuses: true,
-                    ..LayerInput::default()
-                };
-                layers.push(layer);
-            }
-            // While its palette is open, over everything else, filling the window.
-            layers.extend(root.palette_layer());
-            // What an app's editor drags out of itself, over whatever it is dragged over.
-            layers.extend(root.carried_layer());
-            // While the session is locked, its lock screen over everything, taking every press,
-            // with no toast over it: it shows nothing it would not show a stranger. The host's
-            // window's, beneath the other windows', captures for them all: a press beside one of
-            // them may be on another.
-            let locked = root.lock.borrow().is_some();
-            if let Some(locked) = &*root.lock.borrow() {
-                layers.extend(locked.screens.iter().map(|screen| {
-                    let mut layer = screen.surface.layer(lock_layer(screen.window), screen.at);
-                    layer.input = LayerInput {
-                        hit: Area::Whole,
-                        captures: screen.window.is_none(),
-                        focuses: true,
-                        ..LayerInput::default()
-                    };
-                    layer
-                }));
-            }
-            // Over everything, while a toast shows: hit only where one is, and never taking the
-            // focus from what the person works in.
-            if let Some(toasts) = &*root.toasts.borrow()
-                && !locked
-                && let hit @ Area::Region(_) = toasts.overlay_area()
-            {
-                let mut layer = toasts.layer(TOAST_LAYER, pos2(0.0, 0.0));
-                layer.input = LayerInput {
-                    hit,
-                    focuses: false,
-                    ..LayerInput::default()
-                };
-                layers.push(layer);
-            }
-            let list = LayerList {
-                windows: vec![WindowLayers {
-                    window: None,
-                    layers,
-                }],
+                root.embedding.borrow_mut().intercept_for(interceptor);
+                let dock = root.dock.borrow().as_ref().map(dock::RootDock::interceptor);
+                root.embedding.borrow_mut().intercept_by(dock);
+                let pieces = root.dock.borrow().as_ref().map(dock::RootDock::pieces);
+                root.embedding
+                    .borrow_mut()
+                    .show_pieces(DOCK_SURFACE, pieces.unwrap_or_default());
+                let mut own = Vec::new();
+                root.each_surface(&mut |surface| own.push((surface.id(), surface.serial())));
+                let told = root.embedding.borrow_mut().own_surfaces(own);
+                root.heard(&told);
+                // Where the keyboard was moved so far is told before the layers it moves with change.
+                root.follow_focus();
+                let drawn = root.embedding.borrow_mut().drew(list);
+                // A layer that came or went took the keyboard or gave it back: nobody moved it.
+                if !drawn.moved {
+                    let focused = root.embedding.borrow().focused(None).map(|layer| layer.id);
+                    root.followed_focus.set(focused);
+                }
+                // A child asked to take the keyboard that now shows takes it there.
+                let given = root.keyboard_into_children(&drawn_layers);
+                root.heard(&drawn.own);
+                root.heard(&given);
+                // The palette gone, the screen its row runs on heard it has the keyboard.
+                if let Some(Picked { app, view, id }) = root.picked.take() {
+                    app.run_action(view, id, None);
+                }
+                let presented = root.settle_presenting();
+                root.heard(&presented);
+                root.follow_focus();
+                draws += 1;
+                if !in_time || draws > FRAME_DRAWS || !root.session_told() {
+                    break drawn;
+                }
             };
-            let drawn_layers: Vec<LayerId> = list
-                .windows
-                .iter()
-                .flat_map(|window| window.layers.iter().map(|layer| layer.id))
-                .collect();
-            // The list is taken as drawn first, so an ask can focus a layer it holds; what the
-            // apps want is read after, as it was before (nothing between changes it).
-            // The session's editor takes the chords it intercepts over its children's views.
-            let interceptor = match &*root.session.borrow() {
-                Some(Session {
-                    state: Showing::Running(hosted),
-                    ..
-                }) => Some((
-                    hosted.app.instance(),
-                    session::session_screen(hosted.editor),
-                )),
-                _ => None,
-            };
-            root.embedding.borrow_mut().intercept_for(interceptor);
-            let dock = root.dock.borrow().as_ref().map(dock::RootDock::interceptor);
-            root.embedding.borrow_mut().intercept_by(dock);
-            let pieces = root.dock.borrow().as_ref().map(dock::RootDock::pieces);
-            root.embedding
-                .borrow_mut()
-                .show_pieces(DOCK_SURFACE, pieces.unwrap_or_default());
-            let mut own = Vec::new();
-            root.each_surface(&mut |surface| own.push((surface.id(), surface.serial())));
-            let told = root.embedding.borrow_mut().own_surfaces(own);
-            root.heard(&told);
-            // Where the keyboard was moved so far is told before the layers it moves with change.
-            root.follow_focus();
-            let drawn = root.embedding.borrow_mut().drew(list);
-            // A layer that came or went took the keyboard or gave it back: nobody moved it.
-            if !drawn.moved {
-                let focused = root.embedding.borrow().focused(None).map(|layer| layer.id);
-                root.followed_focus.set(focused);
-            }
-            // A child asked to take the keyboard that now shows takes it there.
-            let given = root.keyboard_into_children(&drawn_layers);
             let mut embedding = root.embedding.borrow_mut();
             let wants = embedding.wants();
             let mut owes = embedding.owes();
@@ -2901,7 +2935,7 @@ impl frames::exports::Guest for Root {
                 .iter()
                 .any(be_sdk_root::Embedded::is_presenting)
                 && embedding.own_capturing(None).is_none();
-            embedding.intercept(match locked {
+            embedding.intercept(match root.lock.borrow().is_some() {
                 true => Vec::new(),
                 false => {
                     let mut chords = chords(presenting);
@@ -2911,17 +2945,6 @@ impl frames::exports::Guest for Root {
                     chords
                 }
             });
-            drop(embedding);
-            root.heard(&drawn.own);
-            root.heard(&given);
-            // The palette gone, the screen its row runs on heard it has the keyboard.
-            if let Some(Picked { app, view, id }) = root.picked.take() {
-                app.run_action(view, id, None);
-            }
-            let presented = root.settle_presenting();
-            root.heard(&presented);
-            root.follow_focus();
-            let mut embedding = root.embedding.borrow_mut();
             // A surface of its own asks for what an app's screen does (a splitter's cursor).
             let own = |surface| {
                 let mut asks = None;

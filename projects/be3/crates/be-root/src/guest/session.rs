@@ -5,7 +5,7 @@
 //! starts an app that stopped again. An app that stopped once it ran asks for the session
 //! picker, and says so in a toast unless it was killed.
 
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, pin::Pin, rc::Rc, time::Duration};
 
 use be_lib_geometry::pos2;
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
@@ -571,20 +571,40 @@ impl Root {
     }
 
     /// The session's editor's app and the apps of the children it places, while it runs: each
-    /// asked for a frame for `time`, which waits for them until the frame's deadline at the
-    /// latest. The layers showing its screen and its children where it placed them.
-    pub(super) async fn session_frame(&self, time: Duration) -> Vec<Layer> {
+    /// asked for a frame for `time`, which waits for them until the frame's `deadline` at the
+    /// latest, or as the root draws its frame `again`, those it told something since. The layers
+    /// showing its screen and its children where it placed them, and whether all were in by then.
+    pub(super) async fn session_frame(
+        &self,
+        time: Duration,
+        again: bool,
+        deadline: Pin<&mut impl Future>,
+    ) -> (Vec<Layer>, bool) {
         if self.session_editor().is_none() {
-            return Vec::new();
+            return (Vec::new(), true);
         }
         let draws = self.asked_draws().await;
-        let deadline = std::pin::pin!(host::deadline());
         // What the editors placed in the frames just awaited is settled before it is drawn, as
         // be-host lays out again with its apps' answers in the frame they answer: settled only
         // from what had come by the frame's start, a child would show where it is placed now in
         // this frame or the next by how soon its placer's app answered on its thread.
         let settle = || self.settle_session(time, draws);
-        be_sdk_root::frame_rounds(|| self.session_apps(), settle, time, deadline).await;
+        let apps = || {
+            let mut apps = self.session_apps();
+            apps.retain(|app| !again || app.retold());
+            apps
+        };
+        let in_time = be_sdk_root::frame_rounds(apps, settle, time, deadline).await;
+        (self.session_layers(), in_time)
+    }
+
+    /// Whether an app of the session was told something since it was last asked for a frame.
+    pub(super) fn session_told(&self) -> bool {
+        self.session_apps().iter().any(Embedded::retold)
+    }
+
+    /// The layers showing the session's editor and the children it places, back to front.
+    fn session_layers(&self) -> Vec<Layer> {
         let mut session = self.session.borrow_mut();
         let Some(Session {
             state: Showing::Running(hosted),

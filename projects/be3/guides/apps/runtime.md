@@ -721,7 +721,10 @@ the placer's, and it draws its tabs and bars in the room those leave. A root's f
 its deadline as for its apps' frames, for the stack to open an editor in an app that runs
 (be-sdk-root's `Opening`): the frame it began in alone, so one that opens slowly does not hold
 those after, and wakes the root once it opened. The root asks again those of its apps that an answer had it tell something,
-up to `FRAME_ROUNDS` times (be-sdk-root's `frame_rounds`). What the apps then ask of the stack and the
+up to `FRAME_ROUNDS` times (be-sdk-root's `frame_rounds`). What it draws may itself tell an
+app something (`Embedded::retold`): the keyboard goes back to one as what had it closes, and from
+that one into the child it was in. The root has those answer in the same frame too and draws it
+anew, up to `FRAME_DRAWS` times (be-root's `frame`). What the apps then ask of the stack and the
 host a frame does not wait for, but another pass of the root takes it in while the frame has time
 left (be-host's `ROOT_PASSES`). What misses the deadline comes in the next frame, and input never
 waits for any of it. Beyond that, what keeps an opening to few rounds is

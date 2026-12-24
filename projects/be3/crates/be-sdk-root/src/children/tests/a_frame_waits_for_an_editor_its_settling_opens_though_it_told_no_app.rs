@@ -18,12 +18,12 @@ fn a_frame_waits_for_an_editor_its_settling_opens_though_it_told_no_app() {
     assert_eq!(frame.as_mut().poll(&mut context), Poll::Pending);
     assert_eq!(settled.get(), 1);
     opening.borrow_mut().take();
-    assert_eq!(frame.as_mut().poll(&mut context), Poll::Ready(()));
+    assert_eq!(frame.as_mut().poll(&mut context), Poll::Ready(true));
     assert_eq!(settled.get(), 2, "what opened is settled too");
 
     let deadline = std::pin::pin!(std::future::pending::<()>());
     let settle = || settled.set(settled.get() + 1);
     let mut frame = std::pin::pin!(frame_rounds(Vec::new, settle, Duration::ZERO, deadline));
-    assert_eq!(frame.as_mut().poll(&mut context), Poll::Ready(()));
+    assert_eq!(frame.as_mut().poll(&mut context), Poll::Ready(true));
     assert_eq!(settled.get(), 3);
 }
