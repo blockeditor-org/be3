@@ -1,23 +1,21 @@
-use be_lib_window_system::clip::Clip;
+use be_lib_stable_hash::State;
 use be_sdk_beui::desktop;
-use be_wasm_schema::Schema;
+use std::hash::BuildHasher;
 use std::time::Duration;
 
 use be_sdk_beui::be_block::DisplaySettings;
-use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::beui::datetime::{HourCycle, SECONDS_PER_DAY, Time};
-use be_sdk_beui::beui::dock::DockState;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{
-    DockAlign, DockBarPlacement, DockEdge, DockingLayout, DockingSnapshot, TabId, use_dock_bar,
+    DockAlign, DockBar, DockBarPlacement, DockEdge, DockNode, TabId, use_dock_bar,
 };
 use be_sdk_beui::beui::icons::{ICON_KEYBOARD, ICON_REFRESH_CW};
 use be_sdk_beui::beui::reactive::toggle_keyboard;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Rect, Vec2};
+use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2};
 use be_sdk_beui::{
-    DisplaysWatch, Editor, EpaperWatch, MediaWatch, PowerWatch, SavedDockLayout, WifiWatch,
+    DisplaysWatch, EpaperWatch, MediaWatch, PowerWatch, WifiWatch,
     utc_offset,
 };
 use be_sdk_shell::{SHELL_BARS, Workspace};
@@ -31,24 +29,9 @@ use super::status::{Status, StatusButton};
 use super::tray::TrayItems;
 use super::windows::{DeskWindows, WindowChips};
 use beui::{Align, Direction, Placement};
-use uuid::Uuid;
 
-pub(crate) const PROGRAMS_PLACE: DockBarPlacement =
-    DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Start);
-pub(crate) const WINDOWS_PLACE: DockBarPlacement =
-    DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center);
-pub(crate) const STATUS_PLACE: DockBarPlacement =
-    DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::End);
-const PLACES: [DockBarPlacement; 3] = [PROGRAMS_PLACE, WINDOWS_PLACE, STATUS_PLACE];
-/// Where each display other than the first keeps its bars, by monitor.
-#[derive(Default, PartialEq, Schema)]
-#[schema(unfrozen)]
-pub(crate) struct SavedBars(Vec<(String, SavedDockLayout)>);
-
-impl ViewStateKind for SavedBars {
-    const ID: Uuid = Uuid::from_u128(0x6465_736b_746f_702d_6261_7273_0000_0001);
-}
-
+/// How many monitors' names are told apart.
+const MONITORS: u64 = 1 << 32;
 const STATUS_SPACING: Space = Space::Xs2;
 /// What a bar floating at an edge keeps from it.
 const OVER_GAP: Space = Space::Md;
@@ -76,154 +59,121 @@ fn wall_clock() -> ReadSignal<String> {
     clock.read_only()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Bars {
-    pub(crate) programs: TabId,
-    pub(crate) windows: TabId,
-    pub(crate) status: TabId,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum BarKind {
+    Programs,
+    Windows,
+    Status,
 }
 
-impl Bars {
-    /// Those of the further displays come before the first's, as its dock numbers the tabs of the
-    /// docks that join it from after its own, and every dock's tabs are views of the one editor.
-    pub(crate) const fn of(display: u32) -> Self {
-        let first = SHELL_BARS - 3 * display as u64;
-        Self {
-            programs: TabId::new(first),
-            windows: TabId::new(first + 1),
-            status: TabId::new(first + 2),
-        }
-    }
+impl BarKind {
+    const ALL: [Self; 3] = [Self::Programs, Self::Windows, Self::Status];
 
-    pub(crate) fn all(self) -> [TabId; 3] {
-        [self.programs, self.windows, self.status]
-    }
-
-    fn as_bar_of(self, tab: TabId, display: u32) -> TabId {
-        self.all()
-            .into_iter()
-            .zip(Self::of(display).all())
-            .find(|(own, _)| *own == tab)
-            .map_or(tab, |(_, other)| other)
-    }
-}
-
-pub(crate) fn display_layout(
-    editor: Editor,
-    first: DockingLayout<TabId>,
-    display: u32,
-) -> DockingLayout<TabId> {
-    let layout = DockingLayout::new();
-    let displays = editor.watch::<DisplaysWatch>();
-    let monitor = create_memo(move || {
-        displays.with(|displays| displays.get(display as usize).map(|shown| shown.id.clone()))
-    });
-    let showing = create_signal(None::<String>);
-    let show = move |monitor: Option<String>| {
-        showing.set(None);
-        let saved = monitor.as_deref().and_then(|monitor| {
-            untrack(|| saved_bars(editor))
-                .ok()?
-                .into_iter()
-                .find(|(held, _)| held == monitor)
-                .map(|(_, saved)| {
-                    saved
-                        .map_tabs(|tab| Bars::of(0).as_bar_of(tab, display))
-                        .snapshot()
-                })
-        });
-        layout.restore(saved.unwrap_or_else(|| untrack(|| like_the_first(first, display))));
-        showing.set(monitor);
-    };
-    show(monitor.get_untracked());
-    create_effect(move || {
-        let monitor = monitor.get();
-        if untrack(|| showing.get()) != monitor {
-            untrack(|| show(monitor));
-        }
-    });
-    let readable = create_memo(move || saved_bars(editor).is_ok());
-    create_effect(move || {
-        let saved = SavedDockLayout::of(&layout.snapshot())
-            .map_tabs(|tab| Bars::of(display).as_bar_of(tab, 0));
-        let Some(monitor) = showing.get().filter(|_| readable.get()) else {
-            return;
+    /// Where one starts: in a band they share along the foot.
+    fn placement(self) -> DockBarPlacement {
+        let align = match self {
+            Self::Programs => DockAlign::Start,
+            Self::Windows => DockAlign::Center,
+            Self::Status => DockAlign::End,
         };
-        untrack(|| save_bars(editor, monitor, saved));
-    });
-    layout
-}
-
-fn like_the_first(first: DockingLayout<TabId>, display: u32) -> DockingSnapshot<TabId> {
-    let mut state = DockState::default();
-    let bars = Bars::of(display).all();
-    for ((bar, from), placement) in bars.into_iter().zip(Bars::of(0).all()).zip(PLACES) {
-        state.add_bar(bar, None, first.bar_placement(&from).unwrap_or(placement));
-        state.set_bar_hidden(bar, first.is_bar_hidden(&from));
+        DockBarPlacement::Beside(DockEdge::Bottom, align)
     }
-    for edge in DockEdge::ALL {
-        state.set_edge_auto_hidden(edge, first.is_edge_auto_hidden(edge));
-    }
-    DockingSnapshot::new(state, bars.map(|bar| (bar, bar)))
 }
 
-fn saved_bars(editor: Editor) -> Ready<Vec<(String, SavedDockLayout)>> {
-    let kept = editor.view_state::<SavedBars>().get()?;
-    Ok(kept.unwrap_or_default().0)
+/// A bar declared on the monitor `home`, which shows while that is a further display or it was
+/// moved to another; with none, on the first display, whichever monitor that is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ShellBar {
+    kind: BarKind,
+    home: Option<String>,
 }
 
-fn save_bars(editor: Editor, monitor: String, layout: SavedDockLayout) {
-    let Ok(mut saved) = saved_bars(editor) else {
-        return;
+impl ShellBar {
+    /// The first display's status bar.
+    pub(crate) const STATUS: Self = Self {
+        kind: BarKind::Status,
+        home: None,
     };
-    match saved.iter_mut().find(|(held, _)| *held == monitor) {
-        Some((_, held)) if *held == layout => return,
-        Some((_, held)) => *held = layout,
-        None => saved.push((monitor, layout)),
+
+    /// The monitors' come before the first display's, as the dock numbers the tabs of those that
+    /// join it from after its own.
+    pub(crate) fn tab(&self) -> TabId {
+        let first = match &self.home {
+            None => SHELL_BARS,
+            Some(name) => SHELL_BARS - 3 * (1 + State::default().hash_one(name) % MONITORS),
+        };
+        TabId::new(first + self.kind as u64)
     }
-    saved.sort_by(|(left, _), (right, _)| left.cmp(right));
-    editor.view_state().set(Some(SavedBars(saved)));
 }
 
-#[component]
-pub(crate) fn UnreadableBarsDialog(editor: Editor) -> NodeId {
-    let report = create_memo(move || match saved_bars(editor) {
-        Err(Pending::Failed(error)) => Some(format!(
-            "The saved bars of the further displays of session {} could not be read: {error}\n\nThey are kept unchanged until the bars are reset.",
-            editor.block_id()
-        )),
-        _ => None,
+/// The bars of the first display and of each further one there is, was since the shell started, or
+/// its saved layout has some of, which may have been moved to a display that is there.
+fn shell_bars(workspace: Workspace) -> Memo<Vec<ShellBar>> {
+    let kept = workspace.bar_homes();
+    let displays = workspace.editor().watch::<DisplaysWatch>();
+    let monitors = create_memo(move |before: Option<&Vec<String>>| {
+        let mut monitors = before.cloned().unwrap_or_default();
+        monitors.extend(kept.get());
+        displays.with(|displays| {
+            monitors.extend(displays.iter().skip(1).map(|shown| shown.id.clone()));
+        });
+        monitors.sort();
+        monitors.dedup();
+        monitors
     });
-    let displays = editor.watch::<DisplaysWatch>();
-    let further = create_memo(move || displays.with(|displays| displays.len() > 1));
-    let kept = create_signal(false);
-    let reset = move || editor.view_state().set(Some(SavedBars::default()));
-    view! {
-        <Dialog
-            open={move || report.with(Option::is_some) && further.get() && !kept.get()}
-            kind=DialogKind::Alert
-            title="The bars of the other displays could not be read"
-            id="desktop.display-bars"
-            level=be_sdk_beui::beui::LayerLevel::Raised
-            actions={vec![
-                DialogAction::secondary("Copy report", move || {
-                    if let Some(report) = report.get_untracked() {
-                        copy(Clip::text(report));
-                    }
+    create_memo(move || {
+        let homes = std::iter::once(None).chain(monitors.get().into_iter().map(Some));
+        homes
+            .flat_map(|home| {
+                BarKind::ALL.map(|kind| ShellBar {
+                    kind,
+                    home: home.clone(),
                 })
-                .named("copy-report"),
-                DialogAction::secondary("Keep them", move || kept.set(true)).named("keep"),
-                DialogAction::destructive("Reset bars", reset).named("reset"),
-            ]}
-            on_dismiss={move || kept.set(true)}
-        >
-            <DialogMessage
-                text="Where each display other than the first keeps its bars was saved in a form this version cannot read, so they start where the first display's are."
-            />
-            <DialogMessage
-                text="Reset bars forgets the saved places and saves new ones from now on. Keep them leaves the saved places as they are, and moving a bar on another display is not saved until they are reset."
-            />
-        </Dialog>
+            })
+            .collect()
+    })
+}
+
+/// `bar`, whose content is made again on another display once it is there.
+#[component]
+pub(crate) fn ShellDockBar(shell: Shell, bar: ShellBar) -> DockNode {
+    let tab = bar.tab();
+    let kind = bar.kind;
+    let home = bar.home.clone();
+    let like = home.is_some().then(|| ShellBar { kind, home: None }.tab());
+    let layout = shell.workspace.layout();
+    let displays = shell.workspace.editor().watch::<DisplaysWatch>();
+    let on = create_memo(move || {
+        if layout.area(0).is_some() {
+            return layout.bar_display(&tab);
+        }
+        // The dock is not laid out yet: where the bar is unless it was moved.
+        let Some(home) = &home else {
+            return Some(0);
+        };
+        let at = displays.with(|displays| displays.iter().position(|shown| shown.id == *home));
+        at.filter(|at| *at > 0).map(|at| at as u32)
+    });
+    let first = bar == ShellBar::STATUS;
+    view! {
+        <DockBar id={tab} placement={kind.placement()} display={bar.home} like>
+            <List spacing=Space::None>
+                <ForEach value={move || on.get().into_iter().collect::<Vec<_>>()}>|display: u32| {
+                    provide_context(BarArea(shell.area(display)));
+                    match kind {
+                        BarKind::Programs => view! {
+                            <ProgramsBar shell display />
+                        },
+                        BarKind::Windows => view! {
+                            <WindowsBar shell display />
+                        },
+                        BarKind::Status => view! {
+                            <StatusBar shell first={first && display == 0} display />
+                        },
+                    }
+                }</ForEach>
+            </List>
+        </DockBar>
     }
 }
 
@@ -297,6 +247,7 @@ pub(crate) struct Shell {
     pub(crate) layouts: Layouts,
     /// How large the first display's status bar is.
     status: Signal<Vec2>,
+    pub(crate) bars: Memo<Vec<ShellBar>>,
 }
 
 impl Shell {
@@ -315,7 +266,28 @@ impl Shell {
             clock: wall_clock(),
             layouts,
             status: create_signal(Vec2::ZERO),
+            bars: shell_bars(workspace),
         }
+    }
+
+    /// What the bars leave of the display `display`, which it is drawn on, from its corner.
+    pub(crate) fn area(&self, display: u32) -> Memo<Rect> {
+        let layout = self.workspace.layout();
+        let size = container_size();
+        create_memo(move || {
+            let whole = || size.map_or(Vec2::ZERO, |size| size.get());
+            let area = layout.area(display);
+            area.unwrap_or_else(|| Rect::from_min_size(Pos2::ZERO, whole()))
+        })
+    }
+
+    /// The bars on the display `display`, hidden or not.
+    pub(crate) fn bars_on(&self, display: u32) -> Vec<TabId> {
+        let layout = self.workspace.layout();
+        let bars = self.bars.with(|bars| bars.iter().map(ShellBar::tab).collect::<Vec<_>>());
+        bars.into_iter()
+            .filter(|bar| layout.bar_display(bar) == Some(display))
+            .collect()
     }
 
     /// `area`, clear of the first display's status bar where it is at `placement`, floating over
@@ -340,7 +312,7 @@ impl Shell {
 }
 
 #[component]
-pub(crate) fn ProgramsBar(shell: Shell, display: u32, layout: DockingLayout<TabId>) -> NodeId {
+pub(crate) fn ProgramsBar(shell: Shell, display: u32) -> NodeId {
     keep_popups_clear();
     let bar = use_dock_bar();
     let shown = create_memo(move || bar.is_none_or(|bar| !bar.is_hidden()));
@@ -348,7 +320,7 @@ pub(crate) fn ProgramsBar(shell: Shell, display: u32, layout: DockingLayout<TabI
         <DockBarSurface label="Apps" @test_id={"desktop.bar.apps"}>||
             <DockBarGrip />
             <Show value={shown}>
-                <ProgramsPanelButton programs_panel={shell.programs_panel} display layout />
+                <ProgramsPanelButton shell display />
             </Show>
         </DockBarSurface>
     }
@@ -369,7 +341,12 @@ pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
 }
 
 #[component]
-pub(crate) fn StatusBar(shell: Shell, display: u32) -> NodeId {
+pub(crate) fn StatusBar(
+    shell: Shell,
+    /// The first display's own.
+    first: bool,
+    display: u32,
+) -> NodeId {
     keep_popups_clear();
     let bar = view! {
         <DockBarSurface label="Status" @test_id={"desktop.bar.status"}>||
@@ -377,7 +354,7 @@ pub(crate) fn StatusBar(shell: Shell, display: u32) -> NodeId {
             <StatusItems shell display />
         </DockBarSurface>
     };
-    if display == 0 {
+    if first {
         let measured = measure(bar);
         create_effect(move || {
             if let Some(measured) = measured.get() {

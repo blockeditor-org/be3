@@ -95,6 +95,7 @@ fn a_root_opens_a_window_on_each_further_display_and_locks_them_all() {
             displays: vec![
                 Display {
                     placement: "first".to_owned(),
+                    id: "first".to_owned(),
                     x: 0.0,
                     y: 0.0,
                     size: window(),

@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use beui_dock_state::{
-    DockBarPane, DockBarPlacement, DockEdge, DockMode, DockSpec, DockSpecBar, DockSpecEntry,
+    DockBarPane, DockBarPlacement, DockMode, DockSpec, DockSpecBar, DockSpecEntry,
     DockSpecNode, DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId,
     joined_host, joined_key, joined_prefix,
 };
@@ -252,6 +252,12 @@ impl<K: DockKey> DockingLayout<K> {
     pub fn bar_placement(&self, key: &K) -> Option<DockBarPlacement> {
         let bar = self.tab_of(key)?;
         self.any.state.with(|state| state.bar_placement(bar))
+    }
+
+    /// The display one of the dock's own bars is on; `None` while it is on none there.
+    pub fn bar_display(&self, key: &K) -> Option<u32> {
+        let bar = self.tab_of(key)?;
+        self.any.hosted(|hosted| hosted.bar_display(bar))?
     }
 
     pub fn place_bar(&self, key: &K, placement: DockBarPlacement) {
@@ -548,19 +554,20 @@ impl AnyDockingLayout {
         tab
     }
 
-    /// What the docked bars leave of the dock; `None` until it is laid out.
-    pub fn area(&self) -> Option<Rect> {
-        self.hosted(|hosted| hosted.area)?.filter(Rect::is_positive)
+    /// What the docked bars leave of the display `display`, from its corner; `None` until it is
+    /// laid out, or where the dock is on none of that number.
+    pub fn area(&self, display: u32) -> Option<Rect> {
+        self.hosted(|hosted| {
+            let mut areas = hosted.areas.iter();
+            areas.find(|area| area.display == display).map(|area| area.rect)
+        })?
+        .filter(Rect::is_positive)
     }
 
     /// The display the pointer is on, over whatever is shown there; `None` where the dock's host
     /// does not say.
     pub fn pointed_display(&self) -> Option<u32> {
         self.hosted(|hosted| hosted.pointed)?
-    }
-
-    pub fn is_edge_auto_hidden(&self, edge: DockEdge) -> bool {
-        self.state.with(|state| state.is_edge_auto_hidden(edge))
     }
 
     fn fullscreen_tab(&self) -> Option<TabId> {
@@ -759,7 +766,7 @@ impl AnyDockingLayout {
             .iter()
             .filter_map(|bar| {
                 let (key, kind) = match found.bars.get(&bar.bar) {
-                    Some((key, _)) => (key.clone(), key.clone()),
+                    Some((key, kind, _)) => (key.clone(), kind.clone()),
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
@@ -783,6 +790,7 @@ impl AnyDockingLayout {
                         .as_ref()
                         .and_then(DockBarPane::resolved)
                         .and_then(|pane| spec.owner_tab(pane)),
+                    display: bar.home.clone(),
                 })
             })
             .collect()
@@ -882,6 +890,8 @@ impl AnyDockingLayout {
                 id,
                 parent,
                 placement,
+                display,
+                like,
                 content,
             } = &node.kind
             {
@@ -891,13 +901,16 @@ impl AnyDockingLayout {
                     "two dock bars or dialogs are declared with the id {id:?}"
                 );
                 let owner = parent.as_ref().map(|parent| self.mint(parent));
-                found.bars.insert(bar, (id.key().to_owned(), *content));
+                let kind = like.as_ref().unwrap_or(id).key().to_owned();
+                found.bars.insert(bar, (id.key().to_owned(), kind, *content));
                 found.spec_bars.push(DockSpecBar {
                     bar,
                     owner,
                     placement: *placement,
                     hidden: false,
                     pane: None,
+                    home: display.clone(),
+                    display: None,
                     slot: None,
                 });
             }
@@ -1182,6 +1195,8 @@ impl AnyDockingLayout {
                 pane: declared
                     .pane
                     .map(|pane| DockBarPane::own(self.mint_foreign(host, pane))),
+                home: None,
+                display: None,
                 slot: None,
             });
         }
@@ -1279,7 +1294,8 @@ struct Found {
     groups: HashMap<String, Rc<DockEntry>>,
     dialogs: Vec<(TabId, TabId)>,
     parts: HashMap<TabId, DialogParts>,
-    bars: HashMap<TabId, (String, BuildFn<NodeId>)>,
+    /// Each bar's key, its kind (`DockDeclaredBar::kind`) and its content.
+    bars: HashMap<TabId, (String, String, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
     see_through: Vec<TabId>,
     /// Whether the dock has a stage, which locks every pane and makes its tabs panels.
@@ -1448,7 +1464,7 @@ impl Found {
                 EntryKind::Tab { id, .. } => Some((*tab, id.keyed().key().to_owned())),
                 EntryKind::Group { .. } => None,
             })
-            .chain(self.bars.iter().map(|(bar, (key, _))| (*bar, key.clone())))
+            .chain(self.bars.iter().map(|(bar, (key, ..))| (*bar, key.clone())))
             .collect();
         keys.sort();
         keys
@@ -1569,7 +1585,7 @@ pub fn Docking(
         }
     });
     let body = RenderFn::new(move |tab: TabId| {
-        if let Some(bar) = found.with_untracked(|found| found.bars.get(&tab).map(|(_, bar)| *bar)) {
+        if let Some(bar) = found.with_untracked(|found| found.bars.get(&tab).map(|(.., bar)| *bar)) {
             return bar.call();
         }
         if let Some((content, panel)) =

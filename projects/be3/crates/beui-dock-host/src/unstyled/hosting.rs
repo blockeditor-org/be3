@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use beui_dock::{
     DockBodies, DockDeclaration, DockDeclaredDialog, DockDeclaredTab, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockJoin, DockRequest, DockSnap, DockWindowPlace,
+    DockHostSlot, DockHosted, DockHostedArea, DockJoin, DockRequest, DockSnap, DockWindowPlace,
 };
 use beui_dock_state::{
     DockEdge, DockMode, DockSpec, DockSpecNode, DockState, DockWindowOpening, GroupId, LeafId,
@@ -29,7 +29,7 @@ use super::{
 };
 use beui_components_unstyled::PopupHandle;
 pub(crate) use manager::holding_area;
-pub use manager::{DockArea, DockWindowActions};
+pub use manager::{DockArea, DockDisplay, DockWindowActions};
 use snap::Snapped;
 
 #[derive(PartialEq)]
@@ -131,13 +131,14 @@ pub struct DockHostLayout {
     mode: Signal<DockMode>,
     covers: Signal<BarCovers>,
     attention: Signal<(u64, Option<TabId>)>,
-    covered: Signal<bool>,
     reveal: super::reveal::BandReveal,
     area: Signal<Rect>,
     snaps: Signal<HashMap<TabId, Snapped>>,
     /// The windows just added that no area has placed yet.
     opening: Signal<Vec<(SurfaceId, DockWindowOpening)>>,
-    areas: Signal<Vec<DockArea>>,
+    displays: Signal<Vec<DockDisplay>>,
+    /// What the bars leave of each further display, by its number; the first's is `area`.
+    works: Signal<HashMap<u32, Rect>>,
     dragged_window: Signal<Option<(super::SurfaceId, Rect)>>,
     pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,
@@ -198,12 +199,12 @@ impl DockHostLayout {
             mode: create_signal(DockMode::Tiled),
             covers: create_signal(BarCovers::default()),
             attention: create_signal((0, None)),
-            covered: create_signal(false),
             reveal: super::reveal::BandReveal::new(),
             area: create_signal(Rect::ZERO),
             snaps: create_signal(HashMap::default()),
             opening: create_signal(Vec::new()),
-            areas: create_signal(Vec::new()),
+            displays: create_signal(Vec::new()),
+            works: create_signal(HashMap::default()),
             dragged_window: create_signal(None),
             pointed: create_signal(None),
             cleared: create_signal(None),
@@ -229,15 +230,9 @@ impl DockHostLayout {
         self.area.get()
     }
 
-    /// Says something outside covers the dock, so its floating dock bars drop from `LayerLevel::Raised`
-    /// to `Normal` under it, as they do under a fullscreen tab.
-    pub fn set_covered(&self, covered: bool) {
-        self.covered.set(covered);
-    }
-
-    /// Lets the band of the dock's own bars along each edge hide until revealed (`reveal`): the
-    /// grip menu of a bar in one offers Auto-hide, and every band hides while a full screen tab or
-    /// something outside (`set_covered`) covers the dock.
+    /// Lets the band of the dock's own bars along each edge of a display hide until revealed
+    /// (`reveal`): the grip menu of a bar in one offers Auto-hide, and every band hides while a full
+    /// screen tab covers its display.
     pub fn offer_hidden_bands(&self) {
         if !self.reveal.offered.get_untracked() {
             self.reveal.offered.set(true);
@@ -249,14 +244,9 @@ impl DockHostLayout {
         self.reveal.bands.get()
     }
 
-    /// Slides the hidden band along `edge` out by `amount`, from 0 (hidden) to 1 (all out).
-    pub fn reveal(&self, edge: DockEdge, amount: f32) {
-        self.reveal.set_amount(edge, amount);
-    }
-
-    /// How far the hidden band along `edge` is out, tracked.
-    pub fn revealed(&self, edge: DockEdge) -> f32 {
-        self.reveal.amount(edge)
+    /// Slides the hidden band along `edge` of the display numbered `display` out by `amount`, from 0 (hidden) to 1 (all out).
+    pub fn reveal(&self, display: u32, edge: DockEdge, amount: f32) {
+        self.reveal.set_amount(display, edge, amount);
     }
 
     pub fn window_rect(&self, tab: TabId) -> Option<Rect> {
@@ -441,8 +431,17 @@ impl DockHostLayout {
         let covers = self.covers.get();
         let above = self.inner().bars_hosted.get();
         let windows = self.window_places();
-        let corner = self.display(0).map_or(Pos2::ZERO, |area| area.screen.min);
-        let area = self.area.get().translate(-corner.to_vec2());
+        let names = self.displays.with(|displays| {
+            let names = displays.iter().map(|display| display.name.clone());
+            names.collect::<Vec<_>>()
+        });
+        let areas = self.laid_out().into_iter().enumerate();
+        let areas = areas.map(|(at, area)| DockHostedArea {
+            display: area.display,
+            name: names.get(at).cloned().unwrap_or_default(),
+            rect: area.work.translate(-area.screen.min.to_vec2()),
+        });
+        let areas = areas.collect();
         let pointed = self.pointed.get();
         let (calls, called) = self.attention.get();
         self.state.with(|state| {
@@ -474,7 +473,7 @@ impl DockHostLayout {
                     .iter()
                     .map(|((tab, ..), rect)| (*tab, *rect))
                     .collect(),
-                area: Some(area),
+                areas,
                 windows,
                 pointed,
                 called: called.map(|tab| (tab, calls)),
@@ -899,10 +898,11 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 bar_band,
                 covers: layout.covers,
                 attention: layout.attention,
-                covered: layout.covered,
                 reveal: layout.reveal,
                 area: layout.area,
-                areas: layout.areas,
+                displays: layout.displays,
+                works: layout.works,
+                areas: create_memo(move || layout.given_areas()),
                 dragged_window: layout.dragged_window,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {

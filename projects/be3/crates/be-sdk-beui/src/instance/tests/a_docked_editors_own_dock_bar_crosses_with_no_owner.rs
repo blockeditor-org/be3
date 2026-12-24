@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockHostedView, DockItem,
+    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem,
     DockItemKind, DockLayout, DockMessage, DockPane, DockPlacedBar, DockTabPath, DockTree,
     DockUpdate,
 };
@@ -8,9 +8,7 @@ use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as 
 
 fn hosted(bar: u64) -> DockUpdate {
     let stage = DockTabPath::own(1);
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
+    DockUpdate::Hosted(Some(DockHosted {
             layout: DockLayout {
                 tree: DockTree {
                     items: vec![
@@ -64,8 +62,7 @@ fn hosted(bar: u64) -> DockUpdate {
             windows: Vec::new(),
             pointed: None,
             called: None,
-        }),
-    })
+        }))
 }
 
 #[test]

@@ -9,7 +9,10 @@ fn bar(bar: u64, owner: Option<u64>, placement: DockBarPlacement) -> DockSpecBar
         hidden: false,
         pane: None,
         slot: None,
+        home: None,
+        display: None,
     }
+}
 }
 
 #[test]

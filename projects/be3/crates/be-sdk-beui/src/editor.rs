@@ -385,6 +385,7 @@ impl OwnedEditor {
             fit,
             notices,
             reads_another: Cell::new(false),
+            on_displays: create_signal(None),
             exporters: RefCell::new(Rc::from([])),
         });
         Self {
@@ -413,6 +414,22 @@ impl std::ops::Deref for OwnedEditor {
 /// What fits an editor whose content wants `size`.
 fn sized_to(size: Option<Vec2>) -> WindowFit {
     size.map_or(WindowFit::Content, WindowFit::Size)
+}
+
+/// What `Editor::show_on_displays` was given, equal to itself.
+#[derive(Clone)]
+pub(crate) struct OnDisplays(Rc<RenderFn<u32, NodeId>>);
+
+impl OnDisplays {
+    pub(crate) fn on(&self, display: u32) -> NodeId {
+        self.0.call(display)
+    }
+}
+
+impl PartialEq for OnDisplays {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 struct EditorState {
@@ -450,6 +467,8 @@ struct EditorState {
     notices: Signal<Vec<beui::styled::Toast>>,
     /// The block is not the instance's own (`OwnedEditor::reading`).
     reads_another: Cell<bool>,
+    /// What it shows on the displays its main view is not on (`show_on_displays`).
+    on_displays: Signal<Option<OnDisplays>>,
     /// What the editor exports its block as (`BeuiRoot::exporters`).
     exporters: RefCell<Rc<[crate::Exporter]>>,
 }
@@ -1215,6 +1234,19 @@ impl Editor {
     /// a sidebar is not a wheel over the content.
     pub fn content(&self, node: &NodeRef) {
         *self.state().content.borrow_mut() = Some((*node, document_zone()));
+    }
+
+    /// Shows `content` on each display but the first, which the editor's view is on, for as long
+    /// as the scope this is called in lasts: a transparent view over the whole of the display,
+    /// given its number, which goes over the windows there.
+    pub fn show_on_displays(&self, content: RenderFn<u32, NodeId>) {
+        let shown = self.state().on_displays;
+        shown.set(Some(OnDisplays(Rc::new(content))));
+        on_cleanup(move || shown.set(None));
+    }
+
+    pub(crate) fn shown_on_displays(&self) -> ReadSignal<Option<OnDisplays>> {
+        self.state().on_displays.read_only()
     }
 
     /// Names the `Canvas` the editor draws its world on. `canvas()` is the camera in that

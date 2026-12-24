@@ -27,11 +27,8 @@ fn the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks() {
     let request = DockRequest::Fullscreen(None);
     docks.heard(
         "shell",
-        vec![DockMessage::Request(DockViewRequest {
-            view: ViewRef {
-                instance: ROOT,
-                view: ViewId::MAIN,
-            },
+        vec![DockMessage::Request(DockInstanceRequest {
+            instance: ROOT,
             request: request.clone(),
         })],
     );
@@ -64,17 +61,11 @@ fn the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks() {
         [
             (
                 ROOT,
-                DockUpdate::Hosted(DockHostedView {
-                    view: ViewId::MAIN,
-                    hosted: Some(hosted_by_root()),
-                })
+                DockUpdate::Hosted(Some(hosted_by_root()))
             ),
             (
                 ROOT,
-                DockUpdate::Close(DockClosedTab {
-                    view: ViewId::MAIN,
-                    tab: path(&[], 100),
-                })
+                DockUpdate::Close(path(&[], 100))
             ),
         ]
     );

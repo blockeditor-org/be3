@@ -1,4 +1,3 @@
-use be_sdk_beui::beui::dock::{DockingLayout, TabId};
 use be_sdk_beui::beui::icons::{
     ICON_BOXES, ICON_LAYOUT_GRID, ICON_MENU, ICON_PANEL_BOTTOM_OPEN, ICON_PLUS,
 };
@@ -12,11 +11,10 @@ use be_sdk_shell::Workspace;
 use beui::KeyAt;
 use uuid::Uuid;
 
-use super::bar::Bars;
+use super::bar::Shell;
 use super::launcher::{ProgramSearch, Programs};
 use super::popup::BarPopup;
 use super::sessions::Sessions;
-use super::windows::DeskWindows;
 
 const PANEL_WIDTH: Size = Size::Custom(400.0);
 const SECTION_SPACING: Space = Space::Md;
@@ -89,10 +87,11 @@ impl ProgramsPanel {
 
 #[component]
 pub(crate) fn ProgramsPanelKey(
-    programs_panel: ProgramsPanel,
-    windows: DeskWindows,
-    layout: DockingLayout<TabId>,
+    shell: Shell,
 ) -> NodeId {
+    let programs_panel = shell.programs_panel;
+    let windows = shell.windows;
+    let layout = shell.workspace.layout();
     let pointed = move || {
         // Whoever shows the desktop hears the pointer over what is not the desktop's own: its
         // windows and their tabs. A desktop shown on its own hears it itself.
@@ -122,10 +121,10 @@ pub(crate) fn ProgramsPanelKey(
 
 #[component]
 pub(crate) fn ProgramsPanelButton(
-    programs_panel: ProgramsPanel,
+    shell: Shell,
     display: u32,
-    layout: DockingLayout<TabId>,
 ) -> NodeId {
+    let programs_panel = shell.programs_panel;
     programs_panel
         .buttons
         .update(|buttons| buttons.push(display));
@@ -151,9 +150,8 @@ pub(crate) fn ProgramsPanelButton(
             @test_id={"desktop.apps"}
         >|handle: PopupHandle|
             <ProgramsPanelContent
-                programs_panel
+                shell
                 display
-                layout
                 shown={handle.open}
                 close={handle.close}
                 menu={PickAnchor::Node(button)}
@@ -164,11 +162,11 @@ pub(crate) fn ProgramsPanelButton(
 
 #[component]
 pub(crate) fn ProgramsPanelOverlay(
-    programs_panel: ProgramsPanel,
+    shell: Shell,
     display: u32,
-    layout: DockingLayout<TabId>,
     area: Memo<Rect>,
 ) -> NodeId {
+    let programs_panel = shell.programs_panel;
     let open = programs_panel.open;
     let buttoned = programs_panel.has_button(display);
     let close = Callback::new(move |()| programs_panel.close(display));
@@ -186,9 +184,8 @@ pub(crate) fn ProgramsPanelOverlay(
             open={shown}
         >|popup: PopupHandle|
             <ProgramsPanelContent
-                programs_panel
+                shell
                 display
-                layout
                 shown={popup.open}
                 close
                 menu={PickAnchor::Centre}
@@ -199,20 +196,23 @@ pub(crate) fn ProgramsPanelOverlay(
 
 #[component]
 fn ProgramsPanelContent(
-    programs_panel: ProgramsPanel,
+    shell: Shell,
     display: u32,
-    layout: DockingLayout<TabId>,
     shown: Memo<bool>,
     close: Callback<()>,
     menu: PickAnchor,
 ) -> NodeId {
+    let programs_panel = shell.programs_panel;
     let launches = programs_panel.programs.offered;
     let editor = programs_panel.editor;
-    let bars = Bars::of(display).all();
-    let hidden = create_memo(move || bars.iter().any(|bar| layout.is_bar_hidden(bar)));
+    let layout = shell.workspace.layout();
+    let bars = create_memo(move || shell.bars_on(display));
+    let hidden = create_memo(move || {
+        bars.with(|bars| bars.iter().any(|bar| layout.is_bar_hidden(bar)))
+    });
     let show_bars = move || {
         close.call(());
-        for bar in bars {
+        for bar in bars.get_untracked() {
             layout.show_bar(&bar);
         }
     };

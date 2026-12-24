@@ -1,9 +1,8 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockHostedView, DockItem,
+    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem,
     DockItemKind, DockLayout, DockMessage, DockPane as Pane, DockPlacedBar, DockRequest,
-    DockTabPath, DockTree, DockUpdate, ViewId,
-};
+    DockTabPath, DockTree, DockUpdate, };
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
@@ -78,9 +77,7 @@ fn restores(messages: &[DockMessage]) -> Vec<DockLayout> {
 }
 
 fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
+    DockUpdate::Hosted(Some(DockHosted {
             layout: DockLayout {
                 tree: DockTree {
                     items: vec![
@@ -131,8 +128,7 @@ fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
             windows: Vec::new(),
             pointed: None,
             called: None,
-        }),
-    })
+        }))
 }
 
 fn kept(test: &BeuiTest<RebuiltRoot>, display: Uuid) -> Vec<u8> {
@@ -172,10 +168,7 @@ fn a_joined_dock_built_again_comes_back_in_the_layout_this_device_kept() {
         [None],
         "a dock torn down withdraws its declaration"
     );
-    test.receive_dock_updates(vec![DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: None,
-    })]);
+    test.receive_dock_updates(vec![DockUpdate::Hosted(None)]);
 
     host.set_presenting(false);
     test.run();

@@ -3,10 +3,9 @@
 
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockHostedView, DockItem,
+    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem,
     DockItemKind, DockLayout, DockMessage, DockPane as Pane, DockPlacedBar, DockRequest,
-    DockTabPath, DockTree, DockUpdate, ViewId,
-};
+    DockTabPath, DockTree, DockUpdate, };
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
@@ -117,9 +116,7 @@ pub(super) fn hosted(
         depth: 1,
         kind: DockItemKind::Tab(DockTabPath::own(stage)),
     });
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
+    DockUpdate::Hosted(Some(DockHosted {
             layout: DockLayout {
                 tree: DockTree { items, focus: None },
                 homes: Vec::new(),
@@ -147,8 +144,7 @@ pub(super) fn hosted(
             windows: Vec::new(),
             pointed: None,
             called: None,
-        }),
-    })
+        }))
 }
 
 pub(super) fn kept(test: &BeuiTest<RestoreRoot>, display: Uuid) -> Vec<u8> {
@@ -190,10 +186,7 @@ pub(super) fn rebuilt(moved: DockBarPlacement) -> Rebuilt {
     host.set_presenting(true);
     test.run();
     test.take_dock_messages();
-    test.receive_dock_updates(vec![DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: None,
-    })]);
+    test.receive_dock_updates(vec![DockUpdate::Hosted(None)]);
 
     host.set_presenting(false);
     test.run();

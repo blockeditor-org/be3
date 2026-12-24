@@ -316,6 +316,8 @@ pub fn dock_menu_items(menus: ReadSignal<DockMenus>, tab: Option<TabId>) -> Vec<
 
 pub trait DockBarDriver {
     fn placement(&self, bar: TabId) -> Option<DockBarPlacement>;
+    /// The display one of the dock's own bars is on.
+    fn display(&self, bar: TabId) -> Option<u32>;
     fn is_hidden(&self, bar: TabId) -> bool;
     fn set_hidden(&self, bar: TabId, hidden: bool);
     fn moving(&self, bar: TabId) -> bool;
@@ -494,6 +496,16 @@ impl DockBarControl {
             }
         };
         placement.unwrap_or(self.declared)
+    }
+
+    /// The display one of the dock's own bars is on; `None` while it is on none there, and for a
+    /// tab's.
+    pub fn display(&self) -> Option<u32> {
+        let bar = self.bar;
+        match self.backing() {
+            Backed::Local(_) => self.driver()?.display(bar),
+            Backed::Hosted { hosted, .. } => hosted.with(|hosted| hosted.as_ref()?.bar_display(bar)),
+        }
     }
 
     pub fn edge(&self) -> DockEdge {

@@ -37,7 +37,7 @@ fn a_dock_joining_through_an_emptied_pane_of_a_group_lands_in_that_pane() {
         hidden: false,
         pane: None,
         slot: None,
-    }];
+    home: None, display: None, }];
     let mut state = DockState::from_spec(&DockSpec {
         focus: Some(TabId::new(11)),
         homes: vec![
@@ -75,7 +75,7 @@ fn a_dock_joining_through_an_emptied_pane_of_a_group_lands_in_that_pane() {
             hidden: false,
             pane: None,
             slot: None,
-        },
+        home: None, display: None, },
         DockSpecBar {
             bar: TabId::new(21),
             owner: Some(TabId::new(12)),
@@ -83,7 +83,7 @@ fn a_dock_joining_through_an_emptied_pane_of_a_group_lands_in_that_pane() {
             hidden: false,
             pane: None,
             slot: None,
-        },
+        home: None, display: None, },
     ];
     state.reconcile(&joining);
     let (leaf, _) = state

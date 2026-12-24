@@ -1,8 +1,7 @@
 use super::*;
 use be_sdk_api::{
     DockChildClose, DockChildHosted, DockDeclare, DockItem, DockItemKind, DockLayout, DockPane,
-    DockTab, DockTree, DockViewRequest, ViewRef,
-};
+    DockTab, DockTree, DockInstanceRequest, };
 
 const ROOT: EditorInstanceId = EditorInstanceId(1);
 const OUTER: EditorInstanceId = EditorInstanceId(2);
@@ -75,10 +74,7 @@ fn inner() -> DockDeclaration {
 
 fn declare(instance: EditorInstanceId, declaration: Option<DockDeclaration>) -> DockMessage {
     DockMessage::Declare(DockDeclare {
-        view: ViewRef {
-            instance,
-            view: ViewId::MAIN,
-        },
+        instance,
         declaration,
     })
 }
@@ -230,7 +226,6 @@ mod a_tabs_picture_is_sent_once_and_named_after;
 mod messages_about_another_apps_instances_are_ignored;
 mod moving_a_window_tells_the_apps_docked_in_it_nothing;
 mod the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks;
-mod the_outermost_instances_docks_of_further_displays_are_hosted_beside_its_own;
 mod the_root_places_a_descendants_dialog_and_empty_pane_bodies;
 mod the_root_places_only_visible_tabs_of_its_docked_descendants;
 mod what_the_root_hosts_is_split_into_each_instances_own_tabs;

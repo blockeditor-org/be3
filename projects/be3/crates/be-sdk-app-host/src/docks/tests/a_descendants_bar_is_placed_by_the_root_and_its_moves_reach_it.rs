@@ -49,11 +49,8 @@ fn a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it() {
     };
     docks.heard(
         "inner",
-        vec![DockMessage::Request(DockViewRequest {
-            view: ViewRef {
-                instance: INNER,
-                view: ViewId::MAIN,
-            },
+        vec![DockMessage::Request(DockInstanceRequest {
+            instance: INNER,
             request: moved(path(&[], 9)),
         })],
     );

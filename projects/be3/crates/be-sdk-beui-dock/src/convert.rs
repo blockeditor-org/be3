@@ -2,9 +2,9 @@ use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath, ViewState};
 use beui::Image;
 use beui::dock::{
-    DockAlign, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
+    DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
-    DockDragStage, DockEdge, DockHosted, DockMode, DockOutside, DockOutsidePlace, DockRequest,
+    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockMode, DockOutside, DockOutsidePlace, DockRequest,
     DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane,
     DockSpecPlace, DockSpecWindow, DockState, DockWindowOpening, DockWindowPlace, SplitSize, TabId,
     joined_host, joined_key,
@@ -283,6 +283,7 @@ pub fn declaration_to_api(
                     size,
                     open,
                     pane: bar.pane.and_then(|tab| names.path(tab)),
+                    display: bar.display.clone(),
                 })
             })
             .collect(),
@@ -374,6 +375,8 @@ pub(crate) fn declaration_from_api(
             .pane
             .as_ref()
             .map(|pane| DockBarPane::own(paths.tab(pane))),
+        home: bar.display.clone(),
+        display: None,
         slot: None,
     });
     let spec = DockSpec {
@@ -432,6 +435,7 @@ pub(crate) fn declaration_from_api(
             owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
             placement: placement_from_api(&bar.placement),
             pane: bar.pane.as_ref().map(|pane| paths.tab(pane)),
+            display: bar.display.clone(),
         })
         .collect();
     let groups = nodes
@@ -517,6 +521,8 @@ pub fn spec_to_layout(spec: &DockSpec, names: &dyn Names) -> api::DockLayout {
                         .as_ref()
                         .and_then(DockBarPane::resolved)
                         .and_then(|tab| names.path(tab)),
+                    home: bar.home.clone(),
+                    display: bar.display.clone(),
                 })
             })
             .collect(),
@@ -556,7 +562,14 @@ pub fn spec_to_layout(spec: &DockSpec, names: &dyn Names) -> api::DockLayout {
                 })
             })
             .collect(),
-        auto_hidden: spec.auto_hidden.iter().copied().map(edge_to_api).collect(),
+        auto_hidden: spec
+            .auto_hidden
+            .iter()
+            .map(|band| api::DockBand {
+                display: band.display.clone(),
+                edge: edge_to_api(band.edge),
+            })
+            .collect(),
     }
 }
 
@@ -618,6 +631,8 @@ pub fn layout_to_spec(layout: &api::DockLayout, tab: TabOf<'_>) -> DockSpec {
                     placement: placement_from_api(&bar.placement),
                     hidden: bar.hidden,
                     pane: bar.pane.as_ref().and_then(&mut *tab).map(DockBarPane::own),
+                    home: bar.home.clone(),
+                    display: bar.display.clone(),
                     slot: None,
                 })
             })
@@ -661,8 +676,10 @@ pub fn layout_to_spec(layout: &api::DockLayout, tab: TabOf<'_>) -> DockSpec {
         auto_hidden: layout
             .auto_hidden
             .iter()
-            .copied()
-            .map(edge_from_api)
+            .map(|band| DockBand {
+                display: band.display.clone(),
+                edge: edge_from_api(band.edge),
+            })
             .collect(),
         ..spec
     }
@@ -701,7 +718,15 @@ pub fn hosted_from_api(hosted: &api::DockHosted, tab: TabOf<'_>) -> DockHosted {
             api::DockMode::Stacked => DockMode::Stacked,
         },
         covers,
-        area: hosted.area,
+        areas: hosted
+            .areas
+            .iter()
+            .map(|area| DockHostedArea {
+                display: area.display,
+                name: area.name.clone(),
+                rect: area.rect,
+            })
+            .collect(),
         windows,
         pointed: hosted.pointed,
         called,
@@ -734,7 +759,15 @@ pub(crate) fn hosted_to_api(hosted: &DockHosted, names: &dyn Names) -> api::Dock
             .collect(),
         // The host counts restores (`EditorHost::take_child_dock_requests`).
         restored: 0,
-        area: hosted.area,
+        areas: hosted
+            .areas
+            .iter()
+            .map(|area| api::DockHostedArea {
+                display: area.display,
+                name: area.name.clone(),
+                rect: area.rect,
+            })
+            .collect(),
         pointed: hosted.pointed,
         windows: hosted
             .windows

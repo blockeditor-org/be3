@@ -4,7 +4,7 @@ use be_lib_geometry::Direction;
 use be_lib_geometry::{Pos2, Rect, Vec2};
 
 use super::{
-    Bar, DockBarPane, DockBarPlacement, DockCompact, DockEdge, DockHome, DockOutside, DockState,
+    Bar, DockBarPane, DockBarPlacement, DockCompact, DockBand, DockHome, DockOutside, DockState,
     Entry, FLOATING_SIZE, Group, GroupId, Home, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Side, Split,
     SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
 };
@@ -22,7 +22,7 @@ pub struct DockSpec {
     pub outside: Vec<DockOutside>,
     pub unlocked: Vec<DockSpecPlace>,
     pub compact: Vec<DockCompact>,
-    pub auto_hidden: Vec<DockEdge>,
+    pub auto_hidden: Vec<DockBand>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +34,11 @@ pub struct DockSpecBar {
     /// The tab of the owner's joined dock whose pane shows the bar (`DockState::place_bar_on`);
     /// `None` is its first pane.
     pub pane: Option<DockBarPane>,
+    /// The display the dock's own bar is declared on (`DockState::bar_display`), by the name its
+    /// host knows it by; `None` is the first, whichever that is.
+    pub home: Option<String>,
+    /// The one it was moved to since.
+    pub display: Option<String>,
     /// Where the bar was among its pane's bars across layers when saved (`number_bar_slots`).
     pub slot: Option<usize>,
 }
@@ -385,6 +390,8 @@ impl DockState {
                     placement: declared.placement,
                     hidden: declared.hidden,
                     pane: declared.pane.clone(),
+                    home: declared.home.clone(),
+                    display: declared.display.clone(),
                     slot: declared.slot,
                 },
             );

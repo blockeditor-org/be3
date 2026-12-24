@@ -37,7 +37,7 @@ fn dock_bar_requests_round_trip_and_reach_the_root_through_their_owner() {
         docks: requests
             .iter()
             .map(|request| {
-                DockMessage::Request(DockViewRequest {
+                DockMessage::Request(DockInstanceRequest {
                     view,
                     request: request.clone(),
                 })

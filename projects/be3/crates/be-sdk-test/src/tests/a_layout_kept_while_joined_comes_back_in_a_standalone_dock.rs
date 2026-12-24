@@ -1,9 +1,8 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockHostedView, DockItem,
+    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem,
     DockItemKind, DockLayout, DockMessage, DockOutside, DockOutsidePlace, DockPane, DockPlacedBar,
-    DockTabPath, DockTree, DockUpdate, Rect, ViewId,
-};
+    DockTabPath, DockTree, DockUpdate, Rect, };
 use beui::dock::DockOutsidePlace as Outside;
 use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as Edge};
 use std::collections::HashMap;
@@ -55,9 +54,7 @@ fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
     let ids = declared(&mut joined);
     let (stage, notes, bar) = (ids["1"], ids["2"], ids["3"]);
     let window = Rect::from_min_size(beui::pos2(40.0, 30.0), beui::vec2(200.0, 150.0));
-    joined.receive_dock_updates(vec![DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
+    joined.receive_dock_updates(vec![DockUpdate::Hosted(Some(DockHosted {
             layout: DockLayout {
                 tree: DockTree {
                     items: vec![
@@ -100,8 +97,7 @@ fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
             windows: Vec::new(),
             pointed: None,
             called: None,
-        }),
-    })]);
+        }))]);
     kept_dock(&joined, display);
 
     let kept = joined.content::<DisplaySettingsContent>(Some(display));

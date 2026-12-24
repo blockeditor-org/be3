@@ -1,9 +1,8 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockHostedView, DockItem,
+    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem,
     DockItemKind, DockLayout, DockMessage, DockOutside, DockOutsidePane, DockOutsidePlace,
-    DockPane as Pane, DockPlacedBar, DockRequest, DockTabPath, DockTree, DockUpdate, ViewId,
-};
+    DockPane as Pane, DockPlacedBar, DockRequest, DockTabPath, DockTree, DockUpdate, };
 use be_sdk_beui::be_block::{DisplaySettings, DisplaySettingsContent};
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
@@ -62,9 +61,7 @@ fn ids(test: &mut BeuiTest<BarredRoot>) -> (u64, u64) {
 }
 
 fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
+    DockUpdate::Hosted(Some(DockHosted {
             layout: DockLayout {
                 tree: DockTree {
                     items: vec![DockItem {
@@ -115,8 +112,7 @@ fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
             windows: Vec::new(),
             pointed: None,
             called: None,
-        }),
-    })
+        }))
 }
 
 fn saved(test: &BeuiTest<BarredRoot>, display: Uuid) -> (String, Vec<u8>) {

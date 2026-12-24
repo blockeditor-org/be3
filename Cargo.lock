@@ -926,7 +926,7 @@ dependencies = [
 name = "be-app-desktop"
 version = "0.1.0"
 dependencies = [
- "be-lib-window-system",
+ "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-beui",
  "be-sdk-manifest",

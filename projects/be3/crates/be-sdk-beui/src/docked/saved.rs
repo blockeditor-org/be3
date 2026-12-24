@@ -215,10 +215,10 @@ impl Kept for ProtocolLink {
     /// to keep. The root counts the restores it took (`DockHosted::restored`), so nothing is
     /// kept until it has taken the last.
     fn layout(&self) -> Option<api::DockLayout> {
-        if !self.host.dock_restored(self.view) {
+        if !self.host.dock_restored() {
             return None;
         }
-        Some(self.host.dock_hosted(self.view)?.layout)
+        Some(self.host.dock_hosted()?.layout)
     }
 
     fn keys(&self) -> Vec<(u64, String)> {

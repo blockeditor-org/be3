@@ -203,11 +203,8 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
     });
     docks.heard(
         "framer",
-        vec![DockMessage::Request(DockViewRequest {
-            view: ViewRef {
-                instance: FRAMER,
-                view: ViewId::MAIN,
-            },
+        vec![DockMessage::Request(DockInstanceRequest {
+            instance: FRAMER,
             request: drag,
         })],
     );
@@ -238,7 +235,7 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
             .any(|(to, update)| *to == FRAMER
                 && matches!(
                     update,
-                    DockUpdate::Hosted(DockHostedView { hosted: None, .. })
+                    DockUpdate::Hosted(None)
                 )),
         "and the child draws its bars itself again"
     );

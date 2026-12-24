@@ -12,7 +12,7 @@ fn a_bar_keeps_its_placement_wherever_its_tab_goes() {
             hidden: false,
             pane: None,
             slot: None,
-        },
+        home: None, display: None, },
         DockSpecBar {
             bar: TabId::new(21),
             owner: Some(TabId::new(1)),
@@ -20,7 +20,7 @@ fn a_bar_keeps_its_placement_wherever_its_tab_goes() {
             hidden: false,
             pane: None,
             slot: None,
-        },
+        home: None, display: None, },
     ];
     let declared = DockSpec {
         bars: bars.clone(),
