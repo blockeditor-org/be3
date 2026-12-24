@@ -37,7 +37,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style></head><body>
 <canvas id="v" tabindex="0" aria-label="First-person view of the city"></canvas>
 <div id="sr" role="status"></div>
-<ul id="hud" hidden aria-label="Controls"><li class="press"><b id="klb">Click or E</b> <span id="kl">press the floor you want</span></li><li class="kb"><b>WASD</b> walk</li><li class="kb"><b>Shift</b> run</li><li class="kb"><b>Space</b> jump, hold to fly<i><u id="fuel"></u></i></li><li class="kb"><b id="kb">Back into a seat</b> <span id="ks">sit</span></li><li class="kb"><b>Q</b> <span id="kq">parcel</span></li><li class="kb"><b>M</b> <span id="km">map</span></li><li class="kb mp"><b>← →</b> turn pages</li><li class="kb mp"><b>↑</b> overview <b>↓</b> where you are</li><li class="kb mp"><b>1–9</b> pin a tower</li><li class="kb"><b>E</b> talk to somebody</li><li class="kb"><b>T</b> hold to speed up time</li><li class="kb"><b>I</b> <span id="ki">identify an object</span></li><li class="kb"><b>Esc</b> pause, settings</li><li class="th">Left thumb walks, right thumb looks. Walk backwards into a seat to sit.</li></ul>
+<ul id="hud" hidden aria-label="Controls"><li class="press"><b id="klb">Click or E</b> <span id="kl">press the floor you want</span></li><li class="kb"><b>WASD</b> walk</li><li class="kb"><b>Shift</b> run</li><li class="kb"><b>Space</b> jump, hold to fly<i><u id="fuel"></u></i></li><li class="kb"><b id="kb">Back into a seat</b> <span id="ks">sit</span></li><li class="kb" id="kf" hidden><b>F</b> eat</li><li class="kb"><b>Q</b> <span id="kq">parcel</span></li><li class="kb"><b>M</b> <span id="km">map</span></li><li class="kb mp"><b>← →</b> turn pages</li><li class="kb mp"><b>↑</b> overview <b>↓</b> where you are</li><li class="kb mp"><b>1–9</b> pin a tower</li><li class="kb"><b>E</b> talk to somebody</li><li class="kb"><b>T</b> hold to speed up time</li><li class="kb"><b>I</b> <span id="ki">identify an object</span></li><li class="kb"><b>Esc</b> pause, settings</li><li class="th">Left thumb walks, right thumb looks. Walk backwards into a seat to sit.</li></ul>
 <div id="fps" aria-hidden="true"></div>
 <div id="grab" hidden>Click to look around</div>
 <div id="dot"></div><div id="insp" role="status"><p id="iname"></p><p id="iwhere"></p><p id="inote"></p><pre id="itext" hidden tabindex="0"></pre></div>
@@ -45,7 +45,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <div id="pads"><button id="pp">Menu</button><button id="pq">Parcel</button><button id="pm">Map</button><button id="pj">Jump</button><div id="stick"><i></i></div></div>
 <div id="title"><div><h1>Lantern<br>and Mast</h1><p>Three platforms in high orbit and one train line. The one in the middle is a single building. Everybody who lives here has a bed, a job and somewhere to be. What they eat grows here, and every scrap goes back to the plants. Every tower is open. Wander, or carry the post.</p></div>
 <div><button id="go" disabled>Building the city</button> <button id="sopen" class="set" hidden>Settings</button><div id="bar"><i></i></div>
-<ul id="keys"><li><b>WASD</b> walk</li><li><b>Mouse</b> look</li><li><b>Shift</b> run</li><li><b>Space</b> jump, hold for jump pack</li><li><b>Click or E</b> press a button, open a locked door, talk to people</li><li><b>Back into a seat</b> to sit</li><li><b>Q</b> parcel</li><li><b>M</b> map</li><li><b>T</b> hold to speed up time</li><li><b>I</b> identify an object</li><li><b>Esc</b> pause, settings</li></ul><p id="thumbs">Left thumb walks, right thumb looks. Tap a lift button to press it, or a person to talk. Walk backwards into a seat to sit.</p></div></div>
+<ul id="keys"><li><b>WASD</b> walk</li><li><b>Mouse</b> look</li><li><b>Shift</b> run</li><li><b>Space</b> jump, hold for jump pack</li><li><b>Click or E</b> press a button, open a locked door, take and give things, talk to people</li><li><b>F</b> eat what you hold</li><li><b>Back into a seat</b> to sit</li><li><b>Q</b> parcel</li><li><b>M</b> map</li><li><b>T</b> hold to speed up time</li><li><b>I</b> identify an object</li><li><b>Esc</b> pause, settings</li></ul><p id="thumbs">Left thumb walks, right thumb looks. Tap a lift button to press it, or a person to talk. Walk backwards into a seat to sit.</p></div></div>
 <div id="set" hidden role="dialog" aria-labelledby="stitle"><h2 id="stitle">Paused</h2><button id="sclose">Resume</button><label>Mouse speed <output id="vlook"></output><input id="slook" type="range" min=".2" max="3" step=".05"></label><label>Field of view <output id="vfov"></output><input id="sfov" type="range" min="55" max="100" step="1"></label><label>Volume <output id="vvol"></output><input id="svol" type="range" min="0" max="1" step=".05"></label><label class="chk">Sound <input id="ssound" type="checkbox"></label><div class="play"><button id="shome">Go to my flat</button><button id="sbench">Performance test</button></div><p id="smsg" role="status"></p></div>
 <div id="fade"></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
@@ -90,6 +90,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <script src="days/lifts.js"></script>
 <script src="days/economy.js"></script>
 <script src="days/home.js"></script>
+<script src="days/power.js"></script>
 <script src="life/looks.js"></script>
 <script src="life/gestures.js"></script>
 <script src="life/belongings.js"></script>
@@ -103,12 +104,14 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <script src="player/bodies.js"></script>
 <script src="player/live.js"></script>
 <script src="player/spacewalk.js"></script>
+<script src="player/carry.js"></script>
 <script src="page/shaders.js"></script>
 <script src="page/props.js"></script>
 <script src="page/maps.js"></script>
 <script src="page/floors.js"></script>
 <script src="page/under-page.js"></script>
 <script src="page/light.js"></script>
+<script src="page/yonder.js"></script>
 <script src="page/inspect.js"></script>
 <script src="page/bench.js"></script>
 <script src="page/menu.js"></script>

@@ -57,6 +57,6 @@ function busyWith(c, q, S, amp, t, m, does, x, y, z, yaw) {
 }
 /** Everything the hands do this moment, after the body has taken its stance: first what is owed to somebody else, then what is carried, then the work. */
 function hands(c, q, S, hold, amp, t, m, does, x, y, z, yaw, near) {
-  c.toolN = 0; if (amp < -1.05) return; let taken = false; if (S && lapse < 9) { const o = S.o; if (o && near) { const d = dealNow(o); if (d) { if (S === o.staff && !(does & DOES.off)) { if (d.spot === o.buy) { o.show9 = d.shelf; taken = dealing(c, d, 1, x, y, z, yaw); } } else if (d.c === c && d.spot === S) taken = dealing(c, d, 0, x, y, z, yaw); } } }
+  c.toolN = 0; if (amp < -1.05 || c.gift > game.time && takingFrom(c, x, y, z, yaw)) return; let taken = false; if (S && lapse < 9) { const o = S.o; if (o && near) { const d = dealNow(o); if (d) { if (S === o.staff && !(does & DOES.off)) { if (d.spot === o.buy) { o.show9 = d.shelf; taken = dealing(c, d, 1, x, y, z, yaw); } } else if (d.c === c && d.spot === S) taken = dealing(c, d, 0, x, y, z, yaw); } } }
   if (carrying(c, q, hold, amp, taken)) taken = true; if (!near || taken || c.baby || talk && talk.c === c || !S) return; busyWith(c, q, S, amp, t, m, does, x, y, z, yaw);
 }

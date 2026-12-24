@@ -17,9 +17,9 @@ const label = [basename(script, ".js"), ...args].join(" ");
 // In the order index.html loads them.
 const LAYERS = {
     city: ["city/build", "city/space", "city/rooms", "city/fit", "city/dwell", "city/work", "city/layout", "city/crag", "city/giant", "city/upper", "city/skyway", "tables/flow", "city/uses", "city/ways", "city/fingerposts", "city/rise", "city/houses", "city/homes", "city/city", "city/plans", "city/public", "city/place", "city/sites", "city/market", "city/bath", "city/vaults", "city/undercroft", "city/wicker", "city/library", "city/square", "city/under", "city/under-build", "city/raise"],
-    days: ["days/people", "days/rails", "days/ties", "days/under-days", "tables/busy", "days/lifts", "days/economy", "days/home"],
+    days: ["days/people", "days/rails", "days/ties", "days/under-days", "tables/busy", "days/lifts", "days/economy", "days/home", "days/power"],
     life: ["life/looks", "life/gestures", "life/belongings", "life/walk", "life/together", "life/things", "life/hands", "life/chores", "life/access"],
-    player: ["player/player", "player/bodies", "player/live", "player/spacewalk"],
+    player: ["player/player", "player/bodies", "player/live", "player/spacewalk", "player/carry"],
 };
 const names = Object.keys(LAYERS);
 if (!names.includes(layer)) throw new Error(`${script}: no layer is called ${layer}`);

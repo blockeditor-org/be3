@@ -1,0 +1,24 @@
+// What floats far out, away from the city's air: the sails that catch the sunlight and the cable that brings the current in.
+const YONDER = { sails: [], at: [[-330, 118, -560], [40, 176, -640], [420, 126, -590]], w: 300, h: 132, hub: [40, 58, -540] };
+const SAIL_VS = 'out vec2 u;out vec3 n,w;void main(){u=uv;n=normalize(mat3(modelMatrix)*normal);vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}';
+const SAIL_FS = `uniform vec3 uSunD;uniform float uDay;in vec2 u;in vec3 n,w;out vec4 o;
+float line(float x,float t){float f=abs(fract(x)-.5),a=fwidth(x);return smoothstep(.5-t-a,.5-t+a*.2,f)*min(1.,t*2./max(a,1e-4)+.12);}
+void main(){vec3 N=gl_FrontFacing?n:-n,V=normalize(cameraPosition-w);float s=max(dot(n,uSunD),0.)*(gl_FrontFacing?1.:0.);
+vec2 q=u*vec2(10.,5.);float frame=max(line(q.x,.025),line(q.y,.025)),cell=max(line(q.x*8.,.05),line(q.y*7.,.05));vec2 id=floor(q);float h=fract(sin(dot(id,vec2(12.9,78.2)))*43758.5);
+vec3 c=mix(vec3(.012,.03,.1)*(1.+h*.5),vec3(.1,.12,.17),cell*.6);if(!gl_FrontFacing)c=vec3(.16,.13,.09)*(.8+.3*h);c=mix(c,vec3(.55,.5,.42),frame);
+vec3 H=normalize(V+uSunD);float g=pow(max(dot(N,H),0.),60.)*(gl_FrontFacing?1.:.0);vec3 light=vec3(1.,.95,.86)*3.*uDay*(gl_FrontFacing?s:max(-dot(n,uSunD),0.)*.0+.04)+vec3(.02,.03,.05);
+o=vec4(c*light+vec3(1.,.8,.55)*g*2.2*uDay*s,1.);}`;
+const MAST_FS = 'uniform float uDay,uTime;in vec2 u;in vec3 n,w;out vec4 o;uniform vec3 uSunD;void main(){float s=max(dot(normalize(n),uSunD),0.);o=vec4(vec3(.62,.6,.56)*(s*2.2*uDay+.05),1.);}';
+const LAMP9_FS = 'uniform float uDay,uTime;in vec2 u;in vec3 n,w;out vec4 o;void main(){float b=step(.82,fract(uTime*.5-w.z*.0011));o=vec4(mix(vec3(1.,.55,.2)*.7,vec3(1.,.8,.5)*5.,b),1.);}';
+function makeYonder() {
+  const mk = (fs, side) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: SAIL_VS, fragmentShader: fs, side, uniforms: { uSunD: U.uSunD, uDay: U.uDay, uTime: U.uTime } }), sail = mk(SAIL_FS, THREE.DoubleSide), mast = mk(MAST_FS, THREE.FrontSide), lamp = mk(LAMP9_FS, THREE.FrontSide), unit = new THREE.BoxGeometry(1, 1, 1);
+  const bar9 = (a, b, r, m = mast) => { const A = new THREE.Vector3(...a), B9 = new THREE.Vector3(...b), q = new THREE.Mesh(unit, m); q.position.copy(A).add(B9).multiplyScalar(.5); q.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), B9.clone().sub(A).normalize()); q.scale.set(r, r, A.distanceTo(B9)); g.add(q); return q; }, g = YONDER.g = new THREE.Group(), hub = YONDER.hub;
+  for (const p of YONDER.at) { const s = new THREE.Group(); s.position.set(...p); const a = new THREE.Mesh(new THREE.PlaneGeometry(YONDER.w, YONDER.h), sail), b = new THREE.Mesh(unit, mast), w = YONDER.wiper ??= []; b.scale.set(YONDER.w + 14, 2.4, 2.4); b.position.z = -1.6; const c = new THREE.Mesh(unit, mast); c.scale.set(2.2, YONDER.h, 1.4); c.position.z = 1; w.push(c); s.add(a, b, c); g.add(s); YONDER.sails.push(s); bar9(p, hub, 2); for (const e of [-1, 1]) { const l = new THREE.Mesh(unit, lamp); l.scale.setScalar(3.4); l.position.x = e * (YONDER.w / 2 + 8); s.add(l); } }
+  for (const p of PS) { const end = [PLAT[p].cx, -16, -64], N = 9; let was = hub; for (let i = 1; i <= N; i++) { const k = i / N, q = [lerp(hub[0], end[0], k), lerp(hub[1], end[1], k) - Math.sin(k * Math.PI) * 26, lerp(hub[2], end[2], k)]; bar9(was, q, .9); if (i < N) { const l = new THREE.Mesh(unit, lamp); l.scale.setScalar(1.7); l.position.set(...q); g.add(l); } was = q; } (YONDER.ends ??= []).push(end); }
+  { const h = new THREE.Mesh(unit, mast); h.scale.set(16, 12, 16); h.position.set(...hub); g.add(h); } const t = YONDER.tender = new THREE.Group(), body = new THREE.Mesh(unit, mast), eye9 = new THREE.Mesh(unit, lamp); body.scale.set(3, 2.6, 5); eye9.scale.set(2.2, .8, .4); eye9.position.z = 2.6; t.add(body, eye9); g.add(t); g.traverse(m => { m.frustumCulled = m.isMesh; m.layers.mask = BOTH; }); g.updateMatrixWorld(true); scene.add(g); YONDER.t = -1; yonderStep(0);
+}
+/** The sails face the Sun by day and lie edge-on to it at night; a wiper keeps each of them clean; the tender goes out in the morning and comes home at dusk. */
+function yonderStep(dt) {
+  if (!YONDER.g) return; YONDER.t -= dt; if (YONDER.t > 0) return; YONDER.t = .05; const h = clk / HOUR, up = DAYLIGHT(h), e = Math.asin(SUN.y), y = Math.atan2(SUN.x, SUN.z); YONDER.sails.forEach((s, i) => { s.rotation.set(-e + (1 - up) * 1.35, y, 0, 'YXZ'); YONDER.wiper[i].position.x = Math.sin(clk / DAYS * Math.PI * 48 + i * 2) * (YONDER.w / 2 - 4); });
+  const k = clamp((h - 7.5) / 1.2, 0, 1) - clamp((h - 18) / 1.2, 0, 1), a = YONDER.ends[2], b = YONDER.hub, s = k * k * (3 - 2 * k); YONDER.tender.position.set(lerp(a[0], b[0], s) + 3, lerp(a[1], b[1], s) - Math.sin(s * Math.PI) * 26 - 3, lerp(a[2], b[2], s)); YONDER.tender.lookAt(...(h < 13 ? b : a)); YONDER.g.updateMatrixWorld(true);
+}
