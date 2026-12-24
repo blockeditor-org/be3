@@ -2657,6 +2657,7 @@ async fn drain_outbox(
                         if let Some(from) = from {
                             held.graph.relist(Listing::Children(*from));
                         }
+                        super::search::block_moved(&mut held, *block, *from, parent);
                     }
                     be_block_client::Drained::Refused {
                         block,
@@ -4397,31 +4398,27 @@ async fn apply(
         Command::SetParent { block, parent } => {
             // A block this device keeps moves here and its move waits in the outbox; one it
             // never saw asks the server.
-            let moved = match peer.known_summary(block) {
+            let known = peer.known_summary(block);
+            // What the server, or a local account, took already: a kept move is taken as the
+            // drain sends it (`Drained::Moved`).
+            let taken = known.is_none() || peer.is_local();
+            let moved = match &known {
                 Some(_) => peer.keep_move(block, parent),
                 None => peer.set_parent(block, parent).await,
             };
-            let settled = shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .graph
-                .settle(block);
+            let settled = {
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                if taken && moved.is_ok() {
+                    let from = known.and_then(|summary| summary.parent);
+                    super::search::block_moved(&mut held, block, from, Some(parent));
+                }
+                held.graph.settle(block)
+            };
             if let Err(error) = moved {
                 record(shared, error);
             }
             if settled {
                 tasks.refresh(peer, shared, block);
-            }
-            {
-                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                let mut below = vec![block];
-                let mut at = 0;
-                while let Some(above) = below.get(at).copied() {
-                    let children = held.graph.below(BlockParent::Block(above));
-                    below.extend(children.map(|node| node.id));
-                    at += 1;
-                }
-                held.search.block_moved(block, below);
             }
             tasks.sync(peer, shared);
             true
@@ -5297,16 +5294,16 @@ async fn imported(
     block: Uuid,
     imported: be_block_client::peer::Imported,
 ) {
-    if let Err(error) = settled(peer, shared, None, block, imported).await {
-        record(shared, error);
+    match settled(peer, shared, None, block, imported).await {
+        // Made here, as `create`'s blocks are: its root's index has yet to take it.
+        Ok(()) => shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .search
+            .sealed(block),
+        Err(error) => record(shared, error),
     }
     remember_head(peer, shared, block);
-    // Made here, as `create`'s blocks are: its root's index has yet to take it.
-    shared
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .search
-        .sealed(block);
 }
 
 async fn heard(
