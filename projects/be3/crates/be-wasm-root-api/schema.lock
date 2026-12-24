@@ -108,7 +108,7 @@ struct FrameRequest
   3 utc_offset
   4 preferences
   5 retired window
-  6 describe
+  6 retired describe
   7 retired phone
   8 held
   9 presents_late

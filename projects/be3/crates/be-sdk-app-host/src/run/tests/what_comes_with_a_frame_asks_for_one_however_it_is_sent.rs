@@ -9,7 +9,7 @@ use super::*;
 fn what_comes_with_a_frame_asks_for_one_however_it_is_sent() {
     let due = |run: &Run<()>| run.pacing.will_draw(Duration::ZERO, 1);
     let mut run = running();
-    run.queue([AppCall::Describe(true)]);
+    run.queue([AppCall::UtcOffset(3600)]);
     assert!(
         !due(&run),
         "what does not come with a frame, queued, asks for none"

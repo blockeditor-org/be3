@@ -315,19 +315,19 @@ impl frames::exports::Guest for Frames {
             let heard = self.watch_windows();
             let mut list = layers(false);
             list.windows[0].layers.push(windows_layer(heard));
-            let drawn = self.drew(&request, list);
+            let drawn = self.drew(list);
             return Box::pin(async move { drawn });
         }
         if request.time == WAKES_ONCE {
             self.waking.set(true);
-            let drawn = self.drew(&request, layers(false));
+            let drawn = self.drew(layers(false));
             return Box::pin(async move { drawn });
         }
         let frames = self.clone();
         if frames.asks_painter.take() {
             return Box::pin(async move {
                 frames.shows_painter.set(frames.paint().await);
-                frames.drew(&request, layers(false))
+                frames.drew(layers(false))
             });
         }
         Box::pin(async move {
@@ -342,7 +342,7 @@ impl frames::exports::Guest for Frames {
             if let Some(timed) = frames.timed.get() {
                 list.windows[0].layers.push(timed_layer(timed));
             }
-            frames.drew(&request, list)
+            frames.drew(list)
         })
     }
 }
@@ -564,7 +564,7 @@ impl Frames {
     }
 
     /// Keeps `list`, with the windows it opened, as the layers drawn last, and answers it.
-    fn drew(&self, request: &FrameRequest, mut list: LayerList) -> FrameDone {
+    fn drew(&self, mut list: LayerList) -> FrameDone {
         let mut opened = self.opened.borrow_mut();
         let painted = self.shows_painter.get().map(painter_layer);
         list.windows[0].layers.extend(painted);
