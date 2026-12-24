@@ -49,7 +49,7 @@ function bathIn(u, x0, z0, x1, z1, door) {
 function bedroomIn(u, o, { two = 0, desk = 1, door }) {
   const bed = (w, r, side) => o.put(w + .04, 2.14, .1, (x, z, q) => F.bed(...turnedAt(x, z, q, 0, 1.105), q, w), { far: door, side, r }), robe = w => o.put(w + .02, .64, .5, stood(.29, (x, z, r) => F.wardrobe(x, z, r, w)), { tall: 1, near: door });
   const way = (w, r) => () => { if (!bed(w, r, .42)) return 0; let n = 4 + w; if (robe(1.1)) n += 2; else if (robe(.78)) n += 1.6; if (desk && o.put(1.52, 1.24, .1, stood(.36, (x, z, r2) => F.desk(x, z, r2, .2)), { far: door })) n += 1.5; else if (desk && o.put(.98, .72, .1, stood(0, (x, z, r2) => F.writing(x, z, r2)), { far: door })) n += 1.2; if (o.put(.42, .38, 0, stood(.01, (x, z, r2) => F.nightstand(x, z, r2)), { far: door })) n += .1; return n; };
-  const got = o.best(...(two ? [1.5, 1] : [1]).flatMap(w => ['2', '1', '3', '0'].map(r => way(w, r)))); if (got > 0 && u.k > .6) o.corner(.44, (x, z) => F.plant(x, z, .9), { far: door }); return got;
+  const got = o.best((two ? 7.6 : 7.1) + (desk ? 1.5 : 0), (two ? [1.5, 1] : [1]).flatMap(w => ['2', '1', '3', '0'].map(r => way(w, r)))); if (got > 0 && u.k > .6) o.corner(.44, (x, z) => F.plant(x, z, .9), { far: door }); return got;
 }
 const writeAt = (o, near) => o.put(.98, .72, .1, stood(0, (x, z, r) => F.writing(x, z, r)), { near });
 /** The longest kitchen that fits, by the door. */
