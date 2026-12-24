@@ -207,7 +207,7 @@ impl Embedding {
     /// What `routed`, the deliveries one event of `window`'s made, become: what reached the
     /// root's own layer that the intercepting screen took and the root did not is handed on in
     /// its place. An event that changed the `modifiers` (with when) tells the screen holding a
-    /// chord those it let go of after it. A tap that `event` ends is the screen's whatever has the
+    /// chord those it let go of after it. A tap that `event` ends is the screen's whatever else has the
     /// keyboard, or nothing.
     pub(crate) fn hand_intercepted(
         &mut self,
@@ -242,9 +242,16 @@ impl Embedding {
         let held = self.windows.modifiers(window);
         let tap = self.intercepting.tap(window, input, held);
         let tap = tap.filter(|_| !focus.every_key && self.own_capturing(window).is_none());
+        // Another view of the same app that has the keyboard heard the tap's keys itself.
+        let app = |surface| app_surface(surface).map(|(instance, _)| instance);
+        let heard = focus.at.and_then(|(_, surface)| app(surface));
+        let screen = to.screen.filter(|to| match to {
+            Handed::Screen(_, surface) => heard.is_none() || app(*surface) != heard,
+            Handed::Focus(..) => false,
+        });
         let before = self.intercepting.taken_back.take();
         let mut handed = Vec::new();
-        if let Some((tap, Handed::Screen(target, surface))) = tap.zip(to.screen) {
+        if let Some((tap, Handed::Screen(target, surface))) = tap.zip(screen) {
             handed.push(Delivery {
                 target,
                 surface,
