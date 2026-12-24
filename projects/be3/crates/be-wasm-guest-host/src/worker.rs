@@ -385,7 +385,10 @@ impl<C: Channel> Worker<C> {
                 self.stepped.1 = self.stepped.1.max(produced.took.step);
                 self.absorb(produced);
             }
-            Event::Ran(produced) => self.absorb(produced),
+            Event::Ran(produced) => {
+                self.stepped.1 = self.stepped.1.max(produced.took.step);
+                self.absorb(produced);
+            }
             Event::Failed(error) => return Some(error),
         }
         None
