@@ -626,13 +626,13 @@ impl DockState {
     fn hosted_group(&self, owner: TabId) -> Option<GroupId> {
         self.groups
             .iter()
-            .find(|group| group.key.as_deref().and_then(joined_host) == Some(owner))
+            .find(|group| joined_host(&group.key) == Some(owner))
             .map(|group| group.id)
     }
 
     fn is_joined(&self, group: GroupId) -> bool {
         self.group(group)
-            .and_then(|held| held.key.as_deref())
+            .map(|held| held.key.as_str())
             .and_then(joined_host)
             .is_some()
     }
@@ -691,7 +691,7 @@ impl DockState {
                 let (tab, depth) = self.first_pane_tab(inner, nested + 1)?;
                 let hosted = self
                     .group(inner)
-                    .and_then(|held| held.key.as_deref())
+                    .map(|held| held.key.as_str())
                     .and_then(joined_host);
                 Some((tab, depth + usize::from(hosted.is_some())))
             }

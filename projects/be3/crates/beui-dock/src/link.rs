@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use beui_dock_state::{
     DockBarPane, DockBarPlacement, DockMapping, DockMode, DockSpec, DockSpecNode, DockState, TabId,
-    joined_host, joined_key, joined_prefix,
+    is_made, joined_host, joined_key, joined_prefix,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -587,6 +587,8 @@ impl Registry {
                     tab: &inner,
                     key: &|key| match joined_host(key) {
                         Some(outer) => inner(outer).map(joined_key),
+                        // One the user made out here is this dock's while it holds its tabs.
+                        None if is_made(key) && !key.contains('/') => Some(key.to_owned()),
                         None => key.strip_prefix(prefix.as_str()).map(str::to_owned),
                     },
                     // A dock joined here shows its placer the tab it is in; one the placer

@@ -9,6 +9,7 @@ use super::{
     Bar, DockBand, DockBarPane, DockBarPlacement, DockCompact, DockLock, DockOutside, DockState,
     Entry, FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Side, Split,
     SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
+    names::{is_made, made_key},
 };
 
 const FLOAT_ORIGIN: Pos2 = Pos2::new(64.0, 48.0);
@@ -330,7 +331,7 @@ fn visit_splits(node: &mut Node, visit: &mut impl FnMut(&mut Split)) {
 
 fn find_leaf(node: &Node, key: &str) -> Option<LeafId> {
     match node {
-        Node::Leaf(leaf) => (leaf.key.as_deref() == Some(key)).then_some(leaf.id),
+        Node::Leaf(leaf) => (leaf.key == key).then_some(leaf.id),
         Node::Split(split) => {
             find_leaf(&split.first, key).or_else(|| find_leaf(&split.second, key))
         }
@@ -341,7 +342,7 @@ fn has_split(node: &Node, key: &str) -> bool {
     match node {
         Node::Leaf(_) => false,
         Node::Split(split) => {
-            split.key.as_deref() == Some(key)
+            split.key == key
                 || has_split(&split.first, key)
                 || has_split(&split.second, key)
         }
@@ -439,7 +440,7 @@ impl DockState {
             else {
                 continue;
             };
-            let id = self.add_window(window.opens.rect(), Some(window.key.clone()), root);
+            let id = self.add_window(window.opens.rect(), window.key.clone(), root);
             if let Some(surface) = self.surface_mut(id) {
                 surface.placed.clone_from(&window.placed);
             }
@@ -465,7 +466,7 @@ impl DockState {
         }
     }
 
-    fn add_window(&mut self, rect: Rect, key: Option<String>, root: Node) -> SurfaceId {
+    fn add_window(&mut self, rect: Rect, key: String, root: Node) -> SurfaceId {
         let id = SurfaceId(self.mint());
         self.invalidate();
         self.surfaces.push(Surface {
@@ -496,7 +497,7 @@ impl DockState {
                         size: size.clamped(),
                         first: Box::new(first),
                         second: Box::new(second),
-                        key: Some(key.clone()),
+                        key: key.clone(),
                         adjusted: false,
                     })),
                     (Some(only), None) | (None, Some(only)) => Some(only),
@@ -540,7 +541,7 @@ impl DockState {
         leaf.vertical = pane.vertical;
         leaf.icons_only = pane.icons_only;
         leaf.sidebar = pane.sidebar.max(MIN_SIDEBAR_WIDTH);
-        leaf.key = Some(pane.key.clone());
+        leaf.key.clone_from(&pane.key);
         leaf.keep = pane.keep;
         leaf.area = pane.locked().then(|| pane.key.clone());
         leaf.bare = pane.bare;
@@ -562,7 +563,7 @@ impl DockState {
             id: group,
             root,
             pinned,
-            key: Some(key.to_owned()),
+            key: key.to_owned(),
         });
         if pinned {
             for tab in self.group_tabs(group) {
@@ -591,27 +592,31 @@ impl DockState {
     pub(super) fn group_by_key(&self, key: &str) -> Option<GroupId> {
         self.groups
             .iter()
-            .find(|group| group.key.as_deref() == Some(key))
+            .find(|group| group.key == key)
             .map(|group| group.id)
     }
 
     pub fn surface_by_key(&self, key: &str) -> Option<SurfaceId> {
         self.surfaces
             .iter()
-            .find(|surface| surface.key.as_deref() == Some(key))
+            .find(|surface| surface.key == key)
             .map(|surface| surface.id)
     }
 
+    /// What is no longer declared is the user's from now on.
     fn forget_keys(&mut self, keys: &Keys) {
         let mut loosened = Vec::new();
+        let mut next = self.next;
+        let mut loosen = |key: &mut String, declared: &HashSet<String>| {
+            let undeclared = !is_made(key) && !declared.contains(key);
+            if undeclared {
+                *key = made_key(&mut next);
+            }
+            undeclared
+        };
         for root in self.roots_mut() {
             visit_leaves(root, &mut |leaf| {
-                if leaf
-                    .key
-                    .as_ref()
-                    .is_some_and(|key| !keys.panes.contains(key))
-                {
-                    leaf.key = None;
+                if loosen(&mut leaf.key, &keys.panes) {
                     if leaf.keep && leaf.entries.is_empty() {
                         loosened.push(leaf.id);
                     }
@@ -619,33 +624,16 @@ impl DockState {
                 }
             });
             visit_splits(root, &mut |split| {
-                if split
-                    .key
-                    .as_ref()
-                    .is_some_and(|key| !keys.splits.contains(key))
-                {
-                    split.key = None;
-                }
+                loosen(&mut split.key, &keys.splits);
             });
         }
         for surface in &mut self.surfaces {
-            if surface
-                .key
-                .as_ref()
-                .is_some_and(|key| !keys.windows.contains(key))
-            {
-                surface.key = None;
-            }
+            loosen(&mut surface.key, &keys.windows);
         }
         for group in &mut self.groups {
-            if group
-                .key
-                .as_ref()
-                .is_some_and(|key| !keys.groups.contains(key))
-            {
-                group.key = None;
-            }
+            loosen(&mut group.key, &keys.groups);
         }
+        self.next = next;
         self.prune_loose(loosened);
     }
 
@@ -693,7 +681,7 @@ impl DockState {
             let size = size.clamped();
             for root in self.roots_mut() {
                 visit_splits(root, &mut |split| {
-                    if split.key.as_deref() == Some(key.as_str())
+                    if split.key == key
                         && !split.adjusted
                         && split.direction == direction
                     {
@@ -755,7 +743,7 @@ impl DockState {
                     let id = leaf.id;
                     let surface = self.add_window(
                         window.opens.rect(),
-                        Some(window.key.clone()),
+                        window.key.clone(),
                         Node::Leaf(leaf),
                     );
                     if window.hidden {
@@ -772,7 +760,7 @@ impl DockState {
     fn attach(&mut self, tree: Tree, site: &Site<'_>, leaf: Leaf) -> Option<LeafId> {
         let id = leaf.id;
         let vacant = match self.root(tree)? {
-            Node::Leaf(held) => held.entries.is_empty() && !held.keep && held.key.is_none(),
+            Node::Leaf(held) => held.entries.is_empty() && !held.keep && !held.is_declared(),
             Node::Split(_) => false,
         };
         if vacant {
@@ -796,13 +784,14 @@ impl DockState {
             _ => (Side::Right, SplitSize::default()),
         };
         let split = SplitId(self.mint());
+        let key = self.made();
         let share = share.clamped();
         let size = match side.leads() {
             true => share,
             false => share.mirrored(),
         };
         let root = self.root_mut(tree)?;
-        let existing = std::mem::replace(root, Node::Leaf(Leaf::new(id, Vec::new())));
+        let existing = std::mem::replace(root, Node::Leaf(Leaf::new(id, String::new(), Vec::new())));
         let added = Node::Leaf(leaf);
         let (first, second) = match side.leads() {
             true => (added, existing),
@@ -814,7 +803,7 @@ impl DockState {
             size,
             first: Box::new(first),
             second: Box::new(second),
-            key: None,
+            key,
             adjusted: false,
         });
         Some(id)
@@ -906,7 +895,7 @@ impl DockState {
             let id = leaf.id;
             let surface = self.add_window(
                 window.opens.rect(),
-                Some(window.key.clone()),
+                window.key.clone(),
                 Node::Leaf(leaf),
             );
             match window.hidden {
@@ -928,7 +917,8 @@ impl DockState {
         let leaf = self.spec_leaf(site.pane, vec![entry]);
         let id = leaf.id;
         let rect = Rect::from_min_size(FLOAT_ORIGIN, FLOATING_SIZE);
-        self.add_window(rect, None, Node::Leaf(leaf));
+        let key = self.made();
+        self.add_window(rect, key, Node::Leaf(leaf));
         self.focus(id);
     }
 
