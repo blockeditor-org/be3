@@ -2870,6 +2870,9 @@ impl frames::exports::Guest for Root {
             let told = root.embedding.borrow_mut().own_surfaces(own);
             root.heard(&told);
             let drawn = root.embedding.borrow_mut().drew(list);
+            // A layer that came or went took the keyboard or gave it back: nobody moved it.
+            let focused = root.embedding.borrow().focused(None).map(|layer| layer.id);
+            root.followed_focus.set(focused);
             // A child asked to take the keyboard that now shows takes it there.
             let given = root.keyboard_into_children(&drawn_layers);
             let mut embedding = root.embedding.borrow_mut();
