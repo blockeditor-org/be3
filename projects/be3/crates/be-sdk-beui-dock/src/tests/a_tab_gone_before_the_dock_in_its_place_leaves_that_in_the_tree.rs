@@ -22,7 +22,9 @@ fn a_tab_gone_before_the_dock_in_its_place_leaves_that_in_the_tree() {
     let none = |_: &str| None;
     let mut tree = api::OwnedTree::default();
     let state = DockState::from_spec(&spec);
-    let (put, gone) = own_edit(&[], &TabKeys::default(), &was, &state, true, &none, &|_| None);
+    let (put, gone) = own_edit(&[], &TabKeys::default(), &was, &state, true, &none, &|_| {
+        None
+    });
     tree.change(put, gone).expect("it is a tree");
 
     let held: Vec<DockTreeNode> = tree.nodes().cloned().collect();
@@ -30,6 +32,9 @@ fn a_tab_gone_before_the_dock_in_its_place_leaves_that_in_the_tree() {
     let (put, gone) = own_edit(&held, &was, &now, &state, false, &none, &|_| None);
     tree.change(put, gone).expect("it is a tree still");
     let held: Vec<DockTreeNode> = tree.nodes().cloned().collect();
-    assert_eq!(held.iter().filter(|node| node.id == tab_node("5")).count(), 1);
+    assert_eq!(
+        held.iter().filter(|node| node.id == tab_node("5")).count(),
+        1
+    );
     assert!(held.iter().all(|node| node.id != tab_node("2")));
 }

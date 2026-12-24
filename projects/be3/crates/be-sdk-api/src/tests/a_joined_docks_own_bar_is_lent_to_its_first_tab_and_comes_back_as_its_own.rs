@@ -25,7 +25,10 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
         "a dock declares a bar of its own with no owner"
     );
     let mut spliced = declaration();
-    assert_eq!(spliced.splice(3, child, &prefix, &inner, Some(DockTabPath::own(4))), true);
+    assert_eq!(
+        spliced.splice(3, child, &prefix, &inner, Some(DockTabPath::own(4))),
+        true
+    );
     assert_eq!(spliced.validate(), Ok(()));
     let bar = DockTabPath::own(6).through(child);
     let side = DockTabPath::own(4).through(child);
@@ -35,18 +38,21 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
         "the root gives it to the first tab of the group that joined"
     );
 
-    let hosted = hosted(&spliced, vec![DockPlacedBar {
-                bar,
-                owner: Some(side),
-                placement: DockBarPlacement::Beside(DockBarEdge {
-                    edge: DockEdge::Top,
-                    align: DockAlign::Center,
-                }),
-                hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }]);
+    let hosted = hosted(
+        &spliced,
+        vec![DockPlacedBar {
+            bar,
+            owner: Some(side),
+            placement: DockBarPlacement::Beside(DockBarEdge {
+                edge: DockEdge::Top,
+                align: DockAlign::Center,
+            }),
+            hidden: false,
+            pane: None,
+            home: None,
+            display: None,
+        }],
+    );
     let mut part = hosted
         .child(child)
         .expect("the child's part of what the root hosts");

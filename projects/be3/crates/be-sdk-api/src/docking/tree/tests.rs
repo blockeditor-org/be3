@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
 
 use super::*;
-use crate::{DockDirection, DockFree, DockLength, DockSide, DockStack, DockTabHold, DockWindowOpening};
+use crate::{
+    DockDirection, DockFree, DockLength, DockSide, DockStack, DockTabHold, DockWindowOpening,
+};
 
 mod a_circle_two_ends_make_together_is_overtaken_not_refused;
 mod an_edit_that_would_break_the_tree_is_refused_whole;
@@ -199,8 +201,10 @@ impl Ends {
         let sides: Vec<DockTreeNode> = (self.holder.nodes())
             .filter(|held| own_parent(held) == Some(&split))
             .map(|held| {
-                let second =
-                    matches!(&held.place, DockNodePlace::Side(DockSide { second: true, .. }));
+                let second = matches!(
+                    &held.place,
+                    DockNodePlace::Side(DockSide { second: true, .. })
+                );
                 let share = if second { 1.0 - share } else { share };
                 DockTreeNode {
                     place: side(second, DockLength::Share(share)),

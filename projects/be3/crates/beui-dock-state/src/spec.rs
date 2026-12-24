@@ -351,9 +351,7 @@ fn has_split(node: &Node, key: &str) -> bool {
     match node {
         Node::Leaf(_) => false,
         Node::Split(split) => {
-            split.key == key
-                || has_split(&split.first, key)
-                || has_split(&split.second, key)
+            split.key == key || has_split(&split.first, key) || has_split(&split.second, key)
         }
     }
 }
@@ -692,10 +690,7 @@ impl DockState {
             let size = size.clamped();
             for root in self.roots_mut() {
                 visit_splits(root, &mut |split| {
-                    if split.key == key
-                        && !split.adjusted
-                        && split.direction == direction
-                    {
+                    if split.key == key && !split.adjusted && split.direction == direction {
                         split.size = size;
                     }
                 });
@@ -752,11 +747,8 @@ impl DockState {
                 Some(surface) => Tree::Surface(surface),
                 None => {
                     let id = leaf.id;
-                    let surface = self.add_window(
-                        window.opens.rect(),
-                        window.key.clone(),
-                        Node::Leaf(leaf),
-                    );
+                    let surface =
+                        self.add_window(window.opens.rect(), window.key.clone(), Node::Leaf(leaf));
                     if window.hidden {
                         self.hide_window(surface);
                     }
@@ -802,7 +794,8 @@ impl DockState {
             false => share.mirrored(),
         };
         let root = self.root_mut(tree)?;
-        let existing = std::mem::replace(root, Node::Leaf(Leaf::new(id, String::new(), Vec::new())));
+        let existing =
+            std::mem::replace(root, Node::Leaf(Leaf::new(id, String::new(), Vec::new())));
         let added = Node::Leaf(leaf);
         let (first, second) = match side.leads() {
             true => (added, existing),
@@ -904,11 +897,8 @@ impl DockState {
         {
             let leaf = self.spec_leaf(site.pane, vec![entry]);
             let id = leaf.id;
-            let surface = self.add_window(
-                window.opens.rect(),
-                window.key.clone(),
-                Node::Leaf(leaf),
-            );
+            let surface =
+                self.add_window(window.opens.rect(), window.key.clone(), Node::Leaf(leaf));
             match window.hidden {
                 true => self.hide_window(surface),
                 false => self.focus(id),

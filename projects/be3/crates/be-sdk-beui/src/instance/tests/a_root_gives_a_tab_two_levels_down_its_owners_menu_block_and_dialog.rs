@@ -1,6 +1,9 @@
 use super::*;
 use be_sdk_api::shell_types::{ActionOf, DockedTab, ShellMessage};
-use be_sdk_api::{ChildContent, ChildId, DockDeclaration, DockDialog, DockTab, DockTabPath, DockUpdate, MenuAction, MenuEntry, Vec2, ViewState, dock_prefix};
+use be_sdk_api::{
+    ChildContent, ChildId, DockDeclaration, DockDialog, DockTab, DockTabPath, DockUpdate,
+    MenuAction, MenuEntry, Vec2, ViewState, dock_prefix,
+};
 use beui::reactive::untrack;
 use beui::styled::menu_action;
 
@@ -53,13 +56,8 @@ fn a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog() {
     let prefix = dock_prefix("6", NESTED.into_bytes());
     assert!(middle.splice(6, NESTED_CHILD, &prefix, &deep, None));
     let mut updates = child_dock(child, middle, pane_tree(dock_stack(), &[6]));
-    let [mut joined, edit] = joined_tree(
-        child,
-        2,
-        &[NESTED_CHILD],
-        6,
-        pane_tree(dock_stack(), &[7]),
-    );
+    let [mut joined, edit] =
+        joined_tree(child, 2, &[NESTED_CHILD], 6, pane_tree(dock_stack(), &[7]));
     if let DockUpdate::Joined(joined) = &mut joined {
         joined.block = NESTED.into_bytes();
     }

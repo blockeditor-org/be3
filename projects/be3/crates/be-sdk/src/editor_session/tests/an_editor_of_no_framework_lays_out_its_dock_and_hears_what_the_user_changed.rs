@@ -11,10 +11,7 @@ fn own(name: &str) -> DockNodeId {
 fn node(id: &str, parent: Option<&str>, place: DockNodePlace, kind: DockNodeKind) -> DockTreeNode {
     DockTreeNode {
         id: own(id),
-        parent: parent.map(|id| DockParent {
-            up: 0,
-            id: own(id),
-        }),
+        parent: parent.map(|id| DockParent { up: 0, id: own(id) }),
         place,
         kind,
     }
@@ -92,10 +89,13 @@ impl Documents {
 fn sent(session: &mut EditorSession, root: &mut HeldTree) -> Vec<DockNodeId> {
     let mut commit = commit();
     session.commit(&mut commit);
-    let edits = commit.docks.into_iter().filter_map(|message| match message {
-        DockMessage::Edit(edit) => Some(edit.edit),
-        _ => None,
-    });
+    let edits = commit
+        .docks
+        .into_iter()
+        .filter_map(|message| match message {
+            DockMessage::Edit(edit) => Some(edit.edit),
+            _ => None,
+        });
     let mut put = Vec::new();
     for edit in edits {
         root.take(&edit).expect("the root takes it");
@@ -115,7 +115,13 @@ fn an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed()
     let mut root = HeldTree::default();
     editor.open(1);
     editor.open(2);
-    let first = [own("pane"), own("1"), own("view 1"), own("2"), own("view 2")];
+    let first = [
+        own("pane"),
+        own("1"),
+        own("view 1"),
+        own("2"),
+        own("view 2"),
+    ];
     assert_eq!(sent(&mut session, &mut root), first);
 
     // The user moves the first document into a pane of the dock around this one, and meanwhile
