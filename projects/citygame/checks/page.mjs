@@ -49,7 +49,7 @@ await page.addInitScript(() => {
 });
 const started = performance.now();
 try {
-    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/`, { timeout: 120000 });
     await page.waitForFunction(() => !document.querySelector("#go").disabled, null, { timeout: 120000 });
     console.log(`city built in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     await (await import(pathToFileURL(resolve(rest[0])).href)).default(page, ok, values);
