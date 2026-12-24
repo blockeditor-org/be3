@@ -112,7 +112,11 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                     parent=STAGE
                     placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
                 >
-                    <DockBarSurface spacing=Space::Md @test_id={"database-view.cell-editor"}>||
+                    <DockBarSurface
+                        label="Cell"
+                        spacing=Space::Md
+                        @test_id={"database-view.cell-editor"}
+                    >||
                         <DockBarGrip />
                         <CellEditor data={data} />
                     </DockBarSurface>

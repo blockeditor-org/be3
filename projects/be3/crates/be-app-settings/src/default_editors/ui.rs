@@ -120,7 +120,7 @@ fn DefaultEditor(
             separated={separated}
             locked={read_only}
             id={format!("default-editors.{block_type}")}
-        >
+        >||
             <ListItem grow=1.0>
                 <Select
                     width={Extent::fraction(1.0)}

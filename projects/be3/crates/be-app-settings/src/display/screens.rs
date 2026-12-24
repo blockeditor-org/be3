@@ -190,7 +190,7 @@ pub(super) fn ScreenSection(
                     description="Part of the desktop, showing what another display shows, or off."
                     locked={read_only}
                     id={String::clone(&use_id.value())}
-                >
+                >||
                     <ListItem grow=1.0>
                         <Select
                             width={Extent::fraction(1.0)}
@@ -235,7 +235,7 @@ pub(super) fn ScreenSection(
                 separated={several}
                 locked={read_only}
                 id={format!("display.{connector}")}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
@@ -304,7 +304,7 @@ pub(super) fn ScreenSection(
                 separated=true
                 locked={read_only}
                 id={format!("display.{connector}.scale")}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}
@@ -338,7 +338,7 @@ pub(super) fn ScreenSection(
                 separated=true
                 locked={read_only}
                 id={format!("display.{connector}.rotation")}
-            >
+            >||
                 <RotationPicker
                     test_id={format!("display.{connector}.rotation")}
                     display={display}

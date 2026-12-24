@@ -256,7 +256,7 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
                             {text}
                         </Text>
                     </ListItem>
-                    <Toolbar>||
+                    <Toolbar label="Sandbox">||
                         <Show value={retryable}>
                             <Button label="Retry" @test_id={part("retry")} on_click={retry} />
                         </Show>
@@ -396,6 +396,7 @@ fn SandboxRow(state: State, id: String) -> NodeId {
     });
     let startable = create_memo(move || phase.get() == Phase::Stopped && !confirming.get());
     let stoppable = create_memo(move || phase.get() == Phase::Running);
+    let actionable = create_memo(move || startable.get() || stoppable.get());
     let asking = create_memo(move || confirming.get() && phase.get() == Phase::Stopped);
     let question = create_memo(move || {
         format!(
@@ -430,26 +431,28 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                             </Text>
                         </List>
                     </ListItem>
-                    <Toolbar>||
-                        <Show value={startable}>
-                            <Button
-                                label="Start"
-                                glyph=ICON_CIRCLE_PLAY
-                                disabled={disabled}
-                                @test_id={row_id("start")}
-                                on_click={move || confirming.set(true)}
-                            />
-                        </Show>
-                        <Show value={stoppable}>
-                            <Button
-                                label="Stop"
-                                glyph=ICON_CIRCLE_STOP
-                                disabled={disabled}
-                                @test_id={row_id("stop")}
-                                on_click={stop}
-                            />
-                        </Show>
-                    </Toolbar>
+                    <Show value={actionable}>
+                        <Toolbar>||
+                            <Show value={startable}>
+                                <Button
+                                    label="Start"
+                                    glyph=ICON_CIRCLE_PLAY
+                                    disabled={disabled}
+                                    @test_id={row_id("start")}
+                                    on_click={move || confirming.set(true)}
+                                />
+                            </Show>
+                            <Show value={stoppable}>
+                                <Button
+                                    label="Stop"
+                                    glyph=ICON_CIRCLE_STOP
+                                    disabled={disabled}
+                                    @test_id={row_id("stop")}
+                                    on_click={stop}
+                                />
+                            </Show>
+                        </Toolbar>
+                    </Show>
                 </List>
                 <TerminalLine state id={sandbox_id} phase name />
                 <Show value={asking}>

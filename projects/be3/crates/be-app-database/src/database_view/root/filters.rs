@@ -190,7 +190,7 @@ pub fn FilterBar(data: Data) -> NodeId {
             .with(|items| items.iter().map(|(id, _)| *id).collect::<Vec<ObjectId>>())
     });
     view! {
-        <Toolbar spacing=SPACING wrap=true>||
+        <Toolbar label="Filters" spacing=SPACING wrap=true>||
             <ForEach value={keys}>|id: ObjectId|
                 <FilterChip data={data} id={id} />
             </ForEach>

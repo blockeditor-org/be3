@@ -124,7 +124,7 @@ fn ResponsiveToolbar(
     view! {
         <List spacing=Space::None>
             <Frame fill=ColorRole::Surface padding=PADDING>
-                <Toolbar spacing=SPACING>||
+                <Toolbar label="Device" spacing=SPACING>||
                     <Frame width=DEVICE_WIDTH>
                         <Select
                             @node_ref=&device

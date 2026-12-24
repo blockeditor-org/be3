@@ -87,7 +87,7 @@ pub(crate) fn ToolBar(state: CanvasState, open: Memo<bool>, size: Signal<Vec2>) 
     let content = Render::new(move |()| {
         let tools = actions.clone();
         let pill = view! {
-            <DockBarSurface @test_id={"infinite-canvas.dock"}>||
+            <DockBarSurface label="Tools" @test_id={"infinite-canvas.dock"}>||
                 <Frame @test_id={"infinite-canvas.dock.grip"}>
                     <DockBarGrip />
                 </Frame>

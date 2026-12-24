@@ -392,7 +392,7 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) 
             <ListItem grow=1.0>
                 <Text overflow=Overflow::Ellipsis>{name}</Text>
             </ListItem>
-            <Toolbar>||
+            <Toolbar label="Branch">||
                 {(!current).then(|| view! {
                     <Button
                         label="Combine into this"

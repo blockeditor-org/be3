@@ -14,7 +14,9 @@ the API.
   destructive button is filled in either. Its size is its place's too. What holds controls says
   where they are (`Place`, inside the styled layer), and a dialog, a sheet or a popover opened from
   a bar is a place of its own again. An app that lays out buttons beside what they act on puts them
-  in a `Toolbar`; no prop makes a button plain or smaller.
+  in a `Toolbar`; no prop makes a button plain or smaller. `Place` stays the containers' to say:
+  `beui::styled` does not offer it, and its four (a page, a bar, a row, a line of fields) get no
+  fifth without a decision here.
 - Where a concept has a semantic form, the prop takes it rather than geometry: a dialog is small,
   medium or large; a sheet has detents; spacing names a relationship (related, group, section) a
   terminal could turn into cells; a popover, tooltip or select is anchored to a node or opens at

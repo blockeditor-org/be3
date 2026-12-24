@@ -504,7 +504,7 @@ fn WindowChip(
                     false => ButtonRole::Secondary,
                 }}
                 image
-                placeholder=waiting
+                placeholder={move || !ringing.get() && (waiting || !shown.get())}
                 @node_ref=&face
                 @test_id={prefix.clone()}
                 on_click={move || windows.choose(chip)}

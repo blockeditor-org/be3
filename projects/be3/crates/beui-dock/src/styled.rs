@@ -34,6 +34,8 @@ pub const BAND_FILL: ColorRole = ColorRole::Surface;
 /// children narrow (through `least_length`) before it scrolls.
 #[component]
 pub fn DockBarSurface(
+    /// What its tools are for.
+    label: Prop<String>,
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
     #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
@@ -65,7 +67,12 @@ pub fn DockBarSurface(
                         <Scroll direction={direction} fit=true>
                             <ListItem shrink=1.0>
                                 <PanelFrame padding={padding}>
-                                    <Toolbar direction={direction} spacing={spacing} children />
+                                    <Toolbar
+                                        label
+                                        direction={direction}
+                                        spacing={spacing}
+                                        children
+                                    />
                                 </PanelFrame>
                             </ListItem>
                         </Scroll>

@@ -85,5 +85,8 @@ fn innermost(host: &mut HostTest, x: f32, y: f32) -> String {
 
 /// The surface a `hit` line names: what follows its place and size.
 fn surface(line: &str) -> &str {
-    line.find("Screen").map_or("", |at| &line[at..])
+    let at = line
+        .find("Screen")
+        .unwrap_or_else(|| panic!("a press lands on a surface: {line:?}"));
+    &line[at..]
 }

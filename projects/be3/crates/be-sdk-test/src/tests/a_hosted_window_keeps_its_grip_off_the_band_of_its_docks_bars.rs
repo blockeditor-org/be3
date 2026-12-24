@@ -38,7 +38,7 @@ impl BeuiRoot for BandedRoot {
                         id=9u64
                         placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center)}
                     >
-                        <DockBarSurface @test_id={"bar"}>||
+                        <DockBarSurface label="Tools" @test_id={"bar"}>||
                             <Button label="Bar" />
                         </DockBarSurface>
                     </DockBar>
