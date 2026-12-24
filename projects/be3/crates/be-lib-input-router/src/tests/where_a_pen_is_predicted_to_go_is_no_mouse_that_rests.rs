@@ -13,6 +13,7 @@ fn where_a_pen_is_predicted_to_go_is_no_mouse_that_rests() {
     router.route(&page, touch(1, TouchPhase::Start, 250.0, 250.0));
     router.route(&page, touch(1, TouchPhase::Move, 255.0, 250.0));
     router.route(&page, Input::Predicted(pos2(260.0, 250.0)));
+    assert_eq!(router.rest(&over, &[]), vec![], "while the finger is down");
     router.route(&page, touch(1, TouchPhase::End, 255.0, 250.0));
-    assert_eq!(router.rest(&over, &[]), vec![]);
+    assert_eq!(router.rest(&over, &[]), vec![], "once it lifted");
 }
