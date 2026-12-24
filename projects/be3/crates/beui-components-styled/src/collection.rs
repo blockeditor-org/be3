@@ -50,6 +50,7 @@ pub fn Collection<K>(
     #[prop(default = String::new())] label: Prop<String>,
     item: Func<K, CollectionItem>,
     #[prop(default = None)] current: Prop<Option<K>>,
+    #[prop(default = None)] highlighted: Prop<Option<K>>,
     #[prop(default = None)] editing: Prop<Option<K>>,
     menu: Option<Func<K, Option<ItemMenu>>>,
     drag: Option<unstyled::RowDrag<K>>,
@@ -74,6 +75,7 @@ where
             label
             item
             current
+            highlighted
             editing
             menu={menu.map(|menu| unstyled::ItemMenus::new(
                 RenderFn::new(|popup: PopupHandle| view! {

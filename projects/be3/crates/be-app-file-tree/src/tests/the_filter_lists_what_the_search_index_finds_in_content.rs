@@ -18,7 +18,10 @@ fn the_filter_lists_what_the_search_index_finds_in_content() {
     fixture.settle();
     fixture.test.type_text("launch");
     fixture.settle();
-    assert!(fixture.says("Nothing matches"));
+    assert!(
+        !fixture.says("Nothing matches"),
+        "nothing is said to match before the index answers"
+    );
     assert!(
         !fixture.test.shown("file-tree.content-hits"),
         "content hits show before the index answers"

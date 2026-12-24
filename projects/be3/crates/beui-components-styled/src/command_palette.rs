@@ -30,7 +30,8 @@ pub fn CommandPalette(
     open: Binding<bool>,
     #[prop(default = CommandPaletteItems::Actions)] items: CommandPaletteItems,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
-    /// Whether what `query` finds is still on its way, so that nothing found is not said yet.
+    /// Whether what `query` finds is still on its way: until it comes, nothing found is not said
+    /// and Enter chooses nothing.
     #[prop(default = false)]
     pending: Prop<bool>,
     #[prop(default = "Run a command".to_owned())] placeholder: Prop<String>,

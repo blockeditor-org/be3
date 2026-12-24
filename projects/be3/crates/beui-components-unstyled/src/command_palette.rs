@@ -125,7 +125,8 @@ pub fn CommandPaletteList(
     highlighted: Signal<Option<String>>,
     #[prop(default = false)] gridded: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
-    /// Whether what `query` finds is still on its way, so that nothing found is not said yet.
+    /// Whether what `query` finds is still on its way: until it comes, nothing found is not said
+    /// and Enter chooses nothing.
     #[prop(default = false)]
     pending: Prop<bool>,
     /// What the field reads as.
@@ -248,7 +249,8 @@ pub fn CommandPalette(
     open: Binding<bool>,
     #[prop(default = CommandPaletteItems::Actions)] items: CommandPaletteItems,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
-    /// Whether what `query` finds is still on its way, so that nothing found is not said yet.
+    /// Whether what `query` finds is still on its way: until it comes, nothing found is not said
+    /// and Enter chooses nothing.
     #[prop(default = false)]
     pending: Prop<bool>,
     on_select: Callback<String>,

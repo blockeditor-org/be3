@@ -90,6 +90,8 @@ pub fn SearchResults<K>(
     label: Prop<String>,
     /// What a screen reader is told of what is found, as it changes; else how many `results`.
     said: Option<Prop<String>>,
+    /// Told what Enter chooses as it changes: nothing while the field is without the keyboard.
+    on_highlight: Callback<Option<K>>,
     on_select: Callback<K>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId
@@ -97,10 +99,20 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let search_accessibility = search_node(label);
+    let highlighted = create_signal(None);
+    let typing = create_signal(false);
+    create_effect(move || {
+        let chosen = match typing.get() {
+            true => highlighted.get(),
+            false => None,
+        };
+        untrack(|| on_highlight.call(chosen));
+    });
     view! {
         <unstyled::SearchList
             query
-            highlighted={create_signal(None)}
+            highlighted
+            on_focus_change={typing}
             rank={move |_: String| results.get()}
             search_accessibility
             said

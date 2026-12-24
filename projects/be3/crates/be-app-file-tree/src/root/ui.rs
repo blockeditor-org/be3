@@ -189,11 +189,12 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let filtering = create_memo(move || !filter.with(String::is_empty));
     let found = create_memo(move || filter.with(|filter| filtered(tree, keys, filter)));
     let shown_keys = create_memo(move || found.get().keys);
-    let content = content_hits(editor, filter);
+    let (content, looking) = content_hits(editor, filter);
     let count = create_memo(move || {
         let hits = found.with(|found| found.hits);
         let in_content = content.with(Vec::len);
         match (hits, in_content) {
+            (0, 0) if looking.get() => String::new(),
             (0, 0) => format!("Nothing matches \u{201c}{}\u{201d}", query.get().trim()),
             (0, 1) => "1 match in content".to_owned(),
             (0, in_content) => format!("{in_content} matches in content"),
@@ -219,6 +220,31 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             named.into_iter().chain(hits).collect::<Vec<_>>()
         })
     });
+    // What Enter opens is said with the count where it is a row, which the field does not name as it
+    // does a hit.
+    let said = create_memo(move || {
+        if !filtering.get() {
+            return String::new();
+        }
+        let named = found.with(|found| found.first.clone());
+        match named.and_then(|key| tree.find(&key)) {
+            Some(row) => format!("{}. Enter opens {}", count.get(), row.label),
+            None => count.get(),
+        }
+    });
+    let highlighted = create_signal(None::<RowKey>);
+    let highlight = move |answer: Option<Answer>| {
+        let row = answer.and_then(|answer| match answer {
+            Answer::Row(key) => Some(key),
+            Answer::Hit(_) => None,
+        });
+        if let Some(collection) = collection.try_get()
+            && let Some(key) = &row
+        {
+            collection.reveal(key);
+        }
+        highlighted.set(row);
+    };
     let choose = move |answer: Answer| match answer {
         Answer::Row(key) => open(CollectionOpen {
             key,
@@ -232,10 +258,8 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
             query
             results={answers}
             label="Filter files"
-            said={move || match filtering.get() {
-                true => count.get(),
-                false => String::new(),
-            }}
+            said
+            on_highlight={highlight}
             on_select={choose}
         >||
             <List spacing=Space::None>
@@ -267,6 +291,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                 api=collection
                                                 item={item}
                                                 current={focused}
+                                                highlighted
                                                 menu={move |key: RowKey| {
                                                     has_menu(tree, &key).then(|| {
                                                         ItemMenu::new(move || view! {
@@ -1238,7 +1263,7 @@ pub(crate) fn leavable(editor: Editor, row: Memo<Option<Row>>) -> Memo<bool> {
 struct Found {
     keys: Vec<RowKey>,
     hits: usize,
-    /// The first whose own name matches.
+    /// The first whose own name matches and that opens.
     first: Option<RowKey>,
 }
 
@@ -1264,7 +1289,11 @@ fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
         }
         if (row.id.is_some() || row.section) && row.label.to_lowercase().contains(filter) {
             hits += 1;
-            first.get_or_insert_with(|| key.clone());
+            let opens =
+                row.id.is_some() && (row.access.can_join() || matches!(key, RowKey::Offer(_)));
+            if opens {
+                first.get_or_insert_with(|| key.clone());
+            }
             kept.insert(key);
             kept.extend(above.iter().map(|(_, key)| *key));
         }
