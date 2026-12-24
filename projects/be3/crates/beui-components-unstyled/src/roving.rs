@@ -800,6 +800,10 @@ impl ItemMenu {
     pub fn new(items: impl Fn() -> Children<MenuItem> + 'static) -> Self {
         Self(BuildFn::new(items))
     }
+
+    pub(crate) fn build(self) -> Children<MenuItem> {
+        self.0.call()
+    }
 }
 
 impl ChildValue for ItemMenu {}
@@ -826,9 +830,8 @@ pub(crate) fn menu_of<K: Clone + 'static>(
 /// The items of `menu` while a menu of them is `built`.
 #[component]
 pub(crate) fn ItemsWhile(built: Signal<bool>, menu: ItemMenu) -> Children<MenuItem> {
-    let ItemMenu(items) = menu;
     let shown = view! {
-        <Show value={built}>|| { items.call() }</Show>
+        <Show value={built}>|| { menu.build() }</Show>
     };
     Children::<MenuItem>::from(shown)
 }

@@ -12,7 +12,8 @@ use crate::parting::Parting;
 use crate::roving::{ItemMenus, Roving, RovingOptions};
 use beui_view::drag::Carry;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, KeyPress, Modifiers, Pos2, Rect, Vec2};
+use beui_view::reactive::{KeyAt, KeyReveal};
+use beui_view::types::{Direction, Key, KeyPhase, KeyPress, Modifiers, Pos2, Rect, Vec2};
 
 mod drops;
 mod entry;
@@ -20,6 +21,7 @@ mod flat;
 mod grid;
 mod list;
 mod reveal;
+mod selection;
 mod tree;
 
 use drops::DropRows;
@@ -31,6 +33,10 @@ pub use entry::{
 pub use grid::CollectionGrid;
 pub use list::CollectionList;
 pub use reveal::{CollectionReveal, CollectionRevealHandle};
+use selection::SelectionRoot;
+pub use selection::{
+    CollectionSelection, CollectionSelectionHandle, CollectionSelectionMenuButton,
+};
 pub use tree::{CollectionTree, CollectionTreeToggle, CollectionTreeToggleHandle};
 
 /// What an item says of itself: its name, which typing jumps by, a description, whether it is
@@ -89,6 +95,9 @@ pub(crate) struct CollectionRoot<K: 'static> {
     drag: Option<RowDrag<K>>,
     /// Whether several are selected at once, which someone hears of.
     many: bool,
+    /// Whether a click puts an item in what is selected or takes it out, since a finger was held on
+    /// one: what a finger has for Ctrl.
+    selecting: Signal<bool>,
     /// What is selected of the entries shown, in their order.
     picked: Memo<Vec<K>>,
     /// The entries last selected from and up to.
@@ -346,8 +355,9 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         self.select(HashSet::from_iter([key.clone()]), key, key);
     }
 
-    /// What a plain click, Space and Enter do.
+    /// What a plain click and Enter do.
     fn choose(self, key: &K, clicks: u32) {
+        self.selecting.set(false);
         self.focus(key.clone());
         self.select_only(key);
         self.open(key, clicks, false);
@@ -363,12 +373,36 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
                 let from = self.range.get_untracked().map(|range| range.from);
                 self.select_to(from.as_ref().unwrap_or(key), key, adding);
             }
-            true if adding => {
+            true if adding || self.selecting.get_untracked() => {
                 self.focus(key.clone());
                 self.toggle(key);
             }
             _ => self.choose(key, clicks),
         }
+    }
+
+    /// What a finger held still on the entry of `key` does: selects it, with what is selected where
+    /// it is among that or where others were put in this way, for the taps that follow to put
+    /// others in.
+    fn hold(self, key: &K) {
+        self.focus(key.clone());
+        match (self.chosen.is_selected(key), self.selecting.get_untracked()) {
+            (true, _) => {}
+            (false, true) => self.toggle(key),
+            (false, false) => self.select_only(key),
+        }
+        self.selecting.set(true);
+    }
+
+    /// Selects the item that is open alone, as it is with nothing else chosen.
+    fn rest(self) {
+        let current = self.current.get_untracked();
+        self.selecting.set(false);
+        self.selected.set(HashSet::from_iter(current.clone()));
+        self.range.set(current.map(|key| Range {
+            from: key.clone(),
+            to: key,
+        }));
     }
 
     /// What is selected of the entries shown: what is added to, so that an item taken away since
@@ -430,13 +464,15 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
         }
     }
 
-    /// Lifts what a drag of the entry of `key` carries.
+    /// Lifts what a drag of the entry of `key` carries, which is what was being selected for.
     fn lift(self, drag: RowDrag<K>, key: &K) -> Option<Carry> {
-        if self.chosen.is_selected(key) {
-            return drag.call(self.picked.get_untracked());
-        }
-        let carry = drag.call(vec![key.clone()])?;
-        if self.many {
+        let chosen = self.chosen.is_selected(key);
+        let carry = drag.call(match chosen {
+            true => self.picked.get_untracked(),
+            false => vec![key.clone()],
+        })?;
+        self.selecting.set(false);
+        if self.many && !chosen {
             self.select_only(key);
         }
         Some(carry)
@@ -514,8 +550,10 @@ fn commanded(held: Modifiers) -> bool {
 /// their order. A click with Ctrl (Command) and Ctrl+Space add an item to what is selected or take
 /// it out, a click with Shift selects from the item last chosen up to it, Shift with the keys that
 /// move the focus selects as far as they move it, and Ctrl+A selects all: none of them opens
-/// anything. In any other, a click with Ctrl opens an item beside, as a middle click does, and
-/// Shift changes nothing.
+/// anything. A finger held still on an item selects it, and from then on a tap does what one with
+/// Ctrl does, until a [`CollectionSelection`] its face places says it is done, nothing is selected
+/// or what is selected is dragged, which a held finger does as it moves. In any other, a click with
+/// Ctrl opens an item beside, as a middle click does, and Shift changes nothing.
 ///
 /// F2 reports `on_edit`, and the item `editing` names has its name edited, in the
 /// [`CollectionEntryRename`] its face places. The collection takes the clipboard formats `pastes`
@@ -550,15 +588,7 @@ where
 {
     let current = create_memo(move || current.get());
     let selected = create_signal(HashSet::from_iter(current.get_untracked()));
-    let range = create_signal(None);
-    create_effect(move || {
-        let current = current.get();
-        selected.set(HashSet::from_iter(current.clone()));
-        range.set(current.map(|key| Range {
-            from: key.clone(),
-            to: key,
-        }));
-    });
+    let (range, selecting) = (create_signal(None), create_signal(false));
     let arranged = create_signal(None::<Arrangement<K>>);
     let picked = create_memo(move || {
         let Some(arrangement) = arranged.get() else {
@@ -588,6 +618,7 @@ where
         menu,
         drag,
         many,
+        selecting,
         picked,
         range,
         drops: store(drops),
@@ -600,6 +631,34 @@ where
         arranged,
         area: NodeRef::new(),
     };
+    create_effect(move || {
+        current.track();
+        untrack(|| root.rest());
+    });
+    if many {
+        create_effect(move || {
+            if picked.with(Vec::is_empty) {
+                selecting.set(false);
+            }
+        });
+        // The layer it is in hears Escape only where it may be closed.
+        on_key(
+            KeyAt::Node(root.area),
+            KeyPhase::Bubble,
+            KeyReveal::Focus,
+            move |event| {
+                let escaped = event
+                    .press()
+                    .is_some_and(|press| press.pressed && press.key == Key::Escape);
+                let ends = escaped && selecting.get_untracked();
+                if ends {
+                    root.rest();
+                }
+                ends
+            },
+        );
+        provide_context(SelectionRoot::new(root));
+    }
     api.fill(CollectionApi(root));
     provide_context(root);
     let built = content.call();

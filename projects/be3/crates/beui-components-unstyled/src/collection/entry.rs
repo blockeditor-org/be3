@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use accesskit::Role;
 
-use super::drops::DraggedRow;
+use super::drops::{DraggedRow, Held};
 use super::{Arrangement, CollectionItem, CollectionRoot, commanded};
 use crate::button::{Button, ButtonHandle, Opens};
 use crate::menu_popup::{Menu, MenuPopup};
@@ -19,7 +19,7 @@ use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
-use beui_view::types::{CursorIcon, Key, KeyPress, PointerPress};
+use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 
 /// What an entry's face is drawn from, in every arrangement.
 #[derive(Clone)]
@@ -177,11 +177,19 @@ where
         finish: Callback::new(move |finish| finish_edit(root, &key.value(), item, finish)),
         menu: store(menu.clone()),
     });
+    let held = match (root.many, has_menu) {
+        (true, _) => Held::Selects {
+            can: create_memo(move || !editing.get() && !disabled.get()),
+            held: Callback::new(move |()| root.hold(&key.value())),
+        },
+        (false, true) => Held::OpensMenu,
+        (false, false) => Held::Lifts,
+    };
     let tree = arrangement.on_expand.is_some();
     let roving = arrangement.roving;
     let handle_key = entry_key.clone();
     view! {
-        <DraggedRow lift has_menu across={arrangement.across} dragged>
+        <DraggedRow lift held across={arrangement.across} dragged>
             <CompositeEntry
                 roving
                 item_key={entry_key.clone()}
@@ -197,7 +205,7 @@ where
                 level={move || tree.then(|| item.with(|item| item.depth + 1))}
                 disabled
                 press_clicks=false
-                on_click={move || root.choose(&key.value(), 1)}
+                on_click={move || root.click(&key.value(), 1, Modifiers::NONE)}
                 on_activate={move || root.choose(&key.value(), 2)}
                 on_key={move |press: KeyPress| {
                     let key = key.with(K::clone);
@@ -315,10 +323,23 @@ pub fn CollectionEntryArea(children: Child) -> NodeId {
 /// A button opening the menu of the [`CollectionEntry`] it is placed in, which has one.
 #[component]
 pub fn CollectionEntryMenuButton(#[prop(children)] face: Render<ButtonHandle, NodeId>) -> NodeId {
-    let ItemContextMenu { items, popup } = CollectionEntryRoot::of("CollectionEntryMenuButton")
+    let menu = CollectionEntryRoot::of("CollectionEntryMenuButton")
         .menu
         .with(Option::clone)
         .expect("a `CollectionEntryMenuButton` is placed in an entry that has a menu");
+    view! {
+        <MoreButton menu tab_stop=false face />
+    }
+}
+
+/// A button opening `menu`.
+#[component]
+pub(super) fn MoreButton(
+    menu: ItemContextMenu,
+    tab_stop: bool,
+    face: Render<ButtonHandle, NodeId>,
+) -> NodeId {
+    let ItemContextMenu { items, popup } = menu;
     let built = create_signal(false);
     view! {
         <Menu
@@ -328,7 +349,7 @@ pub fn CollectionEntryMenuButton(#[prop(children)] face: Render<ButtonHandle, No
             built
         >||
             <List spacing=0.0>
-                <Button opens=Opens::Menu label="More actions" icon_only=true tab_stop=false face />
+                <Button opens=Opens::Menu label="More actions" icon_only=true tab_stop face />
                 <MenuPopup face=popup />
             </List>
         </Menu>

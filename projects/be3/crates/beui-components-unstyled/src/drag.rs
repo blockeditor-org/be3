@@ -232,12 +232,9 @@ impl Drag {
                     {
                         // A hold taken as a secondary press ends the press with a cancel before
                         // it comes, on both cores; `stopped` keeps a core that does not from
-                        // dragging on after it.
-                        match kept {
-                            true => track.dragging = true,
-                            false => track.stopped = true,
-                        }
-                        drag_on(kept);
+                        // dragging on after it. One kept drags once it moves on from here.
+                        track.origin = input.pos;
+                        track.stopped = !kept;
                     }
                     if kept {
                         self.on_held.call(press);
