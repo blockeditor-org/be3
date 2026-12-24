@@ -339,6 +339,9 @@ pub struct Searching {
     /// Blocks queued that the mirror cannot place, with the first block on their way up it
     /// does not hold, which `Owner::Search` asks it for: queued again once it is listed.
     unplaced: BTreeMap<Uuid, Uuid>,
+    /// Blocks queued while detached, by the detached block they are or are under: queued again
+    /// once this device places that (`block_moved`).
+    detached: HashMap<Uuid, BTreeSet<Uuid>>,
     /// Blocks of `dirty` the mirror was asked for so they can be placed (`unplaced`) and lists
     /// now: it is asked for them until they are indexed.
     placed: BTreeSet<Uuid>,
@@ -414,6 +417,22 @@ impl Searching {
     /// Queues a block whose head this device's session moved.
     pub(crate) fn sealed(&mut self, block: Uuid) {
         self.dirty.insert(block);
+    }
+
+    /// Keeps `block`, under the detached `top`, until that is placed (`block_moved`).
+    fn wait_for_a_root(&mut self, top: Uuid, block: Uuid) {
+        self.forget(block);
+        self.detached.entry(top).or_default().insert(block);
+    }
+
+    /// Queues `block`, which this device moved, and what is `below` it: their index is that of
+    /// the root they are under now. What waited for `block` to be placed is queued with them, as
+    /// the mirror lets go of a detached tree.
+    pub(crate) fn block_moved(&mut self, block: Uuid, below: impl IntoIterator<Item = Uuid>) {
+        self.dirty.insert(block);
+        self.dirty.extend(below);
+        self.dirty
+            .extend(self.detached.remove(&block).into_iter().flatten());
     }
 
     /// Queues a block an entry of whose log, at `seq`, the server redacted: its document goes.
@@ -1101,8 +1120,10 @@ fn index_heads(peer: &Peer<Store>, graph: &Graph, index: Uuid) -> IndexHeads {
 enum Place {
     /// The mirror does not reach its root yet.
     Unknown,
-    /// Not indexed: detached, or a block its owner holds by metadata.
+    /// Not indexed: a root itself, or a block its owner holds by metadata.
     Skip,
+    /// Not indexed while the block named, it or one above it, is detached.
+    Detached(Uuid),
     Root(Uuid),
 }
 
@@ -1126,7 +1147,7 @@ fn place(graph: &Graph, block: Uuid) -> Place {
             Some(BlockParent::Block(parent)) => current = parent,
             Some(BlockParent::Root) if current == block => return Place::Skip,
             Some(BlockParent::Root) => return Place::Root(current),
-            Some(BlockParent::Detached) => return Place::Skip,
+            Some(BlockParent::Detached) => return Place::Detached(current),
             None => return Place::Unknown,
         }
     }
@@ -1415,6 +1436,11 @@ async fn index(
                         }
                         None => {}
                     }
+                    continue;
+                }
+                Place::Detached(top) => {
+                    held.search.wait_for_a_root(top, block);
+                    forget_let_go(peer, block);
                     continue;
                 }
                 Place::Skip => {
@@ -3239,7 +3265,7 @@ fn indexes(graph: &Graph, named: &HashMap<Uuid, Uuid>, within: Option<Uuid>) -> 
     let roots: Vec<Uuid> = match within {
         Some(block) => match place(graph, block) {
             Place::Root(root) => vec![root],
-            Place::Unknown | Place::Skip => match graph.get(block).and_then(|node| node.parent) {
+            Place::Unknown | Place::Skip | Place::Detached(_) => match graph.get(block).and_then(|node| node.parent) {
                 Some(BlockParent::Root) => vec![block],
                 _ => Vec::new(),
             },
