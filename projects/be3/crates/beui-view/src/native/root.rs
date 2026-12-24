@@ -11,7 +11,7 @@ pub(crate) fn root(props: RootProps) -> Root {
         system_bars,
         children,
     } = props;
-    let handle = crate::window::use_window();
+    let handle = crate::window::use_opened_window();
     let window = move || match handle {
         None => Some(None),
         Some(handle) if handle.is_window() => Some(Some(handle.id)),

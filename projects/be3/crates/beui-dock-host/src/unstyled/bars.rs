@@ -119,7 +119,7 @@ fn order_of(node: NodeId) -> (Vec<usize>, WindowId) {
 }
 
 impl State {
-    /// Builds `bar`'s panel, in the scope of the `Kept` that keeps it (`Held::Bar`).
+    /// Builds `bar`'s panel, in the scope of the `Kept` that keeps it (`State::kept`).
     pub(super) fn build_bar_panel(&self, bar: TabId) -> NodeId {
         let dock = *self;
         provide_kept_shown(self.shown);
@@ -1670,9 +1670,7 @@ fn SharedBar(
     followed: Memo<Option<TabId>>,
     sizes: Signal<HashMap<TabId, Vec2>>,
 ) -> CanvasItem {
-    let held = view! {
-        <Kept key={Held::Bar(bar)}>|| { dock.build_bar_panel(bar) }</Kept>
-    };
+    let held = dock.kept(Held::Bar(bar), None);
     let panel = *dock
         .bar_panels
         .value()
@@ -1853,9 +1851,9 @@ fn DockBarPanel(dock: State, bar: Prop<Option<TabId>>) -> NodeId {
             fallback={|| view! {
                 <Frame />
             }}
-        >|bar: TabId|
-            <Kept key={Held::Bar(bar)}>|| { dock.build_bar_panel(bar) }</Kept>
-        </Dynamic>
+        >|bar: TabId| {
+            dock.kept(Held::Bar(bar), None)
+        }</Dynamic>
     }
 }
 

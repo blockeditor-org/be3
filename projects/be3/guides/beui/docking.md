@@ -489,7 +489,14 @@ A dialog's window of its own (one with an `anchor`, or that `blocks`):
   windows) it stays an overlay, an anchored view.
 
 `WindowHandle::begin_move`, `begin_resize` and `close` return false when the window is an overlay,
-and then the caller moves it itself.
+and then the caller moves it itself. What is built once and shown in one window after another (a
+dock's panel, a docked tab's body) is given a `WindowHandle::following`, so its `use_window()` and
+`pixels_per_point()` are those of the window showing it.
+
+What a window's reports said is kept while it is closed, for the same id opened again, until
+`forget_window`; a report that repeats it is dropped. A host that knows a window's size and scale
+before it is built (an app's views) says so with `Context::windows().expect`, so its first frame
+is laid out once.
 
 Across windows:
 
