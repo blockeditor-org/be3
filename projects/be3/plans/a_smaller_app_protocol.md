@@ -17,7 +17,7 @@ The protocol is already Rust `#[interface]` traits (be-sdk-api's `src/lib.rs`, o
 be-wasm-interface); what the macro cannot express yet is projects/be3/plans/deferred/interface_parts.md.
 
 Docking across apps (the `Dock*` types, `ChildContent::DockTab`, `ViewPlacement::Dock`) is
-projects/be3/plans/a_shared_layout_tree.md, not this plan.
+projects/be3/plans/a_shared_layout_tree.md, not this plan, but for how its layouts are sent (step 9).
 
 **One at a time.** Every step rewrites be-sdk-api and with it be-sdk-app-host, the root
 (be-sdk-root, be-root), be-sdk, be-sdk-beui and the apps. Run the steps one after another, never
@@ -28,7 +28,7 @@ change that replaces a decision there.
 
 ## Steps
 
-In the order 1, 3, 7, 6, 5, as one piece of work on one branch: 5 sorts what the others leave.
+In the order 1, 3, 7, 9, 6, 5, as one piece of work on one branch: 5 sorts what the others leave.
 
 ### 1. One handle per editor
 
@@ -170,6 +170,29 @@ Done when each dialog and each way of closing has exactly one form in the protoc
 
 Done when a frame is one call from the host, a layout commit and a present commit, and each fact
 about a screen is said once.
+
+### 9. Layouts sent by what changed
+
+Three things that cross the protocol go whole when any part of them changes, and be-sdk finds
+that they did by comparing them with the last (be-sdk's `docks.rs`, `sent`; be-sdk-root's
+`embedded.rs`, `ask_kept`), which be3's design principles rule out:
+
+- What an app declares of its dock (`DockDeclaration`): every pane, tab, bar and title of the view
+  but the pictures it sent before, for a tab renamed. The declaring dock (beui-dock's `docking.rs`)
+  knows each node that changed by its key.
+- What the host answers of it (`DockHosted`): the layout, and the lists of tabs open, visible and
+  covered. A divider dragged sends all of it to each editor joined, once a frame.
+- What an app is asked for (its `ScreenRequest`s): every screen for one that moved or was
+  resized. As a window is moved or resized the root holds the places back
+  (`Embedding::hold_places`), a workaround that goes once a place is sent alone.
+
+Change: each is a stream of changes by identity, the first of them the whole: a tab, pane or
+split by its path, a screen by its id, a body's cover by its tab. The sender names what changed from
+the signal or the edit that changed it. Do it after steps 3 and 7, which settle what a stream is and
+where a frame's screens are said.
+
+Done when renaming a tab, dragging a divider and moving one screen each send one record, held by
+tests that count them, and nothing compares a declaration, a hosted dock or a list of screens.
 
 ### 8. Close the plan
 
