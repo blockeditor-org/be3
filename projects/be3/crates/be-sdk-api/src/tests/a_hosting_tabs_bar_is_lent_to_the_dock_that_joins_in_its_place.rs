@@ -21,7 +21,13 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
     let mut spliced = declaration();
     spliced.bars.push(toolbar.clone());
     assert_eq!(
-        spliced.splice(3, child, &prefix, &child_declaration(), Some(DockTabPath::own(4))),
+        spliced.splice(
+            3,
+            child,
+            &prefix,
+            &child_declaration(),
+            Some(DockTabPath::own(4))
+        ),
         true
     );
     assert_eq!(spliced.validate(), Ok(()));
@@ -34,18 +40,21 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         "the bar stays, on the pane of the first tab that joined in its tab's place"
     );
 
-    let hosted = hosted(&spliced, vec![DockPlacedBar {
-                bar: DockTabPath::own(8),
-                owner: Some(side),
-                placement: DockBarPlacement::Beside(DockBarEdge {
-                    edge: DockEdge::Left,
-                    align: DockAlign::Center,
-                }),
-                hidden: false,
-                pane: None,
-                home: None,
-                display: None,
-            }]);
+    let hosted = hosted(
+        &spliced,
+        vec![DockPlacedBar {
+            bar: DockTabPath::own(8),
+            owner: Some(side),
+            placement: DockBarPlacement::Beside(DockBarEdge {
+                edge: DockEdge::Left,
+                align: DockAlign::Center,
+            }),
+            hidden: false,
+            pane: None,
+            home: None,
+            display: None,
+        }],
+    );
     assert_eq!(
         hosted.own(&[(child, 3)]).arranged.bars,
         [DockPlacedBar {
@@ -62,11 +71,5 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         }],
         "its owner hears it back on its own tab"
     );
-    assert!(
-        hosted
-            .child(child)
-            .unwrap()
-            .arranged.bars
-            .is_empty()
-    );
+    assert!(hosted.child(child).unwrap().arranged.bars.is_empty());
 }

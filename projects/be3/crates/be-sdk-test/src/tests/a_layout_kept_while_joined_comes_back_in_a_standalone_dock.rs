@@ -1,6 +1,7 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockEdge, DockFree, DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockTreeNode, DockWindowOpening, Rect,
+    DockAlign, DockBarEdge, DockEdge, DockFree, DockNodeId, DockNodeKind, DockNodePlace,
+    DockParent, DockTreeNode, DockWindowOpening, Rect,
 };
 use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as Edge};
 use std::collections::HashMap;

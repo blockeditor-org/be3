@@ -7,8 +7,8 @@ use be_lib_stable_hash::HashMap;
 use crate::{
     ChildId, DockChild, DockChildClose, DockChildEdit, DockChildHosted, DockChildRequest,
     DockDeclaration, DockDeclaredChild, DockHold, DockJoined, DockJoinedEdit, DockLeft,
-    DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath, DockTreeNode, DockUpdate, EditorInstanceId,
-    HeldTree,
+    DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath, DockTreeNode, DockUpdate,
+    EditorInstanceId, HeldTree,
 };
 
 /// The layout tree of a dock joined in an instance's: a child's own, or that of one placed within

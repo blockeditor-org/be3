@@ -42,7 +42,10 @@ fn a_docks_layout_is_its_tree_and_back() {
         opens: DockWindowOpening::At(Rect::from_min_size(pos2(4.0, 8.0), vec2(300.0, 200.0))),
         placed: hidden.then(|| "somewhere".to_owned()),
         hidden,
-        root: Some(DockSpecNode::Pane(pane(&format!("in {key}"), held.iter().copied().map(tab).collect()))),
+        root: Some(DockSpecNode::Pane(pane(
+            &format!("in {key}"),
+            held.iter().copied().map(tab).collect(),
+        ))),
     };
     let spec = DockSpec {
         main: Some(split(
@@ -68,7 +71,10 @@ fn a_docks_layout_is_its_tree_and_back() {
                 ),
             ),
         )),
-        windows: vec![window("first", &[7, 10], false), window("second", &[8], true)],
+        windows: vec![
+            window("first", &[7, 10], false),
+            window("second", &[8], true),
+        ],
         unlocked: vec![DockLock::Area("panels".to_owned())],
         outside: vec![DockOutside {
             tab: TabId::new(9),
@@ -79,7 +85,9 @@ fn a_docks_layout_is_its_tree_and_back() {
         }],
         ..DockSpec::default()
     };
-    let keys: TabKeys = (1..=10).map(|tab| (TabId::new(tab), format!("tab {tab}"))).collect();
+    let keys: TabKeys = (1..=10)
+        .map(|tab| (TabId::new(tab), format!("tab {tab}")))
+        .collect();
     let state = DockState::from_spec(&spec);
     let empty = |key: &str| (key == "nothing").then_some(30);
     let (put, gone) = own_edit(&[], &keys, &keys, &state, true, &empty, &|_| None);

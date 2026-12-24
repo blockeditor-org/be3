@@ -13,8 +13,8 @@ use crate::BeuiTest;
 use crate::prelude::*;
 use crate::test_editor;
 use be_sdk_api::{
-    DockArranged, DockBarPlacement, DockHosted, DockMessage, DockPlacedBar, DockRequest, DockTabPath,
-    DockUpdate,
+    DockArranged, DockBarPlacement, DockHosted, DockMessage, DockPlacedBar, DockRequest,
+    DockTabPath, DockUpdate,
 };
 use be_sdk_beui::be_block::DisplaySettings;
 use be_sdk_beui::be_block::{

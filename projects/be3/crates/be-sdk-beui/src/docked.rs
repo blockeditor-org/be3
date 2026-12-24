@@ -18,8 +18,8 @@ use be_sdk_beui_dock::{
 use beui::NodeId;
 use beui::dock::{
     DockBarControl, DockBarPane, DockBodies, DockDeclaration, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockSpecBar,
-    DockState, DockTabControl, DockTabMenu, DockVisit, DockingSnapshot, TabId, dock_menu,
+    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockSpecBar, DockState,
+    DockTabControl, DockTabMenu, DockVisit, DockingSnapshot, TabId, dock_menu,
 };
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
@@ -174,7 +174,7 @@ impl DockedTabs {
             keys: RefCell::default(),
             worked: RefCell::default(),
             restoring: RefCell::default(),
-                arranged: Cell::new(0),
+            arranged: Cell::new(0),
             first: Cell::new(None),
             edited: OwnedTrigger::new(),
             refused: Cell::new(false),

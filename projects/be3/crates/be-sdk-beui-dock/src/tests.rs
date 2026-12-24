@@ -76,17 +76,21 @@ fn looks(declaration: &DockDeclaration) -> api::DockDeclaration {
 
 fn nodes(declaration: &DockDeclaration) -> Vec<DockTreeNode> {
     let state = DockState::from_spec(&declaration.spec);
-    own_edit(&[], &TabKeys::default(), &keys(declaration), &state, true, &|_| None, &|_| None).0
+    own_edit(
+        &[],
+        &TabKeys::default(),
+        &keys(declaration),
+        &state,
+        true,
+        &|_| None,
+        &|_| None,
+    )
+    .0
 }
 
 /// The layout tree numbered `tree` of the dock `declaration` declares, joined in place of the tab
 /// `tab` of the one `owner` leads to but its last step.
-fn child_tree(
-    tree: u64,
-    owner: &[ChildId],
-    tab: u64,
-    declaration: &DockDeclaration,
-) -> ChildTree {
+fn child_tree(tree: u64, owner: &[ChildId], tab: u64, declaration: &DockDeclaration) -> ChildTree {
     let mut held = api::HeldTree::default();
     held.change(nodes(declaration), Vec::new()).expect("a tree");
     ChildTree {

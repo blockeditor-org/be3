@@ -17,8 +17,7 @@ use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildTree,
     DockDeclaration, DockHold, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath,
-    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Occluder, TopBar,
-    Vec2 as ViewVec2,
+    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Occluder, TopBar, Vec2 as ViewVec2,
 };
 use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,

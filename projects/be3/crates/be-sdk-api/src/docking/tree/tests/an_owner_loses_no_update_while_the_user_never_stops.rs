@@ -18,7 +18,11 @@ fn an_owner_loses_no_update_while_the_user_never_stops() {
         }
         if step % 10 == 9 {
             while let Some(taken) = ends.hear_up() {
-                assert_eq!(taken, Ok(()), "a splitter's lengths are no panel's business");
+                assert_eq!(
+                    taken,
+                    Ok(()),
+                    "a splitter's lengths are no panel's business"
+                );
             }
             let mut open = ends.guest.open.clone();
             open.sort();

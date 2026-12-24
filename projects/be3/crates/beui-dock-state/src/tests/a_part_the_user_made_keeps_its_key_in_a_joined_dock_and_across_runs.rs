@@ -45,5 +45,8 @@ fn a_part_the_user_made_keeps_its_key_in_a_joined_dock_and_across_runs() {
     let leaf = leaf_of(&outer, 1);
     outer.drop_tab(TabId::new(3), DockDrop::Split { leaf, side });
     let later = key_of(&outer, 3);
-    assert!(is_made(&later) && !key_of(&outer, 2).ends_with(&later), "{later} is new");
+    assert!(
+        is_made(&later) && !key_of(&outer, 2).ends_with(&later),
+        "{later} is new"
+    );
 }
