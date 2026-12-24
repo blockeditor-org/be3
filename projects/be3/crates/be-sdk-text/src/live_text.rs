@@ -177,10 +177,10 @@ impl<F: TextField> LiveText<F> {
             .object(self.field.object())
             .and_then(|object| object.fields().get(usize::from(self.field.field())));
         let (mut rich, formatted) = match held {
-            Some(Value::Rich(rich)) => (rich.clone(), true),
+            Some(Value::Rich(rich)) => ((**rich).clone(), true),
             Some(Value::Text(text)) => (
                 Rich {
-                    text: text.clone(),
+                    text: (**text).clone(),
                     ..Rich::default()
                 },
                 false,

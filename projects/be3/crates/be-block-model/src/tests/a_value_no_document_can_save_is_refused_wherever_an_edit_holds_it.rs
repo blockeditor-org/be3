@@ -219,7 +219,7 @@ fn holding(bytes: &[u8]) -> Vec<(&'static str, Change)> {
             "an inserted object's series",
             inserted(
                 Mixed::NAMES.of(object),
-                Value::Series(crate::Sequence::from_items(vec![bytes()])),
+                Value::Series(Box::new(crate::Sequence::from_items(vec![bytes()]))),
             ),
         ),
         (

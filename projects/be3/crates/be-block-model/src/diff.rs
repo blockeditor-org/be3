@@ -115,7 +115,8 @@ impl<R: Model> Document<R> {
                 continue;
             };
             let mut made = Vec::new();
-            for (field, (held, wanted)) in held.fields.iter().zip(&wanted.fields).enumerate() {
+            for (field, (held, wanted)) in held.fields.iter().zip(wanted.fields.iter()).enumerate()
+            {
                 let field = u16::try_from(field).unwrap_or(u16::MAX);
                 field_changes(id, field, held, wanted, &mut made);
             }
@@ -189,7 +190,7 @@ fn reads_alike(work: &crate::Tree, new: &crate::Tree) -> bool {
                     && held
                         .fields
                         .iter()
-                        .zip(&wanted.fields)
+                        .zip(wanted.fields.iter())
                         .all(|(held, wanted)| shows_alike(held, wanted))
             })
         })
@@ -215,14 +216,10 @@ fn shows_alike(held: &Value, wanted: &Value) -> bool {
 
 /// `object` as inserted alone into `place`: its lists empty, filled item by item after.
 fn emptied(object: &Object, place: Place) -> Object {
-    let fields = object
-        .fields
-        .iter()
-        .map(|value| match value {
-            Value::List(_) => Value::List(Items::from_ids(std::iter::empty())),
-            other => other.clone(),
-        })
-        .collect();
+    let fields = object.fields.mapped(|_, value| {
+        matches!(value, Value::List(_))
+            .then(|| Value::List(Box::new(Items::from_ids(std::iter::empty()))))
+    });
     Object {
         parent: Some(place),
         fields,

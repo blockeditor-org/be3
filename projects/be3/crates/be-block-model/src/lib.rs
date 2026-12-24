@@ -14,6 +14,7 @@ use uuid::Uuid;
 mod carry;
 mod diff;
 mod field;
+mod fields;
 mod grid;
 mod history;
 mod items;
@@ -32,6 +33,7 @@ pub use be_block_model_derive::Model;
 pub use be_lib_sequence::marks;
 pub use be_lib_sequence::{LOADED, Pos, SeqOp, Sequence, Span, Splice};
 pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, Register};
+pub use fields::Fields;
 pub use grid::{Bounds, Cell, Cells, Grid, Paint};
 pub use history::Step;
 pub use items::Items;
@@ -110,13 +112,13 @@ pub enum Touched {
 pub enum Value {
     Register(Vec<u8>),
     Count(i64),
-    List(Items),
+    List(Box<Items>),
     Map(BTreeMap<Vec<u8>, Vec<u8>>),
     Grid(Cells),
     Latest(BTreeMap<Vec<u8>, Stamped>),
-    Text(Sequence<u8>),
-    Rich(marks::Rich),
-    Series(Sequence<Vec<u8>>),
+    Text(Box<Sequence<u8>>),
+    Rich(Box<marks::Rich>),
+    Series(Box<Sequence<Vec<u8>>>),
 }
 
 /// What an object's stored form held that this build could not read, by its field's id, written
@@ -153,7 +155,7 @@ impl Kept {
 #[schema(unfrozen)]
 pub struct Object {
     parent: Option<Place>,
-    fields: Vec<Value>,
+    fields: Fields,
     kept: Kept,
 }
 
@@ -161,7 +163,7 @@ impl Object {
     pub fn new(parent: Option<Place>, fields: Vec<Value>) -> Self {
         Self {
             parent,
-            fields,
+            fields: fields.into(),
             kept: Kept::default(),
         }
     }
@@ -170,7 +172,7 @@ impl Object {
         self.parent
     }
 
-    pub fn fields(&self) -> &[Value] {
+    pub fn fields(&self) -> &Fields {
         &self.fields
     }
 
@@ -241,7 +243,7 @@ pub enum Change {
     },
     RemoveIf {
         object: ObjectId,
-        expected: Vec<Value>,
+        expected: Fields,
     },
     Move {
         object: ObjectId,
@@ -296,7 +298,7 @@ impl Change {
     pub fn remove_if_blank<M: Model>(object: ObjectId) -> Self {
         Self::RemoveIf {
             object,
-            expected: M::blank(),
+            expected: M::blank().into(),
         }
     }
 }

@@ -12,8 +12,8 @@ use be_wasm_schema::{
 use uuid::Uuid;
 
 use crate::{
-    Change, Items, Kept, KeptField, Kind, Malformed, Object, ObjectId, Objects, Place, SeqOp,
-    Sequence, Shape, Tree, Value,
+    Change, Fields, Items, Kept, KeptField, Kind, Malformed, Object, ObjectId, Objects, Place,
+    SeqOp, Sequence, Shape, Tree, Value,
     latest::{Stamp, Stamped},
     marks,
 };
@@ -211,7 +211,7 @@ pub(crate) fn sound_objects(
             return false;
         }
         let kind = kind();
-        let blank = (kind.blank)();
+        let blank = Fields::from((kind.blank)());
         for id in ids {
             let Some(object) = by_id.get(&id) else {
                 return false;
@@ -228,7 +228,7 @@ pub(crate) fn sound_objects(
                     && match known {
                         Some(index) => {
                             field.locks
-                                && object.fields.get(index) == blank.get(index)
+                                && object.fields.same_at(index, &blank)
                                 && !reads(wire, contents, &kind.properties[index].shape)
                         }
                         None => field.locks == key.critical && !kind.retired.contains(id),
@@ -280,7 +280,7 @@ pub(crate) fn keep_unread(object: &mut Object, index: usize, kind: &Kind) {
             .kept
             .fields
             .insert(property.id, KeptField { bytes, locks: true });
-        object.fields[index] = (kind.blank)().swap_remove(index);
+        object.fields.set(index, (kind.blank)().swap_remove(index));
     }
 }
 
@@ -301,7 +301,7 @@ fn alone<T: for<'a> Decode<'a>>(wire: Wire, contents: &[u8]) -> Option<T> {
 /// A kind's fields as they are written: by id.
 struct Layout {
     kind: Kind,
-    blank: Vec<Value>,
+    blank: Fields,
     /// Each field's id and place in the object, by id.
     by_id: Vec<(u32, usize)>,
 }
@@ -316,7 +316,7 @@ impl Layout {
             .collect();
         by_id.sort_unstable();
         Self {
-            blank: (kind.blank)(),
+            blank: (kind.blank)().into(),
             by_id,
             kind,
         }
@@ -359,7 +359,7 @@ fn object(
         let own = kept.next_if(|(kept, _)| *kept == id);
         let property = &layout.kind.properties[*index];
         match held.fields.get(*index) {
-            Some(value) if layout.blank.get(*index) != Some(value) => {
+            Some(value) if !held.fields.same_at(*index, &layout.blank) => {
                 let key = Key::flagged(*id, property.critical, false);
                 field(tree, value, &property.shape, key, depth, w)?;
             }
@@ -584,14 +584,13 @@ fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Option<Value> {
             accepts(&bytes).then_some(Value::Register(bytes))?
         }
         Shape::Count => Value::Count(alone(wire, contents)?),
-        Shape::Text => {
-            (wire == Wire::Bytes).then(|| Value::Text(Sequence::from_items(contents.to_vec())))?
-        }
-        Shape::Rich => Value::Rich(alone(wire, contents)?),
+        Shape::Text => (wire == Wire::Bytes)
+            .then(|| Value::Text(Box::new(Sequence::from_items(contents.to_vec()))))?,
+        Shape::Rich => Value::Rich(Box::new(alone(wire, contents)?)),
         Shape::Grid => Value::Grid(alone(wire, contents)?),
-        Shape::Series { form, wire: item } => Value::Series(Sequence::from_items(load_series(
-            wire, contents, *form, *item,
-        )?)),
+        Shape::Series { form, wire: item } => Value::Series(Box::new(Sequence::from_items(
+            load_series(wire, contents, *form, *item)?,
+        ))),
         Shape::Map => Value::Map(entries(wire, contents, |entry| {
             fields::<2>(entry).map(|[key, value]| (key, value))
         })?),
@@ -641,7 +640,7 @@ impl Loading {
                 let place = Place { object: id, field };
                 let shape = &layout.kind.properties[index].shape;
                 if let Some(value) = self.field(wire, contents, shape, place, depth)? {
-                    fields[index] = value;
+                    fields.set(index, value);
                     continue;
                 }
             }
@@ -723,7 +722,7 @@ impl Loading {
             )?;
             ids.push(id);
         }
-        Ok(Some(Value::List(Items::from_ids(ids))))
+        Ok(Some(Value::List(Box::new(Items::from_ids(ids)))))
     }
 
     /// The id for an item stored without one, or with one already taken: derived from where the

@@ -50,7 +50,7 @@ impl Field for Text {
     }
 
     fn blank() -> Value {
-        Value::Text(Sequence::default())
+        Value::Text(Box::new(Sequence::default()))
     }
 
     fn shape() -> Shape {
@@ -65,7 +65,7 @@ impl Field for Text {
     }
 
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
-        Value::Text(Sequence::from_items(self.bytes.clone()))
+        Value::Text(Box::new(Sequence::from_items(self.bytes.clone())))
     }
 }
 
@@ -143,11 +143,11 @@ impl Field for RichText {
     type Stored = Rich;
 
     fn from_stored(rich: Rich) -> Self {
-        Self::read(&Tree::default(), &Value::Rich(rich))
+        Self::read(&Tree::default(), &Value::Rich(Box::new(rich)))
     }
 
     fn blank() -> Value {
-        Value::Rich(Rich::default())
+        Value::Rich(Box::new(Rich::default()))
     }
 
     fn shape() -> Shape {
@@ -165,7 +165,7 @@ impl Field for RichText {
     }
 
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
-        Value::Rich(Rich::load(self.bytes.clone(), &self.seeds))
+        Value::Rich(Box::new(Rich::load(self.bytes.clone(), &self.seeds)))
     }
 }
 
