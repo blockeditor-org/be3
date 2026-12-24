@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use be_sdk_beui::Fit;
-use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
@@ -9,6 +8,7 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, us
 use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{Editor, LoadingPane};
 use tabletop_api::{Board, Control, GameActionOption, GameScreen, Gesture, Spot};
 
@@ -225,7 +225,7 @@ fn GameShape(
                 },
                 Shape::Error => view! {
                     <ListItem>
-                        <GameError snapshot={snapshot} />
+                        <GameError editor snapshot={snapshot} />
                     </ListItem>
                 },
                 Shape::Screen => view! {
@@ -238,8 +238,12 @@ fn GameShape(
     }
 }
 
+/// The size of what stands for a game that cannot be played, for a card of it on a canvas.
+const ERROR_SIZE: Vec2 = Vec2::new(560.0, 560.0);
+
 #[component]
-fn GameError(snapshot: ReadSignal<GameSnapshot>) -> NodeId {
+fn GameError(editor: Editor, snapshot: ReadSignal<GameSnapshot>) -> NodeId {
+    editor.set_intrinsic_size(Some(ERROR_SIZE));
     let error = create_memo(move || snapshot.get().as_error());
     view! {
         <Card>
@@ -303,6 +307,7 @@ fn GamePlay(
     };
     let drawn = create_memo(move || board.with(Layout::of));
     let hand = create_memo(move || board.with(|board| board.hand.clone()));
+    // Said once it is known, never a guess before: a card for the game takes the first size it hears.
     create_effect(move || {
         let size = drawn.with(|layout| layout.size);
         editor.set_intrinsic_size((size.x > 0.0 && size.y > 0.0).then_some(size));
