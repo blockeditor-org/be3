@@ -34,8 +34,5 @@ fn a_spec_read_from_a_state_rebuilds_the_same_state() {
         .find_group("nested")
         .expect("the group keeps its key");
     assert!(rebuilt.is_pinned(group));
-    assert_eq!(
-        rebuilt.home(TabId::new(10)),
-        Some(DockHome::Area("locked".to_owned()))
-    );
+    assert_eq!(rebuilt.area_of(leaf_of(&rebuilt, 10)), Some("locked"));
 }

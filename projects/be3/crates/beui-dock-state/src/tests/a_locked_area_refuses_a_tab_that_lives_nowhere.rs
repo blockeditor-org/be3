@@ -12,7 +12,6 @@ fn a_locked_area_refuses_a_tab_that_lives_nowhere() {
     )));
     let catalog = leaf_of(&state, 1);
     let pages = leaf_of(&state, 10);
-    assert_eq!(state.home(TabId::new(10)), None);
 
     assert!(!state.admits(
         Entry::Tab(TabId::new(10)),
@@ -36,8 +35,8 @@ fn a_locked_area_refuses_a_tab_that_lives_nowhere() {
         }
     ));
 
-    let place = DockHome::Area("catalog".to_owned());
-    state.set_locked(place.clone(), false);
+    let lock = DockLock::Area("catalog".to_owned());
+    state.set_locked(lock.clone(), false);
     state.drop_tab(
         TabId::new(10),
         DockDrop::Split {
@@ -50,7 +49,7 @@ fn a_locked_area_refuses_a_tab_that_lives_nowhere() {
     assert_eq!(
         state.area_of(split_off),
         None,
-        "a pane split off an area holding none of its tabs is not part of it"
+        "a pane split off an area for a tab from outside is not part of it"
     );
 
     state.drop_tab(
@@ -65,7 +64,7 @@ fn a_locked_area_refuses_a_tab_that_lives_nowhere() {
         catalog,
         "an unlocked area takes any tab"
     );
-    state.set_locked(place, true);
+    state.set_locked(lock, true);
     assert!(
         state.admits(
             Entry::Tab(TabId::new(11)),
