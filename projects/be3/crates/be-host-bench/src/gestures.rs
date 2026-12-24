@@ -75,7 +75,7 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
         host.twice(
             &format!("into {size} folder"),
             &["click", &row],
-            Some(&["TreeItem \"Item 0\""]),
+            Some(&["TreeItem \"Item "]),
             &[&["click", "#file-tree.back"], &["wait", &row]],
         )?;
     }
@@ -202,12 +202,17 @@ impl Host {
         Ok(())
     }
 
-    /// The first id shown that starts with `prefix`, as a target.
+    /// The middle one of the ids shown that start with `prefix`, as a target: a tool bar may cover
+    /// the first and the last.
     fn shown_id(&mut self, prefix: &str) -> Result<String, String> {
-        self.run(&["ids"])?
+        let ids = self.run(&["ids"])?;
+        let shown: Vec<&str> = ids
             .split_whitespace()
-            .find(|word| word.trim_start_matches('#').starts_with(prefix))
-            .map(|id| format!("#{}", id.trim_start_matches('#')))
+            .filter(|word| word.starts_with(&format!("#{prefix}")))
+            .collect();
+        shown
+            .get(shown.len() / 2)
+            .map(|id| (*id).to_owned())
             .ok_or_else(|| format!("no id shown starts with {prefix}"))
     }
 
