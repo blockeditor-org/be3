@@ -11,7 +11,7 @@ SITE_PLANS.push(() => {
   const disc = (x, z, r, n = 20) => Array.from({ length: n }, (_, i) => toW(AT, x + Math.sin(i / n * 6.28319) * r, z + Math.cos(i / n * 6.28319) * r));
   const SITE = {
     p: 0, name: 'The Kettle', bg: '#1f6f74', type: 'bath', F: AT, y0: 2.5, y1: 17, ground: sitePoly(AT, U0 - .35, V0 - .35, U1 + .35, V1 + .35), keep: [sitePoly(AT, -2.2, .2, 2.2, 4), sitePoly(AT, -3.2, -16.2, 3.2, -9.8)],
-    cut: [[8, sitePoly(AT, U0 - .3, V0 - .3, U1 + .3, V1 + .3)], [8, disc(DOME[0], DOME[2], 2.35)]], mouth: { x: AT.x, z: AT.z, half: .9, y0: 4, y1: 6.5 },
+    cut: [[8, sitePoly(AT, U0 - .3, V0 - .3, U1 + .3, V1 + .3)], [8, disc(DOME[0], DOME[2], 2.35)]], mouths: [{ x: AT.x, z: AT.z, half: .9, y0: 4, y1: 6.5 }],
     air: [
       ['mouth', -.9, -1.2, .9, .12, 4, 6.5, 'out'], ['towels', -3, -6, 3.4, -1.2, 4, 6.9], ['passage', 1.6, -9.6, 3.2, -6, 4, 6.45], ['warm', -3.2, -16.4, 3.2, -9.6, 4, 6.7, 'up'],
       ['door', 3.2, -13.8, 3.5, -12.2, 4, 6.3], ['steam', 3.5, -16, 7, -10.2, 4, 6.5], ['door', -3.5, -12.8, -3.2, -11.2, 4, 6.3], ['lockers', -6.8, -16, -3.5, -9.8, 4, 6.6],
