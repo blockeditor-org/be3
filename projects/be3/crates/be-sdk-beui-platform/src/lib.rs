@@ -655,13 +655,14 @@ impl ModuleRunner {
             state.requests.pointer_locked |= main.pointer_locked;
             state.requests.handles_back = main.handles_back;
             state.requests.wants_keyboard = main.wants_keyboard;
-            state
-                .requests
-                .intercepted_keys
-                .clone_from(&main.intercepted_keys);
             state.requests.pastes.clone_from(&main.pastes);
             state.requests.clipboard_keys = main.clipboard_keys;
         }
+        // The program's, taken ahead of whatever has the keyboard, whichever view that is.
+        state
+            .requests
+            .intercepted_keys
+            .clone_from(&main.intercepted_keys);
         state.requests.keyboard_toggles = self.toggles.get(&id).copied().unwrap_or(0);
         state.scaled(ratio.recip()).requests
     }

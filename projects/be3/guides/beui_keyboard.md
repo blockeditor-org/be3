@@ -252,6 +252,9 @@ is told as it moves. What lies under a point is beui's hit test, handed to the
 router as `forward::Catchers`. The same router routes between surfaces over the
 layer list's hit test under the root (be-sdk-root's `Windows`;
 projects/be3/plans/host_as_platform_adapter.md, Input).
+After each layer list, a surface that came or moved under a mouse that rests hears
+`PointerRested` and one gone from under it `PointerLeft` (`Router::rest`): only what is hovered
+changes, and nothing while a button is held or once a pen or a finger came since.
 A key goes to whatever has the keyboard when it is routed: no host holds keys
 for a catcher that cannot take them yet, and an app that does not run yet hears
 nothing, so a slow editor never slows the rest (projects/be3/decisions/keys_are_never_held.md).

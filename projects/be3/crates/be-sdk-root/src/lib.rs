@@ -725,6 +725,9 @@ impl Embedding {
             delivered.retain(|delivery| {
                 !(points(&delivery.input) && blocked.contains(&delivery.target))
             });
+            if !blocked.is_empty() {
+                self.windows.unheard(window, &blocked);
+            }
             let delivered = self.hand_intercepted(window, delivered, modifiers);
             let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).
@@ -1943,6 +1946,7 @@ impl Embedding {
     pub fn drew(&mut self, mut list: LayerList) -> Drawn {
         let layers = self.encode_with_kept(&mut list);
         // A press on what a view blocking its owner covers gives it no keyboard (`blocked`).
+        let mut shut = Vec::new();
         for window in &mut list.windows {
             let blocked = self.blocked_in(&window.layers);
             for layer in &mut window.layers {
@@ -1950,6 +1954,7 @@ impl Embedding {
                     layer.input.focuses = false;
                 }
             }
+            shut.extend(blocked);
         }
         let mut told = self.windows.drew(list);
         // A press handed to a child that took its placer's frame is replayed once it is drawn
@@ -1980,6 +1985,8 @@ impl Embedding {
             self.handoff.let_go();
             self.carry();
         }
+        told.extend(self.windows.rest(&shut));
+        self.carry();
         self.follow_interceptor();
         let apps = &self.apps;
         let taken_back = self.intercepting.taken_back.map(|(_, layer)| layer);

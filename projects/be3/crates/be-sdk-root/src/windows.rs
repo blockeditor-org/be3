@@ -196,6 +196,28 @@ impl Windows {
         deliveries
     }
 
+    /// Tells the layers drawn last what a mouse that rests is over, where they came, went or moved
+    /// under it, those in `shut` that it is over none of them (`Router::rest`).
+    pub(crate) fn rest(&mut self, shut: &[LayerId]) -> Vec<Delivery> {
+        let mut deliveries = Vec::new();
+        for routing in &mut self.windows {
+            let routed = routing.router.rest(&routing.layers, shut);
+            let modifiers = routing.router.modifiers();
+            let (told, dragged) = delivered(&routing.layers, routed, None, modifiers);
+            deliveries.extend(told);
+            self.dragged.extend(dragged);
+        }
+        deliveries
+    }
+
+    /// The layers `shut` in `window` did not hear what `route` answered for them.
+    pub(crate) fn unheard(&mut self, window: Option<u64>, shut: &[LayerId]) {
+        let at = self.at(window);
+        for layer in shut {
+            self.windows[at].router.unheard(*layer);
+        }
+    }
+
     /// Has the layer that captures presses in each window hold the keyboard, and gives it back to
     /// the layer beneath that had it, or was to be given it meanwhile, once it no longer does:
     /// after the layers drawn last changed (`drew`), and what follows of that has moved it.
