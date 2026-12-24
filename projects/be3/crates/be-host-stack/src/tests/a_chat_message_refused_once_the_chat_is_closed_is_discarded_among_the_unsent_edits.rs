@@ -26,7 +26,7 @@ fn a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_
     // Open, the chat shows it too, and hears that it is gone.
     let mut editor = Editor::<be_type_chat::ChatContent>::attach_as(chat, "be3.chat");
     editor.wait("was sent the chat", |_| true);
-    let (_, read) = editor.mirror.read_log(0, 100);
+    let (_, read) = editor.mirror.read_log(Some(0), 100);
     editor.send(read);
     editor.until("shows the message as not sent", |editor| {
         editor.mirror.refused().count() == 1

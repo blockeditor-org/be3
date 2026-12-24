@@ -5831,7 +5831,7 @@ where
         self.out.push(Effect::ReadLog {
             replica: self.id,
             token,
-            from,
+            from: Some(from),
             limit: LOG_OPENED,
         });
         self.log_reads.insert(token, None);

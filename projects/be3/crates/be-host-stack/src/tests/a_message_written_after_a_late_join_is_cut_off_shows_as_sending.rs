@@ -58,7 +58,7 @@ fn a_message_written_after_a_late_join_is_cut_off_shows_as_sending() {
     harness.relay().offline(true);
     wait_until("noticed it is offline", |held| !held.connected);
     editor.wait("was sent the chat", |_| true);
-    let (_, read) = editor.mirror.read_log(0, 100);
+    let (_, read) = editor.mirror.read_log(Some(0), 100);
     editor.send(read);
 
     let message = be_type_chat::ChatEntry::Message {

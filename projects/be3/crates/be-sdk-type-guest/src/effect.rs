@@ -62,7 +62,7 @@ pub(crate) enum Effect {
     ReadLog {
         replica: ReplicaId,
         token: Token,
-        from: u64,
+        from: Option<u64>,
         limit: u32,
     },
     Resume {

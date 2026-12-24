@@ -537,10 +537,13 @@ pub mod host {
         /// Lets go of an entry the server refused (`log-page.refused`): sent
         /// again as a new one, or given up.
         async fn let_go_refused(id: uuid::Uuid);
-        /// At most `limit` entries of the block's signed log from `from`, verified
-        /// against the head the device holds; reading follows the log, so what is
+        /// At most `limit` entries of the block's signed log from `from`, or its newest `limit` for
+        /// none, verified against the head the device holds; reading follows the log, so what is
         /// appended after reaches the replica through `replica.logged`.
-        async fn read_log(from: u64, limit: u32) -> Result<be_block_content::LogPage, String>;
+        async fn read_log(
+            from: Option<u64>,
+            limit: u32,
+        ) -> Result<be_block_content::LogPage, String>;
         /// How `local`, which holds the order through `sealed` in its run `run`, relates to
         /// `remote`, or to the block's newest head for none: the host fetches both histories and
         /// runs `be_block_session::resume`. It is `on`, the commit the replica is on, or a stash

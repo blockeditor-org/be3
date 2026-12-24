@@ -1694,7 +1694,7 @@ impl ChatRoom {
     fn editor(&self) -> Editor<be_type_chat::ChatContent> {
         let mut editor = Editor::attach_as(self.block, "be3.chat");
         editor.wait("was sent the chat", |_| true);
-        let (_, read) = editor.mirror.read_log(0, 100);
+        let (_, read) = editor.mirror.read_log(Some(0), 100);
         editor.send(read);
         editor.until("read the chat's log", |editor| {
             editor.messages().len() >= self.members.len()
@@ -2313,7 +2313,7 @@ fn said_as_made_a_viewer(
         held.joined.contains(&chat)
     });
     editor.wait("was sent the chat", |_| true);
-    let (_, read) = editor.mirror.read_log(0, 100);
+    let (_, read) = editor.mirror.read_log(Some(0), 100);
     editor.send(read);
 
     harness.relay().offline(true);

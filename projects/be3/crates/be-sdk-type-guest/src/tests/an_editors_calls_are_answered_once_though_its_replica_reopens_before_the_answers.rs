@@ -16,7 +16,7 @@ fn an_editors_calls_are_answered_once_though_its_replica_reopens_before_the_answ
     let mirror = sim.editors.get_mut(&(0, 1)).unwrap();
     let (appended, append) = mirror.append(b"one".to_vec(), be_block_content::Along::default());
     let (put, put_part) = mirror.put_part(b"a part".to_vec());
-    let (read, read_log) = mirror.read_log(0, 10);
+    let (read, read_log) = mirror.read_log(Some(0), 10);
     for message in [append, put_part, read_log] {
         sim.send_from_editor(0, 1, message);
     }

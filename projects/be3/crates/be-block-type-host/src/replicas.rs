@@ -8366,7 +8366,10 @@ impl<H: Host> Replicas<H> {
                 let app = self.modules.name(module).to_owned();
                 self.answer_later(replica, module, async move {
                     let read = async {
-                        let read = peer.read_log(block, from, limit).await?;
+                        let read = match from {
+                            Some(from) => peer.read_log(block, from, limit).await?,
+                            None => peer.read_log_tail(block, limit).await?,
+                        };
                         Ok::<_, ClientError>(be_block_content::LogPage {
                             size: read.head.size,
                             items: log_items(&peer, block, &app, read.entries).await,

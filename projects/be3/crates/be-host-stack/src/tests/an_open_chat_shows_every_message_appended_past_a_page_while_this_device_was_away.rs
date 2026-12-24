@@ -41,7 +41,7 @@ fn an_open_chat_shows_every_message_appended_past_a_page_while_this_device_was_a
     flush_and_send();
     let mut editor = Editor::<ChatContent>::attach_as(chat, "be3.chat");
     editor.wait("was sent the chat", |_| true);
-    let (_, read) = editor.mirror.read_log(0, 100);
+    let (_, read) = editor.mirror.read_log(Some(0), 100);
     editor.send(read);
     let said = |body: String| ChatEntry::Message {
         time: 0,
