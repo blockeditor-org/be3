@@ -9,7 +9,8 @@ use crate::desktop::programs::__args::{PROGRAMS_REQUEST, ProgramsRequestArgs};
 use crate::desktop::tray::__args::{TRAY_REQUEST, TrayRequestArgs};
 use crate::desktop::wifi::__args::{WIFI_REQUEST, WifiRequestArgs};
 use crate::desktop::windows::__args::{
-    WINDOWS_PICK, WINDOWS_UNPICK, WindowsPickArgs, WindowsUnpickArgs,
+    WINDOWS_END_PROGRAM, WINDOWS_PICK, WINDOWS_UNPICK, WindowsEndProgramArgs, WindowsPickArgs,
+    WindowsUnpickArgs,
 };
 use crate::ops::{MethodId, Started, decode};
 use crate::{

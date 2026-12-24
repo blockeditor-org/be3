@@ -11,9 +11,9 @@ use super::{Owned, from_wide, hwnd, other};
 use crate::Handle;
 use crate::ending::program_process;
 
+// unsafe(ffi)
 /// Ends the program of `window`, which stopped responding, by ending its process; one that
 /// answered since goes on. Fails where that process is not its alone, or may not be ended.
-// unsafe(ffi)
 pub fn end_program(window: Handle) -> io::Result<()> {
     let window = hwnd(window);
     if !unsafe { IsHungAppWindow(window) }.as_bool() {

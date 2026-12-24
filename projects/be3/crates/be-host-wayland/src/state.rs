@@ -1567,8 +1567,6 @@ impl XdgShellHandler for State {
             self.pings.retain(|ping| ping.client != client);
             if let Some(index) = self.unresponsive.iter().position(|held| *held == client) {
                 self.unresponsive.remove(index);
-                let answered = self.client_windows(&client);
-                self.close_ends.retain(|(id, _)| !answered.contains(id));
                 self.changed_client(&client);
             }
         }
