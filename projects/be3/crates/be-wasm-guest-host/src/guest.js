@@ -366,7 +366,8 @@ export function runtime(post) {
     }
 
     // A start names the module's URL, which this fetches and compiles, so the browser keeps its
-    // compiled code, or hands over one compiled already (be-wasm-sandbox-host's `compile`), with
+    // compiled code, with a port (`data.ahead`) if the page began to already (be-host's app.js,
+    // `prepare`), or hands over one compiled already (be-wasm-sandbox-host's `compile`), with
     // the memory `data.memory` describes if it imports one. The extension it names links it; with
     // none it is a pure guest, instantiated as it is, its randomness drawn from `data.seed`, 32
     // bytes, or the zero seed.
@@ -380,7 +381,12 @@ export function runtime(post) {
         const loading = data.extension ? import(data.extension) : null;
         let fetched = null;
         let module = data.module;
-        if (!module) {
+        if (data.ahead) {
+            // One the page compiles already, or why it could not.
+            const ahead = await new Promise((resolve) => (data.ahead.onmessage = (event) => resolve(event.data)));
+            if (ahead.error) throw new Error(ahead.error);
+            ({ module, bytes: fetched } = ahead);
+        } else if (!module) {
             const response = await fetch(data.url);
             if (!response.ok) throw new Error(`${data.url} could not be fetched: ${response.status}`);
             // The compile streams, for which the browser keeps the compiled code; where it cannot

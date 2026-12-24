@@ -50,6 +50,35 @@ function answer(wanted, memory, shim, answering) {
     return typeof call === "function" ? call : stub(wanted.module, wanted.name);
 }
 
+// The gpu shim, instantiated once in a worker or on a page: its module and its exports.
+let gpuShim = null;
+function loadShim() {
+    gpuShim ??= import(new URL("./block_gpu_shim.js", import.meta.url).href).then(async (module) => ({
+        module,
+        exports: await module.default(),
+    }));
+    return gpuShim;
+}
+
+const linkedTo = (shim, app) =>
+    Promise.all(dylink.libraries(shim, app).map((identity) => dylink.library(shim, identity, import.meta.url)));
+
+// Fetches and compiles the modules `names`, beside this file, and the libraries they are linked to,
+// ahead of whatever runs them, which takes each from `be3Ahead` (be-wasm-guest-host's `web::ahead`):
+// the page does it for what its host starts, while the host's own module is fetched and compiled.
+export function prepare(names) {
+    globalThis.be3Ahead ??= new Map();
+    for (const name of names) {
+        const url = new URL(name, import.meta.url).href;
+        const fetched = dylink.fetchModule(url);
+        globalThis.be3Ahead.set(url, fetched);
+        // Whatever runs it, or links to them, hears what failed.
+        Promise.all([fetched, loadShim()])
+            .then(([{ module }, shim]) => linkedTo(shim.module, module))
+            .catch(() => {});
+    }
+}
+
 // Instantiates `app`, linked against its libraries, with WASI and the gpu
 // shim, which opens a device only for a module with a display. Answers the
 // shim's module. A guest on a page, which shares wasi.js with the page's own
@@ -67,13 +96,10 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
         if (channel.error) throw new Error(channel.error);
         wasi.bindFiles(channel);
     }
-    const shimModule = await import(new URL("./block_gpu_shim.js", import.meta.url).href);
-    const shim = await shimModule.default();
+    const { module: shimModule, exports: shim } = await loadShim();
     if (display) await shimModule.start();
     const identities = dylink.libraries(shimModule, app);
-    const libraries = await Promise.all(
-        identities.map((identity) => dylink.library(shimModule, identity, import.meta.url)),
-    );
+    const libraries = await linkedTo(shimModule, app);
     const modules = [...libraries.map(({ module }) => module), app];
     const first = modules[0];
     const imported = libraries.length > 0 ? libraries[0].memory : (handed ?? (bytes && dylink.importedMemory(bytes)));

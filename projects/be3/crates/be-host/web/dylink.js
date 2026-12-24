@@ -41,29 +41,42 @@ function named(shim, entries) {
 export async function library(shim, identity, near) {
     const libraries = (globalThis.be3Libraries ??= new Map());
     if (!libraries.has(identity)) {
-        libraries.set(identity, await fetchLibrary(shim, identity, near));
+        if (!fetching.has(identity)) {
+            const fetched = fetchLibrary(shim, identity, near).then((library) => libraries.set(identity, library));
+            fetching.set(identity, fetched.finally(() => fetching.delete(identity)));
+        }
+        await fetching.get(identity);
     }
     return libraries.get(identity);
 }
 
+// The libraries being fetched, by identity: a second asker waits for the first's.
+const fetching = new Map();
+
 /**
- * Fetches and compiles the library named identity from beside near, refusing
- * one whose bytes do not hash to its name. The compile streams, which lets the
- * browser keep the compiled code for the next page that fetches the same
- * library.
+ * The module at url, compiled, and its bytes. The compile streams, which lets the browser keep
+ * the compiled code for the next page that fetches the same module; where it cannot (a server
+ * that says another type), the bytes compile without.
  */
-async function fetchLibrary(shim, identity, near) {
-    const url = new URL(shim.library_file_name(identity), near);
+export async function fetchModule(url) {
     const response = await fetch(url);
     if (!response.ok) {
-        throw new Error(`the library ${url} could not be fetched: ${response.status}`);
+        throw new Error(`${url} could not be fetched: ${response.status}`);
     }
     const [bytes, compiled] = await Promise.all([
         response.clone().arrayBuffer(),
         WebAssembly.compileStreaming(response).catch(() => null),
     ]);
+    return { module: compiled ?? (await WebAssembly.compile(bytes)), bytes };
+}
+
+/**
+ * Fetches and compiles the library named identity from beside near, refusing
+ * one whose bytes do not hash to its name.
+ */
+async function fetchLibrary(shim, identity, near) {
+    const { module, bytes } = await fetchModule(new URL(shim.library_file_name(identity), near));
     await checkLibrary(shim, bytes, identity);
-    const module = compiled ?? (await WebAssembly.compile(bytes));
     const memory = importedMemory(bytes);
     release(bytes);
     return { module, memory };

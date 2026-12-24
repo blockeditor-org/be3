@@ -1534,8 +1534,14 @@ async fn fetched(url: &str) -> Result<JsValue, String> {
     JsFuture::from(bytes).await.map_err(unread)
 }
 
-/// The module at `url`, compiled as it streams, and its bytes, as an ArrayBuffer.
+/// The module at `url`, compiled as it streams, and its bytes, as an ArrayBuffer: the one the page
+/// began to compile ahead (be-wasm-guest-host's `ahead`), if it did.
 async fn compiled(url: &str) -> Result<(WebAssembly::Module, JsValue), String> {
+    if let Some(ahead) = be_wasm_guest_host::web::ahead(url) {
+        let ahead = JsFuture::from(ahead).await.map_err(|error| describe(&error))?;
+        let field = |key: &str| be_wasm_guest_host::web::get(&ahead, key);
+        return Ok((field("module").unchecked_into(), field("bytes")));
+    }
     let response = answered(url).await?;
     let bytes = response
         .clone()

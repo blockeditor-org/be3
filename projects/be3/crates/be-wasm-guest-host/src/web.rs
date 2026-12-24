@@ -42,7 +42,7 @@ pub struct Grants {
 /// The module a worker runs.
 pub enum Code<'a> {
     /// The one at this URL, which the worker fetches and compiles, so the browser keeps its
-    /// compiled code beside what it fetched.
+    /// compiled code beside what it fetched, unless the page did ahead of it (`ahead`).
     Url(&'a str),
     /// One compiled already (be-wasm-sandbox-host's `compile`), and the pages, initial and
     /// maximum, of the memory it imports, if it does.
@@ -114,8 +114,17 @@ impl<P: Pictures> WebGuest<P> {
     ) -> Result<Self, String> {
         let message = message("start");
         set(&message, "limit", &(memory_limit as f64).into());
+        let transfer = js_sys::Array::new();
         match code {
-            Code::Url(url) => set(&message, "url", &absolute(url).into()),
+            Code::Url(url) => {
+                let url = absolute(url);
+                if let Some(compiled) = ahead(&url) {
+                    let port = hand_on(compiled)?;
+                    set(&message, "ahead", &port);
+                    transfer.push(&port);
+                }
+                set(&message, "url", &url.into());
+            }
             Code::Compiled { module, memory } => {
                 set(&message, "module", module);
                 if let Some((initial, maximum)) = memory {
@@ -130,7 +139,6 @@ impl<P: Pictures> WebGuest<P> {
         }
         let mut files = None;
         let mut audio = None;
-        let transfer = js_sys::Array::new();
         match runs {
             Runs::Pure(seed) => {
                 set(
@@ -579,6 +587,36 @@ fn keep_libraries(fetched: &JsValue) {
         }),
         None => set(&global, LIBRARIES_HELD, fetched),
     }
+}
+
+/// Takes the module at the absolute `url` that the page fetches and compiles ahead of what runs it
+/// (be-host's app.js, `prepare`), if it does: a promise of its `module` and its `bytes`.
+pub fn ahead(url: &str) -> Option<js_sys::Promise> {
+    let held = get(&js_sys::global(), "be3Ahead");
+    let held = held.dyn_ref::<js_sys::Map>()?;
+    let compiled = held.get(&url.into()).dyn_into().ok()?;
+    held.delete(&url.into());
+    Some(compiled)
+}
+
+/// The port a worker hears what `compiled` (`ahead`) comes to on, or its `error`.
+fn hand_on(compiled: js_sys::Promise) -> Result<web_sys::MessagePort, String> {
+    let channel = web_sys::MessageChannel::new()
+        .map_err(|_| "the page has no MessageChannel".to_owned())?;
+    let (port, failing) = (channel.port1(), channel.port1());
+    let done = Closure::once_into_js(move |compiled: JsValue| {
+        let moved = js_sys::Array::of1(&get(&compiled, "bytes"));
+        let _ = port.post_message_with_transferable(&compiled, &moved);
+    });
+    let failed = Closure::once_into_js(move |error: JsValue| {
+        let message = js_sys::Object::new();
+        set(&message, "error", &get(&error, "message"));
+        let _ = failing.post_message(&message);
+    });
+    let then: js_sys::Function = get(&compiled, "then").unchecked_into();
+    then.call2(&compiled, &done, &failed)
+        .map_err(|_| "the module the page compiles could not be waited for".to_owned())?;
+    Ok(channel.port2())
 }
 
 fn spawn() -> Result<web_sys::Worker, String> {

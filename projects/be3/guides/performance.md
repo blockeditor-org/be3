@@ -233,6 +233,9 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   reports the apps in use in `frame-done.apps-in-use`, be-host keeps them in its state
   (`warm_apps`) and hands them back at the next start (`host.warm-apps`). What an app sends the
   stack before the root reaches it waits until it does (`Embedded::forward`).
+- The page fetches and compiles its root, the libraries that is linked to and the block stack's
+  module while it does the host's own (`prepare` in `web/app.js`, called by host.js), and hands them
+  on as they are asked for (`be_wasm_guest_host::web::ahead`).
 - On the page the root starts those apps too, once it linked. Chromium keeps the compiled code of a
   module fetched from the bundle only if it compiled as it streamed (`WebAssembly.compileStreaming`),
   so the host, the root, the libraries and every app are compiled so. The service worker (`web/sw.js`)
