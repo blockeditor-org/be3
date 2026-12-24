@@ -107,10 +107,13 @@ along)`, which the host signs as the app's (only the type's own app may
 append; another app's append is answered with an error), with what goes along
 with it (`be_block_content::Along`: the push it announces, the entry it takes
 back), `take_appended` for where each went (its entry's id, and its place once
-the server took it), `read_log(from, limit)`, `log_size`, and `with_log`, which
+the server took it), `read_log(from, limit)`, `log_size`, `log_unread`, and `with_log`, which
 reads the latest entries heard or read (up to `editor::LOG_HELD`, and all from
 where it paged back to) in the log's
-order, each with who signed it. What is sending is `with_kept`: the entries
+order, each with who signed it. The newest (`from` none) are those the device
+kept, at once; what the server has past them follows as what is appended later
+does. Where the device kept none and cannot read them, `log_unread` says so,
+until they come by themselves once it can. What is sending is `with_kept`: the entries
 this device appended that the server has not taken, from its own appends and
 from what each read tells (`LogPage::kept`, which the host reads from the
 device's outbox), so it survives the editor and the host opening again; what

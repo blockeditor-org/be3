@@ -251,6 +251,14 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
         projection.live.log_size()
     }
 
+    /// Whether the log cannot be read now (`LiveContent::log_unread`), subscribing the running
+    /// computation.
+    pub fn log_unread(&self) -> bool {
+        let projection = self.inner();
+        projection.announced.track();
+        projection.live.log_unread()
+    }
+
     /// Reads the entries this device appended that the server has not taken yet
     /// (`LiveContent::with_kept`), subscribing the running computation to them.
     pub fn with_kept<R>(

@@ -1578,7 +1578,7 @@ impl EditorHost {
             | ToEditor::Range { .. }
             | ToEditor::PartPut { .. }
             | ToEditor::Appended { .. }
-            | ToEditor::Logged(_)
+            | ToEditor::Logged { .. }
             | ToEditor::Refused(_)
             | ToEditor::LogRead { .. }
             | ToEditor::Lacking { .. }

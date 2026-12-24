@@ -177,6 +177,9 @@ struct Inner {
     refuse_appends: Option<String>,
     /// Why part reads fail, while they do (`refuse_reads`).
     refuse_reads: Option<String>,
+    /// Whether the device kept nothing of the logs and cannot reach the server for them
+    /// (`refuse_log_reads`).
+    refuse_log_reads: bool,
     /// The appends the server refused that the device keeps until let go: each block, entry
     /// id, bytes and why.
     not_appended: Vec<(Option<Uuid>, Uuid, Vec<u8>, String)>,
@@ -260,6 +263,7 @@ impl Default for Inner {
             held_appends: Vec::new(),
             refuse_appends: None,
             refuse_reads: None,
+            refuse_log_reads: false,
             not_appended: Vec::new(),
             appends: 0,
             logged: Vec::new(),
@@ -633,9 +637,10 @@ impl Inner {
                         payload: bytes.clone(),
                     })
                     .collect();
+                let unread = self.refuse_log_reads;
                 let page = be_sdk_type_guest::api::LogPage {
-                    size: log.len() as u64,
-                    items,
+                    size: (!unread).then_some(log.len() as u64),
+                    items: if unread { Vec::new() } else { items },
                     kept,
                     refused: self.refused_entries(block),
                 };
@@ -899,8 +904,9 @@ impl Inner {
     /// Hands each replica the entries its log took since this was last called.
     fn deliver_logged(&mut self) {
         for (replica, items) in std::mem::take(&mut self.logged) {
+            let size = items.last().map_or(0, |last| last.seq + 1);
             self.on_replica(replica, |replica, host| {
-                replica.logged(host, items);
+                replica.logged(host, size, items);
             });
         }
     }
@@ -1543,6 +1549,23 @@ impl ContentStore {
     /// not answer for now (a part not reached yet) answers.
     pub fn refuse_reads(&self, why: Option<&str>) {
         self.0.borrow_mut().refuse_reads = why.map(str::to_owned);
+    }
+
+    /// Fails reads of signed logs, as on a device that is offline and never read them, or ends
+    /// that: the replicas hear the logs, as the host reads them once it reaches the server.
+    pub fn refuse_log_reads(&self, refuse: bool) {
+        let mut inner = self.0.borrow_mut();
+        inner.refuse_log_reads = refuse;
+        if refuse {
+            return;
+        }
+        let logs: Vec<_> = inner
+            .blocks
+            .values()
+            .filter_map(|held| Some((held.replica?, held.log.clone())))
+            .collect();
+        inner.logged.extend(logs);
+        inner.deliver_logged();
     }
 
     /// Has the server refuse appends to signed logs, saying `why`, until called with none.

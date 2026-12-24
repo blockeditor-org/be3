@@ -18,6 +18,9 @@ use crate::{
     refs::{Appending, KeptLogHead, Op, RefusedEntry, Unsealed},
 };
 
+/// Why a log this device kept nothing of cannot be read without the server.
+const NOT_READ: &str = "this device kept none of the log";
+
 /// Where an entry `Peer::append` made went.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Appended {
@@ -710,7 +713,8 @@ impl<S: ObjectStore> Peer<S> {
     /// its proof ties it to the head it names and that head extends the one this device kept;
     /// then the head and the entries are kept, and opened, the block's keys asked for once if
     /// one is missing. Offline, for a local account, and for a held log (`Peer::log_held`), what
-    /// this device kept, from `from` up to the first entry it does not hold.
+    /// this device kept, from `from` up to the first entry it does not hold: fails for a log this
+    /// device never read, unless the server cannot have it either (`Peer::creating`).
     pub async fn read_log(
         &self,
         block: Uuid,
@@ -719,16 +723,17 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<LogRead, ClientError> {
         let kept = self.refs.log_head(block);
         if self.local || !self.is_attached() || self.log_held(block) {
-            let head = kept.map_or_else(
-                || LogHead {
-                    size: 0,
-                    root: Hash::from_bytes(merkle::empty_root()),
-                },
-                |kept| LogHead {
+            let head = match kept {
+                Some(kept) => LogHead {
                     size: kept.size,
                     root: Hash::from_bytes(kept.root),
                 },
-            );
+                None if self.local || self.creating(block) => LogHead {
+                    size: 0,
+                    root: Hash::from_bytes(merkle::empty_root()),
+                },
+                None => return Err(ClientError::Disconnected(NOT_READ.to_owned())),
+            };
             let entries = self.refs.log_entries(block, from, limit as usize);
             return Ok(LogRead {
                 head,
@@ -1129,17 +1134,43 @@ impl<S: ObjectStore> Peer<S> {
 
     /// The latest `count` entries of `block`'s signed log, read as `read_log` reads (and
     /// following the log): the page before the length this device last heard, in one read while
-    /// the log is still that long, else the page before the length that read named.
+    /// the log is still that long, else the page before the length that read named. Offline it
+    /// fails where this device holds none of them.
     pub async fn read_log_tail(&self, block: Uuid, count: u32) -> Result<LogRead, ClientError> {
         let before = |end: u64| end.saturating_sub(u64::from(count));
         let kept = self.refs.log_head(block).map(|kept| kept.size);
         let from = kept.map_or(u64::MAX, before);
         let read = self.read_log(block, from, count).await?;
         let end = read.head.size;
-        match kept == Some(end) || end == 0 {
-            true => Ok(read),
-            false => self.read_log(block, before(end), count).await,
+        // The page holds them all while the log is that long, or grew and is short.
+        let first = read.entries.first().map(|first| first.entry.seq);
+        let last = read.entries.last().map(|last| last.entry.seq + 1);
+        let read = match end == 0 || last == Some(end) && first <= Some(before(end)) {
+            true => read,
+            false => self.read_log(block, before(end), count).await?,
+        };
+        match end > 0 && read.entries.is_empty() {
+            true => Err(ClientError::Disconnected(NOT_READ.to_owned())),
+            false => Ok(read),
         }
+    }
+
+    /// The latest entries of `block`'s signed log as this device kept them, at most `count`,
+    /// without asking the server: none if it does not hold the last it knows of.
+    pub fn kept_log_tail(&self, block: Uuid, count: u32) -> Option<LogRead> {
+        let kept = self.refs.log_head(block)?;
+        let entries = self.refs.log_tail(block, kept.size, count as usize);
+        (!entries.is_empty()).then(|| LogRead {
+            head: LogHead {
+                size: kept.size,
+                root: Hash::from_bytes(kept.root),
+            },
+            entries: entries
+                .into_iter()
+                .map(|entry| self.opened(block, entry))
+                .collect(),
+            proof_hashes: 0,
+        })
     }
 
     /// The head of `block`'s signed log this device last verified: every head the server

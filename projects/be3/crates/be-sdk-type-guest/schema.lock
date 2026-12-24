@@ -185,6 +185,10 @@ struct ToEditor#LogRead
   1 token
   2 result
 
+struct ToEditor#Logged
+  1 size
+  2 items
+
 struct ToEditor#PartPut
   1 token
   2 result

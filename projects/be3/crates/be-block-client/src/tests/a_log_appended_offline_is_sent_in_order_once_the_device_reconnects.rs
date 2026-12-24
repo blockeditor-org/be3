@@ -44,10 +44,10 @@ async fn a_log_appended_offline_is_sent_in_order_once_the_device_reconnects() {
         }
     }
     assert_eq!(offline.pending().operations, 3);
-    assert_eq!(
-        offline.read_log(chat, 0, 10).await.unwrap().head.size,
-        0,
-        "offline, the log is what this device verified, which is nothing of it yet"
+    let read = offline.read_log(chat, 0, 10).await;
+    assert!(
+        read.is_err_and(|error| error.is_unreachable()),
+        "this device never read the log, so offline it cannot say what it holds"
     );
 
     harness.reconnect(&offline, owner.token()).await;

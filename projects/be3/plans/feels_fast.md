@@ -88,6 +88,8 @@ Started again with a large canvas open, the app shows its folder and the canvas 
 store indexes what was imported for another 16 s.
 
 - Find what the first screen waits for, and show it from what this device holds.
+- A new session writes its dock's layout twice as it starts, empty and then with the files: once
+  costs a round less.
 - Hold: the calls answered before the first listing is, which do not grow with what waits.
 
 ### 2. Opening anything is under 100 ms again
@@ -98,7 +100,8 @@ openings are being taken out separately; this step takes out the waiting.
 
 The rounds of opening a document again from the files, one after another, as the root's passes take
 them under a stopped clock (four for a text or a canvas, five for a chat; be-host-tests'
-`opening_a_document_again_takes_few_passes_of_the_root` holds them at six):
+`opening_a_document_again_takes_few_passes_of_the_root` holds them at seven, one of them the empty
+frame after):
 
 1. The files ask the stack to open the block, and the workspace hears it from the stack.
 2. The workspace adds the tab and declares its dock; the root's dock hosts it and asks for the
@@ -110,8 +113,8 @@ them under a stopped clock (four for a text or a canvas, five for a chat; be-hos
    bodies; the workspace places the app's in them; and the app hears where its dock went and draws
    its tab and bars there. The placer hears of the child's state (`child-statuses`) through the stack.
 4. The root draws what came of the last answers. A chat asks for its log's newest page once its
-   content is there, one pass more, and waits for the server for it, twice if the log grew since
-   this device last read it (`read_log_tail`), though the page this device keeps could show first.
+   content is there, one pass more: what this device kept of it, or the server's where it kept
+   none.
 
 A root's own dock hosting the workspace's costs two of the rounds in 2 and 3: the dock hosts what is
 declared, and only then are its bodies asked for and placed.

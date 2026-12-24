@@ -574,29 +574,17 @@ impl Root {
     /// asked for a frame for `time`, which waits for them until the frame's deadline at the
     /// latest. The layers showing its screen and its children where it placed them.
     pub(super) async fn session_frame(&self, time: Duration) -> Vec<Layer> {
-        let draws = self.asked_draws().await;
-        let mut deadline = std::pin::pin!(host::deadline());
-        for round in 0..FRAME_ROUNDS {
-            let mut apps = self.session_apps();
-            // First every app, then those just told something.
-            if round > 0 {
-                apps.retain(Embedded::retold);
-            }
-            if apps.is_empty() {
-                break;
-            }
-            let in_time = be_sdk_root::frames(apps, time, deadline.as_mut()).await;
-            // What the editors placed in the frames just awaited is settled before it is drawn,
-            // as be-host lays out again with its apps' answers in the frame they answer: settled
-            // only from what had come by the frame's start, a child would show where it is placed
-            // now in this frame or the next by how soon its placer's app answered on its thread.
-            self.settle_session(time, draws);
-            // What that told an app is drawn in this frame too, while it has time left: a child
-            // at the size its placer gives it now, a tab's body with its tab.
-            if !in_time {
-                break;
-            }
+        if self.session_editor().is_none() {
+            return Vec::new();
         }
+        let draws = self.asked_draws().await;
+        let deadline = std::pin::pin!(host::deadline());
+        // What the editors placed in the frames just awaited is settled before it is drawn, as
+        // be-host lays out again with its apps' answers in the frame they answer: settled only
+        // from what had come by the frame's start, a child would show where it is placed now in
+        // this frame or the next by how soon its placer's app answered on its thread.
+        let settle = || self.settle_session(time, draws);
+        be_sdk_root::frame_rounds(|| self.session_apps(), settle, time, deadline).await;
         let mut session = self.session.borrow_mut();
         let Some(Session {
             state: Showing::Running(hosted),
@@ -1006,15 +994,6 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         shown: be_sdk_api::EditorShown::default(),
     }
 }
-
-/// How often one frame of the root asks its apps for theirs at most: every app once, then those the
-/// answers had it tell something, each round within the frame's one deadline. As many as a tab
-/// opening in a joined dock takes from its placer's word (its placer hosts it, its body is placed
-/// there, and its own editor draws the body), so apps that answer each other for ever do not hold
-/// the frame: the next has them answer on. What comes of the apps' calls to the host and the
-/// stack, a round cannot wait for: for those the host steps the whole root again (`ROOT_PASSES` in
-/// be-host's root.rs).
-const FRAME_ROUNDS: usize = 4;
 
 /// The session's notice: its app loading, or why it shows nothing with Reload when it can
 /// start again, as be-host's `app_view` shows them (its `Notices` and `CrashNotice`).

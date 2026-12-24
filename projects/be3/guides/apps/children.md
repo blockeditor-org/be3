@@ -84,7 +84,9 @@ Docks join as Docks across apps, below, says: the outermost
 `Children` holds one be-sdk-app-host `Docks` for every editor it shows, hears
 what each app's docks say once its placements are in (`Embedded::take_docks`),
 and tells each editor what the docks have for it
-(`SurfaceEvent::Docks`), ahead of the `draw` it lays that out in. A child placed in a dock tab's body is asked for its frame
+(`SurfaceEvent::Docks`), ahead of the `draw` it lays that out in; an app that
+has yet to draw what it was told last hears the latest alone, once it did
+(`Embedded::tell_docks`). A child placed in a dock tab's body is asked for its frame
 `docked`, and stays open while the dock hosting it keeps it, placed or not. The
 bodies of a joined dock's tabs and bars the outermost dock places
 (`ChildContent::DockTab`) are shown as the owning editor's views, each another
