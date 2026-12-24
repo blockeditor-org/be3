@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use be_block_content::{BlockContent, ContentError, Signer};
+use be_block_content::{BlockContent, BlockMetadata, ContentError, Signer};
 use be_block_graph::BlockParent;
 use be_block_protocol::Listing;
 use be_block_store::{ChunkerConfig, MemoryStore, ObjectStore, StoreError};
@@ -133,7 +133,9 @@ mod a_contacts_row_a_new_phrase_could_not_seal_again_outlasts_it;
 mod a_contacts_seal_waits_on_a_log_short_of_what_was_kept;
 mod a_creation_another_device_of_the_account_made_first_keeps_its_root;
 mod a_creation_discarded_unsent_lets_its_root_go;
+mod a_creation_sent_while_its_scope_is_rotated_ends_under_the_new_epoch;
 mod a_creation_the_server_refuses_is_set_aside_and_nothing_waits_behind_it;
+mod a_creation_waiting_as_its_scope_is_outdated_goes_up_under_a_new_epoch;
 mod a_data_key_a_revoked_member_makes_up_is_never_written_under;
 mod a_debug_print_shows_no_key;
 mod a_definition_the_server_refuses_leaves_the_block_as_the_server_has_it;
@@ -246,6 +248,7 @@ mod a_merge_left_waiting_is_sent_once_the_device_reconnects;
 mod a_merge_on_a_local_commit_under_a_made_up_key_is_set_aside_not_uploaded;
 mod a_merge_sealed_on_a_commit_sealed_again_meanwhile_holds_the_replacements_objects;
 mod a_move_refused_to_an_editor_drops_only_the_move;
+mod a_name_given_offline_is_sealed_again_once_its_scope_is_outdated;
 mod a_new_device_opens_a_company_organization_from_the_pin_in_the_accounts_block;
 mod a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_administer;
 mod a_new_phrase_leaves_the_old_one_unable_to_read_the_accounts_next_commit;
@@ -284,6 +287,9 @@ mod a_redaction_made_while_a_device_was_away_is_told_as_it_reconnects;
 mod a_refused_move_with_a_definition_behind_it_puts_the_block_back_at_once;
 mod a_relay_sealed_under_another_blocks_key_is_refused;
 mod a_removal_a_read_of_another_log_shows_landed_joins_what_a_withheld_log_already_awaits;
+mod a_renewal_covers_a_block_moved_offline_into_an_unsent_folder;
+mod a_renewal_covers_a_block_set_aside_as_someone_elses;
+mod a_renewal_covers_a_block_whose_creation_the_server_took_unheard;
 mod a_reordered_reference_list_keeps_its_new_order;
 mod a_request_fails_once_a_ping_goes_unanswered;
 mod a_request_on_a_link_gone_silent_fails_without_waiting_for_the_idle_ping;
@@ -412,6 +418,7 @@ mod commits_made_offline_by_a_fast_clock_are_sent_once_the_device_connects;
 mod contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase;
 mod contents_read_together_match_what_each_block_saved;
 mod devices_shown_two_logs_find_the_fork_when_they_compare_heads;
+mod discarding_a_folder_the_server_never_had_discards_what_was_made_in_it;
 mod edits_sealed_offline_are_published_when_the_device_reconnects;
 mod edits_to_a_block_whose_access_was_lost_wait_aside_until_it_returns;
 mod entries_the_server_takes_no_more_of_for_now_are_each_read_a_few_times;
@@ -426,6 +433,7 @@ mod making_a_block_whose_log_this_device_holds_keeps_its_root;
 mod metadata_is_sealed_on_the_server_and_opened_by_members;
 mod metadata_that_does_not_decode_is_an_error_rather_than_blank;
 mod moving_a_block_to_the_top_follows_who_may_make_workspaces;
+mod notes_made_offline_are_sent_under_the_epoch_there_is;
 mod objects_move_between_devices_and_a_bucket_directly;
 mod objects_move_through_the_servers_own_s3_endpoint;
 mod of_two_joins_of_one_block_on_their_way_only_the_newer_answers_for_the_session;
@@ -1491,6 +1499,139 @@ impl LostRevocation {
     }
 }
 
+/// A workspace `owner` shares with `member` to edit, and what a device of `member`'s kept of it
+/// before it went offline.
+struct Away {
+    harness: Harness,
+    owner: Peer<MemoryStore>,
+    member: Peer<MemoryStore>,
+    team: Uuid,
+    refs: refs::RefsDb,
+    store: MemoryStore,
+}
+
+impl Away {
+    async fn start() -> Self {
+        let harness = Harness::start().await;
+        let owner = harness.owner("owner@example.com").await;
+        let member = harness.member(&owner, "member@example.com").await;
+        let team = workspace(&owner, "Team").await;
+        let public = owner.verified_identity(member.account()).unwrap();
+        owner
+            .share(team, member.account(), Access::Edit, &public)
+            .await
+            .unwrap();
+        let away = Self {
+            harness,
+            owner,
+            member,
+            team,
+            refs: refs::RefsDb::memory(),
+            store: MemoryStore::new(),
+        };
+        let laptop = away
+            .harness
+            .device(&away.member, &away.refs, &away.store)
+            .await;
+        laptop.summary(team).await.unwrap();
+        laptop.refresh_keys(None).await.unwrap();
+        away
+    }
+
+    /// The device, started offline.
+    fn device(&self) -> Peer<MemoryStore> {
+        self.harness.offline(&self.member, &self.refs, &self.store)
+    }
+
+    async fn back(&self, device: &Peer<MemoryStore>) {
+        self.harness.reconnect(device, self.member.token()).await;
+    }
+
+    async fn grant(&self, access: Access) {
+        self.owner
+            .grant(self.team, self.member.account(), access)
+            .await
+            .unwrap();
+    }
+
+    /// Takes the member's access away and gives it back, which outdates the workspace's epoch.
+    async fn outdate(&self) {
+        self.grant(Access::View).await;
+        self.grant(Access::Edit).await;
+    }
+}
+
+/// A block named `name` made on `device`, which is offline.
+async fn made_offline<C: BlockContent>(
+    device: &Peer<MemoryStore>,
+    name: &str,
+    parent: Uuid,
+) -> Uuid {
+    device
+        .keep_creation(
+            Uuid::now_v7(),
+            C::CONTENT_TYPE,
+            BlockParent::Block(parent),
+            &BlockMetadata::named(name),
+            false,
+        )
+        .await
+        .unwrap()
+        .id
+}
+
+/// A note named `text` that says so, made on `device`, which is offline.
+async fn note_offline(device: &Peer<MemoryStore>, text: &str, parent: Uuid) -> Uuid {
+    let note = made_offline::<TextContent>(device, text, parent).await;
+    let kept = device.save(note, &TextBlock::of(text), None).await;
+    assert!(matches!(kept, Ok(Saved::Kept(_))), "{kept:?}");
+    note
+}
+
+/// Has `device` give `away`'s workspace the new epoch it is due, by making a block in it.
+async fn renew(away: &Away, device: &Peer<MemoryStore>) {
+    let before = epochs(device, away.team);
+    device
+        .create::<TextContent>(BlockParent::Block(away.team))
+        .await
+        .expect("the workspace gets a new epoch, and a block is made in it");
+    assert!(epochs(device, away.team) > before, "no epoch was made");
+}
+
+/// Checks that the name and content the server has of `block` are sealed under its newest key,
+/// one of the newest epoch of `away`'s workspace.
+async fn served_under_current_keys(away: &Away, block: Uuid) {
+    let reader = away
+        .harness
+        .device(&away.owner, &refs::RefsDb::memory(), &MemoryStore::new())
+        .await;
+    reader.refresh_keys(None).await.unwrap();
+    let served = reader.summary(block).await.unwrap();
+    let key = served.key.expect("the server names its key");
+    assert!(
+        !reader.key_outdated(block, key).await.unwrap(),
+        "its key is of an outdated epoch"
+    );
+    assert_eq!(
+        be_block_store::sealed_key(&served.metadata).unwrap(),
+        key,
+        "its name is sealed under another key"
+    );
+    if let Some(head) = served.head {
+        reader.fetch_history(head).await.unwrap();
+        assert_eq!(
+            reader.commits().vault().sealed_under(head.hash()).unwrap(),
+            key,
+            "its content is sealed under another key"
+        );
+    }
+}
+
+/// How many epochs `device` holds of `block`'s scope.
+fn epochs(device: &Peer<MemoryStore>, block: Uuid) -> usize {
+    device.keys().keys_of(block, KeyKind::Scope).len()
+}
+
 /// A second device of `like`, connected through a fault relay in front of the server, with its
 /// keys refreshed, and the relay.
 async fn relayed_device(
@@ -1555,6 +1696,36 @@ async fn lose_write<T>(
         relay.cut();
     });
     relay.hold_requests(false);
+    sent
+}
+
+/// Runs `sending`, on a device connected through `relay`, cutting the connection once the server
+/// answered the first write that makes a block, before the device hears it.
+async fn lose_answer<T>(
+    relay: &Arc<be_block_fault_relay::Relay>,
+    sending: impl std::future::Future<Output = T>,
+) -> T {
+    let answering = Arc::downgrade(relay);
+    let mut made = relay.count(move |method, args| {
+        let makes = method == be_block_protocol::server::__args::SERVER_WRITE
+            && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args)
+                .is_some_and(|written| {
+                    written
+                        .ops
+                        .iter()
+                        .any(|op| matches!(op, be_block_protocol::Op::CreateBlock { .. }))
+                });
+        if makes && let Some(relay) = answering.upgrade() {
+            relay.hold_answers(true);
+        }
+        makes
+    });
+    let (sent, ()) = tokio::join!(sending, async {
+        let _ = made.wait_for(|made| *made > 0).await;
+        relay.held_beyond(0).await;
+        relay.cut();
+    });
+    relay.hold_answers(false);
     sent
 }
 

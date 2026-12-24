@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use be_block_graph::{Access, BlockParent};
 use be_block_keys::RecoveryPublic;
 use be_block_protocol::{
-    BlockSummary, ErrorCode, KeyKind, KeySet, KeyWork, Member, OrganizationRole,
+    BlockSummary, ErrorCode, KeyKind, KeySet, KeyWork, Listing, Member, OrganizationRole,
 };
 use be_block_store::ObjectStore;
 use uuid::Uuid;
@@ -372,28 +372,33 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub(super) async fn rotate(&self, root: Uuid) -> Result<(), ClientError> {
-        let top = self.summary(root).await?;
+        // As the server has the tree, without what waits here (`Peer::with_outbox`): it takes a
+        // rotation only whole, so a block it has is given its keys though its creation waits
+        // here too, its answer lost or its id taken by someone else, or a move of it does, and
+        // one it does not have is given none.
+        let top = self.asked_summary(root).await?;
+        self.note(&top);
         let mut walked = vec![top.clone()];
         let mut level = vec![top.id];
         while !level.is_empty() {
             let children = futures_util::future::try_join_all(
                 level
                     .iter()
-                    .map(|id| self.children(BlockParent::Block(*id))),
+                    .map(|id| self.list_online(Listing::Children(BlockParent::Block(*id)))),
             )
             .await?;
             let children: Vec<BlockSummary> = children
                 .into_iter()
-                .flatten()
-                // The server takes no keys of a block it does not have: one that waits in the
-                // outbox, and what is in it, keeps the keys it goes with.
-                .filter(|child| child.access.can_view() && !self.uncreated(child.id))
+                .flat_map(|(_, children)| children)
+                .filter(|child| child.access.can_view())
                 .collect();
             level = children.iter().map(|child| child.id).collect();
             walked.extend(children);
         }
-        self.refresh_keys(Some(walked.iter().map(|node| node.id).collect()))
-            .await?;
+        let served = self
+            .read_keys(Some(walked.iter().map(|node| node.id).collect()))
+            .await?
+            .served;
         // Each key goes under the key of a block the signed parent records place it under, never
         // one the server only lists it below: the top under the scope or parent
         // its summary names, walked up once, and each block below placed under the one that
@@ -482,7 +487,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             let under = current(&fresh, node_scope)?;
             for row in self.keys.keys_of(node.id, KeyKind::Data) {
-                if self.keys.trusted(row.id) {
+                if served.contains(&row.id) && self.keys.trusted(row.id) {
                     keys.wrapped.push(self.keys.wrap(row.id, under)?);
                 }
             }

@@ -47,7 +47,7 @@ async fn a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one() {
     assert_ne!(back.sealing_key(revoked.note).await.unwrap(), made_up);
     assert!(back.is_unsent(revoked.note));
 
-    assert!(back.discard_unsent(revoked.note).unwrap());
+    assert_eq!(back.discard_unsent(revoked.note).unwrap(), [revoked.note]);
     let head = back.summary(revoked.note).await.unwrap().head;
     assert_eq!(head, Some(since));
     back.hold(

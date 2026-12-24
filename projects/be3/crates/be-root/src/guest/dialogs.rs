@@ -1407,6 +1407,7 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
     };
     let counted = [
         Some(why),
+        of(edit.made_in, "file made in it", "files made in it"),
         of(edit.kept_edits, "unsaved edit", "unsaved edits"),
         of(edit.entries, "unsent message", "unsent messages"),
     ];
@@ -1421,6 +1422,11 @@ fn restorable(edit: &UnsentEdit) -> bool {
 /// What discarding `edit` lets go of, in words.
 fn discarded(edit: &UnsentEdit) -> String {
     let name = edit_name(edit);
+    match edit.made_in {
+        0 => {}
+        1 => return format!("{name} and the file made in it"),
+        files => return format!("{name} and the {files} files made in it"),
+    }
     match (&edit.aside, edit.entries) {
         (Some(SetAside::Entries), _) => format!("what was written in {name} but not sent"),
         (_, 0) => format!("the edits to {name}"),
