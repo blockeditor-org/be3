@@ -570,7 +570,38 @@ pub(super) struct Parting {
     moving: Signal<Rc<HashMap<u64, Moving>>>,
     /// What the last layout drew, and the area it drew in.
     drawn: Stored<std::cell::RefCell<(Rect, HashMap<u64, Rect>)>>,
+    /// How much larger each item comes to rest than the last layout drew it.
+    grows: Grows,
+    /// The pane its tree is in, of a tree around it.
+    within: Option<Springing>,
     frames: Animation,
+}
+
+type Grows = Stored<std::cell::RefCell<HashMap<u64, Vec2>>>;
+
+/// The pane a part of the dock is built in, by which the part knows how far that is from its size
+/// at rest.
+#[derive(Clone, Copy)]
+pub(super) struct Springing {
+    grows: Grows,
+    leaf: LeafId,
+}
+
+impl Springing {
+    pub(super) fn new(parting: Parting, leaf: LeafId) -> Self {
+        Self {
+            grows: parting.grows,
+            leaf,
+        }
+    }
+
+    /// How much larger the pane comes to rest than the layout under way draws it, which laid the
+    /// pane out before what is in it.
+    fn grows(&self) -> Vec2 {
+        let key = super::leaf_key(self.leaf);
+        let grows = self.grows.with(|grows| grows.borrow().get(&key).copied());
+        grows.unwrap_or_default()
+    }
 }
 
 impl Parting {
@@ -595,6 +626,8 @@ impl Parting {
         Self {
             moving,
             drawn: store(std::cell::RefCell::new((Rect::ZERO, HashMap::default()))),
+            grows: store(std::cell::RefCell::default()),
+            within: use_context(),
             frames,
         }
     }
@@ -667,6 +700,19 @@ impl Parting {
                 None => (key, rect),
             })
             .collect();
+        let grows = self.within.map_or(Vec2::ZERO, |within| within.grows());
+        let grown: HashMap<u64, Vec2> = match moving.is_empty() && grows == Vec2::ZERO {
+            true => HashMap::default(),
+            false => {
+                let area = Rect::from_min_size(area.min, area.size() + grows);
+                let rests = targets(shape, target, area, (thickness, reach));
+                let sizes = rests.iter().zip(&drawn);
+                sizes
+                    .map(|((key, rests), (_, drawn))| (*key, rests.size() - drawn.size()))
+                    .collect()
+            }
+        };
+        self.grows.with(|held| *held.borrow_mut() = grown);
         self.drawn.with(|held| {
             *held.borrow_mut() = (area, drawn.iter().copied().collect());
         });
@@ -762,10 +808,12 @@ fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
 }
 
 /// Lays a pane's panel out at the size it had when a carry of the dock was lifted, until the
-/// carry ends, clipped by the pane as it moves: resizing a panel each frame would lay out and
-/// present every app and program in it again (projects/be3/guides/apps/runtime.md, Settling).
+/// carry ends, then at the size it has once the panes come to rest, clipped by the pane as it
+/// moves: resizing a panel each frame would lay out and present every app and program in it again
+/// (projects/be3/guides/apps/runtime.md, Settling).
 #[component]
 pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
+    let within = use_context::<Springing>();
     let held = create_signal(None::<Vec2>);
     let canvas = NodeRef::new();
     // A carried tool bar only opens and closes bands, so the panels beside them resize then.
@@ -784,7 +832,15 @@ pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
     let arrangement = create_memo(move || {
         let held = held.get();
         Some(CanvasArrangement::new(move |size| {
-            vec![(0, Rect::from_min_size(Pos2::ZERO, held.unwrap_or(size)))]
+            let grows = within.map_or(Vec2::ZERO, |within| within.grows());
+            let size = held.unwrap_or_else(|| match grows == Vec2::ZERO {
+                true => size,
+                false => Vec2::new(
+                    (size.x + grows.x).round(),
+                    (size.y + grows.y).round(),
+                ),
+            });
+            vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
     });
     let built = view! {

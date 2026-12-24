@@ -545,8 +545,8 @@ impl Root {
         asks
     }
 
-    /// Whether a window of the root's dock is being moved or resized.
-    pub(super) fn carries_window(&self) -> bool {
+    /// Whether what shows in the root's dock is on its way somewhere (`DockHostLayout::carries`).
+    pub(super) fn dock_carries(&self) -> bool {
         let dock = self.dock.borrow();
         dock.as_ref().is_some_and(|dock| dock.held.carries.get())
     }
