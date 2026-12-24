@@ -11,7 +11,6 @@ fn restore() -> DockRequest {
             items: Vec::new(),
             focus: None,
         },
-        homes: Vec::new(),
         bars: Vec::new(),
         outside: Vec::new(),
         unlocked: Vec::new(),

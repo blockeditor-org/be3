@@ -99,7 +99,6 @@ pub(super) fn restore() -> DockRequest {
             items: vec![pane(0, "nested/inner", true), tab(1, nested_tab())],
             focus: None,
         },
-        homes: Vec::new(),
         unlocked: Vec::new(),
         compact: Vec::new(),
         auto_hidden: Vec::new(),

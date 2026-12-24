@@ -67,7 +67,6 @@ fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
     let hosted = DockHosted {
         layout: DockLayout {
             tree: spliced.tree.clone(),
-            homes: Vec::new(),
             unlocked: Vec::new(),
             compact: Vec::new(),
             auto_hidden: Vec::new(),

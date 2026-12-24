@@ -120,7 +120,6 @@ pub(super) fn hosted(
     DockUpdate::Hosted(Some(DockHosted {
         layout: DockLayout {
             tree: DockTree { items, focus: None },
-            homes: Vec::new(),
             unlocked: Vec::new(),
             compact: Vec::new(),
             auto_hidden: Vec::new(),

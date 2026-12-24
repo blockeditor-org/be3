@@ -59,18 +59,16 @@ fn a_tab_hosting_one_bare_pane_stays_locked_in_its_area() {
         "so the group it stands as stays in that tab's area"
     );
     let place = state.lock_of(leaf).expect("its pane is in a locked place");
-    assert_eq!(
-        state.home(TabId::new(2)),
-        Some(place.clone()),
-        "its pane's grip locks the place of the tab it stands for"
-    );
+    let window = DockDrop::Window {
+        pos: Pos2::new(40.0, 40.0),
+    };
     state.set_locked(place, false);
     assert!(
         !state.is_tab_locked(TabId::new(2)),
-        "unlocking it unlocks the group's place"
+        "unlocking it frees it"
     );
     assert!(
-        state.admits(Entry::Group(group), files),
+        state.admits(Entry::Group(group), window),
         "and lets the group leave"
     );
 }
