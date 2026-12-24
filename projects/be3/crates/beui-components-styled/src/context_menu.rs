@@ -33,7 +33,6 @@ const PADDING_HORIZONTAL: Space = Space::Lg;
 const PADDING_VERTICAL: Space = Space::Sm;
 const MENU_PADDING: Space = Space::Xs;
 const MENU_MAX_WIDTH: f32 = 400.0;
-const SUBMENU_SPACING: Space = Space::Md;
 const SHORTCUT_SPACING: Space = Space::Xl3;
 const SHEET_PADDING: Space = Space::Md;
 const MENU_ROW_SPACING: Space = Space::Xs2;
@@ -336,12 +335,12 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
             <Show value={separated}>
                 <Separator />
             </Show>
-            <Frame
-                fill={fill_color}
-                radius=Radius::Md
-                padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}
-            >
-                <List direction=Direction::Horizontal align=Align::Center spacing=SUBMENU_SPACING>
+            <Frame fill={fill_color} radius=Radius::Md padding={RowSize::Compact.padding()}>
+                <List
+                    direction=Direction::Horizontal
+                    align=Align::Center
+                    spacing={RowSize::Compact.spacing()}
+                >
                     <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                     <Show value={move || !lead.with(String::is_empty)}>
                         <Text size=TextSize::Sm color=TextColor::Muted>{lead}</Text>

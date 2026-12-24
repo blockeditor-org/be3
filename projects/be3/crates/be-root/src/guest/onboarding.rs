@@ -1077,14 +1077,9 @@ pub(super) fn AddAccountDialog(
                     <Show value={choosing}>
                         <List spacing=Space::Lg>
                             <Text color=TextColor::Muted>"Choose where to keep your account."</Text>
-                            <Frame
-                                fill=ColorRole::Surface
-                                border={Border::DEFAULT}
-                                radius=Radius::Md
-                                padding=Space::Sm
-                            >
-                                <List spacing=Space::Xs>
-                                    <Show value={has_default}>
+                            <Section grouped=true>
+                                <Show value={has_default}>
+                                    <GroupedRow>
                                         <ActionRow
                                             label={default_name}
                                             detail={default_url}
@@ -1092,7 +1087,9 @@ pub(super) fn AddAccountDialog(
                                             @test_id="account.default"
                                             on_click={move || selection.set(Some(Keeping::Default))}
                                         />
-                                    </Show>
+                                    </GroupedRow>
+                                </Show>
+                                <GroupedRow separated={has_default}>
                                     <ActionRow
                                         label="On this device"
                                         detail="A local account, stored on this device"
@@ -1100,6 +1097,8 @@ pub(super) fn AddAccountDialog(
                                         @test_id="account.local"
                                         on_click={move || selection.set(Some(Keeping::Device))}
                                     />
+                                </GroupedRow>
+                                <GroupedRow separated=true>
                                     <ActionRow
                                         label="Another server"
                                         detail="Connect using a server address"
@@ -1107,8 +1106,8 @@ pub(super) fn AddAccountDialog(
                                         @test_id="account.custom"
                                         on_click={move || selection.set(Some(Keeping::Server))}
                                     />
-                                </List>
-                            </Frame>
+                                </GroupedRow>
+                            </Section>
                         </List>
                     </Show>
                     <Show value={editing}>

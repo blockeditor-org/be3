@@ -40,8 +40,10 @@ fn a_long_collection_builds_the_rows_in_view_and_the_keyboard_reaches_the_rest()
     let under = (50..200)
         .find(|row| lists.built(*row).is_some_and(|rect| rect.contains(onto)))
         .expect("a row far down the list is under the pointer");
-    lists.harness.hover(onto + Vec2::new(0.0, 1.0));
-    lists.harness.up(onto, PointerButton::Primary);
+    let beside = lists.built(under).expect("it is built").max.y - 2.0;
+    let beside = Pos2::new(onto.x, beside);
+    lists.harness.hover(beside);
+    lists.harness.up(beside, PointerButton::Primary);
     lists.harness.settle();
     let [(1, 0, Some(after))] = lists.drops.get_untracked()[..] else {
         panic!("dropped once, among the rows: {:?}", lists.drops);

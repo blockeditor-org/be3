@@ -12,7 +12,6 @@ use uuid::Uuid;
 use crate::points::marker_color;
 
 use super::state::MapState;
-use be_sdk_beui::beui::TextAlign;
 use beui::{Align, Direction};
 
 const PREVIEW_HEIGHT: Size = Size::Custom(130.0);
@@ -289,42 +288,23 @@ fn PointRow(state: MapState, id: Uuid) -> NodeId {
     let point = create_memo(move || state.points.get().into_iter().find(|point| point.id == id));
     let label = create_memo(move || point_name(&state, point.get()));
     let swatch = create_memo(move || {
-        point
-            .get()
-            .map_or(Color32::TRANSPARENT, |point| marker_color(point.color))
+        let color = point.get()?.color;
+        Some(TextColor::Custom(marker_color(color).into()))
     });
     let element_test_id = format!("map.point.{id}");
     view! {
-        <ListRow
+        <ActionRow
             @test_id={element_test_id}
+            label
+            glyph=ICON_CIRCLE
+            glyph_color={swatch}
             on_click={move || {
                 state.select(Some(id));
                 if let Some(point) = state.points.get_untracked().iter().find(|point| point.id == id) {
                     state.centre_on(point.position);
                 }
             }}
-            on_activate={move || {}}
-        >||
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <ListItem grow=1.0>
-                    <Text overflow=Overflow::Ellipsis>{label}</Text>
-                </ListItem>
-                <Swatch color={swatch} />
-            </List>
-        </ListRow>
-    }
-}
-
-#[component]
-fn Swatch(color: Memo<Color32>) -> NodeId {
-    view! {
-        <Text
-            size=TextSize::Xs
-            color={move || TextColor::Custom(color.get().into())}
-            align=TextAlign::Center
-        >
-            <Icon glyph=ICON_CIRCLE />
-        </Text>
+        />
     }
 }
 

@@ -15,27 +15,13 @@ radius, border, translate, rotate, opacity):
 - 437 `<Frame`s, 1097 `<List`s, 760 `spacing=`, 128 `Size::Custom` and 221 private token consts;
 - a list of facts (a label over or beside a value nobody edits, such as the file tree's Inspect)
   is hand-built;
-- grouped lists are hand-built 16 times as a bordered `Frame` around `ActionRow`s;
 - empty and loading states are ad hoc.
 
-**Parallel forms:**
-- 6 row kinds: `ListRow`, `ActionRow`, `SettingsRow`, `SettingsLink`, `MenuRows`, `TableRow`. Two roles stay apart
-  (projects/be3/decisions/an_action_row_and_a_list_row_stay_two_components.md): an action row does something
-  (a button shaped as a row), a list row is an item selected in a list or collection. The rest
-  are repeats within one of those roles;
-- 3 single choices: `RadioGroup`, `SegmentedControl`, `Select`.
+**Parallel forms:** 3 single choices, `RadioGroup`, `SegmentedControl` and `Select`.
 
 ## Done means
 
-- New semantic components replace what apps rebuild, and the app code that rebuilt them is gone:
-  - for the list-row role, `Item` (label, detail, glyph, an accessory: check, value;
-    `on_activate`), replacing `ListRow`: a row that stands alone and acts as a button. A list one
-    of whose rows is chosen is a `Collection` around a `CollectionList`;
-  - for the action-row role, one `ActionRow` (label, detail, glyph, an accessory: chevron,
-    value, switch; a role such as destructive; `on_click`), absorbing `SettingsLink` (a
-    whole-row button with a chevron and a modified mark) if that fits the code;
-  - grouped action rows as a `Section` with a grouped look, replacing the 16 hand-built
-    bordered `Frame`s.
+- New semantic components replace what apps rebuild, and the app code that rebuilt them is gone.
 - Density comes from `provide_density`.
 - `SegmentedControl` and `RadioGroup` stay components of their own, on the parts of
   `unstyled::Choice`, and there is no styled `Tabs`: more views than fit in segments are rows that
@@ -45,12 +31,9 @@ radius, border, translate, rotate, opacity):
 
 ## Steps
 
-5. **Rows by role.** `Item` for the rows that act as buttons, and the action row with its
-   accessories and grouped `Section`s. Move every app; delete `ListRow` (styled's and unstyled's), `SettingsLink` (if
-   merged) and the hand-built grouped lists. The two roles stay two components.
-9. **Settings.** Move be-app-settings onto the settings components left. Depends on: step 5.
+9. **Settings.** Move be-app-settings onto the settings components left.
 
-Order: 5; the rest. Each step updates the guides for what it changes.
+Each step updates the guides for what it changes.
 
 ## Kept
 

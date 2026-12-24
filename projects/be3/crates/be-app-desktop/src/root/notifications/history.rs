@@ -104,36 +104,20 @@ fn NotificationRow(
     let image = shown.image.clone();
     let body = shown.body.clone();
     let heading = shown.heading.clone();
+    let spoken = [&source, &heading, &body]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .cloned()
+        .collect::<Vec<String>>()
+        .join(", ");
     let body_color = TextColor::Muted;
     let summary_color = match shown.critical {
         true => TextColor::Danger,
         false => TextColor::Default,
     };
     view! {
-        <List direction=Direction::Horizontal align=Align::Start spacing=ROW_SPACING>
-            <ListItem grow=1.0>
-                <ListRow @test_id={format!("desktop.notifications.{id}")} on_click={activate}>||
-                    <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
-                        {pictured.then(|| view! {
-                            <Frame width=PICTURE_SIZE height=PICTURE_SIZE>
-                                <Picture image />
-                            </Frame>
-                        })}
-                        <ListItem grow=1.0>
-                            <List spacing=ROW_SPACING>
-                                <Text style=TextStyle::CAPTION>{source}</Text>
-                                {titled.then(|| view! {
-                                    <Text color={summary_color} weight=Weight::Bold>{heading}</Text>
-                                })}
-                                {said.then(|| view! {
-                                    <Text size=TextSize::Sm color={body_color}>{body}</Text>
-                                })}
-                            </List>
-                        </ListItem>
-                    </List>
-                </ListRow>
-            </ListItem>
-            <Toolbar>||
+        <RowWithControls
+            controls={move || view! {
                 <Button
                     icon_only=true
                     glyph=ICON_X
@@ -141,7 +125,32 @@ fn NotificationRow(
                     @test_id={format!("desktop.notifications.{id}.dismiss")}
                     on_click={move || notifications.dismiss(&[id])}
                 />
-            </Toolbar>
-        </List>
+            }}
+        >
+            <ActionRow
+                label={spoken}
+                @test_id={format!("desktop.notifications.{id}")}
+                on_click={activate}
+            >||
+                <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
+                    {pictured.then(|| view! {
+                        <Frame width=PICTURE_SIZE height=PICTURE_SIZE>
+                            <Picture image />
+                        </Frame>
+                    })}
+                    <ListItem grow=1.0>
+                        <List spacing=ROW_SPACING>
+                            <Text style=TextStyle::CAPTION>{source}</Text>
+                            {titled.then(|| view! {
+                                <Text color={summary_color} weight=Weight::Bold>{heading}</Text>
+                            })}
+                            {said.then(|| view! {
+                                <Text size=TextSize::Sm color={body_color}>{body}</Text>
+                            })}
+                        </List>
+                    </ListItem>
+                </List>
+            </ActionRow>
+        </RowWithControls>
     }
 }

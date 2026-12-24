@@ -1,5 +1,4 @@
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
-use beui_components_styled::row::RowSize;
 use beui_components_styled::text::{Icon, Text, TextColor};
 use beui_components_styled::tokens::{Size, Space};
 use beui_components_styled::{
@@ -61,7 +60,6 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
             >||
                 <CollectionList
                     keys={tabs}
-                    size=RowSize::Large
                     spacing=ROW_SPACING
                     entry_test_id={move |tab: TabId| format!("dock.switch.{}", test_key.call(tab))}
                     leading={move |row: CollectionEntryHandle<TabId>| {

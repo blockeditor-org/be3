@@ -10,7 +10,7 @@ use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::EmptyState;
-use beui_components_styled::list_row::ListRow;
+use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize, TextStyle};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
@@ -41,6 +41,7 @@ const COUNT_OUTLINE: Stroke = Stroke::Focus;
 const CARD_SPACING: Space = Space::Md;
 const CARD_HEIGHT: Size = Size::Custom(96.0);
 const CARD_PADDING: Space = Space::Sm;
+const CARD_PADDING_ENDS: Space = Space::Xs;
 const CARD_OUTLINE: Stroke = Stroke::Focus;
 const CARD_LINES: Space = Space::Sm;
 
@@ -331,7 +332,8 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
         >
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow=1.0>
-                    <ListRow
+                    <Pressable
+                        padding={Padding::symmetric(CARD_PADDING, CARD_PADDING_ENDS)}
                         @test_id={format!("dock.switcher.tab.{id}")}
                         label={title}
                         on_click={pick}
@@ -346,7 +348,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                                 <Text overflow=Overflow::Ellipsis>{title}</Text>
                             </List>
                         </Frame>
-                    </ListRow>
+                    </Pressable>
                 </ListItem>
                 <List spacing=Space::None>
                     {closable.then(|| view! {
