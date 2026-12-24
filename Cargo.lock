@@ -1677,6 +1677,8 @@ dependencies = [
  "be-tool-drive",
  "be-type-chat",
  "be-type-database",
+ "be-type-deterministic-game",
+ "be-type-image",
  "be-type-infinite-canvas",
  "be-type-text",
  "be-type-workspace",
@@ -1684,6 +1686,7 @@ dependencies = [
  "beui-paint-format",
  "beui-paint-snapshot",
  "libc",
+ "png",
  "tokio",
  "uuid",
 ]

@@ -1,4 +1,4 @@
 # The SHA-256 of the Cargo.toml files, Cargo.lock, third-party/rust/downloads.bzl and
 # the cargo that last brought them into step (projects/monorepo/crates/be-tool-bootstrap/src/lock.rs).
 # ./scripts/verify brings them up to date again when it differs.
-de8df55e6d0722a51816cf904299a7ef5f14af9d2c3dcfd539392ee08dfbbf36
+e190be5c95af88b4895b69af26566427ae95854539082bf560ae4336c8fde2f2

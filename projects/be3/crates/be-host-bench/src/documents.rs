@@ -1,5 +1,6 @@
 use be_block_client::ExportedEntry;
 use be_block_client::transfer::{SavedBlock, encode};
+use be_block_content::be_block_model::RichText;
 use be_block_content::{BlockContent, BlockMetadata};
 use be_block_keys::RecoverySecret;
 use be_type_chat::{ChatContent, ChatEntry};
@@ -7,8 +8,10 @@ use be_type_database::{
     Database, DatabaseContent, DatabaseSchema, DatabaseSchemaContent, DatabaseView,
     DatabaseViewContent, database::DatabaseValue, database_schema::DatabaseFieldType,
 };
+use be_type_deterministic_game::{DeterministicGame, DeterministicGameContent, GameModuleFile};
+use be_type_image::{ImageContent, ImageHeader};
 use be_type_infinite_canvas::{
-    Canvas, CanvasContent, CanvasEntity, CanvasPoint, CanvasShape, CanvasTransform,
+    Canvas, CanvasContent, CanvasEntity, CanvasPathPoint, CanvasPoint, CanvasShape, CanvasTransform,
 };
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::FolderContent;
@@ -121,6 +124,127 @@ impl File {
         self.0[block].references = content.references();
         self.0[block].content = Some(content.encode());
     }
+}
+
+/// A folder with one canvas of `count` things, as a person fills one: mostly shapes and strokes,
+/// some text, and a picture, a note or a game now and then, the first game near the middle. Each
+/// game is played with `rules`, a game module.
+pub fn board(count: usize, rules: &[u8]) -> Result<Vec<u8>, String> {
+    let mut file = File::default();
+    let folder = file.add::<FolderContent>(None, FOLDER, None);
+    let board = file.add::<CanvasContent>(Some(folder), "Board", None);
+    let module = GameModuleFile::from_file("chess.wasm", rules.to_vec());
+    let module = file.add(Some(board), "Chess", Some(module));
+    let module = file.0[module].id;
+    let picture = picture()?;
+    let mut entities = Vec::with_capacity(count);
+    for index in 0..count {
+        let mut entity = thing(index);
+        let block = match index % 100 {
+            _ if index % 1_000 == GAME => {
+                let game = DeterministicGameContent::new(&DeterministicGame::of(module));
+                Some(file.add(Some(board), "Game", Some(game)))
+            }
+            30 | 70 => Some(file.add(Some(board), "Picture", Some(picture.clone()))),
+            50 | 90 => {
+                let note = TextContent::new(&TextBlock::of(&crate::text(400)).root());
+                Some(file.add(Some(board), "Note", Some(note)))
+            }
+            _ => None,
+        };
+        if let Some(block) = block {
+            entity.shape = match index % 100 {
+                30 | 70 => CanvasShape::Image,
+                _ => CanvasShape::Editor,
+            };
+            entity.block = Some(file.0[block].id);
+        }
+        entities.push(entity);
+    }
+    file.fill(board, &CanvasContent::new(&Canvas::with_entities(entities)));
+    file.fill_folders();
+    Ok(encode(&file.0))
+}
+
+/// Which of every thousand things of a board is a game.
+pub const GAME: usize = 4;
+
+/// The `index`th thing of a board but for what shows a block, out from its middle.
+fn thing(index: usize) -> CanvasEntity {
+    let (column, row) = spiral(index);
+    let center = CanvasPoint::new(column as f32 * 260.0, row as f32 * 200.0);
+    let size = CanvasPoint::new(200.0, 150.0);
+    let transform = CanvasTransform::new(center, size, 0.0);
+    let world = |x: f32, y: f32| CanvasPoint::new(center.x + x * size.x, center.y + y * size.y);
+    let mut entity = match index % 10 {
+        0 | 1 | 5 => CanvasEntity::new(CanvasShape::Rectangle, transform),
+        2 | 6 => CanvasEntity::new(CanvasShape::Ellipse, transform),
+        3 => CanvasEntity::path(&[world(-0.5, 0.5), world(0.0, -0.5), world(0.5, 0.5)]),
+        4 | 9 => {
+            let mut text = CanvasEntity::new(CanvasShape::Text, transform);
+            text.text = RichText::plain(format!("Thing {index}, as someone wrote it down"));
+            text
+        }
+        _ => {
+            let points = (0..40)
+                .map(|step| {
+                    let along = step as f32 / 39.0;
+                    world(along - 0.5, (along * 9.0).sin() * 0.5)
+                })
+                .map(CanvasPathPoint::new)
+                .collect::<Vec<_>>();
+            let mut stroke = CanvasEntity::new(CanvasShape::Freehand, transform);
+            stroke.pressures = vec![0.5; points.len()];
+            stroke.set_world_points(points);
+            stroke
+        }
+    };
+    entity.id = Uuid::from_u128(index as u128 + 1);
+    entity.style.seed = index as u32;
+    entity
+}
+
+/// The `index`th place of a square spiral out from the middle.
+fn spiral(index: usize) -> (i64, i64) {
+    let ring = ((index as f64).sqrt() as i64 + 1) / 2;
+    if ring == 0 {
+        return (0, 0);
+    }
+    let side = 2 * ring;
+    let along = index as i64 - (side - 1) * (side - 1);
+    match along / side {
+        0 => (ring, along - ring + 1),
+        1 => (ring - 1 - (along - side), ring),
+        2 => (-ring, ring - 1 - (along - 2 * side)),
+        _ => (along - 3 * side - ring + 1, -ring),
+    }
+}
+
+/// A picture of 640 by 480 that a photograph's worth of detail does not compress away.
+fn picture() -> Result<ImageContent, String> {
+    let (width, height) = (640, 480);
+    let pixels: Vec<u8> = (0..width * height)
+        .flat_map(|pixel| {
+            let (x, y) = (pixel % width, pixel / width);
+            [x / 3, y / 2, (x * y) / 700 + (x * 7 + y * 13) % 9].map(|channel| channel as u8)
+        })
+        .collect();
+    let mut data = Vec::new();
+    let mut encoder = png::Encoder::new(&mut data, width, height);
+    encoder.set_color(png::ColorType::Rgb);
+    let written = |error: png::EncodingError| format!("could not write a picture: {error}");
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&pixels))
+        .map_err(written)?;
+    let header = ImageHeader {
+        source_name: "picture.png".to_owned(),
+        media_type: "image/png".to_owned(),
+        width,
+        height,
+        ..ImageHeader::default()
+    };
+    Ok(ImageContent::new(header, data))
 }
 
 /// The log of `chat`, as `author` wrote it.

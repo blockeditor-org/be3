@@ -30,17 +30,7 @@ const KINDS: [(&str, &str); 4] = [
 
 pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), String> {
     let mut host = Host::start(settings)?;
-    host.add_account(server, &server.url)?;
-    let phrase = host.save_phrase()?.join(" ");
-    let phrase = RecoveryPhrase::parse(&phrase).map_err(|error| error.to_string())?;
-    let author = Author {
-        account: server.account,
-        secret: phrase.secret(),
-    };
-    host.click("Button \"Personal\"")?;
-    host.wait("Pane \"Files\"")?;
-    host.run(&["settle"])?;
-    host.run(&["hurry", "off"])?;
+    let author = host.signs_in(server)?;
     let file = settings.out.join("documents.block");
     std::fs::write(&file, large_and_small(ITEMS, &author)).map_err(|error| error.to_string())?;
     host.click("#file-tree.new")?;
@@ -101,6 +91,27 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
 }
 
 impl Host {
+    /// Signs in to the account of `server` and opens its files, sending nothing till asked.
+    pub fn signs_in(&mut self, server: &server::Server) -> Result<Author, String> {
+        self.add_account(server, &server.url)?;
+        let phrase = self.save_phrase()?.join(" ");
+        let phrase = RecoveryPhrase::parse(&phrase).map_err(|error| error.to_string())?;
+        self.click("Button \"Personal\"")?;
+        self.wait("Pane \"Files\"")?;
+        self.run(&["settle"])?;
+        self.run(&["hurry", "off"])?;
+        Ok(Author {
+            account: server.account,
+            secret: phrase.secret(),
+        })
+    }
+
+    /// The CPU time be-host took so far, over all its threads.
+    pub fn cpu(&mut self) -> Result<Duration, String> {
+        let pid = self.driven().pid().ok_or("be-host has no process")?;
+        crate::cores::cpu_of(pid)
+    }
+
     /// Waits for it to show what it did as it closed: the folder, with the canvas open.
     fn comes_back(&mut self) -> Result<(), String> {
         self.within(LONG, &["wait", "TreeItem \"Small text\""])?;
@@ -128,7 +139,7 @@ impl Host {
     /// Does `words` as a person does, and says how long after it what shows first changed, when
     /// it showed `shows`, and when the host settled; how many frames the host ran for it; and the
     /// longest step of an app, which holds up whatever is asked of that app meanwhile.
-    fn gesture(
+    pub fn gesture(
         &mut self,
         name: &str,
         words: &[&str],
@@ -137,6 +148,7 @@ impl Host {
         let name = name.to_lowercase().replace(", ", ".").replace(' ', "-");
         self.within(LONG, &["settle"])?;
         self.run(&["frames"])?;
+        let spent = self.cpu()?;
         let started = Instant::now();
         let unsettled: Vec<&str> = std::iter::once("--no-settle")
             .chain(words.iter().copied())
@@ -151,7 +163,16 @@ impl Host {
         }
         self.within(LONG, &["settle"])?;
         be_tool_bench::time(&format!("{name}.settled"), started.elapsed());
+        be_tool_bench::time(&format!("{name}.cpu"), self.cpu()?.saturating_sub(spent));
         let frames = self.run(&["frames"])?;
+        be_tool_bench::time(
+            &format!("{name}.longest-frame"),
+            crate::longest(&frames, "window")?,
+        );
+        be_tool_bench::count(&format!("{name}.frames"), crate::counted(&frames, "window"));
+        if std::env::var_os("HOST_BENCH_STEPS").is_some() {
+            eprintln!("{name}:\n{frames}");
+        }
         let answered = answered(&frames);
         if let Some((count, after)) = answered {
             be_tool_bench::count(&format!("{name}.answered-after-frames"), count);
