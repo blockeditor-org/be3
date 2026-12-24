@@ -417,26 +417,31 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             false => other.bottom() <= from.top() + 0.5,
             true => other.top() >= from.bottom() - 0.5,
         };
-        let candidates: Vec<(usize, Rect)> = keys
+        let mut further: Vec<(usize, Rect)> = keys
             .iter()
             .enumerate()
-            .filter(|(_, key)| self.enabled(key))
             .filter_map(|(at, key)| Some((at, rect(key)?)))
             .filter(|(_, other)| rows(*other))
             .collect();
-        // The nearest row that way, then the item in it nearest across.
-        let row = candidates
-            .iter()
-            .map(|(_, other)| (other.center().y - from.center().y).abs())
-            .fold(f32::INFINITY, f32::min);
-        candidates
-            .into_iter()
-            .filter(|(_, other)| ((other.center().y - from.center().y).abs() - row).abs() < 0.5)
-            .min_by(|(_, left), (_, right)| {
-                let across = |other: &Rect| (other.center().x - from.center().x).abs();
-                across(left).total_cmp(&across(right))
-            })
-            .map(|(at, _)| at)
+        let away = |other: &Rect| (other.center().y - from.center().y).abs();
+        let across = |other: &Rect| (other.center().x - from.center().x).abs();
+        // The nearest row that way with one enabled, and the item in it nearest across. Whether
+        // one is enabled is asked of as few as say so: a grid may have thousands.
+        while !further.is_empty() {
+            let nearest = further
+                .iter()
+                .map(|(_, other)| away(other))
+                .fold(f32::INFINITY, f32::min);
+            let (mut row, rest): (Vec<_>, Vec<_>) = further
+                .into_iter()
+                .partition(|(_, other)| away(other) - nearest < 0.5);
+            row.sort_by(|(_, left), (_, right)| across(left).total_cmp(&across(right)));
+            if let Some((at, _)) = row.iter().find(|(at, _)| self.enabled(&keys[*at])) {
+                return Some(*at);
+            }
+            further = rest;
+        }
+        None
     }
 
     /// Jumps to the next enabled item whose label starts with what was typed (`Typeahead`).
@@ -472,9 +477,11 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         let Some(pastes) = pastes else {
             return;
         };
-        let focus = self.focus;
-        let formats =
-            create_memo(move || focus.get().map(|key| pastes.call(key)).unwrap_or_default());
+        let (roving, focus) = (*self, self.focus);
+        let formats = create_memo(move || {
+            let focused = focus.get().filter(|key| !roving.is_disabled(key));
+            focused.map(|key| pastes.call(key)).unwrap_or_default()
+        });
         beui_view::reactive::on_paste(at, formats, move |pasted: ClipItem| {
             if let Some(key) = focus.get_untracked() {
                 on_paste.call((key, pasted));
@@ -739,7 +746,9 @@ where
             @node_ref=&built
             focusable=true
             tab_stop
-            press_focus={!roving.active_descendant}
+            press_focus={move || {
+                !roving.active_descendant && (roving.focus_disabled || !disabled.get())
+            }}
             focused
             cursor
             on_focus_change={move |now: bool| {

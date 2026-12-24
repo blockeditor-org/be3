@@ -3978,6 +3978,7 @@ fn Slots() -> NodeId {
                 label="Hours"
                 item={move |slot: usize| CollectionItem {
                     label: hour(slot).to_owned(),
+                    description: day(slot).to_owned(),
                     disabled: slot == 4,
                     ..CollectionItem::default()
                 }}

@@ -2,7 +2,7 @@ use crate::place::Place;
 use std::hash::Hash;
 
 use super::list::Rows;
-use super::{CollectionEntryMenuButton, OUTLINE_WIDTH, RenameField, highlight, part_id};
+use super::{CollectionEntryMenuButton, OUTLINE_WIDTH, RenameField, highlight, mute, part_id};
 use crate::button::Button;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::{List, Spacer};
@@ -162,6 +162,7 @@ where
     K: Clone + 'static,
 {
     provide_context(Place::Row);
+    mute(&handle);
     let CollectionEntryHandle {
         item,
         buries_current,

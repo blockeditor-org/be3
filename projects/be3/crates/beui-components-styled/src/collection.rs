@@ -7,7 +7,7 @@ use crate::context_menu::MenuFace;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::state_shade::StateShade;
-use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_text_style};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
 use crate::theme::{Density, use_density};
@@ -122,6 +122,17 @@ fn RenameField(height: Prop<Size>, padding: Space) -> NodeId {
             }}
         />
     }
+}
+
+/// Has the text that the entry of `handle` shows muted while it is disabled, where the text says no
+/// colour of its own. Called where its face begins.
+fn mute<K>(handle: &CollectionEntryHandle<K>) {
+    let item = handle.item;
+    let style = create_memo(move || match item.with(|item| item.disabled) {
+        true => TextStyle::default().color(TextColor::Muted),
+        false => TextStyle::default(),
+    });
+    provide_text_style(style.into_prop());
 }
 
 /// An entry's highlight, which is selected, open, pointed at or pressed, and its outline while what

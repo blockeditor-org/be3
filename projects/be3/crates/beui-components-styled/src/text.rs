@@ -292,13 +292,18 @@ pub fn TextStyleProvider(
     style: Prop<TextStyle>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
+    provide_text_style(style);
+    content.call()
+}
+
+/// As a [`TextStyleProvider`] does, for what the component that calls it creates from then on.
+pub(crate) fn provide_text_style(style: Prop<TextStyle>) {
     let outer = inherited();
     let merged = create_memo(move || {
         let style = style.get();
         outer.map_or(style, |outer| style.over(outer.get()))
     });
     provide_context(Inherited(merged));
-    content.call()
 }
 
 fn resolved(

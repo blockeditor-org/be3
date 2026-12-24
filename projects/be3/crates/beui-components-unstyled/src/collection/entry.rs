@@ -123,13 +123,14 @@ where
 {
     let key = store(entry_key.clone());
     let item = create_memo(move || root.item.call(key.with(K::clone)));
-    let selected = root.chosen.memo(entry_key.clone());
+    let chosen = root.chosen.memo(entry_key.clone());
     let named = Some(entry_key.clone());
     let current = root.opened.memo(named.clone());
     let editing = root.editing.memo(named.clone());
     let buries_current = arrangement.buried.memo(named.clone());
     let landing = arrangement.landing.memo(named);
     let disabled = create_memo(move || item.with(|item| item.disabled));
+    let selected = create_memo(move || chosen.get() && !disabled.get());
     let click = Callback::new(move |press: PointerPress| {
         if !disabled.get_untracked() {
             root.click(&key.value(), press.clicks, press.modifiers);
@@ -142,7 +143,10 @@ where
     });
     let toggle = Callback::new(move |()| {
         let key = key.with(K::clone);
-        root.focus(key.clone());
+        // What is beneath a disabled one can still be looked at.
+        if !disabled.get_untracked() {
+            root.focus(key.clone());
+        }
         let item = item.get_untracked();
         if let Some(on_expand) = arrangement.on_expand.filter(|_| item.expandable) {
             on_expand.call((key, !item.expanded));

@@ -110,6 +110,7 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                         <Kinds
                             editor={editor}
                             layer={settings}
+                            label="This device"
                             links={vec![Link::Display, Link::Input, Link::DefaultEditors, Link::Offline]}
                             blocked={blocked}
                             shown={shown}
@@ -576,6 +577,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                     <Kinds
                         editor={editor}
                         layer={profile}
+                        label="In this profile"
                         links={vec![Link::Display, Link::Input, Link::DefaultEditors]}
                         blocked={blocked}
                         shown={shown}
@@ -610,24 +612,23 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
     }
 }
 
-/// The links whose page is a block that a layer of settings holds.
-const KINDS: [Link; 5] = [
-    Link::Display,
-    Link::Input,
-    Link::DefaultEditors,
-    Link::Offline,
-    Link::Tags,
+/// The links whose page is a block that a layer of settings holds, and the type of each block.
+const KINDS: [(Link, Uuid); 5] = [
+    (Link::Display, DisplaySettingsContent::CONTENT_TYPE),
+    (Link::Input, InputSettingsContent::CONTENT_TYPE),
+    (Link::DefaultEditors, EditorSettingsContent::CONTENT_TYPE),
+    (Link::Offline, OfflineSettingsContent::CONTENT_TYPE),
+    (Link::Tags, TagsContent::CONTENT_TYPE),
 ];
 
 /// Which of `KINDS` has the page shown beside the list, of those `layer` holds.
 fn kind_shown<C: Layer>(editor: Editor, layer: ContentProjection<C>) -> Memo<Option<Link>> {
     let focused = editor.focused_block();
-    let blocks =
-        layer.project(|layer| KINDS.map(|link| kind(link).and_then(|kind| layer.kind(kind))));
+    let blocks = layer.project(|layer| KINDS.map(|(_, kind)| layer.kind(kind)));
     create_memo(move || {
         let shown = focused.with(|focused| focused.block_id)?;
         let at = blocks.with(|blocks| blocks.iter().position(|block| *block == Some(shown)))?;
-        Some(KINDS[at])
+        Some(KINDS[at].0)
     })
 }
 
@@ -675,6 +676,7 @@ fn blocked<C: Layer>(editor: Editor, layer: ContentProjection<C>, own: Memo<bool
 fn Kinds<C: Layer>(
     editor: Editor,
     layer: ContentProjection<C>,
+    label: &'static str,
     links: Vec<Link>,
     blocked: Memo<bool>,
     shown: Memo<Option<Link>>,
@@ -696,7 +698,7 @@ fn Kinds<C: Layer>(
     };
     view! {
         <Links
-            label="Settings"
+            label
             links
             item
             shown
@@ -708,18 +710,6 @@ fn Kinds<C: Layer>(
                 _ => {}
             }}
         />
-    }
-}
-
-/// The type of block the settings of `link` are in.
-fn kind(link: Link) -> Option<Uuid> {
-    match link {
-        Link::Display => Some(DisplaySettingsContent::CONTENT_TYPE),
-        Link::Input => Some(InputSettingsContent::CONTENT_TYPE),
-        Link::DefaultEditors => Some(EditorSettingsContent::CONTENT_TYPE),
-        Link::Offline => Some(OfflineSettingsContent::CONTENT_TYPE),
-        Link::Tags => Some(TagsContent::CONTENT_TYPE),
-        _ => None,
     }
 }
 
