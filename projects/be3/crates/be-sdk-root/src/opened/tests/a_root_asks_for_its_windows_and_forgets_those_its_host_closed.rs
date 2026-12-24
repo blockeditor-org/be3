@@ -11,7 +11,6 @@ fn request(windows: Vec<ShownWindow>, reports: &[WindowReport]) -> FrameRequest 
         preferences: Vec::new(),
         windows,
         reports: WindowReport::encode_all(reports),
-        describe: false,
         held: None,
         presents_late: false,
         clock_stopped: false,

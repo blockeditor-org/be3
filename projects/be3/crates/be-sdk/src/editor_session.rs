@@ -873,8 +873,8 @@ impl EditorSession {
                 .and_then(|state| state.frame)
                 .unwrap_or_default(),
             describe: state
-                .filter(|_| shown.placement.reports() && crate::screens::describing())
-                .map(|state| (state.epoch << 32) ^ crate::screens::described()),
+                .filter(|_| shown.placement.reports())
+                .map(|state| state.epoch),
             hidden: self.shown.hidden,
             windows: state.is_some_and(|state| state.windows),
             fit: state.is_some_and(|state| state.fit),

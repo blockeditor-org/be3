@@ -1305,7 +1305,6 @@ mod turning_an_oklch_color_wheel_keeps_its_lightness;
 mod turning_off_animations_in_the_inspector_stops_a_scroll_at_its_end;
 mod turning_off_picking_clears_its_highlight;
 mod turning_on_the_screen_reader_reads_what_it_is_on;
-mod turning_the_accessibility_tree_off_in_the_inspector_stops_building_it;
 mod two_nodes_on_screen_with_one_test_id_are_an_error;
 mod two_splitters_carried_at_once_each_go_back_or_stay_by_their_own_carry;
 mod typing_a_hex_into_a_color_picker_keeps_its_hue_and_opacity;
@@ -1894,15 +1893,6 @@ impl Harness {
         let toggle = self.inspector_center("inspector.screen_reader.enabled");
         self.click(toggle);
         self.key(Key::Escape, Modifiers::NONE);
-        self.frame(Vec::new());
-    }
-
-    pub(crate) fn disable_accessibility(&mut self) {
-        self.toggle_inspector();
-        self.show_inspector_tab(crate::inspector::InspectorTab::Simulation);
-        let toggle = self.inspector().find("inspector.accessibility.enabled");
-        self.click_in_inspector(toggle);
-        self.toggle_inspector();
         self.frame(Vec::new());
     }
 

@@ -57,14 +57,12 @@ fn a_surface_shown_in_pieces_names_its_focus_in_the_one_window_showing_it() {
         }],
     });
     embedding.focus(None, Some(LayerId(5)));
-    set_describing(true);
     embedding.own_described(vec![piece(8, false), piece(9, true)]);
     let focused = windows.map(|(window, ..)| {
-        let tree = embedding.describe(window, size).expect("a tree");
+        let tree = embedding.describe(window, size);
         let mut nodes = tree.nodes.iter();
         let (_, node) = nodes.find(|(id, _)| *id == tree.focus).expect("its focus");
         node.role()
     });
-    set_describing(false);
     assert_eq!(focused, [Role::Window, Role::TextInput]);
 }

@@ -90,7 +90,6 @@ impl Host {
                     safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
-                describe: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: matches!(pace, Pace::Turns(_)),

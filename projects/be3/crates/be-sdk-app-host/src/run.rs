@@ -37,7 +37,6 @@ pub struct Run<A> {
 /// What the host told the run that it tells every run: each is sent again only when it changes.
 struct Told {
     fonts: bool,
-    describing: bool,
     preferences: Preferences,
     utc_offset: Option<i32>,
 }
@@ -46,7 +45,6 @@ impl Told {
     fn new(preferences: Preferences) -> Self {
         Self {
             fonts: false,
-            describing: false,
             preferences,
             utc_offset: None,
         }
@@ -57,8 +55,6 @@ impl Told {
 pub struct Telling<F> {
     /// The fonts the host bundles, made only when the run has yet to hear them.
     pub fonts: F,
-    /// Whether the host asks apps to describe their views (`AppCall::Describe`).
-    pub describing: bool,
     pub preferences: Preferences,
     pub utc_offset: i32,
 }
@@ -205,7 +201,6 @@ impl<A> Run<A> {
                 | AppCall::Draw { .. }
                 | AppCall::BlockTypes(_)
                 | AppCall::DebugTemplates(_)
-                | AppCall::Describe(_)
                 | AppCall::Paintings => true,
             }
         });
@@ -217,8 +212,8 @@ impl<A> Run<A> {
         self.told.preferences
     }
 
-    /// What of `telling` the app has yet to be told: the fonts once, then whether to describe,
-    /// the preferences and the UTC offset whenever they change. All but the preferences wait
+    /// What of `telling` the app has yet to be told: the fonts once, then the
+    /// preferences and the UTC offset whenever they change. All but the preferences wait
     /// for the session to run; the preferences a starting app is told with its hello.
     pub fn tell(&mut self, telling: Telling<impl FnOnce() -> Fonts>) -> Vec<AppCall> {
         let running = self.session.running();
@@ -227,10 +222,6 @@ impl<A> Run<A> {
         if running && !told.fonts {
             told.fonts = true;
             calls.push(AppCall::Fonts((telling.fonts)()));
-        }
-        if running && told.describing != telling.describing {
-            told.describing = telling.describing;
-            calls.push(AppCall::Describe(telling.describing));
         }
         if told.preferences != telling.preferences {
             told.preferences = telling.preferences;

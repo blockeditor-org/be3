@@ -20,7 +20,6 @@ fn a_frame_asks_its_host_for_what_the_surface_under_the_pointer_and_the_focus_as
                     safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
-                describe: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,

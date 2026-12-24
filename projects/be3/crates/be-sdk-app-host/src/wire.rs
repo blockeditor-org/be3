@@ -149,9 +149,6 @@ impl Wire {
             AppCall::DebugTemplates(templates) => {
                 self.debug_templates.change(connection, |_| templates)
             }
-            AppCall::Describe(on) => {
-                app::describe(connection, on);
-            }
             AppCall::RunAction { view, id, anchor } => {
                 app::run_action(connection, view, id, anchor);
             }

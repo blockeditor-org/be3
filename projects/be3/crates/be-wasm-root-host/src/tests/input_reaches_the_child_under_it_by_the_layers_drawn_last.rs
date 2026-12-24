@@ -33,7 +33,6 @@ fn input_reaches_the_child_under_it_by_the_layers_drawn_last() {
                     safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
-                describe: false,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,

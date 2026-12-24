@@ -42,9 +42,7 @@ fn drawn(embedding: &mut Embedding, locked: bool) -> Vec<String> {
             layers,
         }],
     });
-    let tree = embedding
-        .describe(None, vec2(100.0, 100.0))
-        .expect("a tree while the host asks for one");
+    let tree = embedding.describe(None, vec2(100.0, 100.0));
     let labels = tree
         .nodes
         .iter()
@@ -57,7 +55,6 @@ fn drawn(embedding: &mut Embedding, locked: bool) -> Vec<String> {
 #[test]
 fn the_roots_tree_leaves_out_what_a_layer_that_captures_presses_covers() {
     let mut embedding = Embedding::new(LayerId(0));
-    set_describing(true);
     embedding.own_described(described(1));
     assert_eq!(drawn(&mut embedding, false), ["Session"]);
     assert_eq!(drawn(&mut embedding, true), ["Lock"]);

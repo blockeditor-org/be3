@@ -207,21 +207,6 @@ pub struct Accessibility<'a> {
 }
 
 impl<'a> Accessibility<'a> {
-    /// Asks for the accessibility tree from the next frame on, or stops asking; a frame is asked
-    /// for when it changes.
-    pub fn set_requested(&self, requested: bool) {
-        if self
-            .context
-            .inner
-            .accessibility
-            .requested
-            .replace(requested)
-            != requested
-        {
-            self.context.request_repaint();
-        }
-    }
-
     /// Queues an action assistive technology asked of a node and asks for a frame to run it.
     pub fn action(&self, request: ActionRequest) {
         self.context
@@ -233,11 +218,6 @@ impl<'a> Accessibility<'a> {
         self.context.request_repaint();
     }
 
-    /// Turns building the accessibility tree on or off; off forgets what was published.
-    pub fn set_active(&self, active: bool) {
-        self.context.inner.accessibility.set_active(active)
-    }
-
     /// Forgets which documents' trees were published, so each publishes its whole tree again.
     pub fn reset(&self) {
         self.context.inner.accessibility.reset()
@@ -246,11 +226,6 @@ impl<'a> Accessibility<'a> {
     /// Whether `document`'s whole tree was published since the last reset.
     pub fn known(&self, document: u32) -> bool {
         self.context.inner.accessibility.known(document)
-    }
-
-    /// Whether the accessibility tree is built.
-    pub fn active(&self) -> bool {
-        self.context.inner.accessibility.active()
     }
 
     /// Describes the main window's documents, drawn on several surfaces, in a tree for each:
@@ -265,12 +240,6 @@ impl<'a> Accessibility<'a> {
 
     pub(crate) fn parts(&self) -> Rc<[(u64, Rect)]> {
         Rc::clone(&self.context.inner.accessibility.parts.borrow())
-    }
-
-    /// Whether assistive technology asks for the tree, as set with
-    /// `Context::accessibility().set_requested`.
-    pub fn requested(&self) -> bool {
-        self.context.inner.accessibility.requested()
     }
 
     /// Keeps each frame's accessibility dump for a driver to read (`kept`), or stops.
