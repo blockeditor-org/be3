@@ -242,6 +242,9 @@ pub struct Searching {
     /// Roots whose catch-up runs, and those that ran since this device last connected.
     catching: HashSet<Uuid>,
     caught_up: HashSet<Uuid>,
+    /// Roots caught up again since the device connected, as the server refused what was written
+    /// to their index (`write_refused`).
+    refused: HashSet<Uuid>,
     /// By index: what it is given when the blocks a catch-up queued for it are done.
     settle: HashMap<Uuid, Vec<Settle>>,
     /// Blocks a batch that was written put, for a settle to check against.
@@ -380,6 +383,16 @@ impl Searching {
     pub(crate) fn reconnected(&mut self) {
         self.release_failing(None);
         self.failed.clear();
+        self.refused.clear();
+    }
+
+    /// What this device wrote to `root`'s index was refused and let go of: the root is caught up
+    /// again, as soon as this account may edit it. While it may already, once a connection, as
+    /// the server may refuse the next as well.
+    pub(crate) fn write_refused(&mut self, root: Uuid, may_edit: bool) {
+        if !may_edit || self.refused.insert(root) {
+            self.caught_up.remove(&root);
+        }
     }
 
     /// Records that a block was read for a batch: its failures start again from none.

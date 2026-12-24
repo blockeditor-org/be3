@@ -817,7 +817,9 @@ index and search it locally.
   makes); it is registered with the host's own types (`be-sdk-type-host`).
 - **Indexing.** A head this device's session moves (`Host::status` with
   `owner`) queues the block (`Searching::sealed`), as does a block made here
-  (`Command::Create`); one whose workspace has no index yet waits for it
+  (`Command::Create`), one imported, and one moved under another root with what the
+  mirror holds below it, once the move is taken (`search::block_moved`); one under a
+  detached block waits until that is placed (`Searching::detached`), and one whose workspace has no index yet waits for it
   (`will_want_index`), so no search is complete without it. Each round of the worker's
   loop takes the queued blocks whose root it may edit, reads each one's name
   from the mirror and its documents' text at its head with `search-text`
@@ -838,7 +840,10 @@ index and search it locally.
   (`text_of`). It hands each index one batch in a task, which applies it to the index's
   newest head and seals the commit into the outbox: it is saved offline-first,
   published by the next drain, and two devices' batches meet as a diverged
-  block that merges by parts. A workspace (`WORKSPACE_TYPE` at the top) with no
+  block that merges by parts. Offline it goes on the newest head this device holds whole
+  (`head_of`). A batch the server refuses is no unsent edit of a person's: it is let go
+  of (`let_index_writes_go`), and the root is caught up again once this account may
+  edit it. A workspace (`WORKSPACE_TYPE` at the top) with no
   index gets one as soon as a device that may edit it sees it in the mirror,
   and the mirror has no change made here to it still waiting for the peer
   (`Graph::changing`): My files is in the mirror before the peer keeps its
