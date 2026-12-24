@@ -1,7 +1,7 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 
 use be_lib_geometry::Direction;
-use be_lib_geometry::{Pos2, Rect};
+use be_lib_geometry::{Pos2, Rect, Vec2};
 
 use super::{
     Bar, DockBarPane, DockBarPlacement, DockCompact, DockEdge, DockHome, DockOutside, DockState,
@@ -50,12 +50,32 @@ pub enum DockSpecPlace {
     Group(String),
 }
 
+/// Where a window opens the first time it is added: one already there stays where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DockWindowOpening {
+    At(Rect),
+    /// At this size, where the window manager puts new windows.
+    Sized(Vec2),
+    /// Filling the area of its display, to go back to this size.
+    Filling(Vec2),
+}
+
+impl DockWindowOpening {
+    /// Where the window is until the window manager places it.
+    pub fn rect(self) -> Rect {
+        match self {
+            Self::At(rect) => rect,
+            Self::Sized(size) | Self::Filling(size) => Rect::from_min_size(FLOAT_ORIGIN, size),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockSpecWindow {
     pub key: String,
-    pub rect: Rect,
+    pub opens: DockWindowOpening,
     /// Where the host last put the window when it shows it on its own (its opaque host place),
-    /// which `rect` may not be while the host keeps the window on smaller displays.
+    /// which `opens` may not say while the host keeps the window on smaller displays.
     pub placed: Option<String>,
     /// The window opens hidden and unfocused when it is first added (`DockState::hide_window`);
     /// a window already there keeps whether it shows.
@@ -397,7 +417,7 @@ impl DockState {
             else {
                 continue;
             };
-            let id = self.add_window(window.rect, Some(window.key.clone()), root);
+            let id = self.add_window(window.opens.rect(), Some(window.key.clone()), root);
             if let Some(surface) = self.surface_mut(id) {
                 surface.placed.clone_from(&window.placed);
             }
@@ -559,7 +579,7 @@ impl DockState {
             .map(|group| group.id)
     }
 
-    fn surface_by_key(&self, key: &str) -> Option<SurfaceId> {
+    pub fn surface_by_key(&self, key: &str) -> Option<SurfaceId> {
         self.surfaces
             .iter()
             .find(|surface| surface.key.as_deref() == Some(key))
@@ -717,8 +737,11 @@ impl DockState {
                 Some(surface) => Tree::Surface(surface),
                 None => {
                     let id = leaf.id;
-                    let surface =
-                        self.add_window(window.rect, Some(window.key.clone()), Node::Leaf(leaf));
+                    let surface = self.add_window(
+                        window.opens.rect(),
+                        Some(window.key.clone()),
+                        Node::Leaf(leaf),
+                    );
                     if window.hidden {
                         self.hide_window(surface);
                     }
@@ -933,7 +956,11 @@ impl DockState {
         {
             let leaf = self.spec_leaf(site.pane, vec![entry]);
             let id = leaf.id;
-            let surface = self.add_window(window.rect, Some(window.key.clone()), Node::Leaf(leaf));
+            let surface = self.add_window(
+                window.opens.rect(),
+                Some(window.key.clone()),
+                Node::Leaf(leaf),
+            );
             match window.hidden {
                 true => self.hide_window(surface),
                 false => self.focus(id),

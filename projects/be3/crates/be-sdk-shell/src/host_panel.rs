@@ -2,7 +2,7 @@ use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{ICON_GAUGE, ICON_LAYERS, ICON_MENU, ICON_PUZZLE};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::{NodeId, Rect, pos2, vec2};
+use be_sdk_beui::beui::{NodeId, Vec2, vec2};
 use be_sdk_beui::{ChildMode, Editor, HostPanel, Subregion, SubregionContent};
 
 const PANEL_TABS: u64 = 1 << 40;
@@ -29,14 +29,13 @@ pub(crate) fn panel_icon(panel: HostPanel) -> Glyph {
     }
 }
 
-pub(crate) fn panel_window(panel: HostPanel) -> Rect {
-    let (position, size) = match panel {
-        HostPanel::BlockStack => (pos2(60.0, 60.0), vec2(760.0, 600.0)),
-        HostPanel::Performance => (pos2(120.0, 100.0), vec2(520.0, 420.0)),
-        HostPanel::Apps => (pos2(150.0, 90.0), vec2(560.0, 440.0)),
-        HostPanel::Menu => (pos2(60.0, 60.0), vec2(280.0, 360.0)),
-    };
-    Rect::from_min_size(position, size)
+pub(crate) fn panel_size(panel: HostPanel) -> Vec2 {
+    match panel {
+        HostPanel::BlockStack => vec2(760.0, 600.0),
+        HostPanel::Performance => vec2(520.0, 420.0),
+        HostPanel::Apps => vec2(560.0, 440.0),
+        HostPanel::Menu => vec2(280.0, 360.0),
+    }
 }
 
 #[component]

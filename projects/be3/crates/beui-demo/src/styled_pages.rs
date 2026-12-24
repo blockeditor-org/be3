@@ -5844,7 +5844,7 @@ pub(crate) fn WindowManagerPage() -> NodeId {
                             view! {
                                 <DockWindow
                                     id={format!("wm.window.{id}")}
-                                    rect={Rect::from_min_size(at, DESK_WINDOW_SIZE)}
+                                    opens={DockWindowOpening::At(Rect::from_min_size(at, DESK_WINDOW_SIZE))}
                                 >
                                     <DockPane id={format!("wm.pane.{id}")}>
                                         <DockTab

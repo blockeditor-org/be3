@@ -15,7 +15,7 @@ fn a_hidden_window_places_no_tab_hands_the_focus_on_and_comes_back_when_shown() 
     layout.restore(state);
 
     layout.hide_window(tab(3));
-    assert!(layout.is_hidden(tab(3)));
+    assert!(is_hidden(&layout, tab(3)));
     let shown = layout
         .state()
         .with(|state| state.is_shown(tab(3), DockMode::Tiled));
@@ -38,7 +38,7 @@ fn a_hidden_window_places_no_tab_hands_the_focus_on_and_comes_back_when_shown() 
 
     layout.show(tab(3));
     assert!(
-        !layout.is_hidden(tab(3)),
+        !is_hidden(&layout, tab(3)),
         "showing its tab shows the window"
     );
     assert_eq!(layout.focused(), Some(tab(3)), "with the focus");
@@ -52,7 +52,7 @@ fn a_hidden_window_places_no_tab_hands_the_focus_on_and_comes_back_when_shown() 
     );
     layout.hide_window(tab(1));
     assert!(
-        !layout.is_hidden(tab(1)),
+        !is_hidden(&layout, tab(1)),
         "a tab outside the floating windows cannot be hidden"
     );
 }

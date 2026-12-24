@@ -34,7 +34,7 @@ fn draws_a_host_panel_the_workspace_places() {
     host.wait("Label value=\"Memory\"");
     let opened = asked_of_host(&host, "watch_statistics");
     assert!(opened > 0, "the open panel has the host keep them");
-    host.crop("120,100,520,72");
+    host.crop("88,88,520,72");
     host.snapshot("be_root_draws_the_hosts_performance_panel");
     host.click("Button \"Close tab\"");
     host.gone("Tab \"Performance\"");

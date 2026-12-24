@@ -422,10 +422,6 @@ struct ChildCreation
   2 parent
   3 name
 
-struct ChildGrab
-  1 child
-  2 edge
-
 newtype ChildId
 
 enum ChildLayer
@@ -496,10 +492,10 @@ struct ChildStatus
   19 group
   20 raised
   21 rung
-  22 minimized
+  22 retired minimized
   23 retired fullscreen
   24 notice
-  25 menu_asked
+  25 retired menu_asked
   26 state
   27 frame
   28 answer
@@ -872,13 +868,19 @@ struct DockViewRequest
 
 struct DockWindow
   1 key
-  2 rect
+  2 retired rect
   3 placed
   4 hidden
+  5 opens
 
 struct DockWindowAt
   1 rect
   2 display
+
+enum DockWindowOpening
+  1 At
+  2 Sized
+  3 Filling
 
 enum DockWindowPlace
   1 Hidden
@@ -1437,10 +1439,6 @@ struct MenuAction
   2 label
   3 radio
   4 pin
-
-struct MenuAsk
-  1 asked
-  2 at
 
 enum MenuEntry
   1 Action
@@ -2279,7 +2277,7 @@ enum SurfaceEvent
   4 DragEnded
   5 Dismiss
   6 StopPresenting
-  7 ChildGrabbed
+  7 retired ChildGrabbed
 
 struct SurfaceEvent#DragEnded
   1 taken

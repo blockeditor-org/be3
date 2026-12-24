@@ -5,10 +5,12 @@ use std::cell::RefCell;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use beui_dock_state::{DockAlign, DockBarPlacement, DockEdge, SIDEBAR_WIDTH, SplitSize, TabId};
+use beui_dock_state::{
+    DockAlign, DockBarPlacement, DockEdge, DockWindowOpening, SIDEBAR_WIDTH, SplitSize, TabId,
+};
 use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, Image, Rect, Vec2};
+use beui_view::types::{Direction, Image, Vec2};
 
 #[derive(Clone, Copy)]
 pub(crate) struct DialogParts {
@@ -217,7 +219,7 @@ pub(crate) enum NodeKind {
     },
     Window {
         key: String,
-        rect: Rect,
+        opens: DockWindowOpening,
         hidden: bool,
         children: Run<DockNode>,
     },
@@ -330,20 +332,20 @@ pub fn DockPane(
     }
 }
 
-/// A floating window holding `children`. `hidden` opens it hidden and unfocused the first time
-/// it is added, as `DockState::hide_window` leaves a window: placed nowhere until one of its tabs
-/// is shown; a window already there keeps whether it shows.
+/// A floating window holding `children`, which `opens` there the first time it is added. `hidden`
+/// opens it hidden and unfocused then, as `DockState::hide_window` leaves a window: placed nowhere
+/// until one of its tabs is shown; a window already there keeps whether it shows.
 #[component]
 pub fn DockWindow(
     id: String,
-    rect: Rect,
+    opens: DockWindowOpening,
     #[prop(default = false)] hidden: bool,
     children: Children<DockNode>,
 ) -> DockNode {
     DockNode {
         kind: NodeKind::Window {
             key: id,
-            rect,
+            opens,
             hidden,
             children: children.into_run(),
         },

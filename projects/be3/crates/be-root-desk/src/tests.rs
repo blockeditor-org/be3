@@ -4,7 +4,7 @@ use be_sdk_test::prelude::*;
 use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockDialog, DockEdge, DockPane, DockTab, DockWindow,
-    Docking, DockingLayout,
+    DockWindowOpening, Docking, DockingLayout,
 };
 use beui::{Input, Key, KeyChord, PointerButton, Vec2, pos2, vec2};
 use beui_host::native::build;
@@ -116,7 +116,10 @@ fn ShellWindow(shell: Shell, window: u64) -> beui::dock::DockNode {
         _ => format!("Window {window}"),
     };
     view! {
-        <DockWindow id={format!("window.{window}")} rect={Rect::from_min_size(at, WINDOW)}>
+        <DockWindow
+            id={format!("window.{window}")}
+            opens={DockWindowOpening::At(Rect::from_min_size(at, WINDOW))}
+        >
             <DockPane id={format!("pane.{window}")}>
                 <DockTab
                     id=window

@@ -144,7 +144,7 @@ impl DockHostLayout {
     }
 
     /// Keeps the window's place in proportion, inside the area, and keeps a snapped window snapped.
-    pub fn move_to_display(&self, tab: TabId, display: u32) {
+    fn move_to_display(&self, tab: TabId, display: u32) {
         let (Some(from), Some(to)) = (
             untrack(|| self.window_area(tab)),
             untrack(|| self.display(display)),
@@ -257,7 +257,7 @@ impl DockHostLayout {
         })
     }
 
-    pub fn step_area(&self, tab: TabId, backwards: bool) {
+    pub(crate) fn step_area(&self, tab: TabId, backwards: bool) {
         let areas = untrack(|| self.areas());
         let own = untrack(|| self.display_of_window(tab));
         let Some(own) = areas.iter().position(|area| Some(area.display) == own) else {
@@ -273,21 +273,10 @@ impl DockHostLayout {
         self.move_to_display(tab, areas[(own + step) % areas.len()].display);
     }
 
-    pub fn snap_in_area(&self, tab: TabId, snap: DockSnap) {
+    pub(crate) fn snap_in_area(&self, tab: TabId, snap: DockSnap) {
         if let Some(area) = untrack(|| self.window_area(tab)) {
             self.snap_window(tab, snap, area.work);
         }
-    }
-
-    pub fn is_hidden(&self, tab: TabId) -> bool {
-        self.state.with(|state| {
-            floating_surface(state, tab).is_some_and(|surface| state.is_hidden(surface))
-        })
-    }
-
-    pub fn is_shown(&self, tab: TabId) -> bool {
-        let mode = self.mode.get();
-        self.state.with(|state| state.is_shown(tab, mode))
     }
 
     pub fn hide_window(&self, tab: TabId) {
@@ -298,7 +287,7 @@ impl DockHostLayout {
         });
     }
 
-    pub fn shown_windows(&self) -> Vec<TabId> {
+    pub(crate) fn shown_windows(&self) -> Vec<TabId> {
         let tabs = self.state.with(|state| {
             let mut tabs = Vec::new();
             for surface in state.shown_windows() {
@@ -407,7 +396,7 @@ impl DockHostLayout {
         self.close(tab);
     }
 
-    pub fn toggle_window_fullscreen(&self, tab: TabId) {
+    fn toggle_window_fullscreen(&self, tab: TabId) {
         match untrack(|| self.fullscreen()) == Some(tab) {
             true => self.leave_fullscreen(),
             false => self.enter_fullscreen(tab),
@@ -427,7 +416,7 @@ impl DockHostLayout {
         tab
     }
 
-    pub fn focused_window(&self) -> Option<TabId> {
+    fn focused_window(&self) -> Option<TabId> {
         let focused = self.focused()?;
         let dialog = self
             .focused_dialog()

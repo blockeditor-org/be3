@@ -1268,7 +1268,7 @@ pub mod types {
     /// A floating window of the dock, in the points of the view that
     /// declares it; its root, if any, follows it one level deeper. `placed`
     /// is, for a window the host shows on its own, the `host-place` it last
-    /// reported: where it was put, which `rect` may not be while the host
+    /// reported: where it was put, which `opens` may not say while the host
     /// keeps the window on smaller displays, and where it opens again.
     /// `hidden` opens the window hidden and unfocused the first time it is
     /// added, as a hidden window keeps its place and shows when one of its
@@ -1277,9 +1277,20 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct DockWindow {
         pub key: String,
-        pub rect: be_lib_geometry::Rect,
+        pub opens: DockWindowOpening,
         pub placed: Option<String>,
         pub hidden: bool,
+    }
+
+    /// Where a window opens the first time it is added: at a rect, at a
+    /// size where the host puts new windows, or filling its display's area,
+    /// to go back to a size.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockWindowOpening {
+        At(be_lib_geometry::Rect),
+        Sized(be_lib_geometry::Vec2),
+        Filling(be_lib_geometry::Vec2),
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -5345,7 +5356,8 @@ pub use types::{
     DockHold, DockHome, DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockMode,
     DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPicture, DockPlace,
     DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit, DockSplitSize,
-    DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowPlace,
+    DockTab, DockTabPath, DockTree, DockViewRequest, DockWindow, DockWindowAt, DockWindowOpening,
+    DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,

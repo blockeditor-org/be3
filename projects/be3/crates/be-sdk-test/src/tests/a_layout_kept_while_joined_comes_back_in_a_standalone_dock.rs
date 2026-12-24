@@ -121,8 +121,8 @@ fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
         })
     });
     assert_eq!(
-        windowed.map(|held| held.rect),
-        Some(window),
+        windowed.map(|held| held.opens),
+        Some(beui::dock::DockWindowOpening::At(window)),
         "a tab moved out into a window while joined opens in a window of its own"
     );
     assert!(

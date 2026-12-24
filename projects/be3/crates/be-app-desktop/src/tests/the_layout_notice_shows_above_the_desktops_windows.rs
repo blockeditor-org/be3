@@ -20,7 +20,10 @@ fn the_layout_notice_shows_above_the_desktops_windows() {
 
     let mut fixture = Fixture::holding(saved);
     fixture.settle();
-    fixture.show_windows(&[host_window(2, true)]);
+    fixture.show_windows(&[TestWindow {
+        size: Vec2::new(500.0, 400.0),
+        ..host_window(2, true)
+    }]);
     fixture.test.show_on_displays(&[(
         Rect::from_min_size(Default::default(), Vec2::new(800.0, 600.0)),
         1.0,
@@ -43,12 +46,12 @@ fn the_layout_notice_shows_above_the_desktops_windows() {
         card.contains_rect(reset),
         "the card holds its buttons: {card:?} {reset:?}"
     );
-    // The notice is a window of its own too, so the program's is the one not holding it.
+    // The notice is a window of its own too, narrower than the program's.
     let window = fixture
         .test
         .desk_windows()
         .into_iter()
-        .find(|window| !window.contains_rect(card))
+        .max_by(|a, b| a.width().total_cmp(&b.width()))
         .expect("the program's window is a window of its own on the display");
     let over = reset.intersect(window);
     assert!(

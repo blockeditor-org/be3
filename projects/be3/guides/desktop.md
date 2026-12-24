@@ -122,10 +122,11 @@ tab, chip and dialog header; `group` onto `DockTab::group`; a count up of `raise
 and gives it the keyboard; `fullscreen` toggles the tab's full screen, whose state goes back as
 `child-placement.fullscreen`; `rung` flashes the chip; `notice` replaces the tab's title while set
 (the Windows host uses it to say how to get back; Linux sets none); `intrinsic` is the size the program picked,
-which only a dialog's card follows (a new card opens at the listing's `size` until the status is first heard, so it never shows or configures its program at a placeholder size first). A new window's dock window opens at the listing's `size` (or a
-default size when there is none), snapped to fill its area when the listing says `maximized`, so
-the program is never told another size first; a window
-filling a placeholder takes the placeholder's place and size (`program::cascaded`).
+which only a dialog's card follows (a new card opens at the listing's `size` until the status is first heard, so it never shows or configures its program at a placeholder size first). A new window's dock window is declared at the listing's `size` (or a
+default size when there is none), filling its area when the listing says `maximized`, so
+the program is never told another size first; the window manager says where it opens
+(`DockWindowOpening`, projects/be3/guides/beui/docking.md); a window
+filling a placeholder takes the placeholder's place and size.
 `close-child` asks the program to close; the tab stays until the window leaves the list.
 
 **What the root does itself.** What a program asks of the window that shows it goes to the root's dock

@@ -56,7 +56,7 @@ fn WindowedDock(drag_modifier: Option<Modifiers>, dock: NodeRef) -> NodeId {
                 </dock::DockSplit>
                 <dock::DockWindow
                     id="first"
-                    rect={Rect::from_min_size(pos2(60.0, 60.0), vec2(360.0, 240.0))}
+                    opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(60.0, 60.0), vec2(360.0, 240.0)))}
                 >
                     <dock::DockPane id="third">
                         <dock::DockTab id=3u64 title="Tab 3">
@@ -66,7 +66,7 @@ fn WindowedDock(drag_modifier: Option<Modifiers>, dock: NodeRef) -> NodeId {
                 </dock::DockWindow>
                 <dock::DockWindow
                     id="second"
-                    rect={Rect::from_min_size(pos2(520.0, 200.0), vec2(360.0, 240.0))}
+                    opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(520.0, 200.0), vec2(360.0, 240.0)))}
                 >
                     <dock::DockPane id="fourth">
                         <dock::DockTab id=4u64 title="Tab 4">

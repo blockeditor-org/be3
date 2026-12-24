@@ -1,7 +1,7 @@
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockSplit, DockTab, DockWindow,
-    Docking, DockingLayout,
+    DockWindowOpening, Docking, DockingLayout,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{Button, Frame, Root};
@@ -44,7 +44,7 @@ impl BeuiRoot for BandedRoot {
                     </DockSplit>
                     <DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(300.0, 580.0), vec2(360.0, 240.0))}
+                        opens={DockWindowOpening::At(Rect::from_min_size(pos2(300.0, 580.0), vec2(360.0, 240.0)))}
                     >
                         <DockPane id="window">
                             <DockTab id=4u64 title="Window">
