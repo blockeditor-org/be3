@@ -22,6 +22,7 @@ mod a_placed_child_its_parent_drops_again_is_noted;
 mod a_root_listing_made_before_the_organization_was_known_lets_its_settings_go;
 mod a_tree_is_followed_while_the_mirror_holds_what_lies_in_it;
 mod an_older_announcement_never_undoes_a_newer_one;
+mod telling_what_is_deleted_in_a_folder_reads_its_references_once;
 mod what_is_asked_for_is_read_before_what_is_only_held;
 
 fn node(id: Uuid) -> Node {

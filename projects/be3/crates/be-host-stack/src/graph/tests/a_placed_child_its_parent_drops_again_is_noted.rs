@@ -10,7 +10,7 @@ fn place(graph: &mut Graph, files: Uuid, child: Uuid) {
     });
     graph.refer(files, vec![child]);
     assert!(graph.take_dropped().is_empty());
-    assert_eq!(graph.deleted_root(child), None, "placed, it is held");
+    assert_eq!(graph.deletions().root(child), None, "placed, it is held");
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn a_placed_child_its_parent_drops_again_is_noted() {
             by: "its open replica's report".into(),
         }]
     );
-    assert_eq!(graph.deleted_root(child), Some(child));
+    assert_eq!(graph.deletions().root(child), Some(child));
 
     // A listing from before it was placed, once the replica no longer reports: the block's
     // content, with no head, is its metadata's, which holds nothing.

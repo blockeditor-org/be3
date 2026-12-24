@@ -223,10 +223,11 @@ pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
     let nodes: Vec<Node> = listed(query).collect();
     let unfiled = crate::unfiled();
     crate::with_seen(|seen| {
+        let mut deletions = seen.graph.deletions();
         nodes
             .iter()
             .map(|node| {
-                let deleted = seen.graph.deleted_root(node.id).is_some();
+                let deleted = deletions.root(node.id).is_some();
                 let source = seen
                     .revision_previews
                     .get(&node.id)
