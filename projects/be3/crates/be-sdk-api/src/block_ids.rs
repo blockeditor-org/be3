@@ -69,6 +69,7 @@ impl Opening {
         let instance = self.instance;
         let mut existing = |id: &mut [u8; 16]| visit(instance, BlockIdRole::Existing, id);
         self.context.visit_block_ids(&mut existing);
+        (self.settings.iter_mut()).for_each(|(block, _)| existing(block));
         match &mut self.kind {
             OpeningKind::Block(open) => {
                 existing(&mut open.block_id);

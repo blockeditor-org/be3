@@ -16,9 +16,9 @@ use uuid::Uuid;
 use super::{ServedEvent, Serving, ServingHost};
 
 impl Serving {
-    /// What `instance` last said of itself, while it is open.
+    /// What `instance` last said of itself, while it is open and once it said anything.
     pub fn said(&self, instance: EditorInstanceId) -> Option<&EditorState> {
-        self.blocks.get(&instance).map(|entry| &entry.state.said)
+        self.blocks.get(&instance)?.state.said.as_ref()
     }
 
     /// What the picker `instance` picked, once it did.

@@ -4,6 +4,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
+use be_host_stack::Device;
 use be_sdk_api::{BlockCommand, EditorInstanceId};
 use uuid::Uuid;
 
@@ -429,7 +430,7 @@ impl Headless {
             .collect()
     }
 
-    /// Opens the headless editor `key` in the root's `instance`, for the device `client`, in
+    /// Opens the headless editor `key` in the root's `instance`, for `device`, in
     /// the `ServedApp` of that instance among `served` (`make` one for an instance it serves
     /// nothing in yet).
     pub fn open(
@@ -437,7 +438,7 @@ impl Headless {
         served: &mut be_lib_stable_hash::HashMap<u64, ServedApp<InstanceHost>>,
         instance: u64,
         key: u64,
-        client: Uuid,
+        device: Device,
         make: impl FnOnce(&AppManifest) -> ServedApp<InstanceHost>,
     ) -> Result<be_wasm_stack_api::OpenedEditor, String> {
         let Some(headless) = self.0.get_mut(&key) else {
@@ -461,14 +462,14 @@ impl Headless {
             Kind::Host { host, block } => app.open(
                 EditorInstanceId(key),
                 InstanceRole::Host(*host, *block),
-                client,
+                device,
             ),
             Kind::Exporter(exporter) => app.open_artifact(
                 EditorInstanceId(key),
                 InstanceRole::Artifact(exporter.editor, exporter.block, exporter.source),
                 &exporter.exporter,
                 &exporter.data,
-                client,
+                device,
             ),
         }
         headless.opened_in = Some(instance);

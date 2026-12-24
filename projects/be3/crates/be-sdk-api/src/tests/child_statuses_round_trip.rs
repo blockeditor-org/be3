@@ -11,9 +11,9 @@ fn child_statuses_round_trip() {
             state: EditorState {
                 intrinsic: Some(Vec2 { x: 320.0, y: 180.0 }),
                 handles_dismiss: true,
-                card: true,
                 ..EditorState::default()
             },
+            card: true,
             frame: ViewState {
                 actions: vec![Action {
                     id: "editor.rename".into(),
@@ -64,6 +64,7 @@ fn child_statuses_round_trip() {
                 presents: true,
                 ..EditorState::default()
             },
+            card: false,
             frame: ViewState::default(),
             active: false,
             interaction: InteractionMode::Live,

@@ -8,20 +8,21 @@ fn escape_closes_the_add_menu_and_only_its_cards_ask_to_be_framed() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let mut fixture = picking(&fixture, filter(), BlockLocation::Root);
+    fixture.test.fit_to_content();
     fixture.test.settle();
     assert!(
-        !fixture.test.said().card,
+        !fixture.test.card(),
         "the menu draws its own surface, so it asks for no card"
     );
     fixture.test.click("picker.more");
     fixture.test.settle();
     assert!(
-        fixture.test.said().card,
+        fixture.test.card(),
         "the More card asks the editor that placed it to frame it"
     );
     fixture.test.click("picker.back");
     fixture.test.settle();
-    assert!(!fixture.test.said().card);
+    assert!(!fixture.test.card());
 
     fixture.test.key(Key::Escape, Modifiers::default());
     fixture.test.settle();

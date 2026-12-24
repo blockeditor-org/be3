@@ -44,7 +44,7 @@ fn an_editor_whose_access_crosses_join_opens_again_as_the_other_kind() {
     );
     assert_eq!(
         held(&editor),
-        Some(be_sdk_api::EditorState::default()),
+        None,
         "what the editor before said of itself is forgotten"
     );
     assert!(

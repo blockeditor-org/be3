@@ -17,6 +17,7 @@ fn shown_in(child: u64, instance: u64, editor: u64) -> ShownChild {
         preview: be_wasm_stack_api::ShownPreview::None,
         picture: None,
         room: None,
+        card: false,
         frame: Vec::new(),
     }
 }

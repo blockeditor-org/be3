@@ -147,6 +147,7 @@ mod fit_all_without_frames_zooms_to_everything;
 mod fit_all_zooms_to_the_first_frame;
 mod frames_hide_the_grid_outside_them_and_keep_a_hairline_outline;
 mod freehand_is_drawn_as_an_outline_that_follows_pressure;
+mod ignoring_touch_before_the_settings_were_read_is_kept_once_they_are;
 mod once_a_pen_has_drawn_a_finger_in_the_pen_tool_selects;
 mod one_undo_takes_back_a_whole_gesture;
 mod panning_and_zooming_paints_no_entity_again;
@@ -385,14 +386,27 @@ fn phone(entities: &[CanvasEntity]) -> BeuiTest<CanvasRoot> {
 }
 
 fn display_settings_here(editor: &mut BeuiTest<CanvasRoot>) -> Uuid {
-    let client = editor.host().client_id();
-    let (settings, profile, display) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-    let store = editor.store();
-    store.add_block(BlockInfo::new(
+    let settings = settings_listed(editor);
+    hold_settings(editor, settings)
+}
+
+/// Lists the account's settings, which hold nothing yet: they have yet to be read.
+fn settings_listed(editor: &mut BeuiTest<CanvasRoot>) -> Uuid {
+    let settings = Uuid::new_v4();
+    editor.store().add_block(BlockInfo::new(
         settings,
         Settings::CONTENT_TYPE,
         BlockParent::Root,
     ));
+    editor.run();
+    settings
+}
+
+/// Has the account's `settings` read, with display settings for the device.
+fn hold_settings(editor: &mut BeuiTest<CanvasRoot>, settings: Uuid) -> Uuid {
+    let client = editor.host().client_id();
+    let (profile, display) = (Uuid::new_v4(), Uuid::new_v4());
+    let store = editor.store();
     store.add_block(BlockInfo::new(
         profile,
         SettingsProfile::CONTENT_TYPE,
