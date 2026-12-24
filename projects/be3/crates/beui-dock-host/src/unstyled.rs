@@ -727,23 +727,19 @@ impl State {
     fn leaf_menu(&self, leaf: Option<LeafId>) -> Memo<Vec<MenuNode>> {
         let dock = *self;
         create_memo(move || {
-            let entry = leaf.and_then(|leaf| dock.state.with(|state| state.active_entry(leaf)));
-            let inner = leaf.and_then(|leaf| dock.state.with(|state| state.menu_tab(leaf)));
-            let host = entry.and_then(|entry| dock.standing_tab(entry));
-            let mut items = dock_menu_items(dock.menus.read_only(), inner);
-            if host != inner {
-                // The group's host and the tab inside it may offer the same entries (a
-                // workspace adds its block's References and Access to both): each shows once.
+            let tabs = leaf.map(|leaf| dock.state.with(|state| state.menu_tabs(leaf)));
+            let mut items: Vec<MenuNode> = Vec::new();
+            for tab in tabs.unwrap_or_default() {
+                // A tab and the one hosting it may offer the same entries (a workspace adds its
+                // block's References and Access to both): each shows once.
                 let listed: be_lib_stable_hash::HashSet<String> = items
                     .iter()
                     .filter_map(|node| node.id().map(str::to_owned))
                     .collect();
-                let held: Vec<MenuNode> = dock_menu_items(dock.menus.read_only(), host)
-                    .into_iter()
-                    .filter(|node| node.id().is_none_or(|id| !listed.contains(id)))
-                    .collect();
+                let more = dock_menu_items(dock.menus.read_only(), Some(tab)).into_iter();
+                let more = more.filter(|node| node.id().is_none_or(|id| !listed.contains(id)));
                 items.push(MenuNode::Separator);
-                items.extend(held);
+                items.extend(more);
             }
             tidy_menu(items)
         })

@@ -721,7 +721,9 @@ tab view's menu is its frame menu, or the menu of the child that took its
 frame over, after the tab's own items; the menu a placer reads as
 `child-status.frame` is the state of the view holding the child's content. A root showing a joined group of one bare pane in place of the tab
 that hosts it shows that group as the tab: the tab's title, icon, lock and
-close, and the bare pane's tab's menu followed by the hosting tab's.
+close, and the bare pane's tab's menu followed by the hosting tab's, and so on
+outwards where groups are joined in one another. A joined group of more panes shows the
+hosting tab's menu on its own tab, and each of its tabs its own menu alone.
 
 A frame surface is transparent wherever its owner does not paint, so whatever
 the host draws beneath shows through there. The app publishes, with every

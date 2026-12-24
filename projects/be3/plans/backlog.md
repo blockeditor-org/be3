@@ -77,13 +77,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   whether it changed. Done when: a publish derives again only the listings that hold what it
   changed.
 
-## 69. A tab two docks deep, and its host's menu
-
-- **A tab's own host adds nothing to its menu there.** A session's tab shows its editor's menu and
-  the workspace's block entries after it, but a tab of an editor's own dock that joined the
-  session's shows the editor's entries alone, though be-sdk-api's PROTOCOL.md says the hosting
-  tab's are appended at the root. Done when: they are, or the protocol says they are not.
-
 ## 70. A slide's block as it opens
 
 - **A presentation may say a block could not be found while it opens.** `SlideStatus`
