@@ -215,13 +215,13 @@ impl TriangleViews {
     fn describe(&mut self, region: &ShownView) -> Option<be_sdk::Description> {
         let held = region.describe?;
         let tree = match self.broken.remove(&region.id()) {
-            Some(kind) => Some(broken(kind)),
-            None => (self.described.insert(region.id(), held) != Some(held))
-                .then(|| tree(region.rect.size())),
+            Some(kind) => broken(kind),
+            None if self.described.insert(region.id(), held) == Some(held) => return None,
+            None => tree(region.rect.size()),
         };
         Some(be_sdk::Description {
             tree,
-            ..be_sdk::Description::default()
+            kept: Vec::new(),
         })
     }
 

@@ -180,8 +180,8 @@ its commands, taps and sessions. The native run functions stack one where
 (`drive,space,drive`). be-host's web build stacks one its `automate` export
 feeds. What a driver relies on from beui:
 
-- `Context::accessibility().keep`, on by default for a bare `Context` and a
-  headless app, and turned on by other runners only for a driver.
+- `Context::accessibility().keep`, which keeps a copy of the described tree to read:
+  off until a driver attaches, and on in a headless app.
 - Its input commands become `Incoming`s already in points, skipping the
   platform's intake (`beui_core::input::typing` names the keys); a tap under
   another layer sends physical pixels, as a platform does.

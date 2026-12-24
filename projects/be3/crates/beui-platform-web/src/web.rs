@@ -721,12 +721,6 @@ fn waker() -> Waker {
     })
 }
 
-pub fn accessibility_tree() -> Option<String> {
-    let runner = RUNNER.with(|runner| runner.borrow().clone())?;
-    let runner = runner.try_borrow().ok()?;
-    runner.app.accessibility_text()
-}
-
 fn show_appearance(appearance: &Appearance) {
     let Some(document) = web_sys::window().and_then(|window| window.document()) else {
         return;

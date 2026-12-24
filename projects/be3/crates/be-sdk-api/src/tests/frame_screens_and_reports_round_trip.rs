@@ -89,7 +89,7 @@ fn frame_screens_and_reports_round_trip() {
             }],
             description: Some(crate::accessibility::Description {
                 kept: Vec::new(),
-                tree: Some((&checklist_tree()).into()),
+                tree: (&checklist_tree()).into(),
             }),
             anchored: None,
             laid_view: Some(crate::ViewFrame {

@@ -722,10 +722,14 @@ impl EditorSession {
             }
             state.reported_frame = Some(report.clone());
             let mut report = report.clone();
-            if let Some(description) = &mut report.description {
-                description.tree = state.tree.take().as_ref().map(Into::into);
-                description.kept = state.kept.drain().map(|(_, kept)| kept).collect();
-            }
+            report.description =
+                state
+                    .tree
+                    .take()
+                    .map(|tree| be_sdk_api::accessibility::Description {
+                        tree: (&tree).into(),
+                        kept: state.kept.drain().map(|(_, kept)| kept).collect(),
+                    });
             reports.push(report);
         }
         reports
@@ -989,17 +993,9 @@ impl EditorSession {
                 .view_placement
                 .unwrap_or(ViewPlacement::Parent(ParentView::Main))
                 .reports();
-            match frame.description.as_mut() {
-                Some(description) => {
-                    if let Some(tree) = description.tree.take() {
-                        let kept = std::mem::take(&mut description.kept);
-                        merge_tree(&mut state.tree, &mut state.kept, tree, kept);
-                    }
-                }
-                None => {
-                    state.tree = None;
-                    state.kept.clear();
-                }
+            if let Some(description) = frame.description.take() {
+                let be_sdk_api::Description { tree, kept } = description;
+                merge_tree(&mut state.tree, &mut state.kept, tree, kept);
             }
             state.report = reports.then(|| FrameReport {
                 screen,
@@ -1020,12 +1016,8 @@ impl EditorSession {
                         rect: claim.rect,
                     })
                     .collect(),
-                description: frame.description.as_ref().map(|_| {
-                    be_sdk_api::accessibility::Description {
-                        tree: None,
-                        kept: Vec::new(),
-                    }
-                }),
+                // Merged above, and taken in as the report is sent (`frame_reports`).
+                description: None,
                 anchored: state.anchored,
                 laid_view: self
                     .host

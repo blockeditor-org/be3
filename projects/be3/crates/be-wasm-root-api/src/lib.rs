@@ -1124,7 +1124,7 @@ pub mod frames {
         /// `accessibility::Description` of what changed since its last frame
         /// (`SentTree`), in be-wasm-ops' encoding, in the window's points,
         /// with ids the root chooses, which the host grafts under that
-        /// window as it grafts an app's screen.
+        /// window as it grafts an app's screen. None when nothing changed.
         pub accessibility: Option<Vec<u8>>,
     }
 

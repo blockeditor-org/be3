@@ -107,9 +107,11 @@ layout. An app view placed at its content's size is such a window
 
 **Accessibility** is kept described whether or not a program reads it
 (projects/be3/decisions/accessibility_tree_always_built.md): one that starts to is
-given the whole tree (`Runner::accessibility_requested`) and then what changes. A
-document redescribes only the nodes a change reached. Each layout space (a scroll's content, a canvas) is a
-container node with the space's transform, so scrolling changes one node.
+given the whole tree (`Runner::accessibility_requested`) and then what changes. On
+the web none is given it (`beui-platform-web` publishes no tree), so there only a
+driver reads it. A document redescribes only the nodes a change reached. Each
+layout space (a scroll's content, a canvas) is a container node with the space's
+transform, so scrolling changes one node.
 
 **Closing and panics.** After the frame in which the program calls
 `close_window`, `frame` returns `None` with `Runner::exited` set and the

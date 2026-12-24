@@ -19,7 +19,7 @@ fn spaced() -> ShownView {
 }
 
 fn focus(frame: &Frame, roles: &mut HashMap<AccessNodeId, Role>) -> Option<Role> {
-    let tree = frame.description.as_ref()?.tree.as_ref()?;
+    let tree = &frame.description.as_ref()?.tree;
     for (id, node) in &tree.nodes {
         roles.insert(*id, node.role());
     }
