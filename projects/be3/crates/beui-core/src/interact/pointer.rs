@@ -608,6 +608,7 @@ fn down(
     }
     doc.set_touched(event.pointer != PointerId::Mouse);
     doc.input.finger_pressed = event.pointer.is_touch();
+    doc.input.keys_at_hand = event.pointer == PointerId::Mouse;
     let kind = Kind::of(event.pointer);
     let role = match button {
         _ if kind.finger && primary_touch(doc, event.window).is_some() => Role::Finger,

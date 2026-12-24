@@ -190,7 +190,7 @@ pub fn ListView(data: Data) -> NodeId {
                                         on_expand={move |(line, _): (Line, bool)| toggle(line)}
                                         header={move |handle: CollectionEntryHandle<Line>| {
                                             let Line::Header(key) = handle.key else {
-                                                unreachable!("only a header is expandable")
+                                                unreachable!("only a header is a heading")
                                             };
                                             view! {
                                                 <GroupHeader
@@ -202,7 +202,7 @@ pub fn ListView(data: Data) -> NodeId {
                                         }}
                                     >|handle: CollectionEntryHandle<Line>| {
                                         let Line::Row(row) = handle.key else {
-                                            unreachable!("a header is expandable")
+                                            unreachable!("a header is a heading")
                                         };
                                         view! {
                                             <RowLine data={data} row={row} />

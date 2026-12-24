@@ -226,13 +226,28 @@ mod web {
         )
     }
 
+    fn note_pressed(event: &web_sys::MouseEvent, pointer: Option<&str>) {
+        use crate::page::Pressed;
+
+        let pressed = match pointer {
+            Some("touch") => Pressed::Finger,
+            Some("pen") => Pressed::Pen,
+            Some("mouse") => Pressed::Mouse,
+            // A click nothing was pressed for is a key's, which was told of as it went down, or a
+            // screen reader's.
+            _ if event.detail() == 0 && !crate::page::keyed() => Pressed::Nothing,
+            _ => return,
+        };
+        crate::page::note_pressed(pressed);
+    }
+
     fn press(element: &web_sys::Element, event: &web_sys::MouseEvent) -> PointerPress {
         let at = placed(element, event.client_x().into(), event.client_y().into());
         let pointer = event
             .dyn_ref::<web_sys::PointerEvent>()
             .map(web_sys::PointerEvent::pointer_type);
         let touch = pointer.as_deref() == Some("touch");
-        crate::page::note_pointer(pointer.as_deref() == Some("pen"), touch);
+        note_pressed(event, pointer.as_deref());
         PointerPress {
             window: WindowId::MAIN,
             pos: at.pos,

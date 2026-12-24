@@ -3873,6 +3873,7 @@ fn DiskFiles() -> NodeId {
                     item={move |at: usize| CollectionItem {
                         label: names.with(|names| names[at].clone()),
                         description: disk_size(DISK[at].2),
+                        heading: DISK[at].3 && shown.get() == Arranged::Groups,
                         depth: disk_depth(at),
                         expandable: DISK[at].3,
                         expanded: expanded.with(|expanded| expanded.contains(&at)),

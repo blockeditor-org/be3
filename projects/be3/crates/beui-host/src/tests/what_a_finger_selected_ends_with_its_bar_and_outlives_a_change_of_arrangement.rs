@@ -33,6 +33,14 @@ fn what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement
         }
     });
     let mut harness = Harness::sized(document, Vec2::new(400.0, 500.0));
+    let tree = harness
+        .frame(Vec::new())
+        .accessibility_tree("Test", Vec2::new(400.0, 500.0));
+    let (button, _) = tree
+        .nodes
+        .iter()
+        .find(|(_, node)| node.author_id() == Some("more.2"))
+        .expect("the button is described");
     harness.settle();
     let has = |harness: &Harness, named: &str| harness.document().find_test_id(named).is_some();
     let hold = |harness: &mut Harness, key: usize| {
@@ -53,6 +61,29 @@ fn what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement
             has(harness, "collection.selection.count"),
         )
     };
+
+    let more = harness.center(harness.find("more.2"));
+    harness.click(more);
+    harness.settle();
+    assert!(!has(&harness, "collection.select"), "a mouse has Ctrl");
+    harness.key(Key::Escape, Modifiers::NONE);
+    harness.settle();
+    harness
+        .context()
+        .accessibility()
+        .action(accesskit::ActionRequest {
+            action: accesskit::Action::Click,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: *button,
+            data: None,
+        });
+    harness.settle();
+    assert!(
+        has(&harness, "collection.select"),
+        "a screen reader has not"
+    );
+    harness.key(Key::Escape, Modifiers::NONE);
+    harness.settle();
 
     hold(&mut harness, 1);
     tap(&mut harness, "item.2");
@@ -78,12 +109,6 @@ fn what_a_finger_selected_ends_with_its_bar_and_outlives_a_change_of_arrangement
     tap(&mut harness, "collection.selection.done");
     assert_eq!(state(&harness), (vec![], false));
 
-    let more = harness.center(harness.find("more.2"));
-    harness.click(more);
-    harness.settle();
-    assert!(!has(&harness, "collection.select"), "a mouse has Ctrl");
-    harness.key(Key::Escape, Modifiers::NONE);
-    harness.settle();
     harness.tap(more);
     harness.settle();
     tap(&mut harness, "collection.select");

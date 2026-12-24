@@ -599,10 +599,17 @@ impl Carry {
     }
 
     /// Heard by the source once a place took the carry, in the document or outside it, and the
-    /// place's own commit ran: not when it is put down where it was.
+    /// place's own commit ran: not when it is put down where it was. Whoever adds one is heard
+    /// after those before it.
     pub fn on_dropped(self, dropped: impl Fn() + 'static) -> Self {
+        let before = self.dropped;
         Self {
-            dropped: Some(Rc::new(dropped)),
+            dropped: Some(Rc::new(move || {
+                if let Some(before) = &before {
+                    before();
+                }
+                dropped();
+            })),
             ..self
         }
     }
