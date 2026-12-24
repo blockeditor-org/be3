@@ -1,32 +1,27 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::backdrop::{Backdrop, Scrim};
+use crate::empty_state::EmptyState;
 use crate::list::List;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
-use crate::text::{Icon, Text, TextColor, TextStyle};
-use crate::text_area::FieldText;
-use crate::text_input::{FieldFace, field_geometry};
+use crate::search_list::SearchField;
+use crate::text::{Text, TextColor, TextStyle};
 use crate::theme::use_density;
-use crate::tokens::{Padding, Size, Space};
+use crate::tokens::{Padding, Space};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     CommandPaletteApi, CommandPaletteEntry, CommandPaletteItems, CommandPaletteRowHandle,
-    TextInputHandle, TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::TextAlign;
-use beui_view::types::icons::ICON_SEARCH;
-use beui_view::types::{Align, Direction, Extent};
+use beui_view::types::Extent;
 
 const WIDTH: f32 = 560.0;
 const LIST_HEIGHT: f32 = 360.0;
 const MARGIN: Space = Space::Lg;
 const PADDING: Space = Space::Sm;
-const SEARCH_HEIGHT: Size = Size::Custom(38.0);
-const PADDING_HORIZONTAL: Space = Space::Md;
-const ROW_SPACING: Space = Space::Lg;
+const HEADING: TextStyle = TextStyle::CAPTION.heading(3);
 const HEADING_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 
 #[component]
@@ -35,6 +30,9 @@ pub fn CommandPalette(
     open: Binding<bool>,
     #[prop(default = CommandPaletteItems::Actions)] items: CommandPaletteItems,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
+    /// Whether what `query` finds is still on its way, so that nothing found is not said yet.
+    #[prop(default = false)]
+    pending: Prop<bool>,
     #[prop(default = "Run a command".to_owned())] placeholder: Prop<String>,
     #[prop(default = "Command palette".to_owned())] label: Prop<String>,
     #[prop(default = "command-palette".to_owned())] id: String,
@@ -48,6 +46,7 @@ pub fn CommandPalette(
             open
             items
             query
+            pending
             label
             shown_in
             on_select={move |key: String| on_select.call(key)}
@@ -57,13 +56,15 @@ pub fn CommandPalette(
                 <Backdrop scrim=Scrim::Soft>
                     <PalettePanel @test_id={id.with(String::clone)}>
                         <List spacing=PADDING>
-                            <CommandPaletteField
+                            <SearchField
                                 @test_id={id.with(|id| format!("{id}.search"))}
                                 placeholder
                             />
                             <ListItem max=LIST_HEIGHT shrink=1.0>
                                 <Scroll fit=true>
-                                    <CommandPaletteRows shown id={id.with(String::clone)} />
+                                    <Matches>
+                                        <CommandPaletteRows shown id={id.with(String::clone)} />
+                                    </Matches>
                                 </Scroll>
                             </ListItem>
                         </List>
@@ -71,6 +72,21 @@ pub fn CommandPalette(
                 </Backdrop>
             }
         }</unstyled::CommandPalette>
+    }
+}
+
+/// The rows of a palette or a search, or that nothing matches.
+#[component]
+pub(crate) fn Matches(children: Child) -> NodeId {
+    view! {
+        <List spacing=Space::None>
+            <unstyled::SearchListNothing>|typed: Memo<String>|
+                <EmptyState
+                    title={move || format!("Nothing matches \u{201c}{}\u{201d}", typed.get())}
+                />
+            </unstyled::SearchListNothing>
+            <unstyled::SearchListOptions>{children}</unstyled::SearchListOptions>
+        </List>
     }
 }
 
@@ -84,7 +100,7 @@ pub(crate) fn CommandPaletteRows(shown: Memo<Vec<CommandPaletteEntry>>, id: Stri
                 match entry {
                     CommandPaletteEntry::Heading(title) => view! {
                         <Frame padding=HEADING_PADDING>
-                            <Text style=TextStyle::CAPTION>{title}</Text>
+                            <Text style=HEADING>{title}</Text>
                         </Frame>
                     },
                     CommandPaletteEntry::Item(key) => view! {
@@ -113,38 +129,6 @@ fn PalettePanel(children: Child) -> NodeId {
                 {children}
             </Frame>
         </Frame>
-    }
-}
-
-#[component]
-pub(crate) fn CommandPaletteField(placeholder: Prop<String>) -> NodeId {
-    view! {
-        <unstyled::SearchListField
-            placeholder
-            geometry={field_geometry()}
-            text={|row: TextRowHandle| view! {
-                <FieldText row />
-            }}
-        >|handle: TextInputHandle|
-            <FieldFace handle>
-                <Frame
-                    height=SEARCH_HEIGHT
-                    fill=ColorRole::Surface
-                    border={Border::new(ColorRole::Accent)}
-                    radius=Radius::Md
-                    padding={Padding::horizontal(PADDING_HORIZONTAL)}
-                >
-                    <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                        <Text color=TextColor::Muted align=TextAlign::Center>
-                            <Icon glyph=ICON_SEARCH />
-                        </Text>
-                        <ListItem grow=1.0>
-                            <Frame>{handle.field}</Frame>
-                        </ListItem>
-                    </List>
-                </Frame>
-            </FieldFace>
-        </unstyled::SearchListField>
     }
 }
 

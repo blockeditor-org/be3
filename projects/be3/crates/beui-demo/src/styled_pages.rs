@@ -3199,6 +3199,42 @@ fn ProgramGrid() -> NodeId {
 
 #[sample]
 #[component]
+fn PlacedSearch() -> NodeId {
+    let query = create_signal(String::new());
+    let outcome = create_signal("Nothing opened".to_owned());
+    let found = create_memo(move || {
+        let query = query.get().trim().to_lowercase();
+        ["Launch plan", "Launch notes", "Packing list"]
+            .into_iter()
+            .filter(|name| !query.is_empty() && name.to_lowercase().contains(&query))
+            .collect::<Vec<_>>()
+    });
+    view! {
+        <Frame width={Extent::at_most(360.0)}>
+            <SearchResults
+                query
+                results={found}
+                label="Search files"
+                on_select={move |name: &'static str| outcome.set(format!("Opened {name}"))}
+            >||
+                <List spacing=Space::Md>
+                    <SearchField placeholder="Search files, such as launch" />
+                    <Text style=TextStyle::CAPTION>{outcome}</Text>
+                    <SearchResultList>
+                        <ForEach value={found}>|name: &'static str|
+                            <SearchResult key=name label=name>
+                                <Text>{name}</Text>
+                            </SearchResult>
+                        </ForEach>
+                    </SearchResultList>
+                </List>
+            </SearchResults>
+        </Frame>
+    }
+}
+
+#[sample]
+#[component]
 fn LongSheet() -> NodeId {
     let sheet = create_signal(false);
     let picked = create_signal("Nothing picked".to_owned());
@@ -3432,6 +3468,9 @@ pub(crate) fn RowsPage() -> NodeId {
                 code={vec![ProgramGrid::SOURCE, programs::SOURCE, program::SOURCE]}
             >
                 <ProgramGrid />
+            </Sample>
+            <Sample title="Search whose results a page places" code={vec![PlacedSearch::SOURCE]}>
+                <PlacedSearch />
             </Sample>
             <Sample title="Nothing here yet" code={vec![RecipeList::SOURCE]}>
                 <RecipeList />

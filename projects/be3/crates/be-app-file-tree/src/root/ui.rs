@@ -20,7 +20,7 @@ use be_sdk_database::tags::{ShownTag, TagChip};
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::hits::{ContentHits, HitKey, content_hits, open_hit};
+use super::hits::{Answer, ContentHits, HitKey, content_hits, open_hit};
 use super::icons::IconGrid;
 use super::menu::{RowMenu, RowTools, has_menu, paste_into};
 use super::rename::Renaming;
@@ -212,14 +212,31 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     };
     let content_node = NodeRef::new();
     editor.content(&content_node);
-    let hit_keys =
-        create_memo(move || content.with(|hits| hits.iter().map(HitKey::of).collect::<Vec<_>>()));
+    let answers = create_memo(move || {
+        let named = found.with(|found| found.first.clone()).map(Answer::Row);
+        content.with(|hits| {
+            let hits = hits.iter().map(|hit| Answer::Hit(HitKey::of(hit)));
+            named.into_iter().chain(hits).collect::<Vec<_>>()
+        })
+    });
+    let choose = move |answer: Answer| match answer {
+        Answer::Row(key) => open(CollectionOpen {
+            key,
+            clicks: 2,
+            beside: false,
+        }),
+        Answer::Hit(key) => open_hit(editor, content, &key),
+    };
     view! {
         <SearchResults
             query
-            results={hit_keys}
+            results={answers}
             label="Filter files"
-            on_select={move |key: HitKey| open_hit(editor, content, &key)}
+            said={move || match filtering.get() {
+                true => count.get(),
+                false => String::new(),
+            }}
+            on_select={choose}
         >||
             <List spacing=Space::None>
                 <FilesToolbar adding shown={chrome} />
@@ -242,7 +259,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
                                                 {count}
                                             </Text>
                                         </Frame>
-                                        <ContentHits editor hits={content} keys={hit_keys} />
+                                        <ContentHits editor hits={content} />
                                     </Show>
                                     <ListItem grow=1.0>
                                         <PointerOver over={tree.under_pointer()}>
@@ -537,7 +554,7 @@ fn TreeRow(
                         overflow=Overflow::Ellipsis
                     >
                         {before}
-                        <Span background=ColorRole::AccentSoft>{hit}</Span>
+                        <Mark>{hit}</Mark>
                         {after}
                         <Span size=TextSize::Sm color=TextColor::Muted>{beside}</Span>
                     </Text>
@@ -631,7 +648,7 @@ fn SectionRow(
                 <List spacing=Space::None>
                     <Text weight=Weight::Bold overflow=Overflow::Ellipsis>
                         {before}
-                        <Span background=ColorRole::AccentSoft>{hit}</Span>
+                        <Mark>{hit}</Mark>
                         {after}
                     </Text>
                     <Show value={detailed}>
@@ -1221,16 +1238,23 @@ pub(crate) fn leavable(editor: Editor, row: Memo<Option<Row>>) -> Memo<bool> {
 struct Found {
     keys: Vec<RowKey>,
     hits: usize,
+    /// The first whose own name matches.
+    first: Option<RowKey>,
 }
 
 fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
     let keys = keys.get();
     if filter.is_empty() {
-        return Found { keys, hits: 0 };
+        return Found {
+            keys,
+            hits: 0,
+            first: None,
+        };
     }
     let mut kept = HashSet::default();
     let mut above: Vec<(usize, &RowKey)> = Vec::new();
     let mut hits = 0;
+    let mut first = None;
     for key in &keys {
         let Some(row) = tree.find(key) else {
             continue;
@@ -1240,6 +1264,7 @@ fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
         }
         if (row.id.is_some() || row.section) && row.label.to_lowercase().contains(filter) {
             hits += 1;
+            first.get_or_insert_with(|| key.clone());
             kept.insert(key);
             kept.extend(above.iter().map(|(_, key)| *key));
         }
@@ -1249,6 +1274,7 @@ fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
     Found {
         keys: kept.collect(),
         hits,
+        first,
     }
 }
 

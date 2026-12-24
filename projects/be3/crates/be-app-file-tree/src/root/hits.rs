@@ -5,12 +5,12 @@
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_FILE_TEXT;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::Span;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{BlockQuery, Editor, Search, SearchHit};
 use beui::{Align, Direction, Overflow};
 use uuid::Uuid;
 
+use super::rows::RowKey;
 use super::ui::PADDING;
 
 /// The index's hits for what the filter holds, none while it is empty or unanswered.
@@ -26,6 +26,14 @@ pub(crate) fn content_hits(editor: Editor, filter: Memo<String>) -> Memo<Vec<Sea
             .map(|results| results.hits)
             .unwrap_or_default()
     })
+}
+
+/// What the filter finds that Enter opens.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Answer {
+    /// The first row whose name matches, which the files show in their place.
+    Row(RowKey),
+    Hit(HitKey),
 }
 
 /// What names a hit: its block, and where in the block it is.
@@ -66,25 +74,23 @@ pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey)
 
 /// The rows of the hits in content, each a result of the `SearchResults` they are placed in.
 #[component]
-pub(crate) fn ContentHits(
-    editor: Editor,
-    hits: Memo<Vec<SearchHit>>,
-    keys: Memo<Vec<HitKey>>,
-) -> DynamicSegment<ListItem> {
+pub(crate) fn ContentHits(editor: Editor, hits: Memo<Vec<SearchHit>>) -> DynamicSegment<ListItem> {
+    let keys =
+        create_memo(move || hits.with(|hits| hits.iter().map(HitKey::of).collect::<Vec<_>>()));
     let shown = create_memo(move || !hits.with(Vec::is_empty));
     view! {
         <Show value={shown}>
             <Frame padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}>
-                <Text style=TextStyle::CAPTION @test_id={"file-tree.content-hits"}>
+                <Text style={TextStyle::CAPTION.heading(3)} @test_id={"file-tree.content-hits"}>
                     "In content"
                 </Text>
             </Frame>
             <Frame padding={Padding::ZERO.top(Space::Xs2).left(PADDING).right(PADDING)}>
-                <List spacing=Space::Xs2>
+                <SearchResultList>
                     <ForEach value={keys}>|key: HitKey|
                         <HitRow editor hits key />
                     </ForEach>
-                </List>
+                </SearchResultList>
             </Frame>
         </Show>
     }
@@ -131,7 +137,11 @@ fn HitRow(editor: Editor, hits: Memo<Vec<SearchHit>>, key: HitKey) -> NodeId {
         })
     });
     view! {
-        <SearchResult key label={spoken} @test_id={format!("file-tree.hit.{block}")}>
+        <SearchResult
+            key={Answer::Hit(key)}
+            label={spoken}
+            @test_id={format!("file-tree.hit.{block}")}
+        >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Text color=TextColor::Muted>
                     <Icon glyph={ICON_FILE_TEXT} />
@@ -141,7 +151,7 @@ fn HitRow(editor: Editor, hits: Memo<Vec<SearchHit>>, key: HitKey) -> NodeId {
                         <Text overflow=Overflow::Ellipsis>{label}</Text>
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
                             {before}
-                            <Span background=ColorRole::AccentSoft>{matched}</Span>
+                            <Mark>{matched}</Mark>
                             {after}
                         </Text>
                     </List>

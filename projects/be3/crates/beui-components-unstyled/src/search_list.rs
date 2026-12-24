@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::hash::Hash;
 
 use accesskit::{Node, Role};
+use beui_view::primitives::{Frame, List};
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -12,6 +13,7 @@ use crate::roving::{
     CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingFocus, RovingLayout,
     RovingOptions,
 };
+use crate::status::Status;
 use crate::text_input::{TextInput, TextInputHandle};
 use crate::{TextAreaGeometry, TextRowHandle};
 
@@ -42,6 +44,8 @@ struct SearchListFieldRoot {
     query: Signal<String>,
     focused: Memo<bool>,
     accessibility: Memo<Node>,
+    said: Memo<String>,
+    nothing: Memo<bool>,
     submit: Callback<()>,
     on_focus_change: Callback<bool>,
 }
@@ -91,9 +95,11 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
 
     /// The field's arrow, page, Home and End keys, which move the highlight through the
     /// rows' `Roving` (a column, or rows of a grid as laid out), from the first enabled row
-    /// (the last for End) when nothing is highlighted.
+    /// (the last for End) when nothing is highlighted. With Shift, or no row to go to, they are
+    /// the field's own.
     fn navigate(&self, press: KeyPress) -> bool {
-        if !press.pressed || press.modifiers.ctrl || press.modifiers.alt {
+        let modifiers = press.modifiers;
+        if !press.pressed || modifiers.ctrl || modifiers.alt || modifiers.shift {
             return false;
         }
         let gridded = self.gridded.get_untracked();
@@ -111,7 +117,7 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
         });
         let choosable = self.choosable();
         let (Some(first), Some(last)) = (choosable.first(), choosable.last()) else {
-            return true;
+            return false;
         };
         let from = self
             .highlighted
@@ -131,7 +137,8 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
 }
 
 /// The root of a searchable list, which lays out nothing itself: what it builds, given the keys
-/// that match `query` in their order, places a [`SearchListField`] and a [`SearchListRow`] for each key.
+/// that match `query` in their order, places a [`SearchListField`] and, in a [`SearchListOptions`], a
+/// [`SearchListRow`] for each key.
 ///
 /// The keyboard stays in the field, which names the highlighted row as its active descendant:
 /// Up, Down, Page Up, Page Down, Home and End move the highlight, Left and Right too while the
@@ -151,6 +158,11 @@ pub fn SearchList<K>(
     #[prop(default = false)] focused: Prop<bool>,
     on_focus_change: Callback<bool>,
     search_accessibility: Option<Prop<Node>>,
+    /// Whether what `query` finds is still on its way, so that nothing found is not said yet.
+    #[prop(default = false)]
+    pending: Prop<bool>,
+    /// What a screen reader is told of what is found, as it changes; else how many keys match.
+    said: Option<Prop<String>>,
     #[prop(children)] face: Render<Memo<Vec<K>>, NodeId>,
 ) -> NodeId
 where
@@ -225,6 +237,15 @@ where
             active.set(None);
         }
     });
+    let answered =
+        create_memo(move || !pending.get() && query.with(|query| !query.trim().is_empty()));
+    let counted = move || match shown.with(Vec::len) {
+        _ if !answered.get() => String::new(),
+        0 => "Nothing matches".to_owned(),
+        1 => "1 result".to_owned(),
+        count => format!("{count} results"),
+    };
+    let said = said.unwrap_or_else(|| Prop::dynamic(counted));
     provide_context(SearchListFieldRoot {
         search: state.search,
         query,
@@ -236,6 +257,8 @@ where
             }
             node
         }),
+        said: create_memo(move || said.get()),
+        nothing: create_memo(move || answered.get() && shown.with(Vec::is_empty)),
         submit: Callback::new(move |()| state.submit()),
         on_focus_change,
     });
@@ -264,19 +287,55 @@ pub fn SearchListField(
     let root = use_context::<SearchListFieldRoot>()
         .expect("a `SearchListField` is placed in a `SearchList`");
     view! {
-        <TextInput
-            @node_ref={&root.search}
-            value={root.query}
-            focused={root.focused}
-            keyboard_on_focus=false
-            placeholder
-            geometry
-            text
-            accessibility={root.accessibility}
-            face
-            on_focus_change={root.on_focus_change}
-            on_submit={move |_: String| root.submit.call(())}
-        />
+        <List spacing=0.0>
+            <Status said={root.said} />
+            <TextInput
+                @node_ref={&root.search}
+                value={root.query}
+                focused={root.focused}
+                keyboard_on_focus=false
+                placeholder
+                geometry
+                text
+                accessibility={root.accessibility}
+                face
+                on_focus_change={root.on_focus_change}
+                on_submit={move |_: String| root.submit.call(())}
+            />
+        </List>
+    }
+}
+
+/// What the [`SearchList`] it is placed in shows while nothing matches what is typed, which its face
+/// is given.
+#[component]
+pub fn SearchListNothing(
+    #[prop(children)] face: RenderFn<Memo<String>, NodeId>,
+) -> DynamicSegment<ListItem> {
+    let root = use_context::<SearchListFieldRoot>()
+        .expect("a `SearchListNothing` is placed in a `SearchList`");
+    let typed = create_memo(move || root.query.with(|query| query.trim().to_owned()));
+    view! {
+        <Show value={root.nothing}>|| { face.call(typed) }</Show>
+    }
+}
+
+/// The list box of a [`SearchList`], which holds its rows for a screen reader.
+#[component]
+pub fn SearchListOptions(children: Child) -> NodeId {
+    let root = use_context::<SearchListFieldRoot>()
+        .expect("a `SearchListOptions` is placed in a `SearchList`");
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::ListBox);
+        root.accessibility.with(|field| {
+            if let Some(label) = field.label() {
+                node.set_label(label);
+            }
+        });
+        node
+    }));
+    view! {
+        <Frame>{children}</Frame>
     }
 }
 

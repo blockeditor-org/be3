@@ -55,7 +55,7 @@ fn WideHeader(data: Data) -> NodeId {
                         </Scroll>
                     </ListItem>
                     <ListItem length=SEARCH_WIDTH>
-                        <SearchField data={data} />
+                        <ViewSearch data={data} />
                     </ListItem>
                     <NewRow data={data} compact=false />
                 </List>
@@ -104,7 +104,7 @@ fn NarrowHeader(data: Data) -> NodeId {
                 </Scroll>
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <ListItem grow=1.0>
-                        <SearchField data={data} />
+                        <ViewSearch data={data} />
                     </ListItem>
                     <Button
                         label={filtered}
@@ -183,7 +183,7 @@ fn ViewTabs(data: Data) -> NodeId {
 }
 
 #[component]
-fn SearchField(data: Data) -> NodeId {
+fn ViewSearch(data: Data) -> NodeId {
     let query = data.search;
     let typed = move |text: String| data.set_search(text);
     view! {

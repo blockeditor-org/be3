@@ -405,6 +405,17 @@ fn part<T: Copy + PartialEq + 'static, U: Clone + 'static>(
     }
 }
 
+/// What a search matched in a [`Text`], told apart on a selected row too, where its background is
+/// the row's own, and by its weight where a theme's accent is the text's colour.
+#[component]
+pub fn Mark(children: Children<SpanText>) -> primitives::Span {
+    view! {
+        <Span weight=Weight::Bold color=TextColor::Accent background=ColorRole::AccentSoft>
+            {children}
+        </Span>
+    }
+}
+
 #[component]
 pub fn Span(
     size: Option<Prop<TextSize>>,
