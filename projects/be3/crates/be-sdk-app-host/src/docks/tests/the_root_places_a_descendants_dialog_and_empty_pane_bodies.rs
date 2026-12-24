@@ -16,11 +16,18 @@ fn the_root_places_a_descendants_dialog_and_empty_pane_bodies() {
         notice: None,
         closable: true,
     });
-    if let DockItemKind::Pane(pane) = &mut inner.tree.items[0].kind {
-        pane.keep = true;
-        pane.empty = Some(path(&[], 7));
-    }
     docks.heard("inner", vec![declare(INNER, Some(inner))]);
+    let mut pane = pane();
+    if let DockNodeKind::Stack(stack) = &mut pane.kind {
+        stack.keep = true;
+        stack.empty = Some(7);
+    }
+    let mut owned = OwnedTree::default();
+    owned.change(tree(&INNER_TABS), Vec::new()).unwrap();
+    docks.heard(
+        "inner",
+        vec![edits(&mut owned, INNER, vec![pane], Vec::new())],
+    );
     host(&mut docks, DockHold::Hosted(hosted_by_root()));
 
     for (tab, what) in [(6, "the dialog's body"), (7, "the empty pane's body")] {
@@ -42,12 +49,4 @@ fn the_root_places_a_descendants_dialog_and_empty_pane_bodies() {
         .dialog(&path(&[INNER_CHILD], 6))
         .expect("the dialog is spliced through the child that declared it");
     assert_eq!(dialog.parent, path(&[INNER_CHILD], 5));
-    let nodes = delivered.nest().expect("the splice is valid");
-    assert!(
-        nodes
-            .panes()
-            .iter()
-            .any(|pane| pane.empty == Some(path(&[INNER_CHILD], 7))),
-        "the empty pane's body is named through the child"
-    );
 }

@@ -7,15 +7,18 @@ use std::rc::{Rc, Weak};
 
 use be_sdk::{EditorHost, Pushed, ViewId, ViewRef};
 use be_sdk_api as api;
-use be_sdk_api::{ChildId, DockTabPath, ViewState};
+use be_sdk_api::{
+    ChildId, ChildTree, DockNodeId, DockRefusal, DockTabPath, DockTreeNode, ViewState,
+};
 use be_sdk_beui_dock::{
-    BarBody, BodyOf, ChildBody, DockBarRoom, HostsChildren, Own, declaration_to_api, host_child,
-    hosted_from_api, layout_to_spec, request_to_api, spec_panes, spec_to_layout, tab_menu,
+    BarBody, BodyOf, ChildBody, DockBarRoom, HostsChildren, TabKeys, declaration_to_api,
+    host_child, hosted_from_api, kept_nodes, own_arrange, own_arranged, own_edit, own_state,
+    request_to_api, spec_panes, tab_menu,
 };
 use beui::NodeId;
 use beui::dock::{
     DockBarControl, DockBarPane, DockBodies, DockDeclaration, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockSpecBar, DockSpecPane,
+    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockSpecBar,
     DockState, DockTabControl, DockTabMenu, DockVisit, DockingSnapshot, TabId, dock_menu,
 };
 use beui::reactive::*;
@@ -168,6 +171,13 @@ impl DockedTabs {
             saving: saved::Saving::default(),
             menued: RefCell::default(),
             held: RefCell::default(),
+            keys: RefCell::default(),
+            worked: RefCell::default(),
+            restoring: RefCell::default(),
+                arranged: Cell::new(0),
+            first: Cell::new(None),
+            edited: OwnedTrigger::new(),
+            refused: Cell::new(false),
         });
         *self.link.borrow_mut() = Some(Rc::clone(&link));
         let menus = link.menus.handle();
@@ -206,6 +216,15 @@ impl DockedTabs {
                 if let Some(link) = tabs.link_of(tab) {
                     untrack(|| link.pick(tab, &id));
                 }
+            }
+        });
+        // What the root changed may have undone a change made here before it was heard: the dock is
+        // worked into the tree again.
+        let heard = Rc::downgrade(&link);
+        create_effect(move || {
+            pushed.track();
+            if let Some(link) = heard.upgrade() {
+                untrack(|| link.work());
             }
         });
         let tabs = Rc::downgrade(self);
@@ -391,6 +410,18 @@ struct ProtocolLink {
     menued: RefCell<Vec<ViewId>>,
     /// The tabs the host last said it holds.
     held: RefCell<Vec<TabId>>,
+    keys: RefCell<TabKeys>,
+    /// What was last worked into the tree, and the tree then.
+    worked: RefCell<Option<(DockSpec, Vec<DockTreeNode>)>>,
+    /// The layout asked for that is yet to be worked into the tree.
+    restoring: RefCell<Option<DockState>>,
+    /// The count of the layout last taken with what is declared.
+    arranged: Cell<u64>,
+    /// The tab that had the focus in the layout the dock started with.
+    first: Cell<Option<TabId>>,
+    /// Fires once the dock changed its tree itself.
+    edited: OwnedTrigger,
+    refused: Cell<bool>,
 }
 
 impl ProtocolLink {
@@ -450,18 +481,95 @@ impl ProtocolLink {
         action.run();
     }
 
+    /// Works what the dock declares, or the layout it is to have, into its layout tree.
+    fn work(&self) {
+        let declared = self.declared.borrow();
+        let Some(declaration) = declared.as_ref() else {
+            return;
+        };
+        let held = self.host.dock_nodes();
+        let restoring = self.restoring.take();
+        let worked = self.worked.take();
+        let same = |(spec, nodes): &(DockSpec, Vec<DockTreeNode>)| {
+            *spec == declaration.spec && *nodes == held
+        };
+        let arranged = declaration.arranged.as_ref();
+        let arranged = arranged.filter(|(count, _)| self.arranged.replace(*count) != *count);
+        if restoring.is_none() && arranged.is_none() && worked.as_ref().is_some_and(same) {
+            self.worked.replace(worked);
+            return;
+        }
+        let keys = declaration.described();
+        let keys: TabKeys = keys.map(|tab| (tab.tab, tab.key.clone())).collect();
+        let before = own_state(&held, &keys);
+        let anew = restoring.is_some();
+        if let Some(restoring) = &restoring {
+            self.first.set(restoring.focused_tab());
+        }
+        let mut state = match (restoring, arranged) {
+            (Some(restoring), _) => restoring,
+            (None, Some((_, layout))) => layout.clone().following(&before),
+            (None, None) => before.clone(),
+        };
+        let hosts = declaration.hosts.iter();
+        let hosts: Vec<_> = hosts
+            .map(|host| (host.tab.tab, host.root.clone(), host.focus))
+            .collect();
+        let was = worked.as_ref().filter(|_| !anew);
+        state.work_in(&declaration.spec, &hosts, was.map(|(spec, _)| spec));
+        let empties = self.empties.borrow();
+        let empty = |key: &str| {
+            let mut panes = spec_panes(&declaration.spec).into_iter();
+            let kept = panes.any(|pane| pane.keep && pane.key == key);
+            empties.get(key).copied().filter(|_| kept)
+        };
+        let opens = |key: &str| {
+            let mut windows = declaration.spec.windows.iter();
+            let window = windows.find(|window| window.key == key)?;
+            before.surface_by_key(key).is_none().then_some(window.opens)
+        };
+        let was = self.keys.borrow();
+        let (put, gone) = own_edit(&held, &was, &keys, &state, anew, &empty, &opens);
+        drop(was);
+        let changed = self.host.edit_dock(put, gone);
+        self.keys.replace(keys);
+        self.worked
+            .replace(Some((declaration.spec.clone(), self.host.dock_nodes())));
+        drop(declared);
+        if anew {
+            let arranged = own_arranged(&state);
+            self.host.request_dock(api::DockRequest::Arrange(arranged));
+        }
+        match changed {
+            Ok(true) => self.edited.notify(),
+            Ok(false) => {}
+            Err(why) if self.refused.replace(true) => _ = why,
+            Err(why) => eprintln!("the dock's layout was not changed: {why:?}"),
+        }
+    }
+
+    /// The dock as its tree and the root have it.
+    fn shown(&self) -> Option<DockHosted> {
+        let hosted = self.host.dock_hosted()?;
+        let state = own_state(&self.host.dock_nodes(), &self.keys.borrow());
+        Some(hosted_from_api(&hosted, &state))
+    }
+
+    /// Gives each pane that stays while it holds no tab the view it shows then.
+    fn number_empties(&self) {
+        if let Some(declaration) = self.declared.borrow().as_ref() {
+            let panes = spec_panes(&declaration.spec).into_iter();
+            for pane in panes.filter(|pane| pane.keep) {
+                self.empty_body(&pane.key);
+            }
+        }
+    }
+
     fn send(&self) {
         let declared = self.declared.borrow();
         let Some(declaration) = declared.as_ref() else {
             return;
         };
-        for pane in spec_panes(&declaration.spec)
-            .into_iter()
-            .filter(|pane| pane.keep)
-        {
-            self.empty_body(&pane.key);
-        }
-        let empties = self.empties.borrow().clone();
         let menus = self.menus.handle();
         let frame = self.frame.get_untracked();
         let menu = |tab: TabId| {
@@ -477,12 +585,6 @@ impl ProtocolLink {
             nodes.extend(frame.iter().cloned());
             crate::beui_frame::published_menu(&nodes)
         };
-        let empty = |pane: &DockSpecPane| {
-            pane.keep
-                .then(|| empties.get(&pane.key).copied())
-                .flatten()
-                .map(DockTabPath::own)
-        };
         let bodies = self.bar_bodies.handle();
         let body = |bar: TabId| {
             bodies
@@ -494,7 +596,11 @@ impl ProtocolLink {
             Some(block_type) => format!("{}/{kind}", block_type.simple()),
             None => kind.to_owned(),
         };
-        let declared = declaration_to_api(declaration, &Own, &empty, &body, &kind);
+        let keys = self.keys.borrow();
+        let mut declared = declaration_to_api(declaration, &keys, &body, &kind);
+        if let Some(first) = self.first.get() {
+            declared.focus = Some(DockTabPath::own(first.value()));
+        }
         let views: Vec<ViewId> = match self.docked {
             true => declared
                 .tabs
@@ -711,6 +817,8 @@ fn own(tab: &DockTabPath) -> Option<TabId> {
 impl DockHostLink for ProtocolLink {
     fn declare(&self, declaration: DockDeclaration) {
         *self.declared.borrow_mut() = Some(declaration);
+        self.number_empties();
+        self.work();
         self.send();
         self.declares.notify();
         if !self.declaring.get_untracked() {
@@ -719,17 +827,23 @@ impl DockHostLink for ProtocolLink {
     }
 
     fn hosted(&self) -> Memo<Option<DockHosted>> {
-        let host = self.host.clone();
+        let link = Weak::clone(&self.this);
         let pushed = self.pushed;
+        let edited = self.edited.handle();
         create_memo(move || {
             pushed.track();
-            let hosted = host.dock_hosted()?;
-            Some(hosted_from_api(&hosted, &mut |path| own(path)))
+            edited.track();
+            link.upgrade()?.shown()
         })
     }
 
     fn request(&self, request: DockRequest) {
-        if let Some(request) = request_to_api(&request, &Own) {
+        if let DockRequest::Restore(state) = request {
+            self.restoring.replace(Some(state));
+            self.work();
+            return;
+        }
+        if let Some(request) = request_to_api(&request) {
             self.host.request_dock(request);
         }
     }
@@ -804,12 +918,25 @@ impl HostsChildren for EditorDocks {
         self.0.child_dock(child)
     }
 
-    fn take_requests(
+    fn trees(&self, child: ChildId) -> Vec<ChildTree> {
+        self.0.child_dock_trees(child)
+    }
+
+    fn take_edited(&self, child: ChildId) -> bool {
+        self.0.take_child_dock_edited(child)
+    }
+
+    fn change(
         &self,
-        child: ChildId,
-        take: &mut dyn FnMut(&[ChildId], &api::DockRequest) -> bool,
-    ) {
-        self.0.take_child_dock_requests(child, take);
+        tree: u64,
+        put: Vec<DockTreeNode>,
+        gone: Vec<DockNodeId>,
+    ) -> Result<(), DockRefusal> {
+        self.0.change_child_dock(tree, put, gone)
+    }
+
+    fn take_requests(&self, child: ChildId) -> Vec<api::DockRequest> {
+        self.0.take_child_dock_requests(child)
     }
 
     fn host(&self, child: ChildId, hold: api::DockHold) {
@@ -894,13 +1021,14 @@ fn DockTabBody(editor: Editor, shown: Option<(ChildId, DockTabPath)>) -> NodeId 
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct SavedDockLayout {
-    layout: api::DockLayout,
+    nodes: Vec<DockTreeNode>,
+    arranged: api::DockArranged,
     recent: Vec<u64>,
     history: Vec<(u64, u64, bool)>,
     bars: Vec<SavedBarPlace>,
 }
 
-/// What `layout`'s bars cannot say: a pane of a dock joined below this one, named through the
+/// What `arranged`'s bars cannot say: a pane of a dock joined below this one, named through the
 /// tabs hosting it (`via`, with `pane` that dock's own id), and where the bar was among its pane's
 /// bars across layers (`DockSpecBar::slot`).
 #[derive(Clone, Debug, PartialEq, Schema)]
@@ -942,13 +1070,22 @@ impl SavedBarPlace {
     }
 }
 
+/// The tabs of `state`, each known as its number, which a session keeps.
+fn numbered(state: &DockState) -> TabKeys {
+    let outside = state.outside().iter().map(|outside| outside.tab);
+    let tabs = state.all_tabs().into_iter().chain(outside);
+    // A dock joined in place of a tab is of a run: the tab is kept in its place.
+    tabs.map(|tab| (tab, tab.value().to_string())).collect()
+}
+
 impl SavedDockLayout {
     pub fn of(snapshot: &DockingSnapshot<TabId>) -> Self {
         let state = snapshot.state();
         let spec = state.spec();
         Self {
             bars: spec.bars.iter().filter_map(SavedBarPlace::of).collect(),
-            layout: spec_to_layout(&spec, &Own),
+            nodes: kept_nodes(state, &numbered(state)),
+            arranged: own_arranged(state),
             recent: state.recent_tabs().iter().map(|tab| tab.value()).collect(),
             history: state
                 .history()
@@ -959,9 +1096,15 @@ impl SavedDockLayout {
     }
 
     pub fn snapshot(&self) -> DockingSnapshot<TabId> {
-        let mut spec = layout_to_spec(&self.layout, &mut |path| {
-            path.is_own().then(|| TabId::new(path.tab))
+        let keys = self.nodes.iter().filter_map(|node| {
+            let api::DockNodeId::Own(name) = &node.id else {
+                return None;
+            };
+            let number = name.strip_prefix("tab:")?;
+            Some((TabId::new(number.parse().ok()?), number.to_owned()))
         });
+        let state = own_state(&self.nodes, &keys.collect());
+        let mut spec = own_arrange(&state, &self.arranged, &mut own).spec();
         for place in &self.bars {
             place.apply(&mut spec);
         }

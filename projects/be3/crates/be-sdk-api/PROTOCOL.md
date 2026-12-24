@@ -584,24 +584,20 @@ in it only declares its own tree and draws its tab bodies (`dock-message`,
 that places a child in the body of one of its dock's tabs names that tab
 (`child-placement.docks`); the host then requests the child's frame with
 `screen-request.docked`, and the child's dock declares itself
-(`dock-message.declare`, a `dock-declaration`: a `dock-tree` flattened as
-`dock-item`s with depths, as menus are, and each tab's `dock-tab`, with a key
+(`dock-message.declare`, a `dock-declaration`: each tab's `dock-tab`, with a key
 that names it for good, and what the root shows of it: a `notice` in place of
 its title, a `picture` in place of its glyph (named after what it shows, its
 pixels sent only where the dock's declaration before had no picture of that
 name), the `group` whose windows the user steps through together, and whether it
 `may-fullscreen`) and draws no
-chrome. The host splices each declaration into its placer's in place of that tab, as a pinned group
-(`dock-group.child`) that names the tab it took the place of (`dock-group.host`,
-which the declaration's `tabs` still describe) and whose tabs it names through the child
-(`dock-tab-path.via`) and whose keys it prefixes with the tab's key and the
+chrome. Where the tabs are is the instance's layout tree, below. The host splices each declaration
+into its placer's, naming its tabs through the child
+(`dock-tab-path.via`) and prefixing their keys with the tab's key and the
 child's block id (`dock_prefix`, `DockDeclaration::splice`), up to the root's
 own dock, which no other hosts: only it hears its docked children's declarations (`dock-update.child`) and requests
-(`child-request`, whose request already names its tabs through every child in
-`owner`), and hosts them (`dock-message.host`, `close`). The host
+(`child-request`, whose paths are the child's), and hosts them (`dock-message.host`, `close`). The host
 splits what the root hosts back down (`DockHosted::own`, `DockHosted::child`),
-so each docked instance hears only its own tabs (`dock-update.hosted`, a
-spliced child's group again the tab it was placed in) and its own closes. The
+so each docked instance hears only its own tabs (`dock-update.hosted`) and its own closes. The
 root places a descendant's tab body as a child showing `child-content.dock-tab`
 with the full path, and the host shows the owner's view of that body there,
 placed by the dock,
@@ -611,15 +607,13 @@ as it presents its own dialogs, a card hanging from the dialog's parent and
 pointing at it, closing it with a `close` of the dialog's `tab`; a small form
 of a tab body's own is no dock dialog, its owner draws it as an anchored view
 of its own), a pane's `empty` view, which the root shows
-while the pane holds no tab, and a `dock-bar`'s. A `dock-split` divides its
-length by a share, or keeps one half a fixed number of points wide as the dock
-is resized (`dock-split-size`). A bar belongs to a tab
+while the pane holds no tab, and a `dock-bar`'s. A bar belongs to a tab
 (`owner`) and shows while it does, floating over an edge of its body or in
 the band along that edge beside it, at its start, centre or end
 (`dock-bar-edge`; the bars docked on one edge share its band side by side), or
 popped out (`dock-bar-placement`). A bar with no `owner` belongs to the
 declaring dock itself: the host splices it in as a bar of the first tab of the
-group that takes the hosting tab's place (where the hosting tab's own bars are
+dock that takes the hosting tab's place (where the hosting tab's own bars are
 lent, `DockDeclaration::splice`), the root gives a child's to the tab hosting it,
 and each level hears its own back with no owner again (`DockHosted::own`,
 `own_dock_bars`). Such a bar names the display it is for by its name (`display`,
@@ -628,7 +622,7 @@ where that is; the layout says which it was moved to (`dock-placed-bar.home`, `d
 declares, measured as the owner last laid it out along the bar's edge, keeps
 the band it is in shown while the owner says something it opened from it is
 `open`, and
-the layout says where each bar is and whether it is hidden (`dock-layout.bars`;
+the dock's `dock-arranged` says where each bar is and whether it is hidden (`bars`;
 a hidden bar takes no room and is not drawn). Its owner draws the
 grip too: placing it is a `place-bar` request, hiding or showing it a `hide-bar`, and dragging it a run of
 `move-bar` requests with the pointer in the bar body's own points (`move`,
@@ -638,17 +632,9 @@ the views' anchor spaces), which the root carries as a drag of its own, showing
 where the bar would land. A bar's `kind` (`{block type}/{key}`, set by the
 declaring editor and passed on unchanged by the host) says which bars are one
 bar of different tabs: the root places and hides every bar of a kind the same way and
-shows the popped-out ones in one window. A `bare` pane shows its one tab with no tab bar. A
-layout also names where each tab moved out of the declaration's group went
-(`dock-layout.outside`: a pane of the root's by key and index, or a window of
-its own), so a `restore` puts them back; each docked instance saves its own
-layout, since the root saves only the tab it hosts in place of the group. The
-root takes a restore some frames after it is asked, so each `dock-hosted`
-counts the restores taken (`restored`): the root's hold of a child counts
-those it took of the child's `child-request`s, and the host turns that into
-each instance's own count, counting as taken a restore that reaches no root,
-whose root lets the child go or stops being the root (it joins another dock, or
-the child's declaration is withdrawn from it), or whose root goes away. An
+shows the popped-out ones in one window. What a layout tree does not say, `dock-arranged` does:
+the bars' places, how a compact dock is arranged and which bands hide. Each instance hears its own
+(`dock-hosted.arranged`) and asks for one it saved with `arrange`. An
 instance asks for the floating window of one of its tabs to be hidden, snapped
 or at a rect of a display with a `place-window` request. The dock the root hosts
 itself hears where its windows are (`dock-hosted.windows`), what its own bars
@@ -692,6 +678,35 @@ the tab too.
 A docked child whose dock the host spliced (its frame is not shown) asking
 for its details (`details`) reaches its placer as a `child-details`, as if
 from its frame's bar.
+A docked instance's layout tree says where its tabs lie. It is a flat list of
+nodes (`dock-tree-node`), each with an id, the node it is in (`parent`), its
+place there and what it is: a tab, a stack of tabs, a split, a floating
+window, or a view. A tab's body is what is in it: its view, or a stack or
+split of more tabs. The owner names its nodes as it likes, the same across
+runs; one the user made is numbered by the root. Ids are the owner's own: the
+same id in two instances' trees is two nodes. A tab the user moved out of its
+owner's dock stays a node of its owner's tree, whose parent is then a node of
+an instance further out (`dock-parent.up`), so what a tab belongs to does not
+depend on where it lies, and the owner's saved tree puts it back.
+
+Both ends hold the tree and change it with the same message, a `dock-edit`:
+the nodes added or changed, whole, and the ids of those gone. The owner sends
+its own (`dock-message.edit`), and hears the root's of its tree, one for each
+thing the user did that changed it (`dock-update.edit`). The root hears of
+the trees in a docked child's dock, that of the child and of each instance
+joined within it, as `joined` (with all its nodes in the first `child-edit`),
+`child-edit` and `left`, and changes them with `dock-message.child-edit`; the
+host passes each to whoever is at the other end. An edit that leaves a node
+without its parent, or in itself, or in a place its parent has not, is
+refused whole and said so once in the log. An edit says how many of the other
+end's it was made with (`against`). The root's stand. One of the owner's is
+dropped if it touches what the root changed since, with those the owner made
+on top of it before it heard, and both ends work out the same without being
+told; an owner that works what it declares into the tree again after each of
+the root's edits loses nothing. `be_sdk_api::OwnedTree` and
+`be_sdk_api::HeldTree` are the two ends. An owner saves its tree's nodes as
+they are, and starts from them by sending them as its first edit.
+
 Popping a tab out keeps the root as the placer of its body: the root holds
 the only dock state, so it draws the popped-out window's chrome (its tab
 strip, the grab bar that moves it, the drop targets that dock it again, its

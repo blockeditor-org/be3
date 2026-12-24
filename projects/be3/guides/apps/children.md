@@ -410,7 +410,13 @@ nothing but its `Docking`.
   where the host shows that tab's view, with that view's window as
   `use_window()`, so its size, key scopes and the menus it opens are the
   tab's.
-- The root hosts each child's declaration as a pinned group in place of the
+- Where the tabs lie is the instance's layout tree, which be-sdk-beui works the
+  declaration into and both ends change by edits of the nodes that changed.
+  be-sdk-beui-dock's `tree.rs` turns trees into a dock and a dock's changes
+  back into edits of each tree, whoever owns it. A tab moved out of its dock
+  stays in its owner's tree, so it closes with its owner and comes back where
+  it was.
+- The root hosts each child's dock as a pinned group in place of the
   tab. `Docks` (`be-sdk-app-host/src/docks.rs`, which be-sdk-root holds one
   of) routes docks between instances,
   applying a commit's child placements before its dock messages.
@@ -432,18 +438,7 @@ nothing but its `Docking`.
   and dock, and restored whenever the setting changes, so every open
   instance follows the last one moved. What an instance comes to by following
   is not saved: two that hold different tabs would follow each other for good.
-  A joined dock's root takes a restore
-  frames after it is asked, reporting meanwhile the layout of each
-  declaration it heard, so the keeper saves nothing until the root says it
-  has taken every restore the dock asked for (`DockHosted::restored`,
-  `EditorHost::dock_restored`). It stops waiting as soon as the root says
-  so, whatever the root then hosts, and the host never leaves it waiting:
-  it counts as taken a restore that reaches no root, whose root lets the
-  child go or stops being the root (it joins another dock, or the child's
-  declaration is withdrawn from it), or whose root goes away. The root counts a descendant's restore when it grafts it, which
-  waits until it hosts the descendant's group, holding back only that
-  descendant's later requests (and its own descendants'), and drops one for a
-  group the child no longer declares. A dock that does not join is wrapped
+  A dock that does not join is wrapped
   in a `DockHost` and kept under the same key (`DockKeeper`), so a bar moved
   in one place shows there everywhere. An editor that saves its own dock
   (be-sdk-shell's `Workspace`) provides `DockKeeper::none()`, joined or not.

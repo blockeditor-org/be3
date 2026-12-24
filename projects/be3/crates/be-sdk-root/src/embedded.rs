@@ -1154,6 +1154,8 @@ impl Embedded {
             let editor = match message {
                 DockMessage::Declare(declare) => declare.instance,
                 DockMessage::Request(request) => request.instance,
+                DockMessage::Edit(edited) => edited.instance,
+                DockMessage::ChildEdit(edited) => edited.child.instance,
                 DockMessage::Host(host) => host.child.instance,
                 DockMessage::Close(close) => close.child.instance,
             };

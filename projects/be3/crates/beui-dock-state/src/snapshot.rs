@@ -15,7 +15,7 @@ impl DockState {
                     key: surface.key.clone(),
                     opens: DockWindowOpening::At(rect),
                     placed: surface.placed.clone(),
-                    hidden: false,
+                    hidden: self.is_hidden(surface.id),
                     root: Some(root),
                 }),
                 (_, None) => {}
@@ -104,23 +104,13 @@ impl DockState {
                 placed: window.placed.clone(),
                 key,
             });
+            if window.hidden {
+                state.hidden.push(id);
+            }
         }
         state.invalidate();
         state.see_through.clone_from(&spec.see_through);
-        state.bars = spec
-            .bars
-            .iter()
-            .map(|bar| Bar {
-                bar: bar.bar,
-                owner: bar.owner,
-                placement: bar.placement,
-                hidden: bar.hidden,
-                pane: bar.pane.clone(),
-                home: bar.home.clone(),
-                display: bar.display.clone(),
-                slot: bar.slot,
-            })
-            .collect();
+        state.set_bars(&spec.bars);
         state.outside = spec.outside.clone();
         state.compact.clone_from(&spec.compact);
         state.auto_hidden.clone_from(&spec.auto_hidden);
@@ -134,6 +124,30 @@ impl DockState {
         state.remember_focus();
         state.seeded = true;
         state
+    }
+
+    fn set_bars(&mut self, bars: &[DockSpecBar]) {
+        self.bars = bars
+            .iter()
+            .map(|bar| Bar {
+                bar: bar.bar,
+                owner: bar.owner,
+                placement: bar.placement,
+                hidden: bar.hidden,
+                pane: bar.pane.clone(),
+                home: bar.home.clone(),
+                display: bar.display.clone(),
+                slot: bar.slot,
+            })
+            .collect();
+    }
+
+    /// It with the bars, the compact sizes and the bands that hide which `spec` has.
+    pub fn arranged(mut self, spec: &DockSpec) -> Self {
+        self.set_bars(&spec.bars);
+        self.compact.clone_from(&spec.compact);
+        self.auto_hidden.clone_from(&spec.auto_hidden);
+        self
     }
 
     fn restore_node(&mut self, node: &DockSpecNode) -> Node {

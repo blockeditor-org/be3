@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBar, DockBarEdge, DockBarPlacement, DockEdge, DockHold, DockRequest, DockTree,
+    DockAlign, DockBar, DockBarEdge, DockBarPlacement, DockEdge, DockHold, DockRequest,
 };
 use beui::styled::OverlaysWithin;
 use beui_host::native::with_reactive_scope;
@@ -13,10 +13,8 @@ struct Barred(Cell<bool>);
 impl HostsChildren for Barred {
     fn declared(&self, _child: ChildId) -> Option<Rc<api::DockDeclaration>> {
         Some(Rc::new(api::DockDeclaration {
-            tree: DockTree {
-                items: Vec::new(),
-                focus: None,
-            },
+            focus: None,
+            groups: Vec::new(),
             tabs: Vec::new(),
             dialogs: Vec::new(),
             bars: vec![DockBar {
@@ -36,11 +34,25 @@ impl HostsChildren for Barred {
         }))
     }
 
-    fn take_requests(
+    fn trees(&self, _child: ChildId) -> Vec<ChildTree> {
+        Vec::new()
+    }
+
+    fn take_edited(&self, _child: ChildId) -> bool {
+        false
+    }
+
+    fn change(
         &self,
-        _child: ChildId,
-        _take: &mut dyn FnMut(&[ChildId], &DockRequest) -> bool,
-    ) {
+        _tree: u64,
+        _put: Vec<DockTreeNode>,
+        _gone: Vec<DockNodeId>,
+    ) -> Result<(), DockRefusal> {
+        Ok(())
+    }
+
+    fn take_requests(&self, _child: ChildId) -> Vec<DockRequest> {
+        Vec::new()
     }
 
     fn host(&self, _child: ChildId, _hold: DockHold) {}

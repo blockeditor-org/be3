@@ -15,6 +15,7 @@ mod hidden;
 mod history;
 mod joined;
 mod names;
+mod owned;
 mod snapshot;
 mod spec;
 mod switch;
@@ -496,6 +497,8 @@ pub struct DockState {
     compact: Vec<DockCompact>,
     hidden: Vec<SurfaceId>,
     auto_hidden: Vec<DockBand>,
+    /// Parts left empty stay, as whoever shows the dock tidies it (`work_in`).
+    untidied: bool,
 }
 
 impl Default for DockState {
@@ -526,6 +529,7 @@ impl DockState {
             compact: Vec::new(),
             hidden: Vec::new(),
             auto_hidden: Vec::new(),
+            untidied: false,
         };
         let leaf = state.new_leaf(tabs.into_iter().map(Entry::Tab).collect());
         let focus = leaf.id;
@@ -1603,6 +1607,9 @@ impl DockState {
     }
 
     fn prune(&mut self, leaf: LeafId) {
+        if self.untidied {
+            return;
+        }
         let Some(tree) = self.tree_of(leaf) else {
             return;
         };
@@ -1616,12 +1623,12 @@ impl DockState {
         match taken.without_leaf(leaf) {
             Some(rest) => *root = rest,
             None => match tree {
-                Tree::Surface(surface) if surface == main => {}
+                Tree::Surface(surface) if surface == main => self.name_leaf(replacement),
                 Tree::Surface(surface) => {
                     self.invalidate();
                     self.surfaces.retain(|candidate| candidate.id != surface);
                 }
-                Tree::Group(group) if self.is_pinned(group) => {}
+                Tree::Group(group) if self.is_pinned(group) => self.name_leaf(replacement),
                 Tree::Group(group) => {
                     self.take(Entry::Group(group));
                     self.invalidate();
@@ -1631,8 +1638,16 @@ impl DockState {
         }
     }
 
+    /// Names the pane an emptied tree has in place of those it had.
+    fn name_leaf(&mut self, leaf: LeafId) {
+        let key = self.named("");
+        if let Some(leaf) = self.leaf_mut(leaf) {
+            leaf.key = key;
+        }
+    }
+
     fn normalize(&mut self) {
-        while self.normalize_once() {}
+        while !self.untidied && self.normalize_once() {}
     }
 
     fn normalize_once(&mut self) -> bool {
@@ -1836,16 +1851,27 @@ impl DockState {
             },
         };
         let from = self.lock_of(source);
-        let to = landing
-            .and_then(|leaf| self.lock_of(leaf))
-            .filter(|_| !self.splits_a_stage(target));
+        let within = self.pinned_group_of(source);
+        let to = landing.and_then(|leaf| match self.lock_of(leaf) {
+            // A pane split off beside an area is no part of it, only of the group both are in.
+            Some(DockLock::Area(area))
+                if matches!(target, DockDrop::Split { .. })
+                    && from != Some(DockLock::Area(area.clone())) =>
+            {
+                let group = self.pinned_group_of(leaf);
+                let group = group.filter(|group| within != Some(*group))?;
+                self.group_key(group).map(|key| DockLock::Group(key.to_owned()))
+            }
+            lock => lock,
+        });
+        let to = to.filter(|_| !self.splits_a_stage(target));
         let held = |lock: &Option<DockLock>| lock.as_ref().is_some_and(|lock| self.is_locked(lock));
         if from != to && (held(&from) || held(&to)) {
             return false;
         }
         let Some(group) = landing
             .and_then(|leaf| self.pinned_group_of(leaf))
-            .filter(|group| self.pinned_group_of(source) != Some(*group))
+            .filter(|group| within != Some(*group))
         else {
             return true;
         };
