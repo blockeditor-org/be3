@@ -11,6 +11,8 @@ fn bar(bar: u64, owner: u64) -> DockSpecBar {
         hidden: false,
         pane: None,
         slot: None,
+        home: None,
+        display: None,
     }
 }
 

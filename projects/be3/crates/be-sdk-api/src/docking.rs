@@ -574,8 +574,15 @@ impl DockLayout {
         self.unlocked.iter().try_for_each(DockPlace::validate)?;
         collection(self.compact.len())?;
         self.compact.iter().try_for_each(DockCompact::validate)?;
-        collection(self.auto_hidden.len())
+        collection(self.auto_hidden.len())?;
+        let mut bands = self.auto_hidden.iter();
+        bands.try_for_each(|band| named(&band.display))
     }
+}
+
+/// A display's name, where there is one.
+fn named(display: &Option<String>) -> Result<(), DecodeError> {
+    display.as_deref().map_or(Ok(()), string)
 }
 
 impl DockCompact {
@@ -613,6 +620,7 @@ impl DockBar {
         if let Some(pane) = &self.pane {
             pane.validate()?;
         }
+        named(&self.display)?;
         self.placement.validate()
     }
 }
@@ -626,6 +634,8 @@ impl DockPlacedBar {
         if let Some(pane) = &self.pane {
             pane.validate()?;
         }
+        named(&self.home)?;
+        named(&self.display)?;
         self.placement.validate()
     }
 }
@@ -695,7 +705,11 @@ impl DockHosted {
             cover.tab.validate()?;
             finite(cover.rect)?;
         }
-        self.area.map_or(Ok(()), finite)?;
+        collection(self.areas.len())?;
+        for area in &self.areas {
+            string(&area.name)?;
+            finite(area.rect)?;
+        }
         collection(self.windows.len())?;
         self.windows
             .iter()
@@ -756,8 +770,8 @@ impl DockMessage {
 impl DockUpdate {
     pub fn validate(&self) -> Result<(), DecodeError> {
         match self {
-            Self::Hosted(hosted) => hosted.hosted.as_ref().map_or(Ok(()), DockHosted::validate),
-            Self::Close(close) => close.tab.validate(),
+            Self::Hosted(hosted) => hosted.as_ref().map_or(Ok(()), DockHosted::validate),
+            Self::Close(tab) => tab.validate(),
             Self::Child(child) => child
                 .declaration
                 .as_ref()

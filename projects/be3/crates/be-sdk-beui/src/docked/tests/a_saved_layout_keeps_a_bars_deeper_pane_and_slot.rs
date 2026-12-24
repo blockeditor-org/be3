@@ -33,6 +33,8 @@ fn a_saved_layout_keeps_a_bars_deeper_pane_and_slot() {
             tab: TabId::new(21),
         }),
         slot: Some(1),
+        home: None,
+        display: None,
     };
     let own = DockSpecBar {
         bar: TabId::new(8),
@@ -41,6 +43,8 @@ fn a_saved_layout_keeps_a_bars_deeper_pane_and_slot() {
         hidden: false,
         pane: None,
         slot: Some(0),
+        home: None,
+        display: None,
     };
     let spec = DockSpec {
         main: Some(pane("main", vec![DockSpecEntry::Tab(host)])),

@@ -1,8 +1,8 @@
 use super::*;
 use be_sdk_api::{
-    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockHostedView, DockItem,
-    DockItemKind, DockLayout, DockMessage, DockOutside, DockOutsidePane, DockOutsidePlace,
-    DockPane as Pane, DockPlacedBar, DockRequest, DockTabPath, DockTree, DockUpdate, ViewId,
+    DockAlign, DockBarEdge, DockBarPlacement, DockEdge, DockHosted, DockItem, DockItemKind,
+    DockLayout, DockMessage, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane as Pane,
+    DockPlacedBar, DockRequest, DockTabPath, DockTree, DockUpdate,
 };
 use be_sdk_beui::be_block::{DisplaySettings, DisplaySettingsContent};
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
@@ -62,61 +62,60 @@ fn ids(test: &mut BeuiTest<BarredRoot>) -> (u64, u64) {
 }
 
 fn hosted(stage: u64, bar: u64, placement: DockBarPlacement) -> DockUpdate {
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
-            layout: DockLayout {
-                tree: DockTree {
-                    items: vec![DockItem {
-                        depth: 0,
-                        kind: DockItemKind::Pane(Pane {
-                            key: "stage".to_owned(),
-                            active: None,
-                            vertical: false,
-                            icons_only: false,
-                            sidebar: 180.0,
-                            keep: false,
-                            area: Some("stage".to_owned()),
-                            empty: None,
-                            bare: true,
-                            hide_empty_bar: false,
-                        }),
-                    }],
-                    focus: None,
-                },
-                homes: Vec::new(),
-                unlocked: Vec::new(),
-                compact: Vec::new(),
-                auto_hidden: Vec::new(),
-                bars: vec![DockPlacedBar {
-                    bar: DockTabPath::own(bar),
-                    owner: Some(DockTabPath::own(stage)),
-                    placement,
-                    hidden: false,
-                    pane: None,
-                }],
-                outside: vec![DockOutside {
-                    tab: DockTabPath::own(stage),
-                    place: DockOutsidePlace::Pane(DockOutsidePane {
-                        key: "files".to_owned(),
-                        index: 2,
+    DockUpdate::Hosted(Some(DockHosted {
+        layout: DockLayout {
+            tree: DockTree {
+                items: vec![DockItem {
+                    depth: 0,
+                    kind: DockItemKind::Pane(Pane {
+                        key: "stage".to_owned(),
+                        active: None,
+                        vertical: false,
+                        icons_only: false,
+                        sidebar: 180.0,
+                        keep: false,
+                        area: Some("stage".to_owned()),
+                        empty: None,
+                        bare: true,
+                        hide_empty_bar: false,
                     }),
                 }],
+                focus: None,
             },
-            tabs: vec![DockTabPath::own(stage)],
-            focused: None,
-            shown: None,
-            visible: vec![DockTabPath::own(stage)],
-            fullscreen: None,
-            mode: be_sdk_api::DockMode::Tiled,
-            covers: Vec::new(),
-            restored: 0,
-            area: None,
-            windows: Vec::new(),
-            pointed: None,
-            called: None,
-        }),
-    })
+            homes: Vec::new(),
+            unlocked: Vec::new(),
+            compact: Vec::new(),
+            auto_hidden: Vec::new(),
+            bars: vec![DockPlacedBar {
+                bar: DockTabPath::own(bar),
+                owner: Some(DockTabPath::own(stage)),
+                placement,
+                hidden: false,
+                pane: None,
+                home: None,
+                display: None,
+            }],
+            outside: vec![DockOutside {
+                tab: DockTabPath::own(stage),
+                place: DockOutsidePlace::Pane(DockOutsidePane {
+                    key: "files".to_owned(),
+                    index: 2,
+                }),
+            }],
+        },
+        tabs: vec![DockTabPath::own(stage)],
+        focused: None,
+        shown: None,
+        visible: vec![DockTabPath::own(stage)],
+        fullscreen: None,
+        mode: be_sdk_api::DockMode::Tiled,
+        covers: Vec::new(),
+        restored: 0,
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
+    }))
 }
 
 fn saved(test: &BeuiTest<BarredRoot>, display: Uuid) -> (String, Vec<u8>) {

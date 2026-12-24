@@ -26,7 +26,11 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
         Some(format!("{prefix}/side-tab"))
     );
 
-    let area = Rect::from_min_size(be_lib_geometry::Pos2::ZERO, Vec2::new(300.0, 200.0));
+    let area = DockHostedArea {
+        display: 0,
+        name: "left".to_owned(),
+        rect: Rect::from_min_size(be_lib_geometry::Pos2::ZERO, Vec2::new(300.0, 200.0)),
+    };
     let placed = |tab: DockTabPath| DockPlacedWindow {
         tab,
         place: DockWindowPlace::Hidden,
@@ -56,7 +60,7 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
         mode: crate::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
-        area: Some(area),
+        areas: vec![area.clone()],
         windows: vec![placed(side.clone()), placed(second)],
         pointed: None,
         called: Some(DockCalled {
@@ -69,8 +73,8 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
     assert_eq!(own.visible, [DockTabPath::own(2)]);
     assert_eq!(own.focused, Some(DockTabPath::own(3)));
     assert_eq!(
-        own.area,
-        Some(area),
+        own.areas,
+        [area],
         "the dock hosted itself hears its free area"
     );
     assert_eq!(
@@ -88,7 +92,7 @@ fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
     assert_eq!(inner.tabs, [DockTabPath::own(4)]);
     assert_eq!(inner.visible, [DockTabPath::own(4)]);
     assert_eq!(inner.focused, Some(DockTabPath::own(4)));
-    assert_eq!(inner.area, None, "a dock joined to a tab hears none");
+    assert_eq!(inner.areas, [], "a dock joined to a tab hears none");
     assert_eq!(inner.windows, [], "nor where the window it is in goes");
     assert_eq!(
         inner.called,

@@ -230,9 +230,11 @@ follows. The dock's drop site offers each window's places relative to that windo
 window first; the board chooses only places in the window the `DragPoint` names.
 
 The window manager (`beui-dock-host/src/unstyled/hosting/manager.rs`, `snap.rs`,
-`beui-dock-state/src/hidden.rs`) is on `DockHostLayout` for any shell: areas (`set_areas`, one `DockArea`
-per display, by its number: the whole screen, where a window goes fullscreen, and the work area it
-is kept, snapped and maximized in; a window belongs to the area it overlaps most, and its place
+`beui-dock-state/src/hidden.rs`) is on `DockHostLayout` for any shell: the displays it is over
+(`set_displays`, one `DockDisplay` each, with its number, its name and its screen; a dock given none
+is one display), their `areas` (one `DockArea` per display: the whole screen, where a window goes
+fullscreen, and the work area its docked bars leave, which a window is kept, snapped and maximized
+in; a window belongs to the area it overlaps most, and its place
 names that display), snapping, which follows the area as it changes, hiding and show-desktop
 (a `DockWindow` declared `hidden` opens hidden and unfocused, until one of its tabs is shown;
 the person and the content hide one only where its tab has `may_hide`, which a shell that lists
@@ -369,6 +371,13 @@ alone even inside another dock's tab.
   edge, docked in a band, or popped into a window. At the root, bars are placed by key
   (`{block type}/{key}` across apps), so every canvas's `tools` bar shares one placement and one
   popped-out window. The dock offers no way to show a hidden bar again: its owner must.
+  A bar of the dock's own is on one display of the dock's (`set_displays`): the one its `display`
+  names (its home), or the first with none, until it is dragged to another, whose name the layout
+  keeps. While the display it was moved to is away it is on its home, and shows on none while that is
+  away too, or is the first display, which has its own. Its owner hears where it is
+  (`DockingLayout::bar_display`) and what the bars leave of each display (`area`), and declares a bar
+  for every display it may be asked for. One declared for a display the layout knows no bars of takes
+  the place of the bar its `like` names. Placements are shared by key only between bars of one home.
   A bar of a tab that hosts a joined dock (its dock's own bars, which the joined dock lends that
   tab) shows on the joined dock's first pane until it is dropped on any edge of another of its
   panes, those of docks joined inside it included (`DockState::bar_panes`, `place_bar_on`, saved
@@ -413,11 +422,11 @@ alone even inside another dock's tab.
   at `LayerLevel::Raised`, over room the dock leaves them, so its windows pass beneath them as they
   do beneath a floating bar.
 - **Hidden bands**: a band of the dock's own bars along an edge the user
-  auto-hid (`DockState::is_edge_auto_hidden`, saved with the layout) takes no room and slides out
+  auto-hid (by `DockBand`, a display and an edge; saved with the layout) takes no room and slides out
   from its edge by however far the owner says
   (`DockHostLayout::reveal`). Only a dock whose owner calls `offer_hidden_bands` (the root)
-  shows Auto-hide in a dock bar's grip menu, and hides every band while a fullscreen tab or
-  `set_covered` covers it. The owner hears each band's rect, whether it is covered and whether a
+  shows Auto-hide in a dock bar's grip menu, and hides a display's bands while a fullscreen tab
+  covers it. The owner hears each band's rect, whether it is covered and whether a
   bar holds it out (`hidden_bands`), and decides when to reveal it. A bar holds its band out while any
   overlay opened from inside it, other than an inert one, is open: the dock provides an
   `OverlaysWithin` (`beui-components-unstyled/src/presence.rs`) around each bar's content, so a menu, its

@@ -7,11 +7,8 @@ fn a_restore_that_reaches_no_root_is_counted_done_at_once() {
     docks.register(LONE, "lone", None);
     docks.heard(
         "lone",
-        vec![DockMessage::Request(DockViewRequest {
-            view: ViewRef {
-                instance: LONE,
-                view: ViewId::MAIN,
-            },
+        vec![DockMessage::Request(DockInstanceRequest {
+            instance: LONE,
             request: DockRequest::Restore(hosted_by_root().layout),
         })],
     );

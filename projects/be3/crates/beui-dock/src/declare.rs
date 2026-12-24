@@ -232,6 +232,8 @@ pub(crate) enum NodeKind {
         id: DockId,
         parent: Option<DockId>,
         placement: DockBarPlacement,
+        display: Option<String>,
+        like: Option<DockId>,
         content: BuildFn<NodeId>,
     },
 }
@@ -396,12 +398,18 @@ where
 /// is shown, wherever the tab goes; without one it belongs to the dock and wraps it. `placement` is
 /// only where it starts: the user's placement is saved with the layout. A hidden bar keeps its body
 /// built, and the dock offers no way to show it again, so an owner that lets it be hidden offers that.
+///
+/// One with no `parent` is on the first display the dock is on, or on `display`, by the name its
+/// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
+/// it is the counterpart of there, which it starts out placed as.
 #[component]
 pub fn DockBar<K>(
     id: K,
     parent: Option<K>,
     #[prop(default = DockBarPlacement::Over(DockEdge::Top, DockAlign::Center))]
     placement: DockBarPlacement,
+    display: Option<String>,
+    like: Option<K>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
 where
@@ -412,6 +420,8 @@ where
             id: DockId::of(&id),
             parent: parent.as_ref().map(DockId::of),
             placement,
+            display,
+            like: like.as_ref().map(DockId::of),
             content,
         },
     }

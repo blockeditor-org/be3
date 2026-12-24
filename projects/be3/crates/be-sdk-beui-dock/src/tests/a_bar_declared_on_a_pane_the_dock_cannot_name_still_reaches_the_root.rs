@@ -27,6 +27,7 @@ fn a_bar_declared_on_a_pane_the_dock_cannot_name_still_reaches_the_root() {
             owner: None,
             placement: DockBarPlacement::Over(DockEdge::Top, DockAlign::Center),
             pane: Some(TabId::new(9)),
+            display: None,
         }],
         groups: Vec::new(),
         hosts: Vec::new(),

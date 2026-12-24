@@ -12,7 +12,7 @@ fn a_window_belongs_to_the_area_it_overlaps_most_and_moves_to_the_next_keeping_i
     layout.restore(state);
     let left = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0));
     let right = Rect::from_min_size(Pos2::new(1000.0, 0.0), Vec2::new(500.0, 400.0));
-    layout.set_areas(vec![DockArea::whole(0, left), DockArea::whole(1, right)]);
+    layout.set_displays(displays([left, right]));
     assert_eq!(
         layout.display_of_window(tab(2)),
         Some(0),
@@ -49,10 +49,10 @@ fn a_window_belongs_to_the_area_it_overlaps_most_and_moves_to_the_next_keeping_i
         "and restored, it goes back to its place in that area"
     );
 
-    layout.set_areas(Vec::new());
+    layout.set_displays(Vec::new());
     assert_eq!(
         layout.display_of_window(tab(2)),
         Some(0),
-        "a dock given no areas is on one display"
+        "a dock given no displays is on one display"
     );
 }

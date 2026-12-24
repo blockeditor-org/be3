@@ -13,14 +13,10 @@ fn a_window_asked_to_a_place_goes_there_and_is_reported_there() {
     let left = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0));
     let right = Rect::from_min_size(Pos2::new(1000.0, 0.0), Vec2::new(500.0, 400.0));
     let work = Rect::from_min_max(Pos2::new(1000.0, 50.0), right.max);
-    layout.set_areas(vec![
-        DockArea::whole(0, left),
-        DockArea {
-            display: 1,
-            screen: right,
-            work,
-        },
-    ]);
+    layout.set_displays(displays([left, right]));
+    layout.works.update(|works| {
+        works.insert(1, work);
+    });
     let both = |place| vec![(tab(2), place), (tab(3), place)];
     assert_eq!(
         layout.window_places(),
