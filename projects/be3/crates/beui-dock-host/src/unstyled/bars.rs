@@ -1232,6 +1232,22 @@ pub(super) fn DockBarRun(
     }
 }
 
+/// The size `slot`, a bar's in its line, keeps for as long as panes move about: the one it had
+/// when they began to, so that no app draws its bar again for each size its pane has on the way.
+fn held_size(dock: State, slot: NodeRef) -> Signal<Option<Vec2>> {
+    let held = create_signal(None);
+    let moving = create_memo(move || dock.moving.get() > 0);
+    create_effect_on(
+        move || moving.get(),
+        move |&moving, _| {
+            let laid = moving.then(|| slot.try_get()).flatten();
+            let laid = laid.and_then(|slot| measure(slot).get_untracked());
+            held.set(laid.map(|laid| laid.rect.size()));
+        },
+    );
+    held
+}
+
 #[component]
 fn DockBarLine(
     dock: State,
@@ -1249,9 +1265,15 @@ fn DockBarLine(
             <List @node_ref=&held direction={direction} spacing={margin}>
                 <ForEach value={bars}>|bar: TabId| {
                     let dock = dock;
+                    let slot = NodeRef::new();
+                    let held = held_size(dock, slot);
+                    let width = create_memo(move || held.get().map(|held| held.x));
+                    let height = create_memo(move || held.get().map(|held| held.y));
                     view! {
-                        <ListItem shrink=1.0>
-                            <DockBarSlot dock bar placement />
+                        <ListItem shrink={move || f32::from(held.get().is_none())}>
+                            <Frame @node_ref=&slot width height>
+                                <DockBarSlot dock bar placement />
+                            </Frame>
                         </ListItem>
                     }
                 }</ForEach>
@@ -1373,7 +1395,13 @@ fn DockBarFloat(
             }
         }
     };
+    let moving = create_memo(move || dock.moving.get() > 0);
     create_effect(move || {
+        // While panes move about, the panel keeps its size and what covers it: it is laid out for
+        // where the bar comes to rest, once.
+        if moving.get() && tab.get().is_some_and(|tab| held_tab.get() == Some(tab)) {
+            return;
+        }
         let cover = tab
             .get()
             .filter(|_| !bars.with(Vec::is_empty))
