@@ -303,6 +303,15 @@ page_test(
     },
 )
 
+# What a page says of an app whose build made no plan of its link (dylink.js).
+page_test(
+    name = "unplanned-web-test",
+    files = {
+        "dylink.js": "web/dylink.js",
+        "index.html": "web-test/unplanned.html",
+    },
+)
+
 # What the service worker keeps of two builds deployed one after the other: the real sw.js, in a
 # worker the page can have settle a build, with little room, nothing it can read or its waits over.
 page_test(

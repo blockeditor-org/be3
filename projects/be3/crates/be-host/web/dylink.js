@@ -18,11 +18,17 @@ const PAGE_SIZE = 65536;
 
 /**
  * How `module` is linked to its libraries (be-wasm-dylink's `Plan`), which it holds as a custom
- * section, or null for a standalone module.
+ * section, or null for a standalone module, which imports no table.
  */
 export function planned(module) {
     const [plan] = WebAssembly.Module.customSections(module, "be3.plan");
-    return plan ? JSON.parse(new TextDecoder().decode(plan)) : null;
+    if (plan) {
+        return JSON.parse(new TextDecoder().decode(plan));
+    }
+    if (WebAssembly.Module.imports(module).some(({ kind }) => kind === "table")) {
+        throw new Error("the app is linked to libraries but has no link plan, which its build adds (be-tool-package's `plan`)");
+    }
+    return null;
 }
 
 /**

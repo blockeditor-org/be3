@@ -333,9 +333,15 @@ impl Host {
         beside: &Beside<'_>,
     ) -> Result<Program, String> {
         let Some(plan) = dylink::planned(&app.shape) else {
-            if app.shape.linked {
+            // A standalone app has its own table.
+            if app
+                .shape
+                .imports
+                .iter()
+                .any(|import| import.kind == engine::Kind::Table)
+            {
                 return Err(
-                    "the app names libraries but has no link plan, which its build adds \
+                    "the app is linked to libraries but has no link plan, which its build adds \
                      (be-tool-package's `plan`)"
                         .to_owned(),
                 );

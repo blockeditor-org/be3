@@ -79,7 +79,7 @@ async function read(cache, key) {
 }
 
 // The builds pages belong to, by base, as kept under `buildKey`: { base, page, headers, info,
-// hashes }, or null for one whose page this never answered. `whole` answers it once its list has
+// hashes }, and `full` once it did not fit, or null for one whose page this never answered. `whole` answers it once its list has
 // arrived, `soon` that or undefined where the list takes too long.
 const builds = new Map();
 
@@ -113,8 +113,12 @@ async function forgetBuild(cache, base) {
     await cache.delete(buildKey(base)).catch(() => {});
 }
 
+// What is kept of the build at `base`, unless its files may have changed since.
+const recorded = async (cache, base) => (deployed(base) ? read(cache, buildKey(base)) : null);
+
 // Keeps `answer()`. Where there is no room, what `held` does not list goes first, and with it the
-// kept build, if that is another: there is room for one alone.
+// kept build, if that is another: there is room for one alone. Where even that does not fit, the
+// build is `full`: no more of it is kept or fetched to be kept, at this start or any other.
 async function put(cache, held, key, answer) {
     try {
         await cache.put(key, answer());
@@ -137,7 +141,14 @@ async function put(cache, held, key, answer) {
             hold(other, null);
         }
         await clear(cache, wanted);
-        await cache.put(key, answer());
+        try {
+            await cache.put(key, answer());
+        } catch (error) {
+            const full = { ...held, full: true };
+            hold(held.base, full);
+            await cache.put(buildKey(held.base), Response.json(full)).catch(() => {});
+            throw error;
+        }
     }
 }
 
@@ -202,8 +213,7 @@ async function page(cache, event) {
         arrived = true;
         event.waitUntil(cache.delete(LATE).catch(() => {}));
         // A deployed build never changes, so one that is known is not asked for again.
-        const before = deployed(base) ? read(cache, buildKey(base)) : Promise.resolve(null);
-        const whole = before.then((held) => held ?? listed(response, page));
+        const whole = recorded(cache, base).then((held) => held ?? listed(response, page));
         const held = { whole, soon: Promise.race([whole, silence()]) };
         builds.set(base, held);
         const keepIt = (next) => (next ? keepBuild(cache, next) : forgetBuild(cache, base));
@@ -226,7 +236,7 @@ async function page(cache, event) {
         next = (await read(cache, LATE)) ?? kept;
         await cache.delete(LATE).catch(() => {});
     }
-    await keepBuild(cache, next);
+    await keepBuild(cache, (await recorded(cache, next.base)) ?? next);
     return new Response(next.page, { headers: next.headers });
 }
 
@@ -264,7 +274,7 @@ function keep(cache, held, hash, fetched) {
             await cache.delete(missingKey(hash));
         } catch (error) {
             console.warn("a file could not be kept", error);
-            if (!(await missing)) {
+            if (!(await missing) && !(await build(cache, held.base))?.full) {
                 await forgetBuild(cache, held.base);
             }
         }
@@ -293,12 +303,12 @@ async function file(cache, event) {
     // A file not under /data/ keeps its name across builds, so the browser's cache would answer
     // with another build's.
     const fetched = fetch(request, deployed(base) ? {} : { cache: "no-cache" });
-    if (hash || held === undefined) {
+    if ((hash && !held.full) || held === undefined) {
         // Kept beside the page, which reads the answer as it arrives: a module compiles as it streams.
         // Where the list is late, once that is here.
         const copy = fetched.then((response) => response.clone());
         copy.catch(() => {});
-        const keeps = (next) => hashOf(next, name) && keep(cache, next, hashOf(next, name), copy);
+        const keeps = (next) => hashOf(next, name) && !next.full && keep(cache, next, hashOf(next, name), copy);
         event.waitUntil(held ? keeps(held) : whole.then(keeps));
     }
     return fetched;
@@ -328,10 +338,11 @@ const OPEN = "be-host-build ";
 // that registered it, had files this knows nothing of: its build is kept from its next start.
 async function settled(base) {
     const cache = await caches.open(CACHE);
-    const next = await build(cache, base);
+    await build(cache, base);
     await Promise.all(keeping);
+    const next = await build(cache, base);
     const kept = await read(cache, KEPT);
-    if (!next) {
+    if (!next || next.full) {
         return;
     }
     // A start of it needs what it asked for, and may need what the kept build had used.
@@ -341,6 +352,9 @@ async function settled(base) {
         const used = kept && Object.hasOwn(kept.hashes, name) && before.has(fileKey(kept.hashes[name]));
         if (before.has(missingKey(hash)) || (used && !before.has(fileKey(hash)))) {
             await keep(cache, next, hash, fetch(base + name));
+            if ((await build(cache, base))?.full) {
+                return;
+            }
         }
     }
     const after = await entries();

@@ -359,8 +359,6 @@ pub(crate) struct Shape {
     pub(crate) functions: usize,
     /// Whether a memory it imports or defines is shared.
     pub(crate) shared: bool,
-    /// Whether it names libraries it is linked to.
-    pub(crate) linked: bool,
     /// How it is linked to its libraries, if it is to any.
     pub(crate) plan: Option<Arc<be_wasm_dylink::Plan>>,
 }
@@ -409,12 +407,6 @@ impl Shape {
                             name: import.name.to_owned(),
                             kind,
                         });
-                    }
-                }
-                Payload::ExportSection(reader) => {
-                    for export in reader {
-                        let name = export.map_err(invalid)?.name;
-                        shape.linked |= name.starts_with(be_wasm_dylink::LIBRARY_EXPORT_PREFIX);
                     }
                 }
                 Payload::MemorySection(reader) => {

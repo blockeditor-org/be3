@@ -165,9 +165,7 @@
             let late = await openLate();
             expect(title(late), "two", "the build opened as the page is late");
             await fetch("/flow");
-            while (!(await (await caches.open("be-host")).match("/app/?late"))) {
-                await new Promise((resolve) => requestAnimationFrame(resolve));
-            }
+            await told({ late: true });
             late = await openLate();
             expect(title(late), "one", "the build opened as the page is late again");
             // It is tried once: with a network that is silent for good, what is kept starts.
@@ -199,6 +197,27 @@
             expect(await kept(), { others: 0, files: 3, builds: ["two"] }, "kept with room for one build");
             await told({ room: null });
             expect(title(await startUnplugged()), "two", "the build kept with room for one");
+
+            // A build that does not fit even alone is remembered: its next start asks for no more
+            // than its page does. Another build is kept again.
+            await closeAll();
+            await told({ room: 1 });
+            one = await start("one");
+            await texts(one, ["shared.txt", "changed.txt"]);
+            await settle("one");
+            await closeAll();
+            await asked();
+            one = await start("one");
+            await texts(one, ["shared.txt", "changed.txt"]);
+            await settle("one");
+            const again = Object.values(await asked()).reduce((sum, count) => sum + count, 0);
+            expect(again, 1, "files asked for again of a build that does not fit");
+            await closeAll();
+            await told({ room: null });
+            two = await start("two");
+            await texts(two, ["shared.txt", "changed.txt", "new.txt"]);
+            await settle("two");
+            expect(title(await startUnplugged()), "two", "the build kept after one that did not fit");
 
             // A file that is not what its build lists is the page's, is never kept, and leaves
             // the build one that is not opened without a network.

@@ -199,7 +199,8 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   its host settled for the first time (`beSettled`) and every file it asked for, and every one the
   kept build before it had used, is there: from the second start on, since the worker sees nothing
   of the first. Where there is no room for two builds the kept one's files go as the next one's
-  come. Then what is listed neither by it nor by a build whose page is open goes, which the
+  come, and a build that does not fit even alone is remembered as such: only what its page asks for
+  is fetched, until another build is deployed. Then what is listed neither by it nor by a build whose page is open goes, which the
   worker tells from the Web Lock each page holds on its build (host.js).
   A new build's worker waits until no page is open (no `skipWaiting`): replacing the old one under
   a loading page could leave a request of it unanswered for good. So who never closes the last tab
@@ -286,8 +287,8 @@ sure the page reloaded, and `kill -CONT` the server before stopping web-dev.
 
 ## Hosted web build
 
-The deployed bundle lives at `https://be3.pfg.pw/data/BUILD/web/index.html`; `/web` loads the
-build matching the deployed server while keeping the address at `/web`, so relative asset URLs
+The deployed bundle lives at `https://be3.pfg.pw/data/BUILD/web/index.html`; `/` loads the
+build matching the deployed server while keeping the address at `/`, so relative asset URLs
 resolve against a document base pointing at the build directory, and page navigation resolves
 against the page URL instead. Add account offers the deployed `build-info.json`'s default
 server; local and CI builds have none. Bunny's setup is in projects/be3/guides/hosting.md.
