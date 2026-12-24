@@ -28,12 +28,19 @@ fn document(boxes: Boxes) -> Document {
 fn Column(boxes: [Signal<(f32, f32)>; 3], column: usize, depth: usize) -> crate::NodeId {
     let sized = boxes[depth];
     let inner = move || match depth + 1 < boxes.len() {
-        true => view! { <Column boxes column depth={depth + 1} /> },
-        false => view! { <Text>{format!("{column} deepest")}</Text> },
+        true => view! {
+            <Column boxes column depth={depth + 1} />
+        },
+        false => view! {
+            <Text>{format!("{column} deepest")}</Text>
+        },
     };
     let held = match (column + depth).is_multiple_of(2) {
         true => view! {
-            <Frame width={move || Extent::px(sized.get().1)} @test_id={format!("box.{column}.{depth}")}>
+            <Frame
+                width={move || Extent::px(sized.get().1)}
+                @test_id={format!("box.{column}.{depth}")}
+            >
                 {inner()}
             </Frame>
         },

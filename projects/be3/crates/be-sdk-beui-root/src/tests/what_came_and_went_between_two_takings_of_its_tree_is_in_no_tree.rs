@@ -21,9 +21,9 @@ fn what_came_and_went_between_two_takings_of_its_tree_is_in_no_tree() {
             view! {
                 <Root clear_color=ColorRole::Background>
                     <List spacing=Space::None>
-                    <Show value=shown>
-                        <Text>"Here for a frame"</Text>
-                    </Show>
+                        <Show value=shown>
+                            <Text>"Here for a frame"</Text>
+                        </Show>
                     </List>
                 </Root>
             }
