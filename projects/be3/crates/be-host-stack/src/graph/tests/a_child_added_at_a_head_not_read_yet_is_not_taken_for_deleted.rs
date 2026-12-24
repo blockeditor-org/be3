@@ -36,16 +36,16 @@ fn a_child_added_at_a_head_not_read_yet_is_not_taken_for_deleted() {
     graph.listed([(Listing::Block(folder), vec![changed_at(at(two), 2)], 2)]);
     graph.put(changed_at(child(added, true), 2), 2);
     assert_eq!(
-        graph.deleted_root(added),
+        graph.deletions().root(added),
         None,
         "held as the server says until the folder's new head is read"
     );
     assert_eq!(graph.take_to_read(), [(folder, two)]);
     graph.read_references(folder, two, vec![first, added]);
-    assert_eq!(graph.deleted_root(added), None);
+    assert_eq!(graph.deletions().root(added), None);
 
     // One neither the content read nor the server holds is deleted.
     let gone = Uuid::from_u128(4);
     graph.put(changed_at(child(gone, false), 3), 3);
-    assert_eq!(graph.deleted_root(gone), Some(gone));
+    assert_eq!(graph.deletions().root(gone), Some(gone));
 }

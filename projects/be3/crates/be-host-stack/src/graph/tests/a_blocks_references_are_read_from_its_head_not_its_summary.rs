@@ -40,7 +40,11 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
         !graph.ready(Query::References(folder)),
         "its order waits for its content"
     );
-    assert_eq!(graph.deleted_root(first), None, "held as the server says");
+    assert_eq!(
+        graph.deletions().root(first),
+        None,
+        "held as the server says"
+    );
     assert_eq!(graph.take_to_read(), [(folder, one)]);
     assert!(graph.take_to_read().is_empty(), "read once at a time");
 
@@ -99,7 +103,7 @@ fn a_blocks_references_are_read_from_its_head_not_its_summary() {
     graph.read_references(folder, two, vec![first]);
     assert_eq!(ids(graph.query(Query::References(folder))), [first]);
     assert_eq!(
-        graph.deleted_root(second),
+        graph.deletions().root(second),
         Some(second),
         "a child its parent's content no longer holds is deleted"
     );
