@@ -23,6 +23,10 @@ fn super_tab_walks_the_tabs_of_a_session_in_a_desktop_window() {
     host.click("#text.surface");
     host.type_text("typed");
     host.wait("typed");
+    // Pointed at the window's frame, a view of the desktop's beside its main one, the desktop still
+    // takes its chords from the text that has the keyboard.
+    host.run(&["move", "Tab \"Session 1\""]);
+    host.run(&["settle"]);
     host.key("super+tab");
     host.wait("Tab \"One\" selected");
     host.key("super+shift+tab");
