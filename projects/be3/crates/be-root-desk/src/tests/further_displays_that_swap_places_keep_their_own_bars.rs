@@ -13,10 +13,7 @@ fn further_displays_that_swap_places_keep_their_own_bars() {
         .around
         .update(|around| around.displays.clone_from(&swapped));
     fixture.test.settle();
-    let (first, second) = (
-        fixture.test.rect_of("bar.1"),
-        fixture.test.rect_of("bar.2"),
-    );
+    let (first, second) = (fixture.test.rect_of("bar.1"), fixture.test.rect_of("bar.2"));
     assert!(
         THIRD.contains_rect(first) && first.top() < THIRD.top() + 60.0,
         "along the top of its monitor, now the third: {first:?}"
