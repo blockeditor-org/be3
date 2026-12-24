@@ -13,7 +13,7 @@ fn a_click_into_the_second_of_two_empty_texts_types_there() {
         host.wait(&format!("TreeItem \"{name}\""));
     }
     host.wait("Tab \"Two\" selected");
-    host.click("TextInput \"Filter files\"");
+    host.click("SearchInput \"Filter files\"");
     host.click("#text.surface");
     host.type_text("typed");
     host.wait("MultilineTextInput value=\"typed\" focused");

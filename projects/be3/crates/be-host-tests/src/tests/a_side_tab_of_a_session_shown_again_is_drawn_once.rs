@@ -17,7 +17,7 @@ fn a_side_tab_of_a_session_shown_again_is_drawn_once() {
     host.wait("Heading \"This device\"");
 
     for (tab, held) in [
-        ("Files", "TextInput \"Filter files\""),
+        ("Files", "SearchInput \"Filter files\""),
         ("Settings", "Heading \"This device\""),
     ] {
         host.run(&["settle"]);

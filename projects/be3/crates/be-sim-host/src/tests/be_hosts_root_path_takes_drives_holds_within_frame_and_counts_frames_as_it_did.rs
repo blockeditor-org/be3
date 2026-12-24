@@ -15,7 +15,7 @@ fn frames(setup: Setup, within: bool) -> (Vec<String>, usize) {
     }
     opened(&mut running);
     let host = &mut running.host;
-    host.drive(&["click", "TextInput \"Filter files\""]);
+    host.drive(&["click", "SearchInput \"Filter files\""]);
     host.drive(&["synced"]);
     host.drive(&["clock", "stop"]);
     host.drive(&["step", "on"]);

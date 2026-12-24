@@ -2,19 +2,26 @@ use crate::state_shade::StateShade;
 use accesskit::{Node, Role};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    CommandPaletteItem, CommandPaletteList, CommandPaletteRowHandle, SearchListApi,
+    CommandPaletteEntry, CommandPaletteItem, CommandPaletteList, CommandPaletteRowHandle,
+    SearchListApi, SearchListRowHandle, TextInputHandle, TextRowHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::icons::ICON_SEARCH;
 use beui_view::types::{Align, Overflow, TextAlign, Track};
+use std::hash::Hash;
 
-use crate::command_palette::{CommandPaletteField, CommandPaletteRow};
+use crate::command_palette::{CommandPaletteField, CommandPaletteRows};
+use crate::empty_state::EmptyState;
 use crate::frame::{ColorRole, Frame, Radius};
 
 use crate::list::{Grid, List};
 use crate::picture::Picture;
+use crate::row::{RowFace, RowSize};
 use crate::scroll::Scroll;
 use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::text_area::FieldText;
+use crate::text_input::{FieldFace, TextInputFrame, field_geometry};
 use crate::tokens::{Length, Padding, Size, Space};
 use crate::tooltip::Tooltip;
 
@@ -38,11 +45,7 @@ pub fn SearchList(
     #[prop(default = "search-list".to_owned())] id: String,
     on_select: Callback<String>,
 ) -> NodeId {
-    let search_accessibility = create_memo(move || {
-        let mut node = Node::new(Role::SearchInput);
-        node.set_label(label.get());
-        node
-    });
+    let search_accessibility = search_node(label);
     let columns = create_memo(move || columns.get().max(1));
     let gridded = create_memo(move || columns.get() > 1);
     let list_height = create_memo(move || list_height.get().px());
@@ -56,7 +59,7 @@ pub fn SearchList(
             focused
             search_accessibility
             on_select
-        >|shown: Memo<Vec<String>>|
+        >|shown: Memo<Vec<CommandPaletteEntry>>|
             <List spacing=SPACING>
                 <CommandPaletteField @test_id={format!("{id}.search")} placeholder />
                 <ListItem
@@ -65,7 +68,7 @@ pub fn SearchList(
                     shrink=1.0
                 >
                     <Scroll fit=true>
-                        <PaletteRows shown columns id />
+                        <PaletteRows shown query columns id />
                     </Scroll>
                 </ListItem>
             </List>
@@ -73,19 +76,119 @@ pub fn SearchList(
     }
 }
 
-/// The rows in a column, or as tiles in a grid of more `columns`.
+/// A search whose field and results a page places where they go, apart from each other and among
+/// what else it shows: a [`SearchField`], and a [`SearchResult`] for each of `results`, in their
+/// order, which the app finds itself from the `query` typed. The keyboard stays in the field: its
+/// arrows walk the results and Enter chooses the highlighted one. Where the results are all there is
+/// under the field, a [`SearchList`].
 #[component]
-fn PaletteRows(shown: Memo<Vec<String>>, columns: Memo<usize>, id: String) -> NodeId {
+pub fn SearchResults<K>(
+    query: Signal<String>,
+    results: Prop<Vec<K>>,
+    label: Prop<String>,
+    on_select: Callback<K>,
+    #[prop(children)] content: Build<NodeId>,
+) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let search_accessibility = search_node(label);
+    view! {
+        <unstyled::SearchList
+            query
+            highlighted={create_signal(None)}
+            rank={move |_: String| results.get()}
+            search_accessibility
+            on_select
+        >|_: Memo<Vec<K>>| {
+            content.call()
+        }</unstyled::SearchList>
+    }
+}
+
+/// The field of the [`SearchResults`] it is placed in, which looks as a [`TextInput`](crate::TextInput).
+#[component]
+pub fn SearchField(placeholder: Prop<String>) -> NodeId {
+    view! {
+        <unstyled::SearchListField
+            placeholder
+            geometry={field_geometry()}
+            text={|row: TextRowHandle| view! {
+                <FieldText row />
+            }}
+        >|handle: TextInputHandle|
+            <FieldFace handle>
+                <TextInputFrame
+                    handle
+                    plain={create_memo(|| false)}
+                    glyph={create_memo(|| Some(ICON_SEARCH))}
+                    clearable={create_memo(|| true)}
+                    copyable={create_memo(|| false)}
+                    copy_label={create_memo(String::new)}
+                />
+            </FieldFace>
+        </unstyled::SearchListField>
+    }
+}
+
+/// The result `key` names in the [`SearchResults`] it is placed in: a row that shows its content and
+/// reads as its `label`.
+#[component]
+pub fn SearchResult<K>(key: K, label: Prop<String>, children: Child) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let size = RowSize::here();
+    view! {
+        <unstyled::SearchListRow key label>|row: SearchListRowHandle|
+            <RowFace hovered={row.hovered} selected={row.highlighted} size>{children}</RowFace>
+        </unstyled::SearchListRow>
+    }
+}
+
+fn search_node(label: Prop<String>) -> Memo<Node> {
+    create_memo(move || {
+        let mut node = Node::new(Role::SearchInput);
+        node.set_label(label.get());
+        node
+    })
+}
+
+/// The rows in a column, or as tiles, under no headings, in a grid of more `columns`.
+#[component]
+fn PaletteRows(
+    shown: Memo<Vec<CommandPaletteEntry>>,
+    query: Signal<String>,
+    columns: Memo<usize>,
+    id: String,
+) -> NodeId {
     let id = store(id);
     let row_id = move |key: &str| id.with(|id| format!("{id}.item.{key}"));
+    let unanswered = create_memo(move || {
+        shown.with(Vec::is_empty) && query.with(|query| !query.trim().is_empty())
+    });
+    let tiles = create_memo(move || {
+        shown.with(|shown| {
+            shown
+                .iter()
+                .filter_map(|entry| match entry {
+                    CommandPaletteEntry::Item(key) => Some(key.clone()),
+                    CommandPaletteEntry::Heading(_) => None,
+                })
+                .collect::<Vec<_>>()
+        })
+    });
     view! {
         <List spacing=Space::None>
+            <Show value={unanswered}>
+                <EmptyState
+                    title={move || format!("Nothing matches \u{201c}{}\u{201d}", query.get().trim())}
+                />
+            </Show>
             <Show
                 value={move || columns.get() > 1}
                 fallback={move || view! {
-                    <ForEach value={shown}>|key: String|
-                        <CommandPaletteRow @test_id={row_id(&key)} key={key.clone()} />
-                    </ForEach>
+                    <CommandPaletteRows shown id={id.with(String::clone)} />
                 }}
             >
                 <Grid
@@ -93,7 +196,7 @@ fn PaletteRows(shown: Memo<Vec<String>>, columns: Memo<usize>, id: String) -> No
                     column_spacing=SPACING
                     row_spacing=SPACING
                 >
-                    <ForEach value={shown}>|key: String|
+                    <ForEach value={tiles}>|key: String|
                         <PaletteTile @test_id={row_id(&key)} key={key.clone()} />
                     </ForEach>
                 </Grid>

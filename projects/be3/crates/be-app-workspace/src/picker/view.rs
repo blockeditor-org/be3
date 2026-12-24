@@ -15,16 +15,14 @@ use be_sdk_beui::{
 use uuid::Uuid;
 
 use super::model::{
-    Creating, Pick, PickAction, PickError, PickTree, Stage, TreeKey, TreeRow, TypeGroup, common,
-    groups, link_rows, place_rows, slides, tile_key,
+    Creating, Pick, PickAction, PickError, PickTree, Stage, TreeKey, TreeRow, common, link_rows,
+    listed, place_rows, slides, tile_key,
 };
 use super::picking::Picker;
 use beui::{Align, Direction};
 
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
 const HEADER_SPACING: Space = Space::Md;
-const ROW_SPACING: Space = Space::Md;
-const GROUP_SPACING: Space = Space::None;
 const CREATION_HEIGHT: f32 = 96.0;
 const CREATION_INSET: Space = Space::Sm;
 
@@ -596,44 +594,23 @@ fn target_name(picker: Picker, held: &Pick) -> Option<String> {
 }
 
 #[component]
-fn SurfaceHeader(
-    title: Memo<String>,
-    search: Memo<String>,
-    placeholder: &'static str,
-    act: Act,
-) -> NodeId {
-    let field = NodeRef::new();
-    let built = view! {
-        <List spacing=HEADER_SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
-                <Toolbar>||
-                    <Button
-                        icon_only=true
-                        @test_id={"picker.back"}
-                        glyph=ICON_ARROW_LEFT
-                        label="Back to the menu"
-                        on_click={move || act.call(PickAction::Stage(Stage::Menu))}
-                    />
-                </Toolbar>
-                <ListItem grow=1.0>
-                    <Text style=TextStyle::TITLE>{title}</Text>
-                </ListItem>
-            </List>
-            <TextInput
-                @node_ref={&field}
-                value={Binding::new(search, move |value: String| act.call(PickAction::Search(value)))}
-                placeholder
-                label="Search"
-                keyboard_on_focus=false
-                glyph=ICON_SEARCH
-                @test_id={"picker.search"}
-            />
+fn SurfaceHeader(title: Memo<String>, act: Act) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
+            <Toolbar>||
+                <Button
+                    icon_only=true
+                    @test_id={"picker.back"}
+                    glyph=ICON_ARROW_LEFT
+                    label="Back to the menu"
+                    on_click={move || act.call(PickAction::Stage(Stage::Menu))}
+                />
+            </Toolbar>
+            <ListItem grow=1.0>
+                <Text style=TextStyle::TITLE>{title}</Text>
+            </ListItem>
         </List>
-    };
-    if let Some(node) = field.try_get() {
-        node.focus_into();
     }
-    built
 }
 
 fn search_of(held: Memo<Option<Pick>>) -> Memo<String> {
@@ -655,14 +632,39 @@ fn MoreBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                 |name| format!("Add a block to {name}"),
             )
     });
-    let groups = create_memo(move || {
+    let theme = use_theme();
+    let offered = create_memo(move || {
         let types = picker.types();
         held.with(|held| {
             held.as_ref()
-                .map(|held| groups(&types, held))
+                .map(|held| listed(&types, held))
                 .unwrap_or_default()
         })
     });
+    let items = create_memo(move || {
+        offered.with(|offered| {
+            let item = |(group, entry): &(&str, TemplateEntry)| CommandPaletteItem {
+                key: tile_key(entry),
+                title: entry.name.clone(),
+                group: (*group).to_owned(),
+                glyph: entry.icon,
+                glyph_color: entry
+                    .color
+                    .map(|color| block_icon_color(&theme, Some(color)).resolve(&theme)),
+                ..CommandPaletteItem::default()
+            };
+            offered.iter().map(item).collect::<Vec<_>>()
+        })
+    });
+    let make = move |key: String| {
+        let entry = offered.with_untracked(|offered| {
+            let named = offered.iter().find(|(_, entry)| tile_key(entry) == key);
+            named.map(|(_, entry)| entry.clone())
+        });
+        if let Some(entry) = entry {
+            act.call(PickAction::Make(entry));
+        }
+    };
     view! {
         <DialogBody
             id="picker"
@@ -670,56 +672,19 @@ fn MoreBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             actions={vec![DialogAction::cancel("Cancel")]}
             on_dismiss={move || act.call(PickAction::Close)}
         >
-            <SurfaceHeader title search={search_of(held)} placeholder="Search block types" act />
+            <SurfaceHeader title act />
             <ListItem grow=1.0>
-                <Scroll>
-                    <List spacing=ROW_SPACING>
-                        <ForEach
-                            value={groups}
-                            key={|group: &TypeGroup| group.title.clone()}
-                            fallback={|| view! {
-                                <EmptyState title="No block types match." />
-                            }}
-                        >|group: ReadSignal<TypeGroup>|
-                            <TypeGroupView act group />
-                        </ForEach>
-                    </List>
-                </Scroll>
+                <SearchList
+                    items
+                    focused=true
+                    list_height={Length::INTRINSIC}
+                    placeholder="Search block types"
+                    label="Search block types"
+                    id="picker"
+                    on_select={make}
+                />
             </ListItem>
         </DialogBody>
-    }
-}
-
-#[component]
-fn TypeGroupView(act: Act, group: ReadSignal<TypeGroup>) -> NodeId {
-    let title = create_memo(move || group.with(|group| group.title.clone()));
-    view! {
-        <List spacing=GROUP_SPACING>
-            <Text style=TextStyle::CAPTION>{title}</Text>
-            <ForEach
-                value={move || group.with(|group| group.types.clone())}
-                key={tile_key}
-            >|entry: ReadSignal<TemplateEntry>|
-                <TypeRow act entry />
-            </ForEach>
-        </List>
-    }
-}
-
-#[component]
-fn TypeRow(act: Act, entry: ReadSignal<TemplateEntry>) -> NodeId {
-    let key = entry.with_untracked(tile_key);
-    let theme = use_theme();
-    view! {
-        <ActionRow
-            @test_id={format!("picker.more.{key}")}
-            label={move || entry.with(|entry| entry.name.clone())}
-            glyph={move || entry.with(|entry| entry.icon)}
-            glyph_color={move || {
-                Some(block_icon_color(&theme, entry.with(|entry| entry.color)))
-            }}
-            on_click={move || act.call(PickAction::Make(entry.get_untracked()))}
-        />
     }
 }
 
@@ -784,7 +749,8 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             false => "No matching blocks.".to_owned(),
         }
     });
-    view! {
+    let field = NodeRef::new();
+    let built = view! {
         <DialogBody
             id="picker"
             scrolls=false
@@ -799,11 +765,17 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             ]}
             on_dismiss={move || act.call(PickAction::Close)}
         >
-            <SurfaceHeader
-                title
-                search={search_of(held)}
+            <SurfaceHeader title act />
+            <TextInput
+                @node_ref={&field}
+                value={Binding::new(search_of(held), move |value: String| {
+                    act.call(PickAction::Search(value));
+                })}
                 placeholder="Search by name or UUID"
-                act
+                label="Search"
+                keyboard_on_focus=false
+                glyph=ICON_SEARCH
+                @test_id={"picker.search"}
             />
             <Show value={move || keys.with(Vec::is_empty)}>
                 <EmptyState title={empty_text} />
@@ -853,7 +825,11 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
                 </List>
             </Show>
         </DialogBody>
+    };
+    if let Some(node) = field.try_get() {
+        node.focus_into();
     }
+    built
 }
 
 #[component]

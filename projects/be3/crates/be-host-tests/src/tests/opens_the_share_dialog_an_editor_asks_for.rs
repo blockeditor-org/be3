@@ -12,7 +12,7 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     host.click(NEW);
     host.click(NEW_IN_MY_FILES);
     host.click("#picker.more");
-    host.click("Button \"Chat\" #picker.more.");
+    host.click("ListBoxOption \"Chat\" #picker.item.");
     host.wait("TextInput \"Name\" value=\"Chat\"");
     host.key("Enter");
     host.wait("TreeItem \"Chat\"");

@@ -18,7 +18,7 @@ const INSIDE: &str = "600,500";
 const UNDO: &str = "Button \"Undo\"";
 /// Between two presses that are not to be a double click.
 const APART: &[&str] = &["pause", "1000"];
-const FILTER: &str = "TextInput \"Filter files\"";
+const FILTER: &str = "SearchInput \"Filter files\"";
 const PALETTE: &str = "Dialog \"Command palette\"";
 /// The kinds of block opened, as the documents are named, and what shows once one opened.
 const KINDS: [(&str, &str); 4] = [

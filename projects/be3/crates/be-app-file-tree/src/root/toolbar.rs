@@ -2,8 +2,7 @@ use be_lib_stable_hash::HashSet;
 
 use be_sdk_beui::Editor;
 use be_sdk_beui::beui::icons::{
-    ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS,
-    ICON_PLUS, ICON_SEARCH,
+    ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS, ICON_PLUS,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -105,17 +104,12 @@ fn FilterField(zoom: Zoom, query: Signal<String>) -> NodeId {
         },
     );
     view! {
-        <TextInput
+        <SearchField
             @node_ref={&field}
-            value={query}
             placeholder={move || match focus.with(|focus| focus.as_ref().map(|focus| focus.row.label.clone())) {
                 Some(label) => format!("Filter {label}"),
                 None => "Filter files".to_owned(),
             }}
-            label="Filter files"
-            keyboard_on_focus=false
-            glyph=ICON_SEARCH
-            clearable=true
             @test_id={"file-tree.filter"}
         />
     }
