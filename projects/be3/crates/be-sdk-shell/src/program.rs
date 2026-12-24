@@ -456,7 +456,7 @@ impl Workspace {
 
     pub(crate) fn end_program(&self, tab: TabId) {
         if let Some(window) = self.program_window(tab) {
-            self.editor
+            self.editor()
                 .act(move || desktop::windows::guest::end_program(window).detach());
         }
     }
