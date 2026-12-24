@@ -472,6 +472,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             stays
         });
+        self.entering.retain(|target| !left.contains(target));
         left
     }
 
