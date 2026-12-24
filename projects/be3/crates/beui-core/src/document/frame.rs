@@ -2,6 +2,7 @@
 //! it places after layout, paint and what it publishes, in that order (`show_content`).
 
 use super::*;
+use beui_types::{Key, KeyChord, Modifiers};
 
 impl Document {
     pub fn show_content(&mut self, ctx: &Context, rect: Rect) {
@@ -145,6 +146,11 @@ impl Document {
             .intercepted_keys
             .read_only()
             .with_untracked(|chords| ctx.intercept_keys(chords));
+        // What is carried is put down by Escape whatever has the keyboard: an editor shown over
+        // the document, too.
+        if self.dragging() {
+            ctx.intercept_keys(&[KeyChord::new(Key::Escape, Modifiers::NONE)]);
+        }
 
         self.requests.send_clipboard(ctx);
         ctx.requests().accept_pastes(&self.paste_formats());
