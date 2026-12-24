@@ -28,7 +28,12 @@ impl Scale {
     /// The pixels per point that apply now: the window's being laid out or drawn, if it has its
     /// own.
     pub(crate) fn applied(&self) -> f32 {
-        self.window.get().unwrap_or_else(|| self.shared())
+        self.window().unwrap_or_else(|| self.shared())
+    }
+
+    /// The pixels per point of the window being laid out or drawn, if it has its own.
+    pub(crate) fn window(&self) -> Option<f32> {
+        self.window.get()
     }
 
     /// The pixels per point of every window without its own.

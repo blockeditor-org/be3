@@ -1665,6 +1665,14 @@ impl Document {
         PixelGrid::new(self.laid_out_at())
     }
 
+    /// The pixel grid `window` is laid out on, whether or not it is being laid out now.
+    pub(crate) fn pixel_grid_in(&self, window: WindowId) -> PixelGrid {
+        PixelGrid::new(
+            self.context()
+                .map_or(1.0, |context| context.layout_scale(window)),
+        )
+    }
+
     pub fn measure_node(&mut self, ctx: &Context, node: NodeId, available: Vec2) -> Option<Vec2> {
         if !self.arena.contains(node) {
             return None;

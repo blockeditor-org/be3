@@ -219,8 +219,10 @@ impl WindowsState {
                 window,
                 pixels_per_point,
             } => {
-                let known = &mut windows.entry(*window).or_default().raster;
-                known.replace(*pixels_per_point) != Some(*pixels_per_point)
+                let known = windows.entry(*window).or_default();
+                let drawn = known.raster.or(known.scale);
+                known.raster = Some(*pixels_per_point);
+                drawn != Some(*pixels_per_point)
             }
             WindowReport::Moved { window, origin } => {
                 let known = &mut windows.entry(*window).or_default().origin;
@@ -235,6 +237,17 @@ impl WindowsState {
         if changed {
             self.window_reports.borrow_mut().push(report);
         }
+    }
+
+    pub(crate) fn expect(&self, window: WindowId, size: Vec2, pixels_per_point: f32) {
+        let mut windows = self.known.borrow_mut();
+        let known = windows.entry(window).or_default();
+        known.size = Some(size);
+        known.scale = Some(pixels_per_point);
+    }
+
+    pub(crate) fn forget(&self, window: WindowId) {
+        self.known.borrow_mut().remove(&window);
     }
 
     pub(crate) fn take_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {

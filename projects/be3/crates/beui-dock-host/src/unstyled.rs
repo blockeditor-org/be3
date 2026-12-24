@@ -57,7 +57,7 @@ use beui_view::types::{Area, Claim, FingerClaim, HitRegion};
 use beui_view::types::{CanvasArrangement, Direction};
 use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2, pos2, vec2};
-use beui_view::window::{WindowHandle, opens_windows, use_window, window_origin};
+use beui_view::window::{WindowHandle, opens_windows, provide_window, use_window, window_origin};
 
 pub(crate) use bars::BarCovers;
 pub use bars::DockBarBandHandle;
@@ -287,7 +287,9 @@ struct State {
     dock_body: NodeRef,
     dock_pane: NodeRef,
     opens: ReadSignal<bool>,
-    home: Option<WindowHandle>,
+    home: WindowHandle,
+    /// The window each kept panel was last shown in.
+    shown_in: Signal<HashMap<Held, WindowHandle>>,
     placements: Signal<HashMap<SurfaceId, WindowPlacement>>,
     panes: Stored<RefCell<HashMap<Tree, NodeRef>>>,
     windows: Stored<RefCell<HashMap<SurfaceId, NodeRef>>>,
@@ -767,7 +769,46 @@ impl State {
         });
     }
 
-    /// Builds `tab`'s panel, in the scope of the `Kept` that keeps it (`DockPanel`).
+    /// Shows the panel `held` in the window this is called in, building it if it isn't kept.
+    fn kept(&self, held: Held, within: Option<KeepAliveHandle>) -> NodeId {
+        let window = use_window().unwrap_or(self.home);
+        if self
+            .shown_in
+            .with_untracked(|shown| shown.get(&held) != Some(&window))
+        {
+            self.shown_in.update(|shown| {
+                shown.insert(held, window);
+            });
+        }
+        let dock = *self;
+        view! {
+            <Kept key={held} within={within}>|| {
+                dock.follow_window(held);
+                match held {
+                    Held::Panel(tab) => dock.build_panel(tab),
+                    Held::Bar(bar) => dock.build_bar_panel(bar),
+                }
+            }</Kept>
+        }
+    }
+
+    /// Makes the window what is built from here on is in whichever `held` is shown in: a panel is
+    /// built once and moves between the dock's windows.
+    fn follow_window(&self, held: Held) {
+        let shown_in = self.shown_in;
+        provide_window(WindowHandle::following(self.home.id, move || {
+            shown_in.with(|shown| shown.get(&held).copied())
+        }));
+        on_cleanup(move || {
+            if shown_in.is_alive() {
+                shown_in.update(|shown| {
+                    shown.remove(&held);
+                });
+            }
+        });
+    }
+
+    /// Builds `tab`'s panel, in the scope of the `Kept` that keeps it (`kept`).
     fn build_panel(&self, tab: TabId) -> NodeId {
         let control = self.tab_control(tab);
         provide_context(DockTabMenu {
@@ -1123,17 +1164,12 @@ impl State {
     }
 
     fn home(&self) -> WindowId {
-        self.home
-            .and_then(|window| window.real().get_untracked())
-            .unwrap_or(WindowId::MAIN)
+        self.home.real().get_untracked().unwrap_or(WindowId::MAIN)
     }
 
     fn watch_home(&self) -> Memo<WindowId> {
         let home = self.home;
-        create_memo(move || {
-            home.and_then(|window| window.real().get())
-                .unwrap_or(WindowId::MAIN)
-        })
+        create_memo(move || home.real().get().unwrap_or(WindowId::MAIN))
     }
 
     fn float_origin(&self) -> Pos2 {
@@ -1836,7 +1872,8 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         dock_body,
         dock_pane: NodeRef::new(),
         opens: opens_windows(),
-        home: use_window(),
+        home: use_window().unwrap_or_else(WindowHandle::main),
+        shown_in: create_signal(HashMap::default()),
         placements: create_signal(HashMap::default()),
         panes: store(RefCell::default()),
         bars: store(RefCell::default()),
@@ -2210,9 +2247,7 @@ fn BackPreview(dock: State, switching: Signal<bool>) -> NodeId {
     view! {
         <List spacing=0.0>
             {bar}
-            <ListItem grow=1.0>
-                <Kept key={Held::Panel(behind)}>|| { dock.build_panel(behind) }</Kept>
-            </ListItem>
+            <ListItem grow=1.0>{dock.kept(Held::Panel(behind), None)}</ListItem>
         </List>
     }
 }
@@ -2940,10 +2975,7 @@ impl State {
     /// whichever shows it. None before the dock is built.
     pub(crate) fn lent_bar(&self, bar: TabId) -> Option<NodeId> {
         let within = self.keeping.try_value()?.borrow().clone()?;
-        let dock = *self;
-        Some(view! {
-            <Kept key={Held::Bar(bar)} within={Some(within)}>|| { dock.build_bar_panel(bar) }</Kept>
-        })
+        Some(self.kept(Held::Bar(bar), Some(within)))
     }
 }
 
@@ -2965,9 +2997,7 @@ fn DockPanel(dock: State, tab: Prop<Option<TabId>>) -> NodeId {
             }}
         >|tab: TabId| {
             dock.count_showing(tab);
-            view! {
-                <Kept key={Held::Panel(tab)}>|| { dock.build_panel(tab) }</Kept>
-            }
+            dock.kept(Held::Panel(tab), None)
         }</Dynamic>
     }
 }

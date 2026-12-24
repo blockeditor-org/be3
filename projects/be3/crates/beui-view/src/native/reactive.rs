@@ -124,7 +124,7 @@ pub(crate) fn on_paste(
 
 fn listen(at: KeyAt, phase: KeyPhase, reveal: bool, handler: impl Fn(KeyEvent) -> bool + 'static) {
     let handler: Rc<beui_types::keys::KeyHandler> = Rc::new(handler);
-    let window = crate::window::use_window().map(|window| window.id);
+    let window = crate::window::use_opened_window().map(|window| window.id);
     with_document(|document| {
         document
             .keys()

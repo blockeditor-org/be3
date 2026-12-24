@@ -17,6 +17,10 @@ pub(crate) fn placed_windows() -> ReadSignal<bool> {
 /// The HTML core opens no window of its own, so it keeps nothing for one.
 pub(crate) fn forget_window(_window: WindowId) {}
 
+pub(crate) fn window_pixels_per_point(_window: WindowId) -> Option<f32> {
+    None
+}
+
 pub(crate) fn window_origin(_window: WindowId) -> Option<Pos2> {
     None
 }

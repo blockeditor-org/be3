@@ -47,6 +47,18 @@ impl WindowHandle {
         }
     }
 
+    /// The document's own window, for what moves between it and others (`following`); what is
+    /// only ever in it is given no handle.
+    pub fn main() -> Self {
+        Self {
+            id: WindowId::MAIN,
+            size: crate::reactive::use_viewport_size(),
+            pixels_per_point: create_memo(|| None),
+            hosted: create_memo(|| false),
+            real: create_memo(|| None),
+        }
+    }
+
     pub fn is_window(self) -> bool {
         self.hosted.get()
     }
@@ -59,6 +71,9 @@ impl WindowHandle {
         self.real
     }
 
+    /// A handle named `id` on whichever window `current` says, for what is built once and shown
+    /// in one window after another. While that is none, or one that closed, it keeps what the
+    /// last said.
     pub fn following(
         id: WindowId,
         current: impl Fn() -> Option<WindowHandle> + Clone + 'static,
@@ -131,6 +146,11 @@ pub fn use_window() -> Option<WindowHandle> {
     use_context::<WindowHandle>()
 }
 
+/// The window something is built in, unless that is the document's own.
+pub fn use_opened_window() -> Option<WindowHandle> {
+    use_window().filter(|window| !window.id.is_main())
+}
+
 /// Whether the platform opens windows of their own.
 pub fn opens_windows() -> crate::reactive::ReadSignal<bool> {
     crate::core::window::opens_windows()
@@ -148,6 +168,11 @@ pub fn clear_window(window: WindowId, color: Color32) {
 
 pub fn window_origin(window: WindowId) -> Option<Pos2> {
     crate::core::window::window_origin(window)
+}
+
+/// The pixels per point `window` is known to be laid out at, where they are its own.
+pub fn window_pixels_per_point(window: WindowId) -> Option<f32> {
+    crate::core::window::window_pixels_per_point(window)
 }
 
 /// Tells the document a window named `window` will not open again, so it keeps nothing for it

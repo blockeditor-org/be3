@@ -579,6 +579,16 @@ impl Context {
         })
     }
 
+    /// The pixels per point `window` is laid out at, which apply already while a window with its
+    /// own is laid out.
+    pub(crate) fn layout_scale(&self, window: WindowId) -> f32 {
+        let scale = &self.inner.scale;
+        scale.window().unwrap_or_else(|| {
+            let own = self.inner.windows.known_scale(window);
+            own.unwrap_or_else(|| scale.shared())
+        })
+    }
+
     /// What lays out and paints `window`. Its own pixels per point apply while this is held.
     pub(crate) fn window_painter(&self, window: WindowId) -> WindowPainter {
         let own = self.inner.windows.known_scale(window);

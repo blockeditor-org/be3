@@ -434,7 +434,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
     fn before(&self, view: &View, document: &mut Document) {
         self.scale.set(crate::PointScale {
             ratio: view.ratio,
-            pixels_per_point: view.scale_factor / view.ratio,
+            pixels_per_point: view.pixels_per_point(),
         });
         let views = self.views.borrow();
         match view.placement {

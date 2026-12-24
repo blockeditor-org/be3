@@ -381,7 +381,7 @@ impl ActionBuilder {
         action
             .0
             .window
-            .set(beui_view::window::use_window().map(|window| window.id));
+            .set(beui_view::window::use_opened_window().map(|window| window.id));
         scope.add(action.clone());
         if let Some(KeyAt::Node(node)) = &action.0.at {
             let phase = match action.0.capture {

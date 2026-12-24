@@ -1,6 +1,6 @@
 use be_sdk_beui::beui::canvas::CanvasItem;
 use beui::Overflow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -59,13 +59,20 @@ pub(crate) fn sources(held: &HashMap<TileId, TileState>, covering: &[TileId]) ->
     sources
 }
 
+/// Labels' sizes as laid out at one scale, the last asked for.
 #[derive(Default)]
-pub(crate) struct Measures(RefCell<HashMap<(String, u32, u32), Vec2>>);
+pub(crate) struct Measures {
+    scale: Cell<f32>,
+    sizes: RefCell<HashMap<(String, u32), Vec2>>,
+}
 
 impl Measures {
     fn size(&self, text: &str, font_size: f32, scale: f32) -> Vec2 {
-        let key = (text.to_owned(), font_size.to_bits(), scale.to_bits());
-        if let Some(size) = self.0.borrow().get(&key) {
+        if self.scale.replace(scale) != scale {
+            self.sizes.borrow_mut().clear();
+        }
+        let key = (text.to_owned(), font_size.to_bits());
+        if let Some(size) = self.sizes.borrow().get(&key) {
             return *size;
         }
         let measured = lay_out_text(
@@ -83,7 +90,7 @@ impl Measures {
         });
         let size = size + Vec2::new(HALO_PADDING.px() * 2.0, 0.0);
         if measured.is_some() {
-            self.0.borrow_mut().insert(key, size);
+            self.sizes.borrow_mut().insert(key, size);
         }
         size
     }

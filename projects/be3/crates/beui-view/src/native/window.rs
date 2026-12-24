@@ -20,6 +20,10 @@ pub(crate) fn window_origin(window: WindowId) -> Option<Pos2> {
     with_document(|document| document.context()?.windows().origin(window))
 }
 
+pub(crate) fn window_pixels_per_point(window: WindowId) -> Option<f32> {
+    with_document(|document| document.context()?.windows().pixels_per_point(window))
+}
+
 /// Tells the document a window it named will not open again (`Document::forget_window`).
 pub(crate) fn forget_window(window: WindowId) {
     beui_core::current::try_with_document(|document| document.forget_window(window));
