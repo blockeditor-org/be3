@@ -442,10 +442,10 @@ impl<K: Clone + Eq + Hash + 'static> CollectionRoot<K> {
 }
 
 impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
-    /// The node of the entry of `key`, while it is shown: a `VirtualList` keeps rows that it no
-    /// longer shows, to show others in.
+    /// The node of the entry of `key`, while it is shown: a `VirtualList`, whose entries are all in
+    /// `rows`, keeps rows that it no longer shows, to show others in.
     fn entry(&self, key: &K) -> Option<NodeId> {
-        let shown = !self.rows.nodes_of(key).is_empty();
+        let shown = self.virtual_list.try_get().is_none() || !self.rows.nodes_of(key).is_empty();
         shown.then(|| self.roving.node_of(key)).flatten()
     }
 
