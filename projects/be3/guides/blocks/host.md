@@ -847,9 +847,12 @@ index and search it locally.
   change moves the graph on, which looks again. The index is
   made in a task, then named in the root's metadata from the loop once the
   root's open replica has sealed its edits, as a define command is, so the
-  define never lands under a moving session. The loop takes one block a round
-  and asks only a type whose module already runs: starting one, or retrying a
-  define each round, would stall the opens and edits behind it. A document's
+  define never lands under a moving session. The loop reads one block a round,
+  passing over those the index holds as they are, and gathers what it read
+  (`Gathered`) while more waits for that index, up to 64 blocks or 1 MiB of text,
+  since each write is a commit of the index whatever it holds. It asks only a
+  type whose module already runs: starting one, or retrying a define each
+  round, would stall the opens and edits behind it. A document's
   text is indexed up to `MAX_TEXT` (1 MiB) bytes. Blocks whose index has no
   head on this device yet are parked until it has one, not queued each round.
   The host is busy (`Searching::busy`, which tests settle on) while a workspace
@@ -919,7 +922,9 @@ index and search it locally.
   a row it is let go, so the watermark moves past it, and kept in the refs database
   (`Peer::let_go`, this device's own state, never in the index) to be read again when
   each later catch-up starts, after a restart too, until it is read or is no longer
-  indexed. A block sealed here whose read fails is not retried at once: it waits
+  indexed. The watermark moves only as a catch-up settles, so the next one lists
+  again what this device indexed since: a block the index holds at its listed head
+  is read, not written. A block sealed here whose read fails is not retried at once: it waits
   for its next change or a catch-up that lists it. A block listed before its
   content was published is caught by the next catch-up, which is after the next
   connection. The host is busy while one is due or running. A search that is

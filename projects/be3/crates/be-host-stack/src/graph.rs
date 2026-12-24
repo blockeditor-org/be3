@@ -2158,6 +2158,11 @@ impl Graph {
         self.nodes.values().map(|node| &**node)
     }
 
+    /// The blocks held whose parent is `parent`.
+    pub fn below(&self, parent: BlockParent) -> impl Iterator<Item = &Node> {
+        self.nodes.below(parent).map(|node| &**node)
+    }
+
     pub fn query(&self, query: Query) -> Vec<Node> {
         let mut found: Vec<Node> = match query {
             Query::Roots => {
