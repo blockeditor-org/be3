@@ -304,7 +304,7 @@ fn PointRow(state: MapState, id: Uuid) -> NodeId {
                 }
             }}
             on_activate={move || {}}
-        >
+        >||
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <ListItem grow=1.0>
                     <Text overflow=Overflow::Ellipsis>{label}</Text>

@@ -1,3 +1,4 @@
+use crate::place::Place;
 use std::hash::Hash;
 
 use super::highlight;
@@ -51,6 +52,7 @@ pub(super) fn Header<K>(
 where
     K: Clone + 'static,
 {
+    provide_context(Place::Row);
     let focused = handle.focused;
     let (_, border) = highlight(&handle);
     view! {

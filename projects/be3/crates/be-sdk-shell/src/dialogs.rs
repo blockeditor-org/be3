@@ -485,13 +485,14 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                                         spacing=Space::Xs2
                                     >
                                         <Chip label={name} />
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_X
-                                            label="Do not add"
-                                            size=ButtonSize::Small
-                                            on_click={move || act.call(ShareAction::Unpick(id))}
-                                        />
+                                        <Toolbar>||
+                                            <Button
+                                                icon_only=true
+                                                glyph=ICON_X
+                                                label="Do not add"
+                                                on_click={move || act.call(ShareAction::Unpick(id))}
+                                            />
+                                        </Toolbar>
                                     </List>
                                 }
                             }</ForEach>
@@ -640,12 +641,13 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                         <ListItem grow=1.0>
                             <Text style=TextStyle::CAPTION @test_id={"share.offered"}>{offer}</Text>
                         </ListItem>
-                        <Button
-                            label="Withdraw"
-                            size=ButtonSize::Small
-                            @test_id={"share.withdraw"}
-                            on_click={move || act.call(ShareAction::WithdrawOwnership)}
-                        />
+                        <Toolbar>||
+                            <Button
+                                label="Withdraw"
+                                @test_id={"share.withdraw"}
+                                on_click={move || act.call(ShareAction::WithdrawOwnership)}
+                            />
+                        </Toolbar>
                     </List>
                 </Show>
                 <Show value={links}>|links: ReadSignal<Vec<ShareLink>>|
@@ -894,18 +896,19 @@ fn LinkRow(
                     <ListItem grow=1.0>
                         <Text style=TextStyle::CAPTION>{described}</Text>
                     </ListItem>
-                    <Button
-                        label="Revoke"
-                        glyph=ICON_X
-                        size=ButtonSize::Small
-                        busy={pending}
-                        @test_id={format!("share.links.revoke.{}", link.with_untracked(|link| link.as_ref().map(|link| link.id.clone()).unwrap_or_default()))}
-                        on_click={move || {
-                            if let Some(link) = link.get_untracked() {
-                                act.call(ShareAction::OfferRevoke(link.id));
-                            }
-                        }}
-                    />
+                    <Toolbar>||
+                        <Button
+                            label="Revoke"
+                            glyph=ICON_X
+                            busy={pending}
+                            @test_id={format!("share.links.revoke.{}", link.with_untracked(|link| link.as_ref().map(|link| link.id.clone()).unwrap_or_default()))}
+                            on_click={move || {
+                                if let Some(link) = link.get_untracked() {
+                                    act.call(ShareAction::OfferRevoke(link.id));
+                                }
+                            }}
+                        />
+                    </Toolbar>
                 </List>
                 <Show value={kept}>
                     <TextInput
@@ -935,10 +938,9 @@ fn SuggestionButton(person: Memo<Option<Person>>, act: ShareAct) -> NodeId {
             .unwrap_or_default()
     };
     view! {
-        <Button
+        <ActionRow
             label={label}
             glyph=ICON_USER
-            role=ButtonRole::Quiet
             on_click={move || {
                 if let Some(person) = person.get_untracked() {
                     act.call(ShareAction::Pick(person.id));
@@ -968,6 +970,13 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
             .unwrap_or_default()
     });
     let selected = create_memo(move || Some(member.get()?.access));
+    let offers = create_memo(move || {
+        member.with(|member| member.as_ref().is_some_and(|member| member.may_own))
+    });
+    let removes = create_memo(move || {
+        member.with(|member| member.as_ref().is_some_and(|member| member.removable))
+    });
+    let manageable = create_memo(move || offers.get() || removes.get());
     view! {
         <Frame padding={Padding::vertical(Space::Xs)}>
             <Card>
@@ -1031,36 +1040,34 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
                     >
                         <Button label={access_label} disabled=true on_click={|| {}} />
                     </Show>
-                    <Show
-                        value={move || member.with(|member| member.as_ref().is_some_and(|member| member.may_own))}
-                    >
-                        <Button
-                            icon_only=true
-                            glyph=ICON_CROWN
-                            label="Offer ownership"
-                            size=ButtonSize::Small
-                            @test_id={format!("share.owner.{}", member.with_untracked(|member| member.as_ref().map(|member| member.id).unwrap_or_default()))}
-                            on_click={move || {
-                                if let Some(member) = member.get_untracked() {
-                                    act.call(ShareAction::OfferOwnership(member.id));
-                                }
-                            }}
-                        />
-                    </Show>
-                    <Show
-                        value={move || member.with(|member| member.as_ref().is_some_and(|member| member.removable))}
-                    >
-                        <Button
-                            icon_only=true
-                            glyph=ICON_X
-                            label="Remove access"
-                            size=ButtonSize::Small
-                            on_click={move || {
-                                if let Some(member) = member.get_untracked() {
-                                    act.call(ShareAction::SetAccess(member.id, AccessLevel::None));
-                                }
-                            }}
-                        />
+                    <Show value={manageable}>
+                        <Toolbar>||
+                            <Show value=offers>
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_CROWN
+                                    label="Offer ownership"
+                                    @test_id={format!("share.owner.{}", member.with_untracked(|member| member.as_ref().map(|member| member.id).unwrap_or_default()))}
+                                    on_click={move || {
+                                        if let Some(member) = member.get_untracked() {
+                                            act.call(ShareAction::OfferOwnership(member.id));
+                                        }
+                                    }}
+                                />
+                            </Show>
+                            <Show value=removes>
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Remove access"
+                                    on_click={move || {
+                                        if let Some(member) = member.get_untracked() {
+                                            act.call(ShareAction::SetAccess(member.id, AccessLevel::None));
+                                        }
+                                    }}
+                                />
+                            </Show>
+                        </Toolbar>
                     </Show>
                 </List>
             </Card>

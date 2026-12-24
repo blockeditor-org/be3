@@ -178,7 +178,7 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<usize>) -> CanvasIte
     view! {
         <CanvasItem x={x} y={y} width={width} height={height}>
             <Frame fill=ColorRole::Accent radius=Radius::Xs>
-                <ListRow @test_id={element_test_id} on_click={open} on_activate={open}>
+                <ListRow @test_id={element_test_id} on_click={open} on_activate={open}>||
                     <Text style=TextStyle::CAPTION color=TextColor::OnAccent>{title}</Text>
                 </ListRow>
             </Frame>

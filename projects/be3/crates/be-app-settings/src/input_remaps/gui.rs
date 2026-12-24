@@ -254,7 +254,7 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
         <List spacing=SECTION_SPACING>
             <Show value={move || message.with(|message| !message.is_empty())}>
                 <Section grouped=true>
-                    <SettingsRow label="Problem">
+                    <SettingsRow label="Problem">||
                         <Text style={TextStyle::CAPTION.color(TextColor::Danger)}>{message}</Text>
                     </SettingsRow>
                 </Section>
@@ -292,7 +292,7 @@ pub(super) fn EditorTab(shared: Shared, editor: Editor) -> NodeId {
                     label="Programs"
                     description="Remaps that apply only while a program's window has the keyboard."
                     compact=true
-                >
+                >||
                     <Button
                         label="Add a program"
                         glyph={Some(ICON_PLUS)}
@@ -354,7 +354,7 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
             >|rule: usize|
                 <RuleItem edits={edits} group={group} rule={rule} />
             </ForEach>
-            <SettingsRow label="" separated=true compact=true>
+            <SettingsRow label="" separated=true compact=true>||
                 <Button
                     label="Add remap"
                     glyph={Some(ICON_PLUS)}
@@ -369,7 +369,6 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
                 <Button
                     label="Where it applies"
                     glyph={Some(ICON_PENCIL)}
-                    role=ButtonRole::Quiet
                     disabled={edits.read_only}
                     @test_id={format!("input-remaps.group.{group}.scope")}
                     on_click={move || edits.scoping.set(Some(Scoping::Group(group)))}
@@ -378,7 +377,6 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
                     label="Remove group"
                     glyph={Some(ICON_TRASH)}
                     icon_only=true
-                    role=ButtonRole::Quiet
                     disabled={edits.read_only}
                     @test_id={format!("input-remaps.group.{group}.remove")}
                     on_click={move || edits.change.call(Change::RemoveGroup(group))}

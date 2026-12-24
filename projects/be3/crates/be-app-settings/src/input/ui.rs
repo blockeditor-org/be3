@@ -235,7 +235,7 @@ fn Pointers(
     };
     view! {
         <Section grouped=true title="Pointers" description={description}>
-            <SettingsRow label="Change" description="Every pointer at once, or one on its own.">
+            <SettingsRow label="Change" description="Every pointer at once, or one on its own.">||
                 <ListItem grow=1.0>
                     <Select
                         options={view! {

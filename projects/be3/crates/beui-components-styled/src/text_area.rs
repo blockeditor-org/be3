@@ -1,3 +1,4 @@
+use crate::place::{AtPlace, Place};
 pub mod emoji;
 pub mod find;
 pub mod format_bar;
@@ -9,8 +10,7 @@ pub use row::{DocumentGutter, DocumentText, FieldText};
 use crate::frame::{Border, Frame, Radius};
 use be_lib_window_system::clip::Clip;
 
-use crate::button::ButtonRole;
-use crate::button::{Button, ButtonSize};
+use crate::button::Button;
 use crate::checkbox::Checkbox;
 use crate::context_menu::TextMenuParts;
 use crate::frame::ColorRole;
@@ -363,15 +363,15 @@ pub fn DocumentLine(line: TextLineHandle) -> NodeId {
                     <List direction=Direction::Horizontal spacing=COPY_INSET align=Align::Center>
                         <Text size=TextSize::Xs color=TextColor::Muted>{language}</Text>
                         <Interactive capture_presses=true press_focus=false>
-                            <Button
-                                icon_only=true
-                                @test_id={format!("text.copy_code.{}", line.line.get_untracked())}
-                                glyph={ICON_COPY.to_owned()}
-                                label="Copy code"
-                                role=ButtonRole::Quiet
-                                size=ButtonSize::Small
-                                on_click={move || copy(Clip::text(line.code_text()))}
-                            />
+                            <AtPlace place=Place::Row>||
+                                <Button
+                                    icon_only=true
+                                    @test_id={format!("text.copy_code.{}", line.line.get_untracked())}
+                                    glyph={ICON_COPY.to_owned()}
+                                    label="Copy code"
+                                    on_click={move || copy(Clip::text(line.code_text()))}
+                                />
+                            </AtPlace>
                         </Interactive>
                     </List>
                 </Frame>

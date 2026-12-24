@@ -32,6 +32,7 @@ pub mod number_input;
 pub(crate) mod overscroll;
 pub mod page;
 pub mod picture;
+pub mod place;
 pub mod popover;
 pub mod pressable;
 pub mod progress;
@@ -110,7 +111,7 @@ pub use beui_view::primitives::{
 };
 pub use beui_view::window::{WindowHandle, opens_windows, use_window};
 pub use border::Separator;
-pub use button::{Button, ButtonRole, ButtonSize};
+pub use button::{Button, ButtonRole};
 pub use calendar::Calendar;
 pub use card::{BEAK, Card};
 pub use checkbox::Checkbox;

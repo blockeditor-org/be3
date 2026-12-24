@@ -1,3 +1,4 @@
+use crate::place::{AtPlace, Place};
 use crate::state_shade::StateShade;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{TreemapHandle, TreemapItem, TreemapTileHandle, TreemapTileKey};
@@ -7,7 +8,7 @@ use beui_view::types::icons::ICON_CORNER_LEFT_UP;
 use beui_view::types::{Align, Direction, Overflow, TextAlign};
 use std::hash::Hash;
 
-use crate::button::{Button, ButtonRole, ButtonSize};
+use crate::button::Button;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::text::{Text, TextColor, TextSize};
@@ -66,16 +67,16 @@ where
             view! {
                 <List spacing=SPACING>
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <Button
-                            @test_id={up_test_id.clone()}
-                            label="Up"
-                            glyph=ICON_CORNER_LEFT_UP
-                            icon_only=true
-                            role=ButtonRole::Quiet
-                            size=ButtonSize::Small
-                            disabled={at_top}
-                            on_click={up}
-                        />
+                        <AtPlace place=Place::Row>||
+                            <Button
+                                @test_id={up_test_id.clone()}
+                                label="Up"
+                                glyph=ICON_CORNER_LEFT_UP
+                                icon_only=true
+                                disabled={at_top}
+                                on_click={up}
+                            />
+                        </AtPlace>
                         <ListItem shrink=1.0>
                             <Text size=TextSize::Sm overflow=Overflow::Ellipsis>{level}</Text>
                         </ListItem>

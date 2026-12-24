@@ -47,14 +47,15 @@ pub(crate) fn SetupSteps(editor: Editor) -> NodeId {
                             <Text family=Family::Mono @test_id={"terminal.command"}>{command}</Text>
                         </SelectableText>
                     </ListItem>
-                    <Button
-                        icon_only=true
-                        label="Copy command"
-                        glyph={ICON_COPY.to_owned()}
-                        role=ButtonRole::Quiet
-                        @test_id={"terminal.copy-command"}
-                        on_click={move || copy(Clip::text(copied.clone()))}
-                    />
+                    <Toolbar>||
+                        <Button
+                            icon_only=true
+                            label="Copy command"
+                            glyph={ICON_COPY.to_owned()}
+                            @test_id={"terminal.copy-command"}
+                            on_click={move || copy(Clip::text(copied.clone()))}
+                        />
+                    </Toolbar>
                 </List>
             </Card>
             <Text style=TextStyle::CAPTION>

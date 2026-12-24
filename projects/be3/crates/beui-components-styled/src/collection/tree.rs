@@ -1,3 +1,4 @@
+use crate::place::Place;
 use std::hash::Hash;
 
 use super::{CollectionEntryMenuButton, OUTLINE_WIDTH, RenameField, highlight, part_id};
@@ -152,6 +153,7 @@ fn TreeRow<K>(
 where
     K: Clone + 'static,
 {
+    provide_context(Place::Row);
     let CollectionEntryHandle {
         item,
         buries_current,

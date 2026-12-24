@@ -21,15 +21,7 @@ pub(crate) fn BarPopup(
             .map(|area| Size::Custom((area.height() - inset).max(0.0)))
     });
     view! {
-        <Button
-            label
-            glyph
-            icon_only
-            role=ButtonRole::Quiet
-            popover_width=width
-            open
-            leading
-        >|handle: PopupHandle|
+        <Button label glyph icon_only popover_width=width open leading>|handle: PopupHandle|
             <Scroll max_length>{content.call(handle)}</Scroll>
         </Button>
     }

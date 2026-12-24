@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::icons::ICON_GEM;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -9,7 +8,7 @@ use be_type_gem_hunt::SIDE;
 use beui::{Align2, Direction};
 
 /// Each cell's side: the size of a button's hit area.
-const CELL: Length = Length::Size(Size::Md);
+const CELL: Length = Length::Size(Size::Lg);
 
 /// What a cell of the field shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -92,7 +91,6 @@ fn Cell(looks: Memo<Vec<Look>>, cell: u16, dig: Rc<dyn Fn(u16)>) -> NodeId {
         view! {
             <Button
                 icon_only=true
-                size=ButtonSize::Small
                 label={label}
                 glyph={glyph}
                 disabled={move || look.get() != Look::Hidden { diggable: true }}
@@ -104,13 +102,14 @@ fn Cell(looks: Memo<Vec<Look>>, cell: u16, dig: Rc<dyn Fn(u16)>) -> NodeId {
         <Frame
             width=CELL
             height=CELL
-            align=Align2::CENTER
             fill={fill}
             radius=Radius::Md
             @test_id={format!("hunt.cell.{cell}")}
         >
             <Show value={counted} fallback={button}>
-                <Text align=TextAlign::Center>{near}</Text>
+                <Frame align=Align2::CENTER>
+                    <Text>{near}</Text>
+                </Frame>
             </Show>
         </Frame>
     }

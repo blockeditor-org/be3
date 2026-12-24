@@ -98,15 +98,15 @@ pub fn VersionSteps(
                         {undone.then(|| view! {
                             <Text style=TextStyle::CAPTION>"Undone"</Text>
                         })}
-                        <Button
-                            label="Undo"
-                            glyph=ICON_UNDO_2
-                            role=ButtonRole::Quiet
-                            size=ButtonSize::Compact
-                            disabled={move || blocked.get() || undone}
-                            @test_id=undo_test_id
-                            on_click={move || editor.version(VersionCommand::Undo { operation: id })}
-                        />
+                        <Toolbar>||
+                            <Button
+                                label="Undo"
+                                glyph=ICON_UNDO_2
+                                disabled={move || blocked.get() || undone}
+                                @test_id=undo_test_id
+                                on_click={move || editor.version(VersionCommand::Undo { operation: id })}
+                            />
+                        </Toolbar>
                     </List>
                 }
             }</ForEach>

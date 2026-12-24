@@ -219,7 +219,7 @@ pub(super) fn ScreenSection(
                     separated=true
                     compact=true
                     locked={read_only}
-                >
+                >||
                     <Switch
                         on={Binding::new(is_main, move |on: bool| make_main.call(on))}
                         label="Main display"
@@ -274,7 +274,7 @@ pub(super) fn ScreenSection(
                         on_click={move || set.call(fastest.get_untracked())}
                     />
                 }}
-            >
+            >||
                 <ListItem grow=1.0>
                     <Select
                         width={Extent::fraction(1.0)}

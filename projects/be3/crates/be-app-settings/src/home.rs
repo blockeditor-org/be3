@@ -115,7 +115,7 @@ fn Placed(editor: Editor, block: Uuid, place: Place) -> NodeId {
         });
     };
     view! {
-        <SettingsRow label={name}>
+        <SettingsRow label={name}>||
             <Button
                 icon_only=true
                 glyph=ICON_X

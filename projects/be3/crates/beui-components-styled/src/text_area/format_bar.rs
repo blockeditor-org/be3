@@ -24,7 +24,7 @@ pub fn FormatBar(
         .collect();
     let keys: Vec<usize> = (0..tools.len()).collect();
     view! {
-        <Toolbar label="Format" wrap=true>
+        <Toolbar label="Format" wrap=true>||
             <ForEach value={keys}>|index: usize| {
                 let (tool, glyph) = tools[index];
                 let id = format!("{test_prefix}.{}", tool.name);

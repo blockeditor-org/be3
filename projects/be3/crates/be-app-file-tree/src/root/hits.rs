@@ -110,7 +110,7 @@ fn HitRow(editor: Editor, hit: Memo<SearchHit>, block: Uuid) -> NodeId {
         }
     };
     view! {
-        <ListRow label on_click={open} @test_id={format!("file-tree.hit.{block}")}>
+        <ListRow label on_click={open} @test_id={format!("file-tree.hit.{block}")}>||
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Text color=TextColor::Muted>
                     <Icon glyph={ICON_FILE_TEXT} />

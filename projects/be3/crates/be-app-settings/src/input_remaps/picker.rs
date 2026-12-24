@@ -184,7 +184,6 @@ pub(super) fn KeyPicker(
                         <Button
                             label=NOTHING
                             glyph={Some(ICON_BAN)}
-                            size=ButtonSize::Small
                             @test_id={"input-remaps.picker.nothing"}
                             on_click={move || pick.call(Picked::key(String::new()))}
                         />
@@ -327,7 +326,6 @@ fn PressTab(
                         </List>
                         <Button
                             label="Stop listening"
-                            role=ButtonRole::Quiet
                             @test_id={"input-remaps.picker.stop"}
                             on_click={move || listening.set(false)}
                         />
@@ -419,7 +417,6 @@ fn KeyButtons(title: Prop<String>, names: Prop<Vec<String>>, pick: Callback<Pick
                     view! {
                         <Button
                             label={label(&name)}
-                            size=ButtonSize::Small
                             @test_id={format!("input-remaps.picker.key.{}", id_part(&name))}
                             on_click={move || pick.call(Picked::key(chosen.clone()))}
                         />

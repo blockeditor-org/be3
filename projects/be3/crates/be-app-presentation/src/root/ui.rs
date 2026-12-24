@@ -270,7 +270,7 @@ fn Toolbar(editor: Editor, slides: Slides) -> NodeId {
     };
     let present = move || editor.present(true);
     view! {
-        <DockBarSurface spacing=Space::Md @test_id={"presentation.toolbar"}>
+        <DockBarSurface spacing=Space::Md @test_id={"presentation.toolbar"}>||
             <Frame @test_id={"presentation.toolbar.grip"}>
                 <DockBarGrip />
             </Frame>

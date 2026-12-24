@@ -49,7 +49,7 @@ impl BeuiRoot for HostedRoot {
                             id=9u64
                             placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Center)}
                         >
-                            <DockBarSurface>
+                            <DockBarSurface>||
                                 <Button label="Bar" />
                             </DockBarSurface>
                         </DockBar>

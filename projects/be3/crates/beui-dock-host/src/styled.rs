@@ -1,3 +1,4 @@
+use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
@@ -21,7 +22,7 @@ use crate::unstyled::{
 };
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
-use beui_components_styled::button::{Button, ButtonRole, ButtonSize};
+use beui_components_styled::button::Button;
 use beui_components_styled::card::BEAK;
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
@@ -457,7 +458,7 @@ fn DockTabChrome(
                     <CloseButton
                         named={close_test_id.clone()}
                         label="Close tab"
-                        size=ButtonSize::Inline
+                        place=Place::Row
                         on_click={close}
                     />
                 </Show>
@@ -634,7 +635,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
                                     <CloseButton
                                         named={format!("dock.dialog.{}.close", tab.value())}
                                         label="Close"
-                                        size=ButtonSize::Inline
+                                        place=Place::Row
                                         on_click={close}
                                     />
                                 })}
@@ -915,17 +916,17 @@ fn AllTabs(menu: Memo<Vec<MenuNode>>, apart: Padding, id: String) -> NodeId {
     view! {
         <Frame padding={apart}>
             <Interactive capture_presses=true>
-                <Button
-                    icon_only=true
-                    role=ButtonRole::Quiet
-                    @test_id={id}
-                    label="All tabs"
-                    glyph=ICON_CHEVRON_DOWN
-                    size=ButtonSize::Toolbar
-                    menu={view! {
-                        <MenuNodes nodes={menu} test_prefix={items} />
-                    }}
-                />
+                <AtPlace place=Place::Bar>||
+                    <Button
+                        icon_only=true
+                        @test_id={id}
+                        label="All tabs"
+                        glyph=ICON_CHEVRON_DOWN
+                        menu={view! {
+                            <MenuNodes nodes={menu} test_prefix={items} />
+                        }}
+                    />
+                </AtPlace>
             </Interactive>
         </Frame>
     }
@@ -958,23 +959,12 @@ pub(crate) fn DockMenu(
 /// A button that closes the tab, dialog or pane whose bar it is in, without the bar hearing the
 /// press.
 #[component]
-fn CloseButton(
-    named: String,
-    label: &'static str,
-    size: ButtonSize,
-    on_click: Callback<()>,
-) -> NodeId {
+fn CloseButton(named: String, label: &'static str, place: Place, on_click: Callback<()>) -> NodeId {
     view! {
         <Interactive capture_presses=true>
-            <Button
-                @test_id={named}
-                icon_only=true
-                glyph=ICON_X
-                label
-                size
-                role=ButtonRole::Quiet
-                on_click
-            />
+            <AtPlace place>||
+                <Button @test_id={named} icon_only=true glyph=ICON_X label on_click />
+            </AtPlace>
         </Interactive>
     }
 }
@@ -990,7 +980,7 @@ fn DockClose(
             <CloseButton
                 named={format!("{test_prefix}.close")}
                 label="Close pane"
-                size=ButtonSize::Toolbar
+                place=Place::Bar
                 on_click={close}
             />
         </Show>

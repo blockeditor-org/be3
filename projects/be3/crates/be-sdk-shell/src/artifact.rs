@@ -153,16 +153,17 @@ pub(crate) fn ArtifactBar(
                             spacing=SPACING
                         >
                             <Text style=TextStyle::CAPTION>"Generated from"</Text>
-                            <Button
-                                @test_id={"workspace.artifact.source"}
-                                label={source_name}
-                                role=ButtonRole::Quiet
-                                on_click={move || {
-                                    if let Some(source) = source.get_untracked() {
-                                        workspace.open(source, None);
-                                    }
-                                }}
-                            />
+                            <Toolbar>||
+                                <Button
+                                    @test_id={"workspace.artifact.source"}
+                                    label={source_name}
+                                    on_click={move || {
+                                        if let Some(source) = source.get_untracked() {
+                                            workspace.open(source, None);
+                                        }
+                                    }}
+                                />
+                            </Toolbar>
                             <ListItem shrink=1.0>
                                 <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
                                     {summary}

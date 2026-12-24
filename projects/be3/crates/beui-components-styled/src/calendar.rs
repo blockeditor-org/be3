@@ -1,8 +1,9 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::place::{AtPlace, Place};
 use crate::state_shade::StateShade;
 
-use crate::button::{Button, ButtonSize};
-use crate::button::{ButtonFace, ButtonRole};
+use crate::button::Button;
+use crate::button::ButtonFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::text::{Text, TextColor, TextSize};
@@ -116,15 +117,15 @@ fn CalendarHeader(handle: CalendarHandle) -> NodeId {
     } = handle;
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <Button
-                icon_only=true
-                glyph=ICON_CHEVRON_LEFT
-                label={previous_label}
-                size=ButtonSize::Small
-                role=ButtonRole::Quiet
-                disabled={move || !can_previous.get()}
-                on_click={move || previous.call(())}
-            />
+            <AtPlace place=Place::Row>||
+                <Button
+                    icon_only=true
+                    glyph=ICON_CHEVRON_LEFT
+                    label={previous_label}
+                    disabled={move || !can_previous.get()}
+                    on_click={move || previous.call(())}
+                />
+            </AtPlace>
             <ListItem grow=1.0>
                 <List direction=Direction::Horizontal justify=Justify::Center spacing=Space::None>
                     <Show value={move || !years_open.get()}>
@@ -143,15 +144,15 @@ fn CalendarHeader(handle: CalendarHandle) -> NodeId {
                     />
                 </List>
             </ListItem>
-            <Button
-                icon_only=true
-                glyph=ICON_CHEVRON_RIGHT
-                label={next_label}
-                size=ButtonSize::Small
-                role=ButtonRole::Quiet
-                disabled={move || !can_next.get()}
-                on_click={move || next.call(())}
-            />
+            <AtPlace place=Place::Row>||
+                <Button
+                    icon_only=true
+                    glyph=ICON_CHEVRON_RIGHT
+                    label={next_label}
+                    disabled={move || !can_next.get()}
+                    on_click={move || next.call(())}
+                />
+            </AtPlace>
         </List>
     }
 }
@@ -169,14 +170,15 @@ fn HeaderToggle(
             expanded={open}
             on_click={on_click}
         >|button: unstyled::ButtonHandle|
-            <ButtonFace
-                handle={unstyled::ButtonHandle { label, ..button }}
-                role=ButtonRole::Quiet
-                trailing_glyph={move || match open.get() {
-                    true => ICON_CHEVRON_UP,
-                    false => ICON_CHEVRON_DOWN,
-                }}
-            />
+            <AtPlace place=Place::Line>||
+                <ButtonFace
+                    handle={unstyled::ButtonHandle { label, ..button }}
+                    trailing_glyph={move || match open.get() {
+                        true => ICON_CHEVRON_UP,
+                        false => ICON_CHEVRON_DOWN,
+                    }}
+                />
+            </AtPlace>
         </unstyled::Button>
     }
 }

@@ -66,7 +66,7 @@ fn every_styled_interactive_control_paints_a_keyboard_focus_ring() {
         },
         || {
             view! {
-                <ListRow>
+                <ListRow>||
                     <Text color=Color32::WHITE>"Row"</Text>
                 </ListRow>
             }

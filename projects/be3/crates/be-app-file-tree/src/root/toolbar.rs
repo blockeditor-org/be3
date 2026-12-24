@@ -43,7 +43,7 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
                 <Kept>
                     <Frame fill=ColorRole::Surface>
                         <List spacing=Space::None>
-                            <Toolbar label="Files">
+                            <Toolbar label="Files">||
                                 <ListItem grow=1.0>
                                     <Frame padding=BAND_PADDING>
                                         <List spacing=SPACING>
@@ -61,7 +61,6 @@ pub(crate) fn FilesToolbar(adding: Adding, shown: Prop<bool>) -> DynamicSegment<
                                                     @node_ref={&account}
                                                     glyph=ICON_CIRCLE_USER_ROUND
                                                     label="Account and settings"
-                                                    role=ButtonRole::Quiet
                                                     @test_id={"file-tree.host-menu"}
                                                     on_click={move || editor.show_host_menu(account)}
                                                 />
@@ -275,7 +274,6 @@ fn Location(zoom: Zoom, focus: ReadSignal<Focus>, arrangements: Arrangements) ->
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
             <Button
                 icon_only=true
-                size=ButtonSize::Compact
                 @test_id={"file-tree.back"}
                 glyph=ICON_ARROW_UP
                 label="Up one level"
@@ -353,8 +351,6 @@ fn ViewButton(arrangements: Arrangements, id: Memo<Option<Uuid>>) -> NodeId {
             label="View"
             icon_only=true
             glyph={glyph}
-            role=ButtonRole::Quiet
-            size=ButtonSize::Compact
             @test_id={"file-tree.view"}
             menu={view! {
                 <ArrangeItems arrangements id on_display={|_: Display| {}} />

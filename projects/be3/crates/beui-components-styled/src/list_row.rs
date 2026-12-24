@@ -1,3 +1,4 @@
+use crate::place::Place;
 use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
 
@@ -21,8 +22,10 @@ pub fn ListRow(
     #[prop(default = RowSize::Compact)] size: RowSize,
     on_click: Callback<()>,
     on_activate: Callback<()>,
-    children: Option<Child>,
+    #[prop(children)] children: Option<Build<NodeId>>,
 ) -> NodeId {
+    provide_context(Place::Row);
+    let children = children.map(Build::call);
     let activates = !on_activate.is_empty();
     let selected = create_memo(move || selected.get());
     view! {

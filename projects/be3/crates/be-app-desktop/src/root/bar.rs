@@ -362,7 +362,7 @@ pub(crate) fn ProgramsBar(shell: Shell, display: u32, layout: DockingLayout<TabI
     let bar = use_dock_bar();
     let shown = create_memo(move || bar.is_none_or(|bar| !bar.is_hidden()));
     view! {
-        <DockBarSurface @test_id={"desktop.bar.apps"}>
+        <DockBarSurface @test_id={"desktop.bar.apps"}>||
             <DockBarGrip />
             <Show value={shown}>
                 <ProgramsPanelButton programs_panel={shell.programs_panel} display layout />
@@ -376,7 +376,7 @@ pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
     keep_popups_clear();
     let direction = bar_direction();
     view! {
-        <DockBarSurface @test_id={"desktop.bar.windows"}>
+        <DockBarSurface @test_id={"desktop.bar.windows"}>||
             <DockBarGrip />
             <ListItem shrink=1.0>
                 <WindowChips windows={shell.windows} direction display />
@@ -389,7 +389,7 @@ pub(crate) fn WindowsBar(shell: Shell, display: u32) -> NodeId {
 pub(crate) fn StatusBar(shell: Shell, display: u32) -> NodeId {
     keep_popups_clear();
     view! {
-        <DockBarSurface @test_id={"desktop.bar.status"}>
+        <DockBarSurface @test_id={"desktop.bar.status"}>||
             <DockBarGrip />
             <StatusItems shell display />
         </DockBarSurface>
@@ -436,7 +436,6 @@ fn StatusItems(shell: Shell, display: u32) -> NodeId {
                     icon_only=true
                     glyph=ICON_KEYBOARD
                     label="On-screen keyboard"
-                    role=ButtonRole::Quiet
                     @test_id={"desktop.keyboard"}
                     on_click={toggle_keyboard}
                 />
@@ -449,7 +448,6 @@ fn StatusItems(shell: Shell, display: u32) -> NodeId {
                     icon_only=true
                     glyph=ICON_REFRESH_CW
                     label="Refresh the screen"
-                    role=ButtonRole::Quiet
                     @test_id={"desktop.refresh"}
                     on_click={refresh}
                 />
