@@ -63,7 +63,7 @@ fn a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sen
 
     crate::hold_drains(false);
     crate::wait_until("sent the note", |held| {
-        (held.pending() == 0 && held.unsent.is_empty()).then_some(())
+        (held.waiting == 0 && held.unsent.is_empty()).then_some(())
     });
     shared
         .runtime

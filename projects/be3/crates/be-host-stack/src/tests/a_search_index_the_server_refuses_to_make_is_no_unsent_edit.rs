@@ -11,7 +11,6 @@ fn a_search_index_the_server_refuses_to_make_is_no_unsent_edit() {
     let harness = Harness::relayed();
     let shared = SharedWorkspace::new(&harness, false);
     let workspace = shared.block;
-    shared.heard(Access::Edit);
 
     harness.relay().offline(true);
     wait_until("noticed it is offline", |held| !held.connected);
