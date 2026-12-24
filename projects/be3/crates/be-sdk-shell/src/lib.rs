@@ -13,7 +13,7 @@ mod tab;
 mod window_picker;
 mod workspace;
 
-pub use dialogs::WorkspaceDialogs;
+pub use dialogs::{EndProgramDialog, WorkspaceDialogs};
 pub use menu::{BlockAction, Permissions, apply, permissions};
 pub use panel::{Deleted, Refs, TabInfo, Watched, read_info};
 pub use program::{

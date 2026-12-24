@@ -45,7 +45,6 @@ pub fn WorkspaceDialogs(workspace: Workspace) -> NodeId {
             <ArtifactSettingsDialog workspace={workspace} />
             <ExportDialog workspace />
             <UnlinkDialog workspace />
-            <EndProgramDialog workspace />
             <UnreadableLayoutDialog workspace />
         </List>
     }
@@ -120,8 +119,10 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
     }
 }
 
+/// Asks whether to end a program that stopped answering (`Workspace::ask_to_end_program`), for a
+/// shell that shows program windows.
 #[component]
-fn EndProgramDialog(workspace: Workspace) -> NodeId {
+pub fn EndProgramDialog(workspace: Workspace) -> NodeId {
     let dialog = workspace.dialog;
     let tab = create_memo(move || match dialog.get() {
         Some(OpenDialog::EndProgram(tab)) => Some(tab),
