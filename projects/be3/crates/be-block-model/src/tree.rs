@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use be_wasm_schema::Schema;
@@ -6,8 +5,8 @@ use be_wasm_schema::Schema;
 use crate::items::ItemsState;
 use crate::rebase::Spot;
 use crate::{
-    Anchor, Change, Fields, Items, Kind, Malformed, Model, Object, ObjectId, Objects, Place,
-    Sequence, Shape, Touched, Value, stored,
+    Anchor, Change, Fields, Items, Kind, Malformed, Object, ObjectId, Objects, Place, Sequence,
+    Shape, Touched, Value, stored,
 };
 use be_lib_sequence::State;
 use be_lib_sequence::marks::{Rich, RichState};
@@ -124,9 +123,7 @@ impl Tree {
         }
         self.refresh_sequences();
         for (place, value) in adopted {
-            if let Some(held) = self.value_mut(place.object, place.field) {
-                *held = value;
-            }
+            self.set_value(place.object, place.field, value);
         }
         Ok(())
     }
@@ -163,22 +160,8 @@ impl Tree {
         self.objects.get(&id)
     }
 
-    pub fn fields<M: Model>(&self, id: ObjectId) -> Vec<Cow<'_, Value>> {
-        let stored = self.objects.get(&id).map(|object| &object.fields);
-        M::blank()
-            .into_iter()
-            .enumerate()
-            .map(
-                |(index, blank)| match stored.and_then(|stored| stored.get(index)) {
-                    Some(held)
-                        if std::mem::discriminant(held) == std::mem::discriminant(&blank) =>
-                    {
-                        Cow::Borrowed(held)
-                    }
-                    _ => Cow::Owned(blank),
-                },
-            )
-            .collect()
+    pub fn fields(&self, id: ObjectId) -> Option<&Fields> {
+        self.objects.get(&id).map(|object| &object.fields)
     }
 
     /// Whether `change` may be made: nothing it changes is locked, what it puts in could be
@@ -457,10 +440,9 @@ impl Tree {
                 object,
                 field,
                 value,
-            } => match self.value_mut(*object, *field) {
+            } => match self.value(*object, *field) {
                 Some(Value::Register(held)) if held != value => {
-                    held.clone_from(value);
-                    true
+                    self.set_value(*object, *field, Value::Register(value.clone()))
                 }
                 _ => false,
             },
@@ -469,17 +451,16 @@ impl Tree {
                 field,
                 expected,
                 value,
-            } => match self.value_mut(*object, *field) {
+            } => match self.value(*object, *field) {
                 Some(Value::Register(held)) if held == expected && held != value => {
-                    held.clone_from(value);
-                    true
+                    self.set_value(*object, *field, Value::Register(value.clone()))
                 }
                 _ => false,
             },
-            Change::Add { object, field, by } => match self.value_mut(*object, *field) {
+            Change::Add { object, field, by } => match self.value(*object, *field) {
                 Some(Value::Count(held)) if *by != 0 => {
-                    *held = held.saturating_add(*by);
-                    true
+                    let count = Value::Count(held.saturating_add(*by));
+                    self.set_value(*object, *field, count)
                 }
                 _ => false,
             },
@@ -488,22 +469,20 @@ impl Tree {
                 field,
                 key,
                 value,
-            } => match self.value_mut(*object, *field) {
-                Some(Value::Map(entries)) => put(entries, key, value.as_ref()),
-                _ => false,
-            },
+            } => self.put(*object, *field, key, None, value.as_ref()),
             Change::PutIf {
                 object,
                 field,
                 key,
                 expected,
                 value,
-            } => match self.value_mut(*object, *field) {
-                Some(Value::Map(entries)) if entries.get(key) == expected.as_ref() => {
-                    put(entries, key, value.as_ref())
-                }
-                _ => false,
-            },
+            } => self.put(
+                *object,
+                *field,
+                key,
+                Some(expected.as_ref()),
+                value.as_ref(),
+            ),
             Change::Paint {
                 object,
                 field,
@@ -968,13 +947,10 @@ impl Tree {
         let object = spot.object();
         if let Spot::Field(_, field) = spot
             && let (Some(held), Some(source)) =
-                (self.value_mut(object, field), from.value(object, field))
-        {
-            held.clone_from(source);
-            if let (Some(held), Some(source)) =
                 (self.objects.get_mut(&object), from.objects.get(&object))
-                && held.kept != source.kept
-            {
+            && held.fields.share(usize::from(field), &source.fields)
+        {
+            if held.kept != source.kept {
                 held.kept.clone_from(&source.kept);
             }
             return;
@@ -1023,6 +999,13 @@ impl Tree {
             .get_mut(&object)?
             .fields
             .get_mut(usize::from(field))
+    }
+
+    /// Makes a field `value`, without a copy of what it held if that is shared.
+    fn set_value(&mut self, object: ObjectId, field: u16, value: Value) -> bool {
+        self.objects
+            .get_mut(&object)
+            .is_some_and(|held| held.fields.set(usize::from(field), value))
     }
 
     fn list(&self, place: Place) -> Option<&Items> {
@@ -1164,9 +1147,37 @@ impl Tree {
         if self.list(place).is_some_and(same) {
             return;
         }
-        if let Some(held) = self.list_mut(place) {
-            *held = Items::from_ids(items);
+        if self.list(place).is_some() {
+            let items = Value::List(Box::new(Items::from_ids(items)));
+            self.set_value(place.object, place.field, items);
         }
+    }
+
+    /// Gives `key` of a map `value`, or removes it: only where it is as `expected`, if given.
+    /// What changes nothing is found out first, so that the map stays shared.
+    fn put(
+        &mut self,
+        object: ObjectId,
+        field: u16,
+        key: &[u8],
+        expected: Option<Option<&Vec<u8>>>,
+        value: Option<&Vec<u8>>,
+    ) -> bool {
+        let Some(Value::Map(entries)) = self.value(object, field) else {
+            return false;
+        };
+        let held = entries.get(key);
+        if held == value || expected.is_some_and(|expected| held != expected) {
+            return false;
+        }
+        let Some(Value::Map(entries)) = self.value_mut(object, field) else {
+            return false;
+        };
+        match value {
+            Some(value) => entries.insert(key.to_vec(), value.clone()),
+            None => entries.remove(key),
+        };
+        true
     }
 }
 
@@ -1185,21 +1196,6 @@ fn conditional(object: ObjectId, field: u16, before: &[u8], after: &[u8]) -> (Ch
             value: after.to_vec(),
         },
     )
-}
-
-fn put(entries: &mut BTreeMap<Vec<u8>, Vec<u8>>, key: &[u8], value: Option<&Vec<u8>>) -> bool {
-    if entries.get(key) == value {
-        return false;
-    }
-    match value {
-        Some(value) => {
-            entries.insert(key.to_vec(), value.clone());
-        }
-        None => {
-            entries.remove(key);
-        }
-    }
-    true
 }
 
 fn conditional_entry(

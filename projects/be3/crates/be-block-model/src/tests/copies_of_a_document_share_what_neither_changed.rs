@@ -1,13 +1,5 @@
 use super::*;
-use crate::{Fields, Object};
-
-/// The indexes of the fields `one` and `other` each hold a value of their own for.
-fn apart(one: &Fields, other: &Fields) -> Vec<usize> {
-    assert_eq!(one.len(), other.len());
-    (0..one.len())
-        .filter(|index| !std::ptr::eq(&one[*index], &other[*index]))
-        .collect()
-}
+use crate::Object;
 
 /// A document's editor and its replica hold several copies of it, which share what neither
 /// changed; and the objects of a list it loads share the fields still blank.

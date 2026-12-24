@@ -497,14 +497,11 @@ impl<R: Model> Document<R> {
     }
 
     pub fn field<M, F: Field>(&self, object: ObjectId, field: FieldRef<M, F>) -> F {
-        let value = self
-            .tree
-            .object(object)
-            .and_then(|held| held.fields.get(usize::from(field.index())))
-            .filter(|value| std::mem::discriminant(*value) == std::mem::discriminant(&F::blank()))
-            .cloned()
-            .unwrap_or_else(F::blank);
-        F::read(&self.tree, &value)
+        let fields = self.tree.fields(object);
+        F::read(
+            &self.tree,
+            &Fields::read_as::<F>(fields, usize::from(field.index())),
+        )
     }
 
     pub fn ids<M, T>(&self, owner: ObjectId, field: FieldRef<M, List<T>>) -> Vec<ObjectId> {

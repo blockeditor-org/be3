@@ -1,9 +1,10 @@
+use std::borrow::Cow;
 use std::ops::Index;
 use std::sync::Arc;
 
 use be_wasm_schema::{Decode, Describer, Encode, Error, Wire, Writer};
 
-use crate::Value;
+use crate::{Field, Value};
 
 /// An object's fields, in its kind's order. Its copies share them, and each of them, until one
 /// changes: a document of many objects is held several times over, and most fields of most
@@ -33,8 +34,34 @@ impl Fields {
         Arc::make_mut(&mut self.0).get_mut(index).map(Arc::make_mut)
     }
 
-    pub(crate) fn set(&mut self, index: usize, value: Value) {
-        Arc::make_mut(&mut self.0)[index] = Arc::new(value);
+    /// Makes the field at `index` `value`: false when there is none.
+    pub(crate) fn set(&mut self, index: usize, value: Value) -> bool {
+        self.put(index, Arc::new(value))
+    }
+
+    /// Shares the field at `index` with `from`.
+    pub(crate) fn share(&mut self, index: usize, from: &Self) -> bool {
+        match (self.0.get(index), from.0.get(index)) {
+            (Some(held), Some(value)) if Arc::ptr_eq(held, value) => true,
+            (_, Some(value)) => self.put(index, value.clone()),
+            (_, None) => false,
+        }
+    }
+
+    fn put(&mut self, index: usize, value: Arc<Value>) -> bool {
+        if index >= self.len() {
+            return false;
+        }
+        Arc::make_mut(&mut self.0)[index] = value;
+        true
+    }
+
+    /// What an `F` at `index` is read from: a blank one where nothing of its shape is held.
+    pub fn read_as<F: Field>(fields: Option<&Self>, index: usize) -> Cow<'_, Value> {
+        fields
+            .and_then(|fields| fields.get(index))
+            .filter(|value| F::shape().holds(value))
+            .map_or_else(|| Cow::Owned(F::blank()), Cow::Borrowed)
     }
 
     /// Whether both hold the same at `index`, known without a comparison of what they share.

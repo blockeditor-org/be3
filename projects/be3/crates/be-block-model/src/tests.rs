@@ -63,6 +63,7 @@ mod a_text_field_saves_its_bytes_and_reloads_with_fresh_positions;
 mod a_value_no_document_can_save_is_refused_wherever_an_edit_holds_it;
 mod a_value_of_another_type_locks_its_object_as_it_is_applied;
 mod a_value_this_build_cannot_read_locks_its_object_and_is_saved_as_it_was;
+mod a_write_that_changes_nothing_copies_nothing;
 mod adopting_session_state_carries_marks_to_a_reloaded_document;
 mod adopting_session_state_carries_series_positions_to_a_reloaded_document;
 mod adopting_session_state_carries_text_positions_to_a_reloaded_document;
@@ -162,6 +163,7 @@ mod undoing_an_insert_removes_the_card_and_redo_puts_it_back;
 mod undoing_paint_and_a_crop_restores_only_what_nobody_changed_since;
 mod undoing_the_removal_of_several_cards_restores_their_order;
 mod what_two_sides_nest_too_deep_together_merges_to_what_loads;
+mod writing_a_field_leaves_its_siblings_and_an_earlier_copy_as_they_were;
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
@@ -599,6 +601,14 @@ struct Branch {
     label: String,
     weight: Count,
     under: List<Branch>,
+}
+
+/// The indexes of the fields `one` and `other` each hold a value of their own for.
+fn apart(one: &crate::Fields, other: &crate::Fields) -> Vec<usize> {
+    assert_eq!(one.len(), other.len());
+    (0..one.len())
+        .filter(|index| !std::ptr::eq(&one[*index], &other[*index]))
+        .collect()
 }
 
 /// A deterministic generator for property tests: the same seed, the same cases.
