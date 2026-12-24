@@ -148,8 +148,12 @@ impl<R: Regions> Driver<R> {
 
 impl<R: Regions> ViewHandler for Driver<R> {
     fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>) {
-        // What comes under a resting pointer is hovered, not used.
-        if !matches!(event.input, be_sdk_api::Input::PointerRested(_)) {
+        // What comes under a resting pointer is hovered, not used, and what is covered is left.
+        let used = !matches!(
+            event.input,
+            be_sdk_api::Input::PointerRested(_) | be_sdk_api::Input::PointerLeft
+        );
+        if used {
             let id = region.id();
             self.active = Some(self.regions.owner(id).unwrap_or(id));
         }

@@ -360,6 +360,8 @@ pub mod types {
         pub ime: Option<ImeArea>,
         pub handles_back: bool,
         pub wants_keyboard: bool,
+        /// The chords the program takes before its focus hears them, whichever of its views has
+        /// the keyboard: each view says the same.
         pub intercepted_keys: Vec<KeyChord>,
         /// The formats the focus takes from the clipboard, preferred first.
         pub pastes: Vec<String>,
