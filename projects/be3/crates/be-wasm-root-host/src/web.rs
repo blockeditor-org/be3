@@ -370,6 +370,13 @@ impl Root {
         self
     }
 
+    /// The apps the root starts ahead of their first use (`host.warm-apps`), as natively: none
+    /// unless set.
+    pub fn with_warm_apps(self, apps: Vec<String>) -> Self {
+        self.shared.core.borrow_mut().warm_apps = apps;
+        self
+    }
+
     /// What the root last had the host keep on the device for it (`Root::take_kept`), which it
     /// starts from (`host.kept`): nothing unless set.
     pub fn with_kept(self, kept: Vec<u8>) -> Self {

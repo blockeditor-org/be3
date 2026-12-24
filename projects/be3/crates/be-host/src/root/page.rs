@@ -232,13 +232,15 @@ impl Surfaces {
     /// Starts loading the root whose module is `root` among the page's files, waking the host once
     /// it has. It holds what it does natively (`be_host_root::root_holds`), its instances'
     /// directories under `granted` in the origin private file system, apart from be-host's own
-    /// files. It starts from what it had this browser keep for it (`kept`).
+    /// files. It starts the apps `warm_apps` ahead of their first use, and from what it had this
+    /// browser keep for it (`kept`).
     pub(super) fn load(
         &mut self,
         root: String,
         granted: std::path::PathBuf,
         device: be_wasm_root_api::Device,
         arguments: be_host_root::Arguments,
+        warm_apps: Vec<String>,
         kept: Vec<u8>,
         waker: be_lib_window_system::app::Waker,
     ) {
@@ -254,6 +256,7 @@ impl Surfaces {
                         .with_paste_shortcut(true)
                         .with_device(device)
                         .with_arguments(arguments.given, arguments.secret.map(Into::into))
+                        .with_warm_apps(warm_apps)
                         .with_kept(kept)
                 });
             if let Ok(root) = &root {
