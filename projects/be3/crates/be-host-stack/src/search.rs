@@ -3,7 +3,7 @@
 //!
 //! **Indexing.** A head this device's session moved (`Host::status` while it owns the session)
 //! queues its block (`Searching::dirty`), as do its import (`Searching::sealed`) and its going
-//! under another root (`block_moved`), or under one at last (`release_detached`). Each round of the worker's loop (`step`) takes the
+//! under another root (`block_moved`), or under one at last (`release_held_back`). Each round of the worker's loop (`step`) takes the
 //! queued blocks whose root it may edit, reads their documents' text with `search-text` and
 //! the block's name from the mirror, and hands each
 //! index one batch in a task (`write`), which applies it to the index's local head and seals
@@ -237,6 +237,8 @@ pub struct Searching {
     creating: HashMap<Uuid, Uuid>,
     /// Indexes made and not yet named in their root's metadata (`name_indexes`).
     made: Vec<(Uuid, Uuid)>,
+    /// How many of `made` wait for the server to take them.
+    pub(crate) untaken: usize,
     /// Blocks that `Query::Tree` named, for the indexer to read where the mirror does not.
     caught: HashMap<Uuid, ListedBlock>,
     /// Roots whose catch-up runs, and those that ran since this device last connected.
@@ -343,10 +345,18 @@ pub struct Searching {
     /// Blocks queued that the mirror cannot place, with the first block on their way up it
     /// does not hold, which `Owner::Search` asks it for: queued again once it is listed.
     unplaced: BTreeMap<Uuid, Uuid>,
-    /// Blocks queued while detached, by the detached block they are or are under: queued again
-    /// once that is placed, by this device (`block_moved`) or as the mirror hears
-    /// (`release_detached`).
-    detached: HashMap<Uuid, BTreeSet<Uuid>>,
+    /// Blocks whose root is not settled, by the one they are or are under that settles it: one
+    /// detached, or one this device moved whose move the server has not taken, as what is
+    /// written meanwhile is read by everyone in the workspace it may never come to. Queued again
+    /// once that is placed or its move taken (`block_moved`) or refused, or as the mirror hears
+    /// (`release_held_back`).
+    held_back: HashMap<Uuid, BTreeSet<Uuid>>,
+    /// The graph's revision `held_back` was last looked over at.
+    looked_over: Option<u64>,
+    /// The moves made here that no drain sent yet, those the drain under way sends among them,
+    /// each with where the block came from: refused, one leaves the outbox before the mirror
+    /// shows the block back.
+    pub(crate) sending: HashMap<Uuid, Option<BlockParent>>,
     /// Blocks of `dirty` the mirror was asked for so they can be placed (`unplaced`) and lists
     /// now: it is asked for them until they are indexed.
     placed: BTreeSet<Uuid>,
@@ -386,13 +396,26 @@ impl Searching {
         self.refused.clear();
     }
 
+    /// A drain ended: the moves that were `sending` are taken, refused or still in the outbox.
+    pub(crate) fn sent(&mut self) {
+        self.sending.clear();
+        self.look_over_held_back();
+    }
+
+    /// A move waits no more, whatever the mirror shows.
+    pub(crate) fn look_over_held_back(&mut self) {
+        self.looked_over = None;
+    }
+
     /// What this device wrote to `root`'s index was refused and let go of: the root is caught up
     /// again, as soon as this account may edit it. While it may already, once a connection, as
-    /// the server may refuse the next as well.
-    pub(crate) fn write_refused(&mut self, root: Uuid, may_edit: bool) {
-        if !may_edit || self.refused.insert(root) {
+    /// the server may refuse the next as well. Answers whether it is.
+    pub(crate) fn write_refused(&mut self, root: Uuid, may_edit: bool) -> bool {
+        let again = !may_edit || self.refused.insert(root);
+        if again {
             self.caught_up.remove(&root);
         }
+        again
     }
 
     /// Records that a block was read for a batch: its failures start again from none.
@@ -434,22 +457,30 @@ impl Searching {
         self.dirty.insert(block);
     }
 
-    /// Keeps `block`, under the detached `top`, until that is placed (`detached`).
-    fn wait_for_a_root(&mut self, top: Uuid, block: Uuid) {
+    /// Keeps `block` until `top`, it or one above it, is placed (`held_back`).
+    fn hold_back(&mut self, top: Uuid, block: Uuid) {
         self.forget(block);
-        self.detached.entry(top).or_default().insert(block);
+        self.held_back.entry(top).or_default().insert(block);
     }
 
-    /// Queues again what waited for a detached block (`detached`) that is `placed` now.
-    fn release_detached(&mut self, placed: impl Fn(Uuid) -> bool) {
-        let dirty = &mut self.dirty;
-        self.detached.retain(|top, blocks| {
-            let placed = placed(*top);
-            if placed {
-                dirty.extend(std::mem::take(blocks));
-            }
-            !placed
-        });
+    /// Queues again what waited for a block (`held_back`) that is `placed` now, at the graph's
+    /// `revision`.
+    fn release_held_back(&mut self, revision: u64, placed: impl Fn(&Self, Uuid) -> bool) {
+        if self.held_back.is_empty() || self.looked_over == Some(revision) {
+            return;
+        }
+        self.looked_over = Some(revision);
+        let mut held_back = std::mem::take(&mut self.held_back);
+        let released: Vec<_> = held_back.extract_if(|top, _| placed(self, *top)).collect();
+        self.dirty
+            .extend(released.into_iter().flat_map(|(_, blocks)| blocks));
+        self.held_back = held_back;
+    }
+
+    /// Where the server has `block` while a move this device made of it is not taken.
+    fn moved_from(&self, peer: &Peer<Store>, block: Uuid) -> Option<Option<BlockParent>> {
+        let sending = self.sending.get(&block).copied();
+        sending.or_else(|| peer.moved_from(block))
     }
 
     /// Queues a block an entry of whose log, at `seq`, the server redacted: its document goes.
@@ -481,7 +512,13 @@ impl Searching {
                 "edits wait to be indexed",
             ),
             (
-                indexing && !self.creating.is_empty(),
+                // One that waits for a server out of reach is as an edit in the outbox.
+                indexing
+                    && self.creating.len()
+                        > match self.offline {
+                            true => self.untaken,
+                            false => 0,
+                        },
                 "an index is being made",
             ),
             (
@@ -584,10 +621,10 @@ impl Searching {
             .collect()
     }
 
-    /// Whether `top` was looked at while detached (`detached`).
+    /// Whether something waits for `top` to be placed (`held_back`).
     #[cfg(test)]
     pub(crate) fn waits_to_be_placed(&self, top: Uuid) -> bool {
-        self.detached.contains_key(&top)
+        self.held_back.contains_key(&top)
     }
 
     /// A search's answer as the page reads it (`crate::searched`).
@@ -1159,13 +1196,22 @@ fn forget_let_go(peer: &Peer<Store>, block: Uuid) {
 
 /// The root whose index holds `block`'s text, within `PLACE_DEPTH` steps.
 fn place(graph: &Graph, block: Uuid) -> Place {
+    place_by(graph, block, |node| node.parent)
+}
+
+/// `place`, each block being under what `parent` says.
+fn place_by(
+    graph: &Graph,
+    block: Uuid,
+    parent: impl Fn(&crate::graph::Node) -> Option<BlockParent>,
+) -> Place {
     let mut current = block;
     for _ in 0..PLACE_DEPTH {
         let Some(node) = graph.get(current) else {
             return Place::Unknown;
         };
         let held_by_metadata = be_block_graph::held_by_metadata(node.content_type);
-        match node.parent {
+        match parent(node) {
             Some(BlockParent::Block(_)) if held_by_metadata => return Place::Skip,
             Some(BlockParent::Block(parent)) => current = parent,
             Some(BlockParent::Root) if current == block => return Place::Skip,
@@ -1175,6 +1221,45 @@ fn place(graph: &Graph, block: Uuid) -> Place {
         }
     }
     Place::Skip
+}
+
+/// Whether `block`'s text may go to the index of `root`, which the mirror has it under.
+enum Goes {
+    Now,
+    /// The peer has yet to take a change made here to it or to one above it.
+    Soon,
+    /// The server has it elsewhere while the move of the block named, it or one above it, is
+    /// not taken.
+    Behind(Uuid),
+}
+
+fn goes(held: &Shared, peer: &Peer<Store>, block: Uuid, root: Uuid) -> Goes {
+    let (graph, search) = (&held.seen.graph, &held.search);
+    let mut moving = None;
+    let mut current = Some(block);
+    for _ in 0..PLACE_DEPTH {
+        let Some(id) = current else { break };
+        if graph.changing(id) {
+            return Goes::Soon;
+        }
+        if moving.is_none() && search.moved_from(peer, id).is_some() {
+            moving = Some(id);
+        }
+        current = match graph.get(id).and_then(|node| node.parent) {
+            Some(BlockParent::Block(parent)) => Some(parent),
+            _ => None,
+        };
+    }
+    let Some(moving) = moving else {
+        return Goes::Now;
+    };
+    let had = place_by(graph, block, |node| {
+        search.moved_from(peer, node.id).unwrap_or(node.parent)
+    });
+    match had {
+        Place::Root(had) if had == root => Goes::Now,
+        _ => Goes::Behind(moving),
+    }
 }
 
 /// The root of what is directly under `parent`.
@@ -1200,7 +1285,7 @@ pub(crate) fn block_moved(
     to: Option<BlockParent>,
 ) {
     let (graph, search) = (&held.seen.graph, &mut held.search);
-    if let Some(waited) = search.detached.remove(&block) {
+    if let Some(waited) = search.held_back.remove(&block) {
         search.dirty.extend(waited);
     }
     let root = root_under(graph, to);
@@ -1462,11 +1547,13 @@ async fn index(
                 |block, missing| view_starts_below(graph, block, missing),
             );
             // Not while a move made here may yet be refused, which the mirror shows already.
-            state.search.release_detached(|top| {
-                !matches!(place(graph, top), Place::Detached(_) | Place::Unknown)
-                    && !graph.changing(top)
-                    && !peer.has_structural(top)
-            });
+            state
+                .search
+                .release_held_back(graph.revision, |search, top| {
+                    !matches!(place(graph, top), Place::Detached(_) | Place::Unknown)
+                        && !graph.changing(top)
+                        && search.moved_from(peer, top).is_none()
+                });
         }
         if held.search.dirty.is_empty() && held.search.gathered.is_empty() {
             let settles = match held.search.writing.is_empty() {
@@ -1507,9 +1594,22 @@ async fn index(
                     continue;
                 }
                 Place::Detached(top) => {
-                    held.search.wait_for_a_root(top, block);
+                    held.search.hold_back(top, block);
                     forget_let_go(peer, block);
                     continue;
+                }
+                Place::Root(root) if held.graph.get(block).is_some() => {
+                    match goes(&held, peer, block, root) {
+                        Goes::Now => root,
+                        Goes::Soon => {
+                            kept.insert(block);
+                            continue;
+                        }
+                        Goes::Behind(top) => {
+                            held.search.hold_back(top, block);
+                            continue;
+                        }
+                    }
                 }
                 Place::Skip => {
                     held.search.forget(block);
@@ -2381,9 +2481,16 @@ async fn name_indexes(
         for (root, _) in gone {
             held.search.drop_made(root);
         }
+        // A workspace the server has names an index only once the server took that: refused, it
+        // would be named for everyone in it, or among this person's unsent edits.
+        let untaken = |root: Uuid, index: Uuid| peer.uncreated(index) && !peer.uncreated(root);
         let (ready, waiting): (Vec<_>, Vec<_>) = named
             .into_iter()
-            .partition(|(root, _)| replicas.settled(*root));
+            .partition(|(root, index)| replicas.settled(*root) && !untaken(*root, *index));
+        held.search.untaken = waiting
+            .iter()
+            .filter(|(root, index)| untaken(*root, *index))
+            .count();
         held.search.made = waiting;
         ready
     };
