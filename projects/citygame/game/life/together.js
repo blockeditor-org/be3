@@ -8,10 +8,11 @@ function sharedLegs(c, q) {
     const F = l.pl.b ? l.pl.b.F : l.pl.h.F, end = s => ({ q: toL(F, s.x, s.z), s }), t0 = x === null ? l.t0 : Math.min(x, l.t1 - .1); x = null; out.push({ k: 'in', pl: l.pl, f: l.f, A: i ? l.A : end(q.a), Z: nx ? w ? { q: queueAt(w.j) } : l.Z : end(q.b), w: l.w, t0, t1: l.t1, s0: l.s0, s1: l.s1 }); }); return out;
 }
 const APART = .66, STEP_BACK = .85;
-/** How many seconds somebody is behind the one they walk with. */
+/** How many seconds somebody is behind the one they walk with: less when they walk fast, so that it is no more than a step or two. */
 function trailing(c, q, t, dt) {
   const w = c.abreast ??= { k: 0, to: 0, e: 0, dt, tick: 0 }, tick = crowdNow.tick; w.fresh = w.tick < tick - 3; w.tick = tick; w.dt = dt; if (w.fresh) w.k = w.to = 0; else w.k += clamp(w.to - w.k, -dt * .5, dt * .4); w.to = 0; if (w.still) { w.k = 1; w.still = 0; }
-  return STEP_BACK * (q.no + 1) * (1 - w.k) * clamp((q.t1 - t) / 5, 0, 1) * clamp((t - q.t0) / 4, 0, 1);
+  const l = legs(c, q).find(l => t < l.t1), pace = l && l.c ? l.c[l.c.length - 1] / (l.t1 - l.t0) : 0, brisk = pace > 1.7 ? 1.7 / pace : 1; w.brisk = w.fresh || !w.brisk ? brisk : w.brisk + clamp(brisk - w.brisk, -dt * .4, dt * .4);
+  return STEP_BACK * w.brisk * (q.no + 1) * (1 - w.k) * clamp((q.t1 - t) / 5, 0, 1) * clamp((t - q.t0) / 4, 0, 1);
 }
 /** From the leader's line to a place beside it. POS is where they would be right behind. */
 function stepAside(c, q, l, floor) {

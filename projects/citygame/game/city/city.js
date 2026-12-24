@@ -8,8 +8,10 @@ function part(a0, a1, holes, emit, h, onDoor) {
   let a = a0; for (const o of holes) { const H = o.h || 2.25; emit(a, o.c - o.w / 2, 0, h); emit(o.c - o.w / 2 - .003, o.c + o.w / 2 + .003, H, h); a = o.c + o.w / 2; if (!o.open) onDoor(o.c, o.w); } emit(a, a1, 0, h);
 }
 /** The door made last belongs to somebody: from outside (the side its number is on) it only opens with a key. */
-const lockLast = (b, f, ui, at2) => { const d = CH.doors[CH.doors.length - 1], t = floorType(b, f)[1]; d.lock = { level: LEVEL[t] === 'home' ? 'home' : 'staff', side: 1, at: at2, own: typeof HOME !== 'undefined' && isHomeUnit(b, f, ui) }; };
-function door(x, z, r, w, h = 2.25, extra = {}) { const [X, Z] = toW(FR, wx(x, z), wz(x, z)); CH.doors.push({ x: X, y: T.y, z: Z, a: FR.a + (T.r + r) * HPI, w, h, open: 0, room: R, c: 0xe07a50, ...extra }); }
+const lockLast = (b, f, ui, at2) => { const d = CH.doors[CH.doors.length - 1], t = floorType(b, f)[1]; d.c = 0xe07a50; d.lock = { level: LEVEL[t] === 'home' ? 'home' : 'staff', side: 1, at: at2, own: typeof HOME !== 'undefined' && isHomeUnit(b, f, ui) }; };
+/** Doors indoors: painted or plain wood, the same all through a home. Front doors are orange (`lockLast`). */
+const DOORS9 = [0xe9e4d8, 0xe9e4d8, 0xb98d5e, 0x9a6b43, 0x8d9f94, 0x7d8f9b];
+function door(x, z, r, w, h = 2.25, extra = {}) { const [X, Z] = toW(FR, wx(x, z), wz(x, z)); CH.doors.push({ x: X, y: T.y, z: Z, a: FR.a + (T.r + r) * HPI, w, h, open: 0, room: R, c: DOORS9[hsh(FR.x | 0, FR.z | 0, T.y | 0, UN || 0) * DOORS9.length | 0], ...extra }); }
 /** The door between the stairs and a floor that not everybody may enter: out of the floor it opens by itself, as a way out in a fire must, and from the stairs it takes a card. */
 function stairDoor(b, f, stair) {
   const level = levelOf(b, f); if (level === 'open') return; const q = R; R = stair; door(-3.4, 1.1, 0, 1.2, 2.4, { c: 0x5f7f86, m: 11, stair: 1, back: q, lock: { level, side: -1, at: .78, off: .08, own: typeof HOME !== 'undefined' && !!HOME && level === 'home' && HOME.b === b && f < b.hi } });
