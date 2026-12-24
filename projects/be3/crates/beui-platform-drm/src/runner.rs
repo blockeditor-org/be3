@@ -745,13 +745,12 @@ impl Session {
             {
                 continue;
             }
-            let taken: Vec<_> = displays.outputs.iter().map(Output::crtc).collect();
             self.built += 1;
             match Output::new(
                 &mut *self.hardware,
                 &displays.gpu,
                 plugged,
-                &taken,
+                &displays.outputs,
                 &self.display_config,
                 self.zoom,
                 self.built,

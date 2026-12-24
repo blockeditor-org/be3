@@ -94,15 +94,21 @@ impl Output {
         hardware: &mut dyn Hardware,
         gpu: &Gpu,
         plugged: Plugged,
-        taken: &[crtc::Handle],
+        beside: &[Self],
         config: &DisplayConfig,
         zoom: f32,
         generation: u64,
     ) -> Result<Self, String> {
-        let id = monitor_id(plugged.identity.as_ref(), &plugged.name);
+        let taken: Vec<_> = beside.iter().map(Self::id).collect();
+        let id = monitor_id(plugged.identity.as_ref(), &plugged.name, &taken);
         let setup = config.display(&id);
         let chosen = choose(&plugged.modes, setup.mode).ok_or("the connector has no modes")?;
-        let lit = hardware.light(&plugged, chosen, taken, gpu)?;
+        let lit = hardware.light(
+            &plugged,
+            chosen,
+            &beside.iter().map(Self::crtc).collect::<Vec<_>>(),
+            gpu,
+        )?;
         let name = monitor_name(plugged.identity.as_ref(), &plugged.name);
         let mut output = Self {
             screen: Screen::new(size_of(&plugged, chosen), setup.rotation),

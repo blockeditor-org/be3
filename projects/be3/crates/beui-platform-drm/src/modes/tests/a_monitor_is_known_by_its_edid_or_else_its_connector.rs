@@ -36,16 +36,21 @@ fn a_monitor_is_known_by_its_edid_or_else_its_connector() {
             name: Some("DELL AW2524H".to_owned()),
         }
     );
-    assert_eq!(monitor_id(Some(&named), "DP-1"), "DEL|DELL AW2524H|7XQ2B34");
+    assert_eq!(monitor_id(Some(&named), "DP-1", &[]), "DEL|DELL AW2524H|7XQ2B34");
+    assert_eq!(
+        monitor_id(Some(&named), "DP-2", &["DEL|DELL AW2524H|7XQ2B34"]),
+        "DEL|DELL AW2524H|7XQ2B34|DP-2",
+        "another that says it is the same monitor"
+    );
     assert_eq!(monitor_name(Some(&named), "DP-1"), "DELL AW2524H");
 
     let bare = identity(&edid(None, None, 4242)).unwrap();
-    assert_eq!(monitor_id(Some(&bare), "DP-1"), "DEL|A0C3|4242");
+    assert_eq!(monitor_id(Some(&bare), "DP-1", &[]), "DEL|A0C3|4242");
     assert_eq!(monitor_name(Some(&bare), "DP-1"), "DEL A0C3");
 
     let unnumbered = identity(&edid(Some("DELL AW2524H"), None, 0)).unwrap();
     assert_eq!(
-        monitor_id(Some(&unnumbered), "DP-2"),
+        monitor_id(Some(&unnumbered), "DP-2", &[]),
         "DP-2",
         "two monitors alike but for an unknown serial are told apart by connector"
     );
@@ -53,6 +58,6 @@ fn a_monitor_is_known_by_its_edid_or_else_its_connector() {
 
     assert_eq!(identity(&[0; 128]), None);
     assert_eq!(identity(&HEADER), None);
-    assert_eq!(monitor_id(None, "HDMI-A-1"), "HDMI-A-1");
+    assert_eq!(monitor_id(None, "HDMI-A-1", &[]), "HDMI-A-1");
     assert_eq!(monitor_name(None, "HDMI-A-1"), "HDMI-A-1");
 }
