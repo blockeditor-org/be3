@@ -1128,11 +1128,18 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The latest `count` entries of `block`'s signed log, read as `read_log` reads (and
-    /// following the log): a page from past its end names its length, then the page before it.
+    /// following the log): the page before the length this device last heard, in one read while
+    /// the log is still that long, else the page before the length that read named.
     pub async fn read_log_tail(&self, block: Uuid, count: u32) -> Result<LogRead, ClientError> {
-        let end = self.read_log(block, u64::MAX, 1).await?.head.size;
-        self.read_log(block, end.saturating_sub(u64::from(count)), count)
-            .await
+        let before = |end: u64| end.saturating_sub(u64::from(count));
+        let kept = self.refs.log_head(block).map(|kept| kept.size);
+        let from = kept.map_or(u64::MAX, before);
+        let read = self.read_log(block, from, count).await?;
+        let end = read.head.size;
+        match kept == Some(end) || end == 0 {
+            true => Ok(read),
+            false => self.read_log(block, before(end), count).await,
+        }
     }
 
     /// The head of `block`'s signed log this device last verified: every head the server

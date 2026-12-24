@@ -83,11 +83,11 @@ pub enum FromEditor {
         bytes: Vec<u8>,
         along: be_block_content::Along,
     },
-    /// Asks for at most `limit` entries of the block's signed log from `from`; the replica
-    /// answers `ToEditor::LogRead` with the same `token`.
+    /// Asks for at most `limit` entries of the block's signed log from `from`, or its newest
+    /// `limit` for none; the replica answers `ToEditor::LogRead` with the same `token`.
     ReadLog {
         token: u64,
-        from: u64,
+        from: Option<u64>,
         limit: u32,
     },
     /// Lets go of the entry `id` the server refused (`LogPage::refused`): sent again as a new
@@ -413,8 +413,8 @@ pub struct EditorMirror<C: LiveEdit> {
     /// The entries of the block's signed log this editor heard or read, by place, each id once
     /// at its first place: the latest `LOG_HELD`, and all from where it paged back to.
     log: HeldLog,
-    /// The log's length as last read.
-    log_size: u64,
+    /// The log's length as last read, none before it was.
+    log_size: Option<u64>,
     /// What each `append` not answered yet appends, by token.
     appending: BTreeMap<u64, Vec<u8>>,
     /// The entries this device appended that the server has not taken yet, by id: those this
@@ -467,7 +467,7 @@ impl<C: LiveEdit + Clone + Default> Default for EditorMirror<C> {
             appending: BTreeMap::new(),
             kept: Vec::new(),
             refused: BTreeMap::new(),
-            log_size: 0,
+            log_size: None,
             lacking: BTreeMap::new(),
             lacking_revision: 0,
             failed: None,
@@ -603,10 +603,12 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         std::mem::take(&mut self.appended)
     }
 
-    /// Asks the replica for at most `limit` entries of the block's signed log from `from`,
-    /// which join `log` as they come back.
-    pub fn read_log(&mut self, from: u64, limit: u32) -> (u64, FromEditor) {
-        self.log.reading(from);
+    /// Asks the replica for at most `limit` entries of the block's signed log from `from`, or for
+    /// its newest `limit` for none, which join `log` as they come back.
+    pub fn read_log(&mut self, from: Option<u64>, limit: u32) -> (u64, FromEditor) {
+        if let Some(from) = from {
+            self.log.reading(from);
+        }
         self.reads += 1;
         let token = self.reads;
         (token, FromEditor::ReadLog { token, from, limit })
@@ -619,8 +621,8 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         self.log.items.values()
     }
 
-    /// The log's length as this editor last heard it.
-    pub fn log_size(&self) -> u64 {
+    /// The log's length as this editor last heard it, none until it heard of its log at all.
+    pub fn log_size(&self) -> Option<u64> {
         self.log_size
     }
 
@@ -675,7 +677,7 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
 
     fn take_log(&mut self, items: Vec<be_block_content::LogItem>) {
         for item in items {
-            self.log_size = self.log_size.max(item.seq + 1);
+            self.log_size = self.log_size.max(Some(item.seq + 1));
             self.kept.retain(|kept| kept.id != item.id);
             self.log.take(item);
         }
@@ -879,7 +881,7 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
             }
             ToEditor::LogRead { token: _, result } => {
                 if let Ok(page) = result {
-                    self.log_size = self.log_size.max(page.size);
+                    self.log_size = self.log_size.max(Some(page.size));
                     // The device's outbox as it was read: what is no longer in it was taken.
                     self.kept = page
                         .kept

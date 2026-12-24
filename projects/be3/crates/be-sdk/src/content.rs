@@ -331,9 +331,9 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         self.0.mirror.borrow_mut().take_appended()
     }
 
-    /// Asks for at most `limit` entries of the block's signed log from `from`, which join `log`
-    /// as they arrive.
-    pub fn read_log(&self, from: u64, limit: u32) {
+    /// Asks for at most `limit` entries of the block's signed log from `from`, or for its newest
+    /// `limit` for none, which join `log` as they arrive.
+    pub fn read_log(&self, from: Option<u64>, limit: u32) {
         let (_, message) = self.0.mirror.borrow_mut().read_log(from, limit);
         self.0.host.send_to_replica(self.0.block, message);
     }
@@ -348,8 +348,8 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         read(&mut self.0.mirror.borrow().log())
     }
 
-    /// The log's length as this editor last heard it.
-    pub fn log_size(&self) -> u64 {
+    /// The log's length as this editor last heard it, none until it heard of its log at all.
+    pub fn log_size(&self) -> Option<u64> {
         self.0.mirror.borrow().log_size()
     }
 

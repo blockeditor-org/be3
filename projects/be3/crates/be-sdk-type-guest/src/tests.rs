@@ -1979,7 +1979,11 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     items: self
                         .log
                         .iter()
-                        .skip(from as usize)
+                        .skip(
+                            from.map_or(self.log.len().saturating_sub(limit as usize), |from| {
+                                from as usize
+                            }),
+                        )
                         .take(limit as usize)
                         .cloned()
                         .collect(),

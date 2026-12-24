@@ -60,7 +60,7 @@ fn a_chats_messages_are_found_by_what_they_say_now() {
     flush_and_send();
     let mut editor = Editor::<ChatContent>::attach_as(chat, "be3.chat");
     editor.wait("was sent the chat", |_| true);
-    let (_, read) = editor.mirror.read_log(0, 100);
+    let (_, read) = editor.mirror.read_log(Some(0), 100);
     editor.send(read);
     let said = |body: &str| ChatEntry::Message {
         time: 0,

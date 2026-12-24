@@ -616,7 +616,11 @@ impl Inner {
                     .unwrap_or_default();
                 let items = log
                     .iter()
-                    .skip(from as usize)
+                    .skip(
+                        from.map_or(log.len().saturating_sub(limit as usize), |from| {
+                            from as usize
+                        }),
+                    )
                     .take(limit as usize)
                     .cloned()
                     .collect();

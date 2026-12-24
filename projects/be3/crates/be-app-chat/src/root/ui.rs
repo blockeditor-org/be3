@@ -418,28 +418,18 @@ pub fn Chat(editor: Editor) -> NodeId {
         })
     });
     let first = create_memo(move || chat.with_log(|items| items.next().map(|item| item.seq)));
-    // The newest page as the chat opens: a read from past the log's end names its length.
-    let asked = std::cell::Cell::new((false, false));
+    // The newest page as the chat opens.
+    let asked = std::cell::Cell::new(false);
     create_effect(move || {
-        if chat.ready().is_err() {
-            return;
-        }
-        let size = chat.log_size();
-        let held = first.get().is_some();
-        let (opened, tail) = asked.get();
-        if !opened {
-            asked.set((true, tail));
-            untrack(|| chat.read_log(u64::MAX, 1));
-        } else if size > 0 && !held && !tail {
-            asked.set((true, true));
-            untrack(|| chat.read_log(size.saturating_sub(PAGE), PAGE as u32));
+        if chat.ready().is_ok() && !asked.replace(true) {
+            untrack(|| chat.read_log(None, PAGE as u32));
         }
     });
     let has_older = create_memo(move || first.get().is_some_and(|first| first > 0));
     let load_older = move || {
         if let Some(first) = first.get_untracked() {
             let from = first.saturating_sub(PAGE);
-            chat.read_log(from, (first - from) as u32);
+            chat.read_log(Some(from), (first - from) as u32);
         }
     };
 
@@ -524,7 +514,9 @@ pub fn Chat(editor: Editor) -> NodeId {
         Some(importer) => format!("Imported by {} from an export", names.name(importer)),
         None => String::new(),
     });
-    let nothing = create_memo(move || empty.get() && !has_history.get());
+    // Said only once the log was heard to hold none: until then its messages are on their way.
+    let nothing =
+        create_memo(move || empty.get() && !has_history.get() && chat.log_size().is_some());
 
     // Where each append went shows in the log and in what is sending or not sent, so its
     // answers are let go.
