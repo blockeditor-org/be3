@@ -6,8 +6,8 @@ use be_wasm_schema::Schema;
 use crate::items::ItemsState;
 use crate::rebase::Spot;
 use crate::{
-    Anchor, Change, Items, Kind, Malformed, Model, Object, ObjectId, Objects, Place, Sequence,
-    Shape, Touched, Value, stored,
+    Anchor, Change, Fields, Items, Kind, Malformed, Model, Object, ObjectId, Objects, Place,
+    Sequence, Shape, Touched, Value, stored,
 };
 use be_lib_sequence::State;
 use be_lib_sequence::marks::{Rich, RichState};
@@ -96,14 +96,14 @@ impl Tree {
                 return Err(Malformed);
             };
             let sequence = Sequence::from_state(state, &held.visible()).map_err(|_| Malformed)?;
-            adopted.push((place, Value::Text(sequence)));
+            adopted.push((place, Value::Text(Box::new(sequence))));
         }
         for (place, state) in lists {
             let Some(Value::List(held)) = self.value(place.object, place.field) else {
                 return Err(Malformed);
             };
             let items = Items::from_state(state, &held.ids()).map_err(|_| Malformed)?;
-            adopted.push((place, Value::List(items)));
+            adopted.push((place, Value::List(Box::new(items))));
         }
         for (place, state) in riches {
             let Some(Value::Rich(held)) = self.value(place.object, place.field) else {
@@ -113,14 +113,14 @@ impl Tree {
             if !stored::sound_rich(&rich) {
                 return Err(Malformed);
             }
-            adopted.push((place, Value::Rich(rich)));
+            adopted.push((place, Value::Rich(Box::new(rich))));
         }
         for (place, state) in series {
             let Some(Value::Series(held)) = self.value(place.object, place.field) else {
                 return Err(Malformed);
             };
             let sequence = Sequence::from_state(state, &held.visible()).map_err(|_| Malformed)?;
-            adopted.push((place, Value::Series(sequence)));
+            adopted.push((place, Value::Series(Box::new(sequence))));
         }
         self.refresh_sequences();
         for (place, value) in adopted {
@@ -164,19 +164,20 @@ impl Tree {
     }
 
     pub fn fields<M: Model>(&self, id: ObjectId) -> Vec<Cow<'_, Value>> {
-        let stored = self
-            .objects
-            .get(&id)
-            .map_or(&[][..], |object| &object.fields[..]);
+        let stored = self.objects.get(&id).map(|object| &object.fields);
         M::blank()
             .into_iter()
             .enumerate()
-            .map(|(index, blank)| match stored.get(index) {
-                Some(held) if std::mem::discriminant(held) == std::mem::discriminant(&blank) => {
-                    Cow::Borrowed(held)
-                }
-                _ => Cow::Owned(blank),
-            })
+            .map(
+                |(index, blank)| match stored.and_then(|stored| stored.get(index)) {
+                    Some(held)
+                        if std::mem::discriminant(held) == std::mem::discriminant(&blank) =>
+                    {
+                        Cow::Borrowed(held)
+                    }
+                    _ => Cow::Owned(blank),
+                },
+            )
             .collect()
     }
 
@@ -289,7 +290,7 @@ impl Tree {
             if depth > stored::DEEPEST_OBJECTS || !stored::kept_fits(&held.kept, depth) {
                 return false;
             }
-            for value in &held.fields {
+            for value in held.fields.iter() {
                 if let Value::List(items) = value {
                     pending.extend(items.iter().map(|child| (*child, depth + 1)));
                 }
@@ -1007,10 +1008,10 @@ impl Tree {
         out
     }
 
-    fn holds(&self, object: ObjectId, expected: &[Value]) -> bool {
+    fn holds(&self, object: ObjectId, expected: &Fields) -> bool {
         self.objects
             .get(&object)
-            .is_some_and(|held| held.fields == expected)
+            .is_some_and(|held| held.fields == *expected)
     }
 
     pub(crate) fn value(&self, object: ObjectId, field: u16) -> Option<&Value> {
@@ -1159,6 +1160,10 @@ impl Tree {
     }
 
     pub(crate) fn set_list(&mut self, place: Place, items: Vec<ObjectId>) {
+        let same = |held: &Items| held.is_fresh() && held.iter().eq(&items);
+        if self.list(place).is_some_and(same) {
+            return;
+        }
         if let Some(held) = self.list_mut(place) {
             *held = Items::from_ids(items);
         }
@@ -1256,14 +1261,19 @@ fn whole(inside: &Objects, top: ObjectId) -> bool {
     })
 }
 
-fn refresh(fields: &mut [Value]) {
-    for value in fields {
-        match value {
-            Value::Text(sequence) if !sequence.is_fresh() => *sequence = sequence.refreshed(),
-            Value::List(items) if !items.is_fresh() => *items = items.refreshed(),
-            Value::Rich(rich) if !rich.is_fresh() => *rich = rich.refreshed(),
-            Value::Series(sequence) if !sequence.is_fresh() => *sequence = sequence.refreshed(),
-            _ => {}
-        }
+fn refresh(fields: &mut Fields) {
+    for index in 0..fields.len() {
+        let refreshed = match &fields[index] {
+            Value::Text(sequence) if !sequence.is_fresh() => {
+                Value::Text(Box::new(sequence.refreshed()))
+            }
+            Value::List(items) if !items.is_fresh() => Value::List(Box::new(items.refreshed())),
+            Value::Rich(rich) if !rich.is_fresh() => Value::Rich(Box::new(rich.refreshed())),
+            Value::Series(sequence) if !sequence.is_fresh() => {
+                Value::Series(Box::new(sequence.refreshed()))
+            }
+            _ => continue,
+        };
+        fields.set(index, refreshed);
     }
 }

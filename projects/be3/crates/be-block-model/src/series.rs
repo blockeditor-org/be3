@@ -65,7 +65,7 @@ impl<T: Register> Field for Series<T> {
     }
 
     fn blank() -> Value {
-        Value::Series(Sequence::default())
+        Value::Series(Box::new(Sequence::default()))
     }
 
     fn shape() -> Shape {
@@ -118,9 +118,9 @@ impl<T: Register> Field for Series<T> {
     }
 
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
-        Value::Series(Sequence::from_items(
+        Value::Series(Box::new(Sequence::from_items(
             self.items.iter().map(encode_item).collect(),
-        ))
+        )))
     }
 }
 

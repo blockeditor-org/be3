@@ -94,6 +94,7 @@ mod changes_to_turns_any_list_into_another;
 mod changes_to_turns_any_map_into_another;
 mod changes_to_turns_any_rich_text_and_its_marks_into_another;
 mod changes_to_turns_any_text_into_another;
+mod copies_of_a_document_share_what_neither_changed;
 mod count_changes_made_at_once_add_up_in_either_order;
 mod counts_merge_by_adding_both_sides;
 mod counts_saturate_instead_of_wrapping;

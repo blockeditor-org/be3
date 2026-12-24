@@ -188,7 +188,7 @@ impl<T: Model> Field for List<T> {
     }
 
     fn blank() -> Value {
-        Value::List(Items::default())
+        Value::List(Box::new(Items::default()))
     }
 
     fn shape() -> Shape {
@@ -218,7 +218,7 @@ impl<T: Model> Field for List<T> {
         for item in &self.items {
             item.value.write(item.id, Some(place), out);
         }
-        Value::List(self.items.iter().map(|item| item.id).collect())
+        Value::List(Box::new(self.items.iter().map(|item| item.id).collect()))
     }
 }
 

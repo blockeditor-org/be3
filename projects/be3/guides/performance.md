@@ -102,10 +102,11 @@ suites.
   release, and 100 for `set-bind-group`, whose error could hold a string. Each call looks
   up its pass, which keeps its device, and records into it in place (`Gpu::recorded`); moving
   a pass out of its table and back each call, with a lock and an owner lookup, cost about 125.
-- `//projects/be3/crates/be-block-model:example-document-bench` (the suite's `document`) times encoding
-  and decoding realistic documents (a checklist, canvases, a database, texts, a drawing), and prints
-  their sizes, how they split into parts and what a save after a small edit rewrites: run it when
-  changing the part sizes in parts.rs.
+- `//projects/be3/crates/be-block-model:example-document-bench` (the suite's `document`) times encoding,
+  decoding, editing a copy of, undoing in and merging realistic documents (a checklist, canvases, a
+  database, texts, a drawing), and prints their sizes, how they split into parts and what a save after
+  a small edit rewrites: run it when changing the part sizes in parts.rs or what an object holds. A
+  document's copies share the fields neither changed (`Fields`), so a copy costs its map of objects.
 - `//projects/be3/crates/be-block-model:example-text-snapshot-bench` (the suite's `text-snapshot`) times an
   editor decoding a 1 MB text's snapshot and adopting its session state. The target is under
   1 ms in release.

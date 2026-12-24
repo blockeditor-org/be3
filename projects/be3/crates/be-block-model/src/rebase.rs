@@ -38,8 +38,8 @@ pub(crate) fn along(confirmed: &Tree, visible: &Tree, spots: &mut BTreeSet<Spot>
         })
         .collect();
     while let Some(id) = pending.pop() {
-        let fields = confirmed.object(id).map_or(&[][..], |held| held.fields());
-        for value in fields {
+        let fields = confirmed.object(id).map(|held| held.fields().iter());
+        for value in fields.into_iter().flatten() {
             let Value::List(children) = value else {
                 continue;
             };

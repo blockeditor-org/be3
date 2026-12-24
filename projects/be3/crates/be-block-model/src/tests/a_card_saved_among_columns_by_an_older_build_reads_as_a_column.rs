@@ -17,12 +17,20 @@ fn a_card_saved_among_columns_by_an_older_build_reads_as_a_column() {
     let left = listed(&objects, cards)
         .into_iter()
         .filter(|id| *id != write);
-    objects.get_mut(&todo).expect("todo").fields[usize::from(cards.field)] =
-        Value::List(Items::from_ids(left));
+    objects.get_mut(&todo).expect("todo").fields.set(
+        usize::from(cards.field),
+        Value::List(Box::new(Items::from_ids(left))),
+    );
     let mut among = listed(&objects, listing);
     among.push(write);
-    objects.get_mut(&ObjectId::ROOT).expect("the root").fields[usize::from(listing.field)] =
-        Value::List(Items::from_ids(among));
+    objects
+        .get_mut(&ObjectId::ROOT)
+        .expect("the root")
+        .fields
+        .set(
+            usize::from(listing.field),
+            Value::List(Box::new(Items::from_ids(among))),
+        );
     objects.get_mut(&write).expect("write").parent = Some(listing);
     let saved = Document::<Board>::from_tree(Tree::from_objects(objects));
 
