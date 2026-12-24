@@ -42,9 +42,9 @@ fn a_tab_hosting_one_bare_pane_stays_locked_in_its_area() {
         .locate(Entry::Group(group))
         .expect("the group is placed");
     assert_eq!(
-        state.menu_tab(leaf),
-        Some(TabId::new(10)),
-        "its pane's bar carries the menu of the bare pane's tab"
+        state.menu_tabs(leaf),
+        [10, 2].map(TabId::new),
+        "its pane's bar carries the menu of the bare pane's tab, then that of the tab hosting it"
     );
     assert!(
         state.is_tab_locked(TabId::new(2)),

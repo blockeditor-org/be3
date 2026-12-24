@@ -881,22 +881,30 @@ impl DockState {
         self.active_entry(leaf).and_then(Entry::tab)
     }
 
-    pub fn menu_tab(&self, leaf: LeafId) -> Option<TabId> {
-        let mut entry = self.active_entry(leaf)?;
+    /// The tabs whose menus `leaf`'s bar shows, one after another: its active tab, or the tab of the
+    /// bare pane a joined group there is, with the tab that hosts each group on the way after it.
+    pub fn menu_tabs(&self, leaf: LeafId) -> Vec<TabId> {
+        let mut tabs = Vec::new();
+        let mut entry = self.active_entry(leaf);
         for _ in 0..16 {
-            let group = match entry {
-                Entry::Tab(tab) => return Some(tab),
-                Entry::Group(group) => group,
+            entry = match entry {
+                Some(Entry::Group(group)) => {
+                    let key = self.group(group).and_then(|group| group.key.as_deref());
+                    tabs.extend(key.and_then(joined_host));
+                    match self.tree_leaves(Tree::Group(group))[..] {
+                        [inner] if self.is_bare(inner) => self.active_entry(inner),
+                        _ => None,
+                    }
+                }
+                Some(Entry::Tab(tab)) => {
+                    tabs.push(tab);
+                    None
+                }
+                None => break,
             };
-            let [inner] = self.tree_leaves(Tree::Group(group))[..] else {
-                return None;
-            };
-            if !self.is_bare(inner) {
-                return None;
-            }
-            entry = self.active_entry(inner)?;
         }
-        None
+        tabs.reverse();
+        tabs
     }
 
     pub fn set_active_index(&mut self, leaf: LeafId, index: usize) {
