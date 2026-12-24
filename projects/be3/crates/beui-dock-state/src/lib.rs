@@ -26,8 +26,8 @@ pub use joined::{
     DockMapping, DockOutside, DockOutsidePlace, joined_host, joined_key, joined_prefix,
 };
 pub use spec::{
-    DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, 
-    DockSpecWindow, DockWindowOpening,
+    DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
+    DockWindowOpening,
 };
 pub use switch::DockSwitch;
 

@@ -1,8 +1,8 @@
 use super::{DockEntry, DockFloating, DockNode, DockNodes};
 use crate::{
     ChildId, DecodeError, DockBar, DockCalled, DockCompact, DockCover, DockDeclaration, DockGroup,
-    DockHosted, DockLayout, DockOutside, DockPane, DockPlace, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockTab, DockTabPath, DockTree,
+    DockHosted, DockLayout, DockOutside, DockPane, DockPlace, DockPlacedBar, DockPlacedWindow,
+    DockRequest, DockTab, DockTabPath, DockTree,
 };
 
 pub fn dock_prefix(host_key: &str, block: [u8; 16]) -> String {

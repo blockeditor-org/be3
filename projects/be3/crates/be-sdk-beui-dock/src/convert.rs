@@ -4,10 +4,10 @@ use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
-    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockLock, DockMode, DockOutside, DockOutsidePlace,
-    DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
-    DockSpecPane, DockSpecWindow, DockState, DockWindowOpening, DockWindowPlace,
-    SplitSize, TabId, joined_host, joined_key,
+    DockDragStage, DockEdge, DockHosted, DockHostedArea, DockLock, DockMode, DockOutside,
+    DockOutsidePlace, DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
+    DockSpecPane, DockSpecWindow, DockState, DockWindowOpening, DockWindowPlace, SplitSize, TabId,
+    joined_host, joined_key,
 };
 use beui::icons::Glyph;
 

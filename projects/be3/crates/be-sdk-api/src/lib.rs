@@ -5360,11 +5360,11 @@ pub use types::{
     DockAlign, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace,
     DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted,
     DockCompact, DockCover, DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage,
-    DockEdge, DockGroup, DockHold, DockHosted, DockHostedArea, DockItem, DockItemKind,
-    DockLayout, DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane,
-    DockPicture, DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped,
-    DockSplit, DockSplitSize, DockTab, DockTabPath, DockTree, DockWindow, DockWindowAt,
-    DockWindowOpening, DockWindowPlace,
+    DockEdge, DockGroup, DockHold, DockHosted, DockHostedArea, DockItem, DockItemKind, DockLayout,
+    DockMessage, DockMode, DockOutside, DockOutsidePane, DockOutsidePlace, DockPane, DockPicture,
+    DockPlace, DockPlacedBar, DockPlacedWindow, DockRequest, DockSnap, DockSnapped, DockSplit,
+    DockSplitSize, DockTab, DockTabPath, DockTree, DockWindow, DockWindowAt, DockWindowOpening,
+    DockWindowPlace,
 };
 pub use types::{DockChildRequest, DockDeclaredChild, DockInstanceRequest, DockUpdate};
 pub use types::{

@@ -63,10 +63,7 @@ fn a_tab_hosting_one_bare_pane_stays_locked_in_its_area() {
         pos: Pos2::new(40.0, 40.0),
     };
     state.set_locked(place, false);
-    assert!(
-        !state.is_tab_locked(TabId::new(2)),
-        "unlocking it frees it"
-    );
+    assert!(!state.is_tab_locked(TabId::new(2)), "unlocking it frees it");
     assert!(
         state.admits(Entry::Group(group), window),
         "and lets the group leave"

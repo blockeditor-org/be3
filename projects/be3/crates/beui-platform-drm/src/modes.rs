@@ -165,13 +165,16 @@ pub fn monitor_ids(monitors: &[(Option<&Identity>, &str)]) -> Vec<String> {
         Some(format!("{make}|{model}|{serial}"))
     };
     let all: Vec<_> = monitors.iter().map(|(said_by, _)| said(*said_by)).collect();
-    let ids = all.iter().zip(monitors).map(|(id, (_, connector))| match id {
-        None => (*connector).to_owned(),
-        Some(one) if all.iter().filter(|other| *other == id).count() > 1 => {
-            format!("{one}|{connector}")
-        }
-        Some(one) => one.clone(),
-    });
+    let ids = all
+        .iter()
+        .zip(monitors)
+        .map(|(id, (_, connector))| match id {
+            None => (*connector).to_owned(),
+            Some(one) if all.iter().filter(|other| *other == id).count() > 1 => {
+                format!("{one}|{connector}")
+            }
+            Some(one) => one.clone(),
+        });
     ids.collect()
 }
 

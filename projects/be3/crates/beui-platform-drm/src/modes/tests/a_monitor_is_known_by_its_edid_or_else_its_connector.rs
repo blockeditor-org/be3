@@ -41,7 +41,11 @@ fn a_monitor_is_known_by_its_edid_or_else_its_connector() {
         ["DEL|DELL AW2524H|7XQ2B34"]
     );
     assert_eq!(
-        monitor_ids(&[(Some(&named), "DP-1"), (None, "DP-3"), (Some(&named), "DP-2")]),
+        monitor_ids(&[
+            (Some(&named), "DP-1"),
+            (None, "DP-3"),
+            (Some(&named), "DP-2")
+        ]),
         [
             "DEL|DELL AW2524H|7XQ2B34|DP-1",
             "DP-3",

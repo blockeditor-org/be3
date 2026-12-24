@@ -1,7 +1,7 @@
 use super::{
-    Bar, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane,
-    DockSpecWindow, DockState, DockWindowOpening, Entry, Group, GroupId,
-    MIN_SIDEBAR_WIDTH, Node, Split, SplitId, Surface, SurfaceId,
+    Bar, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane, DockSpecWindow,
+    DockState, DockWindowOpening, Entry, Group, GroupId, MIN_SIDEBAR_WIDTH, Node, Split, SplitId,
+    Surface, SurfaceId,
 };
 
 fn named(key: &str) -> Option<String> {
