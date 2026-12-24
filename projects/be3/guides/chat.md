@@ -56,7 +56,8 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
   reads the page before what it holds, and so does one at each place where
   messages are missing because the device was away for longer than a page
   (`log_gaps`); each is a `ListItem rows_missing`, so what is read stays where
-  it is, and says so where its page couldn't be loaded. It keeps the latest
+  it is, and says so where its page couldn't be loaded. After the last message
+  it says while the newest can't be loaded (`log_unread`). It keeps the latest
   `editor::LOG_HELD` entries, and all it paged back to.
 - It sends, replies, edits and deletes its own messages and toggles reactions,
   each an `append` the host signs as the person's

@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::ops::ControlFlow;
 
 use crate::painter::Painter;
 use beui_types::Direction;
@@ -112,7 +113,6 @@ impl OffsetNode {
     fn moved_to(&mut self, value: f32) {
         let back = value < self.offset;
         self.offset = value;
-        self.unanchor();
         self.to_end = false;
         self.pinned = self.position.is_none_or(|position| {
             let end = position.max_offset();
@@ -276,8 +276,9 @@ impl OffsetNode {
         revealed - self.offset
     }
 
-    /// What is shown first, after all that it is in, outermost first, and the item it is in if that
-    /// is one shown after where rows are missing.
+    /// What was shown first by the last layout, wherever it has been moved since, after all that it
+    /// is in, outermost first, and the item it is in if that is one shown after where rows are
+    /// missing.
     fn anchor(
         &self,
         doc: &Document,
@@ -285,12 +286,12 @@ impl OffsetNode {
         host: NodeId,
     ) -> (Vec<OffsetAnchor>, Option<NodeId>) {
         let (mut anchors, mut past_missing) = (Vec::new(), None);
-        let Some(mut anchor) = self.child.filter(|_| self.anchored) else {
+        let (Some(mut anchor), true, Some(shown)) = (self.child, self.anchored, self.position)
+        else {
             return (anchors, past_missing);
         };
         let (mut shift, mut insets) = (0.0, 0.0);
-        let shown = self.position.map_or(f32::INFINITY, |shown| shown.viewport);
-        let end = self.offset + shown;
+        let end = shown.offset + shown.viewport;
         for _ in 0..ANCHOR_DEPTH {
             anchors.extend(
                 self.content_start(out, host, anchor)
@@ -309,17 +310,17 @@ impl OffsetNode {
             let within = shift + self.direction.main(by);
             let mut next = None;
             let mut rows_missing = false;
-            for (child, takes) in element.scroll_anchors() {
+            element.for_each_scroll_anchor(&mut |child, takes| {
                 let Some((start, rect)) = self.content_start(out, host, child).zip(out.get(&child))
                 else {
-                    continue;
+                    return ControlFlow::Continue(());
                 };
                 let start = start - within;
-                if start + self.direction.main(rect.size()) <= self.offset {
-                    continue;
+                if start + self.direction.main(rect.size()) <= shown.offset {
+                    return ControlFlow::Continue(());
                 }
                 if next.is_some() && start >= end {
-                    break;
+                    return ControlFlow::Break(());
                 }
                 match takes {
                     ScrollAnchor::Sticks => {}
@@ -334,7 +335,8 @@ impl OffsetNode {
                         }
                     }
                 }
-            }
+                ControlFlow::Continue(())
+            });
             match next {
                 Some(next) => {
                     insets += self.direction.main(element.scroll_anchor_inset());
@@ -442,7 +444,7 @@ impl Element for OffsetNode {
             self.reached_end = Some(frame);
         }
         self.position = Some(position);
-        if shift == 0.0 {
+        if shift == 0.0 && doc.has_rows_missing() {
             self.past_missing = None;
             self.past_missing = self.anchor(doc, out, host).1;
         }
@@ -564,9 +566,9 @@ impl Document {
         let node = self.arena.get_as::<OffsetNode>(offset);
         let on_steer = node.on_steer;
         if node.offset != value || node.anchored {
-            self.arena
-                .relayout_alone_mut_as::<OffsetNode>(offset)
-                .moved_to(value);
+            let node = self.arena.relayout_alone_mut_as::<OffsetNode>(offset);
+            node.moved_to(value);
+            node.unanchor();
         }
         if on_steer.is_empty() {
             return;
@@ -577,13 +579,18 @@ impl Document {
         }
     }
 
-    pub fn drive_offset(&mut self, offset: NodeOf<OffsetNode>, value: f32) {
+    /// Moves it to `value` without telling `on_steer`. With `holds`, along with what the next layout
+    /// moves it by to hold what is shown in place, so rows that land in the frame of a fling, a wheel
+    /// or a drag push nothing; without, to that place in what is then laid out.
+    pub fn drive_offset(&mut self, offset: NodeOf<OffsetNode>, value: f32, holds: bool) {
         if self.arena.get_as::<OffsetNode>(offset).offset == value {
             return;
         }
-        self.arena
-            .relayout_alone_mut_as::<OffsetNode>(offset)
-            .moved_to(value);
+        let node = self.arena.relayout_alone_mut_as::<OffsetNode>(offset);
+        node.moved_to(value);
+        if !holds {
+            node.unanchor();
+        }
     }
 
     pub fn set_offset_follows_end(&mut self, offset: NodeOf<OffsetNode>, follows: bool) {

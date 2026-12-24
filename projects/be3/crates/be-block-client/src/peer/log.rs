@@ -18,8 +18,8 @@ use crate::{
     refs::{Appending, KeptLogHead, Op, RefusedEntry, Unsealed},
 };
 
-/// Why a log this device kept nothing of cannot be read without the server.
-const NOT_READ: &str = "this device kept none of the log";
+/// Why what this device kept nothing of in a log cannot be read without the server.
+const NOT_READ: &str = "this device kept nothing of this part of the log";
 
 /// Where an entry `Peer::append` made went.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -713,8 +713,9 @@ impl<S: ObjectStore> Peer<S> {
     /// its proof ties it to the head it names and that head extends the one this device kept;
     /// then the head and the entries are kept, and opened, the block's keys asked for once if
     /// one is missing. Offline, for a local account, and for a held log (`Peer::log_held`), what
-    /// this device kept, from `from` up to the first entry it does not hold: fails for a log this
-    /// device never read, unless the server cannot have it either (`Peer::creating`).
+    /// this device kept, from `from` up to the first entry it does not hold: fails where the log
+    /// has an entry there that it does not hold, and for a log this device never read, unless the
+    /// server cannot have it either (`Peer::creating`).
     pub async fn read_log(
         &self,
         block: Uuid,
@@ -735,6 +736,9 @@ impl<S: ObjectStore> Peer<S> {
                 None => return Err(ClientError::Disconnected(NOT_READ.to_owned())),
             };
             let entries = self.refs.log_entries(block, from, limit as usize);
+            if entries.is_empty() && from < head.size {
+                return Err(ClientError::Disconnected(NOT_READ.to_owned()));
+            }
             return Ok(LogRead {
                 head,
                 entries: entries
@@ -1142,13 +1146,9 @@ impl<S: ObjectStore> Peer<S> {
         let from = kept.map_or(u64::MAX, before);
         let read = self.read_log(block, from, count).await?;
         let end = read.head.size;
-        let read = match end == 0 || from == before(end) {
-            true => read,
-            false => self.read_log(block, before(end), count).await?,
-        };
-        match end > 0 && read.entries.is_empty() {
-            true => Err(ClientError::Disconnected(NOT_READ.to_owned())),
-            false => Ok(read),
+        match end == 0 || from == before(end) {
+            true => Ok(read),
+            false => self.read_log(block, before(end), count).await,
         }
     }
 

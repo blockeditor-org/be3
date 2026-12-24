@@ -297,7 +297,7 @@ pub(crate) enum Input {
     },
     /// Entries appended to the block's signed log (`replica.logged`).
     Logged {
-        size: u64,
+        size: Option<u64>,
         items: Vec<be_block_content::LogItem>,
     },
     /// Every entry this device appended that the server refused and keeps (`replica.refused`).
@@ -5771,10 +5771,11 @@ where
         fresh
     }
 
-    /// Entries appended to the log, or that it holds none, which every editor hears.
-    fn logged(&mut self, size: u64, items: Vec<be_block_content::LogItem>) {
+    /// Entries appended to the log, or that it holds none or cannot be read now, which every
+    /// editor hears.
+    fn logged(&mut self, size: Option<u64>, items: Vec<be_block_content::LogItem>) {
         let read_none = items.is_empty();
-        self.log_size = self.log_size.max(size);
+        self.log_size = self.log_size.max(size.unwrap_or(0));
         let fresh = self.take_log(items);
         self.read_on();
         if fresh.is_empty() && !read_none {

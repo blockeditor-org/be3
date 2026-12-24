@@ -126,6 +126,8 @@ pub struct Document {
     layout_frame: u64,
     culling: crate::culling::Culling,
     anchor_shift: f32,
+    /// Whether a list has ever stood something where rows are missing, so that scrolls look for it.
+    rows_missing: bool,
     pinned_to_end: Option<beui_types::Direction>,
     /// Each viewer's node to reveal, and the part of it (fractions of its size), if not the
     /// whole.
@@ -304,6 +306,7 @@ impl Document {
             layout_frame: 0,
             culling: Default::default(),
             anchor_shift: 0.0,
+            rows_missing: false,
             pinned_to_end: None,
             reveals: NodeMap::default(),
             viewport: None,
@@ -1310,6 +1313,14 @@ impl Document {
     /// and moves by the sum in the frame's next layout.
     pub fn report_anchor_shift(&mut self, shift: f32) {
         self.anchor_shift += shift;
+    }
+
+    pub(crate) fn note_rows_missing(&mut self) {
+        self.rows_missing = true;
+    }
+
+    pub(crate) fn has_rows_missing(&self) -> bool {
+        self.rows_missing
     }
 
     pub(crate) fn replace_pinned_to_end(

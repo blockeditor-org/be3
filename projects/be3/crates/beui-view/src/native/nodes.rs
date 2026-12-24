@@ -121,10 +121,10 @@ pub(crate) fn enclosing_scroll(node: NodeId) -> Option<ScrollPosition> {
     })
 }
 
-pub(crate) fn drive_offset(node: NodeId, value: f32) {
+pub(crate) fn drive_offset(node: NodeId, value: f32, holds: bool) {
     with_document(|document| {
         if let Some(offset) = offset_node(document, node) {
-            document.drive_offset(offset, value);
+            document.drive_offset(offset, value, holds);
         }
     });
 }

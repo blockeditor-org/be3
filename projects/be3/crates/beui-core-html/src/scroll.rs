@@ -220,7 +220,6 @@ impl Scroller {
 
     fn moved_to(&self, value: f32) {
         self.offset.set(value);
-        self.anchored.set(false);
         self.to_end.set(false);
         self.pinned.set(
             self.position
@@ -233,13 +232,17 @@ impl Scroller {
     pub fn set_offset(&self, value: f32) {
         if self.offset.get() != value || self.anchored.get() {
             self.moved_to(value);
+            self.anchored.set(false);
         }
         self.steer();
     }
 
-    pub fn drive(&self, value: f32) {
+    /// Moves it to `value`, and holds what is shown in place or not, as natively
+    /// (`Document::drive_offset`).
+    pub fn drive(&self, value: f32, holds: bool) {
         if self.offset.get() != value {
             self.moved_to(value);
+            self.anchored.set(holds && self.anchored.get());
         }
     }
 
@@ -541,7 +544,6 @@ mod web {
             && (axis.scroll - applied.clamp(0.0, max)).abs() >= 1.0
         {
             scroller.offset.set(axis.scroll);
-            scroller.anchored.set(false);
             scroller.to_end.set(false);
             scroller.pinned.set(axis.scroll >= max - END_SLACK);
             steered = true;

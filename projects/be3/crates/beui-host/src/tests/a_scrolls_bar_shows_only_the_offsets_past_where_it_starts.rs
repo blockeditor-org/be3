@@ -46,7 +46,9 @@ fn a_scrolls_bar_shows_only_the_offsets_past_where_it_starts() {
         .first_offset_within(scroll)
         .expect("a scroll lays its content out in an offset");
     let scroll_by = |harness: &mut Harness, offset: f32| {
-        harness.document_mut().drive_offset(offset_node, offset);
+        harness
+            .document_mut()
+            .drive_offset(offset_node, offset, false);
         harness.frame(Vec::new());
     };
 

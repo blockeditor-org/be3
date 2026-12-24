@@ -95,8 +95,11 @@ impl ScrollRoot {
         self.reported.read_only()
     }
 
+    /// Moves what is shown to `offset`, as the bar does, stopping whatever motion it had.
     pub(crate) fn scroll_to(&self, offset: f32) {
-        self.motion.value().scroll_to(offset);
+        let motion = self.motion.value();
+        motion.momentum.borrow_mut().rest();
+        motion.publish(offset);
     }
 
     /// The scroll's own wheel, for what lies over it: a wheel over the bar scrolls what it is
@@ -132,7 +135,8 @@ struct Momentum {
     pull: f32,
     /// The speed the pull was let go at, once it is the face's to bring back.
     let_go: Option<f32>,
-    drag: Option<f32>,
+    /// Whether a finger or a drag holds it.
+    held: bool,
     dragging: bool,
     velocity: f32,
     fling: Option<Fling>,
@@ -155,7 +159,7 @@ impl Momentum {
         Self {
             pull: 0.0,
             let_go: None,
-            drag: None,
+            held: false,
             dragging: false,
             velocity: 0.0,
             fling: None,
@@ -181,7 +185,7 @@ impl Momentum {
     }
 
     fn flinging(&self) -> bool {
-        self.fling.is_some() && self.pull == 0.0 && self.drag.is_none()
+        self.fling.is_some() && self.pull == 0.0 && !self.held
     }
 
     /// What effects watch of it: whether it coasts, and whether it moves at all.
@@ -196,7 +200,7 @@ impl Momentum {
 
     fn coasting(&self) -> bool {
         (self.fling.is_some() || (self.snap.is_some() && !self.asked) || self.pull != 0.0)
-            && self.drag.is_none()
+            && !self.held
     }
 
     /// The snap stop nearest where a coast from `offset` at the current velocity would come to
@@ -245,7 +249,7 @@ impl Momentum {
     fn rest(&mut self) {
         self.pull = 0.0;
         self.let_go = None;
-        self.drag = None;
+        self.held = false;
         self.velocity = 0.0;
         self.fling = None;
         self.snap = None;
@@ -254,8 +258,8 @@ impl Momentum {
         self.autoscroll = 0.0;
     }
 
-    fn grab(&mut self, position: &ScrollPosition) {
-        self.drag = Some(position.offset + self.pull);
+    fn grab(&mut self) {
+        self.held = true;
         self.let_go = None;
         self.velocity = 0.0;
         self.fling = None;
@@ -264,9 +268,8 @@ impl Momentum {
     }
 
     fn drag(&mut self, position: &mut ScrollPosition, delta: f32, pulls: bool) {
-        let raw = self.drag.unwrap_or(position.offset) - delta;
+        let raw = position.offset + self.pull - delta;
         position.offset = raw.clamp(0.0, position.max_offset());
-        self.drag = Some(if pulls { raw } else { position.offset });
         self.pull = match pulls {
             true => raw - position.offset,
             false => 0.0,
@@ -275,7 +278,7 @@ impl Momentum {
     }
 
     fn release(&mut self, velocity: f32, position: &ScrollPosition) {
-        self.drag = None;
+        self.held = false;
         self.asked = false;
         self.velocity = velocity;
         if self.pull == 0.0 {
@@ -599,12 +602,23 @@ impl Motion {
         }
     }
 
+    /// Moves what is shown, as a person does, to `offset`: what lands above it in the same frame
+    /// moves it on by as much.
     fn publish(&self, offset: f32) {
+        self.drive(offset, true);
+    }
+
+    /// Goes to `offset`, whatever is shown there once it is laid out.
+    fn go_to(&self, offset: f32) {
+        self.drive(offset, false);
+    }
+
+    fn drive(&self, offset: f32, holds: bool) {
         let Some(node) = self.node.get() else {
             return;
         };
         self.driven.set(offset);
-        node.drive_offset(offset);
+        node.drive_offset(offset, holds);
     }
 
     fn settle(&self, position: ScrollPosition) -> bool {
@@ -614,9 +628,9 @@ impl Motion {
         let Ok(momentum) = self.momentum.try_borrow() else {
             return false;
         };
-        let stray = position.overscroll() != 0.0 && momentum.drag.is_none() && !momentum.runs();
+        let stray = position.overscroll() != 0.0 && !momentum.held && !momentum.runs();
         if stray {
-            node.drive_offset(position.clamped());
+            node.drive_offset(position.clamped(), false);
         }
         stray
     }
@@ -629,7 +643,7 @@ impl Motion {
         // A settle asked for (a sheet rising as it opens) takes no press, so it goes on.
         if momentum.snap.is_some()
             && !momentum.asked
-            && momentum.drag.is_none()
+            && !momentum.held
             && momentum.pull == 0.0
             && let Some(position) = self.placed()
         {
@@ -672,21 +686,21 @@ impl Motion {
             return;
         };
         let mut momentum = self.momentum.borrow_mut();
-        if !gesture.held && momentum.drag.is_none() && wheel == 0.0 && fling == 0.0 {
+        if !gesture.held && !momentum.held && wheel == 0.0 && fling == 0.0 {
             return;
         }
         if let Some(animation) = self.animation.get() {
             animation.stop();
         }
         if gesture.held && animates() {
-            if momentum.drag.is_none() {
-                momentum.grab(&position);
+            if !momentum.held {
+                momentum.grab();
             }
             momentum.drag(&mut position, wheel, self.overscrolls());
             self.publish(position.offset);
             return;
         }
-        if momentum.drag.is_some() && !momentum.dragging {
+        if momentum.held && !momentum.dragging {
             self.release(&mut momentum, -fling, &position);
             self.publish(position.offset);
             self.animate(&mut momentum);
@@ -752,8 +766,8 @@ impl Motion {
         };
         let mut momentum = self.momentum.borrow_mut();
         momentum.dragging = !gesture.ended && !gesture.cancelled;
-        if momentum.drag.is_none() {
-            momentum.grab(&position);
+        if !momentum.held {
+            momentum.grab();
         }
         let dragged = self.axis().main(gesture.delta);
         if dragged != 0.0 {
@@ -787,7 +801,7 @@ impl Motion {
             momentum.rest();
             self.publish(position.offset);
         }
-        momentum.drag = None;
+        momentum.held = false;
         momentum.velocity = 0.0;
         momentum.fling = None;
         momentum.autoscroll = autoscroll_speed(self.axis().main(gesture.pos - gesture.origin));
@@ -845,7 +859,7 @@ impl Motion {
                 && let Some(position) = self.placed()
             {
                 momentum.velocity = 0.0;
-                self.publish(stop.clamp(0.0, position.max_offset()));
+                self.go_to(stop.clamp(0.0, position.max_offset()));
             }
             return;
         }
@@ -861,10 +875,6 @@ impl Motion {
         let Some(position) = self.placed() else {
             return;
         };
-        let mut momentum = self.momentum.borrow_mut();
-        if let Some(hold) = &mut momentum.drag {
-            *hold += by;
-        }
         let offset = (position.offset + by).clamp(0.0, position.max_offset());
         self.publish(offset);
     }
@@ -875,7 +885,7 @@ impl Motion {
         };
         let mut momentum = self.momentum.borrow_mut();
         momentum.rest();
-        self.publish(offset.clamp(0.0, position.max_offset()));
+        self.go_to(offset.clamp(0.0, position.max_offset()));
     }
 
     fn to_end(&self) {
@@ -960,7 +970,7 @@ impl Motion {
         };
         let from = self.driven.get();
         let goes_on = momentum.asked
-            && momentum.drag.is_none()
+            && !momentum.held
             && momentum.pull == 0.0
             && momentum
                 .snap
@@ -989,7 +999,7 @@ impl Motion {
         if let_go.is_some() {
             (momentum.pull, momentum.let_go) = (pull, let_go);
         }
-        self.publish(settled);
+        self.go_to(settled);
     }
 
     fn step(&self, elapsed: f32) -> Option<Duration> {
@@ -1001,13 +1011,14 @@ impl Motion {
         if std::mem::take(&mut momentum.dragging) {
             return Some(Duration::ZERO);
         }
-        momentum.drag = None;
+        momentum.held = false;
         if !momentum.runs() {
             return None;
         }
         let mut position = self.placed()?;
+        let settles = momentum.snap.is_some();
         momentum.animate(&mut position, elapsed, self.overscrolls());
-        self.publish(position.offset);
+        self.drive(position.offset, !settles);
         let moving = momentum.runs();
         let reached = momentum.reached.take();
         drop(momentum);
@@ -1727,8 +1738,7 @@ impl ScrollApi {
         }
     }
 
-    /// Moves by `by` at once, taking a drag's hold with it so the drag goes on from where it
-    /// is (as if what it holds had moved by as much).
+    /// Moves by `by` at once; a drag or a fling goes on from there.
     pub fn shift(&self, by: f32) {
         let Some(motion) = self.0.try_value() else {
             return;

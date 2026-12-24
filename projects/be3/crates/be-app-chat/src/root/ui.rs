@@ -399,19 +399,19 @@ fn PendingChip(editor: Editor, pending: Pending, link_id: String) -> NodeId {
 }
 
 /// Reads the last page of the places missing from what the chat holds of its log, `missing` as it
-/// is pressed, before the row it stands over; `failed` where it could not.
+/// is pressed, before the row it stands over, and says where it could not.
 #[component]
-fn EarlierMessages(
-    chat: Chat,
-    id: String,
-    missing: Memo<Option<Range<u64>>>,
-    failed: Prop<bool>,
-    on_ask: Callback<()>,
-) -> NodeId {
+fn EarlierMessages(chat: Chat, id: String, missing: Memo<Option<Range<u64>>>) -> NodeId {
+    let failed = create_memo(move || {
+        missing.with(|missing| {
+            missing
+                .as_ref()
+                .is_some_and(|places| chat.log_page_unread(places))
+        })
+    });
     let ask = move || {
         if let Some(missing) = missing.get_untracked() {
             let from = missing.end.saturating_sub(PAGE).max(missing.start);
-            on_ask.call(());
             chat.read_log(Some(from), (missing.end - from) as u32);
         }
     };
@@ -462,10 +462,6 @@ pub fn Chat(editor: Editor) -> NodeId {
     // What came each time this device was away longer than a page, between what it held and what
     // was then the newest.
     let gaps = create_memo(move || chat.log_gaps());
-    // Where missing messages were last asked for, by the first place missing.
-    let asked_at = create_signal(None::<u64>);
-    let failed_at =
-        move |start: u64| create_memo(move || chat.log_unread() && asked_at.get() == Some(start));
 
     let rows: KeyedStore<RowKey, Row> = KeyedStore::new();
     create_effect(move || {
@@ -561,7 +557,14 @@ pub fn Chat(editor: Editor) -> NodeId {
         Some(importer) => format!("Imported by {} from an export", names.name(importer)),
         None => String::new(),
     });
-    let unloaded = create_memo(move || chat.log_unread() && chat.log_size().is_none());
+    let unloaded = create_memo(move || chat.log_unread());
+    let unloaded_title = create_memo(move || {
+        let title = match chat.log_size() {
+            Some(_) => "New messages can't be loaded now",
+            None => "The messages can't be loaded now",
+        };
+        title.to_owned()
+    });
     // Said only once the log was heard to hold none: until then its messages are on their way.
     let nothing =
         create_memo(move || empty.get() && !has_history.get() && chat.log_size().is_some());
@@ -774,8 +777,6 @@ pub fn Chat(editor: Editor) -> NodeId {
                             chat={chat}
                             id={format!("chat.gap.{start}")}
                             missing
-                            failed={failed_at(start)}
-                            on_ask={move |()| asked_at.set(Some(start))}
                         />
                     </ListItem>
                 };
@@ -801,12 +802,6 @@ pub fn Chat(editor: Editor) -> NodeId {
                 >
                     <Frame padding={Padding::all(Space::Xl)}>
                         <List spacing=Space::Md>
-                            <Show value={unloaded}>
-                                <EmptyState
-                                    title="The messages can't be loaded now"
-                                    message="They show here once they can be."
-                                />
-                            </Show>
                             <Show value={nothing}>
                                 <EmptyState title="No messages yet" message="Say hello below." />
                             </Show>
@@ -816,8 +811,6 @@ pub fn Chat(editor: Editor) -> NodeId {
                                         chat={chat}
                                         id={"chat.older".to_owned()}
                                         missing={older}
-                                        failed={failed_at(0)}
-                                        on_ask={move |()| asked_at.set(Some(0))}
                                     />
                                 </ListItem>
                             </Show>
@@ -829,6 +822,12 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 <Separator />
                             </Show>
                             <ForEach value={shown_ids} view={message_rows} />
+                            <Show value={unloaded}>
+                                <EmptyState
+                                    title={unloaded_title}
+                                    message="They show here once they can be."
+                                />
+                            </Show>
                         </List>
                     </Frame>
                 </Scroll>

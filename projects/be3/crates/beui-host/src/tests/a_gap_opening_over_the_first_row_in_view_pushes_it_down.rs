@@ -36,7 +36,7 @@ fn a_gap_opening_over_the_first_row_in_view_pushes_it_down() {
         let node = document
             .first_offset_within(scroll.get())
             .expect("a scroll lays its content out in an offset");
-        document.drive_offset(node, 100.0);
+        document.drive_offset(node, 100.0, false);
     }
     harness.frame(Vec::new());
     assert_eq!(harness.rect(row.get()).top(), 0.0);

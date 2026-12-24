@@ -78,9 +78,9 @@ pub(crate) fn enclosing_scroll(node: NodeId) -> Option<ScrollPosition> {
     scroll::enclosing(node)
 }
 
-pub(crate) fn drive_offset(node: NodeId, value: f32) {
+pub(crate) fn drive_offset(node: NodeId, value: f32, holds: bool) {
     if let Some(scroller) = scroll::find(node) {
-        scroller.drive(value);
+        scroller.drive(value, holds);
     }
 }
 
