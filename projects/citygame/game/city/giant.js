@@ -50,10 +50,10 @@ function giantRock() {
   R = 0; const { inside, floors, deep, blocks } = crag(), all = floors.length;
   for (const q of bayRects((u, v) => inside(u, v, 0) && bayKind(0, u, v) !== 1)) { bayBox(q, -4, 0, PLAT[GIANT.p].ground, 18); }
   for (let f = 0; f < all; f++) {
-    const { way, rock } = floors[f], y = f * FH; for (const q of bayRects((u, v, i) => rock[i], 6)) { const c = HULLC[hsh(q[0] >> 2, f >> 1, q[1] >> 2) * 5 | 0]; bayBox(q, f ? y - .3 : 0, y + FH - .3, c, 1); }
+    const { way, rock } = floors[f], y = f * FH; for (const q of bayRects((u, v, i) => rock[i] && !nookAt(f, u, v), 6)) { const c = HULLC[hsh(q[0] >> 2, f >> 1, q[1] >> 2) * 5 | 0]; bayBox(q, f ? y - .3 : 0, y + FH - .3, c, 1); }
     if (!f) continue; for (const street of [0, 1]) for (const q of bayRects((u, v, i) => !!way[i] === !!street && ledge(f, u, v), 5)) { const air = !street && airAt(f, q[0], q[1]); if (street) { const [u0, v0, u1, v1] = q; box((u0 - .5) * M + .02, y - .28, (v0 - .5) * M + .02, (u1 + .5) * M - .02, y - .03, (v1 + .5) * M - .02, 0x5b6460, 1, 1); } /* within the deck that is laid over it */ else bayBox(q, y - .3, y - .012, air ? 0xb9ab98 : HULLC[hsh(...q) * 5 | 0], air ? 2 : 1); }
   }
-  giantHull();
+  backShells(); giantHull();
   // under the ground it goes on for a few floors, and thins out; the blocks that hang there stand free
   const pods = blocks.filter(b => b.lo < 0), thick = (u, v) => pods.some(b => Math.abs(b.u - u) < 4 && Math.abs(b.v - v) < 4) || !inside(u, v, 0) ? 0 : deep(u, v);
   for (let k = 0; k < 8; k++) for (const q of bayRects((u, v) => thick(u, v) * 1.4 - 1 > k + (hsh(u >> 2, v >> 2, k) - .5), 9)) { const y = -4 - k * 3, c = HULLC[hsh(q[0], q[1], k) * 5 | 0]; { const [u0, v0, u1, v1] = q; box((u0 - .5) * M + .02, y - 3, (v0 - .5) * M + .02, (u1 + .5) * M - .02, y - (k ? 0 : .02), (v1 + .5) * M - .02, c, hsh(...q) < .3 ? 11 : 1, 1); } if (q[2] - q[0] > 2 && hsh(q[1], k) < .5) box((q[0] - .52) * M, y - 1.7, (q[1] + .2) * M, (q[2] + .52) * M, y - 1.4, (q[1] + .4) * M, 0xffd9a0, 14); }
@@ -93,13 +93,10 @@ function giantSkin() {
 }
 /** What shows on the panels where machinery stands beside a lane. */
 function giantWalls() {
-  const { floors } = crag(), st = 0x2f3a38; for (const f of STREETS) { const { way, rock } = floors[f]; for (let i = 0; i < CN; i++) if (way[i]) for (const [k, [a, b]] of BESIDE.entries()) { const u = bayU(i) + a, v = bayV(i) + b; if (!inRock(u, v) || !rock[bayAt(u, v)] && !(f === 3 && oldBore(f, u, v) && Math.abs(Math.abs(u) - 6) > 1)) continue; const s = hsh(u, v, f, k), t = hsh(v, u, k, f); at(bayU(i) * M, f * FH, bayV(i) * M, [1, 3, 0, 2][k], () => at(0, 0, M / 2, 2, () => {
+  const { floors } = crag(), st = 0x2f3a38; for (const f of STREETS) { const { way, rock } = floors[f]; for (let i = 0; i < CN; i++) if (way[i]) for (const [k, [a, b]] of BESIDE.entries()) { const u = bayU(i) + a, v = bayV(i) + b; if (!inRock(u, v) || !rock[bayAt(u, v)] && !(f === 3 && oldBore(f, u, v) && Math.abs(Math.abs(u) - 6) > 1) || backFront(f, bayU(i), bayV(i), k)) continue; const s = hsh(u, v, f, k), t = hsh(v, u, k, f); at(bayU(i) * M, f * FH, bayV(i) * M, [1, 3, 0, 2][k], () => at(0, 0, M / 2, 2, () => {
     box(.01 - M / 2, 0, 0, M / 2 - .01, .3, .04, st, 11); box(.01 - M / 2, 3.3, 0, M / 2 - .01, 3.42, .07, st, 11);
-    if (s < .16) { box(-.95, .5, 0, .95, 2.3, .05, 0x7d8a86, 11); for (let y = .62; y < 2.2; y += .17) box(-.85, y, .05, .85, y + .06, .1, 0x5b6460, 11); }
-    else if (s < .3) for (let j = 0; j < 4 + t * 3; j++) cyl(-.8 + j * .27, .04, .13, .05 + hsh(j, u) * .05, .05 + hsh(j, u) * .05, 3.6, [0xc2552d, 0x1f6f6b, 0xd9a13a, 0xb8a48a][(j + u) & 3], 11, 7);
-    else if (s < .42) for (let j = 0; j < 3; j++) { box(-.95 + j * .65, 1.1, 0, -.4 + j * .65, 1.9, .16, 0x8b7f73, 11); box(-.87 + j * .65, 1.55, .16, -.48 + j * .65, 1.8, .17, j === (t * 3 | 0) ? 0xffd98a : 0xdfe5e8, j === (t * 3 | 0) ? 14 : 0); }
-    else if (s < .53) { box(-.62, .02, 0, .62, 2.12, .03, st, 11); box(-.54, .06, .03, .54, 2.04, .07, HULLC[t * 5 | 0], 1); box(.34, .95, .07, .42, 1.15, .12, 0xd8dcdc, 11); }
-    else if (s < .62) { for (const z of [-.42, .42]) box(z - .04, .3, 0, z + .04, 3.3, .05, 0xd9a13a, 11); for (let y = .5; y < 3.2; y += .34) box(-.4, y, .02, .4, y + .04, .06, 0xd9a13a, 11); }
+    if (s < .3) for (let j = 0; j < 4 + t * 3; j++) cyl(-.8 + j * .27, .04, .13, .05 + hsh(j, u) * .05, .05 + hsh(j, u) * .05, 3.6, [0xc2552d, 0x1f6f6b, 0xd9a13a, 0xb8a48a][(j + u) & 3], 11, 7);
+    else if (s < .48) for (let j = 0; j < 3; j++) { box(-.95 + j * .65, 1.1, 0, -.4 + j * .65, 1.9, .16, 0x8b7f73, 11); box(-.87 + j * .65, 1.55, .16, -.48 + j * .65, 1.8, .17, j === (t * 3 | 0) ? 0xffd98a : 0xdfe5e8, j === (t * 3 | 0) ? 14 : 0); }
     else if (s < .74) for (const x of [-.7, 0, .7]) box(x - .03, .3, 0, x + .03, 3.3, .05, st, 11);
   })); } }
 }

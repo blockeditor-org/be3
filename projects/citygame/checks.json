@@ -12,6 +12,7 @@
     {"name": "widths", "file": "city/widths.js"},
     {"name": "menu", "file": "page/menu.mjs"},
     {"name": "sites-walk", "file": "player/sites.js"},
+    {"name": "backs", "file": "player/backs.js"},
     {"name": "lifts", "file": "player/lifts.js"},
     {"name": "crowd", "file": "player/crowd.js"},
     {"name": "together", "file": "player/together.js"},

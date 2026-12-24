@@ -27,6 +27,17 @@ function roundsBelow(c, until, now, go, stay) {
   const s = c.job.s, own = s.k === 'oxy', L = s.pl.slots.filter(q => q.k === 'gauge' && q.n >= 0 && (Math.abs(q.y - s.y) < 1 || own)).sort((a, b) => between(s, a) - between(s, b)).slice(0, own ? 9 : 6); let k = c.id; if (!L.length) return stay(until - now(), 'at work');
   while (until - now() > 160) { stay(30 + c.r() * 40, 'at work'); for (let i = 0; i < 2; i++) { const g = L[k++ % L.length]; if (between(s, g) < 70 && go(g, 9 + c.r() * 9, 'at work')) c.gauges = (c.gauges || 0) + 1; } if (!go(s, 6, 'at work')) break; } if (until > now()) stay(until - now(), 'at work');
 }
+/** Where a room behind the lanes of Warren is, in words. */
+const nameOfBack = n => `${/^(Switch|Pump|Fan|Clean|Quiet|Tool|Reading)/.test(n.name) || n.trade ? 'the ' : ''}${n.trade ? n.trade.toLowerCase() + ' shop' : n.name.toLowerCase()} on ${n.street}`;
+/** A shift that goes round the rooms of one chain (city/backs.js): a while in the first, then out to one or two of the others and back, as often as there is time for. */
+function roundsOf(c, until, now, go, stay) {
+  const s = c.job.s, v = WALK * c.sp, L = s.pl.slots.filter(q => q.k === 'gauge' && q.round === s.round && q.n >= 0), left = () => until - now(), far = (a, b) => between(a, b) / v * 1.15 + 6; let k = c.id + (c.gauges || 0), at2 = c.segs[c.segs.length - 1].s || s;
+  while (L.length && left() > 60) {
+    if (at2 !== s) { if (far(at2, s) + 40 > left() || !go(s, 5, 'at work')) break; at2 = s; } stay(20 + c.r() * 30, 'at work');
+    for (let i = 0, n = 0; i < L.length && n < 2; i++) { const g = L[k++ % L.length], there = far(at2, g), last = there + far(g, s) + 60 > left(); if (g === at2 || there + 20 > left()) continue; /* too late to come back from it: the shift ends there */ if (!go(g, last ? left() - there : 12 + c.r() * 14, 'at work')) continue; at2 = g; n++; c.gauges = (c.gauges || 0) + 1; if (last) break; }
+    if (at2 === s && left() < 160) break;
+  } if (left() > 0) stay(left(), 'at work');
+}
 /** The air of a platform is a loop of its own. Everybody breathes in oxygen and breathes out the same oxygen with carbon tied to it; the
  *  plant takes the carbon off again, most of it by machine and some by leaves while the lamps are on. All in grams of oxygen. */
 const GASP = 17; // what somebody needs for half an hour
