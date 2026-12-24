@@ -209,7 +209,7 @@ fn merge_fields(
 ) -> Object {
     let parent = pick(&base.parent, &ours.parent, &theirs.parent, conflicts);
     let fields = ours.fields.mapped(|index, mine| {
-        if base.fields.same_at(index, &theirs.fields) {
+        if base.fields.shares(index, &theirs.fields) {
             return None;
         }
         let (before, other) = (base.fields.get(index)?, theirs.fields.get(index)?);
