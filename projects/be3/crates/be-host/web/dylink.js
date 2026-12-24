@@ -33,13 +33,26 @@ function named(shim, entries) {
 }
 
 /**
+ * The library named identity, compiled, with the limits of the memory it
+ * imports (null for none): the one this worker or page was handed or fetched
+ * before, which it hands on to the workers it starts (be-wasm-guest-host), or
+ * one fetched now.
+ */
+export async function library(shim, identity, near) {
+    const libraries = (globalThis.be3Libraries ??= new Map());
+    if (!libraries.has(identity)) {
+        libraries.set(identity, await fetchLibrary(shim, identity, near));
+    }
+    return libraries.get(identity);
+}
+
+/**
  * Fetches and compiles the library named identity from beside near, refusing
- * one whose bytes do not hash to its name, with the limits of the memory it
- * imports (null for none). The compile streams, which lets the
- * browser keep the compiled code for the next worker that fetches the same
+ * one whose bytes do not hash to its name. The compile streams, which lets the
+ * browser keep the compiled code for the next page that fetches the same
  * library.
  */
-export async function fetchLibrary(shim, identity, near) {
+async function fetchLibrary(shim, identity, near) {
     const url = new URL(shim.library_file_name(identity), near);
     const response = await fetch(url);
     if (!response.ok) {

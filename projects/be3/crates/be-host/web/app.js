@@ -5,7 +5,8 @@
 // An app is the same bindgen-free wasm that V8 runs natively on every other
 // platform: its only imports are be3:guest/host's (be-wasm-guest-abi), the gpu's,
 // WASI if it uses it, and, when it was linked against libraries, the libraries,
-// which are fetched from beside it and linked to it here (dylink.js). A guest
+// which its spawner hands it compiled, or which are fetched from beside it, and
+// linked to it here (dylink.js). A guest
 // is single-threaded (projects/be3/decisions/guests_are_single_threaded.md), so it starts
 // no thread. A standalone app is instantiated as it is, with the memory it
 // imports or the one it exports (projects/be3/guides/app_libraries.md, "The
@@ -71,7 +72,7 @@ export async function link({ bytes, memory: handed = null, module: app, guest, i
     if (display) await shimModule.start();
     const identities = dylink.libraries(shimModule, app);
     const libraries = await Promise.all(
-        identities.map((identity) => dylink.fetchLibrary(shimModule, identity, import.meta.url)),
+        identities.map((identity) => dylink.library(shimModule, identity, import.meta.url)),
     );
     const modules = [...libraries.map(({ module }) => module), app];
     const first = modules[0];

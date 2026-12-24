@@ -70,7 +70,9 @@ pub async fn run(group: String) -> Result<String, JsValue> {
         }};
     }
     match group.as_str() {
+        // The first comes before the page links a root, which would fetch the libraries itself.
         "rest" => checks![
+            the_libraries_of_linked_instances_are_fetched_once,
             a_frame_waits_for_its_child_and_shows_it,
             a_frame_past_its_deadline_draws_without_the_child_it_waits_for,
             a_root_with_something_to_step_between_frames_wakes_its_page,
@@ -221,6 +223,57 @@ fn shown(done: &FrameDone) -> Result<Vec<LayerId>, String> {
 
 fn check(holds: bool, why: impl FnOnce() -> String) -> Result<(), JsValue> {
     if holds { Ok(()) } else { Err(why().into()) }
+}
+
+/// How often the server was asked for each library a linked guest was handed or fetched.
+async fn libraries_served() -> Result<Vec<u32>, JsValue> {
+    let served = String::from_utf8(fetch("/served").await?).map_err(|error| error.to_string())?;
+    let served = js_sys::JSON::parse(&served)?;
+    let held = js_sys::Reflect::get(&js_sys::global(), &"be3Libraries".into())?;
+    let held: js_sys::Map = held.dyn_into().map_err(|_| "the page holds no libraries")?;
+    let identities: Vec<String> = js_sys::Array::from(&held.keys())
+        .iter()
+        .filter_map(|identity| identity.as_string())
+        .collect();
+    Ok(js_sys::Object::entries(served.unchecked_ref())
+        .iter()
+        .map(|entry| js_sys::Array::from(&entry))
+        .filter(|entry| {
+            let path = entry.get(0).as_string().unwrap_or_default();
+            identities.iter().any(|identity| path.contains(identity))
+        })
+        .map(|entry| entry.get(1).as_f64().unwrap_or_default() as u32)
+        .collect())
+}
+
+/// What the first linked instance fetched, the page hands to the ones it starts after, and they
+/// to the ones they start.
+async fn the_libraries_of_linked_instances_are_fetched_once() -> Result<String, JsValue> {
+    let mut pump = Pump::holding(Holds {
+        instances: INSTANCES + 1,
+        memory: MEMORY + (1 << 30),
+        ..networked()
+    });
+    let start = async |pump: &mut Pump| {
+        pump.run(async {
+            let grant = checks::config(0);
+            let instance = guest::Instance::new(Module::Named(ENTRY.to_owned()), grant);
+            // It starts another linked instance itself, below it.
+            let command = capabilities::command("below files file notes kept");
+            reported(&instance, command).await
+        })
+        .await
+    };
+    let wrote = start(&mut pump).await?;
+    check(wrote == "wrote kept", || format!("it reported {wrote:?}"))?;
+    let before = libraries_served().await?;
+    check(!before.is_empty(), || "no library was served".to_owned())?;
+    start(&mut pump).await?;
+    let after = libraries_served().await?;
+    check(before == after, || {
+        format!("the libraries were served {before:?} times, then {after:?}")
+    })?;
+    Ok("the libraries of linked instances were fetched once".to_owned())
 }
 
 /// A root linked against the app libraries draws through the gpu shim, which serves one a page.

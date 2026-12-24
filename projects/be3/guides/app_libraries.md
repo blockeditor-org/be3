@@ -147,9 +147,13 @@ with, a library could, but nothing asks for it yet.
 
 Natively each library is compiled once per process and shared between the
 isolates of every app as a `v8::CompiledWasmModule` (`Host` in be-wasm-host),
-so later apps compile only themselves. In a browser each worker
-compiles with `WebAssembly.compileStreaming`, which lets the browser cache it;
-the server must serve `.wasm` as `application/wasm` for that.
+so later apps compile only themselves. In a browser the first worker to need a
+library fetches, hashes and compiles it, and hands the `WebAssembly.Module` to
+the page or worker that spawned it, which starts every later guest with the
+libraries it holds (`be3Libraries` in be-host's `web/dylink.js` and
+be-wasm-guest-host's `web.rs`). Each compile is a
+`WebAssembly.compileStreaming`, which lets the browser cache it; the server
+must serve `.wasm` as `application/wasm` for that.
 
 ## The raw app interface
 

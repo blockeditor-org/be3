@@ -64,11 +64,13 @@ export async function launch({ args = [], temporary }) {
 // that sends back each binary message it hears (a page test's network; echo), with how many such
 // sockets opened and closed so far at `/echo-sockets`, as JSON { opened, closed }. A request to
 // `/silent` is never answered, and `/silent-requests` says how many such requests came and how
-// many of their connections closed, as JSON { opened, closed }. It answers { origin, close }, the
+// many of their connections closed, as JSON { opened, closed }. `/served` says how often each file
+// was asked for so far, as JSON by its path. It answers { origin, close }, the
 // origin without its trailing slash.
 export async function serve(directory) {
     const sockets = { opened: 0, closed: 0 };
     const silent = { opened: 0, closed: 0 };
+    const served = {};
     const server = createServer(async (request, response) => {
         const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname));
         if (path === "/echo-sockets") {
@@ -79,6 +81,11 @@ export async function serve(directory) {
         if (path === "/silent-requests") {
             response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
             response.end(JSON.stringify(silent));
+            return;
+        }
+        if (path === "/served") {
+            response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+            response.end(JSON.stringify(served));
             return;
         }
         if (path === "/silent") {
@@ -97,6 +104,7 @@ export async function serve(directory) {
             response.writeHead(403).end();
             return;
         }
+        served[path] = (served[path] ?? 0) + 1;
         try {
             const body = await readFile(file);
             response.writeHead(200, {
