@@ -4,9 +4,10 @@ const UNSENT: &str = "#host.menu.unsent";
 const LIST: &str = "Dialog \"Unsent edits\"";
 const QUESTION: &str = "AlertDialog \"Discard edits?\"";
 
-/// Ada shares a workspace with Dev, who types in a text in it, and types on offline while Ada
-/// lowers Dev to a viewer: back online, Dev's edits are refused and set aside among the unsent
-/// edits, which the host menu lists by the blocks a person knows, and which Dev may restore only once Ada made Dev an editor again. Discard asks first, and Escape
+/// Ada shares a workspace with Dev, who types in a text in it, and offline types on and renames
+/// the workspace while Ada lowers Dev to a viewer: back online, Dev's edits are refused and set aside among the unsent
+/// edits, which the host menu lists by the blocks a person knows, what each holds folded into
+/// its row, and which Dev may restore only once Ada made Dev an editor again. Discard asks first, and Escape
 /// cancels the question and leaves the list open; Restore sends them again, and set aside once
 /// more, Discard confirmed discards them. With no row left, the menu's entry goes too.
 #[test]
@@ -59,15 +60,23 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     host.type_text(" ahead");
     host.synced();
 
-    // Offline, Dev types on, while Ada lowers Dev to a viewer.
+    // Offline, Dev types on and renames the workspace, while Ada lowers Dev to a viewer.
     host.offline();
     host.type_text(" of time");
+    host.run(&["click", "TreeItem \"Team\"", "right"]);
+    host.click("#file-tree.section.rename");
+    host.wait("TextInput \"Name\" value=\"Team\" focused");
+    host.key("ctrl+a");
+    host.type_text("Crew");
+    host.key("Enter");
+    host.wait("TreeItem \"Crew\"");
     host.run(&["settle"]);
-    set_access(&mut ada_device, "Can view");
+    set_access(&mut ada_device, "Team", "Can view");
 
-    // Back online, Dev's edits are refused and set aside, and the host menu lists the one block
-    // Dev edited, not the workspace, whose search index the text's words were written to. It may
-    // not be restored while Dev may not edit it.
+    // Back online, Dev's edits are refused and set aside, and the host menu lists them by the
+    // blocks a person knows: the text, and the workspace, under the name the server has. It is
+    // listed for Dev's rename: what the server refused of its search index is no edit of Dev's.
+    // Neither may be restored while Dev may not edit it.
     host.online();
     host.synced();
     open_list(&mut host);
@@ -75,19 +84,29 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     host.crop(LIST);
     host.snapshot("edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent");
     let rows = rows(&mut host);
-    assert_eq!(rows.len(), 1, "only the text is listed: {rows:?}");
+    assert_eq!(
+        rows.len(),
+        2,
+        "the text and the workspace are listed: {rows:?}"
+    );
+    for name in ["Team", "Notes"] {
+        assert!(
+            host.tree().contains(&format!("Label value=\"{name}\"")),
+            "{name} is listed by its name"
+        );
+    }
     assert!(
-        host.tree().contains("Label value=\"Notes\""),
-        "it is listed by its name"
+        !host.shown("Untitled"),
+        "nothing a block holds is listed of its own"
     );
     assert_eq!(
         host.count("Button \"Restore\" disabled #unsent."),
-        1,
-        "a viewer may not restore it"
+        2,
+        "a viewer may restore neither"
     );
 
-    // Made an editor again, Dev may restore it, which the list says as it is.
-    set_access(&mut ada_device, "Can edit");
+    // Made an editor again, Dev may restore them, which the list says as it is.
+    set_access(&mut ada_device, "Team", "Can edit");
     host.wait("Label value=\"You can edit it again\"");
     for row in &rows {
         host.wait(&format!("Button \"Restore\" #unsent.{row}.restore"));
@@ -111,6 +130,7 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     close_list(&mut host);
     ada_device.synced();
     ada_device.wait("Label value=\"Plan ahead of time\"");
+    ada_device.wait("TreeItem \"Crew\"");
 
     // Set aside again, and confirmed, Discard discards a row's edits: nothing is left, and Ada
     // never sees them.
@@ -119,7 +139,7 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     host.key("ctrl+End");
     host.type_text(" again");
     host.run(&["settle"]);
-    set_access(&mut ada_device, "Can view");
+    set_access(&mut ada_device, "Crew", "Can view");
     host.online();
     host.synced();
     open_list(&mut host);
@@ -167,9 +187,9 @@ fn rows(host: &mut HostTest) -> Vec<String> {
         .collect()
 }
 
-/// Ada sets Dev's access to the workspace Team to `level` in its share dialog.
-fn set_access(ada: &mut HostTest, level: &str) {
-    ada.run(&["click", "TreeItem \"Team\"", "right"]);
+/// Ada sets Dev's access to `workspace` to `level` in its share dialog.
+fn set_access(ada: &mut HostTest, workspace: &str, level: &str) {
+    ada.run(&["click", &format!("TreeItem \"{workspace}\""), "right"]);
     ada.click("#file-tree.section.share");
     ada.wait("Label value=\"Dev\"");
     ada.click("ComboBox \"Access\"");

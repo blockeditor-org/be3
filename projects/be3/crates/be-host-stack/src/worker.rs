@@ -2594,7 +2594,20 @@ async fn drain_outbox(
     {
         return true;
     }
-    match peer.drain(|_| false).await {
+    let moves = peer.moves();
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .search
+        .sending = moves;
+    let drained = peer.drain(|_| false).await;
+    // The mirror shows what became of them before the loop indexes again.
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .search
+        .sent();
+    match drained {
         Ok(drained) => {
             // A change that failed, or that the server refused for now, is kept: it goes again
             // on what may let it through (`Tasks::drain_missed`), not only at `OUTBOX_RETRY`.
@@ -2925,22 +2938,31 @@ fn let_index_writes_go(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) {
         return;
     }
     for unsent in peer.unsent() {
-        // One the server never had is part of making its workspace, and restored with it.
-        let Some(root) = unsent.belongs_to else {
+        let index = unsent.block;
+        let Some(root) = unsent.belongs_to.filter(|_| is_index(peer, index)) else {
             continue;
         };
-        if !is_index(peer, unsent.block) || peer.uncreated(unsent.block) {
+        // One made with its workspace is restored with it.
+        if peer.uncreated(root) {
             continue;
         }
-        if let Err(error) = peer.discard_derived(unsent.block) {
+        let made = peer.uncreated(index);
+        if let Err(error) = peer.discard_derived(index) {
             eprintln!("be-host: could not let go of what a search index was refused: {error}");
         }
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let may_edit = held
+        let access = held
             .graph
             .get(root)
-            .is_some_and(|node| node.access.can_edit());
-        held.search.write_refused(root, may_edit);
+            .map_or(Access::default(), |node| node.access);
+        if made {
+            let _ = peer.forget_cached(index);
+            held.graph.forget(index);
+            held.search.give_up(root, access);
+        } else if !held.search.write_refused(root, access.can_edit()) {
+            let why = unsent.refused;
+            eprintln!("be-host: a search index was refused again: {why:?}");
+        }
     }
 }
 
@@ -4446,9 +4468,15 @@ async fn apply(
             };
             let settled = {
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                if taken && moved.is_ok() {
-                    let from = known.and_then(|summary| summary.parent);
-                    super::search::block_moved(&mut held, block, from, Some(parent));
+                let from = known.and_then(|summary| summary.parent);
+                match (&moved, taken) {
+                    (Ok(()), true) => {
+                        super::search::block_moved(&mut held, block, from, Some(parent));
+                    }
+                    (Ok(()), false) => {
+                        held.search.sending.entry(block).or_insert(from);
+                    }
+                    (Err(_), _) => {}
                 }
                 held.graph.settle(block)
             };
@@ -4527,6 +4555,7 @@ async fn apply(
                         .iter()
                         .filter(|unsent| unsent.block == block)
                         .any(|unsent| unsent.refused.is_none() || !unsent.access.can_view());
+                    let moved = peer.moved_from(block).is_some();
                     let discarded = peer.discard_unsent(block);
                     if lost && discarded.is_ok() {
                         replicas.stop_keeping(block);
@@ -4534,6 +4563,9 @@ async fn apply(
                     }
                     replicas.not_appended((peer, shared), block);
                     set_marked(shared, block, peer.discarded(block));
+                    if moved {
+                        shown_as_refused(peer, shared, block);
+                    }
                     (discarded, Vec::new())
                 }
             };
@@ -4542,6 +4574,7 @@ async fn apply(
             }
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.reach_dirty.insert(block);
+            held.search.look_over_held_back();
             if let Err(error) = done {
                 held.error = Some(error.to_string());
             }
