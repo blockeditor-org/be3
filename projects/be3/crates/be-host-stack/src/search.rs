@@ -3,7 +3,7 @@
 //!
 //! **Indexing.** A head this device's session moved (`Host::status` while it owns the session)
 //! queues its block (`Searching::dirty`), as do its import (`Searching::sealed`) and its going
-//! under another root, or under one at last (`Searching::block_moved`). Each round of the worker's loop (`step`) takes the
+//! under another root (`block_moved`), or under one at last (`release_detached`). Each round of the worker's loop (`step`) takes the
 //! queued blocks whose root it may edit, reads their documents' text with `search-text` and
 //! the block's name from the mirror, and hands each
 //! index one batch in a task (`write`), which applies it to the index's local head and seals
@@ -341,7 +341,8 @@ pub struct Searching {
     /// does not hold, which `Owner::Search` asks it for: queued again once it is listed.
     unplaced: BTreeMap<Uuid, Uuid>,
     /// Blocks queued while detached, by the detached block they are or are under: queued again
-    /// once this device places that (`block_moved`).
+    /// once that is placed, by this device (`block_moved`) or as the mirror hears
+    /// (`release_detached`).
     detached: HashMap<Uuid, BTreeSet<Uuid>>,
     /// Blocks of `dirty` the mirror was asked for so they can be placed (`unplaced`) and lists
     /// now: it is asked for them until they are indexed.
@@ -420,20 +421,22 @@ impl Searching {
         self.dirty.insert(block);
     }
 
-    /// Keeps `block`, under the detached `top`, until that is placed (`block_moved`).
+    /// Keeps `block`, under the detached `top`, until that is placed (`detached`).
     fn wait_for_a_root(&mut self, top: Uuid, block: Uuid) {
         self.forget(block);
         self.detached.entry(top).or_default().insert(block);
     }
 
-    /// Queues `block`, which this device moved, and what is `below` it: their index is that of
-    /// the root they are under now. What waited for `block` to be placed is queued with them, as
-    /// the mirror lets go of a detached tree.
-    pub(crate) fn block_moved(&mut self, block: Uuid, below: impl IntoIterator<Item = Uuid>) {
-        self.dirty.insert(block);
-        self.dirty.extend(below);
-        self.dirty
-            .extend(self.detached.remove(&block).into_iter().flatten());
+    /// Queues again what waited for a detached block (`detached`) that is `placed` now.
+    fn release_detached(&mut self, placed: impl Fn(Uuid) -> bool) {
+        let dirty = &mut self.dirty;
+        self.detached.retain(|top, blocks| {
+            let placed = placed(*top);
+            if placed {
+                dirty.extend(std::mem::take(blocks));
+            }
+            !placed
+        });
     }
 
     /// Queues a block an entry of whose log, at `seq`, the server redacted: its document goes.
@@ -566,6 +569,12 @@ impl Searching {
                 Some((asked.clone(), shown))
             })
             .collect()
+    }
+
+    /// Whether `top` was looked at while detached (`detached`).
+    #[cfg(test)]
+    pub(crate) fn waits_to_be_placed(&self, top: Uuid) -> bool {
+        self.detached.contains_key(&top)
     }
 
     /// A search's answer as the page reads it (`crate::searched`).
@@ -1155,6 +1164,45 @@ fn place(graph: &Graph, block: Uuid) -> Place {
     Place::Skip
 }
 
+/// The root of what is directly under `parent`.
+fn root_under(graph: &Graph, parent: Option<BlockParent>) -> Option<Uuid> {
+    let Some(BlockParent::Block(parent)) = parent else {
+        return None;
+    };
+    match place(graph, parent) {
+        Place::Root(root) => Some(root),
+        Place::Skip if graph.get(parent)?.parent == Some(BlockParent::Root) => Some(parent),
+        _ => None,
+    }
+}
+
+/// Queues `block`, which this device moved, and what the mirror holds below it, once the move
+/// is taken: their index is that of the root they are under now, so nothing is queued while that
+/// is the same. What waited for `block` to be placed is queued too, as the mirror lets go of a
+/// detached tree.
+pub(crate) fn block_moved(
+    held: &mut Shared,
+    block: Uuid,
+    from: Option<BlockParent>,
+    to: Option<BlockParent>,
+) {
+    let (graph, search) = (&held.seen.graph, &mut held.search);
+    if let Some(waited) = search.detached.remove(&block) {
+        search.dirty.extend(waited);
+    }
+    let root = root_under(graph, to);
+    if root.is_some() && root == root_under(graph, from) {
+        return;
+    }
+    let mut seen = HashSet::from([block]);
+    let mut pending = vec![block];
+    while let Some(above) = pending.pop() {
+        let children = graph.below(BlockParent::Block(above)).map(|node| node.id);
+        pending.extend(children.filter(|child| seen.insert(*child)));
+    }
+    search.dirty.extend(seen);
+}
+
 /// How far up `place` and `missing_above` look: deeper than any tree a person makes, and a bound on a
 /// cycle the mirror holds for a moment.
 const PLACE_DEPTH: usize = 256;
@@ -1400,6 +1448,12 @@ async fn index(
                 |missing| graph.ready(GraphQuery::Block(missing)),
                 |block, missing| view_starts_below(graph, block, missing),
             );
+            // Not while a move made here may yet be refused, which the mirror shows already.
+            state.search.release_detached(|top| {
+                !matches!(place(graph, top), Place::Detached(_) | Place::Unknown)
+                    && !graph.changing(top)
+                    && !peer.has_structural(top)
+            });
         }
         if held.search.dirty.is_empty() && held.search.gathered.is_empty() {
             let settles = match held.search.writing.is_empty() {
@@ -2698,10 +2752,15 @@ async fn head_of<S: ObjectStore>(peer: &Peer<S>, index: Uuid) -> Option<CommitId
         }
         (true, local, remote) => remote.or(local),
     };
-    if known.is_some() {
-        return known;
+    match known {
+        // Without the server, the newest this device can read: what it writes on that meets what
+        // others wrote as a diverged block, and what it holds is found meanwhile.
+        Some(known) if !peer.is_attached() && !peer.holds(known) => {
+            peer.held_head(index).or(Some(known))
+        }
+        Some(known) => Some(known),
+        None => peer.newest_head(index).await.ok().flatten(),
     }
-    peer.newest_head(index).await.ok().flatten()
 }
 
 async fn load<S: ObjectStore>(
@@ -2898,21 +2957,24 @@ pub async fn write<S: ObjectStore>(
     // Only the first attempt compacts: one on a newer head, after the one tried was let go
     // of, writes just the batch.
     let first = std::cell::Cell::new(true);
-    on_newer_heads(
-        head,
-        |head| {
-            write_at(
-                peer,
-                index,
-                head,
-                batch.clone(),
-                first.replace(false).then_some((now, bytes)),
-            )
-        },
-        || server_head(peer, index),
-    )
-    .await
-    .map(Some)
+    let write = |head| {
+        write_at(
+            peer,
+            index,
+            head,
+            batch.clone(),
+            first.replace(false).then_some((now, bytes)),
+        )
+    };
+    let written = on_newer_heads(head, write, || server_head(peer, index)).await;
+    if let Err(Unwritten::Unreachable(_)) = written
+        // The connection went meanwhile: written on what this device holds, as offline.
+        && let Some(held) = head_of(peer, index).await
+        && held != head
+    {
+        return write(held).await.map(Some);
+    }
+    written.map(Some)
 }
 
 /// Compacts the index at `head`, this device's last write to it, when a batch's compaction,
