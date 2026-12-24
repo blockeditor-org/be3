@@ -226,8 +226,11 @@ mod on_e_paper_the_root_shows_white_where_its_session_shows_nothing;
 mod on_e_paper_what_a_person_does_in_a_chat_and_the_files_is_drawn_once;
 mod on_e_paper_what_a_person_does_on_a_canvas_is_drawn_once_and_ink_keeps_up_with_the_pen;
 mod on_e_paper_what_a_person_does_with_a_text_is_drawn_once;
+mod on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_in_more_orders_it_lands_in;
 mod on_e_paper_work_in_a_chat_and_the_files_is_drawn_once_whatever_order_it_lands_in;
+mod on_e_paper_work_in_a_text_is_drawn_once_in_more_orders_it_lands_in;
 mod on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in;
+mod on_e_paper_work_on_a_canvas_is_drawn_once_in_more_orders_it_lands_in;
 mod on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in;
 mod opening_a_document_again_takes_few_passes_of_the_root;
 mod opens_a_block_its_files_open;
@@ -691,6 +694,17 @@ fn epaper(seed: Option<u64>) -> HostTest {
     });
     host.run(&["holds", "within-frame"]);
     host
+}
+
+/// Does `work` on the e-paper tablet under each of `seeds`, whose schedule steps the apps and hands
+/// on what they send in an order of its own.
+fn on_e_paper_in_the_orders_of(seeds: std::ops::RangeInclusive<u64>, work: fn(&mut HostTest)) {
+    for seed in seeds {
+        eprintln!("seed {seed}");
+        let mut host = epaper(Some(seed));
+        work(&mut host);
+        host.close();
+    }
 }
 
 /// What a person does with a text and the panes around it, each settling at once on an e-paper

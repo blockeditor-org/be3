@@ -794,10 +794,12 @@ impl Runner {
         }
         .downward(|layer, layer_frame| layer.framed(&mut frame, &output, layer_frame));
         if !self.unpresented {
-            capture_for(&mut self.layers, WindowId::MAIN, || rendering.capture());
+            capture_for(&mut self.layers, (WindowId::MAIN, false), || {
+                rendering.capture()
+            });
         }
         for beside in self.beside.iter_mut().filter(|beside| !beside.unpresented) {
-            beside.capture(&mut self.layers);
+            beside.capture(&mut self.layers, false);
         }
         let closing = output.close_requested || self.closing;
         self.shown = layered;
@@ -823,7 +825,7 @@ impl Runner {
             others = true;
             again |= beside.present();
             if !beside.unpresented {
-                beside.capture(&mut self.layers);
+                beside.capture(&mut self.layers, true);
             }
         }
         // Main presents whenever it is asked, as for a window uncovered, unless only another
@@ -838,7 +840,9 @@ impl Runner {
         let main_again = rendering.present(background);
         if !main_again {
             self.unpresented = false;
-            capture_for(&mut self.layers, WindowId::MAIN, || rendering.capture());
+            capture_for(&mut self.layers, (WindowId::MAIN, true), || {
+                rendering.capture()
+            });
         }
         again | main_again
     }
@@ -895,9 +899,9 @@ impl Beside {
     }
 
     /// Hands the layers that want it what the window shows, once it is drawn.
-    fn capture(&mut self, layers: &mut [Box<dyn Layer>]) {
+    fn capture(&mut self, layers: &mut [Box<dyn Layer>], drawn: bool) {
         if let Some(renderer) = &mut self.renderer {
-            capture_for(layers, self.window, || renderer.capture());
+            capture_for(layers, (self.window, drawn), || renderer.capture());
         }
     }
 }
@@ -909,15 +913,16 @@ fn services<'a>(
     Below { layers, platform }
 }
 
-/// Hands the layers that want what `window` shows its `capture`, taken only for them.
+/// Hands the layers that want what `window` shows, `drawn` anew or not, its `capture`, taken only
+/// for them.
 fn capture_for(
     layers: &mut [Box<dyn Layer>],
-    window: WindowId,
+    (window, drawn): (WindowId, bool),
     capture: impl FnOnce() -> Option<Capture>,
 ) {
     let wanting = layers
         .iter_mut()
-        .filter(|layer| layer.wants_capture(window));
+        .filter(|layer| layer.wants_capture(window, drawn));
     let mut wanting = wanting.peekable();
     if wanting.peek().is_none() {
         return;

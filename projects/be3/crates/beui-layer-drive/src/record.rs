@@ -88,6 +88,12 @@ impl Recording {
         })
     }
 
+    /// Whether it wants the picture of a frame that drew the window anew, or did not: only a
+    /// drawn one can differ from the last, once there is one to compare it with.
+    pub(crate) fn wants(&self, drawn: bool) -> bool {
+        drawn || self.previous.is_none()
+    }
+
     /// Follows the input a frame takes in, as the platform's would reach the panel's pacing.
     pub(crate) fn delivered(&mut self, incoming: &[Incoming]) {
         self.held |= !self.pressed.is_empty();
@@ -149,6 +155,7 @@ impl Recording {
         let turned = std::mem::take(&mut self.turned);
         let pen = std::mem::take(&mut self.pen);
         self.scale = scale;
+        self.frames += 1;
         // A frame not captured (nothing drawn) still counts for when input was held and let go.
         if let Some(missed) = self.next.take() {
             self.line(missed, 0, None, None);
@@ -207,7 +214,6 @@ impl Recording {
         let Some(next) = self.next.take() else {
             return;
         };
-        self.frames += 1;
         let grey = Grey::of(capture);
         let (changed, bounds) = match &self.previous {
             Some(previous) if previous.width == grey.width && previous.height == grey.height => {
