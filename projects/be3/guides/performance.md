@@ -239,8 +239,7 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
 - On the page the root starts those apps too, once it linked. Chromium keeps the compiled code of a
   module fetched from the bundle only if it compiled as it streamed (`WebAssembly.compileStreaming`),
   so the host, the root, the libraries and every app are compiled so. The service worker (`web/sw.js`)
-  hands the page each answer as it arrives and keeps it meanwhile, unless a kept one could stand in
-  for it if it is cut short.
+  hands the page each file as it arrives and keeps it meanwhile, under its hash.
 - An app with no editors open idles in the root's pool, wanting no frames, and stops after
   `IDLE_TIMEOUT` (30 s, `be_sdk_root::stop_idle_apps`); an editor of it opened meanwhile finds it
   running. Apps it idles count as in use until they stop. While the system is short of memory

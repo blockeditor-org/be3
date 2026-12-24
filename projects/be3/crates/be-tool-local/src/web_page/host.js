@@ -89,6 +89,12 @@ import { prepare } from "./app.js";
                 return { worker, channel };
             }
 
+            // The build this page is of. While it is open sw.js keeps that build's files, and once the
+            // host settled that build is the one opened without a network.
+            const build = new URL("./", document.baseURI).href;
+            navigator.locks?.request(`be-host-build ${build}`, { mode: "shared" }, () => new Promise(() => {}));
+            globalThis.beSettled = () => navigator.serviceWorker?.controller?.postMessage({ settled: build });
+
             try {
                 if (!self.crossOriginIsolated) {
                     throw new Error(

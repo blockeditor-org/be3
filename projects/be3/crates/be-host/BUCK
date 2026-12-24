@@ -1,6 +1,6 @@
 load("@root//projects/be3/buck:packages.bzl", "app_packages")
 load("@root//projects/be3/buck/android:defs.bzl", "android_apk")
-load("@root//projects/be3/buck/program:defs.bzl", "bundle_hashes", "program")
+load("@root//projects/be3/buck/program:defs.bzl", "program")
 load("@root//projects/be3/buck/program:drive.bzl", "headless", "page_test", "web_host_test")
 load("@root//projects/be3/buck/wasm:defs.bzl", "wasi_program_module", "web_library")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package", "cargo_test")
@@ -59,14 +59,6 @@ program(
     modules = ["//{}:module".format(package) for package in app_packages()],
 )
 
-# Every app file's SHA-256 (app-hashes.json), which the web bundle carries, so a
-# deployed release lists them beside its apps: `be` checks each app it downloads
-# from data/BUILD/web/ against it (projects/be3/guides/apps/runtime.md, "Headless").
-bundle_hashes(
-    name = "app-hashes",
-    dir = ":apps",
-)
-
 # What CI ships per platform: be-host under cargo's name; the apps ship
 # once, from :apps, and the server from //projects/be3/crates/be-server-bin:dist.
 program(
@@ -81,7 +73,9 @@ program(
 # The web bundle: be-host for wasi and the gpu shim for wasm32, each through
 # wasm-bindgen, the generated HTML page, shims in web/, and the apps. :web-dist is CI's,
 # without them. `./scripts/buck run //projects/be3/crates/be-host:web` serves it here with
-# Caddy, with be-server behind it (web/serve.sh).
+# Caddy, with be-server behind it (web/serve.sh). Its hashes.json lists every file: its service
+# worker keeps each under its hash, and `be` checks each app it downloads from a deployed
+# release's data/BUILD/web/ against it (projects/be3/guides/apps/runtime.md, "Headless").
 wasi_program_module(
     name = "web-module",
     library = ":be-host",
@@ -120,7 +114,8 @@ program(
     app_types = ["//{}:types".format(package) for package in app_packages()],
     bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
     data = ["//{}:data".format(package) for package in app_packages()],
-    files = web_files + [":app-hashes"],
+    files = web_files,
+    hashes = True,
     index = True,
     linked = roots,
     manifests = ["//{}:manifest".format(package) for package in app_packages()],
@@ -142,6 +137,7 @@ program(
     name = "web-dist",
     bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
     files = web_files,
+    hashes = True,
     linked = roots,
     manifests = [],
     modules = [],
@@ -307,6 +303,32 @@ page_test(
     },
 )
 
+# What the service worker keeps of two builds deployed one after the other: the real sw.js, in a
+# worker the page can have settle a build, keep nothing more or know no Web Locks.
+page_test(
+    name = "kept-web-test",
+    files = {
+        "data/one/web/build-info.json": "web-test/kept/one/build-info.json",
+        "data/one/web/changed.txt": "web-test/kept/one/changed.txt",
+        "data/one/web/hashes.json": "web-test/kept/one/hashes.json",
+        "data/one/web/shared.txt": "web-test/kept/shared.txt",
+        "data/two/web/build-info.json": "web-test/kept/two/build-info.json",
+        "data/two/web/changed.txt": "web-test/kept/two/changed.txt",
+        "data/two/web/hashes.json": "web-test/kept/two/hashes.json",
+        "data/two/web/mixed.txt": "web-test/kept/two/mixed.txt",
+        "data/two/web/new.txt": "web-test/kept/two/new.txt",
+        "data/two/web/shared.txt": "web-test/kept/shared.txt",
+        "build-info.json": "web-test/kept/build-info.json",
+        "hashes.json": "web-test/kept/hashes.json",
+        "here.html": "web-test/kept/page.html",
+        "index.html": "web-test/kept/index.html",
+        "one.html": "web-test/kept/one/page.html",
+        "sw-under-test.js": "web/sw.js",
+        "sw.js": "web-test/kept/sw.js",
+        "two.html": "web-test/kept/two/page.html",
+    },
+)
+
 # be-root shows the workspace on the page: its canvas and its apps' screens.
 web_host_test(
     name = "workspace-web-host-test",
@@ -361,6 +383,15 @@ web_host_test(
     caddyfile = ":Caddyfile",
     server = "//projects/be3/crates/be-server-bin:bin",
     test = "web-test/a_page_starts_its_root_and_block_stack_alongside_its_host.mjs",
+)
+
+# A build whose host settled is kept whole, so its next start asks the network for no module.
+web_host_test(
+    name = "kept-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_build_is_kept_once_its_host_settled.mjs",
 )
 
 # A preview's picture crosses from its app's worker to its placer's, and is read back once to be

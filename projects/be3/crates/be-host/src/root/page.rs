@@ -533,3 +533,16 @@ impl beui::native::painting::Paints for Painted {
         Some(beui_root_painting::compose(&painted, super::painting::kept))
     }
 }
+
+/// Tells the page that the host settled for the first time (host.js's `beSettled`): it asked for
+/// every file a start needs, so its build can be the one kept for starting without a network
+/// (`web/sw.js`).
+pub(super) fn settled() {
+    let settled = web_sys::js_sys::Reflect::get(&web_sys::js_sys::global(), &"beSettled".into());
+    if let Some(settled) = settled
+        .ok()
+        .and_then(|settled| settled.dyn_into::<web_sys::js_sys::Function>().ok())
+    {
+        let _ = settled.call0(&wasm_bindgen::JsValue::UNDEFINED);
+    }
+}

@@ -6,7 +6,7 @@
 //! `data/BUILD/web/` on the mirror, a file at a time and only as discovery reads it. No app's
 //! wasm, manifest, list or hash is compiled into `be`, so an app changing never relinks it: its
 //! `build-info.json`, which ships beside it as be-host's ships beside be-host, names the
-//! release's apps and the SHA-256 of their `app-hashes.json` (`be_lib_build_id::ReleaseApps`,
+//! release's apps and the SHA-256 of their `hashes.json` (`be_lib_build_id::ReleaseApps`,
 //! written by `./scripts/deploy`). That list must hash to it, and each file to what the list
 //! says, so `be` reads only the apps of the build it was downloaded with, whatever the mirror
 //! serves later. Each is kept in `be`'s cache under its hash, so the next run reads it from
@@ -20,7 +20,7 @@ use be_lib_build_id::ReleaseApps;
 use be_lib_sha256::sha256;
 
 /// The file a release lists its apps' hashes in, beside them.
-pub const HASHES: &str = "app-hashes.json";
+pub const HASHES: &str = "hashes.json";
 
 /// Serves the apps to `be_host_staged` from the release `be`'s `build-info.json`
 /// names, cached under `cache`; a build that was not deployed reads the apps staged beside it,

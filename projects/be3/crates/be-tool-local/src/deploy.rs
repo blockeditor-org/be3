@@ -472,7 +472,7 @@ struct Release {
 }
 
 /// Where the web bundle `web` will be on the mirror, the apps `be` downloads a host app from,
-/// and the SHA-256 of its `app-hashes.json`, which lists every app file's
+/// and the SHA-256 of its `hashes.json`, which lists every file's
 /// (projects/be3/guides/apps/runtime.md, "Headless"). Every file the list names must be in the bundle with
 /// that hash, or a deployed `be` would refuse it.
 fn release_apps(
@@ -480,7 +480,7 @@ fn release_apps(
     build: &str,
     mirror: &str,
 ) -> Result<be_lib_build_id::ReleaseApps, String> {
-    let path = web.join("app-hashes.json");
+    let path = web.join("hashes.json");
     let listed =
         std::fs::read(&path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let hashes: std::collections::BTreeMap<String, String> = serde_json::from_slice(&listed)

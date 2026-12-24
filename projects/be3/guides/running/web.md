@@ -190,8 +190,17 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
   natively it keeps in `host.sqlite3` itself, not the stack's.
 - Every context counts the monotonic clock from `performance.timeOrigin`, so an `Instant` means
   the same time in the page and the worker.
-- `web/sw.js`, the service worker, keeps what the page fetched (network first, except `/api` and
-  `/auth`; a network silent for 3 s gets the kept answer), so a page opened once opens offline.
+- `web/sw.js`, the service worker, keeps the files a page asked for, each under the SHA-256 the
+  bundle's `hashes.json` lists and checked against it, so a new build fetches only the files that
+  changed. The page itself comes from the network, or after 3 s of silence from the build that is
+  kept. A build becomes the kept one, its page and its list in one entry, once its host settled for
+  the first time (`beSettled`) and every file it asked for, and every one the kept build before it
+  had used, is there; a build with a file that could not be kept is forgotten until its page is
+  opened again. Then what is listed neither by it nor by a build whose page is open goes, which the
+  worker tells from the Web Lock each page holds on its build (host.js).
+  A new build's worker waits until no page is open (no `skipWaiting`): replacing the old one under
+  a loading page could leave a request of it unanswered for good.
+  `//projects/be3/crates/be-host:kept-web-test` holds it to this.
 - Push notifications (projects/be3/plans/deferred/notifications_on_a_device.md). The browser decrypts a Web Push payload before
   `sw.js` sees it, so the worker holds a `PushMessage`'s bytes, never a key.
   - *Showing.* The worker asks every open window to open the push (`web/push.js`, bound in

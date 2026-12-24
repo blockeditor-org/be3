@@ -1,11 +1,16 @@
-// The service worker that opens the host without a network.
+// The service worker that opens the host without a network, and fetches of a new build only what
+// changed.
 //
-// Every request of the page's own origin, apart from the server's (/api and
-// /auth), goes to the network first, so an online page always gets what is
-// deployed, and each answer is kept. When the network fails, the kept answer
-// is served instead: the page, the module, the shims and every app the host
-// loaded before. A kept answer carries its headers, so the page is still
-// cross-origin isolated when it comes from here.
+// A page's own requests of a build (the bundle: hashes.json lists every file of it with its
+// SHA-256) are answered from what is kept under that hash, whichever build it was fetched for, and
+// each file fetched is kept once its bytes are found to hash to it. The build a page belongs to is
+// named by its base: /data/BUILD/web/ when deployed, else the page's own directory.
+//
+// One build is `kept`: the one opened without a network, its page and its list together. The page
+// says once its host settled (host.js); if everything a start of it needs is kept by then, its
+// build becomes the kept one, and what neither it nor a build an open page belongs to lists is
+// deleted. Until then a page closed partway leaves the build kept before it whole. An answer
+// carries its headers, so the page is still cross-origin isolated when it comes from here.
 //
 // The page registers this with the page's own directory as its scope
 // (host.js), which is what it has to cover to answer for the page itself: the
@@ -14,17 +19,24 @@
 // (projects/be3/guides/hosting.md, The CDN).
 
 const CACHE = "be-host";
+const SCOPE = self.registration.scope;
+// What entries are kept under: a file by its hash, one asked for and not kept yet by its hash too, a
+// build by its base, and the kept build.
+const fileKey = (hash) => `${SCOPE}?file=${hash}`;
+const missingKey = (hash) => `${SCOPE}?missing=${hash}`;
+const buildKey = (base) => `${base}?build`;
+const KEPT = `${SCOPE}?kept`;
+const HASHES = "hashes.json";
+// Written as the build is deployed, so it is in no list of hashes: a build holds it itself.
+const BUILD_INFO = "build-info.json";
 
-// The page itself is kept at once: the load that registered this worker
-// fetched it before there was anything to keep it.
-self.addEventListener("install", (event) => {
-    self.skipWaiting();
-    event.waitUntil(caches.open(CACHE).then((cache) => cache.add(self.registration.scope)));
-});
-
+// The first worker takes the page that registered it. A later build's waits, as workers do, until no
+// page is open: one that took over a page as it loaded left what that had asked the old worker for
+// unanswered, and the page waited for good.
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-function kept(request) {
+// The server's own paths, and other origins, are never answered here.
+function answers(request) {
     if (request.method !== "GET" || request.headers.has("range")) {
         return false;
     }
@@ -35,60 +47,241 @@ function kept(request) {
     return !(url.pathname.startsWith("/api") || url.pathname === "/auth" || url.pathname.startsWith("/auth/"));
 }
 
-// How long the network may stay silent before a kept answer is served, as on
-// a connection that is up but passes nothing: the fetch goes on and keeps what
-// it gets for the next load.
-const PATIENCE = 3000;
+// A deployed build's directory, whose files never change.
+const DEPLOYED = /^\/data\/[^/]+\/web\//;
+const deployed = (base) => DEPLOYED.test(new URL(base).pathname);
 
-async function keptAnswer(cache, request) {
-    const found = await cache.match(request, { ignoreVary: true });
-    if (found || request.mode !== "navigate") {
-        return found;
-    }
-    // An address the page was opened at with other parameters still finds the
-    // page.
-    return cache.match(request, { ignoreSearch: true, ignoreVary: true });
+// The base of the build the file at `url` belongs to.
+function baseOf(url) {
+    const directory = url.pathname.match(DEPLOYED);
+    return directory ? new URL(directory[0], url).href : SCOPE;
 }
 
-async function answer(event) {
-    const { request } = event;
-    const cache = await caches.open(CACHE);
-    // A deployed build's own files are under /data/BUILD and never change, so
-    // a kept one is served without asking. Any other file of the bundle's root
-    // keeps its name across builds and is revalidated, since the browser's
-    // cache would otherwise mix two builds' module and glue.
-    const immutable = new URL(request.url).pathname.startsWith("/data/");
-    const found = await keptAnswer(cache, request);
-    if (immutable && found) {
-        return found;
+async function read(cache, key) {
+    const found = await cache.match(key);
+    return found ? found.json() : null;
+}
+
+// The builds pages belong to, by base, as kept under `buildKey`: { base, page, headers, info,
+// hashes }, or null for one whose page this never answered.
+const builds = new Map();
+
+function build(cache, base) {
+    if (!builds.has(base)) {
+        builds.set(base, read(cache, buildKey(base)));
     }
-    const fetched = fetch(request, immutable ? {} : { cache: "no-cache" }).then((response) => {
+    return builds.get(base);
+}
+
+// A build not kept (no room) is held for as long as this worker runs.
+async function keepBuild(cache, held) {
+    builds.set(held.base, Promise.resolve(held));
+    await cache.put(buildKey(held.base), Response.json(held)).catch(() => {});
+}
+
+async function forgetBuild(cache, base) {
+    builds.set(base, Promise.resolve(null));
+    await cache.delete(buildKey(base));
+}
+
+// Reads the build of a page the network answered with, unless `late()`: a kept page was answered
+// meanwhile. One without a list is answered from the network alone.
+async function arrived(cache, response, late) {
+    const page = await response.text();
+    const base = new URL(page.match(/<base href="([^"]*)"/)?.[1] ?? "./", SCOPE).href;
+    if (deployed(base) && (await build(cache, base))) {
+        return;
+    }
+    const file = async (name) => {
+        const answer = await fetch(base + name, { cache: "no-cache" });
+        if (!answer.ok) {
+            throw new Error(`${base}${name} could not be fetched: ${answer.status}`);
+        }
+        return answer;
+    };
+    try {
+        const [hashes, info] = await Promise.all([
+            file(HASHES).then((answer) => answer.json()),
+            file(BUILD_INFO).then((answer) => answer.text()),
+        ]);
+        if (!late()) {
+            await keepBuild(cache, { base, page, headers: [...response.headers], info, hashes });
+        }
+    } catch {
+        if (!late()) {
+            await forgetBuild(cache, base);
+        }
+    }
+}
+
+// How long the network may stay silent before the kept page is answered, as on
+// a connection that is up but passes nothing.
+const PATIENCE = 3000;
+
+// The page itself comes from the network, so an online page is always the build that is deployed,
+// and else from the kept build, whatever address it was opened at.
+async function page(cache, request) {
+    let late = false;
+    const fetched = fetch(request, { cache: "no-cache" }).then(async (response) => {
         if (response.ok && response.type === "basic") {
-            // One that cannot be kept (no room, a body cut short) is still the page's.
-            event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
+            await arrived(cache, response.clone(), () => late).catch(() => {});
         }
         return response;
     });
-    // With nothing kept to stand in for it, the page reads an answer as it arrives: a module
-    // compiles as it streams.
-    if (!found) {
+    const kept = await read(cache, KEPT);
+    if (!kept) {
         return fetched;
     }
-    // Else it is read whole first, and the kept one served for one cut short.
-    const whole = fetched.then(async (response) => {
-        await response.clone().arrayBuffer();
-        return response;
-    });
     let timer;
     const silent = new Promise((resolve) => (timer = setTimeout(resolve, PATIENCE, null)));
-    const first = await Promise.race([whole.catch(() => null), silent]);
+    const answer = await Promise.race([fetched.catch(() => null), silent]);
     clearTimeout(timer);
-    return first ?? found;
+    if (answer) {
+        return answer;
+    }
+    late = true;
+    await keepBuild(cache, kept);
+    return new Response(kept.page, { headers: kept.headers });
+}
+
+async function sha256(bytes) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// Files being kept, each by a promise that never fails.
+const keeping = new Set();
+
+// Keeps the file `fetched` answers with under `hash`. Until it is, it is missing, and no build that
+// lists it is whole: one cut short, or another build's bytes during a deploy, stays so, as does
+// one this worker is stopped over. With no room for that either, its build is forgotten, and runs
+// from the network.
+function keep(cache, base, hash, fetched) {
+    const kept = (async () => {
+        const missing = cache.put(missingKey(hash), new Response()).then(
+            () => true,
+            () => false,
+        );
+        try {
+            const response = await fetched;
+            const bytes = await response.clone().arrayBuffer();
+            if ((await sha256(bytes)) !== hash) {
+                throw new Error(`${response.url} is not the file its build lists`);
+            }
+            // WebAssembly keeps the address it came from, by which the browser keeps its compiled code.
+            // Anything else loses it: a script of the next build that lists it would import what is
+            // beside it from this one.
+            const wasm = response.headers.get("content-type") === "application/wasm";
+            await cache.put(fileKey(hash), wasm ? response : new Response(bytes, { headers: response.headers }));
+            await missing;
+            await cache.delete(missingKey(hash));
+        } catch (error) {
+            console.warn("a file could not be kept", error);
+            if (!(await missing)) {
+                await forgetBuild(cache, base).catch(() => {});
+            }
+        }
+    })();
+    keeping.add(kept);
+    return kept.then(() => keeping.delete(kept));
+}
+
+async function file(cache, event) {
+    const { request } = event;
+    const url = new URL(request.url);
+    const base = baseOf(url);
+    const held = await build(cache, base);
+    const name = decodeURIComponent(url.origin + url.pathname).slice(base.length);
+    if (held && name === BUILD_INFO) {
+        return new Response(held.info, { headers: { ...Object.fromEntries(held.headers), "content-type": "application/json" } });
+    }
+    const hash = held && Object.hasOwn(held.hashes, name) ? held.hashes[name] : null;
+    const found = hash && (await cache.match(fileKey(hash)));
+    if (found) {
+        return found;
+    }
+    // A file not under /data/ keeps its name across builds, so the browser's cache would answer
+    // with another build's.
+    const fetched = fetch(request, deployed(base) ? {} : { cache: "no-cache" });
+    if (hash) {
+        // Kept beside the page, which reads the answer as it arrives: a module compiles as it streams.
+        event.waitUntil(keep(cache, base, hash, fetched.then((response) => response.clone())));
+    }
+    return fetched;
 }
 
 self.addEventListener("fetch", (event) => {
-    if (kept(event.request)) {
-        event.respondWith(answer(event));
+    const { request } = event;
+    if (!answers(request)) {
+        return;
+    }
+    const answer = async () => {
+        // A browser that opens no cache, as some private windows do, has the network.
+        const cache = await caches.open(CACHE).catch(() => null);
+        if (!cache) {
+            return fetch(request);
+        }
+        return request.mode === "navigate" ? page(cache, request) : file(cache, event);
+    };
+    event.respondWith(answer());
+});
+
+// What a page's shared Web Lock on its build is named by, before its base (host.js).
+const OPEN = "be-host-build ";
+
+// The host of a page of the build at `base` settled: its build becomes the kept one, if a start of
+// it needs no network, and what no build in use lists goes.
+async function settled(base) {
+    const cache = await caches.open(CACHE);
+    await Promise.all(keeping);
+    const kept = await read(cache, KEPT);
+    if (!kept && !(await build(cache, base))) {
+        // The first page, which was here before this worker.
+        await arrived(cache, await fetch(SCOPE, { cache: "no-cache" }), () => false);
+    }
+    const next = await build(cache, base);
+    if (!next) {
+        return;
+    }
+    // A start of it needs what it asked for, and may need what the kept build had used.
+    const entries = async () => new Set((await cache.keys()).map(({ url }) => url));
+    const before = await entries();
+    for (const [name, hash] of Object.entries(next.hashes)) {
+        const used = kept && Object.hasOwn(kept.hashes, name) && before.has(fileKey(kept.hashes[name]));
+        if (before.has(missingKey(hash)) || (used && !before.has(fileKey(hash)))) {
+            await keep(cache, base, hash, fetch(base + name));
+        }
+    }
+    const after = await entries();
+    if (!(await build(cache, base)) || Object.values(next.hashes).some((hash) => after.has(missingKey(hash)))) {
+        return;
+    }
+    await cache.put(KEPT, Response.json(next));
+    if (!navigator.locks) {
+        return;
+    }
+    const { held } = await navigator.locks.query();
+    const open = held.filter(({ name }) => name.startsWith(OPEN)).map(({ name }) => name.slice(OPEN.length));
+    const wanted = new Set([KEPT]);
+    for (const used of new Set([base, ...open])) {
+        wanted.add(buildKey(used));
+        for (const hash of Object.values((await build(cache, used))?.hashes ?? {})) {
+            wanted.add(fileKey(hash)).add(missingKey(hash));
+        }
+    }
+    for (const gone of [...builds.keys()].filter((known) => !wanted.has(buildKey(known)))) {
+        builds.delete(gone);
+    }
+    for (const entry of await cache.keys()) {
+        if (!wanted.has(entry.url)) {
+            await cache.delete(entry);
+        }
+    }
+}
+
+self.addEventListener("message", (event) => {
+    if (event.data?.settled) {
+        event.waitUntil(settled(event.data.settled).catch((error) => console.warn("the build could not be kept", error)));
     }
 });
 

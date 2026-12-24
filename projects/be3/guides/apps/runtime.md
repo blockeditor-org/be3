@@ -1006,8 +1006,8 @@ the apps with a host component, and the libraries they link.
 What it trusts is what it shipped with, as be-host trusts the apps it ships
 with. The deploy writes the release's `apps` into the `build-info.json` beside
 every executable it ships, `be`'s too: the bundle's URL and the SHA-256 of its
-`app-hashes.json` (be-host's `app-hashes`, a `bundle_hashes` over its `:apps`,
-which the web bundle carries). `be` downloads that list and refuses it unless it
+`hashes.json`, which lists every file of the bundle but `build-info.json` (`hashes` in
+projects/be3/buck/program/defs.bzl's `program`). `be` downloads that list and refuses it unless it
 hashes to what its `build-info.json` names, then refuses any file that does not
 hash to what the list says, so what the mirror serves later cannot change which
 manifests, type modules or apps a deployed `be` reads. Each file is kept in `be`'s

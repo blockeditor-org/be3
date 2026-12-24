@@ -426,6 +426,9 @@ pub struct RootShell {
     /// How the root said last what it runs stands (`status.in-step`), which drive's `busy`,
     /// `synced` and `offline` wait on. None until it first answers.
     in_step: Option<be_wasm_host_types::InStep>,
+    /// Whether the page heard that the host settled (`page::settled`).
+    #[cfg(target_arch = "wasm32")]
+    settled: bool,
     /// What the host was started with that it does not know itself (`host.arguments`).
     pub(crate) arguments: be_host_root::Arguments,
     /// The links the host was opened at, until the root that runs first takes them
@@ -754,6 +757,8 @@ impl RootShell {
             saves_held: false,
             pastes_held: false,
             in_step: None,
+            #[cfg(target_arch = "wasm32")]
+            settled: false,
             arguments: Default::default(),
             opened_links: Vec::new(),
         }
@@ -1331,6 +1336,13 @@ impl RootShell {
                 self.next = None;
             } else {
                 take_acts(&mut self.input, WindowId::MAIN, context, acts);
+            }
+            if !self.settled && self.root.is_some() {
+                let (rest, behind) = self.busy_parts();
+                self.settled = rest.is_empty() && behind.is_empty();
+                if self.settled {
+                    page::settled();
+                }
             }
         }
     }

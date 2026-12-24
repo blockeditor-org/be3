@@ -306,7 +306,7 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    Android APK, id `com.be3.host`) to `data/BUILD/app/` with an index page, and the unpacked
    web bundle to `data/BUILD/web/`, whose apps are also where a deployed `be` downloads the
    manifests, type modules and host apps it uses from: every `build-info.json` the deploy ships, `be`'s too, names that directory
-   and the SHA-256 of its `app-hashes.json` (`apps`), which `be` checks the apps against
+   and the SHA-256 of its `hashes.json` (`apps`), which `be` checks the apps against
    (projects/be3/guides/apps/runtime.md, "Headless");
 3. copies `be-server` and `build-info.json` to the VPS, stops the units, swaps the files and
    starts them;
