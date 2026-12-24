@@ -42,6 +42,7 @@ mod members_show_by_their_names_and_a_name_the_server_gave_is_marked;
 mod messages_are_sent_edited_reacted_to_and_deleted;
 mod reactions_show_under_a_message_with_their_counts;
 mod reading_on_one_device_clears_the_count_on_another;
+mod what_came_while_away_longer_than_a_page_is_read_between_the_rows;
 
 const TEXT: Uuid = Uuid::from_u128(0x7e47);
 

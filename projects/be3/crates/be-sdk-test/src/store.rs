@@ -180,6 +180,8 @@ struct Inner {
     /// Whether the device kept nothing of the logs and cannot reach the server for them
     /// (`refuse_log_reads`).
     refuse_log_reads: bool,
+    /// Whether the replicas hear nothing of what their logs take (`miss_log`).
+    miss_log: bool,
     /// The appends the server refused that the device keeps until let go: each block, entry
     /// id, bytes and why.
     not_appended: Vec<(Option<Uuid>, Uuid, Vec<u8>, String)>,
@@ -264,6 +266,7 @@ impl Default for Inner {
             refuse_appends: None,
             refuse_reads: None,
             refuse_log_reads: false,
+            miss_log: false,
             not_appended: Vec::new(),
             appends: 0,
             logged: Vec::new(),
@@ -903,7 +906,11 @@ impl Inner {
 
     /// Hands each replica the entries its log took since this was last called.
     fn deliver_logged(&mut self) {
-        for (replica, items) in std::mem::take(&mut self.logged) {
+        let logged = std::mem::take(&mut self.logged);
+        if self.miss_log {
+            return;
+        }
+        for (replica, items) in logged {
             let size = items.last().map_or(0, |last| last.seq + 1);
             self.on_replica(replica, |replica, host| {
                 replica.logged(host, size, items);
@@ -1566,6 +1573,12 @@ impl ContentStore {
             .collect();
         inner.logged.extend(logs);
         inner.deliver_logged();
+    }
+
+    /// Has the replicas hear nothing of what their logs take while `miss`, as those of a device
+    /// that is away longer than a page: what comes after leaves a gap.
+    pub fn miss_log(&self, miss: bool) {
+        self.0.borrow_mut().miss_log = miss;
     }
 
     /// Has the server refuse appends to signed logs, saying `why`, until called with none.

@@ -321,12 +321,28 @@ impl HeldLog {
         self.items.contains_key(&seq) || self.skipped.contains(&seq)
     }
 
-    /// Notes a read from `from`: one from before every entry held pages back, and what it reads
-    /// is kept.
+    /// Notes a read from `from`: one from before every entry held, or of the places missing
+    /// between them, pages back, and what it reads is kept, as are those held.
     fn reading(&mut self, from: u64) {
-        let first = self.items.keys().next().copied();
-        if first.is_some_and(|first| from < first) {
+        let ends = self.items.keys().next().zip(self.items.keys().next_back());
+        if let Some((first, last)) = ends
+            && from < *last
+        {
+            let from = from.min(*first);
             self.floor = Some(self.floor.map_or(from, |floor| floor.min(from)));
+        }
+    }
+
+    /// The last places missing between those held.
+    fn gap(&self) -> Option<std::ops::Range<u64>> {
+        let mut after = *self.items.last_key_value()?.0;
+        loop {
+            let missing = (0..after).next_back()?;
+            if !self.holds(missing) {
+                let (before, _) = self.items.range(..missing).next_back()?;
+                return Some(before + 1..after);
+            }
+            after = missing;
         }
     }
 
@@ -625,6 +641,13 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
     /// it paged back to (a read from before all it held), however many.
     pub fn log(&self) -> impl Iterator<Item = &be_block_content::LogItem> {
         self.log.items.values()
+    }
+
+    /// The last places of the log missing between the entries this editor holds, none if none are:
+    /// a device that was away longer than a page hears the newest alone, and what lies between
+    /// comes as it is read (`read_log`).
+    pub fn log_gap(&self) -> Option<std::ops::Range<u64>> {
+        self.log.gap()
     }
 
     /// The log's length as this editor last heard it, none until it heard of its log at all.

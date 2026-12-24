@@ -969,7 +969,7 @@ impl Embedding {
                 && let keyed = self.windows.keyed_with(window, before)
                 && keyed.is_none_or(|keyed| keyed == layer)
             {
-                told.extend(self.windows.focus(window, Some(before)));
+                told.extend(self.windows.give_back(window, before));
             }
         }
         for layer in asking {
@@ -1004,7 +1004,7 @@ impl Embedding {
             if let Some(owner) = keyed.owner
                 && self.windows.keyed_with(keyed.window, owner).is_none()
             {
-                told.extend(self.windows.focus(keyed.window, Some(owner)));
+                told.extend(self.windows.give_back(keyed.window, owner));
             }
         }
         let mut giving = Vec::new();

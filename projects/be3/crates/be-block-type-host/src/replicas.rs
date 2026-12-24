@@ -342,6 +342,7 @@ impl Io {
             block,
             size: peer.log_head(block).map_or(0, |head| head.size),
             items,
+            newest: false,
         }
     }
 }
@@ -371,9 +372,26 @@ async fn read_log<S: be_block_store::ObjectStore>(
     }
 }
 
-/// Has the open `block`, of the app `app`, hear its signed log on from `from` to its end, following
-/// the log (`Peer::read_log`): for none, as where this device never read it, its newest
-/// `LOG_NEWEST`, or that it holds none.
+/// The places `items`, read of a log `size` long, are at, from the first up to the first that
+/// opens to nothing yet, which is read again once its key may have come: none of a page that holds
+/// nothing of a log that does.
+pub(crate) fn places(size: u64, items: &[be_block_content::LogItem]) -> Option<(u64, u64)> {
+    let (Some(first), Some(last)) = (items.first(), items.last()) else {
+        return (size == 0).then_some((0, 0));
+    };
+    let unopened = items
+        .iter()
+        .find(|item| item.payload.is_none() && item.signer == Signer::Unknown);
+    Some((
+        first.seq,
+        unopened.map_or(last.seq + 1, |unopened| unopened.seq),
+    ))
+}
+
+/// Has the open `block`, of the app `app`, hear its signed log on from `from`, following the log
+/// (`Peer::read_log`). For none, as where its replica was handed nothing of it, or where more than
+/// a page follows, it hears the newest page (`LOG_NEWEST`), or that the log holds none: what lies
+/// between is read as its editors page back to it. Ends with `Io::Followed`.
 async fn follow_log<H: Host>(
     peer: Arc<Peer<H::Store>>,
     shared: Arc<Mutex<H>>,
@@ -382,31 +400,50 @@ async fn follow_log<H: Host>(
     app: String,
     mut from: Option<u64>,
 ) {
-    loop {
-        // A page at a time on to the head, which a read names: the server caps a page.
-        let limit = from.map_or(LOG_NEWEST, |_| u32::MAX);
-        let read = match read_log(&peer, block, from, limit).await {
+    let mut newest = from.is_none();
+    let again = loop {
+        let read = match read_log(&peer, block, from, LOG_NEWEST).await {
             Ok(read) => read,
-            // Recorded as other reads' failures are; the next reconnect follows on.
-            Err(error) => {
-                if !unreachable(&error) {
-                    H::record(&shared, error);
-                }
-                return;
-            }
+            Err(error) => break read_again::<H>(&peer, &shared, error),
         };
         let size = read.head.size;
         let last = read.entries.last().map(|last| last.entry.seq + 1);
+        let more = last.filter(|last| *last < size);
+        if more.is_some() && !newest {
+            (from, newest) = (None, true);
+            continue;
+        }
         let items = log_items(&peer, block, &app, read.entries).await;
         if !items.is_empty() || from.is_none() {
-            let _ = io.send(Io::logged(&peer, block, items));
+            let _ = io.send(Io::Logged {
+                block,
+                size,
+                items,
+                newest,
+            });
             H::wake();
         }
-        match last {
-            Some(last) if last < size => from = Some(last),
-            _ => return,
+        // The server caps a page by its bytes too.
+        match more {
+            Some(last) => from = Some(last),
+            None => break false,
+        }
+    };
+    let _ = io.send(Io::Followed { block, again });
+    H::wake();
+}
+
+/// Records why a read of a log failed, and answers whether it is made again after a while
+/// (`Replicas::follows_at`): not while disconnected, as reconnecting follows every log.
+fn read_again<H: Host>(peer: &Peer<H::Store>, shared: &Arc<Mutex<H>>, error: ClientError) -> bool {
+    let for_now = error.is_for_now() || matches!(error, ClientError::Contended);
+    if !unreachable(&error) {
+        match for_now {
+            true => H::record_sync(shared, error),
+            false => H::record(shared, error),
         }
     }
+    for_now && peer.is_attached()
 }
 
 /// Whether a join of `block` failed as `error` because this account lost it, and this device
@@ -832,6 +869,14 @@ pub enum Io {
         block: Uuid,
         size: u64,
         items: Vec<be_block_content::LogItem>,
+        /// Whether they are the log's newest, read past what its replica was handed before.
+        newest: bool,
+    },
+    /// Following an open block's signed log ended (`follow_log`), to be made `again` after a
+    /// while if it failed for now.
+    Followed {
+        block: Uuid,
+        again: bool,
     },
     Answer {
         replica: ReplicaId,
@@ -1427,6 +1472,12 @@ struct Open {
     /// opened on and each entry since: an entry past the next means one was lost, and the
     /// replica rejoins to read them again. None until it is known.
     heard_through: Option<u64>,
+    /// Up to where in the block's signed log its replica was handed the entries, whatever this
+    /// device kept beyond (`Open::handed`): following it goes on from there. None while nothing
+    /// was.
+    log_through: Option<u64>,
+    /// When following its log, which failed for now, is tried again.
+    log_retry: be_sdk_type_guest::Retry,
     /// Whether `replay`'s local edits or the counts beside them changed since they were kept
     /// on the device (`Replicas::keep_edits`).
     edits_changed: bool,
@@ -1475,6 +1526,17 @@ struct Keeping {
 const TRACED: usize = 32;
 
 impl Open {
+    /// Its replica was handed the entries at `places` of its signed log: with `newest`, as the
+    /// newest there are, whatever it lacks before them.
+    fn handed(&mut self, places: Option<(u64, u64)>, newest: bool) {
+        let Some((start, end)) = places else {
+            return;
+        };
+        if newest || start <= self.log_through.unwrap_or(0) {
+            self.log_through = Some(end.max(self.log_through.unwrap_or(0)));
+        }
+    }
+
     /// Notes an event in its trace (`trace`) at the modules' clock `now`, dropping the oldest
     /// past `TRACED`.
     fn note(&mut self, now: u64, what: impl FnOnce() -> String) {
@@ -3643,6 +3705,8 @@ impl<H: Host> Replicas<H> {
                 keep_error: None,
                 kept_through: given_up + replay_count,
                 heard_through: journal_through(opening_journal.as_ref()),
+                log_through: None,
+                log_retry: be_sdk_type_guest::Retry::default(),
                 trace: std::collections::VecDeque::new(),
                 // A block opened for the first time on this device keeps its origin at once.
                 edits_changed: !recovered_any,
@@ -6303,18 +6367,47 @@ impl<H: Host> Replicas<H> {
 
     /// Follows the signed log of each open block of a type with one again, as the device
     /// connects: a follow ends with the connection it was made on, and one a replica's editors
-    /// asked for offline was never made. Each reads on from the head this device kept to the
-    /// log's head (`follow_log`), a page at a time, so what was appended meanwhile (this device's
-    /// own entries the outbox drained among them) reaches the replica as appends told do.
-    pub fn follow_logs(&mut self, (peer, shared): Ctx<'_, H>) {
+    /// asked for offline was never made. Each reads on from what its replica was handed
+    /// (`Open::handed`), not from the head this device kept, which a read whose entries reached
+    /// no replica moves too, so what was appended meanwhile (this device's own entries the outbox
+    /// drained among them) reaches the replica as appends told do.
+    pub fn follow_logs(&mut self, ctx: Ctx<'_, H>) {
         for open in self.open.values() {
-            if !crate::kind_of(open.content_type).is_some_and(|kind| kind.log) {
-                continue;
+            if crate::kind_of(open.content_type).is_some_and(|kind| kind.log) {
+                self.follow(ctx, open);
             }
-            let (block, app) = (open.block, self.modules.name(open.module).to_owned());
-            let from = peer.log_head(block).map(|head| head.size);
-            let (peer, io, shared) = (Arc::clone(peer), self.io.clone(), Arc::clone(shared));
-            H::spawn(follow_log::<H>(peer, shared, io, block, app, from));
+        }
+    }
+
+    fn follow(&self, (peer, shared): Ctx<'_, H>, open: &Open) {
+        let app = self.modules.name(open.module).to_owned();
+        let (peer, io, shared) = (Arc::clone(peer), self.io.clone(), Arc::clone(shared));
+        H::spawn(follow_log::<H>(
+            peer,
+            shared,
+            io,
+            open.block,
+            app,
+            open.log_through,
+        ));
+    }
+
+    /// When the next of the logs whose following failed for now is to be followed again.
+    pub fn follows_at(&self) -> Option<std::time::Duration> {
+        let soonest = self.open.values().filter_map(|open| open.log_retry.at());
+        soonest.min().map(std::time::Duration::from_millis)
+    }
+
+    /// Follows the logs that are due again (`follows_at`).
+    pub fn follow_due(&mut self, ctx: Ctx<'_, H>) {
+        let now = self.modules.clock().now().as_millis() as u64;
+        let due: Vec<ReplicaId> = self
+            .open
+            .iter_mut()
+            .filter_map(|(replica, open)| open.log_retry.take_due(now).then_some(*replica))
+            .collect();
+        for replica in due {
+            self.follow(ctx, &self.open[&replica]);
         }
     }
 
@@ -6458,6 +6551,12 @@ impl<H: Host> Replicas<H> {
                     self.reading_parts -= 1;
                 }
                 let delivered = self.modules.generation(module) == generation;
+                let logged = match &*answer {
+                    Answered::ReadLog(_, Ok(page)) if delivered => {
+                        page.size.and_then(|size| places(size, &page.items))
+                    }
+                    _ => None,
+                };
                 if delivered {
                     self.modules
                         .call(module, |connection| answer.send(connection));
@@ -6465,6 +6564,10 @@ impl<H: Host> Replicas<H> {
                 let Some(open) = self.open.get_mut(&replica) else {
                     return;
                 };
+                // Read while its replica was handed something else, it may leave a gap between,
+                // which following on from there closes.
+                let newest = open.log_through.is_none();
+                open.handed(logged, newest);
                 if let Some(outcome) = submitted {
                     open.submitting = open.submitting.saturating_sub(1);
                     open.note(self.modules.now(), || format!("answered: {outcome}"));
@@ -6556,9 +6659,27 @@ impl<H: Host> Replicas<H> {
                         .call(module, |connection| scope.answer(connection, *read, result));
                 }
             }
-            Io::Logged { block, size, items } => {
+            Io::Logged {
+                block,
+                size,
+                items,
+                newest,
+            } => {
                 if let Some(replica) = self.blocks.get(&block).copied() {
+                    if let Some(open) = self.open.get_mut(&replica) {
+                        open.handed(places(size, &items), newest);
+                    }
                     self.replay(replica, Replayed::Logged { size, items });
+                }
+            }
+            Io::Followed { block, again } => {
+                let now = self.modules.clock().now().as_millis() as u64;
+                let replica = self.blocks.get(&block);
+                if let Some(open) = replica.and_then(|replica| self.open.get_mut(replica)) {
+                    match again {
+                        true => open.log_retry.failed(now),
+                        false => open.log_retry = be_sdk_type_guest::Retry::default(),
+                    }
                 }
             }
             Io::Relayed => self.relaying -= 1,
@@ -8415,46 +8536,50 @@ impl<H: Host> Replicas<H> {
                 let app = self.modules.name(module).to_owned();
                 let (io, shared) = (self.io.clone(), Arc::clone(shared));
                 self.answer_later(replica, module, async move {
-                    // The newest as this device kept them at once, then what is past them, and
-                    // before them where it kept fewer, as what is appended later comes.
+                    // The newest as this device kept them at once, then what is past them, as
+                    // what is appended later comes; from before them where it kept fewer than
+                    // asked for or no key it holds opens one.
                     let kept = match from {
                         Some(_) => None,
                         None => peer.kept_log_tail(block, limit),
                     };
-                    if let Some(kept) = &kept {
-                        let (size, held) = (kept.head.size, kept.entries.len() as u64);
-                        let page = size.min(u64::from(limit));
-                        let on = if held < page { size - page } else { size };
-                        let app = app.clone();
-                        H::spawn(follow_log::<H>(
-                            Arc::clone(&peer),
-                            Arc::clone(&shared),
-                            io,
-                            block,
-                            app,
-                            Some(on),
-                        ));
-                    }
+                    let is_kept = kept.is_some();
                     let read = match kept {
                         Some(kept) => Ok(kept),
                         None => read_log(&peer, block, from, limit).await,
                     };
-                    let (size, entries) = match read {
-                        Ok(read) => (Some(read.head.size), read.entries),
-                        // Its editors hear what it holds as the device connects (`follow_logs`).
+                    let (size, items) = match read {
+                        Ok(read) => {
+                            let items = log_items(&peer, block, &app, read.entries).await;
+                            (Some(read.head.size), items)
+                        }
+                        // Its editors hear what it holds as it can be read (`follow_log`).
                         Err(error) if from.is_none() => {
-                            if !unreachable(&error) {
-                                H::record(&shared, error);
-                            }
+                            let again = read_again::<H>(&peer, &shared, error);
+                            let _ = io.send(Io::Followed { block, again });
                             (None, Vec::new())
                         }
                         Err(error) => {
                             return (Answered::ReadLog(reply, Err(error.to_string())), None);
                         }
                     };
+                    let (start, end) = size
+                        .and_then(|size| places(size, &items))
+                        .unwrap_or_default();
+                    let whole = start == 0 || items.len() as u64 >= u64::from(limit);
+                    if from.is_none() && (is_kept || size.is_some_and(|size| end < size)) {
+                        H::spawn(follow_log::<H>(
+                            Arc::clone(&peer),
+                            Arc::clone(&shared),
+                            io,
+                            block,
+                            app,
+                            (whole || !is_kept).then_some(end),
+                        ));
+                    }
                     let read = Ok(be_block_content::LogPage {
                         size,
-                        items: log_items(&peer, block, &app, entries).await,
+                        items,
                         kept: peer.kept_entries(block),
                         refused: peer.refused_entries(block),
                     });
