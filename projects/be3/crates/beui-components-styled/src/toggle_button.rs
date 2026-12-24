@@ -68,6 +68,7 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         (place, icon_only) => place.padding(icon_only),
     });
     let width = create_memo(move || place.width(icon_only.get()));
+    let text = create_memo(move || place.text(icon_only.get()));
     let height = create_memo(move || place.height(icon_only.get()));
     let text_color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
@@ -94,16 +95,12 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                         <Show value={move || glyph.with(Option::is_some)}>
-                            <Text size={place.text()} color={text_color} align=TextAlign::Center>
+                            <Text size={text} color={text_color} align=TextAlign::Center>
                                 <Icon glyph={glyph} />
                             </Text>
                         </Show>
                         <Show value={move || !icon_only.get()}>
-                            <Text
-                                size={place.text()}
-                                overflow=Overflow::Ellipsis
-                                color={text_color}
-                            >
+                            <Text size={text} overflow=Overflow::Ellipsis color={text_color}>
                                 {label}
                             </Text>
                         </Show>

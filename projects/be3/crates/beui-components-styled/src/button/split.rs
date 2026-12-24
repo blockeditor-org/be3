@@ -78,7 +78,7 @@ pub(super) fn MainFace(
                 <ButtonContent
                     handle
                     role
-                    text={place.text()}
+                    text={place.text(false)}
                     image
                     busy={busy}
                     justify={justify}
@@ -125,7 +125,7 @@ pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Pla
                     padding={Padding::symmetric(padding, vertical)}
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                        <Text size={place.text()} color={ink} align=TextAlign::Center>
+                        <Text size={place.text(false)} color={ink} align=TextAlign::Center>
                             <Icon glyph=ICON_CHEVRON_DOWN />
                         </Text>
                     </List>

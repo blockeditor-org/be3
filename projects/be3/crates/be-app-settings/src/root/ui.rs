@@ -208,7 +208,6 @@ fn Links(
         >||
             <CollectionList
                 keys={links}
-                size=RowSize::Regular
                 spacing=ROW_SPACING
                 entry_test_id={Link::test_id}
                 leading={|row: CollectionEntryHandle<Link>| {
@@ -453,8 +452,7 @@ fn Devices(
                         ),
                     }}
                 />
-                <ListRow
-                    size=RowSize::Regular
+                <ActionRow
                     label="New settings profile"
                     glyph=ICON_PLUS
                     disabled={blocked}

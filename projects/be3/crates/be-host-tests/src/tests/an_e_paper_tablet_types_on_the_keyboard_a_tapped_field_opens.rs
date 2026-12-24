@@ -42,7 +42,7 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
         host.run(&["tap", &format!("Button \"{key}\"")]);
     }
     host.run(&["settle"]);
-    host.run(&["tap", "ListBoxOption \"Text\""]);
+    host.run(&["tap", "Button \"Text\" #picker.more."]);
     host.gone("#picker.search");
     host.run(&["tap", "#keyboard.close"]);
     host.gone("#keyboard.close");

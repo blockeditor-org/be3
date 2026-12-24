@@ -255,37 +255,38 @@ fn NetworkRow(
     let entered = ssid.clone();
     view! {
         <List spacing=ROW_SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <ListItem grow=1.0>
-                    <ListRow @test_id={id.clone()} label disabled={unreachable} on_click={choose}>||
-                        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <Text size=TextSize::Lg>
-                                <Icon glyph />
+            <RowWithControls
+                controls={move || view! {
+                    <Show value={connected}>
+                        <Disconnect editor named={disconnect_id.clone()} />
+                    </Show>
+                }}
+            >
+                <ActionRow @test_id={id.clone()} label disabled={unreachable} on_click={choose}>||
+                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                        <Text>
+                            <Icon glyph />
+                        </Text>
+                        <ListItem grow=1.0>
+                            <List spacing=ROW_SPACING>
+                                <Text>{ssid.clone()}</Text>
+                                <Show value={captioned}>
+                                    <Text style=TextStyle::CAPTION>{said}</Text>
+                                </Show>
+                            </List>
+                        </ListItem>
+                        <Show value={secured}>
+                            <Text
+                                size=TextSize::Sm
+                                color=TextColor::Muted
+                                @test_id={lock_id.clone()}
+                            >
+                                <Icon glyph=ICON_LOCK />
                             </Text>
-                            <ListItem grow=1.0>
-                                <List spacing=ROW_SPACING>
-                                    <Text>{ssid.clone()}</Text>
-                                    <Show value={captioned}>
-                                        <Text style=TextStyle::CAPTION>{said}</Text>
-                                    </Show>
-                                </List>
-                            </ListItem>
-                            <Show value={secured}>
-                                <Text
-                                    size=TextSize::Sm
-                                    color=TextColor::Muted
-                                    @test_id={lock_id.clone()}
-                                >
-                                    <Icon glyph=ICON_LOCK />
-                                </Text>
-                            </Show>
-                        </List>
-                    </ListRow>
-                </ListItem>
-                <Show value={connected}>
-                    <Disconnect editor named={disconnect_id.clone()} />
-                </Show>
-            </List>
+                        </Show>
+                    </List>
+                </ActionRow>
+            </RowWithControls>
             <Show value={asked}>
                 <PasswordEntry
                     editor={editor}
@@ -353,16 +354,12 @@ fn OtherNetwork(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) -
     let open = move || other.set(!other.get_untracked());
     view! {
         <List spacing=ROW_SPACING>
-            <ListRow label="Other network…" @test_id={"desktop.wifi.other"} on_click={open}>||
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                    <Text size=TextSize::Lg>
-                        <Icon glyph=ICON_PLUS />
-                    </Text>
-                    <ListItem grow=1.0>
-                        <Text>"Other network…"</Text>
-                    </ListItem>
-                </List>
-            </ListRow>
+            <ActionRow
+                label="Other network…"
+                glyph=ICON_PLUS
+                @test_id={"desktop.wifi.other"}
+                on_click={open}
+            />
             <Show value={other}>
                 <HiddenEntry editor={editor} status={status} other={other} />
             </Show>

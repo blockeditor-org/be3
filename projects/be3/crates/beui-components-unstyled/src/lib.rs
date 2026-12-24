@@ -30,7 +30,6 @@ pub mod glide;
 pub mod layer_policy;
 pub mod layer_stack;
 pub mod link;
-pub mod list_row;
 pub mod menu;
 pub mod menu_popup;
 pub mod modal;
@@ -141,7 +140,6 @@ pub use layer_stack::{
     Beak, LayerReports, LayerSpec, Overlay, dismiss_layer, escape_layer, on_back, use_layer,
 };
 pub use link::{Link, LinkHandle};
-pub use list_row::ListRow;
 pub use menu::{
     GRID_COLUMNS, MenuBack, MenuCaption, MenuContent, MenuContentApi, MenuEntry, MenuGrid,
     MenuItem, MenuItems, MenuMark, MenuNodes, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles,

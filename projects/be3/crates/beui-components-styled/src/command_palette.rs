@@ -139,7 +139,7 @@ pub(crate) fn CommandPaletteRow(key: String) -> NodeId {
                     hovered={row.hovered}
                     selected={row.highlighted}
                     disabled={row.disabled}
-                    size=RowSize::Large
+                    size=RowSize::Palette
                     label={row.label}
                     detail={row.detail}
                     glyph={row.glyph}

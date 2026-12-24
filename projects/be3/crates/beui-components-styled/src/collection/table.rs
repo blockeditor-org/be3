@@ -38,7 +38,7 @@ where
         <Row
             key={Prop::Static(key)}
             entry_test_id=unnamed
-            size=RowSize::Compact
+            size=RowSize::Cell
             content={Some(RenderFn::new(|handle: CollectionEntryHandle<K>| {
                 let item = handle.item;
                 let label = create_memo(move || item.with(|item| item.label.clone()));

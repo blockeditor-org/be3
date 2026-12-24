@@ -19,7 +19,7 @@ pub fn RowsFixture() -> NodeId {
             <Banner message={banner} on_dismiss={move || banner.set(None)} />
             <Frame width=Size::Custom(320.0)>
                 <List spacing=Space::Xs2>
-                    <ListRow
+                    <ActionRow
                         label="Wi-Fi"
                         detail="Home network"
                         trailing=RowTrailing::Chevron

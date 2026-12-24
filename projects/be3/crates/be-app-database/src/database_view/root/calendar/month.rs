@@ -4,7 +4,7 @@ use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use super::{Event, FIRST_DAY, events_on, forward, today};
+use super::{Event, FIRST_DAY, ITEM_PADDING, events_on, forward, today};
 use beui::{Direction, Overflow};
 
 const CELL_SPACING: Space = Space::Xs2;
@@ -128,15 +128,16 @@ fn MonthCell(
             padding=Space::Xs
         >
             <List spacing=Space::Xs2>
-                <ListRow
+                <Pressable
+                    label={format!("{} {}, {}", date.month_name(), date.day, date.year)}
+                    padding=ITEM_PADDING
                     @test_id={format!("database-view.calendar.day.{day}")}
                     on_click={pick}
-                    on_activate={pick}
                 >||
                     <Text style=TextStyle::CAPTION color={number_color}>
                         {date.day.to_string()}
                     </Text>
-                </ListRow>
+                </Pressable>
                 <ForEach value={shown}>|row: usize| {
                     let title = create_memo(move || {
                         day_events.with(|events| {
@@ -151,10 +152,11 @@ fn MonthCell(
                     view! {
                         <Tooltip label={title}>
                             <Frame fill=ColorRole::Accent radius=Radius::Xs>
-                                <ListRow
+                                <Pressable
+                                    label={title}
+                                    padding=ITEM_PADDING
                                     @test_id={format!("database-view.calendar.event.{row}")}
                                     on_click={open}
-                                    on_activate={open}
                                 >||
                                     <Text
                                         style=TextStyle::CAPTION
@@ -163,7 +165,7 @@ fn MonthCell(
                                     >
                                         {title}
                                     </Text>
-                                </ListRow>
+                                </Pressable>
                             </Frame>
                         </Tooltip>
                     }
