@@ -35,7 +35,10 @@ fn a_bar_declared_on_a_pane_the_dock_cannot_name_still_reaches_the_root() {
         &declaration,
         &OnlyFive,
         &|_| None,
-        &|_| beui::vec2(160.0, 32.0),
+        &|_| BarBody {
+            size: beui::vec2(160.0, 32.0),
+            open: true,
+        },
         &|kind| kind.to_owned(),
     );
     assert_eq!(

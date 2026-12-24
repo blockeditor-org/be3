@@ -15,6 +15,7 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
             align: DockAlign::Center,
         }),
         size: Vec2 { x: 40.0, y: 40.0 },
+        open: false,
         pane: None,
     });
     assert_eq!(
@@ -62,6 +63,7 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
         restored: 0,
         area: None,
         windows: Vec::new(),
+        pointed: None,
         called: None,
     };
     let mut part = hosted

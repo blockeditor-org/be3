@@ -4,8 +4,10 @@
 //! share one router over that space, and so one pointer, one keyboard focus and one set of
 //! intercepted chords (projects/be3/decisions/the_displays_are_one_space_with_one_router.md).
 
+use std::collections::BTreeMap;
+
 use be_lib_geometry::{Rect, Vec2};
-use be_lib_layers::{Affine, Layer, LayerList, WindowLayers};
+use be_lib_layers::{Affine, Layer, LayerList, Surface, WindowLayers};
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::input::Input;
 use be_sdk_window_stack::home;
@@ -18,10 +20,23 @@ pub struct DisplayWindow {
     pub area: Rect,
 }
 
+/// What one window shows of a surface of the root's own that is over the whole desktop: a surface
+/// of its own, at the window's scale. The layers name the whole, which is not drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Piece {
+    pub window: Option<u64>,
+    pub surface: u32,
+    pub size: (u32, u32),
+    /// What it shows of the whole, in its pixels.
+    pub area: Rect,
+}
+
 /// The windows showing the desktop, the host's own first.
 #[derive(Default)]
 pub(crate) struct Desktop {
     windows: Vec<DisplayWindow>,
+    /// The pieces of each of the root's surfaces drawn in pieces.
+    pieces: BTreeMap<u32, Vec<Piece>>,
     /// The window the pointer was last in: one it left is heard to lose it only while no other
     /// has it.
     pointer: Option<u64>,
@@ -30,6 +45,38 @@ pub(crate) struct Desktop {
 impl Desktop {
     pub(crate) fn show_in(&mut self, windows: Vec<DisplayWindow>) {
         self.windows = windows;
+    }
+
+    pub(crate) fn show_pieces(&mut self, whole: u32, pieces: Vec<Piece>) {
+        match pieces.is_empty() {
+            true => _ = self.pieces.remove(&whole),
+            false => _ = self.pieces.insert(whole, pieces),
+        }
+    }
+
+    pub(crate) fn pieces(&self, surface: Surface) -> &[Piece] {
+        let whole = match surface {
+            Surface::Root(whole) => self.pieces.get(&whole),
+            _ => None,
+        };
+        whole.map_or(&[], Vec::as_slice)
+    }
+
+    /// `layer` as `window` shows it: by its piece, where its surface is drawn in pieces.
+    pub(crate) fn pieced(&self, window: Option<u64>, layer: &Layer) -> Layer {
+        let mut pieces = self.pieces(layer.surface).iter();
+        let Some(piece) = pieces.find(|piece| piece.window == window) else {
+            return layer.clone();
+        };
+        let (width, height) = piece.size;
+        let to_whole = Affine {
+            xx: piece.area.width() / width as f32,
+            yy: piece.area.height() / height as f32,
+            x: piece.area.min.x,
+            y: piece.area.min.y,
+            ..Affine::IDENTITY
+        };
+        layer.shown_by(Surface::Root(piece.surface), piece.size, &to_whole)
     }
 
     /// Whether `window` shows part of the desktop.
@@ -59,8 +106,13 @@ impl Desktop {
     }
 
     /// Whether `layer` shows most in `window` of those showing the desktop, or nearest it: the
-    /// one window describing it to a screen reader.
+    /// one window describing it to a screen reader, but for one drawn in pieces, each described
+    /// where it is.
     pub(crate) fn describes(&self, window: Option<u64>, layer: &Layer) -> bool {
+        let pieces = self.pieces(layer.surface);
+        if !pieces.is_empty() {
+            return pieces.iter().any(|piece| piece.window == window);
+        }
         let areas: Vec<Rect> = self.windows.iter().map(|shown| shown.area).collect();
         home(&areas, layer.bounds()).is_none_or(|at| self.windows[at].window == window)
     }
@@ -89,13 +141,11 @@ impl Desktop {
                             shows(shown, layer)
                                 || own && !self.windows.iter().any(|other| shows(other, layer))
                         })
-                        .map(|layer| Layer {
-                            transform: Affine {
-                                x: layer.transform.x - shown.area.min.x,
-                                y: layer.transform.y - shown.area.min.y,
-                                ..layer.transform
-                            },
-                            ..layer.clone()
+                        .map(|layer| {
+                            let mut layer = self.pieced(shown.window, layer);
+                            layer.transform.x -= shown.area.min.x;
+                            layer.transform.y -= shown.area.min.y;
+                            layer
                         })
                         .collect(),
                 });

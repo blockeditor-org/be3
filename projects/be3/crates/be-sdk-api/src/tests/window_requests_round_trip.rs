@@ -24,6 +24,7 @@ fn window_requests_round_trip() {
                     every_sample: true,
                     every_key: true,
                     tabbed_past: Some(be_lib_ui_types::window::TabEnd::Last),
+                    unheard_keys: vec![KeyChord::new(Key::P, Modifiers::default())],
                 },
             }],
             ..frame(1)

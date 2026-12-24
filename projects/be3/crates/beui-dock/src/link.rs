@@ -124,12 +124,14 @@ pub struct DockHosted {
     pub fullscreen: Option<TabId>,
     pub mode: DockMode,
     pub covers: Vec<(TabId, Rect)>,
-    /// What the dock's own docked bars leave of it, in its window's points: for the dock hosted
-    /// itself, not one joined to a tab of it.
+    /// What the dock's own docked bars leave of it, from the corner of the display it is on: for
+    /// the dock hosted itself, not one joined to a tab of it.
     pub area: Option<Rect>,
     /// Where the floating window of each tab in one is, for the dock hosted itself as `area` is:
     /// a joined one hears nothing of the moves of the window it is in.
     pub windows: Vec<(TabId, DockWindowPlace)>,
+    /// The display the pointer is on, over whatever is shown there, for the dock hosted itself.
+    pub pointed: Option<u32>,
     /// The tab the user was last called back to (a modal dialog, by a press on what it blocks),
     /// and how many calls there were.
     pub called: Option<(TabId, u64)>,
@@ -150,6 +152,25 @@ pub enum DockWindowPlace {
         rect: Rect,
         display: u32,
     },
+}
+
+impl DockWindowPlace {
+    /// The display a window there shows on.
+    pub fn display(self) -> Option<u32> {
+        match self {
+            Self::Hidden => None,
+            Self::Snapped { display, .. } | Self::At { display, .. } => Some(display),
+        }
+    }
+
+    /// The same place on the display `on`.
+    pub fn on_display(self, on: u32) -> Self {
+        match self {
+            Self::Hidden => Self::Hidden,
+            Self::Snapped { snap, .. } => Self::Snapped { snap, display: on },
+            Self::At { rect, .. } => Self::At { rect, display: on },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -175,7 +196,7 @@ impl DockSnap {
 pub enum DockRequest {
     Show(TabId),
     Restore(DockState),
-    Fullscreen(Option<(TabId, Option<Rect>)>),
+    Fullscreen(Option<TabId>),
     PlaceBar(TabId, Option<DockBarPlacement>),
     MoveBar(TabId, DockBarMove),
     HideBar(TabId, bool),
@@ -578,6 +599,7 @@ impl Registry {
                     .collect(),
                 area: None,
                 windows: Vec::new(),
+                pointed: None,
                 called: above
                     .called
                     .and_then(|(tab, count)| Some((inner(tab)?, count))),
@@ -699,9 +721,7 @@ impl JoinedLink {
     fn forwarded(&self, request: DockRequest) -> Option<DockRequest> {
         Some(match request {
             DockRequest::Show(tab) => DockRequest::Show(self.outer(tab)?),
-            DockRequest::Fullscreen(Some((tab, area))) => {
-                DockRequest::Fullscreen(Some((self.outer(tab)?, area)))
-            }
+            DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(self.outer(tab)?)),
             DockRequest::Fullscreen(None) => {
                 let ours = self.registry.above.with_untracked(|above| {
                     let fullscreen = above.as_ref()?.fullscreen?;

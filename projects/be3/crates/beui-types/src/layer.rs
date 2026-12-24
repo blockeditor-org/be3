@@ -30,9 +30,6 @@ pub enum AboveEmbeds {
     /// Also has the host draw the document's pixels there (the splitter's line and focus
     /// ring), so it counts in `overlay_painted_rects` too.
     Paints,
-    /// Paints, and stays above the windows a host opens over the document, as an overlay
-    /// does (a raised dock bar's band), where `Reaches` and `Paints` stay under them.
-    Raised,
 }
 
 /// Puts a layer and everything above it over every layer of a lower level.
@@ -341,6 +338,9 @@ impl Default for HostTransform {
 pub struct LayerSpace {
     pub to_host: HostTransform,
     pub bounds: Rect,
+    /// The host draws over the window (the dock it declares, hosted there), so every overlay
+    /// leaves it, not only one that may go past its edges.
+    pub covered: bool,
 }
 
 impl LayerSpace {

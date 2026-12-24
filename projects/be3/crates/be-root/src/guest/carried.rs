@@ -81,7 +81,7 @@ impl Root {
                 .is_some_and(|glide| glide.along(time) >= 1.0)
         });
         if let Some(item) = &mut *shown {
-            let _ = item.surface.frame();
+            item.surface.frame();
         }
     }
 
@@ -92,7 +92,8 @@ impl Root {
         let waker = self.waker.clone();
         let surface = BeuiSurface::new(
             beui,
-            OwnSurface::new(CARRIED_SURFACE, (pixels.x as u32, pixels.y as u32)),
+            CARRIED_SURFACE,
+            (pixels.x as u32, pixels.y as u32),
             raster,
             move || waker.wake(),
             move || {
@@ -143,7 +144,7 @@ impl Root {
     pub(super) fn carried_painted(&self) -> Option<(u64, Painting)> {
         let shown = self.carried.borrow();
         let surface = &shown.as_ref()?.surface;
-        Some((u64::from(surface.id()), surface.painting()?))
+        surface.paintings().into_iter().next()
     }
 
     /// Runs `each` on the item's surface, while it is shown.

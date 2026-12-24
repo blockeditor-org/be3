@@ -18,7 +18,6 @@ struct Display {
     rect: Rect,
     scale: f32,
     screen: ScreenId,
-    work: Option<Rect>,
 }
 
 #[derive(Clone, Debug)]
@@ -75,7 +74,6 @@ impl Desk {
                         0 => SCREEN,
                         index => ScreenId(FIRST_DISPLAY_SCREEN + index as u64),
                     },
-                    work: None,
                 })
                 .collect(),
             next_screen: FIRST_WINDOW_SCREEN,
@@ -83,8 +81,7 @@ impl Desk {
         }
     }
 
-    fn reported(&mut self, reports: &[be_sdk_api::FrameReport]) -> bool {
-        let mut changed = false;
+    fn reported(&mut self, reports: &[be_sdk_api::FrameReport]) {
         for display in &mut self.displays {
             let Some(report) = reports
                 .iter()
@@ -126,14 +123,10 @@ impl Desk {
                 Some(held) => *held = raised,
                 None => self.raised.push(raised),
             }
-            let work = report.work_area.map(|insets| insets.inside(display.rect));
-            changed |= display.work != work;
-            display.work = work;
         }
-        changed
     }
 
-    fn keep(&mut self) -> bool {
+    fn keep(&mut self) {
         let moving = self
             .gesture
             .and_then(|(window, _)| self.windows.iter().position(|held| held.window == window));
@@ -141,10 +134,9 @@ impl Desk {
         be_sdk_window_stack::keep_in_work_areas(&mut self.windows, moving, |_| {
             displays
                 .iter()
-                .map(|display| Some((display.rect, display.work?)))
-                .collect::<Option<Vec<_>>>()
-                .unwrap_or_default()
-        })
+                .map(|display| (display.rect, display.rect))
+                .collect()
+        });
     }
 
     fn origin(&self, screen: ScreenId) -> Pos2 {
@@ -472,17 +464,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let Some(desk) = self.desk.as_mut() else {
             return;
         };
-        let reported = desk.reported(reports);
-        let asked = !requests.is_empty();
-        if !asked && !reported {
+        desk.reported(reports);
+        if requests.is_empty() {
             return;
         }
         for request in requests {
             desk.ask(request);
         }
-        if desk.keep() || asked {
-            self.place();
-        }
+        desk.keep();
+        self.place();
     }
 
     pub(super) fn desk_intercepts(&mut self, windows: &[be_sdk_api::ScreenWindow]) {

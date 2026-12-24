@@ -14,6 +14,7 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
             align: DockAlign::Center,
         }),
         size: Vec2 { x: 200.0, y: 40.0 },
+        open: false,
         pane: None,
     };
     let mut spliced = declaration();
@@ -61,6 +62,7 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         restored: 0,
         area: None,
         windows: Vec::new(),
+        pointed: None,
         called: None,
     };
     assert_eq!(

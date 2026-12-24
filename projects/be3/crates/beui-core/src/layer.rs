@@ -816,7 +816,7 @@ impl Document {
     }
 
     /// Only what the window's overlays paint (their content, and a scrim that dims unless
-    /// the host draws scrims), plus nodes marked `Paints` or `Raised`. `overlay_rects` is
+    /// the host draws scrims), plus nodes marked `Paints`. `overlay_rects` is
     /// where they take input. Escaped layers are in neither.
     pub fn overlay_painted_rects(&self, window: WindowId) -> Vec<Rect> {
         let over = self.windows_over(window);
@@ -842,7 +842,6 @@ impl Document {
 
     fn marks_in(&self, window: WindowId, painted: bool) -> Vec<Rect> {
         self.above_embeds_in(window, painted)
-            .filter(|(node, _)| self.above_embeds.get(node) != Some(&AboveEmbeds::Raised))
             .map(|(_, rect)| rect)
             .collect()
     }

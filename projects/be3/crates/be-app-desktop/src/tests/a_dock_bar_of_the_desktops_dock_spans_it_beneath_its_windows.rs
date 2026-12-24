@@ -89,8 +89,8 @@ fn a_dock_bar_of_the_desktops_dock_spans_it_beneath_its_windows() {
     }
     let window = test.rect_of("banded.window");
     assert!(
-        window.bottom() <= bar.top() + 0.5,
-        "a window placed past the band is moved up whole above it: {window:?}, {bar:?}"
+        window.top() <= bar.top() + 6.0 && window.bottom() > bar.bottom(),
+        "a window placed past the band is moved up until its grip is above it: {window:?}, {bar:?}"
     );
     test.snapshot("a_dock_bar_of_the_desktops_dock_spans_it_beneath_its_windows");
 

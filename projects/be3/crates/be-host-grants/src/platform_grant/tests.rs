@@ -18,9 +18,11 @@ fn fresh_instance() -> u64 {
 }
 
 /// Has each test that names the shell run as a be-host of its own (`be_host_base::shell`), whose
-/// shell is its alone, so the tests run at once.
+/// shell is its alone, so the tests run at once: one that runs as a desktop, which alone offers
+/// what only the shell may ask.
 fn naming_the_shell() {
     be_host_base::shell::enter(be_host_base::shell::fresh());
+    crate::published::run_as_desktop(true);
 }
 
 /// Grants the instance `instance` the desktop again, holding the shell or not

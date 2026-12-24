@@ -56,11 +56,32 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
     );
 
     // The child is hit everywhere but under the occluder.
-    let Area::Region(rects) = without((40, 80), &[rect((0.0, 0.0), (40.0, 20.0))]) else {
-        panic!("the child is hit only outside the occluder");
+    // So is what is placed in the child, wherever it is there.
+    let child = Layer {
+        id: LayerId(2),
+        size: (40, 80),
+        input: LayerInput::default(),
+        ..placer.clone()
     };
-    assert_eq!(rects, vec![rect((0.0, 20.0), (40.0, 80.0))]);
-    assert_eq!(without((40, 80), &[]), Area::Whole);
+    let inner = Layer {
+        id: LayerId(3),
+        size: (30, 40),
+        transform: Affine {
+            x: 5.0,
+            y: 10.0,
+            ..Affine::IDENTITY
+        },
+        ..child.clone()
+    };
+    let mut shown = [child, inner];
+    let stacked = Stacked {
+        at: 0,
+        occluders: vec![band],
+    };
+    Stack::new(placer.clone()).cover(&mut shown, &stacked);
+    let below = |min: (f32, f32), max: (f32, f32)| Area::Region(vec![rect(min, max)]);
+    assert_eq!(shown[0].input.hit, below((0.0, 20.0), (40.0, 80.0)));
+    assert_eq!(shown[1].input.hit, below((0.0, 10.0), (30.0, 40.0)));
 
     // An occluder hides only the children placed before it.
     let mut placements = ChildPlacements {

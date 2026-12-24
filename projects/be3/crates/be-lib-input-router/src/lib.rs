@@ -51,9 +51,9 @@ pub trait HitTest {
         false
     }
 
-    /// Whether a press on `target` gives it the keyboard (popups and the on-screen keyboard
-    /// never take it).
-    fn takes_focus(&self, target: Self::Target) -> bool;
+    /// Whether a press on `target` at `at` gives it the keyboard (popups and the on-screen
+    /// keyboard never take it).
+    fn takes_focus(&self, target: Self::Target, at: Pos2) -> bool;
 
     /// Whether a press at `at` pans the camera there rather than pressing anything: it goes to
     /// no surface, even one the pointer holds. beui answers it for a middle press over a gesture
@@ -713,7 +713,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     PenPhase::Down(button) => {
                         let target = self.press(test, Pointer::Pen, button, pos);
                         if let Some(target) = target {
-                            self.press_focus(test, target, &mut out);
+                            self.press_focus(test, target, pos, &mut out);
                         }
                         target
                     }
@@ -759,14 +759,16 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
-    /// `from`, holding a primary press, hands it to its placer: every press ends cancelled in
-    /// `from`, and the primary ones go on in the placer from where they went down, fingers and the
-    /// pen too.
-    pub fn hand_over<H: HitTest<Target = T>>(&mut self, test: &H, from: T) -> Vec<Routed<T>> {
+    /// `from`, holding a primary press, hands it to `to`, its placer or one that placer is in:
+    /// every press ends cancelled in `from`, and the primary ones go on in `to` from where they
+    /// went down, fingers and the pen too.
+    pub fn hand_over<H: HitTest<Target = T>>(
+        &mut self,
+        test: &H,
+        from: T,
+        to: T,
+    ) -> Vec<Routed<T>> {
         let mut out = Vec::new();
-        let Some(placer) = test.placer(from) else {
-            return out;
-        };
         let handed =
             |press: &Press<T>| press.target == Some(from) && press.button == PointerButton::Primary;
         if !self.presses.iter().any(handed) {
@@ -780,7 +782,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             if !handed(press) {
                 continue;
             }
-            press.target = Some(placer);
+            press.target = Some(to);
             let (began, at) = (press.began, press.at);
             let (down, moved) = match press.pointer {
                 Pointer::Mouse => (
@@ -817,9 +819,9 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 }
                 Pointer::Keyboard | Pointer::Relayed => continue,
             };
-            deliver(test, placer, down, began, &mut out);
+            deliver(test, to, down, began, &mut out);
             if at != began {
-                deliver(test, placer, moved, at, &mut out);
+                deliver(test, to, moved, at, &mut out);
             }
         }
         out
@@ -1043,7 +1045,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
             let target = self.press(test, Pointer::Mouse, button, at);
             if let Some(target) = target {
                 if fresh {
-                    self.press_focus(test, target, out);
+                    self.press_focus(test, target, at, out);
                 }
                 self.entered(target);
                 self.restate(target, out);
@@ -1166,7 +1168,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     }
                 }
                 if earlier.is_empty() {
-                    self.press_focus(test, target, out);
+                    self.press_focus(test, target, at, out);
                 }
                 self.presses.retain(|press| press.pointer != finger);
                 self.presses.push(Press {
@@ -1209,9 +1211,10 @@ impl<T: Copy + Eq + Debug> Router<T> {
         &mut self,
         test: &H,
         target: T,
+        at: Pos2,
         out: &mut Vec<Routed<T>>,
     ) {
-        if test.takes_focus(target) {
+        if test.takes_focus(target, at) {
             self.move_focus(Some(target), out);
         }
     }

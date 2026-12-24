@@ -56,17 +56,18 @@ use beui_view::types::{Area, Claim, FingerClaim, HitRegion};
 use beui_view::types::{CanvasArrangement, Direction};
 use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2, pos2, vec2};
-use beui_view::window::{WindowHandle, opens_windows, set_work_area, use_window, window_origin};
+use beui_view::window::{WindowHandle, opens_windows, use_window, window_origin};
 
+pub(crate) use bars::BarCovers;
 pub use bars::DockBarBandHandle;
-pub(crate) use bars::{BarCovers, BarFloats};
 use bars::{BarHolder, BarPanels, DockBarLifted, DockBarWindows, DockBarred, Lifting};
 use compact::DockCompactView;
 use dialog::{DialogParts, DockDialogs};
 pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
 use fullscreen::DockAway;
 pub use fullscreen::DockAwayHandle;
-pub use hosting::{DockArea, DockHost, DockHostLayout, DockWindowActions, holding_area};
+use hosting::holding_area;
+pub use hosting::{DockArea, DockHost, DockHostLayout, DockWindowActions};
 use modifier_drag::{Resized, modifier_resize};
 pub use reveal::HiddenBand;
 pub use switch::DockSwitchHandle;
@@ -360,15 +361,19 @@ struct State {
     relayed: Signal<Option<(TabId, Rect)>>,
     bar_margin: f32,
     covers: Signal<BarCovers>,
-    floats: Signal<BarFloats>,
     covered: Signal<bool>,
     reveal: reveal::BandReveal,
+    /// The displays its floating windows live on (`DockHostLayout::set_areas`).
+    areas: Signal<Vec<DockArea>>,
     bars_away: Memo<bool>,
     /// The host it lends its bars to (`DockHost`'s `bars`): its answers, and where a lent bar's
     /// choices go, which forwards them while the host holds the bar.
     bars_lent: Option<BarsLent>,
     bar_band: RenderFn<DockBarBandHandle, NodeId>,
     lifting: Lifting,
+    /// The floating window being dragged or resized, and where it is. The state hears of it once it
+    /// is let go, so a drag moves the window and wakes nobody else.
+    dragged_window: Signal<Option<(SurfaceId, Rect)>>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
 
@@ -394,13 +399,12 @@ impl DockTabDriver for State {
     }
 
     fn fullscreen(&self, tab: TabId) -> bool {
-        self.state
-            .with(|state| state.fullscreen().is_some_and(|shown| shown.tab == tab))
+        self.state.with(|state| state.fullscreen() == Some(tab))
     }
 
-    fn enter_fullscreen(&self, tab: TabId, area: Option<Rect>) {
+    fn enter_fullscreen(&self, tab: TabId) {
         if self.panels.is_alive() {
-            self.edit(|state| state.set_fullscreen(Some(DockFullscreen { tab, area })));
+            self.edit(|state| state.set_fullscreen(Some(tab)));
         }
     }
 
@@ -558,6 +562,19 @@ impl State {
             return;
         }
         self.state.set(next);
+    }
+
+    fn drag_window(&self, window: SurfaceId, to: Rect) {
+        self.dragged_window.set(Some((window, to)));
+    }
+
+    /// Lets go of `window` where it was dragged to.
+    fn drop_window(&self, window: SurfaceId) {
+        let dragged = self.dragged_window.get_untracked();
+        if let Some((_, rect)) = dragged.filter(|(dragged, _)| *dragged == window) {
+            self.edit(|state| state.set_window_rect(window, rect));
+            self.dragged_window.set(None);
+        }
     }
 
     fn drag_edit(&self, change: impl FnOnce(&mut DockState) + 'static) {
@@ -783,7 +800,7 @@ impl State {
             self.state.with_untracked(|state| {
                 state
                     .fullscreen()
-                    .is_some_and(|shown| state.surface_tabs(surface).contains(&shown.tab))
+                    .is_some_and(|shown| state.surface_tabs(surface).contains(&shown))
             })
         });
         let in_front = holds || self.fullscreen_in_front();
@@ -997,7 +1014,7 @@ impl State {
 
     fn leave_fullscreen(&self, tab: TabId) {
         self.edit(|state| {
-            if state.fullscreen().is_some_and(|shown| shown.tab == tab) {
+            if state.fullscreen() == Some(tab) {
                 state.set_fullscreen(None);
             }
         });
@@ -1005,11 +1022,8 @@ impl State {
 
     fn toggle_fullscreen(&self, tab: TabId) {
         self.edit(|state| {
-            let fullscreen = match state.fullscreen() {
-                Some(shown) if shown.tab == tab => None,
-                _ => Some(DockFullscreen { tab, area: None }),
-            };
-            state.set_fullscreen(fullscreen);
+            let shown = state.fullscreen() == Some(tab);
+            state.set_fullscreen((!shown).then_some(tab));
         });
     }
 
@@ -1087,9 +1101,8 @@ impl State {
     }
 
     fn float_origin(&self) -> Pos2 {
-        let dock = self.rect.get_untracked();
         let origin = pos2(FLOAT_INSET.x, FLOAT_INSET.y);
-        self.clamped_origin(Rect::from_min_size(origin, FLOATING_SIZE), dock.size())
+        untrack(|| self.clamped_origin(Rect::from_min_size(origin, FLOATING_SIZE)))
     }
 
     fn drop_outside(&self, dragged: DockDragged) {
@@ -1198,9 +1211,25 @@ impl State {
         }
     }
 
-    fn clamped_origin(&self, rect: Rect, bounds: Vec2) -> Pos2 {
-        let dock = Rect::from_min_size(Pos2::ZERO, bounds);
-        rect.grabbable(rect.size(), &[dock], dock)
+    /// Where its floating windows and bars are kept, in the dock's coordinates: the work area of
+    /// each display (`DockHostLayout::set_areas`), or the dock itself for one given none.
+    fn grounds(&self) -> Vec<Rect> {
+        let dock = self.rect.get();
+        let works = self.areas.with(|areas| {
+            let works = areas.iter();
+            works
+                .map(|area| area.work.translate(-dock.min.to_vec2()))
+                .collect::<Vec<_>>()
+        });
+        match works.is_empty() {
+            true => vec![Rect::from_min_size(Pos2::ZERO, dock.size())],
+            false => works,
+        }
+    }
+
+    fn clamped_origin(&self, rect: Rect) -> Pos2 {
+        let grounds = self.grounds();
+        rect.grabbable(rect.size(), &grounds, ground_of(rect, &grounds))
     }
 
     fn cycle(&self, backwards: bool) {
@@ -1568,10 +1597,10 @@ pub(crate) struct DockConfig {
     pub(crate) bar_margin: f32,
     pub(crate) covers: Signal<BarCovers>,
     pub(crate) attention: Signal<(u64, Option<TabId>)>,
-    pub(crate) floats: Signal<BarFloats>,
     pub(crate) covered: Signal<bool>,
     pub(crate) reveal: reveal::BandReveal,
     pub(crate) area: Signal<Rect>,
+    pub(crate) areas: Signal<Vec<DockArea>>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
@@ -1634,10 +1663,10 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bar_band,
         attention,
         covers,
-        floats,
         covered,
         reveal,
         area: dock_rect_held,
+        areas,
         bars_away,
         bars_lent,
         bar_key,
@@ -1743,14 +1772,15 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         relayed: create_signal(None),
         bar_margin,
         covers,
-        floats,
         covered,
         reveal,
+        areas,
         bars_away,
         bars_lent,
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
         lifting: Lifting::new(state, carried_bar),
+        dragged_window: create_signal(None),
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
         reach: splitter_reach,
@@ -1900,41 +1930,15 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
             }
         });
     }
-    share_work_area(dock);
     built
-}
-
-fn share_work_area(dock: State) {
-    let home = dock.watch_home();
-    let opens = dock.opens;
-    let area = dock.rect;
-    let shared = Rc::new(Cell::new(None::<WindowId>));
-    let held = Rc::clone(&shared);
-    create_effect(move || {
-        let window = home.get();
-        let area = area.get();
-        let shown = opens.get() && area.is_positive();
-        if let Some(was) = held.replace(shown.then_some(window))
-            && was != window
-        {
-            set_work_area(was, None);
-        }
-        set_work_area(window, shown.then_some(area));
-    });
-    on_cleanup(move || {
-        if let Some(window) = shared.take() {
-            set_work_area(window, None);
-        }
-    });
 }
 
 #[component]
 fn DockFullscreenView(dock: State) -> NodeId {
     let state = dock.state;
-    let fullscreen = create_memo(move || state.with(DockState::fullscreen));
-    let panel = create_memo(move || fullscreen.get().map(|shown| shown.tab));
-    let open = create_memo(move || fullscreen.with(Option::is_some));
-    let area = create_memo(move || fullscreen.get().and_then(|shown| shown.area));
+    let panel = create_memo(move || state.with(DockState::fullscreen));
+    let open = create_memo(move || panel.with(Option::is_some));
+    let area = create_memo(move || dock.fullscreen_area());
     let placement = create_memo(move || match area.get() {
         Some(_) => Placement::At,
         None => Placement::Fill,
@@ -2037,9 +2041,7 @@ fn DockStack(dock: State) -> NodeId {
         Some(tree) => state.with(|state| state.stage_tab(tree)).or(stacked.get()),
         None => stacked.get(),
     });
-    let away = create_memo(move || {
-        state.with(|state| state.fullscreen().map(|fullscreen| fullscreen.tab))
-    });
+    let away = create_memo(move || state.with(DockState::fullscreen));
     let panel = create_signal(None);
     let given = StoredCell::new(None);
     create_effect_on(
@@ -2634,7 +2636,7 @@ fn arranged(shape: &DockShape, area: Rect, thickness: f32, reach: f32) -> Vec<(u
 #[component]
 fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId {
     let state = dock.state;
-    let focused = create_memo(move || state.with(|state| state.focused_leaf() == Some(leaf)));
+    let focused = create_memo(move || state.with(|state| state.focused_bar() == Some(leaf)));
     let surface = state
         .with_untracked(|state| state.surface_of(leaf))
         .unwrap_or_else(|| state.with_untracked(DockState::main));
@@ -2954,9 +2956,7 @@ fn give_keyboard_once_shown(
 #[component]
 fn DockShownBody(dock: State, leaf: Option<LeafId>, shown: Memo<Option<TabId>>) -> NodeId {
     let state = dock.state;
-    let away = create_memo(move || {
-        state.with(|state| state.fullscreen().map(|fullscreen| fullscreen.tab))
-    });
+    let away = create_memo(move || state.with(DockState::fullscreen));
     let panel = create_signal(None);
     let given = StoredCell::new(None);
     create_effect_on(
@@ -3658,32 +3658,16 @@ fn fitted(size: Vec2, bounds: Vec2) -> Vec2 {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Walls {
-    right: bool,
-    bottom: bool,
+/// The one of `grounds` that `rect` is mostly on.
+fn ground_of(rect: Rect, grounds: &[Rect]) -> Rect {
+    let grounds = grounds.iter().map(|ground| (*ground, *ground));
+    holding_area(rect, grounds).unwrap_or(rect)
 }
 
-impl Walls {
-    fn of(edges: &[DockEdge]) -> Self {
-        Self {
-            right: edges.contains(&DockEdge::Right),
-            bottom: edges.contains(&DockEdge::Bottom),
-        }
-    }
-}
-
-fn reachable_origin(rect: Rect, bounds: Vec2, bar: f32, walls: Walls) -> Pos2 {
-    let keep_x = match walls.right {
-        true => rect.width(),
-        false => rect.width().min(WINDOW_KEEP_VISIBLE),
-    };
-    let keep_y = match walls.bottom {
-        true => rect.height().max(bar),
-        false => bar,
-    };
-    let dock = Rect::from_min_size(Pos2::ZERO, bounds);
-    rect.grabbable(vec2(keep_x, keep_y), &[dock], dock)
+/// Where a window at `rect` goes for its grip, `bar` tall, to be on one of `grounds`.
+fn reachable_origin(rect: Rect, grounds: &[Rect], bar: f32) -> Pos2 {
+    let grip = vec2(rect.width().min(WINDOW_KEEP_VISIBLE), bar);
+    rect.grabbable(grip, grounds, ground_of(rect, grounds))
 }
 
 #[component]
@@ -3797,23 +3781,31 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
     });
     let state = dock.state;
     let hosted = dock.opens;
+    let dragged = dock.dragged_window;
+    on_cleanup(move || {
+        if dragged.is_alive() && dragged.get_untracked().is_some_and(|(of, _)| of == surface) {
+            dragged.set(None);
+        }
+    });
     let rect = create_memo(move || {
-        state
-            .with(|state| state.window_rect(surface))
+        let dragged = dragged.get().filter(|(dragged, _)| *dragged == surface);
+        dragged
+            .map(|(_, rect)| rect)
+            .or_else(|| state.with(|state| state.window_rect(surface)))
             .unwrap_or(Rect::ZERO)
     });
     let area = dock.rect;
     let overshoot = create_signal(Vec2::ZERO);
     let grip_ref = NodeRef::new();
     let reach = move || grip_reach(&frame, &grip_ref);
-    let walls = create_memo(move || state.with(|state| Walls::of(&state.dock_band_edges())));
     let placed = create_memo(move || {
         if hosted.get() {
             return rect.get();
         }
-        let bounds = area.get().size();
-        let rect = Rect::from_min_size(rect.get().min, fitted(rect.get().size(), bounds));
-        let origin = reachable_origin(rect, bounds, reach(), walls.get());
+        let grounds = dock.grounds();
+        let size = fitted(rect.get().size(), ground_of(rect.get(), &grounds).size());
+        let rect = Rect::from_min_size(rect.get().min, size);
+        let origin = reachable_origin(rect, &grounds, reach());
         Rect::from_min_size(origin, rect.size())
     });
     let outset = vec2(HANDLE_REACH, HANDLE_REACH);
@@ -3829,16 +3821,10 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
             let band = band.value();
             let mut band = band.borrow_mut();
             let window = placed.get_untracked();
-            let bounds = area.get_untracked().size();
+            let grounds = untrack(|| dock.grounds());
             let reach = reach();
-            let walls = walls.get_untracked();
             let limit = |origin: Pos2| {
-                reachable_origin(
-                    Rect::from_min_size(origin, window.size()),
-                    bounds,
-                    reach,
-                    walls,
-                )
+                reachable_origin(Rect::from_min_size(origin, window.size()), &grounds, reach)
             };
             let banding = motion().animates();
             let mut origin = window.min;
@@ -4051,25 +4037,24 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     };
                                                     if let Some(grip) = grip {
                                                         let resized = grip.resized(start, press.pos - from);
-                                                        dock.drag_edit(move |state| state.set_window_rect(surface, resized));
+                                                        dock.drag_window(surface, resized);
                                                         return;
                                                     }
                                                     let placed =
                                                         Rect::from_min_size(start.min + (press.pos - from), start.size());
                                                     let bounds = dock.rect.get_untracked().size();
-                                                    let origin = reachable_origin(placed, bounds, reach(), walls.get_untracked());
+                                                    let grounds = untrack(|| dock.grounds());
+                                                    let origin = reachable_origin(placed, &grounds, reach());
                                                     let banding = motion().animates();
                                                     let band = band.value();
                                                     let mut band = band.borrow_mut();
                                                     band.stretch(origin, placed.min - origin, bounds, banding, beui_view::reactive::now().saturating_duration_since(started));
                                                     overshoot.set(band.offset);
-                                                    dock.drag_edit(move |state| {
-                                                        state.set_window_rect(
-                                                            surface,
-                                                            Rect::from_min_size(origin, start.size()),
-                                                        );
-                                                    });
+                                                    dock.drag_window(surface, Rect::from_min_size(origin, start.size()));
                                                 }).press(press.on_pressed_change(move |active: bool| {
+                                                    if !active {
+                                                        dock.drop_window(surface);
+                                                    }
                                                     if active || handle.is_window() {
                                                         return;
                                                     }
@@ -4224,13 +4209,17 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                 if let Some(leaf) = leaf {
                                                     dock.chrome_pressed(leaf, None);
                                                 }
+                                            }).on_pressed_change(move |active: bool| {
+                                                if !active {
+                                                    dock.drop_window(surface);
+                                                }
                                             });
                                 let gesture = beui_components_unstyled::Drag::new().on_drag(move |press: PointerPress| {
                                                 let Some((start, from)) = held.get() else {
                                                     return;
                                                 };
                                                 let resized = grip.resized(start, press.pos - from);
-                                                dock.drag_edit(move |state| state.set_window_rect(surface, resized));
+                                                dock.drag_window(surface, resized);
                                             }).press(press);
                                 view! {
                                     <CanvasItem x={x} y={y} width={width} height={height}>

@@ -296,6 +296,9 @@ struct HostScaleWindowsArgs
   1 scale
   2 keyboard_share
 
+struct HostScreenInputArgs
+  1 seen
+
 struct HostSecretArgs
 
 struct HostSetPushDeviceArgs
@@ -344,8 +347,12 @@ struct HostView
   12 opens_pages_only_in_a_press
   13 login_session
   14 version
+  15 keeps_super
 
 struct HostWarmAppsArgs
+
+struct HostWatchScreenArgs
+  1 watched
 
 struct HostWatchStatisticsArgs
   1 watching
@@ -474,6 +481,10 @@ struct SafeArea
   2 top
   3 right
   4 bottom
+
+struct ScreenInput
+  1 generation
+  2 state
 
 struct ShownNotification
   1 title
@@ -621,6 +632,8 @@ interface host
   97 arguments
   98 secret
   99 keep_storage
+  100 screen_input
+  101 watch_screen
 
 interface input
   1 deliver

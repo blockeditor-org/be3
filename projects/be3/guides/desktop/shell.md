@@ -1,11 +1,16 @@
 # The desktop shell
 
 The desktop app (`projects/be3/crates/be-app-desktop`, `src/root/`) is the shell under `--desktop`
-(projects/be3/guides/desktop.md). It is a beui app over be-sdk-shell's `Workspace`, with a dock (`desktop.dock`)
-whose floating windows hold program and block tabs. Everything it shows from the host comes from
-`be3:desktop` watches, and each control shows only while its watch is offered.
+(projects/be3/guides/desktop.md). It is a beui app over be-sdk-shell's `Workspace`, with a dock
+(`desktop.dock`) whose floating windows hold program and block tabs. It only declares that dock:
+be-host's root draws it and manages its windows (projects/be3/guides/desktop/window_manager.md), and
+the shell asks a window to show, hide, go to a display or close. Under the windows, display 0's dock
+is one `desktop` pane (`hide_empty_bar`, so empty it draws nothing): a tab dropped in its middle
+fills it and one dropped at an edge splits it, tiling the desktop beneath the windows. Everything it
+shows from the host comes from `be3:desktop` watches, and each control shows only while its watch is
+offered.
 
-Test it in the app's own tests (`src/tests/`) with be-sdk-test's desk
+Test what it declares and does in the app's own tests (`src/tests/`) with be-sdk-test's desk
 (`BeuiTest::show_on_displays`, projects/be3/guides/desktop.md, Displays), and in the real host with
 `./scripts/buck run //projects/be3/crates/be-host:dev -- --desktop` and `drive`.
 
@@ -26,37 +31,17 @@ each is and whether it is hidden. Each part lays itself out along its bar's dire
 
 Things that place relative to the bars:
 
-- A bar button's panel (`BarPopup`) opens away from the bar's edge, kept inside the display's work
-  area (`bar::BarArea`) so it never covers another bar, as every popup of a bar is: each bar
-  provides a `PopupArea` (`bar::keep_popups_clear`).
+- A bar button's panel (`BarPopup`) opens away from the bar's edge, as every popup of a bar does:
+  each bar provides a `PopupArea` (`bar::keep_popups_clear`). The root keeps what a bar opens inside
+  what the display's bars leave of it (its `AnchorSpace.bounds`), so it never covers another bar.
 - Toasts gather in the corner of the windows' area nearest the Status bar (`bar::toast_corner`,
-  `bar::clear_of_status`). The level display (`desktop.osd.{n}`) is centred low on each display.
-- A fullscreen window covers its display's bars (`DockHostLayout::set_covered` for further
-  displays), which then come out over it as hidden bands do.
+  `Shell::clear_of_status`). The level display (`desktop.osd.{n}`) is centred low on each display.
 
-**Hidden bands** (`root/edges.rs`). A docked band's grip menu offers Auto-hide (every dock of the
-desktop calls `offer_hidden_bands`); an auto-hidden band, and every band over a fullscreen window,
-hides (projects/be3/guides/beui/docking.md, hidden bands). `HiddenBands` asks the host, in desktop points, for
-a wall along each hidden band's edge, a strip just inside it that captures fingers, and, while the
-band is out, a region a thickness around it (`desktop::displays::set_screen_input`), and hears
-back what happened at each (`ScreenInputWatch`; projects/be3/guides/beui/platforms.md, screen input). The host
-holds no policy: every rule is in `root/edges.rs`. A push counts only once the pointer has rested
-against the wall for `SETTLE`, and the first band's thickness of it brings nothing out, so a
-pointer overshooting on its way to something by the edge never shows a band. Beyond that, pushed
-distance brings the band out as far, draining once the pushing stops; past half its thickness it
-opens all the way and the wall lifts. A swipe follows the finger and opens past half when let go.
-A band opened by the pointer starts sliding away the moment nothing keeps it out: the pointer has
-left its region and no bar holds it, or the host first reports that region with the pointer
-already out of it. While it slides away the region stays, and the pointer coming
-back brings it out again. One opened by a finger goes when a finger lands outside its region. Any
-menu or panel open from a bar holds its band out (projects/be3/guides/beui/docking.md, hidden bands), so Super
-opens Apps from an auto-hidden Apps bar and a grip's menu stays usable. Without the watch (a
-windowed desktop) nothing reveals a band but a held one.
-
-**Displays.** Bar ids are `bar::Bars::of(display)` (be-sdk-shell's `SHELL_BARS + 3 * display`).
-Display 0's bars are dock bars of the main dock. Each further display's `Display` view holds a
-pane-less dock of its own (`desktop.dock.{n}`, `bar::display_layout`), saved under the session
-view's `display-bars-by-monitor` state as a `SavedDockLayout` naming display 0's bar ids
+**Displays.** Bar ids are `bar::Bars::of(display)` (be-sdk-shell's `SHELL_BARS - 3 * display`, so
+that the ids the main dock gives joined tabs, past its own, are no other display's bar's). Display
+0's bars are dock bars of the main dock. Each further display's `Display` view holds a pane-less
+dock of its own (`desktop.dock.{n}`, `bar::display_layout`), saved under the session view's
+`display-bars-by-monitor` state as a `SavedDockLayout` naming display 0's bar ids
 (`SavedDockLayout::map_tabs`), keyed by the display's `HostDisplay::id` (EDID, else connector), so a
 monitor keeps its bars when displays are unplugged or reordered. One with none saved starts from
 display 0's. State that does not decode is not saved over; display 0 shows a notice
@@ -124,36 +109,3 @@ Along a horizontal bar the chips share the band's length like a taskbar's: they 
 to `CHIP_WIDTH`, switch all to icons below `CHIP_LEAST`, then scroll inside their own `Scroll` (so
 the grip stays put), revealing the focused chip. An empty row shows "No windows"
 (`desktop.windows.none`) a chip wide.
-
-## Window keys
-
-The window manager is beui-dock-host's (projects/be3/guides/beui/docking.md, the dock's window actions), acting on
-program and block windows alike as floating dock windows. Under them, display 0's dock is one
-`desktop` pane (`hide_empty_bar`, so empty it draws nothing): a tab dropped in its middle fills it
-and one dropped at an edge splits it, tiling the desktop beneath the windows. Each dock of the desktop sits in its own
-`DockHost`; `DeskWindows` passes every display, and its work area, to `DockHostLayout::set_areas`.
-`root/window_keys.rs` binds the dock's `window_actions` at `KeyAt::Window`, capturing, so they work
-over programs; they are disabled while `ScreenLockedWatch` is set. workspace-ui binds none. The
-desktop's `DockHost` passes `window_keys::tab_keys` (`WindowKeys::tabs`) as its `tab_keys`, moving
-the dock's Next tab and Previous tab off Ctrl+Tab, which a program keeps (Windows takes Super+Tab
-and Ctrl+Alt+Tab itself, so where Super is kept they are on PageDown and PageUp).
-
-| Action | Linux | Where the system keeps Super |
-| --- | --- | --- |
-| Close window | Alt+F4 | Ctrl+F4 |
-| Snap left or right half | Super+Left/Right | Ctrl+Alt+Left/Right |
-| Maximize | Super+Up | Ctrl+Alt+Up |
-| Restore a snapped window, else hide it | Super+Down | Ctrl+Alt+Down |
-| Show desktop | Super+D | Ctrl+Alt+D |
-| Move to next or previous display | Super+Shift+Right/Left | Ctrl+Alt+Shift+Right/Left |
-| The program's next window | Super+` | Ctrl+Alt+` |
-| Full screen | Super+F | Ctrl+Alt+F |
-| Next or previous tab of the focused pane | Super+Tab, Super+Shift+Tab | Ctrl+Alt+PageDown/PageUp |
-| Window switcher | Alt+Tab, Alt+Shift+Tab | the same |
-| Leave the switcher | Alt+Escape | the same |
-
-The system keeps Super where the host answers `SuperKeptWatch` true (Windows, whose shell takes
-Win+arrows and where Alt+F4 closes be-host itself). A key with nothing to do (Super+Up on a
-maximized window) is not taken, so it reaches the program. A Super chord is not a Super tap. To
-drive the switcher, hold Alt across the presses: `drive keydown alt; drive key tab tab; drive keyup
-alt`. Super+drag moves a floating window and Super+right-drag resizes it.
