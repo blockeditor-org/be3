@@ -68,6 +68,7 @@ mod a_window_tab_never_shown_is_named_and_shown_when_its_program_raises_it;
 mod a_window_tab_shows_the_icon_its_program_set;
 mod a_window_the_host_makes_fullscreen_covers_the_workspace_until_it_leaves;
 mod a_window_the_host_runs_gets_a_tab_until_its_program_closes_it;
+mod a_window_whose_program_stopped_responding_offers_to_end_it;
 mod a_window_with_a_parent_hangs_from_its_tab_and_hides_with_it;
 mod a_workspace_opens_on_its_landing_page;
 mod an_acceptance_the_host_refuses_says_why_in_the_share_dialog;
@@ -152,6 +153,8 @@ struct TestWindow {
     fullscreen: bool,
     icon: Option<Picture>,
     raised: u64,
+    unresponsive: bool,
+    foreign: bool,
 }
 
 impl TestWindow {
@@ -180,7 +183,10 @@ impl TestWindow {
             parent: self.parent.map(HostWindowId),
             modal: self.modal,
             program_id: self.program_id.clone(),
-            origin: Default::default(),
+            origin: be_sdk_beui::WindowOrigin {
+                foreign: self.foreign,
+                ..Default::default()
+            },
             size: (self.size.x >= 1.0 && self.size.y >= 1.0).then_some(self.size),
             maximized: false,
         }
@@ -262,6 +268,7 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
                 status.icon = window.icon;
                 status.group = Some(window.program_id).filter(|id| !id.is_empty());
                 status.raised = window.raised;
+                status.unresponsive = window.unresponsive;
                 status.state.presents = window.fullscreen;
                 status.state.intrinsic = Some(be_sdk_beui::Vec2 {
                     x: window.size.x,
@@ -412,6 +419,8 @@ fn window(id: u64, title: &str, parent: Option<u64>) -> TestWindow {
         fullscreen: false,
         icon: None,
         raised: 0,
+        unresponsive: false,
+        foreign: false,
     }
 }
 

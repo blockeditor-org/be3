@@ -954,6 +954,7 @@ fn foot(id: u64) -> TestWindow {
             program: Some("foot.desktop".to_owned()),
             command: vec!["foot".to_owned()],
             launch: None,
+            foreign: false,
         },
     );
     TestWindow {
@@ -971,6 +972,7 @@ fn notes(id: u64) -> TestWindow {
             program: None,
             command: vec!["/usr/bin/notes".to_owned()],
             launch: None,
+            foreign: false,
         },
     )
 }

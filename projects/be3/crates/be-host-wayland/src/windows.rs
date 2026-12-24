@@ -37,6 +37,8 @@ pub struct WindowInfo {
     pub icon: Option<Image>,
     pub inhibits_shortcuts: bool,
     pub pointer: Option<crate::pointer::HeldPointer>,
+    /// Whether something else than the compositor started its program, which is then never killed.
+    pub foreign: bool,
     pub launch: Option<u64>,
     pub command: Vec<String>,
 }

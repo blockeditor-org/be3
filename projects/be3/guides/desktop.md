@@ -188,8 +188,10 @@ title, and the menus of its tab and chip then offer End program, which asks once
 (`OpenDialog::EndProgram`), as whatever it had not saved is lost, and calls `windows.end-program`.
 The host ends the window's own process (`DesktopHost::end_program`), and nothing if the program
 answered meanwhile. Linux kills it only if the compositor launched it and no other window of the
-process answers, and else disconnects it; Windows refuses, saying so, for Explorer and for a Store
-app whose own process it cannot find (be-host-win32's `ending`).
+process answers, and else disconnects it, which the question says of one the compositor did not
+launch (`WindowOrigin::foreign`). Windows asks whether the Store app's window inside a frame answers,
+not the frame, and refuses, saying so, for Explorer, for a Store app whose own process it cannot
+find and for a program with another window that answers (be-host-win32's `ending`).
 
 ## Displays
 

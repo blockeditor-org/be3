@@ -376,6 +376,16 @@ impl Workspace {
             .with(|programs| programs.get(&tab).and_then(|program| program.window))
     }
 
+    /// Whether something else than the desktop started the program of the window `tab` shows
+    /// (`WindowOrigin::foreign`).
+    pub(crate) fn program_foreign(&self, tab: TabId) -> bool {
+        let window = self.program_window(tab);
+        self.windows.with(|windows| {
+            let mut listed = windows.iter();
+            listed.any(|listed| Some(listed.id) == window && listed.origin.foreign)
+        })
+    }
+
     pub fn is_display(&self, tab: TabId) -> bool {
         self.programs.with(|programs| {
             programs
