@@ -74,8 +74,7 @@ target.
 150 ms away, every one of these is as fast as 30 ms away, and offline too (by hand: a text opened and shown
 again in 28, the New menu in 108).
 
-Not measured yet: unlocking, dragging between apps, a chat message arriving, and every gesture while
-a program reads the accessibility tree.
+Not measured yet: unlocking, dragging between apps and a chat message arriving.
 
 ## Steps
 
