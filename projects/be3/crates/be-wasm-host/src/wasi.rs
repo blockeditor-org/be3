@@ -72,6 +72,8 @@ pub(crate) enum Output {
     Kept(Arc<Mutex<Vec<u8>>>),
     /// Kept, and written to the host's stream.
     Tee(Arc<Mutex<Vec<u8>>>),
+    /// As `Tee`, but for the lines the host's stream does without.
+    TeeWithout(Arc<Mutex<Vec<u8>>>, &'static str),
 }
 
 impl Output {
@@ -95,8 +97,11 @@ impl Output {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .extend_from_slice(bytes),
-            Self::Tee(kept) => {
-                echo(bytes);
+            Self::Tee(kept) | Self::TeeWithout(kept, _) => {
+                match self {
+                    Self::TeeWithout(_, start) => echo(&without_lines(bytes, start)),
+                    _ => echo(bytes),
+                }
                 kept.lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .extend_from_slice(bytes);
@@ -107,13 +112,20 @@ impl Output {
     /// What it kept, as text.
     pub(crate) fn contents(&self) -> String {
         match self {
-            Self::Kept(kept) | Self::Tee(kept) => {
+            Self::Kept(kept) | Self::Tee(kept) | Self::TeeWithout(kept, _) => {
                 String::from_utf8_lossy(&kept.lock().unwrap_or_else(PoisonError::into_inner))
                     .into_owned()
             }
             Self::Dropped | Self::Inherited => String::new(),
         }
     }
+}
+
+/// `written`, whole lines as a guest's standard output is, without those starting with `start`.
+pub(crate) fn without_lines(written: &[u8], start: &str) -> Vec<u8> {
+    let lines = written.split_inclusive(|byte| *byte == b'\n');
+    let kept = lines.filter(|line| !line.starts_with(start.as_bytes()));
+    kept.flatten().copied().collect()
 }
 
 enum Open {
