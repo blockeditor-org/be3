@@ -347,7 +347,6 @@ fn RestoreChip(workspace: Workspace, vertical: Memo<bool>) -> NodeId {
             glyph=ICON_ARCHIVE_RESTORE
             icon_only={vertical}
             role=ButtonRole::Primary
-            size=ButtonSize::Compact
             @test_id={"desktop.windows.restore"}
             on_click={move || workspace.open_placeholders()}
         />
@@ -500,14 +499,12 @@ fn WindowChip(
                 icon_only={icons}
                 toggled={focused}
                 status
-                role={move || match (ringing.get(), shown.get()) {
-                    (true, _) => ButtonRole::Primary,
-                    (false, true) => ButtonRole::Secondary,
-                    (false, false) => ButtonRole::Quiet,
+                role={move || match ringing.get() {
+                    true => ButtonRole::Primary,
+                    false => ButtonRole::Secondary,
                 }}
-                size=ButtonSize::Compact
                 image
-                placeholder={move || waiting || !shown.get()}
+                placeholder=waiting
                 @node_ref=&face
                 @test_id={prefix.clone()}
                 on_click={move || windows.choose(chip)}

@@ -6,9 +6,10 @@ use beui_view::reactive::*;
 use beui_view::types::icons::ICON_CHEVRON_DOWN;
 use beui_view::types::{Align, Direction, Image, Justify, TextAlign};
 
-use super::{ButtonContent, ButtonRole, ButtonSize};
-use crate::frame::{Border, ColorRole, Frame, Radius};
+use super::{ButtonContent, ButtonRole};
+use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
+use crate::place::Place;
 use crate::text::{Icon, Text};
 use crate::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
@@ -22,16 +23,15 @@ const DIVIDER_ON_ACCENT_OPACITY: f32 = 0.43;
 pub(super) fn SplitFrame(
     label: Prop<String>,
     role: Memo<ButtonRole>,
-    size: ButtonSize,
+    place: Place,
     disabled: Memo<bool>,
     wide: Memo<bool>,
     main: NodeId,
     arrow: NodeId,
 ) -> NodeId {
     component_accessibility(unstyled::labelled_node(Role::Group, None, label));
-    let fill = create_memo(move || role.get().fill(disabled.get(), false, false));
-    let border =
-        create_memo(move || (role.get() == ButtonRole::Secondary).then_some(Border::DEFAULT));
+    let fill = create_memo(move || role.get().fill(place, disabled.get(), false, false));
+    let border = create_memo(move || role.get().border(place));
     let grow = create_memo(move || if wide.get() { 1.0 } else { 0.0 });
     view! {
         <Frame
@@ -39,7 +39,7 @@ pub(super) fn SplitFrame(
             border={border}
             radius=Radius::Md
             padding=INSET
-            height={size.height(false)}
+            height={place.height(false)}
         >
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow={grow}>{main}</ListItem>
@@ -53,7 +53,7 @@ pub(super) fn SplitFrame(
 pub(super) fn MainFace(
     handle: ButtonHandle,
     role: Memo<ButtonRole>,
-    size: ButtonSize,
+    place: Place,
     pressed: Prop<bool>,
     busy: Memo<bool>,
     wide: Memo<bool>,
@@ -65,7 +65,7 @@ pub(super) fn MainFace(
         true => Justify::Center,
         false => Justify::Start,
     });
-    let (padding, _, vertical) = size.split_padding();
+    let (padding, _, vertical) = place.split_padding();
     view! {
         <Tooltip label={handle.tooltip}>
             <HalfFace
@@ -78,7 +78,7 @@ pub(super) fn MainFace(
                 <ButtonContent
                     handle
                     role
-                    text={size.text()}
+                    text={place.text()}
                     image
                     busy={busy}
                     justify={justify}
@@ -91,8 +91,8 @@ pub(super) fn MainFace(
 }
 
 #[component]
-pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, size: ButtonSize) -> NodeId {
-    let (_, padding, vertical) = size.split_padding();
+pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Place) -> NodeId {
+    let (_, padding, vertical) = place.split_padding();
     let ButtonHandle {
         disabled, tooltip, ..
     } = handle;
@@ -125,7 +125,7 @@ pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, size: Butt
                     padding={Padding::symmetric(padding, vertical)}
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                        <Text size={size.text()} color={ink} align=TextAlign::Center>
+                        <Text size={place.text()} color={ink} align=TextAlign::Center>
                             <Icon glyph=ICON_CHEVRON_DOWN />
                         </Text>
                     </List>
@@ -169,7 +169,7 @@ fn HalfFace(
     let fill = create_memo(move || {
         let (hovered, held) = (hovered.get(), active.get() || held.get());
         match !disabled.get() && (hovered || held) {
-            true => role.get().fill(false, hovered, held),
+            true => role.get().fill(Place::Row, false, hovered, held),
             false => ColorRole::None,
         }
     });

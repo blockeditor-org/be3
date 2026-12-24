@@ -69,8 +69,6 @@ pub(crate) fn LayoutButton(layouts: Layouts) -> NodeId {
     });
     view! {
         <Button
-            role=ButtonRole::Quiet
-            size=ButtonSize::Compact
             label
             @test_id={"desktop.layout"}
             menu={view! {

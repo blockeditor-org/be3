@@ -606,14 +606,15 @@ fn SurfaceHeader(
     let built = view! {
         <List spacing=HEADER_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
-                <Button
-                    icon_only=true
-                    @test_id={"picker.back"}
-                    glyph=ICON_ARROW_LEFT
-                    label="Back to the menu"
-                    role=ButtonRole::Quiet
-                    on_click={move || act.call(PickAction::Stage(Stage::Menu))}
-                />
+                <Toolbar>||
+                    <Button
+                        icon_only=true
+                        @test_id={"picker.back"}
+                        glyph=ICON_ARROW_LEFT
+                        label="Back to the menu"
+                        on_click={move || act.call(PickAction::Stage(Stage::Menu))}
+                    />
+                </Toolbar>
                 <ListItem grow=1.0>
                     <Text style=TextStyle::TITLE>{title}</Text>
                 </ListItem>

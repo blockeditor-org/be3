@@ -1,11 +1,12 @@
 use crate::card::Card;
 use crate::frame::Frame;
+use crate::place::{AtPlace, Place};
 use beui_view::types::LayerLevel;
 use beui_view::types::icons::ICON_X;
 use beui_view::types::text::Phrase;
 
 use crate::backdrop::Backdrop;
-use crate::button::{Button, ButtonRole, ButtonSize};
+use crate::button::{Button, ButtonRole};
 use crate::scroll::Scroll;
 use crate::sheet::{Detent, ModalSheet};
 use crate::text::{Text, TextColor, TextStyle};
@@ -78,6 +79,7 @@ pub fn DialogFrame(
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
+    provide_context(Place::Page);
     view! {
         <unstyled::Dialog
             open
@@ -218,15 +220,15 @@ fn DialogBodyFace(
                                 </unstyled::DialogTitle>
                             </ListItem>
                             {closable.then(|| view! {
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_X
-                                    label="Close"
-                                    role=ButtonRole::Quiet
-                                    size=ButtonSize::Inline
-                                    @test_id={named(id, "close")}
-                                    on_click={dismiss}
-                                />
+                                <AtPlace place=Place::Row>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_X
+                                        label="Close"
+                                        @test_id={named(id, "close")}
+                                        on_click={dismiss}
+                                    />
+                                </AtPlace>
                             })}
                         </List>
                     </Show>

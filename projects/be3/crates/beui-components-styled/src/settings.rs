@@ -1,11 +1,11 @@
-use crate::button::{Button, ButtonRole};
+use crate::button::Button;
 use crate::form::Labelled;
 use crate::frame::{ColorRole, Frame, Radius};
+use crate::place::{AtPlace, Place};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use beui_view::types::icons::ICON_ELLIPSIS;
 
 use crate::border::Separator;
-use crate::button::ButtonSize;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::MenuItem;
 use beui_view::reactive::NodeId;
@@ -38,8 +38,9 @@ pub fn SettingsRow(
     #[prop(default = String::new())] note: Prop<String>,
     #[prop(default = String::new())] menu_test_id: Prop<String>,
     menu: Children<MenuItem>,
-    children: Children<ListItem>,
+    #[prop(children)] children: Option<Build<Children<ListItem>>>,
 ) -> NodeId {
+    provide_context(Place::Line);
     let has_menu = !menu.is_empty();
     let marker = create_memo(move || match modified.get() {
         true => ColorRole::Accent,
@@ -51,16 +52,16 @@ pub fn SettingsRow(
                 padding={Padding::vertical(ROW_PADDING_VERTICAL).right(MENU_INSET)}
                 align={Align2::new(Align::Center, Align::Center)}
             >
-                <Button
-                    icon_only=true
-                    role=ButtonRole::Quiet
-                    label="More"
-                    glyph=ICON_ELLIPSIS
-                    size=ButtonSize::Small
-                    disabled={locked}
-                    @test_id={menu_test_id}
-                    menu={menu}
-                />
+                <AtPlace place=Place::Row>||
+                    <Button
+                        icon_only=true
+                        label="More"
+                        glyph=ICON_ELLIPSIS
+                        disabled={locked}
+                        @test_id={menu_test_id}
+                        menu={menu}
+                    />
+                </AtPlace>
             </Frame>
         }
     });
@@ -90,7 +91,7 @@ pub fn SettingsRow(
                                 justify=Justify::End
                                 spacing=CONTROL_SPACING
                             >
-                                {children}
+                                {children.map_or_else(Children::default, Build::call)}
                             </List>
                         </Labelled>
                     </Frame>

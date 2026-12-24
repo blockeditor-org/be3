@@ -822,7 +822,7 @@ fn DemoToolbar(pages: Pages) -> NodeId {
             actions={menu}
             room
             test_prefix={"demo.bar".to_owned()}
-        >
+        >||
             <Text style=TextStyle::TITLE>"beui"</Text>
             <Show value={move || !narrow.get()}>
                 <Text style=TextStyle::CAPTION>"retained mode ui"</Text>

@@ -146,12 +146,13 @@ fn GoneTerminals(state: State) -> DynamicSegment<ListItem> {
                 <ListItem grow=1.0>
                     <Text style=TextStyle::CAPTION>{text}</Text>
                 </ListItem>
-                <Button
-                    label="Remove"
-                    role=ButtonRole::Quiet
-                    @test_id={format!("boat.gone.{block}.remove")}
-                    on_click={move || state.disconnect_terminal(block)}
-                />
+                <Toolbar>||
+                    <Button
+                        label="Remove"
+                        @test_id={format!("boat.gone.{block}.remove")}
+                        on_click={move || state.disconnect_terminal(block)}
+                    />
+                </Toolbar>
             </List>
         }
     };
@@ -255,24 +256,20 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
                             {text}
                         </Text>
                     </ListItem>
-                    <Show value={retryable}>
-                        <Button
-                            label="Retry"
-                            role=ButtonRole::Quiet
-                            @test_id={part("retry")}
-                            on_click={retry}
-                        />
-                    </Show>
-                    <Show value={disconnectable}>
-                        <Button
-                            label="Disconnect"
-                            glyph=ICON_UNPLUG
-                            role=ButtonRole::Quiet
-                            @test_id={part("disconnect")}
-                            on_click={disconnect}
-                        />
-                    </Show>
-                    <Button label="Open" @test_id={part("open")} on_click={open} />
+                    <Toolbar>||
+                        <Show value={retryable}>
+                            <Button label="Retry" @test_id={part("retry")} on_click={retry} />
+                        </Show>
+                        <Show value={disconnectable}>
+                            <Button
+                                label="Disconnect"
+                                glyph=ICON_UNPLUG
+                                @test_id={part("disconnect")}
+                                on_click={disconnect}
+                            />
+                        </Show>
+                        <Button label="Open" @test_id={part("open")} on_click={open} />
+                    </Toolbar>
                 </List>
             </Show>
         </List>
@@ -433,24 +430,26 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                             </Text>
                         </List>
                     </ListItem>
-                    <Show value={startable}>
-                        <Button
-                            label="Start"
-                            glyph=ICON_CIRCLE_PLAY
-                            disabled={disabled}
-                            @test_id={row_id("start")}
-                            on_click={move || confirming.set(true)}
-                        />
-                    </Show>
-                    <Show value={stoppable}>
-                        <Button
-                            label="Stop"
-                            glyph=ICON_CIRCLE_STOP
-                            disabled={disabled}
-                            @test_id={row_id("stop")}
-                            on_click={stop}
-                        />
-                    </Show>
+                    <Toolbar>||
+                        <Show value={startable}>
+                            <Button
+                                label="Start"
+                                glyph=ICON_CIRCLE_PLAY
+                                disabled={disabled}
+                                @test_id={row_id("start")}
+                                on_click={move || confirming.set(true)}
+                            />
+                        </Show>
+                        <Show value={stoppable}>
+                            <Button
+                                label="Stop"
+                                glyph=ICON_CIRCLE_STOP
+                                disabled={disabled}
+                                @test_id={row_id("stop")}
+                                on_click={stop}
+                            />
+                        </Show>
+                    </Toolbar>
                 </List>
                 <TerminalLine state id={sandbox_id} phase name />
                 <Show value={asking}>
@@ -466,7 +465,6 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                         />
                         <Button
                             label="Cancel"
-                            role=ButtonRole::Quiet
                             @test_id={row_id("cancel")}
                             on_click={move || confirming.set(false)}
                         />

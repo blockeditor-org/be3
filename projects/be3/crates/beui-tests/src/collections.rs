@@ -99,11 +99,11 @@ pub fn TableFixture() -> NodeId {
                 heading="Planet"
                 columns={vec![TableColumn::new("Year"), TableColumn::new("Moons")]}
             >
-                <TableRow label="Earth" @test_id="table.earth">
+                <TableRow label="Earth" @test_id="table.earth">||
                     <TableCell text="365 days" @test_id="table.earth.year" />
                     <TableCell text="1" @test_id="table.earth.moons" />
                 </TableRow>
-                <TableRow label="Mars" @test_id="table.mars">
+                <TableRow label="Mars" @test_id="table.mars">||
                     <TableCell text="687 days" @test_id="table.mars.year" />
                     <TableCell text="2" @test_id="table.mars.moons" />
                 </TableRow>

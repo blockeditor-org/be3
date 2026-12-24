@@ -1,4 +1,5 @@
 use crate::frame::{ColorRole, Frame, Radius};
+use crate::place::Place;
 
 use crate::backdrop::Backdrop;
 use crate::border::Separator;
@@ -66,6 +67,7 @@ pub fn ModalSheet(
     on_outside: Option<Callback<()>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
+    provide_context(Place::Page);
     view! {
         <unstyled::ModalSheet
             open

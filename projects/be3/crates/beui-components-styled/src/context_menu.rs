@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::place::{AtPlace, Place};
 use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 use beui_view::types::Placement;
@@ -6,7 +7,7 @@ use beui_view::types::ScrollPosition;
 use beui_view::types::icons::Glyph;
 
 use crate::border::Separator;
-use crate::button::{ButtonFace, ButtonRole};
+use crate::button::ButtonFace;
 use crate::list::{Grid, List};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
@@ -177,6 +178,7 @@ pub fn MenuRows(
 /// for beui-dock-host, the dock's style; `beui::styled` does not offer it.
 #[component]
 pub fn MenuFace(popup: PopupHandle) -> NodeId {
+    provide_context(Place::Page);
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=SHEET_PADDING>||
@@ -242,7 +244,9 @@ fn SelectionToolbar() -> DynamicSegment<ListItem> {
 #[component]
 fn ToolbarButton(handle: ButtonHandle) -> NodeId {
     view! {
-        <ButtonFace handle role=ButtonRole::Quiet />
+        <AtPlace place=Place::Line>||
+            <ButtonFace handle />
+        </AtPlace>
     }
 }
 

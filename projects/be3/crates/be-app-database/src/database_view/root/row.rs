@@ -136,47 +136,45 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                     @test_id={"database-view.detail.title"}
                                 />
                             </ListItem>
-                            <Button
-                                icon_only=true
-                                glyph=ICON_CHEVRON_UP
-                                label="Previous row"
-                                role=ButtonRole::Quiet
-                                @test_id={"database-view.detail.previous"}
-                                on_click={move || step(-1)}
-                            />
-                            <Button
-                                icon_only=true
-                                glyph=ICON_CHEVRON_DOWN
-                                label="Next row"
-                                role=ButtonRole::Quiet
-                                @test_id={"database-view.detail.next"}
-                                on_click={move || step(1)}
-                            />
-                            <Button
-                                icon_only=true
-                                glyph=ICON_EXTERNAL_LINK
-                                label="Open the page"
-                                role=ButtonRole::Quiet
-                                @test_id={"database-view.detail.open"}
-                                on_click={open_page}
-                            />
-                            <Button
-                                icon_only=true
-                                role=ButtonRole::Quiet
-                                label="More"
-                                glyph=ICON_ELLIPSIS
-                                @test_id={"database-view.detail.more"}
-                                menu={view! {
-                                    <MenuItem
-                                        label="Delete row"
-                                        glyph=ICON_TRASH
-                                        danger=true
-                                        disabled={delete_off}
-                                        @test_id={"database-view.detail.delete".to_owned()}
-                                        on_click={remove}
-                                    />
-                                }}
-                            />
+                            <Toolbar>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_CHEVRON_UP
+                                    label="Previous row"
+                                    @test_id={"database-view.detail.previous"}
+                                    on_click={move || step(-1)}
+                                />
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_CHEVRON_DOWN
+                                    label="Next row"
+                                    @test_id={"database-view.detail.next"}
+                                    on_click={move || step(1)}
+                                />
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_EXTERNAL_LINK
+                                    label="Open the page"
+                                    @test_id={"database-view.detail.open"}
+                                    on_click={open_page}
+                                />
+                                <Button
+                                    icon_only=true
+                                    label="More"
+                                    glyph=ICON_ELLIPSIS
+                                    @test_id={"database-view.detail.more"}
+                                    menu={view! {
+                                        <MenuItem
+                                            label="Delete row"
+                                            glyph=ICON_TRASH
+                                            danger=true
+                                            disabled={delete_off}
+                                            @test_id={"database-view.detail.delete".to_owned()}
+                                            on_click={remove}
+                                        />
+                                    }}
+                                />
+                            </Toolbar>
                         </List>
                         <List spacing=Space::Xs2>
                             <ForEach value={properties}>|field: Uuid|
@@ -192,7 +190,6 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                 <Button
                                     glyph=ICON_FILE_PLUS
                                     label="Write a description"
-                                    role=ButtonRole::Quiet
                                     disabled={page_off}
                                     @test_id={"database-view.detail.add-page"}
                                     on_click={add_page}
@@ -484,7 +481,7 @@ fn LinkedRow(
                     @test_id={format!("database-view.detail.links.{field}.{}", link.row)}
                     on_click={open}
                     on_activate={open}
-                >
+                >||
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
                             <Show
@@ -503,15 +500,16 @@ fn LinkedRow(
                     </List>
                 </ListRow>
             </ListItem>
-            <Button
-                icon_only=true
-                glyph=ICON_X
-                label="Remove link"
-                role=ButtonRole::Quiet
-                disabled={read_only}
-                @test_id={format!("database-view.detail.links.{field}.{}.remove", link.row)}
-                on_click={remove}
-            />
+            <Toolbar>||
+                <Button
+                    icon_only=true
+                    glyph=ICON_X
+                    label="Remove link"
+                    disabled={read_only}
+                    @test_id={format!("database-view.detail.links.{field}.{}.remove", link.row)}
+                    on_click={remove}
+                />
+            </Toolbar>
         </List>
     }
 }

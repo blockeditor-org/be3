@@ -360,7 +360,7 @@ fn DevicesRow(model: Memo<Model>, key: String) -> NodeId {
                     .unwrap_or_default()
             }}
             @test_id={row_id}
-        >
+        >||
             <TableCell
                 text={every}
                 color={move || match every.with(|every| every == NOT_SET) {

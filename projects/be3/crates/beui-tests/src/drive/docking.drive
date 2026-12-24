@@ -14,6 +14,8 @@ wait '#dock.drop' over '#docking.gamma'
 wait not 'Tab "Beta"'
 up
 wait 'value="([Alpha*] |0.5 [Gamma Beta*])"'
+# It glides there from where it was let go, on the stopped clock.
+pause 1000
 wait not '#dock.preview'
 # A pane carried by its grip is listed once too, drawn as the pane it would
 # open, and Escape puts it down where it was.

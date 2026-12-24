@@ -168,15 +168,16 @@ fn ViewTabs(data: Data) -> NodeId {
                     />
                 }
             }</ForEach>
-            <Button
-                icon_only=true
-                glyph=ICON_PLUS
-                label="New view"
-                role=ButtonRole::Quiet
-                disabled={read_only}
-                @test_id={"database-view.views.new"}
-                on_click={create}
-            />
+            <Toolbar>||
+                <Button
+                    icon_only=true
+                    glyph=ICON_PLUS
+                    label="New view"
+                    disabled={read_only}
+                    @test_id={"database-view.views.new"}
+                    on_click={create}
+                />
+            </Toolbar>
         </List>
     }
 }

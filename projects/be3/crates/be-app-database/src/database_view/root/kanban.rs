@@ -119,15 +119,15 @@ fn FoldedColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId
             <List align=Align::Center spacing=Space::Md>
                 <ChoiceMark option={option} size=MARK />
                 <Text style=TextStyle::CAPTION>{count}</Text>
-                <Button
-                    icon_only=true
-                    glyph=ICON_CHEVRONS_UP_DOWN
-                    label={name}
-                    role=ButtonRole::Quiet
-                    size=ButtonSize::Small
-                    @test_id={format!("database-view.kanban.unfold.{}", group_test_key(key))}
-                    on_click={unfold}
-                />
+                <Toolbar>||
+                    <Button
+                        icon_only=true
+                        glyph=ICON_CHEVRONS_UP_DOWN
+                        label={name}
+                        @test_id={format!("database-view.kanban.unfold.{}", group_test_key(key))}
+                        on_click={unfold}
+                    />
+                </Toolbar>
             </List>
         </Frame>
     }
@@ -263,16 +263,16 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                             <ListItem grow=1.0>
                                 <Frame />
                             </ListItem>
-                            <Button
-                                icon_only=true
-                                glyph=ICON_PLUS
-                                label="Add card"
-                                role=ButtonRole::Quiet
-                                size=ButtonSize::Small
-                                disabled={read_only}
-                                @test_id={add_id}
-                                on_click={add}
-                            />
+                            <Toolbar>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_PLUS
+                                    label="Add card"
+                                    disabled={read_only}
+                                    @test_id={add_id}
+                                    on_click={add}
+                                />
+                            </Toolbar>
                         </List>
                     </Frame>
                     <ListItem grow=1.0>

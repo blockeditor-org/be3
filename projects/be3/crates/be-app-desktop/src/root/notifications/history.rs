@@ -40,13 +40,14 @@ pub(crate) fn NotificationList(
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                 <Text style=TextStyle::HEADING>"Notifications"</Text>
                 <Spacer />
-                <Button
-                    label="Clear all"
-                    role=ButtonRole::Quiet
-                    disabled={empty}
-                    @test_id={"desktop.notifications.clear"}
-                    on_click={clear}
-                />
+                <Toolbar>||
+                    <Button
+                        label="Clear all"
+                        disabled={empty}
+                        @test_id={"desktop.notifications.clear"}
+                        on_click={clear}
+                    />
+                </Toolbar>
             </List>
             <Show
                 value={empty}
@@ -111,7 +112,7 @@ fn NotificationRow(
     view! {
         <List direction=Direction::Horizontal align=Align::Start spacing=ROW_SPACING>
             <ListItem grow=1.0>
-                <ListRow @test_id={format!("desktop.notifications.{id}")} on_click={activate}>
+                <ListRow @test_id={format!("desktop.notifications.{id}")} on_click={activate}>||
                     <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
                         {pictured.then(|| view! {
                             <Frame width=PICTURE_SIZE height=PICTURE_SIZE>
@@ -132,15 +133,15 @@ fn NotificationRow(
                     </List>
                 </ListRow>
             </ListItem>
-            <Button
-                icon_only=true
-                glyph=ICON_X
-                label="Dismiss"
-                role=ButtonRole::Quiet
-                size=ButtonSize::Small
-                @test_id={format!("desktop.notifications.{id}.dismiss")}
-                on_click={move || notifications.dismiss(&[id])}
-            />
+            <Toolbar>||
+                <Button
+                    icon_only=true
+                    glyph=ICON_X
+                    label="Dismiss"
+                    @test_id={format!("desktop.notifications.{id}.dismiss")}
+                    on_click={move || notifications.dismiss(&[id])}
+                />
+            </Toolbar>
         </List>
     }
 }

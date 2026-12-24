@@ -245,7 +245,6 @@ fn SlotLog(model: Model, slot: Slot) -> DynamicSegment<ListItem> {
             <Button
                 label="Show the log"
                 glyph=ICON_TERMINAL
-                role=ButtonRole::Quiet
                 on_click={move || model.show_tab(crate::model::Tab::Log)}
             />
         </Show>
@@ -266,7 +265,6 @@ fn SlotLog(model: Model, slot: Slot) -> NodeId {
                 <Button
                     label={move || if open.get() { "Hide the log" } else { "Show the log" }.to_owned()}
                     glyph=ICON_TERMINAL
-                    role=ButtonRole::Quiet
                     on_click={toggle}
                 />
             </Show>

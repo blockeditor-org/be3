@@ -401,7 +401,7 @@ fn ActionBar(panel: Panel) -> NodeId {
     let bar = use_dock_bar();
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
     view! {
-        <DockBarSurface spacing=Space::Sm @test_id={"game.actions"}>
+        <DockBarSurface spacing=Space::Sm @test_id={"game.actions"}>||
             <Frame @test_id={"game.actions.grip"}>
                 <DockBarGrip />
             </Frame>
@@ -447,7 +447,7 @@ fn SeatPicker(game: Stored<Rc<dyn GameModel>>, seat: Memo<Seat>) -> NodeId {
 #[component]
 fn ChoiceBar(play: Play) -> NodeId {
     view! {
-        <DockBarSurface spacing=Space::Sm @test_id={"game.choices"}>
+        <DockBarSurface spacing=Space::Sm @test_id={"game.choices"}>||
             <ChoiceButtons play />
         </DockBarSurface>
     }
@@ -556,14 +556,15 @@ fn Banner(anchor: NodeRef, table: Memo<Table>) -> NodeId {
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <Text size=TextSize::Lg weight=Weight::Bold color={color}>{text}</Text>
                         <Interactive capture_presses=true>
-                            <Button
-                                icon_only=true
-                                glyph=ICON_X
-                                label="Close"
-                                size=ButtonSize::Small
-                                @test_id={"game.banner.close"}
-                                on_click={move || dismissed.set(true)}
-                            />
+                            <Toolbar>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label="Close"
+                                    @test_id={"game.banner.close"}
+                                    on_click={move || dismissed.set(true)}
+                                />
+                            </Toolbar>
                         </Interactive>
                     </List>
                 </Frame>

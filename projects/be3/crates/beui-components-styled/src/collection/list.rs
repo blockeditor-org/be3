@@ -1,3 +1,4 @@
+use crate::place::Place;
 use std::hash::Hash;
 
 use super::groups::Header;
@@ -176,6 +177,7 @@ fn EntryFace<K>(
 where
     K: Clone + 'static,
 {
+    provide_context(Place::Row);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
     let renaming = store(renaming);
