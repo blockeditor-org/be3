@@ -89,7 +89,6 @@ impl Module {
         instance: EditorInstanceId,
         shown: Rc<dyn Shown>,
         host: &EditorHost,
-        keeps_accessibility: bool,
     ) {
         self.registry.shown.borrow_mut().insert(instance, shown);
         self.touch();
@@ -102,9 +101,7 @@ impl Module {
             drags: None,
             requested: OwnedSignal::new(Vec::new()),
         };
-        if let Err(error) =
-            be_sdk_beui_platform_api::runtime().launch(host, keeps_accessibility, Box::new(program))
-        {
+        if let Err(error) = be_sdk_beui_platform_api::runtime().launch(host, Box::new(program)) {
             panic!("the app's beui program could not start: {error}");
         }
     }

@@ -20,9 +20,14 @@ fn a_toolbar_leaves_the_focus_where_it_is_but_to_a_text_field_in_it() {
         }
     });
     let mut harness = Harness::new(document);
-    let output = harness.frame(Vec::new());
-    let [text, bold, size] = ["text", "bold", "size"]
-        .map(|id| output.test_id_rect(id).expect("the control shows").center());
+    harness.frame(Vec::new());
+    let [text, bold, size] = ["text", "bold", "size"].map(|id| {
+        harness
+            .test_ids()
+            .rect(id)
+            .expect("the control shows")
+            .center()
+    });
 
     harness.click(text);
     let editing = harness.document().input().focused();

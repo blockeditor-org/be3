@@ -27,15 +27,14 @@ fn a_toast_changed_by_its_owner_changes_in_place_and_begins_its_time_again() {
     });
     let mut harness = Harness::new(document);
     harness.settle();
-    let before = harness.frame(Vec::new()).test_id_rect("toast.1");
+    let before = harness.next_rect("toast.1");
     assert!(before.is_some(), "the toast shows");
 
     harness.advance(TOAST_DURATION / 2);
     harness.frame(Vec::new());
     toasts.set(vec![toast("Copying 2 of 2")]);
-    let after = harness.frame(Vec::new());
     assert_eq!(
-        after.test_id_rect("toast.1"),
+        harness.next_rect("toast.1"),
         before,
         "it stays where it rests rather than sliding in again"
     );
@@ -44,7 +43,7 @@ fn a_toast_changed_by_its_owner_changes_in_place_and_begins_its_time_again() {
     harness.frame(Vec::new());
     harness.settle();
     assert!(
-        harness.frame(Vec::new()).test_id_rect("toast.1").is_some(),
+        harness.next_rect("toast.1").is_some(),
         "its time began again as it changed"
     );
     harness.advance(TOAST_DURATION / 2);

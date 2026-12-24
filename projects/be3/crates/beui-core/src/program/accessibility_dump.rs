@@ -4,6 +4,8 @@ use std::rc::Rc;
 
 use accesskit::{Affine, Node, NodeId, Rect, Role, TreeUpdate};
 
+use crate::frame_output::FrameOutput;
+
 pub const ACTIONS: [accesskit::Action; 16] = [
     accesskit::Action::Click,
     accesskit::Action::Focus,
@@ -165,6 +167,14 @@ impl beui_types::target::TreeLine for Line {
 impl AccessibilityDump {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Takes what a frame says changed of its program's tree: kept from every frame's, it holds
+    /// the whole of it.
+    pub fn follow(&mut self, output: &FrameOutput) {
+        let main = output.main();
+        let title = main.window.appearance.title.as_deref().unwrap_or_default();
+        self.update(output.accessibility_tree(title, main.size));
     }
 
     pub fn update(&mut self, update: TreeUpdate) {

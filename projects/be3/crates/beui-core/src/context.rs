@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use accesskit::ActionRequest;
 
-use crate::accessibility;
 use crate::context_windows::ShownWindow;
 use crate::display::{Display, Group, Layer};
 use crate::filter::Filter;
@@ -345,19 +344,6 @@ impl Context {
         }
         let accessibility = std::mem::take(&mut *self.inner.accessibility.fragments.borrow_mut());
         self.inner.accessibility.asked.borrow_mut().clear();
-        let dump = match &mut *self.inner.accessibility.kept.borrow_mut() {
-            Some(kept) => {
-                let window = self.inner.windows.window.borrow();
-                kept.dump.update(accessibility::tree_update(
-                    window.appearance.title.as_deref().unwrap_or_default(),
-                    kept.viewport.unwrap_or(Vec2::splat(f32::MAX)),
-                    scale,
-                    accessibility.clone(),
-                ));
-                Some(kept.dump.clone())
-            }
-            None => None,
-        };
         let (main, others) = self.inner.windows.states(
             self.inner.windows.main_state(
                 self.inner.keyboard.borrow().toggles(),
@@ -416,7 +402,6 @@ impl Context {
             windows,
             escaped: std::mem::take(&mut *self.inner.windows.escaped.borrow_mut()),
             window_requests: std::mem::take(&mut *self.inner.windows.window_requests.borrow_mut()),
-            dump,
             copied,
             shared: self.inner.services.shared.borrow_mut().take(),
             paste: self.inner.services.paste.take(),

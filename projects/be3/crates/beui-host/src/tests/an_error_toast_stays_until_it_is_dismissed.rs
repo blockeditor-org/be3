@@ -32,21 +32,22 @@ fn an_error_toast_stays_until_it_is_dismissed() {
     harness.frame(Vec::new());
     // A toast whose time is up slides off before it goes.
     harness.settle();
-    let output = harness.frame(Vec::new());
+    harness.frame(Vec::new());
     assert!(
-        output.test_id_rect("toast.2").is_none(),
+        harness.test_ids().rect("toast.2").is_none(),
         "an ordinary toast goes when its time is up"
     );
-    let dismiss = output
-        .test_id_rect("toast.1.dismiss")
+    let dismiss = harness
+        .test_ids()
+        .rect("toast.1.dismiss")
         .expect("an error toast outlasts its time, so it cannot be missed")
         .center();
 
     harness.click(dismiss);
     harness.settle();
-    let output = harness.frame(Vec::new());
+    harness.frame(Vec::new());
     assert!(
-        output.test_id_rect("toast.1").is_none(),
+        harness.test_ids().rect("toast.1").is_none(),
         "dismissing it is what takes it away"
     );
 }

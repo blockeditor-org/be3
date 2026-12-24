@@ -152,6 +152,8 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     shown: be_sdk_api::EditorShown,
     docks: Vec<be_sdk_api::DockMessage>,
     output: Option<beui::native::FrameOutput>,
+    /// The accessibility tree, kept from what each frame says changed of it.
+    tree: beui::native::accessibility_dump::AccessibilityDump,
     shown_window: Option<beui::WindowId>,
     drew: bool,
     recording: Recording,
@@ -586,6 +588,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             shown: be_sdk_api::EditorShown::default(),
             docks: Vec::new(),
             output: None,
+            tree: Default::default(),
             shown_window: None,
             drew: false,
             recording: Recording::default(),
@@ -1487,6 +1490,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         }
         self.hear();
         let drawn = self.app.draw().and_then(|drawn| {
+            self.tree.follow(&drawn.output);
             self.drawn_screens = drawn
                 .windows
                 .iter()
@@ -2433,10 +2437,7 @@ impl<A: BeuiRoot + AppEditor> Gui for BeuiTest<A> {
     }
 
     fn tree(&self) -> std::rc::Rc<beui::native::accessibility_dump::Rendered> {
-        self.output
-            .as_ref()
-            .map(beui::native::FrameOutput::tree)
-            .unwrap_or_default()
+        self.tree.rendered()
     }
 
     fn size(&self) -> Vec2 {
