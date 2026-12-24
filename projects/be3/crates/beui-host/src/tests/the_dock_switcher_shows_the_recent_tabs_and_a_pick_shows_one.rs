@@ -1,5 +1,5 @@
 use super::*;
-use crate::dock::{DockPane, DockSplit, DockTab, DockWindow, DockingLayout};
+use crate::dock::{DockPane, DockSplit, DockTab, DockWindow, DockWindowOpening, DockingLayout};
 use crate::{Rect, vec2};
 
 #[test]
@@ -28,7 +28,7 @@ fn the_dock_switcher_shows_the_recent_tabs_and_a_pick_shows_one() {
                     </DockSplit>
                     <DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(40.0, 40.0), vec2(200.0, 150.0))}
+                        opens={DockWindowOpening::At(Rect::from_min_size(pos2(40.0, 40.0), vec2(200.0, 150.0)))}
                     >
                         <DockPane id="window">
                             <DockTab id=4u64 title="Four">
@@ -63,7 +63,10 @@ fn the_dock_switcher_shows_the_recent_tabs_and_a_pick_shows_one() {
             "the switcher lists tab {tab}, whichever pane or window it is in"
         );
     }
-    assert_eq!(host.switch_choice(), Some(crate::dock::TabId::new(4)));
+    let chosen = host
+        .state()
+        .with(|state| state.switch().map(|switch| switch.chosen));
+    assert_eq!(chosen, Some(crate::dock::TabId::new(4)));
     assert_eq!(layout.focused(), Some(1), "switching shows nothing yet");
 
     host.cancel_switch();

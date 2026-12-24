@@ -30,7 +30,7 @@ fn content_that_asks_for_its_tabs_menu_opens_it_there_and_hides_its_window() {
                     </dock::DockPane>
                     <dock::DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(100.0, 80.0), vec2(360.0, 240.0))}
+                        opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(100.0, 80.0), vec2(360.0, 240.0)))}
                     >
                         <dock::DockPane id="program">
                             <dock::DockTab id=2u64 title="Floating">

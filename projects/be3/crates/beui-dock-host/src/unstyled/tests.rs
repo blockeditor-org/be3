@@ -7,3 +7,10 @@ mod a_window_asked_to_a_place_goes_there_and_is_reported_there;
 mod a_window_belongs_to_the_area_it_overlaps_most_and_moves_to_the_next_keeping_its_place;
 mod showing_the_desktop_hides_every_window_and_a_second_press_brings_them_back;
 mod the_window_actions_act_on_the_focused_window_until_the_shell_disables_them;
+
+fn is_hidden(layout: &DockHostLayout, tab: TabId) -> bool {
+    layout.state().with(|state| {
+        let place = state.find(tab).expect("the tab is in the dock");
+        state.is_hidden(place.surface)
+    })
+}

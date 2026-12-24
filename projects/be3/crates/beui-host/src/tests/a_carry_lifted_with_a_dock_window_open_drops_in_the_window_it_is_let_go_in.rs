@@ -72,7 +72,7 @@ fn a_carry_lifted_with_a_dock_window_open_drops_in_the_window_it_is_let_go_in() 
                     </dock::DockPane>
                     <dock::DockWindow
                         id="floating"
-                        rect={Rect::from_min_size(pos2(500.0, 60.0), vec2(360.0, 240.0))}
+                        opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(500.0, 60.0), vec2(360.0, 240.0)))}
                     >
                         <dock::DockPane id="floating">
                             <dock::DockTab id=2u64 title="Tab 2">

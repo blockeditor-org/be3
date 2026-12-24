@@ -198,17 +198,8 @@ pub fn host_child(
                     None => {}
                 }
                 docks.take_requests(child, &mut |owner, request| {
-                    let request = match (owner.is_empty(), &declaration) {
-                        (true, _) => {
-                            let asked = request_from_api(request, &mut paths.borrow_mut());
-                            Ok(asked.map(|asked| going_on(asked, hosted)))
-                        }
-                        (false, Some(declaration)) => {
-                            nested_restore(hosted, declaration, owner, request, &paths)
-                        }
-                        (false, None) => Ok(None),
-                    };
-                    match request {
+                    let hosted = hosted.get_untracked();
+                    match asked_of_root(hosted, declaration.as_deref(), owner, request, &paths) {
                         Ok(Some(request)) => link.request(request),
                         Ok(None) => {}
                         Err(Waiting) => return false,
@@ -293,44 +284,43 @@ pub fn host_child(
     });
 }
 
-/// `request`, a layout it restores going on from the one hosted.
-fn going_on(request: DockRequest, hosted: Memo<Option<DockHosted>>) -> DockRequest {
-    match (request, hosted.get_untracked()) {
-        (DockRequest::Restore(state), Some(hosted)) => {
-            DockRequest::Restore(state.following(&hosted.state))
-        }
-        (request, _) => request,
-    }
-}
-
 /// A descendant's restore of a group the root has yet to host.
 struct Waiting;
 
-/// The root's request for what a descendant of the child asked: `None` when it asks for
-/// nothing the root can do, as a restore of a group the child no longer declares.
-fn nested_restore(
-    hosted: Memo<Option<DockHosted>>,
-    declaration: &api::DockDeclaration,
+/// The root's request for what `owner`, the child or a descendant of it, asked: `None` when it
+/// asks for nothing the root can do, as a restore of a group the child no longer declares. A
+/// layout to restore goes on from the one hosted, a descendant's in its group of it.
+fn asked_of_root(
+    hosted: Option<DockHosted>,
+    declaration: Option<&api::DockDeclaration>,
     owner: &[ChildId],
     request: &api::DockRequest,
     paths: &Rc<RefCell<Paths>>,
 ) -> Result<Option<DockRequest>, Waiting> {
-    let api::DockRequest::Restore(layout) = request else {
-        return Ok(request_from_api(request, &mut paths.borrow_mut()));
+    let nested = match request {
+        api::DockRequest::Restore(layout) if !owner.is_empty() => layout,
+        _ => {
+            let asked = request_from_api(request, &mut paths.borrow_mut());
+            return Ok(asked.map(|asked| match (asked, hosted) {
+                (DockRequest::Restore(state), Some(hosted)) => {
+                    DockRequest::Restore(state.following(&hosted.state))
+                }
+                (asked, _) => asked,
+            }));
+        }
     };
     let Some(host) = declaration
-        .nest()
-        .ok()
+        .and_then(|declaration| declaration.nest().ok())
         .and_then(|nodes| hosting_tab(&nodes, owner))
     else {
         return Ok(None);
     };
-    let mut state = hosted.get_untracked().ok_or(Waiting)?.state;
+    let mut state = hosted.ok_or(Waiting)?.state;
     let group = joined_key(paths.borrow_mut().tab(&host));
     let found = state.find_group(&group).ok_or(Waiting)?;
     let from = {
         let mut paths = paths.borrow_mut();
-        DockState::from_spec(&layout_to_spec(layout, &mut |path| Some(paths.tab(path))))
+        DockState::from_spec(&layout_to_spec(nested, &mut |path| Some(paths.tab(path))))
     };
     state.graft(
         found,

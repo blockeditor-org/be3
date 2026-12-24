@@ -21,16 +21,15 @@ mod windows;
 
 use be_sdk_beui::MediaWatch;
 use be_sdk_beui::beui::dock::{
-    DockBar, DockNode, DockPane, DockWindow, Docking, DockingLayout, TabId,
+    DockBar, DockNode, DockPane, DockWindow, DockWindowOpening, Docking, DockingLayout, TabId,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2, pos2, vec2};
+use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2, vec2};
 use be_sdk_beui::{Editor, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{
-    BlockTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace,
-    WorkspaceDialogs, open_filling,
+    BlockTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
 };
 use uuid::Uuid;
 
@@ -42,9 +41,6 @@ use notifications::{DesktopNotifications, DesktopToasts};
 use programs_panel::{ProgramsPanel, ProgramsPanelKey, ProgramsPanelOverlay};
 use windows::DeskWindows;
 
-const WINDOW_ORIGIN: f32 = 48.0;
-const WINDOW_CASCADE: f32 = 32.0;
-const WINDOW_CASCADES: u64 = 8;
 const WINDOW_SIZE: Vec2 = vec2(960.0, 640.0);
 
 pub struct DesktopRoot;
@@ -273,30 +269,11 @@ fn windows_area(layout: DockingLayout<TabId>, region: Memo<Rect>) -> Memo<Rect> 
     create_memo(move || layout.area().unwrap_or_else(|| region.get()))
 }
 
-fn block_window(tab: TabId, area: Vec2) -> Rect {
-    let step = (tab.value() % WINDOW_CASCADES) as f32 * WINDOW_CASCADE;
-    let origin = pos2(WINDOW_ORIGIN + step, WINDOW_ORIGIN + step);
-    let room = area - origin.to_vec2() - vec2(WINDOW_ORIGIN, WINDOW_ORIGIN * 2.0);
-    let size = match room.x > 0.0 && room.y > 0.0 {
-        true => room.min(WINDOW_SIZE),
-        false => WINDOW_SIZE,
-    };
-    Rect::from_min_size(origin, size)
-}
-
 #[component]
 fn BlockWindow(workspace: Workspace, tab: TabId) -> DockNode {
-    let area = container_size().map_or(Vec2::ZERO, |size| size.get_untracked());
     let key = format!("block.{}", tab.value());
-    // An upright screen a window does not fit on at its size has no room beside it for another.
-    // One the dock has placed already came back with the layout, as it was left.
-    let layout = workspace.layout();
-    let placed = untrack(|| layout.window_place(&tab)).is_some();
-    if area.y > area.x && area.x < WINDOW_SIZE.x && !placed {
-        open_filling(layout, tab);
-    }
     view! {
-        <DockWindow id={key.clone()} rect={block_window(tab, area)}>
+        <DockWindow id={key.clone()} opens={DockWindowOpening::Sized(WINDOW_SIZE)}>
             <DockPane id={key}>
                 <BlockTab workspace tab />
             </DockPane>

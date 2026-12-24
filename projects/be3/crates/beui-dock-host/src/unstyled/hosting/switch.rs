@@ -1,13 +1,9 @@
-use super::{DockHostLayout, DockState, TabId};
+use super::{DockHostLayout, DockState};
 use beui_reactive::Get;
 
 impl DockHostLayout {
     pub fn switching(&self) -> bool {
         self.state.with(|state| state.switch().is_some())
-    }
-
-    pub fn switch_choice(&self) -> Option<TabId> {
-        Some(self.state.with(DockState::switch)?.chosen)
     }
 
     pub fn begin_switch(&self, backwards: bool) {

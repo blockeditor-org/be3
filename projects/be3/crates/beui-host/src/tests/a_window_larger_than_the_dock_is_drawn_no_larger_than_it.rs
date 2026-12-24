@@ -1,5 +1,5 @@
 use super::*;
-use crate::dock::{DockPane, DockTab, DockWindow, DockingLayout};
+use crate::dock::{DockPane, DockTab, DockWindow, DockWindowOpening, DockingLayout};
 use crate::dock_host::unstyled::DockApi;
 
 const WINDOW: Rect = Rect::from_min_max(pos2(40.0, 40.0), pos2(940.0, 560.0));
@@ -19,7 +19,7 @@ fn a_window_larger_than_the_dock_is_drawn_no_larger_than_it() {
                             <Frame @test_id="content.1" />
                         </DockTab>
                     </DockPane>
-                    <DockWindow id="window" rect=WINDOW>
+                    <DockWindow id="window" opens={DockWindowOpening::At(WINDOW)}>
                         <DockPane id="floating">
                             <DockTab id=2u64 title="Tab 2">
                                 <Frame @test_id="content.2" />

@@ -1,7 +1,7 @@
 use super::{
     Bar, DockHome, DockSpec, DockSpecBar, DockSpecEntry, DockSpecHome, DockSpecNode, DockSpecPane,
-    DockSpecPlace, DockSpecWindow, DockState, Entry, Group, GroupId, Home, MIN_SIDEBAR_WIDTH, Node,
-    Split, SplitId, Surface, SurfaceId,
+    DockSpecPlace, DockSpecWindow, DockState, DockWindowOpening, Entry, Group, GroupId, Home,
+    MIN_SIDEBAR_WIDTH, Node, Split, SplitId, Surface, SurfaceId,
 };
 
 fn named(key: &str) -> Option<String> {
@@ -17,7 +17,7 @@ impl DockState {
                 (0, _) => spec.main = Some(root),
                 (_, Some(rect)) => spec.windows.push(DockSpecWindow {
                     key: surface.key.clone().unwrap_or_default(),
-                    rect,
+                    opens: DockWindowOpening::At(rect),
                     placed: surface.placed.clone(),
                     hidden: false,
                     root: Some(root),
@@ -130,7 +130,7 @@ impl DockState {
             state.surfaces.push(Surface {
                 id,
                 root,
-                window: Some(super::framed(window.rect)),
+                window: Some(super::framed(window.opens.rect())),
                 placed: window.placed.clone(),
                 key: named(&window.key),
             });

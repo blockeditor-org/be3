@@ -39,7 +39,7 @@ fn content_that_hands_on_its_press_moves_or_resizes_its_floating_window_or_dialo
                     </dock::DockPane>
                     <dock::DockWindow
                         id="window"
-                        rect={Rect::from_min_size(pos2(100.0, 80.0), vec2(360.0, 240.0))}
+                        opens={dock::DockWindowOpening::At(Rect::from_min_size(pos2(100.0, 80.0), vec2(360.0, 240.0)))}
                     >
                         <dock::DockPane id="program">
                             <dock::DockTab id=2u64 title="Floating">

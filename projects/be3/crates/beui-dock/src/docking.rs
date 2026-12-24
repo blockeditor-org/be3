@@ -906,12 +906,12 @@ impl AnyDockingLayout {
             match &node.kind {
                 NodeKind::Window {
                     key,
-                    rect,
+                    opens,
                     hidden,
                     children,
                 } => spec.windows.push(DockSpecWindow {
                     key: key.clone(),
-                    rect: *rect,
+                    opens: *opens,
                     placed: None,
                     hidden: *hidden,
                     root: self.root(children, key, found),
@@ -1192,7 +1192,7 @@ impl AnyDockingLayout {
                 .map(|root| self.foreign_node(host, &joined, root, found));
             found.windows.push(DockSpecWindow {
                 key: format!("{}{}", joined_prefix(host), window.key),
-                rect: window.rect,
+                opens: window.opens,
                 placed: window.placed.clone(),
                 hidden: window.hidden,
                 root,

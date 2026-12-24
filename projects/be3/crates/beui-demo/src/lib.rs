@@ -10,7 +10,8 @@ use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockDialog, DockDocument, DockDocumentBody,
     DockDocumentTabs, DockDocuments, DockEdge, DockOpened, DockPane, DockSlot, DockSplit, DockTab,
-    DockTabControl, DockWindow, DockingLayout, SplitSize, TabId, dock_menu, use_dock_tab,
+    DockTabControl, DockWindow, DockWindowOpening, DockingLayout, SplitSize, TabId, dock_menu,
+    use_dock_tab,
 };
 use beui::dock_host::styled::{DockArea, DockHost, DockHostLayout};
 use beui::icons::Glyph;
