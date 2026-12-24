@@ -6,7 +6,7 @@ use super::*;
 fn a_failure_an_editor_reports_is_shown_as_a_notice() {
     let mut served: ServedApp<InstanceHost> = ServedApp::new(&app());
     let editor = EditorInstanceId(1);
-    served.open(editor, InstanceRole::Picker(Uuid::nil()), Uuid::nil());
+    served.open(editor, InstanceRole::Picker(Uuid::nil()), Device::default());
     let message = format!("The picture could not be read ({:?}).", Uuid::new_v4());
     served.shell_told(editor, vec![ShellMessage::ReportFailure(message.clone())]);
     let shown: Vec<_> = be_host_base::notices::shown()

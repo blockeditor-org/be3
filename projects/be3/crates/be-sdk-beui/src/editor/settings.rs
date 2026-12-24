@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use be_block::{
     ANYONE_INSIDE, EDIT_KINDS, Resolution, ResolutionLayers, Settings, SettingsContent,
-    WORKSPACE_TYPE, edit_kind_key,
+    SettingsProfile, SettingsProfileContent, WORKSPACE_TYPE, edit_kind_key,
 };
 use be_block_content::be_block_model::{BlockRef, Document};
 use be_block_content::{BlockContent, Follows, KindVisibility, Layered, LiveEdit, Root, SETTINGS};
@@ -234,6 +234,25 @@ impl Editor {
         create_memo(move || kinds.with(|kinds| kinds.get(&kind).copied()))
     }
 
+    /// Reads every block the account's settings of the kind `R` come from on this device from now
+    /// on, as the editor opened knowing them (`EditorHost::settings_blocks`), so they all arrive
+    /// together: following them, each names the next only once it was read.
+    pub(crate) fn hold_settings<R>(&self)
+    where
+        R: Layered + PartialEq + 'static,
+        Document<R>: LiveEdit + Clone + Default,
+    {
+        for (block, block_type) in self.host().settings_blocks().iter() {
+            if *block_type == Settings::CONTENT_TYPE {
+                self.content_of::<SettingsContent>(*block);
+            } else if *block_type == SettingsProfile::CONTENT_TYPE {
+                self.content_of::<SettingsProfileContent>(*block);
+            } else if *block_type == R::CONTENT_TYPE {
+                self.content_of::<Document<R>>(*block);
+            }
+        }
+    }
+
     pub fn resolved_settings<R>(&self, block: Uuid) -> Memo<Resolution<R>>
     where
         R: Layered + PartialEq + 'static,
@@ -250,6 +269,7 @@ impl Editor {
         {
             return *found;
         }
+        self.hold_settings::<R>();
         let editor = *self;
         let kinds = match R::FOLLOWS {
             Follows::Block => Some(self.kinds_above(block)),

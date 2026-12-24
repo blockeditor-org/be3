@@ -701,6 +701,7 @@ impl Screens {
             account_id,
             organization_id,
             client_id,
+            settings,
             offers_share,
             kind,
             context,
@@ -708,6 +709,11 @@ impl Screens {
         let session = self.open(instance, Uuid::from_bytes(editor));
         session.set_block_types(block_types);
         session.set_client_id(Uuid::from_bytes(client_id));
+        session.set_settings_blocks(
+            (settings.into_iter())
+                .map(|(block, block_type)| (Uuid::from_bytes(block), Uuid::from_bytes(block_type)))
+                .collect(),
+        );
         session.set_account_id(Uuid::from_bytes(account_id));
         session.set_organization_id(Uuid::from_bytes(organization_id));
         session.set_offers_share(offers_share);

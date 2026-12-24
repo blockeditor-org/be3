@@ -240,7 +240,7 @@ impl Editor {
             last.set(last.get() + 1);
             last.get()
         }));
-        self.served.open(instance, role, Uuid::nil());
+        self.served.open(instance, role, Device::default());
         let holds = Rc::new(Holds::default());
         self.holds.insert(instance, Rc::clone(&holds));
         self.app.enter(|| spawn(hold(holds)));

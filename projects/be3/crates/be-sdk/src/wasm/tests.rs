@@ -247,6 +247,7 @@ fn opening() -> Delivery {
         account_id: [3; 16],
         organization_id: [4; 16],
         client_id: [5; 16],
+        settings: Vec::new(),
         offers_share: true,
         context: be_sdk_api::EditorContext {
             editable: true,
