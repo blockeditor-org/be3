@@ -32,11 +32,21 @@ fn finds(text: &str, count: usize) {
 fn what_is_imported_is_found_by_search() {
     let harness = Harness::start();
     harness.connect();
-    let workspace = made(WorkspaceContent::CONTENT_TYPE, BlockParent::Root, "Team", None);
+    let workspace = made(
+        WorkspaceContent::CONTENT_TYPE,
+        BlockParent::Root,
+        "Team",
+        None,
+    );
     let within = BlockParent::Block(workspace);
     let folder = made(FolderContent::CONTENT_TYPE, within, "Orchard", None);
     let holder = BlockParent::Block(folder);
-    made(TextContent::CONTENT_TYPE, holder, "Note", Some("quinces and medlars"));
+    made(
+        TextContent::CONTENT_TYPE,
+        holder,
+        "Note",
+        Some("quinces and medlars"),
+    );
     finds("quinces", 1);
 
     let (sender, exported) = std::sync::mpsc::channel();
