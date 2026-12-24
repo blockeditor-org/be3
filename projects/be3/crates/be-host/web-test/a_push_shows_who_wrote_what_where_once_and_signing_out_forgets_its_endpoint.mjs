@@ -58,7 +58,7 @@ export default async function (test) {
     await press(test, 'MenuItem "New in My files…"');
     await test.drive("wait", "#picker.more");
     await press(test, "#picker.more");
-    await press(test, 'ListBoxOption "Chat"');
+    await press(test, 'Button "Chat" #picker.more.');
     await test.drive("wait", 'TextInput "Name" value="Chat"');
     await press(test, 'TextInput "Name" value="Chat"');
     await test.drive("key", "ctrl+a");
