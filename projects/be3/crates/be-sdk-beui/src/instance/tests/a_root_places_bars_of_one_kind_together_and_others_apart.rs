@@ -18,6 +18,8 @@ fn bar(tab: u64, key: &str, kind: &str) -> DockBar {
         size: Vec2 { x: 100.0, y: 20.0 },
         open: false,
         pane: None,
+display: None,
+
     }
 }
 

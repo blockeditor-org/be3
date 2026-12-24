@@ -79,6 +79,9 @@ fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
                     }),
                     hidden: false,
                     pane: None,
+home: None,
+display: None,
+
                 }],
                 outside: vec![DockOutside {
                     tab: DockTabPath::own(notes),
@@ -93,7 +96,7 @@ fn a_layout_kept_while_joined_comes_back_in_a_standalone_dock() {
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored: 0,
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: None,

@@ -18,6 +18,8 @@ fn barred() -> DockDeclaration {
         size: Vec2 { x: 200.0, y: 32.0 },
         open: false,
         pane: None,
+display: None,
+
     });
     declaration
 }
@@ -70,6 +72,9 @@ fn a_childs_bar_and_bare_pane_splice_in_and_split_back_out_with_where_its_tabs_w
                 }),
                 hidden: false,
                 pane: None,
+home: None,
+display: None,
+
             }],
             outside: vec![DockOutside {
                 tab: moved,
@@ -87,7 +92,7 @@ fn a_childs_bar_and_bare_pane_splice_in_and_split_back_out_with_where_its_tabs_w
         mode: crate::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
-        area: None,
+        areas: Vec::new(),
         windows: Vec::new(),
         pointed: None,
         called: None,
@@ -112,6 +117,9 @@ fn a_childs_bar_and_bare_pane_splice_in_and_split_back_out_with_where_its_tabs_w
             }),
             hidden: false,
             pane: None,
+home: None,
+display: None,
+
         }]
     );
     assert_eq!(part.layout.outside[0].tab, DockTabPath::own(5));

@@ -15,7 +15,6 @@ fn bar(bar: u64, owner: u64) -> DockSpecBar {
         display: None,
     }
 }
-}
 
 fn tabs(ids: &[u64]) -> Vec<TabId> {
     ids.iter().map(|id| TabId::new(*id)).collect()

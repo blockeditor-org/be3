@@ -349,6 +349,7 @@ impl OwnedEditor {
         let frame_children = create_signal(Vec::<(u64, Memo<Vec<MenuNode>>)>::new());
         let picking = create_signal(None::<crate::picking::Picking>);
         let popped = create_signal(None::<crate::popover::Popped>);
+        let on_displays = create_signal(None);
         let fitted = create_signal(WindowFit::Content);
         let zoom = create_signal(None);
         let fit = create_signal(None);
@@ -385,7 +386,7 @@ impl OwnedEditor {
             fit,
             notices,
             reads_another: Cell::new(false),
-            on_displays: create_signal(None),
+            on_displays,
             exporters: RefCell::new(Rc::from([])),
         });
         Self {

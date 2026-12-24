@@ -132,13 +132,13 @@ pub struct DockHostLayout {
     covers: Signal<BarCovers>,
     attention: Signal<(u64, Option<TabId>)>,
     reveal: super::reveal::BandReveal,
-    area: Signal<Rect>,
+    pub(super) area: Signal<Rect>,
     snaps: Signal<HashMap<TabId, Snapped>>,
     /// The windows just added that no area has placed yet.
     opening: Signal<Vec<(SurfaceId, DockWindowOpening)>>,
     displays: Signal<Vec<DockDisplay>>,
     /// What the bars leave of each further display, by its number; the first's is `area`.
-    works: Signal<HashMap<u32, Rect>>,
+    pub(super) works: Signal<HashMap<u32, Rect>>,
     dragged_window: Signal<Option<(super::SurfaceId, Rect)>>,
     pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,

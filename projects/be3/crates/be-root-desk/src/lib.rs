@@ -45,7 +45,7 @@ pub fn Desk(
     on_watch: Callback<WatchedScreen>,
     /// Hears whether a window is being moved or resized.
     on_carry: Callback<bool>,
-    children: Child,
+    #[prop(children)] dock: Build<NodeId>,
 ) -> NodeId {
     let layout = DockHostLayout::new();
     let displays = create_memo(move || around.with(|around| around.displays.clone()));
@@ -81,7 +81,7 @@ pub fn Desk(
                     tab_keys={move || tab_keys(programs.get(), keeps_super.get())}
                     @test_id={"root.dock"}
                 >
-                    {children}
+                    {dock.call()}
                 </DockHost>
             </OnDisplay>
             <WindowShortcuts layout keeps_super locked />

@@ -13,7 +13,6 @@ fn bar(bar: u64, owner: Option<u64>, placement: DockBarPlacement) -> DockSpecBar
         display: None,
     }
 }
-}
 
 #[test]
 fn a_layout_with_bars_reads_back_from_its_spec() {

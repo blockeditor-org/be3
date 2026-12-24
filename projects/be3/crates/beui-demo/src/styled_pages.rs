@@ -5827,17 +5827,16 @@ pub(crate) fn WindowManagerPage() -> NodeId {
     create_effect(move || {
         let area = host.area();
         let middle = (area.min.x + area.width() / 2.0).round();
+        let half = |display: u32, name: &str, from: f32, to: f32| DockDisplay {
+            display,
+            name: name.to_owned(),
+            screen: Rect::from_min_max(beui::pos2(from, area.min.y), beui::pos2(to, area.max.y)),
+        };
         let halves = vec![
-            DockArea::whole(
-                0,
-                Rect::from_min_max(area.min, beui::pos2(middle, area.max.y)),
-            ),
-            DockArea::whole(
-                1,
-                Rect::from_min_max(beui::pos2(middle, area.min.y), area.max),
-            ),
+            half(0, "left", area.min.x, middle),
+            half(1, "right", middle, area.max.x),
         ];
-        untrack(|| host.set_areas(halves));
+        untrack(|| host.set_displays(halves));
     });
     let actions = host.window_actions(create_memo(|| false));
     let nodes: Vec<MenuNode> = [

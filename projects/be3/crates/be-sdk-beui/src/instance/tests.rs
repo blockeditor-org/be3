@@ -204,7 +204,7 @@ fn hosted_tabs(tabs: &[u64], visible: &[u64], focused: Option<u64>) -> be_sdk_ap
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored: 0,
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: None,

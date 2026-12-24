@@ -124,11 +124,11 @@ fn spliced() -> DockDeclaration {
 fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> {
     let mut queued: Vec<(EditorInstanceId, DockUpdate)> = Vec::new();
     for (to, update) in docks.take(app) {
-        // Of a view's dock or a child's, what it was told last.
+        // Of its dock or a child's, what it was told last.
         queued.retain(|(at, held)| {
             *at != to
                 || match (held, &update) {
-                    (DockUpdate::Hosted(held), DockUpdate::Hosted(now)) => held.view != now.view,
+                    (DockUpdate::Hosted(_), DockUpdate::Hosted(_)) => false,
                     (DockUpdate::Child(held), DockUpdate::Child(now)) => held.child != now.child,
                     _ => true,
                 }
@@ -146,9 +146,7 @@ fn updates(docks: &mut Docks, app: &str) -> Vec<(EditorInstanceId, DockUpdate)> 
 
 fn hosted(docks: &mut Docks, app: &str, instance: EditorInstanceId) -> DockHosted {
     match updates(docks, app).as_slice() {
-        [(to, DockUpdate::Hosted(hosted))] if *to == instance => {
-            hosted.hosted.clone().expect("the root hosts it")
-        }
+        [(to, DockUpdate::Hosted(Some(hosted)))] if *to == instance => hosted.clone(),
         other => panic!("expected one hosted update, got {other:?}"),
     }
 }
@@ -173,7 +171,7 @@ fn hosted_by_root() -> DockHosted {
         mode: be_sdk_api::DockMode::Tiled,
         covers: Vec::new(),
         restored: 0,
-        area: None,
+        areas: Vec::new(),
         windows: Vec::new(),
         pointed: None,
         called: None,

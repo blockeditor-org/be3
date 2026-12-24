@@ -129,6 +129,9 @@ pub(super) fn hosted(
                     placement,
                     hidden: false,
                     pane: None,
+home: None,
+display: None,
+
                 }],
                 outside: Vec::new(),
             },
@@ -140,7 +143,7 @@ pub(super) fn hosted(
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored,
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: None,

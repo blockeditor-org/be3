@@ -81,7 +81,7 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
             fullscreen: None,
             mode: DockMode::Tiled,
             covers: Vec::new(),
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: None,

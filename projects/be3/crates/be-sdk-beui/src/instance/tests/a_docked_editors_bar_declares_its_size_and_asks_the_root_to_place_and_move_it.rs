@@ -44,6 +44,9 @@ fn hosted(bar: u64, placement: DockBarPlacement) -> DockUpdate {
                     placement,
                     hidden: false,
                     pane: None,
+home: None,
+display: None,
+
                 }],
                 outside: Vec::new(),
             },
@@ -55,7 +58,7 @@ fn hosted(bar: u64, placement: DockBarPlacement) -> DockUpdate {
             mode: be_sdk_api::DockMode::Tiled,
             covers: Vec::new(),
             restored: 0,
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: None,

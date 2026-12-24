@@ -18,6 +18,8 @@ fn bar(tab: u64, owner: u64, placement: DockBarPlacement) -> DockBar {
         size: Vec2 { x: 160.0, y: 32.0 },
         open: false,
         pane: None,
+display: None,
+
     }
 }
 
@@ -43,7 +45,7 @@ fn root_hosts(docks: &mut Docks, bars: Vec<DockPlacedBar>, covers: Vec<DockCover
             mode: be_sdk_api::DockMode::Tiled,
             covers,
             restored: 0,
-            area: None,
+            areas: Vec::new(),
             windows: Vec::new(),
             pointed: None,
             called: None,
@@ -99,6 +101,9 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
             placement: moved.clone(),
             hidden: false,
             pane: Some(path(&[], 2)),
+home: None,
+display: None,
+
         }],
         Vec::new(),
     );
@@ -154,6 +159,9 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
             }),
             hidden: false,
             pane: None,
+home: None,
+display: None,
+
         }],
         vec![DockCover {
             tab: path(&[], 1),
@@ -172,6 +180,9 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
             }),
             hidden: false,
             pane: None,
+home: None,
+display: None,
+
         }],
         "it hears where its bar is, owned by its own tab"
     );
@@ -191,6 +202,9 @@ fn a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back() {
             placement: moved.clone(),
             hidden: false,
             pane: Some(path(&[], 2)),
+home: None,
+display: None,
+
         }],
         "its placer keeps its hidden bar where it was, on the pane it was on"
     );

@@ -15,7 +15,6 @@ fn bar(bar: u64, owner: Option<u64>) -> DockSpecBar {
         display: None,
     }
 }
-}
 
 #[test]
 fn a_dock_bar_belongs_to_the_dock_and_shows_with_every_tab() {

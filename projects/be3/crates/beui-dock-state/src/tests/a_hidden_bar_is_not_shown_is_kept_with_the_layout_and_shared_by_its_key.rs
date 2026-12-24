@@ -15,7 +15,6 @@ fn bar(bar: u64, owner: Option<u64>) -> DockSpecBar {
         display: None,
     }
 }
-}
 
 #[test]
 fn a_hidden_bar_is_not_shown_is_kept_with_the_layout_and_shared_by_its_key() {
