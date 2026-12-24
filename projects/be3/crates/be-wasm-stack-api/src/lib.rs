@@ -238,6 +238,9 @@ pub mod types {
         /// How many things said in it (a chat's messages) could not be sent,
         /// which discarding lets go of too; a host with more says as many as fit.
         pub entries: u32,
+        /// How many blocks made in it were not sent either, which go with it when it is
+        /// restored or discarded; a host with more says as many as fit.
+        pub made_in: u32,
     }
 
     /// What the block stack waits for the person to do before it opens an

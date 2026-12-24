@@ -733,6 +733,9 @@ pub struct UnsentBlock {
     pub entries: usize,
     /// Its name as this device has it.
     pub name: Option<String>,
+    /// The topmost block it was made in that was set aside before the server had it: the server
+    /// takes neither without the other, so both are restored or discarded together.
+    pub made_in: Option<Uuid>,
     /// The block it belongs to, when it is one its parent holds by its metadata (its settings,
     /// search index, thumbnail or an edit kind: `be_block_graph::held_by_metadata`), which a
     /// person knows only as that block.
@@ -1356,17 +1359,26 @@ impl State {
     /// changed. So may what it lists of a block made in `block` that the server does not have,
     /// which may be edited again once `block` may be.
     fn unsent_changed(&mut self, block: Uuid) {
-        let made_in = |(made, unsent): (&Uuid, &Unsent)| {
-            unsent.holds_creation_of(*made)
-                && self.summaries.get(made).and_then(|made| made.parent)
-                    == Some(BlockParent::Block(block))
-        };
         if self.unsent.contains_key(&block)
             || self.not_appended.contains_key(&block)
-            || self.unsent.iter().any(made_in)
+            || self.set_aside_in(block).next().is_some()
         {
             self.unsent_revision += 1;
         }
+    }
+
+    /// The blocks made in `block` whose creations are set aside among the unsent.
+    fn set_aside_in(&self, block: Uuid) -> impl Iterator<Item = Uuid> + '_ {
+        self.placed
+            .get(&BlockParent::Block(block))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|made| {
+                self.unsent
+                    .get(made)
+                    .is_some_and(|unsent| unsent.holds_creation_of(*made))
+            })
     }
 
     /// Keeps `summary` as its block's, moving it in `placed` from its old parent to its new one.
@@ -2352,6 +2364,28 @@ impl Refs {
         if dropped && let Some(kept) = state.logs.get(&block) {
             rows.extend(kept_logs::removed(block, kept));
         }
+        let keys = Self::unmade_with(&state, block, minted, &mut rows);
+        self.write(rows)?;
+        if dropped {
+            state.logs.remove(&block);
+        }
+        state.unmade.insert(block, keys);
+        Ok(())
+    }
+
+    /// Notes `minted`, keys made here for `block`, as ones the server never took
+    /// (`KeyBook::set_unmade`), across restarts.
+    pub fn unmade_keys(&self, block: Uuid, minted: &[Uuid]) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        let mut state = self.state.lock().unwrap();
+        let keys = Self::unmade_with(&state, block, minted, &mut rows);
+        self.write(rows)?;
+        state.unmade.insert(block, keys);
+        Ok(())
+    }
+
+    /// What is noted of `block`'s unmade keys with `minted`, its row in `rows` when that is more.
+    fn unmade_with(state: &State, block: Uuid, minted: &[Uuid], rows: &mut Vec<Row>) -> Vec<Uuid> {
         let mut keys = state.unmade.get(&block).cloned().unwrap_or_default();
         let before = keys.len();
         for key in minted {
@@ -2362,12 +2396,7 @@ impl Refs {
         if keys.len() != before {
             rows.push(row(Table::Unmade, block.as_bytes().to_vec(), &keys));
         }
-        self.write(rows)?;
-        if dropped {
-            state.logs.remove(&block);
-        }
-        state.unmade.insert(block, keys);
-        Ok(())
+        keys
     }
 
     /// The keys `unmade_root` noted, of every block.
@@ -3793,6 +3822,27 @@ impl Refs {
         })
     }
 
+    /// The blocks made in `block` whose creations are set aside, in the order of their ids.
+    pub fn set_aside_in(&self, block: Uuid) -> Vec<Uuid> {
+        let mut made: Vec<Uuid> = self.state.lock().unwrap().set_aside_in(block).collect();
+        made.sort();
+        made
+    }
+
+    /// Puts `creation`, made again before it is sent (`Peer::creation_now`), in the place of the
+    /// one waiting at `sequence`.
+    pub fn replace_creation(&self, sequence: u64, creation: Creation) -> Result<(), StoreError> {
+        self.add_keys(&creation.keys)?;
+        let op = Op::Create(creation);
+        self.write(vec![row(
+            Table::Outbox,
+            sequence.to_be_bytes().to_vec(),
+            &op,
+        )])?;
+        self.state.lock().unwrap().outbox.insert(sequence, op);
+        Ok(())
+    }
+
     /// Whether the block's creation was set aside among the unsent edits.
     pub fn creation_set_aside(&self, block: Uuid) -> bool {
         let state = self.state.lock().unwrap();
@@ -4203,10 +4253,20 @@ impl Refs {
                 _ => HashSet::new(),
             };
             let mut moved = Vec::new();
+            // What was said in the log of a block the server has is refused on its own, where
+            // the app shows it, as the drain comes to it (`refuse_appends`).
+            let made_here = |op: &Op| matches!(op, Op::Create(creation) if creation.block == block);
+            let logs_stay = refused.is_none()
+                && !state.outbox.of(block).any(|(_, op)| made_here(op))
+                && !state
+                    .unsent
+                    .get(&block)
+                    .is_some_and(|unsent| unsent.holds_creation_of(block));
             for (sequence, op) in state.outbox.of(block) {
                 // What a refused hold was to keep, a later commit may use: the commits after it
                 // wait with it.
                 let goes = match (edit, op) {
+                    (None, Op::Append(_) | Op::Unsealed(_)) => !logs_stay,
                     (None, _) => true,
                     (Some(edit), _) if *sequence == edit => true,
                     (Some(edit), Op::Publish(pending)) => {

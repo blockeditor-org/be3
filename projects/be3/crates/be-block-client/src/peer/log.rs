@@ -337,14 +337,12 @@ impl<S: ObjectStore> Peer<S> {
             let Some(unsealed) = self.unsealed_outdated(&appending).await? else {
                 continue;
             };
-            let refused = match self.sealing_key(block).await {
-                Ok(_) => false,
-                Err(error) if error.is_unreachable() => return Err(error),
-                Err(_) => match self.summary(block).await {
-                    Ok(summary) => summary.access < Access::Edit,
-                    Err(ClientError::Refused(code, _)) => super::offline::lost_access(code),
-                    Err(error) => return Err(error),
-                },
+            // Asked before anything takes note of what it says: noted, lost access would set the
+            // entry aside with the block's edits (`note`), and it is kept as refused instead.
+            let refused = match self.asked_summary(block).await {
+                Ok(summary) => summary.access < Access::Edit,
+                Err(ClientError::Refused(code, _)) => super::offline::lost_access(code),
+                Err(error) => return Err(error),
             };
             if refused {
                 let entry = RefusedEntry {

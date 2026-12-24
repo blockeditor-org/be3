@@ -242,6 +242,8 @@ pub struct UnsentEdit {
     pub kept_edits: usize,
     /// Entries of its log that were refused (`UnsentBlock::entries`).
     pub entries: usize,
+    /// How many blocks made in it wait with it (`UnsentBlock::made_in`).
+    pub made_in: usize,
 }
 
 /// Why the server refused to make a block, in words for the person; its code goes to the log.
@@ -1951,26 +1953,30 @@ pub fn unsent_part() -> Option<Part<Vec<be_block_client::UnsentBlock>>> {
     with_seen(|shared| shared.unsent.clone())
 }
 
-/// The block a person knows `unsent`'s edits by: the block it belongs to when its parent holds
-/// it by metadata (its search index, its thumbnail), which shows as no block of its own.
+/// The block a person knows `unsent`'s edits by: the one it was made in when both wait to be
+/// made, and the block it belongs to when its parent holds it by metadata (its search index,
+/// its thumbnail), which shows as no block of its own.
 fn unsent_row(unsent: &be_block_client::UnsentBlock) -> Uuid {
-    unsent.belongs_to.unwrap_or(unsent.block)
+    unsent.made_in.or(unsent.belongs_to).unwrap_or(unsent.block)
 }
 
-/// The edits set aside, a row for each block a person made: what its parent holds by metadata
-/// is folded into its parent's, which Restore and Discard act on together.
+/// The edits set aside, a row for each block a person made: what its parent holds by metadata,
+/// and what was made in one that waits to be made itself, is folded into its row, which Restore
+/// and Discard act on together.
 pub fn unsent() -> Vec<UnsentEdit> {
     with_seen(|shared| {
         let mut rows: Vec<UnsentEdit> = Vec::new();
         for unsent in shared.unsent.iter() {
             let block = unsent_row(unsent);
             let own = unsent.block == block;
+            let made_in = usize::from(unsent.made_in.is_some() && unsent.belongs_to.is_none());
             match rows.iter_mut().find(|row| row.block == block) {
                 Some(row) => {
                     row.since = row.since.min(unsent.since);
                     row.offerable &= unsent.access.can_edit();
                     row.kept_edits += unsent.kept_edits;
                     row.entries += unsent.entries;
+                    row.made_in += made_in;
                     if own {
                         row.name = row.name.take().or_else(|| unsent.name.clone());
                         row.aside = unsent.refused.or(row.aside);
@@ -1990,6 +1996,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
                     aside: unsent.refused,
                     kept_edits: unsent.kept_edits,
                     entries: unsent.entries,
+                    made_in,
                 }),
             }
         }
@@ -2019,13 +2026,14 @@ pub fn discard_unsent(block: Uuid) {
 }
 
 /// The blocks whose edits `unsent` lists under `row`'s: the block itself and what it holds by
-/// metadata, or `row` alone when none is listed.
+/// metadata, or `row` alone when none is listed. What was made in it goes with it
+/// (`Peer::restore_unsent`, `Peer::discard_unsent`).
 fn unsent_in_row(row: Uuid) -> Vec<Uuid> {
     let blocks: Vec<Uuid> = with_seen(|shared| {
         shared
             .unsent
             .iter()
-            .filter(|unsent| unsent_row(unsent) == row)
+            .filter(|unsent| unsent.made_in.is_none() && unsent_row(unsent) == row)
             .map(|unsent| unsent.block)
             .collect()
     })

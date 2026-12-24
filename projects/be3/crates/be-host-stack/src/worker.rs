@@ -1002,7 +1002,7 @@ pub struct Shared {
     pub progressed: u64,
     /// The refs database's `PendingCounts::unsent_revision` as `unsent` was last read at
     /// (`report`).
-    pub(crate) unsent_revision: u64,
+    pub(crate) unsent_revision: Option<u64>,
     /// Commands the worker took and holds for the server: a seal behind the server's order
     /// (`after_order`), one behind an upload or the lane (`Uploads::defer`, `Served::defer`),
     /// and one waiting for the outbox to drain (`Tasks::sent`). A stopped clock's frame does not
@@ -2715,7 +2715,7 @@ async fn drain_outbox(
                         let refused = match peer.refused_creation(block) {
                             // Named by the block that was refused, not what was made in it.
                             Some(_) => {
-                                format!("to make {}", named_block(peer, refused_above(peer, block)))
+                                format!("to make {}", named_block(peer, peer.made_in(block)))
                             }
                             None => format!("an edit to {}", named_block(peer, block)),
                         };
@@ -2819,22 +2819,6 @@ fn shown_as_refused(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid
     }
 }
 
-/// The topmost block set aside for a refusal that `block` was made in, or `block` itself.
-fn refused_above(peer: &Peer<Store>, block: Uuid) -> Uuid {
-    let mut top = block;
-    for _ in 0..256 {
-        let parent = peer
-            .known_summary(top)
-            .and_then(|summary| summary.parent)
-            .and_then(|parent| parent.block());
-        match parent {
-            Some(parent) if peer.refused_creation(parent).is_some() => top = parent,
-            _ => break,
-        }
-    }
-    top
-}
-
 /// A block as a message names it: by its name where this device knows one.
 fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
     match peer
@@ -2845,6 +2829,35 @@ fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
         Some(name) => format!("“{name}”"),
         None => format!("block {block}"),
     }
+}
+
+/// What the person is told of what `now` lists set aside that `before` did not, as this account
+/// may no longer write there, whether the drain found that or a summary read beside it; a
+/// refusal is told as the drain hears it.
+fn lost_notice(
+    peer: &Peer<Store>,
+    before: &[be_block_client::UnsentBlock],
+    now: &[be_block_client::UnsentBlock],
+) -> Option<String> {
+    use be_block_client::Aside;
+    let lost = now.iter().find(|unsent| {
+        matches!(unsent.refused, None | Some(Aside::Misplaced))
+            && unsent.made_in.is_none()
+            && !is_index(peer, unsent.block)
+            && before.iter().all(|held| held.block != unsent.block)
+    })?;
+    let named = named_block(peer, lost.block);
+    Some(match (lost.refused, peer.uncreated(lost.block)) {
+        (Some(_), _) => format!(
+            "{named} was locked offline under a folder it is not really in, so it was not sent. It waits among the unsent edits."
+        ),
+        (None, true) => format!(
+            "You may no longer make {named} where it is, so it was not sent. It waits among the unsent edits."
+        ),
+        (None, false) => format!(
+            "You may no longer edit {named}, so what you changed in it was not sent. It waits among the unsent edits."
+        ),
+    })
 }
 
 /// What the person is told of how `lowering` ended (`Peer::take_lowerings`), and whether it
@@ -2897,7 +2910,11 @@ pub(super) fn expired_unsent(
     // does: it is never deleted on a timer.
     unsent
         .iter()
-        .filter(|unsent| unsent.refused.is_none() || !unsent.access.can_view())
+        .filter(|unsent| match unsent.refused {
+            // Access that came back is not lost: it waits to be restored.
+            None => !unsent.access.can_edit(),
+            Some(_) => !unsent.access.can_view(),
+        })
         .filter(|unsent| now.saturating_sub(unsent.since) >= grace)
         .map(|unsent| unsent.block)
         .collect()
@@ -2919,9 +2936,14 @@ pub(crate) fn reach_may_change(shared: &Arc<Mutex<Shared>>, block: Uuid) {
 pub(super) fn expire_unsent(peer: &Peer<Store>, now: i64) -> Vec<Uuid> {
     let company = peer.kind() == be_block_protocol::OrganizationKind::Company;
     let choice = crate::offline_choice::choice(Uuid::nil());
-    let expired = expired_unsent(&peer.unsent(), company, &choice, now);
+    let mut expired = expired_unsent(&peer.unsent(), company, &choice, now);
+    for block in expired.clone() {
+        // What was made in it goes with it.
+        expired.extend(peer.expire_unsent(block).unwrap_or_default());
+    }
+    expired.sort();
+    expired.dedup();
     for block in &expired {
-        let _ = peer.expire_unsent(*block);
         let _ = peer.forget_cached(*block);
     }
     expired
@@ -2934,7 +2956,7 @@ fn let_index_writes_go(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .unsent_revision;
-    if read == peer.pending().unsent_revision {
+    if read == Some(peer.pending().unsent_revision) {
         return;
     }
     for unsent in peer.unsent() {
@@ -2999,9 +3021,16 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .map(|(kind, block)| (kind.to_owned(), block))
         .collect();
     held.recounting = false;
-    if held.unsent_revision != counts.unsent_revision {
-        held.unsent_revision = counts.unsent_revision;
-        held.unsent = crate::Part::new(peer.unsent());
+    if held.unsent_revision != Some(counts.unsent_revision) {
+        let unsent = peer.unsent();
+        // What waited there as this run started was told as it was set aside.
+        if held.unsent_revision.is_some()
+            && let Some(told) = lost_notice(peer, &held.unsent, &unsent)
+        {
+            held.sync_error = Some(told);
+        }
+        held.unsent_revision = Some(counts.unsent_revision);
+        held.unsent = crate::Part::new(unsent);
         changed = true;
     }
     let mut refused = std::mem::take(&mut held.refused_seals);
@@ -4550,19 +4579,29 @@ async fn apply(
                     Err(error) => (Err(error), Vec::new()),
                 },
                 false => {
-                    let lost = peer
+                    let lost: Vec<Uuid> = peer
                         .unsent()
                         .iter()
-                        .filter(|unsent| unsent.block == block)
-                        .any(|unsent| unsent.refused.is_none() || !unsent.access.can_view());
+                        .filter(|unsent| unsent.refused.is_none() || !unsent.access.can_view())
+                        .map(|unsent| unsent.block)
+                        .collect();
                     let moved = peer.moved_from(block).is_some();
-                    let discarded = peer.discard_unsent(block);
-                    if lost && discarded.is_ok() {
-                        replicas.stop_keeping(block);
-                        let _ = peer.forget_cached(block);
+                    let (discarded, gone) = match peer.discard_unsent(block) {
+                        Ok(gone) => (Ok(!gone.is_empty()), gone),
+                        Err(error) => (Err(error), Vec::new()),
+                    };
+                    for block in &gone {
+                        if lost.contains(block) {
+                            replicas.stop_keeping(*block);
+                            let _ = peer.forget_cached(*block);
+                        }
                     }
-                    replicas.not_appended((peer, shared), block);
-                    set_marked(shared, block, peer.discarded(block));
+                    for block in
+                        std::iter::once(&block).chain(gone.iter().filter(|gone| **gone != block))
+                    {
+                        replicas.not_appended((peer, shared), *block);
+                        set_marked(shared, *block, peer.discarded(*block));
+                    }
                     if moved {
                         shown_as_refused(peer, shared, block);
                     }
@@ -4589,7 +4628,7 @@ async fn apply(
                     held.graph.relist_around(block, parent);
                 }
             }
-            held.unsent_revision = peer.pending().unsent_revision;
+            held.unsent_revision = Some(peer.pending().unsent_revision);
             held.unsent = crate::Part::new(peer.unsent());
             crate::changes::stale();
             held.progressed += 1;

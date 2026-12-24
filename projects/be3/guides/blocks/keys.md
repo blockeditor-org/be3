@@ -630,8 +630,8 @@ names the organization's head in its signed record (`EscrowKey::head`).
   logs of the scope and of every scope above it the key was opened through,
   and the organization's (`KeyBook::logs_to_read`, `Roots::through`, at most `keys::MAX_PATH` deep,
   longer counting as outdated), as it last checked them (key work, sealing, a
-  contact's seal or a rotation reads them; one it never read since starting,
-  it reads first, each until it answers once per key in a run, so nothing is
+  contact's seal or a rotation reads them; one it never read since it connected,
+  it reads first, each until it answers once per key on that connection, so nothing is
   judged by what was kept while a read of it is on its way). A lowering this device appended
   itself (a revocation, a downgrade, a closing, a sign-out: `Peer::appended`,
   `KeyBook::appended`) outdates the epochs before it here at once: until a log
@@ -756,7 +756,12 @@ names the organization's head in its signed record (`EscrowKey::head`).
   path uploads (an outbox commit, a snapshot or a fork through `Peer::hold`),
   an object the server lacks that is sealed under an outdated key
   is not uploaded (`ClientError::Outdated`), so what was first sealed never
-  leaves the device. `write_content`, public, is strict; only the outbox's own
+  leaves the device. A creation is judged by the scope its keys are wrapped
+  under: outdated, its keys are made again under a current one and its name
+  sealed again before it goes (`Peer::creation_now`, kept in the outbox first, as
+  its answer may be lost), and the keys the server did not get are noted unmade
+  (`Peer::made_as`). A name given offline is sealed again as it goes too
+  (`Peer::drain_define`). `write_content`, public, is strict; only the outbox's own
   writes keep. As for an edit the server refuses, only what goes on one set
   aside is set aside with it. An object whose block's scope cannot be told
   counts as outdated. A log answer older
@@ -798,7 +803,8 @@ scope keys not yet escrowed. `Peer::tend` does all of it; the worker calls it
 on connect, `MailboxChanged`, each `KeyWorkChanged` and after its own changes.
 
 `Peer::rotate` sends one `Op::PutKeys(PutKeys::Rotate)` for a subtree: new epochs of every scope
-key, every data key rewrapped, a new data key per block. The server takes it only whole. The
+key, every data key rewrapped, a new data key per block. The server takes it only whole, so it goes
+by the tree and the keys the server has, not by what this device's outbox makes of them. The
 rotating device then reads key work and seals the new epochs to whom it lists (`Peer::seals`, as
 `tend` seals), so a viewer kept through the lowering that outdated the old epoch reads what is
 written under the new one at once, not after some editor's next `tend`. Each block it lists must be

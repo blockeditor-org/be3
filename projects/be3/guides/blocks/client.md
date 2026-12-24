@@ -849,11 +849,19 @@ sends it. `Peer::write` does both.
   refused entries of its log, which `expire_unsent`, on a company's timer, keeps), and
   `UnsentBlock::access` says whether it may be edited again: as its summary
   says, or for one made here that the server never had, as making it in its
-  parent would give now.
+  parent would give now, its parent judged the same way when it waits too.
+  Entries said in the log of a block the server has are not moved with them: the
+  drain has each refused on its own (`Peer::not_appended`).
+  A block set aside before the server had it and what was made in it go only
+  together (`UnsentBlock::made_in`): restoring any of them restores them all, and
+  discarding the topmost discards them all.
   `UnsentBlock::belongs_to` names the block one its parent holds by metadata (a
   search index, a thumbnail, settings, an edit kind) belongs to: be-host-stack's
   `unsent` lists a row for each block a person knows, with those folded into
-  their parent's, and its Restore and Discard act on the whole row.
+  their parent's and what was made in a block that waits into that block's
+  (`UnsentEdit::made_in` counts it), and its Restore and Discard act on the whole
+  row. What is set aside as access was lost is told once, as it is listed
+  (`worker::lost_notice`), a refusal as its drain hears it.
   `PendingCounts::unsent_revision` moves whenever what `unsent` lists may have
   changed, a commit set aside onto a block already there or its kept edits
   changing included: the host reads the list again on it, not on the count of
@@ -865,8 +873,7 @@ sends it. `Peer::write` does both.
   the same way, so nothing waits behind it, with the code it was refused with
   (`UnsentBlock::refused`, `Drained::SetAside`): the host shows it, an
   organization's lost-access policy never deletes it, and cached listings leave
-  it out. What is made in it is set aside with its refusal, and restoring it
-  restores them. A publish refused as a change the server will never take
+  it out. What is made in it is set aside with its refusal. A publish refused as a change the server will never take
   (`InvalidRequest`, `ObjectTooLarge`, `CommitAhead`) is set aside the same way rather than
   sent again every round. The server has that block, so it stays in the files, shown as the
   server has it without the refused edit (`Peer::refused_creation` tells the two apart), and

@@ -1,61 +1,28 @@
 use super::*;
 
-use be_block_graph::Access;
-use be_type_text::{TextBlock, TextContent};
-
 /// A note made offline waits in the outbox when its workspace needs a new epoch, a viewer having
 /// been one of those who held the last: the epoch gives the note no keys, which the server would
 /// refuse for a block it does not have, and the whole epoch with them. What is made next in the
-/// workspace is made, and the note is sent and read.
+/// workspace is made, and the note is sent and read, its name and what it says sealed under the
+/// new epoch alone.
 #[tokio::test]
 async fn an_epoch_made_while_a_block_waits_to_be_sent_leaves_it_out() {
-    let harness = Harness::start().await;
-    let owner = harness.owner("owner@example.com").await;
-    let member = harness.member(&owner, "member@example.com").await;
-    let team = workspace(&owner, "Team").await;
-    let public = owner.verified_identity(member.account()).unwrap();
-    owner
-        .share(team, member.account(), Access::Edit, &public)
-        .await
-        .unwrap();
+    let away = Away::start().await;
+    let device = away.device();
+    let note = note_offline(&device, "written while away", away.team).await;
+    away.outdate().await;
 
-    let refs = refs::RefsDb::memory();
-    let store = MemoryStore::new();
-    let laptop = harness.device(&member, &refs, &store).await;
-    laptop.summary(team).await.unwrap();
-    laptop.refresh_keys(None).await.unwrap();
-    drop(laptop);
+    away.back(&device).await;
+    assert!(device.creating(note));
+    renew(&away, &device).await;
 
-    let offline = harness.offline(&member, &refs, &store);
-    let note = offline
-        .create::<TextContent>(BlockParent::Block(team))
-        .await
-        .unwrap();
-    let kept = offline
-        .save(note, &TextBlock::of("written while away"), None)
-        .await;
-    assert!(matches!(kept, Ok(Saved::Kept(_))), "{kept:?}");
-    for access in [Access::View, Access::Edit] {
-        owner.grant(team, member.account(), access).await.unwrap();
-    }
-    let epochs = |peer: &Peer<MemoryStore>| peer.keys().keys_of(team, KeyKind::Scope).len();
-    let before = epochs(&offline);
-
-    harness.reconnect(&offline, member.token()).await;
-    offline.summary(team).await.unwrap();
-    assert!(offline.creating(note));
-    offline
-        .create::<TextContent>(BlockParent::Block(team))
-        .await
-        .expect("a block is made beside the one that waits");
-    assert!(epochs(&offline) > before, "no epoch was made");
-
-    let drained = offline.drain(|_| false).await.unwrap();
+    let drained = device.drain(|_| false).await.unwrap();
     assert!(
         drained.contains(&Drained::Created { block: note }),
         "{drained:?}"
     );
-    assert_eq!(text(&owner, note).await, "written while away");
+    assert_eq!(text(&away.owner, note).await, "written while away");
+    served_under_current_keys(&away, note).await;
 
-    harness.stop().await;
+    away.harness.stop().await;
 }
