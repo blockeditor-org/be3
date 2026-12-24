@@ -37,7 +37,7 @@ function planOf(b, f) {
     }
     const spans = r ? [[lo, hi]] : [[lo, -CW], [CW, hi]]; let way = null;
     if (hole !== null) { // round the lift, on the side that has a passage anyway, or else on the narrower one
-      const has = q => pub.some(p => q > 0 ? p[0] < CW + .2 && p[1] > CW : p[1] > -CW - .2 && p[0] < -CW), w = q => q > 0 ? hi - CW : -CW - lo, ok = [1, -1].filter(q => w(q) > 1.5), q = ok.find(has) ?? ok.sort((a, c) => w(a) - w(c))[0] ?? 1; if (!has(q)) pub.push(q > 0 ? [CW, over(CW + 1.55)] : [under(-CW - 1.55), -CW]); way = q > 0 ? [Math.max(-CW, under(hole - 1)), CW] : [-CW, Math.min(CW, over(hole + 1))]; o.ways.push({ r, x0: way[0], x1: way[1], z0: BACK0, z1: deep((way[0] + way[1]) / 2) });
+      const has = q => pub.some(p => q > 0 ? p[0] < CW + .2 && p[1] > CW : p[1] > -CW - .2 && p[0] < -CW), w = q => q > 0 ? hi - CW : -CW - lo, ok = [1, -1].filter(q => w(q) > 1.5), side9 = Math.abs(hole) > CW - 1 ? Math.sign(hole) : 0, q = ok.find(e => e === side9) ?? ok.find(has) ?? ok.sort((a, c) => w(a) - w(c))[0] ?? 1; if (!has(q)) pub.push(q > 0 ? [CW, over(Math.max(CW + 1.55, hole + .95))] : [under(Math.min(-CW - 1.55, hole - .95)), -CW]); way = q > 0 ? [Math.max(-CW, under(hole - 1)), CW] : [-CW, Math.min(CW, over(hole + 1))]; o.ways.push({ r, x0: way[0], x1: way[1], z0: BACK0, z1: deep((way[0] + way[1]) / 2) });
     }
     const mine = [];
     for (const [a, c] of spans) {
@@ -51,7 +51,7 @@ function planOf(b, f) {
     }
     function unit(xa, xb) {
       const ends = [xa === lo, xb === hi], u = { r, xa, xb, ends, outs: outs.filter(x => x > xa && x < xb), deep, A, cuts: cuts.filter(c => c > xa + .2 && c < xb - .2), z0: Z9, i0: Math.round((xa - lo) / M), i1: Math.round((xb - lo) / M), mx0: xa, letter: LETTERS[o.units.length], giant };
-      if (b.poly) { u.poly = 1; u.x0 = ends[0] ? xa : xa + .05; u.x1 = ends[1] ? xb : xb - .05; let best = 0; const a0 = u.x0, b0 = u.x1; for (let i = 0; i < 8; i++) for (let k = 0; k < 8; k++) { const p = ends[0] ? a0 + i * .35 : a0, q = ends[1] ? b0 - k * .35 : b0, z = Math.min(deep(p), deep(q)), v = (q - p) * (z - Z9); if (q - p > 2.2 && v > best) { best = v; u.x0 = p; u.x1 = q; u.z1 = z; } } u.z1 ??= Math.min(deep(a0), deep(b0)); u.n = Math.max(1, Math.round((xb - xa) / M)); }
+      if (b.poly) { u.poly = 1; u.x0 = ends[0] ? xa : xa + .05; u.x1 = ends[1] ? xb : xb - .05; let best = 0; const a0 = u.x0, b0 = u.x1; for (let i = 0; i < 8; i++) for (let k = 0; k < 8; k++) { const p = ends[0] ? a0 + i * .35 : a0, q = ends[1] ? b0 - k * .35 : b0, z = Math.min(deep(p), deep(q)), v = (q - p) * (z - Z9); if (q - p > 2.6 && v > best) { best = v; u.x0 = p; u.x1 = q; u.z1 = z; } } u.z1 ??= Math.min(deep(a0), deep(b0)); u.n = Math.max(1, Math.round((xb - xa) / M)); }
       else { u.x0 = ends[0] ? xa + .3 : xa + .05; u.x1 = ends[1] ? xb - .3 : xb - .05; u.z1 = deep(); u.n = u.i1 - u.i0; }
       o.units.push(u); return u;
     }
@@ -72,7 +72,7 @@ function doorOf(b, f, t, u) {
   // the bath stands against the lift, or on the side away from the end of a round tower, or on either
   const core = !u.r && (u.xb === -CW ? 1 : u.xa === CW ? -1 : 0), s = (u.back && w > 7.6 ? -core : core) || (u.poly && u.ends[0] !== u.ends[1] ? u.ends[0] ? 1 : -1 : k < .5 ? -1 : 1), edge = s < 0 ? u.x0 : u.x1, far = s < 0 ? u.x1 : u.x0, room = Math.abs(far - edge);
   const C = u.cuts.filter(c => Math.abs(c - edge) > 2.2 && Math.abs(c - edge) < 3.7 && Math.abs(far - c) > 2.3 && !u.outs.some(x => Math.abs(x - c) < 1.1)), c = room > 4.9 ? nearCut(C, edge - s * 2.7) : 1e9;
-  u.col = c < 1e8 ? { s, w: c, bed: !u.back || w > 7.6 } : { s, w: edge - s * (room < 3.2 ? 1.47 : Math.min(2.1, room - 1.3)), bed: 0 }; u.dx = clamp(u.col.w - s * .72, u.x0 + .58, u.x1 - .58);
+  u.col = c < 1e8 ? { s, w: c, bed: !u.back || w > 7.6 } : { s, w: edge - s * (room < 3.2 ? Math.min(1.47, room - 1.14) : Math.min(2.1, room - 1.3)), bed: 0 }; u.dx = clamp(u.col.w - s * .72, u.x0 + .58, u.x1 - .58);
 }
 /** A shared home: at one end the kitchen and the living room, where the front door is; from there a corridor along the inner wall
  * with a bedroom for everybody towards the windows, and a wash room and a laundry between them where there are many. */
