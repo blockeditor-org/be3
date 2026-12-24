@@ -345,6 +345,15 @@ web_host_test(
     test = "web-test/a_tab_shown_again_shows_its_last_frame_before_its_app_answers.mjs",
 )
 
+# A page opened again starts the apps it had in use, before anything opens them.
+web_host_test(
+    name = "warm-apps-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_page_opened_again_starts_the_apps_it_had_in_use_before_their_first_use.mjs",
+)
+
 # A preview's picture crosses from its app's worker to its placer's, and is read back once to be
 # kept as its block's thumbnail (projects/be3/guides/blocks/host.md, "Thumbnails").
 web_host_test(
