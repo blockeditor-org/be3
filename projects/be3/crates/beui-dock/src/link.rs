@@ -376,6 +376,8 @@ pub(crate) struct Joined {
     pub(crate) bodies: RefCell<Option<DockBodies>>,
     pub(crate) events: RefCell<Option<Callback<DockHostEvent>>>,
     pub(crate) pending: RefCell<Option<DockState>>,
+    /// The layout declared last that the dock around this one has yet to declare as part of its own.
+    laid: RefCell<Option<DockState>>,
     /// The count of the layout last declared (`DockDeclaration::arranged`).
     arranged: Cell<u64>,
 }
@@ -551,6 +553,29 @@ impl Registry {
             },
         );
         true
+    }
+
+    /// Whether a dock joined here declares a layout to take that this one has yet to declare.
+    pub(crate) fn lays(&self) -> bool {
+        let joins = self.joins.borrow();
+        joins.values().any(|joined| joined.laid.borrow().is_some())
+    }
+
+    /// `state` with the layouts the docks joined in it declare to be taken. One of a dock that
+    /// `state` has yet to hold waits until it does (`graft_pending`).
+    pub(crate) fn lay(&self, state: &DockState) -> Option<DockState> {
+        let mut next = None;
+        for (host, joined) in self.joins.borrow().iter() {
+            let Some(laid) = joined.laid.take() else {
+                continue;
+            };
+            let mut with = next.clone().unwrap_or_else(|| state.clone());
+            match self.graft(&mut with, *host, &laid) {
+                true => next = Some(with),
+                false => _ = joined.pending.replace(Some(laid)),
+            }
+        }
+        next
     }
 
     pub(crate) fn graft_pending(&self, state: &DockState) -> Option<DockState> {
@@ -800,7 +825,7 @@ impl DockHostLink for JoinedLink {
         if let Some((count, layout)) = &declaration.arranged
             && self.joined.arranged.replace(*count) != *count
         {
-            *self.joined.pending.borrow_mut() = Some(layout.clone());
+            *self.joined.laid.borrow_mut() = Some(layout.clone());
         }
         *self.joined.declaration.borrow_mut() = Some(declaration);
         if !self.hidden.get() {

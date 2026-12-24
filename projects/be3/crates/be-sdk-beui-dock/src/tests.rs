@@ -8,6 +8,7 @@ use beui::{Rect, pos2, vec2};
 mod a_docks_layout_is_its_tree_and_back;
 mod a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab;
 mod a_groups_title_travels_to_the_host_and_back;
+mod a_tab_gone_before_the_dock_in_its_place_leaves_that_in_the_tree;
 mod what_a_child_opened_from_its_bar_counts_as_open_over_it;
 mod what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back;
 mod what_the_user_does_with_docks_joined_in_docks_is_in_their_trees;
@@ -75,7 +76,7 @@ fn looks(declaration: &DockDeclaration) -> api::DockDeclaration {
 
 fn nodes(declaration: &DockDeclaration) -> Vec<DockTreeNode> {
     let state = DockState::from_spec(&declaration.spec);
-    own_edit(&[], &keys(declaration), &state, true, &|_| None, &|_| None).0
+    own_edit(&[], &TabKeys::default(), &keys(declaration), &state, true, &|_| None, &|_| None).0
 }
 
 /// The layout tree numbered `tree` of the dock `declaration` declares, joined in place of the tab

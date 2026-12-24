@@ -1851,16 +1851,27 @@ impl DockState {
             },
         };
         let from = self.lock_of(source);
-        let to = landing
-            .and_then(|leaf| self.lock_of(leaf))
-            .filter(|_| !self.splits_a_stage(target));
+        let within = self.pinned_group_of(source);
+        let to = landing.and_then(|leaf| match self.lock_of(leaf) {
+            // A pane split off beside an area is no part of it, only of the group both are in.
+            Some(DockLock::Area(area))
+                if matches!(target, DockDrop::Split { .. })
+                    && from != Some(DockLock::Area(area.clone())) =>
+            {
+                let group = self.pinned_group_of(leaf);
+                let group = group.filter(|group| within != Some(*group))?;
+                self.group_key(group).map(|key| DockLock::Group(key.to_owned()))
+            }
+            lock => lock,
+        });
+        let to = to.filter(|_| !self.splits_a_stage(target));
         let held = |lock: &Option<DockLock>| lock.as_ref().is_some_and(|lock| self.is_locked(lock));
         if from != to && (held(&from) || held(&to)) {
             return false;
         }
         let Some(group) = landing
             .and_then(|leaf| self.pinned_group_of(leaf))
-            .filter(|group| self.pinned_group_of(source) != Some(*group))
+            .filter(|group| within != Some(*group))
         else {
             return true;
         };

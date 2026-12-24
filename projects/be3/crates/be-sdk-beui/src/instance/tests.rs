@@ -7,6 +7,7 @@ use be_sdk_api::{
 };
 
 mod a_child_block_asks_the_host_for_the_frame_it_will_own;
+mod a_childs_tab_moved_in_its_tree_keeps_the_body_the_root_placed;
 mod a_docked_editor_builds_a_tab_body_only_where_the_host_shows_it_and_keeps_it;
 mod a_docked_editor_declares_its_dock_and_draws_no_tab_body_in_its_frame;
 mod a_docked_editor_follows_the_roots_focus_and_closes_what_it_closes;

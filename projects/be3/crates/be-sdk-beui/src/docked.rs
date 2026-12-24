@@ -174,6 +174,7 @@ impl DockedTabs {
             keys: RefCell::default(),
             worked: RefCell::default(),
             restoring: RefCell::default(),
+                arranged: Cell::new(0),
             first: Cell::new(None),
             edited: OwnedTrigger::new(),
             refused: Cell::new(false),
@@ -413,6 +414,8 @@ struct ProtocolLink {
     worked: RefCell<Option<(DockSpec, Vec<DockTreeNode>)>>,
     /// The layout asked for that is yet to be worked into the tree.
     restoring: RefCell<Option<DockState>>,
+    /// The count of the layout last taken with what is declared.
+    arranged: Cell<u64>,
     /// The tab that had the focus in the layout the dock started with.
     first: Cell<Option<TabId>>,
     /// Fires once the dock changed its tree itself.
@@ -494,7 +497,9 @@ impl ProtocolLink {
         let same = |(spec, nodes): &(DockSpec, Vec<DockTreeNode>)| {
             *spec == declaration.spec && *nodes == held
         };
-        if restoring.is_none() && worked.as_ref().is_some_and(same) {
+        let arranged = declaration.arranged.as_ref();
+        let arranged = arranged.filter(|(count, _)| self.arranged.replace(*count) != *count);
+        if restoring.is_none() && arranged.is_none() && worked.as_ref().is_some_and(same) {
             self.worked.replace(worked);
             return;
         }
@@ -505,7 +510,11 @@ impl ProtocolLink {
         if let Some(restoring) = &restoring {
             self.first.set(restoring.focused_tab());
         }
-        let mut state = restoring.unwrap_or_else(|| before.clone());
+        let mut state = match (restoring, arranged) {
+            (Some(restoring), _) => restoring,
+            (None, Some((_, layout))) => layout.clone().following(&before),
+            (None, None) => before.clone(),
+        };
         let hosts = declaration.hosts.iter();
         let hosts: Vec<_> = hosts
             .map(|host| (host.tab.tab, host.root.clone(), host.focus))
@@ -523,7 +532,9 @@ impl ProtocolLink {
             let window = windows.find(|window| window.key == key)?;
             before.surface_by_key(key).is_none().then_some(window.opens)
         };
-        let (put, gone) = own_edit(&held, &keys, &state, anew, &empty, &opens);
+        let was = self.keys.borrow();
+        let (put, gone) = own_edit(&held, &was, &keys, &state, anew, &empty, &opens);
+        drop(was);
         let changed = self.host.edit_dock(put, gone);
         self.keys.replace(keys);
         self.worked

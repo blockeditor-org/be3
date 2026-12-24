@@ -37,12 +37,12 @@ fn a_docks_layout_is_its_tree_and_back() {
             ],
         )
     };
-    let window = |key: &str, held: u64, hidden: bool| DockSpecWindow {
+    let window = |key: &str, held: &[u64], hidden: bool| DockSpecWindow {
         key: key.to_owned(),
         opens: DockWindowOpening::At(Rect::from_min_size(pos2(4.0, 8.0), vec2(300.0, 200.0))),
         placed: hidden.then(|| "somewhere".to_owned()),
         hidden,
-        root: Some(DockSpecNode::Pane(pane(&format!("in {key}"), vec![tab(held)]))),
+        root: Some(DockSpecNode::Pane(pane(&format!("in {key}"), held.iter().copied().map(tab).collect()))),
     };
     let spec = DockSpec {
         main: Some(split(
@@ -68,7 +68,7 @@ fn a_docks_layout_is_its_tree_and_back() {
                 ),
             ),
         )),
-        windows: vec![window("first", 7, false), window("second", 8, true)],
+        windows: vec![window("first", &[7, 10], false), window("second", &[8], true)],
         unlocked: vec![DockLock::Area("panels".to_owned())],
         outside: vec![DockOutside {
             tab: TabId::new(9),
@@ -79,15 +79,15 @@ fn a_docks_layout_is_its_tree_and_back() {
         }],
         ..DockSpec::default()
     };
-    let keys: TabKeys = (1..=9).map(|tab| (TabId::new(tab), format!("tab {tab}"))).collect();
+    let keys: TabKeys = (1..=10).map(|tab| (TabId::new(tab), format!("tab {tab}"))).collect();
     let state = DockState::from_spec(&spec);
     let empty = |key: &str| (key == "nothing").then_some(30);
-    let (put, gone) = own_edit(&[], &keys, &state, true, &empty, &|_| None);
+    let (put, gone) = own_edit(&[], &keys, &keys, &state, true, &empty, &|_| None);
     assert_eq!(gone, []);
     let mut held = api::HeldTree::default();
     held.change(put, Vec::new()).expect("a dock is a tree");
     let held: Vec<DockTreeNode> = held.nodes().cloned().collect();
     assert_eq!(own_state(&held, &keys).spec(), state.spec());
-    let same = own_edit(&held, &keys, &state, false, &empty, &|_| None);
+    let same = own_edit(&held, &keys, &keys, &state, false, &empty, &|_| None);
     assert_eq!(same, (vec![], vec![]), "what it is already is no change");
 }

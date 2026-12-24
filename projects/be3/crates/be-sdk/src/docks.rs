@@ -37,8 +37,8 @@ impl EditorHost {
     }
 
     /// Changes the dock's layout tree: puts these nodes in it and takes those away, or neither
-    /// where it would be no tree. Whether that changed it. The root has the last word: what it changed meanwhile stays, so
-    /// an editor looks at the tree again after each change it hears of.
+    /// where it would be no tree. Whether that changed it. The root has the last word: what it
+    /// changed meanwhile stays, so an editor looks at the tree again after each change it hears of.
     pub fn edit_dock(
         &self,
         put: Vec<DockTreeNode>,

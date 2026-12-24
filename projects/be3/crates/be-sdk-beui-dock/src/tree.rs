@@ -657,6 +657,12 @@ impl FromIterator<(TabId, String)> for TabKeys {
 }
 
 impl TabKeys {
+    /// These tabs, and those of `was` that are gone from them.
+    fn with(&self, was: &Self) -> Self {
+        let all = was.keys.iter().chain(&self.keys);
+        all.map(|(tab, key)| (*tab, key.clone())).collect()
+    }
+
     pub(crate) fn node(&self, tab: TabId) -> Option<DockNodeId> {
         self.keys.get(&tab).map(|key| tab_node(key))
     }
@@ -800,9 +806,11 @@ pub fn kept_nodes(state: &DockState, keys: &TabKeys) -> Vec<DockTreeNode> {
 
 /// What to put in an instance's own tree `held`, and what to take away, for its dock to be laid
 /// out as `state`, one worked out of `held` (`own_state`) unless `anew`. `empty` is the view of
-/// each pane while it holds no tab, and `opens` where each window it opens now goes.
+/// each pane while it holds no tab, and `opens` where each window it opens now goes. `was` are the
+/// tabs the dock had as `held` was last worked on.
 pub fn own_edit(
     held: &[DockTreeNode],
+    was: &TabKeys,
     keys: &TabKeys,
     state: &DockState,
     anew: bool,
@@ -822,8 +830,9 @@ pub fn own_edit(
             DockNodeKind::Stack(stack) => stack.empty,
             _ => None,
         };
-        let before = own_state(held, keys);
-        let before = own_nodes(&before, keys, Some(held), &empty, &|_| None);
+        let was = keys.with(was);
+        let before = own_state(held, &was);
+        let before = own_nodes(&before, &was, Some(held), &empty, &|_| None);
         let before: HashMap<&DockNodeId, &DockTreeNode> =
             before.iter().map(|node| (&node.id, node)).collect();
         put.retain(|node| before.get(&node.id) != Some(&node) || !there.contains_key(&node.id));

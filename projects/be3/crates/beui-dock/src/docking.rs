@@ -83,6 +83,8 @@ struct LayoutInner {
     host: RefCell<Option<Rc<dyn DockHostLink>>>,
     hosted: Signal<Option<DockHosted>>,
     declared: RefCell<Option<DockSpec>>,
+    /// The layout last declared to be taken, of a dock joined here (`DockDeclaration::arranged`).
+    arranged: RefCell<Option<(u64, DockState)>>,
     dialogs: RefCell<HashMap<TabId, ForeignDialog>>,
     place: Cell<Option<RenderFn<TabId, NodeId>>>,
 }
@@ -352,6 +354,7 @@ impl AnyDockingLayout {
             host: RefCell::default(),
             hosted,
             declared: RefCell::default(),
+            arranged: RefCell::default(),
             dialogs: RefCell::default(),
             place: Cell::new(None),
         };
@@ -626,8 +629,20 @@ impl AnyDockingLayout {
             bars,
             groups,
             hosts,
-            arranged: None,
+            arranged: untrack(|| self.arranged()),
         }
+    }
+
+    /// The layout to take with what is declared, where a dock joined here has one.
+    fn arranged(&self) -> Option<(u64, DockState)> {
+        let inner = self.inner();
+        let laid = self.state.with_untracked(|state| inner.registry.lay(state));
+        let mut arranged = inner.arranged.borrow_mut();
+        if let Some(laid) = laid {
+            let count = arranged.as_ref().map_or(1, |(count, _)| count + 1);
+            *arranged = Some((count, laid));
+        }
+        arranged.clone()
     }
 
     fn mint(&self, key: &DockId) -> TabId {
@@ -1641,6 +1656,8 @@ pub fn Docking(
     });
     let spec = create_signal(None::<DockSpec>);
     let changed = registry.changed;
+    let laying = create_trigger();
+    let laid = Rc::clone(&registry);
     create_effect(move || {
         layout.restores.track();
         if nests {
@@ -1658,10 +1675,14 @@ pub fn Docking(
             found.set(Rc::new(held));
             layout.declared(&declared, &dialogs, &hosts);
             spec.set(Some(declared));
+            if laid.lays() {
+                laying.notify();
+            }
         });
     });
     let declaring = Rc::clone(&link);
     create_effect(move || {
+        laying.track();
         let Some(spec) = spec.get() else {
             return;
         };

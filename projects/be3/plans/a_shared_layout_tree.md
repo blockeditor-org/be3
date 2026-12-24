@@ -19,16 +19,17 @@ over every display, and holds the window keys, the switcher, snapping, each disp
 bands that hide. The shells declare theirs through the seam any joined dock crosses.
 be-sdk-app-host's `Docks` splices what apps declare and routes what they are told.
 
-The app protocol carries about 60 `Dock*` types. Each docked instance declares a whole tree
-(`DockDeclaration`: splits, panes, groups, windows and bars), naming tabs by `DockTabPath`s through
-its children; the root (`Docks`) splices each declaration into its placer's in place of the tab
-the child is in, up to the root's dock, which holds the only state, draws
-every tab bar, and reports what it hosts (`DockHosted`), which the app saves and sends back (`DockRequest::Restore`).
+Each docked instance owns a layout tree of `DockTreeNode`s, which it and the root change with the
+same `DockEdit`s (PROTOCOL.md, "Docks cross apps"), and which the app saves. What its tabs look
+like it declares apart (`DockDeclaration`), naming tabs by `DockTabPath`s through its children;
+the host splices those looks into its placer's, and the root holds the only state, draws every tab
+bar, and reports what it hosts (`DockHosted`).
 Bars are a concept of their own (`DockBar`, `DockBarPlacement`, `DockBarPlace`, `DockBarMove`,
-`DockBarHide`, `SavedBarPlace`): a bar follows a tab, stays with a pane rather than a tab, shares
+`DockBarHide`, `DockArranged`, `SavedBarPlace`): a bar follows a tab, stays with a pane rather than a tab, shares
 one placement across instances by key (`{block type}/{key}`), and is saved apart from the tree.
 Panes carry about ten presentation flags (`icons_only`, `sidebar`, `bare`, `hide_empty_bar`,
-`area`, ...), and the dock has modes (`DockMode`), covers, compact sizes and a count of restores.
+`area`, ...), and the dock has modes (`DockMode`), covers and compact sizes. A floating window is
+a node (`DockNodeKind::Window`).
 projects/be3/guides/beui/docking.md describes it.
 
 That an app publishes its layout and learns what the user did to it stays: Photoshop-like panels
@@ -67,9 +68,9 @@ desktop app) for the top-level tree, an app for the body of each of its tabs.
 - **The window manager carries out gestures at once**, since a drag must not wait on an app,
   within the two rules the owner declares today: a stack that is `locked` keeps its tabs and takes
   no others, and a tab is `closable` or not. It then reports the resulting tree to its owner.
-- **A tree carries a revision**, which grows with every change the window manager makes. An owner
-  publishes against the revision it last heard; one published against an older revision is dropped,
-  and its owner told the current tree. This replaces `epoch`, `seen` and `restored`.
+- **Both ends change the tree by edits**, each saying how many of the other's it was made with. The
+  window manager's stand; an owner's that touches what the window manager changed since is dropped
+  at both ends alike, and the owner works what it declares into the tree again.
 - **The owner saves the tree** it was told, in its own settings or its document's view state, and
   may publish a new one at any time (to restore a saved layout, or switch between layouts).
 - **A tab moving between trees changes owner**: the tree it left is told it went, the tree it
@@ -135,12 +136,11 @@ whoever serves the layout interface, never of the host directly, and that a view
 
 ## Steps
 
-2. **The tree and bars.** The root runs the dock already (Today); what is left is its types. The
-   protocol's layout types become tabs, stacks, splits, views and the
-   root's floating windows, with revisions (The tree, The window manager and owners); bars become
-   stacks in the same step (Bars), attached to a node's edge, so there
-   are never two trees. The root reports the tree to the shell, which saves it; the canvas's tool
-   bars move onto stacks, their places saved as settings. Apps that publish no tree get their tabs
+2. **The tree and bars.** The tree is there (Today); what is left is bars. They become
+   stacks attached to a node's edge (Bars), in the tree of the instance that owns them, and
+   `DockArranged` goes. The canvas's tool
+   bars move onto stacks, their places saved as settings, and the shells' bars onto each
+   display's area. Apps that publish no tree get their tabs
    placed in their placer's. Done when the desktop, workspace-ui and the canvas run on it with
    their host tests passing. Touches be-sdk-api, be-sdk-app-host, be-sdk-root, be-root,
    beui-dock*, be-sdk-beui and the shells.
