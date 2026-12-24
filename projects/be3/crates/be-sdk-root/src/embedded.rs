@@ -338,11 +338,9 @@ struct State {
     /// Itself, for what the root's host answers after (a paste read for one of its screens,
     /// `ask_paste`) to reach it while it runs.
     this: Weak<RefCell<State>>,
-    /// Each screen's accessibility tree, as its reports described it while the root's host asks
-    /// for the root's (`describing`), grafted into the root's in a document of its own.
+    /// Each screen's accessibility tree, as its reports described it, grafted into the root's
+    /// in a document of its own.
     described: HashMap<ScreenId, Graft>,
-    /// Whether the app was told to describe its screens, as `describing` said when it last was.
-    told_describing: bool,
     /// The editors the person picked from a frame menu of, or pressed a chord for on the root's
     /// dock, each with how many of its layout commits that still lets it open the palette
     /// (`ACTED_ON_COMMITS`).
@@ -596,7 +594,6 @@ impl Embedded {
             keyboard: HashSet::default(),
             this: Weak::new(),
             described: HashMap::default(),
-            told_describing: false,
             acted_on: HashMap::default(),
             drags: Vec::new(),
             dropped: Vec::new(),
@@ -1490,16 +1487,10 @@ impl Embedded {
             state.spring_back();
             state.failed_session();
             state.flush();
-            // Asked to describe its screens while the root's host asks for the root's tree, and
-            // told the person's preferences as they change.
-            let telling =
-                state.told_describing != describing() || state.run.preferences() != preferences();
-            if state.run.session.running() && telling {
+            // Told the person's preferences as they change.
+            if state.run.session.running() && state.run.preferences() != preferences() {
                 state.tell();
                 state.run.pacing.need();
-                if !describing() {
-                    state.described.clear();
-                }
             }
         }
         // Asked once the session runs, and again while the app has yet to take in its input.
@@ -3473,18 +3464,15 @@ impl State {
     }
 
     /// Tells the app what it has yet to hear of what every app is told once it runs: the fonts
-    /// its root's host bundles, whether to describe its screens (`set_describing`), the
-    /// person's preferences (`set_preferences`), and the UTC offset its host last gave it
-    /// (`set_clock`).
+    /// its root's host bundles, the person's preferences (`set_preferences`), and the UTC offset
+    /// its host last gave it (`set_clock`).
     fn tell(&mut self) {
         let fonts = Rc::clone(&self.fonts);
         let telling = Telling {
             fonts: || (*fonts).clone(),
-            describing: describing(),
             preferences: preferences(),
             utc_offset: CLOCK.get().2,
         };
-        self.told_describing = telling.describing;
         let told = self.run.tell(telling);
         let send = self.run.send_for_frame(told);
         self.wire.send(send);
@@ -3950,8 +3938,6 @@ fn preferences() -> Preferences {
 }
 
 thread_local! {
-    /// Whether the root's host asks for the root's accessibility tree (`set_describing`).
-    static DESCRIBING: Cell<bool> = const { Cell::new(false) };
     /// Whether the root's shell lays out as on a phone (`set_phone`).
     static PHONE: Cell<bool> = const { Cell::new(false) };
     /// The staged app the root's host holds back, and whether it takes presents in late
@@ -3960,18 +3946,6 @@ thread_local! {
         const { RefCell::new((None, false, false)) };
     /// The next document a grafted tree's nodes are numbered in (`next_document`).
     static NEXT_DOCUMENT: Cell<u32> = const { Cell::new(1) };
-}
-
-/// Whether the root's host asks for the root's accessibility tree this frame, as its frame
-/// request says (`frame-request.describe`): while it does, the apps the root embeds are asked
-/// to describe their screens, which the root grafts into its own tree (`Embedding::describe`).
-pub fn set_describing(describing: bool) {
-    DESCRIBING.set(describing);
-}
-
-/// Whether the root's host asks for its accessibility tree (`set_describing`).
-pub fn describing() -> bool {
-    DESCRIBING.get()
 }
 
 /// Takes whether the root's shell said it lays out as on a phone, as the stack the root reaches

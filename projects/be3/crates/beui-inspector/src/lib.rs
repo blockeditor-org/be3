@@ -93,7 +93,6 @@ pub struct State {
     pub simulated_pixels_per_point: Cell<Option<f32>>,
     pub screen_simulation: Cell<Option<ScreenSimulation>>,
     pub screen_reader: Cell<bool>,
-    pub accessibility: Cell<bool>,
     pub blur: Cell<f32>,
     pub contrast_reduction: Cell<f32>,
     pub color_vision: Cell<ColorVision>,
@@ -130,7 +129,6 @@ impl State {
             simulated_pixels_per_point: Cell::new(ctx.simulation().pixels_per_point()),
             screen_simulation: Cell::new(ctx.simulation().screen()),
             screen_reader: Cell::new(false),
-            accessibility: Cell::new(ctx.accessibility().active()),
             blur: Cell::new(0.0),
             contrast_reduction: Cell::new(0.0),
             color_vision: Cell::new(ColorVision::Typical),
@@ -210,11 +208,6 @@ impl State {
 
     fn simulate_pixels_per_point(&self, pixels_per_point: Option<f32>) {
         self.simulated_pixels_per_point.set(pixels_per_point);
-        self.touch();
-    }
-
-    fn enable_accessibility(&self, enabled: bool) {
-        self.accessibility.set(enabled);
         self.touch();
     }
 
@@ -712,8 +705,6 @@ impl Inspector {
             ctx.preferences()
                 .set_layer(PreferenceSource::Developer, layer);
         }
-        ctx.accessibility()
-            .set_active(self.state().accessibility.get());
         // A new target gets flashes of its own; the old target's stop recording, as the
         // inspector can no longer reach that document to take them back.
         if self.flashed.replace(Some(target.accessibility_id)) != Some(target.accessibility_id) {

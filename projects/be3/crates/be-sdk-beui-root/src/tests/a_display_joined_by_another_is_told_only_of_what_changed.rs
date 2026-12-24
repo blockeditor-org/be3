@@ -59,7 +59,6 @@ fn a_display_joined_by_another_is_told_only_of_what_changed() {
         },
     )
     .expect("the surface shows");
-    surface.set_describing(true);
     let first = told(&mut surface);
     assert!(first[0].contains(&"First".to_owned()), "{first:?}");
 

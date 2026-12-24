@@ -731,11 +731,6 @@ fn ScreenReaderSection(state: Stored<State>) -> NodeId {
         <List spacing=TIMING_SPACING>
             <Text style=TextStyle::HEADING>"Screen reader"</Text>
             <Checkbox
-                @test_id={"inspector.accessibility.enabled"}
-                label="Expose the accessibility tree"
-                checked={Binding::new(state.value().accessibility.get(), move |enabled| state.value().enable_accessibility(enabled))}
-            />
-            <Checkbox
                 @test_id={"inspector.screen_reader.enabled"}
                 label="Simulate a screen reader"
                 checked={Binding::new(state.value().screen_reader.get(), move |enabled| state.value().enable_screen_reader(enabled))}

@@ -6,8 +6,8 @@ use be_sdk_api::accesskit::{Node, NodeId, TreeUpdate};
 
 use super::*;
 
-/// Draws a frame of the root for `time` with its host asking for its tree, and keeps what the
-/// frame changed of it in `tree`, as its host's graft does.
+/// Draws a frame of the root for `time`, and keeps what it changed of the root's tree in `tree`,
+/// as its host's graft does.
 fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
     let done = root
         .frame(
@@ -22,7 +22,6 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
                     safe_area: Default::default(),
                 }],
                 reports: Vec::new(),
-                describe: true,
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
@@ -32,13 +31,11 @@ fn describe(root: &mut Root, time: u64, tree: &mut HashMap<NodeId, Node>) {
             Instant::now() + PATIENT,
         )
         .expect("the root draws");
-    let described: be_sdk_api::accessibility::Description = be_wasm_ops::decode(
-        &done
-            .main()
-            .accessibility
-            .expect("the root answers its tree while asked for it"),
-    )
-    .expect("the tree is a description");
+    let Some(described) = done.main().accessibility else {
+        return;
+    };
+    let described: be_sdk_api::accessibility::Description =
+        be_wasm_ops::decode(&described).expect("the tree is a description");
     let Some(update) = described.tree.map(TreeUpdate::from) else {
         return;
     };
@@ -66,52 +63,37 @@ fn names(tree: &HashMap<NodeId, Node>, label: &str) -> bool {
     false
 }
 
-#[test]
-fn a_root_describes_its_surfaces_once_asked_and_those_it_opens_after() {
-    let mut root = embedding();
-    let mut time = 1;
-    step(&mut root, time);
-
-    // Its palette opens while its host asks for no tree: the root answers none.
-    let chord = chord(
-        Key::P,
-        Modifiers {
-            shift: true,
-            ..Modifiers::CTRL
-        },
-    );
-    hand(&mut root, &mut time, chord);
-    time += 1;
-    assert!(
-        step(&mut root, time).main().accessibility.is_none(),
-        "no tree while its host asks for none"
-    );
-
-    // Asked for it then, the root answers its whole tree within a few frames: the palette open
-    // since before is in it, by name.
-    let mut tree = HashMap::new();
+/// Hands the root `events`, and takes what the frames after them describe into `tree`.
+fn after(
+    root: &mut Root,
+    time: &mut u64,
+    events: Vec<be_lib_ui_types::input::Timed>,
+    tree: &mut HashMap<NodeId, Node>,
+) {
+    root.input(None, 1.0, be_lib_ui_types::input::encode(&events))
+        .expect("the root takes input");
     for _ in 0..4 {
-        time += 1;
-        describe(&mut root, time, &mut tree);
+        *time += 1;
+        describe(root, *time, tree);
     }
-    assert!(
-        names(&tree, "Command palette"),
-        "the palette opened before the host asked is in the tree"
-    );
-
-    // A dialog opened after that is in it too, from what each frame changed.
-    hand(&mut root, &mut time, chord_escape());
-    let _ = menu(&mut root, &mut time, Entry::Contacts);
-    for _ in 0..4 {
-        time += 1;
-        describe(&mut root, time, &mut tree);
-    }
-    assert!(
-        names(&tree, "Contacts"),
-        "the dialog opened after the host asked is in the tree"
-    );
 }
 
-fn chord_escape() -> Vec<be_lib_ui_types::input::Timed> {
-    chord(Key::Escape, Modifiers::NONE)
+#[test]
+fn a_root_describes_its_surfaces_as_they_open_and_close() {
+    let mut root = embedding();
+    let mut time = 1;
+    let mut tree = HashMap::new();
+    describe(&mut root, time, &mut tree);
+    assert!(!tree.is_empty(), "its first frame describes it");
+
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::CTRL
+    };
+    after(&mut root, &mut time, chord(Key::P, shift), &mut tree);
+    assert!(names(&tree, "Command palette"), "the palette opened");
+
+    let escape = chord(Key::Escape, Modifiers::NONE);
+    after(&mut root, &mut time, escape, &mut tree);
+    assert!(!names(&tree, "Command palette"), "the palette closed");
 }

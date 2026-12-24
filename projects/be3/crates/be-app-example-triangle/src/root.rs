@@ -34,8 +34,8 @@ pub(crate) struct TriangleViews {
     /// once it loses the keyboard: a host test sees the clipboard read for the first ask and not
     /// for the second.
     module: be_sdk::Module,
-    /// The views it described to its host since they were asked to describe themselves, which
-    /// later frames describe nothing new of.
+    /// The tree each view described to its host (`ShownView::describe`), which later frames
+    /// describe nothing new of.
     described: HashMap<ViewRef, u64>,
     /// An update to its tree that is not one, which a view describes on its next frame once a
     /// digit key asked for it: what a host's tests check a host refuses, stopping the app.
@@ -210,17 +210,13 @@ impl ViewHandler for TriangleViews {
 }
 
 impl TriangleViews {
-    /// What a view describes of its tree this frame while its host asks (`ShownView::describe`):
-    /// all of it once asked anew, then nothing, unless a key asked for an update that is not a
-    /// tree.
+    /// What a view describes of its tree this frame: all of it when its host holds none of it
+    /// (`ShownView::describe`), then nothing, unless a key asked for an update that is not a tree.
     fn describe(&mut self, region: &ShownView) -> Option<be_sdk::Description> {
-        let Some(asked) = region.describe else {
-            self.described.remove(&region.id());
-            return None;
-        };
+        let held = region.describe?;
         let tree = match self.broken.remove(&region.id()) {
             Some(kind) => Some(broken(kind)),
-            None => (self.described.insert(region.id(), asked) != Some(asked))
+            None => (self.described.insert(region.id(), held) != Some(held))
                 .then(|| tree(region.rect.size())),
         };
         Some(be_sdk::Description {

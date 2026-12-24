@@ -526,14 +526,6 @@ impl Screens {
         paintings.encode()
     }
 
-    pub(crate) fn describe(&mut self, on: bool) {
-        if on && !describing() {
-            DESCRIBED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-        DESCRIBE.store(on, std::sync::atomic::Ordering::Relaxed);
-        self.touch_everything();
-    }
-
     pub(crate) fn node_action(
         &mut self,
         screen: ScreenId,
@@ -1103,20 +1095,6 @@ static NEXT_SURFACE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32
 
 pub(crate) fn new_surface() -> u32 {
     NEXT_SURFACE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
-static DESCRIBE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// How many times describing started: the host let go of every tree it held when it stopped, so
-/// each view describes its whole tree again (`ShownView::describe`).
-static DESCRIBED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub(crate) fn described() -> u64 {
-    DESCRIBED.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-pub(crate) fn describing() -> bool {
-    DESCRIBE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The artifact `open` names.

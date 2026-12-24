@@ -51,11 +51,8 @@ fn an_action_on_a_node_of_the_roots_tree_goes_to_its_own_surface_in_its_ids() {
         }],
     };
     embedding.drew(drawn(vec![layer.clone()]));
-    set_describing(true);
     embedding.own_described(own_tree());
-    let tree = embedding
-        .describe(None, vec2(100.0, 100.0))
-        .expect("a tree while the host asks for one");
+    let tree = embedding.describe(None, vec2(100.0, 100.0));
     let (button, _) = tree
         .nodes
         .iter()

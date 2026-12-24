@@ -90,9 +90,9 @@ pub use children::{
     stop_idle_apps, waits_for_apps, warm_app,
 };
 pub use embedded::{
-    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants, describing,
-    next_document, next_frame, now, phone, set_clock, set_describing, set_drive, set_preferences,
-    staged_apps, take_in_deferred, tell_editor, when_apps_change,
+    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants,
+    next_document, next_frame, now, phone, set_clock, set_drive, set_preferences, staged_apps,
+    take_in_deferred, tell_editor, when_apps_change,
 };
 pub use intercept::Interceptor;
 pub use own::OwnSurface;
@@ -1709,10 +1709,6 @@ impl Embedding {
     /// not, for `describe` to graft in the windows showing them.
     pub fn own_described(&mut self, own: Vec<OwnTree>) {
         use be_sdk_app_host::accessibility::Graft;
-        if !describing() {
-            self.own_trees.clear();
-            return;
-        }
         // A surface that went lets its tree go; one made in place of another under its id is a
         // new tree.
         self.own_trees.retain(|surface, (serial, _)| {
@@ -1737,7 +1733,7 @@ impl Embedding {
     }
 
     /// What changed of the root's accessibility tree for `window`, `size` points large, in its
-    /// points, while the root's host asks for it (`set_describing`): a window node whose children
+    /// points: a window node whose children
     /// are what each layer drawn last shows, in z-order, each grafted in a document of its own
     /// (be-sdk-app-host's `Graft`), and what changed of those, the whole of a graft the first time
     /// it is sent. The trees are the root's own surfaces' (`own_described`) and those of the
@@ -1745,21 +1741,16 @@ impl Embedding {
     /// most in alone, and one beneath a layer that captures presses (a dialog, the lock screen) in
     /// none. Its focus is the node an app's screen with the keyboard says is focused (one
     /// in a view it anchored over the focused layer's), else the focused layer's. What the root
-    /// hands its host (`frame-done.accessibility`) for drive and screen readers. None while the
-    /// host asks for none, when every graft is let go, so the next tree asked for is whole.
+    /// hands its host (`frame-done.accessibility`) for drive and screen readers.
     pub fn describe(
         &mut self,
         window: Option<u64>,
         size: Vec2,
-    ) -> Option<be_sdk_api::accesskit::TreeUpdate> {
+    ) -> be_sdk_api::accesskit::TreeUpdate {
         use be_sdk_api::accesskit::{
             Node, NodeId, Rect as AccessRect, Role, Tree, TreeId, TreeUpdate,
         };
         use be_sdk_app_host::accessibility::Placing;
-        if !describing() {
-            self.grafted.clear();
-            return None;
-        }
         let before = self.grafted.remove(&window).unwrap_or_default();
         let mut grafted_now = be_lib_stable_hash::HashSet::default();
         let space = self.space(window);
@@ -1840,12 +1831,12 @@ impl Embedding {
         node.set_bounds(AccessRect::new(0.0, 0.0, size.x.into(), size.y.into()));
         node.set_children(children);
         nodes.insert(0, (root, node));
-        Some(TreeUpdate {
+        TreeUpdate {
             nodes,
             tree: Some(Tree::new(root)),
             tree_id: TreeId::ROOT,
             focus: inner.or(focus).unwrap_or(root),
-        })
+        }
     }
 
     /// Does an assistive technology's action (`be3:root`'s `input.act`) on the node of the tree
