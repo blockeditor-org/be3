@@ -60,9 +60,9 @@ has the one version `[workspace.dependencies]` pins (projects/monorepo/guides/de
 ## A new project
 
 1. Make `projects/NAME/` with `AGENTS.md`, a `CLAUDE.md` of `@AGENTS.md`, a `PACKAGE` that calls
-   `project()`, a `BUCK` that calls `package_fix()`, and its crates under
-   `projects/NAME/crates/`, each with a `Cargo.toml` and a `BUCK` that calls `cargo_crate()` or
-   `cargo_package()` (projects/monorepo/guides/buck2.md).
+   `project()`, a `BUCK.v2` (not `BUCK`, which macOS cannot hold beside `buck/`) that calls
+   `package_fix()`, and its crates under `projects/NAME/crates/`, each with a `Cargo.toml` and a
+   `BUCK` that calls `cargo_crate()` or `cargo_package()` (projects/monorepo/guides/buck2.md).
 2. Add `projects/NAME/crates/*` to the root Cargo.toml's `members`.
 3. List it under Projects in the root AGENTS.md and in this guide.
 4. Run `./scripts/buckify`, then `./scripts/verify`.

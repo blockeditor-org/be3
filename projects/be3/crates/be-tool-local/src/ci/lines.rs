@@ -27,8 +27,7 @@ const TOOLING: [&str; 3] = [
 
 const BUILD_DIRECTORIES: [&str; 3] = ["scripts", ".github/workflows", ".github/actions"];
 
-const BUILD_FILES: [&str; 8] = [
-    "BUCK.v2",
+const BUILD_FILES: [&str; 7] = [
     ".github/zizmor.yml",
     ".cargo/config.toml",
     "Cargo.lock",
@@ -60,7 +59,7 @@ pub fn kind(path: &str) -> Option<Kind> {
     let build = TOOLING.iter().any(|directory| under(directory))
         || BUILD_DIRECTORIES.iter().any(|directory| under(directory))
         || BUILD_FILES.contains(&path)
-        || ["BUCK", "PACKAGE", "Cargo.toml"].contains(&name)
+        || ["BUCK", "BUCK.v2", "PACKAGE", "Cargo.toml"].contains(&name)
         || [".bzl", ".bxl", ".sh"]
             .iter()
             .any(|extension| name.ends_with(extension));
