@@ -616,8 +616,17 @@ impl Document {
     }
 
     /// Back, every phase of a gesture, reported to the layer listener, which decides what it
-    /// reaches.
+    /// reaches. While something is carried, it puts that down instead, as Escape does.
     pub fn back(&mut self, gesture: BackGesture) {
+        if gesture != BackGesture::Cancelled
+            && let Some(drags) = self.drags.clone()
+            && drags.carrying()
+        {
+            if gesture == BackGesture::Invoked {
+                drags.cancel();
+            }
+            return;
+        }
         let listener = self.layer_listener;
         if !listener.is_empty() {
             listener.call(LayerReport::Back(gesture));

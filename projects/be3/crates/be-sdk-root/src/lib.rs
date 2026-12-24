@@ -826,6 +826,14 @@ impl Embedding {
         if self.apps.iter().any(Embedded::is_presenting) {
             return None;
         }
+        let by_layer = |by: &Interceptor| {
+            let mut shown = self.windows.layers(window).iter();
+            shown.find(|layer| layer.shown && layer.id == by.layer)
+        };
+        let by = self.intercepting.by.as_ref();
+        if let Some(layer) = by.filter(|by| by.carries()).and_then(by_layer) {
+            return Some(layer);
+        }
         let mut shown = self.windows.layers(window).iter().rev();
         let taker = shown.find(|layer| {
             layer.shown
@@ -836,11 +844,7 @@ impl Embedding {
                         .is_some_and(|requests| requests.handles_back)
                 })
         });
-        taker.or_else(|| {
-            let by = self.intercepting.by.as_ref().filter(|by| by.handles_back)?;
-            let mut shown = self.windows.layers(window).iter();
-            shown.find(|layer| layer.shown && layer.id == by.layer)
-        })
+        taker.or_else(|| by.filter(|by| by.handles_back).and_then(by_layer))
     }
 
     /// The surface of the root's own that captures presses over everything in `window` (a dialog,
