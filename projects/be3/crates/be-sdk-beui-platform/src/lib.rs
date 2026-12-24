@@ -42,14 +42,8 @@ use surface::{ModuleRenderer, Painter, note};
 struct Runtime;
 
 impl AppRuntime for Runtime {
-    fn launch(
-        &self,
-        host: &EditorHost,
-        keeps_accessibility: bool,
-        program: Box<dyn Program>,
-    ) -> Result<(), Box<dyn Error>> {
+    fn launch(&self, host: &EditorHost, program: Box<dyn Program>) -> Result<(), Box<dyn Error>> {
         let context = fonts::context();
-        context.accessibility().keep(keeps_accessibility);
         launch(host, context, program)
     }
 

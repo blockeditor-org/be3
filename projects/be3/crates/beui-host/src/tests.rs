@@ -1748,6 +1748,12 @@ impl Harness {
             .expect("the inspector is closed")
     }
 
+    /// Where the next frame shows `test_id`.
+    pub(crate) fn next_rect(&mut self, test_id: &str) -> Option<Rect> {
+        self.frame(Vec::new());
+        self.test_ids().rect(test_id)
+    }
+
     pub(crate) fn tree(&self) -> Vec<String> {
         self.inspector()
             .entries

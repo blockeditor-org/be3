@@ -13,7 +13,6 @@ use crate::accessibility::{self, Fragment};
 use crate::display::Layer;
 use crate::filter::Filter;
 use crate::painter::Shape;
-use crate::program::accessibility_dump::{AccessibilityDump, Rendered, TestIds};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::{ClipboardRead, PasteRequest};
 use be_lib_window_system::file_picker::FilePickRequest;
@@ -94,7 +93,6 @@ pub struct FrameOutput {
     pub windows: Vec<WindowOutput>,
     pub escaped: Vec<EscapedOutput>,
     pub window_requests: Vec<WindowRequest>,
-    pub(crate) dump: Option<AccessibilityDump>,
     pub fullscreen: Option<bool>,
     pub close_requested: bool,
     pub raise_requested: bool,
@@ -146,22 +144,6 @@ impl FrameOutput {
 
     pub fn pixels_per_point(&self) -> f32 {
         self.pixels_per_point
-    }
-
-    /// The accessibility tree as `drive` reads it, empty unless the frame was automated.
-    pub fn tree(&self) -> Rc<Rendered> {
-        self.dump
-            .as_ref()
-            .map(AccessibilityDump::rendered)
-            .unwrap_or_default()
-    }
-
-    pub fn test_ids(&self) -> Rc<TestIds> {
-        Rc::clone(self.tree().test_ids())
-    }
-
-    pub fn test_id_rect(&self, test_id: &str) -> Option<Rect> {
-        self.test_ids().rect(test_id)
     }
 
     pub fn accessibility_tree(&self, title: &str, viewport: beui_types::Vec2) -> TreeUpdate {

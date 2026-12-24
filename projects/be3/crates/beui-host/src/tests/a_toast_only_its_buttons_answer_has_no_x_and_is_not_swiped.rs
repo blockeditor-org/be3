@@ -27,9 +27,9 @@ fn a_toast_only_its_buttons_answer_has_no_x_and_is_not_swiped() {
     });
     let mut harness = Harness::new(document);
     harness.settle();
-    let output = harness.frame(Vec::new());
-    assert!(output.test_id_rect("toast.1.dismiss").is_none());
-    let rests = output.test_id_rect("toast.1").expect("the toast shows");
+    harness.frame(Vec::new());
+    assert!(harness.test_ids().rect("toast.1.dismiss").is_none());
+    let rests = harness.test_ids().rect("toast.1").expect("the toast shows");
 
     let from = rests.min + vec2(20.0, 12.0);
     harness.frame(vec![
@@ -41,8 +41,5 @@ fn a_toast_only_its_buttons_answer_has_no_x_and_is_not_swiped() {
         },
     ]);
     harness.frame(vec![Input::PointerMoved(from + vec2(200.0, 0.0))]);
-    assert_eq!(
-        harness.frame(Vec::new()).test_id_rect("toast.1"),
-        Some(rests)
-    );
+    assert_eq!(harness.next_rect("toast.1"), Some(rests));
 }

@@ -27,7 +27,7 @@ use beui_types::{Input, PointerButton};
 use beui_types::{Pos2, Rect, Vec2};
 
 use be_lib_window_dummy::Simulation;
-use beui_core::program::accessibility_dump::Rendered;
+use beui_core::program::accessibility_dump::{AccessibilityDump, Rendered};
 
 mod find;
 mod gui;
@@ -288,6 +288,8 @@ pub struct Stepped<A: Program = Showing> {
     closed: bool,
     latest: Option<Latest>,
     seen: Seen,
+    /// The accessibility tree of the last frame painted (`Drive::tree`).
+    tree: AccessibilityDump,
     wakes: Arc<Wakes>,
     recording: Recording,
     /// Whether each frame moves the stopped clock on by `FRAME_INTERVAL`; else only drive moves
@@ -309,7 +311,6 @@ const BETWEEN_COMMANDS: usize = 16;
 /// What the last frame painted said, kept from every frame however it was painted.
 #[derive(Default)]
 struct Seen {
-    tree: Rc<Rendered>,
     changed: bool,
     repaint: bool,
     repaint_after: Duration,
@@ -467,7 +468,9 @@ impl<A: Program + 'static> Stepped<A> {
                 (None, Some(host), setup)
             }
         };
-        let layers = std::iter::once(Box::new(Drive::new(inbox.clone())) as Box<dyn Layer>)
+        let drive = Drive::new(inbox.clone());
+        let tree = drive.tree();
+        let layers = std::iter::once(Box::new(drive) as Box<dyn Layer>)
             .chain(host)
             .collect();
         let mut runner = Runner::new(context, Box::new(program)).layers(layers);
@@ -501,6 +504,7 @@ impl<A: Program + 'static> Stepped<A> {
             closed: false,
             latest: None,
             seen: Seen::default(),
+            tree,
             wakes,
             recording: Recording::default(),
             frames_move_clock: true,
@@ -721,7 +725,6 @@ impl<A: Program + 'static> Stepped<A> {
         }
         if let Some(output) = self.runner.output() {
             self.seen = Seen {
-                tree: output.tree(),
                 changed: output.main().changed,
                 repaint: output.repaint,
                 repaint_after: output.repaint_after,
@@ -890,7 +893,7 @@ impl Gui for Stepped<Showing> {
     }
 
     fn tree(&self) -> Rc<Rendered> {
-        Rc::clone(&self.seen.tree)
+        self.tree.rendered()
     }
 
     fn size(&self) -> Vec2 {

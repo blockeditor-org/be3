@@ -243,9 +243,9 @@ fn kind(command: &str) -> Option<Kind> {
 /// tap also stands in for the file and save dialogs and reaches the clipboard and resizing
 /// through the services below it.
 ///
-/// The accessibility tree is kept as in a window but written out as text only when a command
-/// reads it, and then only the nodes that changed or moved are described again
-/// (`AccessibilityDump`), so a driven frame costs what it costs in a window.
+/// It keeps the accessibility tree from what each frame says changed of it, as a screen reader
+/// does (`tree`), and writes it out as text only when a command reads it, and then describes only
+/// the nodes that changed or moved again.
 pub struct Drive {
     session: Rc<RefCell<Session>>,
     tap: usize,
@@ -272,11 +272,15 @@ impl Drive {
     fn bottom(&self) -> bool {
         self.tap == 0
     }
+
+    /// The accessibility tree of the last frame, which goes on as later ones run.
+    pub fn tree(&self) -> AccessibilityDump {
+        self.session.borrow().tree.clone()
+    }
 }
 
 impl Layer for Drive {
     fn attach(&mut self, context: &Context) {
-        context.accessibility().keep(true);
         context.drive().set_automated(true);
         self.context = Some(context.clone());
     }
@@ -295,13 +299,12 @@ impl Layer for Drive {
     fn input(&mut self, incoming: &mut Vec<Incoming>, frame: &mut LayerFrame<'_>) {
         let mut session = self.session.borrow_mut();
         let context = frame.context;
-        if let Some(dump) = context.accessibility().kept() {
-            let view = View::of(&dump, frame);
-            if self.bottom() {
-                session.begin(&view, frame);
-            }
-            session.start_pending(self.tap, &view, frame);
+        let tree = session.tree.clone();
+        let view = View::of(&tree, frame);
+        if self.bottom() {
+            session.begin(&view, frame);
         }
+        session.start_pending(self.tap, &view, frame);
         context
             .drive()
             .set_overflows_wanted(session.reading_overflows(self.tap));
@@ -313,20 +316,21 @@ impl Layer for Drive {
         }
     }
 
-    fn output(&mut self, shown: &mut Shown, _output: &FrameOutput, _frame: &mut LayerFrame<'_>) {
-        self.session.borrow_mut().shown[self.tap] = shown.main().cloned();
+    fn output(&mut self, shown: &mut Shown, output: &FrameOutput, _frame: &mut LayerFrame<'_>) {
+        let mut session = self.session.borrow_mut();
+        session.shown[self.tap] = shown.main().cloned();
+        if self.bottom() {
+            session.tree.follow(output);
+        }
     }
 
     fn framed(&mut self, run: &mut Frame, output: &FrameOutput, frame: &mut LayerFrame<'_>) {
         if !self.bottom() {
             return;
         }
-        let context = frame.context;
-        let Some(dump) = context.accessibility().kept() else {
-            return;
-        };
         let mut session = self.session.borrow_mut();
-        let view = View::of(&dump, frame);
+        let tree = session.tree.clone();
+        let view = View::of(&tree, frame);
         session.end(&view, run, output, frame);
     }
 
@@ -623,6 +627,8 @@ struct Session {
     answers: Answers,
     other_frames: BTreeMap<String, FrameTimes>,
     shown: Vec<Option<WindowOutput>>,
+    /// The program's accessibility tree, kept from what each frame says changed of it.
+    tree: AccessibilityDump,
     windows: Vec<Window>,
     recording: Option<Recording>,
 }
@@ -700,6 +706,7 @@ impl Session {
             inbox,
             gestures: taps.iter().map(|_| Gestures::default()).collect(),
             shown: taps.iter().map(|_| None).collect(),
+            tree: AccessibilityDump::new(),
             taps,
             active: None,
             pending: None,

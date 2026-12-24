@@ -34,7 +34,6 @@ impl<A: BeuiRoot> be_sdk::App for BeuiApp<A> {
 pub(crate) struct BeuiInstance<A: BeuiRoot> {
     host: EditorHost,
     parts: Rc<Parts<A>>,
-    keeps_accessibility: bool,
     shown: Option<(Rc<Module>, EditorInstanceId)>,
     /// A host component's run (`BeuiRoot::host`), kept for as long as it is open.
     hosting: Option<beui::reactive::Scope>,
@@ -566,8 +565,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
 
 impl<A: BeuiRoot> BeuiInstance<A> {
     pub(crate) fn adopting(adopted: crate::headless::Adopted) -> Self {
-        let mut instance = Self::new(adopted.host());
-        instance.keeps_accessibility = true;
+        let instance = Self::new(adopted.host());
         {
             let mut views = instance.parts.views.borrow_mut();
             match adopted {
@@ -604,7 +602,6 @@ impl<A: BeuiRoot> BeuiInstance<A> {
                 preview_loads: crate::loading::Loads::default(),
             }),
             host,
-            keeps_accessibility: false,
             shown: None,
             hosting: None,
         }
@@ -798,7 +795,7 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
             return;
         };
         let parts: Rc<dyn Shown> = self.parts.clone();
-        module.show(instance, parts, &self.host, self.keeps_accessibility);
+        module.show(instance, parts, &self.host);
         self.shown = Some((module, instance));
     }
 }
