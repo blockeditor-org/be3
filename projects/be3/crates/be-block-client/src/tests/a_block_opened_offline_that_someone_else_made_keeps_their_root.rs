@@ -1,13 +1,12 @@
 use be_block_graph::Access;
-use be_block_protocol::ErrorCode;
 use be_type_text::{TextBlock, TextContent};
 
 use super::*;
 
 /// A block shared with this account, opened on a device offline that holds no summary of it
 /// (`ensure_type`), is made there and kept in the outbox. Once the device reconnects, the
-/// server has the block already, made by someone else: what was made of it here is set aside,
-/// its root and log let go, and the block opens at its own root.
+/// server has the block already, made by someone else: with nothing written in it here, nothing
+/// waits, its root and log are let go, and the block opens at its own root.
 #[tokio::test]
 async fn a_block_opened_offline_that_someone_else_made_keeps_their_root() {
     let harness = Harness::start().await;
@@ -41,13 +40,8 @@ async fn a_block_opened_offline_that_someone_else_made_keeps_their_root() {
 
     harness.reconnect(&offline, guest.token()).await;
     let drained = offline.drain(|_| false).await.unwrap();
-    assert!(
-        drained.contains(&Drained::SetAside {
-            block,
-            why: crate::Aside::Refused(ErrorCode::BlockAlreadyExists)
-        }),
-        "{drained:?}"
-    );
+    assert_eq!(drained, [Drained::Created { block }]);
+    assert!(offline.unsent().is_empty(), "nothing was written in it");
     assert!(
         offline
             .keys()

@@ -865,16 +865,18 @@ impl<S: ObjectStore> Peer<S> {
                 continue;
             }
             // Made in or moved to a block whose creation did not go yet: it waits for that.
-            if let Op::Create(Creation { parent, .. }) | Op::Move(Moving { parent, .. }) = &op
-                && let BlockParent::Block(parent) = parent
-                && self.refs.creating(*parent)
-            {
+            let goes_to = match &op {
+                Op::Create(creation) => self.goes_to(creation).block(),
+                Op::Move(moving) => moving.parent.block(),
+                _ => None,
+            };
+            if goes_to.is_some_and(|parent| self.refs.creating(parent)) {
                 stopped.insert(block);
                 continue;
             }
-            // What was made since of a block the server refused to make joins it among the
+            // What was made since of a block set aside before the server had it joins it among the
             // unsent: the server would refuse it too, as a block it does not know.
-            if self.refs.refused_creation(block).is_some() {
+            if self.refs.creation_set_aside(block) {
                 self.move_to_unsent(block, None)?;
                 continue;
             }
@@ -1105,9 +1107,9 @@ impl<S: ObjectStore> Peer<S> {
         Ok(false)
     }
 
-    /// The scopes whose keys wrap those made with `creation`.
-    fn wrapping_scopes(&self, creation: &Creation) -> impl Iterator<Item = Uuid> {
-        let scopes: HashSet<Uuid> = creation
+    /// The scope keys that wrap those made with `creation`.
+    fn wrapping_keys(&self, creation: &Creation) -> impl Iterator<Item = Uuid> {
+        creation
             .keys
             .wrapped
             .iter()
@@ -1119,42 +1121,90 @@ impl<S: ObjectStore> Peer<S> {
                         .row(key)
                         .is_some_and(|row| row.kind == be_block_protocol::KeyKind::Scope) =>
                 {
-                    self.keys.block_of(key)
+                    Some(key)
                 }
                 _ => None,
             })
+    }
+
+    /// The scopes whose keys wrap those made with `creation`.
+    fn wrapping_scopes(&self, creation: &Creation) -> impl Iterator<Item = Uuid> {
+        let scopes: HashSet<Uuid> = self
+            .wrapping_keys(creation)
+            .filter_map(|key| self.keys.block_of(key))
             .collect();
         scopes.into_iter()
     }
 
-    /// The creation waiting at `sequence` as it may go up now. Where the logs outdate the epoch
-    /// its keys were made under, someone who lost access may hold that: its keys are made again
-    /// under a current one and its name sealed again, as a commit's is (`reseal`), and the
-    /// outbox keeps it so before it is sent, whose answer may be lost.
+    /// Where the block of `creation`, waiting in the outbox, is to be made: where it was moved
+    /// since, so it does not depend on the block it was made in, which may never be there.
+    fn goes_to(&self, creation: &Creation) -> BlockParent {
+        self.refs
+            .waiting_moves(creation.block)
+            .last()
+            .map_or(creation.parent, |(_, moving)| moving.parent)
+    }
+
+    /// The creation waiting at `sequence` as it may go up now, or none for one whose keys are
+    /// wrapped where the signed records do not place it (`misplaced`). It is made again, its name
+    /// sealed again as a commit is (`reseal`), and the outbox keeps it so before it is sent, whose
+    /// answer may be lost, when:
+    ///
+    /// - the block was moved since (`goes_to`), or the one it is in has another root than when it
+    ///   was made there, as the server has someone else's;
+    /// - the keys its own are wrapped under were made again with the block they are of;
+    /// - the logs outdate the epoch its keys were made under, which someone who lost access may
+    ///   hold.
     async fn creation_now(
         &self,
         sequence: u64,
         creation: Creation,
-    ) -> Result<Creation, ClientError> {
-        let mut outdated = false;
-        for scope in self.wrapping_scopes(&creation) {
-            outdated |= self.key_outdated_in(creation.key, scope).await?;
+    ) -> Result<Option<Creation>, ClientError> {
+        let block = creation.block;
+        let parent = self.goes_to(&creation);
+        let placement = self.placement(parent).await?;
+        let mut again = crate::peer::placement_in(&creation.placement) != Some(placement)
+            || self
+                .wrapping_keys(&creation)
+                .any(|key| self.keys.unmade(key));
+        if !again {
+            if creation.unchecked && self.misplaced(&creation).await? {
+                return Ok(None);
+            }
+            for scope in self.wrapping_scopes(&creation) {
+                again |= self.key_outdated_in(creation.key, scope).await?;
+            }
         }
-        if !outdated {
-            return Ok(creation);
+        if !again {
+            return Ok(Some(creation));
         }
-        let (key, keys, unchecked) = self
-            .new_keys(creation.block, creation.parent, creation.owner_only)
-            .await?;
+        let (key, keys, unchecked) = self.new_keys(block, parent, creation.owner_only).await?;
         let vault = self.commits.vault();
+        let from = creation.parent;
+        let root = crate::peer::made_root(&creation).ok_or(ClientError::Forged(block))?;
         let again = Creation {
+            parent,
+            placement: self.placed(block, root, placement),
             metadata: vault.seal(key, &vault.open(&creation.metadata)?)?,
             key,
             keys,
             unchecked,
             ..creation
         };
-        self.refs.replace_creation(sequence, again.clone())?;
+        self.refs.add_keys(&again.keys)?;
+        self.refs.replace_op(sequence, Op::Create(again.clone()))?;
+        // The last move stays, to carry the prefixes of databases in it along (`drain_move`).
+        if let Some(((last, moving), passed)) = self.refs.waiting_moves(block).split_last()
+            && !passed.is_empty()
+        {
+            let moving = Moving {
+                from: Some(from),
+                ..moving.clone()
+            };
+            self.refs.replace_op(*last, Op::Move(moving))?;
+            let passed: Vec<u64> = passed.iter().map(|(sequence, _)| *sequence).collect();
+            self.refs.remove(&passed)?;
+        }
         self.recorded(&again.keys);
         if let Some(summary) = self.refs.summary(again.block) {
             self.refs.note(&BlockSummary {
@@ -1162,7 +1212,36 @@ impl<S: ObjectStore> Peer<S> {
                 ..summary
             })?;
         }
-        Ok(again)
+        Ok(Some(again))
+    }
+
+    /// Why what waits of `block` can not be sealed, as `error` says, to set it aside with: none
+    /// where this account may no longer write to `judged`. Failing, it may be sealed at a later
+    /// drain.
+    async fn unsealable(
+        &self,
+        block: Uuid,
+        judged: Option<Uuid>,
+        error: ClientError,
+    ) -> Result<Option<crate::refs::Aside>, ClientError> {
+        if error.is_for_now() || matches!(error, ClientError::Contended) {
+            return Err(error);
+        }
+        if let Some(judged) = judged {
+            match self.server_summary(judged).await {
+                Ok(summary) if summary.access.can_edit() => {}
+                Ok(_) => return Ok(None),
+                Err(ClientError::Refused(code, _)) if lost_access(code) => return Ok(None),
+                Err(error) => return Err(error),
+            }
+        }
+        match error {
+            ClientError::Withheld(_) if self.withheld_again(block) => {
+                Ok(Some(crate::refs::Aside::Withheld))
+            }
+            ClientError::Withheld(_) => Err(error),
+            _ => Ok(Some(crate::refs::Aside::KeyOutdated)),
+        }
     }
 
     /// Lets go of the keys made here for `block` that are not among `served`, those the server
@@ -1195,9 +1274,10 @@ impl<S: ObjectStore> Peer<S> {
         creation: Creation,
     ) -> Result<Drained, ClientError> {
         let block = creation.block;
+        let parent = self.goes_to(&creation).block();
         // Made in a block set aside before the server had it: it cannot be made either, and
         // waits set aside with it, restored with it (`restore_unsent`).
-        if let BlockParent::Block(parent) = creation.parent
+        if let Some(parent) = parent
             && self.refs.creation_set_aside(parent)
         {
             let why = self.refs.refused_creation(parent);
@@ -1207,35 +1287,24 @@ impl<S: ObjectStore> Peer<S> {
                 None => Drained::Unsent { block },
             });
         }
-        // Made offline under the scope a kept summary named: its keys go up only wrapped under
-        // the key of a block the signed parent records place it under.
-        if creation.unchecked && self.misplaced(&creation).await? {
-            let why = crate::refs::Aside::Misplaced;
-            self.move_to_unsent(block, Some(why))?;
-            return Ok(Drained::SetAside { block, why });
-        }
-        let parent = creation.parent;
         let creation = match self.creation_now(sequence, creation).await {
-            Ok(creation) => creation,
-            Err(error) if error.is_for_now() => return Err(error),
+            Ok(Some(creation)) => creation,
+            // Made offline under the scope a kept summary named: its keys go up only wrapped
+            // under the key of a block the signed parent records place it under.
+            Ok(None) => {
+                let why = crate::refs::Aside::Misplaced;
+                self.move_to_unsent(block, Some(why))?;
+                return Ok(Drained::SetAside { block, why });
+            }
             // No current epoch may be made: this account may not write there now, or a log its
             // keys are judged by stays short of a lowering (`drain_publish`).
             Err(error) => {
-                if let BlockParent::Block(parent) = parent
-                    && !self.server_summary(parent).await?.access.can_edit()
-                {
-                    self.move_to_unsent(block, None)?;
-                    return Ok(Drained::Unsent { block });
-                }
-                let why = match error {
-                    ClientError::Withheld(_) if self.withheld_again(block) => {
-                        crate::refs::Aside::Withheld
-                    }
-                    ClientError::Withheld(_) => return Err(error),
-                    _ => crate::refs::Aside::KeyOutdated,
-                };
-                self.move_to_unsent(block, Some(why))?;
-                return Ok(Drained::SetAside { block, why });
+                let why = self.unsealable(block, parent, error).await?;
+                self.move_to_unsent(block, why)?;
+                return Ok(match why {
+                    Some(why) => Drained::SetAside { block, why },
+                    None => Drained::Unsent { block },
+                });
             }
         };
         let response = crate::ask(be_block_protocol::write_all::<
@@ -1264,7 +1333,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             // Made by this device already, its answer lost; or by someone else, as one this
             // device opened offline with no summary of it (`ensure_type`): what was made here of
-            // it is not the block, and is set aside, its root and log let go.
+            // it is not the block, and is set aside but for its creation, its root and log let go.
             Err(ClientError::Refused(ErrorCode::BlockAlreadyExists, _)) => {
                 if self.made_here(&creation).await? {
                     // As it went the first time, or as rotated since.
@@ -1282,14 +1351,22 @@ impl<S: ObjectStore> Peer<S> {
                 if let Ok(read) = self.read_keys(Some(vec![block])).await {
                     self.made_as(block, &read.served)?;
                 }
-                self.move_to_unsent(block, Some(why))?;
+                let aside = self.move_to_unsent(block, Some(why))?;
                 // The block as the server has it, in place of what this device made of it. Its
                 // answer is not needed here: failing, the block's next listing or summary reads
                 // it, and the creation is set aside either way.
                 let _ = self.server_summary(block).await;
-                Ok(Drained::SetAside { block, why })
+                Ok(match aside {
+                    true => Drained::SetAside { block, why },
+                    // Only opened, so nothing of this account's waits.
+                    false => Drained::Created { block },
+                })
             }
             Err(ClientError::Refused(code, _)) if lost_access(code) => {
+                // What may be done with it is judged by where it was to be made (`access_again`).
+                if let Some(parent) = parent {
+                    let _ = self.server_summary(parent).await;
+                }
                 self.refused(sequence, block, code).await
             }
             // The server will not make the block as it is (over a quota, too large): what this
@@ -1387,13 +1464,25 @@ impl<S: ObjectStore> Peer<S> {
         // Sealed under an epoch the logs outdate since, it is sealed again, as a commit is
         // (`reseal`): someone who lost access may hold that one.
         let sealed_under = be_block_store::sealed_key(&defining.metadata)?;
-        let metadata = match self.key_outdated(block, sealed_under).await? {
-            true => {
-                let vault = self.commits.vault();
-                let key = self.sealing_key(block).await?;
-                vault.seal(key, &vault.open(&defining.metadata)?)?
+        let sealed = async {
+            if !self.key_outdated(block, sealed_under).await? {
+                return Ok(defining.metadata.clone());
             }
-            false => defining.metadata.clone(),
+            let vault = self.commits.vault();
+            let key = self.sealing_key(block).await?;
+            Ok(vault.seal(key, &vault.open(&defining.metadata)?)?)
+        };
+        let metadata = match sealed.await {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                return match self.unsealable(block, Some(block), error).await? {
+                    Some(why) => self.set_edit_aside(sequence, block, why).await,
+                    None => {
+                        self.move_to_unsent(block, None)?;
+                        Ok(Drained::Unsent { block })
+                    }
+                };
+            }
         };
         let response = crate::ask(be_block_protocol::write::<be_block_protocol::Described, _>(
             &self.connection(),
@@ -1912,8 +2001,6 @@ impl<S: ObjectStore> Peer<S> {
         };
         let mut discarded = Vec::new();
         for block in blocks {
-            let taken = crate::refs::Aside::Refused(ErrorCode::BlockAlreadyExists);
-            let someone_elses = self.refs.refused_creation(block) == Some(taken);
             let Some(ops) = self.refs.discard_unsent(block)? else {
                 continue;
             };
@@ -1924,10 +2011,7 @@ impl<S: ObjectStore> Peer<S> {
                     && creation.block == block
                 {
                     self.forget_made(creation)?;
-                    // The keys of one the server has as someone else's are theirs.
-                    if !someone_elses {
-                        self.made_as(block, &HashSet::new())?;
-                    }
+                    self.made_as(block, &HashSet::new())?;
                 }
             }
             discarded.push(block);

@@ -19,6 +19,7 @@ use crate::{
 };
 
 /// Why a log this device kept nothing of cannot be read without the server.
+const MAY_NOT_APPEND: &str = "you may no longer write to this";
 const NOT_READ: &str = "this device kept none of the log";
 
 /// Where an entry `Peer::append` made went.
@@ -337,18 +338,11 @@ impl<S: ObjectStore> Peer<S> {
             let Some(unsealed) = self.unsealed_outdated(&appending).await? else {
                 continue;
             };
-            // Asked before anything takes note of what it says: noted, lost access would set the
-            // entry aside with the block's edits (`note`), and it is kept as refused instead.
-            let refused = match self.asked_summary(block).await {
-                Ok(summary) => summary.access < Access::Edit,
-                Err(ClientError::Refused(code, _)) => super::offline::lost_access(code),
-                Err(error) => return Err(error),
-            };
-            if refused {
+            if !self.may_append(block).await? {
                 let entry = RefusedEntry {
                     id: appending.id,
                     payload: appending.payload,
-                    why: "you may no longer write to this".to_owned(),
+                    why: MAY_NOT_APPEND.to_owned(),
                     since: be_block_commit::now_milliseconds(),
                 };
                 self.refs.refuse_appends(block, &[sequence], vec![entry])?;
@@ -365,6 +359,14 @@ impl<S: ObjectStore> Peer<S> {
             let key = match self.sealing_key(block).await {
                 Ok(key) => key,
                 Err(error) if error.is_unreachable() => return Err(error),
+                Err(_) if !self.may_append(block).await? => {
+                    outcomes.extend(self.refuse_unsealed(
+                        block,
+                        ErrorCode::PermissionDenied,
+                        MAY_NOT_APPEND,
+                    )?);
+                    return Ok(outcomes);
+                }
                 Err(error) => {
                     // Else a key is on its way: the first, or a new one from who may make it.
                     if !error.is_for_now()
@@ -372,7 +374,11 @@ impl<S: ObjectStore> Peer<S> {
                         && self.withheld_again(unsealed.id)
                     {
                         self.withheld_drains.lock().unwrap().remove(&unsealed.id);
-                        outcomes.extend(self.refuse_unsealed(block)?);
+                        outcomes.extend(self.refuse_unsealed(
+                            block,
+                            ErrorCode::KeyMissing,
+                            "the server did not show who may see this now, so it could not be locked",
+                        )?);
                     }
                     return Ok(outcomes);
                 }
@@ -414,21 +420,36 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
-    /// Refuses the entries of `block` that wait unsealed, as no key to seal them with came.
-    fn refuse_unsealed(&self, block: Uuid) -> Result<Vec<Drained>, ClientError> {
+    /// Whether the server lets this account append to `block`. Asked without taking note of what
+    /// it says: noted, lost access would set the block's entries aside with its edits (`note`),
+    /// and they are kept as refused instead.
+    async fn may_append(&self, block: Uuid) -> Result<bool, ClientError> {
+        match self.asked_summary(block).await {
+            Ok(summary) => Ok(summary.access >= Access::Edit),
+            Err(ClientError::Refused(code, _)) if super::offline::lost_access(code) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Refuses the entries of `block` that wait unsealed, as no key to seal them with comes.
+    fn refuse_unsealed(
+        &self,
+        block: Uuid,
+        code: ErrorCode,
+        why: &str,
+    ) -> Result<Vec<Drained>, ClientError> {
         let (mut sequences, mut refused, mut outcomes) = (Vec::new(), Vec::new(), Vec::new());
         for (sequence, unsealed) in self.unsealed(block) {
             sequences.push(sequence);
             outcomes.push(Drained::NotAppended {
                 block,
                 id: unsealed.id,
-                code: ErrorCode::KeyMissing,
+                code,
             });
             refused.push(RefusedEntry {
                 id: unsealed.id,
                 payload: [&[SAID][..], &unsealed.salt, &unsealed.bytes].concat(),
-                why: "the server did not show who may see this now, so it could not be locked"
-                    .to_owned(),
+                why: why.to_owned(),
                 since: be_block_commit::now_milliseconds(),
             });
         }

@@ -1,12 +1,11 @@
 use be_block_graph::Access;
-use be_block_protocol::ErrorCode;
 use be_type_text::{TextBlock, TextContent};
 
 use super::*;
 
 /// As `a_block_opened_offline_that_someone_else_made_keeps_their_root`, with the sharer's keys
 /// read before the drain: they carry a root at odds with the one made here, and once the
-/// creation is set aside the conflict is lifted and their root stands.
+/// creation is let go the conflict is lifted and their root stands.
 #[tokio::test]
 async fn keys_read_before_a_creation_someone_else_made_is_set_aside_keep_their_root() {
     let harness = Harness::start().await;
@@ -46,13 +45,8 @@ async fn keys_read_before_a_creation_someone_else_made_is_set_aside_keep_their_r
         "the sharer's keys carry a root other than the one made here"
     );
     let drained = offline.drain(|_| false).await.unwrap();
-    assert!(
-        drained.contains(&Drained::SetAside {
-            block,
-            why: crate::Aside::Refused(ErrorCode::BlockAlreadyExists)
-        }),
-        "{drained:?}"
-    );
+    assert_eq!(drained, [Drained::Created { block }]);
+    assert!(offline.unsent().is_empty(), "nothing was written in it");
     assert!(
         offline
             .keys()
