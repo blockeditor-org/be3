@@ -275,6 +275,7 @@ struct State {
     menus: Signal<DockMenus>,
     notice: Func<TabId, Option<String>>,
     may_fullscreen: Func<TabId, bool>,
+    may_hide: Func<TabId, bool>,
     thickness: f32,
     reach: f32,
     group_inset: f32,
@@ -537,7 +538,9 @@ impl DockTabDriver for State {
     fn hide_window(&self, tab: TabId) {
         if self.panels.is_alive() {
             let root = untrack(|| self.dialog_root(tab)).unwrap_or(tab);
-            self.edit(|state| hide_floating(state, root));
+            if untrack(|| self.may_hide.call(root)) {
+                self.edit(|state| hide_floating(state, root));
+            }
         }
     }
 
@@ -1033,11 +1036,12 @@ impl State {
         })
     }
 
-    /// Whether `tab`, or what it is a dialog of, is in a floating window.
-    fn in_window(&self, tab: TabId) -> bool {
+    /// Whether `tab`, or what it is a dialog of, is in a floating window that can be hidden.
+    fn hides(&self, tab: TabId) -> bool {
         let root = untrack(|| self.dialog_root(tab)).unwrap_or(tab);
         let state = self.state;
-        state.with_untracked(|state| floating_surface(state, root).is_some())
+        untrack(|| self.may_hide.call(root))
+            && state.with_untracked(|state| floating_surface(state, root).is_some())
     }
 
     fn close_tab(&self, tab: TabId) {
@@ -1590,6 +1594,7 @@ pub(crate) struct DockConfig {
     pub(crate) unread: Func<TabId, u32>,
     pub(crate) notice: Func<TabId, Option<String>>,
     pub(crate) may_fullscreen: Func<TabId, bool>,
+    pub(crate) may_hide: Func<TabId, bool>,
     pub(crate) closable: Func<TabId, bool>,
     pub(crate) back_closes: Func<TabId, bool>,
     pub(crate) menu: RenderFn<PopupHandle, NodeId>,
@@ -1655,6 +1660,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         picture,
         notice,
         may_fullscreen,
+        may_hide,
         unread,
         closable,
         back_closes,
@@ -1774,6 +1780,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         menus,
         notice,
         may_fullscreen,
+        may_hide,
         stack,
         switcher,
         switch,

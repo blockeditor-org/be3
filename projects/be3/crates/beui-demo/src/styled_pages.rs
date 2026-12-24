@@ -5852,6 +5852,7 @@ pub(crate) fn WindowManagerPage() -> NodeId {
                                             title
                                             icon=ICON_APP_WINDOW
                                             group={Some(group.to_owned())}
+                                            may_hide=true
                                             on_close={move || closed.update(|closed| closed.push(id))}
                                         >
                                             <Frame

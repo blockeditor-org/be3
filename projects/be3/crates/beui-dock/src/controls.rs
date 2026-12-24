@@ -209,7 +209,7 @@ impl DockTabControl {
     }
 
     /// Hides the floating window showing this tab, which showing the tab brings back. A docked tab
-    /// ignores it.
+    /// ignores it, and one without `may_hide`.
     pub fn hide_window(&self) {
         if let Some(driver) = self.driver() {
             driver.hide_window(self.tab);

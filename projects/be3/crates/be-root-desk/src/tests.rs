@@ -126,6 +126,7 @@ fn ShellWindow(shell: Shell, window: u64) -> beui::dock::DockNode {
                     title
                     group={Some(format!("program {}", window % 2))}
                     may_fullscreen=true
+                    may_hide=true
                     on_close={move || shell.closed.update(|closed| closed.push(window))}
                 >
                     <Frame fill=ColorRole::Surface @test_id={format!("window.{window}")} />

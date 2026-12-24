@@ -478,7 +478,10 @@ impl DockHostLayout {
                 .is_some_and(|tab| layout.fullscreen() == Some(tab))
         });
         let switchable = create_memo(move || {
-            !disabled.get() && layout.state.with(|state| state.all_tabs().len() > 1)
+            let some = |state: &DockState| {
+                state.all_tabs().len() > 1 || state.shown_windows() != state.windows()
+            };
+            !disabled.get() && layout.state.with(some)
         });
         let switching = create_memo(move || !disabled.get() && layout.switching());
         let modifiers = held_modifiers();
@@ -514,7 +517,8 @@ impl DockHostLayout {
             )
             .glyph(ICON_EYE_OFF)
             .enabled(create_memo(move || {
-                root.with(Option::is_some) && snap.with(Option::is_none)
+                let hides = root.get().is_some_and(|tab| layout.may_hide(tab));
+                hides && snap.with(Option::is_none)
             })),
             snap_left: Action::new(
                 "dock.window.snap_left",

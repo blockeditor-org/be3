@@ -14,7 +14,7 @@ fn content_that_hides_its_window_hides_the_one_its_dialog_is_over() {
                 <dock::Docking layout>
                     <dock::DockWindow id="window" opens={dock::DockWindowOpening::At(at)}>
                         <dock::DockPane id="program">
-                            <dock::DockTab id=1u64 title="Program">
+                            <dock::DockTab id=1u64 title="Program" may_hide=true>
                                 <Frame />
                             </dock::DockTab>
                         </dock::DockPane>

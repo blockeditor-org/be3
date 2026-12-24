@@ -134,7 +134,8 @@ window leaves the list.
 **What the root does itself.** What a program asks of the window that shows it goes to the root's
 dock without the shell (`WindowAsk`, be-root's `serve_windows`): to be moved or resized by the press
 it holds, its window menu, which is its tab's opened where it asked, and to be minimized, which
-hides the dock window until its chip or a raise shows it.
+hides the dock window until its chip or a raise shows it, where the shell lists hidden windows
+(`DockTab`'s `may_hide`), and nowhere else.
 
 **Which windows are listed.** On Linux be-host is the compositor, so every program window is its
 own and is listed as it opens. On Windows be-host is one program among others: it lists, reads and

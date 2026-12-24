@@ -61,7 +61,7 @@ keep it.
 | Close window | Alt+F4 | Ctrl+F4 |
 | Snap left or right half | Super+Left/Right | Ctrl+Alt+Left/Right |
 | Maximize | Super+Up | Ctrl+Alt+Up |
-| Restore a snapped window, else hide it | Super+Down | Ctrl+Alt+Down |
+| Restore a snapped window, else hide it where the shell lists hidden windows | Super+Down | Ctrl+Alt+Down |
 | Show desktop | Super+D | Ctrl+Alt+D |
 | Move to next or previous display | Super+Shift+Right/Left | Ctrl+Alt+Shift+Right/Left |
 | The program's next window | Super+` | Ctrl+Alt+` |

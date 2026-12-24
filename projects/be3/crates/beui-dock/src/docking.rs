@@ -1400,6 +1400,7 @@ impl Found {
                     on_close,
                     back_closes,
                     may_fullscreen,
+                    may_hide,
                     group,
                     notice,
                     ..
@@ -1416,6 +1417,7 @@ impl Found {
                         group: group.is_alive().then(|| group.get()).flatten(),
                         notice: notice.is_alive().then(|| notice.get()).flatten(),
                         may_fullscreen: may_fullscreen.is_alive() && may_fullscreen.get(),
+                        may_hide: *may_hide,
                     })
                 }
                 EntryKind::Tab { .. } | EntryKind::Group { .. } => None,

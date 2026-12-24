@@ -35,6 +35,7 @@ fn declaration(title: &str, picture: &Image) -> DockDeclaration {
             group: Some("terminal".to_owned()),
             notice: Some("Press Escape".to_owned()),
             may_fullscreen: true,
+            may_hide: true,
         }],
         dialogs: Vec::new(),
         bars: Vec::new(),

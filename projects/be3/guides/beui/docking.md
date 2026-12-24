@@ -234,7 +234,9 @@ The window manager (`beui-dock-host/src/unstyled/hosting/manager.rs`, `snap.rs`,
 per display, by its number: the whole screen, where a window goes fullscreen, and the work area it
 is kept, snapped and maximized in; a window belongs to the area it overlaps most, and its place
 names that display), snapping, which follows the area as it changes, hiding and show-desktop
-(a `DockWindow` declared `hidden` opens hidden and unfocused, until one of its tabs is shown),
+(a `DockWindow` declared `hidden` opens hidden and unfocused, until one of its tabs is shown;
+the person and the content hide one only where its tab has `may_hide`, which a shell that lists
+hidden windows gives its tabs, and the switcher lists them last and dim),
 where a new window opens (`DockWindow`'s `opens`: `At` a place, or `Sized` or `Filling`, which go down
 the one cascade, no larger than the work area, `Filling` ones and ones too wide for an upright area
 filling it; `hosting/opening.rs`),

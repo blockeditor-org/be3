@@ -61,6 +61,7 @@ fn content_that_asks_for_its_tabs_menu_gets_it_there_wherever_it_shows() {
                                     id=2u64
                                     title="Floating"
                                     may_fullscreen=true
+                                    may_hide=true
                                     on_close={|| {}}
                                 >
                                     <Program id=2u64 controls />
