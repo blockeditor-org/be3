@@ -38,7 +38,6 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
     let hosted = DockHosted {
         layout: DockLayout {
             tree: spliced.tree.clone(),
-            homes: Vec::new(),
             unlocked: Vec::new(),
             compact: Vec::new(),
             auto_hidden: Vec::new(),

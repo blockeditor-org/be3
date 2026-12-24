@@ -1,5 +1,5 @@
 use super::*;
-use crate::dock::{DockHome, Entry, TabId};
+use crate::dock::{DockLock, Entry, TabId};
 
 #[test]
 fn a_dock_inside_a_dock_tab_joins_it_as_a_locked_group() {
@@ -27,7 +27,11 @@ fn a_dock_inside_a_dock_tab_joins_it_as_a_locked_group() {
     let tabs = state.group_tabs(group);
     assert_eq!(tabs.len(), 2, "with the inner dock's tabs in it");
     for tab in tabs {
-        assert_eq!(state.home(tab), Some(DockHome::Group(group)));
+        let leaf = state.find(tab).expect("the tab is placed").leaf;
+        assert_eq!(
+            state.lock_of(leaf),
+            Some(DockLock::Group("joined:2".to_owned()))
+        );
     }
     assert!(
         harness.document().find_test_id("dock.grip.inner").is_none(),
