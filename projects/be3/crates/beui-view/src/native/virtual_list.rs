@@ -128,7 +128,11 @@ where
                         return;
                     };
                     held.live -= 1;
-                    if held.free.len() < held.peak {
+                    // What a row still does for a key that is gone, such as being dragged, ends.
+                    let gone = slot
+                        .key
+                        .with_untracked(|key| leaving.place(key, slot.repeat).is_none());
+                    if !gone && held.free.len() < held.peak {
                         slot.scope.pause();
                         held.free.push(slot);
                     }

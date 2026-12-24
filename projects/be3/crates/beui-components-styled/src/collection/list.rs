@@ -51,7 +51,13 @@ where
                 <Row key entry_test_id size margin leading content />
             });
             view! {
-                <Rows rows direction={direction} spacing item_size row />
+                <Rows
+                    rows
+                    direction={direction}
+                    spacing
+                    item_size={item_size.map(Prop::Static)}
+                    row
+                />
             }
         }</unstyled::CollectionList>
     }
@@ -64,7 +70,7 @@ pub(super) fn Rows<K>(
     rows: CollectionEntriesHandle<K>,
     #[prop(default = create_memo(|| Direction::Vertical))] direction: Memo<Direction>,
     spacing: Prop<Space>,
-    item_size: Option<f32>,
+    item_size: Option<Prop<f32>>,
     row: RenderFn<Prop<K>, NodeId>,
 ) -> NodeId
 where
@@ -95,8 +101,8 @@ where
                 @node_ref=&virtual_list
                 value={keys}
                 handle={entries}
-                item_size
-                overscan=item_size
+                item_size={item_size.clone()}
+                overscan={item_size}
             >|key: ReadSignal<K>| {
                 row.call(key.into_prop())
             }</VirtualList>

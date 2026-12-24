@@ -1,5 +1,6 @@
 use std::hash::Hash;
 
+use super::list::Rows;
 use super::{CollectionEntryMenuButton, OUTLINE_WIDTH, RenameField, highlight, part_id};
 use crate::button::Button;
 use crate::frame::{Border, ColorRole, Frame, Radius};
@@ -63,7 +64,8 @@ fn metrics(density: Density) -> Metrics {
 /// The [`Collection`](super::Collection) it is placed in as a tree: the face of unstyled's
 /// `CollectionTree`, which says how its rows are walked. A row is its `leading` and its `content`
 /// on a highlight, and everything left of the highlight (indent and chevron) is one button, so a
-/// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside).
+/// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside), and
+/// builds only the rows in view.
 /// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
 /// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
@@ -84,6 +86,23 @@ where
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
     let viewport = NodeRef::new();
+    let density = use_density();
+    let spacing = create_memo(move || spacing.get());
+    let row_size = create_memo(move || metrics(density.get()).row + spacing.get().px());
+    // A row of a `VirtualList` has the space after it as its own.
+    let margin = create_memo(move || Padding::ZERO.bottom(spacing.get()));
+    let row = RenderFn::new(move |key: Prop<K>| {
+        view! {
+            <unstyled::CollectionEntry entry_key={key}>|handle: CollectionEntryHandle<K>| {
+                let named = entry_test_id.call(handle.key.clone());
+                view! {
+                    <Frame padding={margin}>
+                        <TreeRow handle named leading content />
+                    </Frame>
+                }
+            }</unstyled::CollectionEntry>
+        }
+    });
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
@@ -94,18 +113,7 @@ where
                             ancestors
                             on_expand={on_expand}
                         >|rows: CollectionEntriesHandle<K>|
-                            <List spacing>
-                                <ForEach value={rows.keys} handle={rows.entries}>|key: K|
-                                    <unstyled::CollectionEntry
-                                        entry_key={key}
-                                    >|handle: CollectionEntryHandle<K>| {
-                                        let named = entry_test_id.call(handle.key.clone());
-                                        view! {
-                                            <TreeRow handle named leading content />
-                                        }
-                                    }</unstyled::CollectionEntry>
-                                </ForEach>
-                            </List>
+                            <Rows rows spacing item_size={Some(row_size.into_prop())} row />
                         </unstyled::CollectionTree>
                     </Frame>
                 </Scroll>
