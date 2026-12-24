@@ -1202,6 +1202,139 @@ pub mod types {
         pub tab: u64,
     }
 
+    /// What a node of a layout tree is called in its owner's tree: a name the
+    /// owner chose, the same across runs, or the number the holder gave one
+    /// the user made. Two owners' equal ids are two nodes.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockNodeId {
+        Own(String),
+        Made(u64),
+    }
+
+    /// The node another lies in. `up` is 0 for one of the same owner's, and
+    /// else how many owners outwards the one it is of is: 1 is the owner of
+    /// the tab the tree hangs under. So a tab moved out of its owner's dock
+    /// stays a node of its owner's tree.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockParent {
+        pub up: u32,
+        pub id: DockNodeId,
+    }
+
+    /// A side of a split's length: a share of what the sides in points leave,
+    /// or points it keeps when the dock is resized.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockLength {
+        Share(f32),
+        Points(f32),
+    }
+
+    /// One of the two sides of a split, the first on the left or on top.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockSide {
+        pub second: bool,
+        pub length: DockLength,
+    }
+
+    /// Where a floating window is, in the points of the dock. `placed` is,
+    /// for a window the host shows on its own, the `host-place` it last
+    /// reported: where it was put, which `opens` may not say while the host
+    /// keeps the window on smaller displays, and where it opens again. A
+    /// `hidden` window keeps its place and shows when one of its tabs is
+    /// shown.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockFree {
+        pub opens: DockWindowOpening,
+        pub placed: Option<String>,
+        pub hidden: bool,
+    }
+
+    /// Where a node lies in its parent. `body` fills it: the one child of a
+    /// tab, or what fills the dock, whose parent is `none`. `at` is a tab's
+    /// place among all the tabs of its stack, whoever owns them; of two at
+    /// one place, the one put there last comes first. `free` is a floating
+    /// window, whose parent is `none`.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockNodePlace {
+        Body,
+        At(u32),
+        Side(DockSide),
+        Free(DockFree),
+    }
+
+    /// The locked area a stack belongs to, whose tabs stay in it while it is
+    /// `locked`, and into which no other goes. A stack that is locked names
+    /// itself; one split off it names the same.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockArea {
+        pub key: String,
+        pub locked: bool,
+    }
+
+    /// A stack of tabs. `active` is the tab it shows, `none` where that is
+    /// another owner's or it is empty. `empty` is the view its owner draws in
+    /// it while it holds no tab, which `keep` has it do rather than go. A
+    /// `bare` one shows its one tab with no tab bar and takes no other. A
+    /// `hide-empty-bar` one draws no bar while it holds no tab.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockStack {
+        pub active: Option<DockNodeId>,
+        pub vertical: bool,
+        pub icons_only: bool,
+        pub sidebar: f32,
+        pub keep: bool,
+        pub area: Option<DockArea>,
+        pub empty: Option<u64>,
+        pub bare: bool,
+        pub hide_empty_bar: bool,
+    }
+
+    /// What a node is: a view (`view-id`) of its owner's, a tab, a stack of
+    /// tabs, or two sides. A tab's body is its child: a view, a stack or
+    /// split of more tabs, or, where it has none, the tree of the dock
+    /// joined in its place. `locked` holds the tabs of that dock in it.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockNodeKind {
+        View(u64),
+        Tab(bool),
+        Stack(DockStack),
+        Split(DockDirection),
+    }
+
+    /// A node of an owner's layout tree, which is a flat list of these. Its
+    /// parent is `none` at the top.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockTreeNode {
+        pub id: DockNodeId,
+        pub parent: Option<DockParent>,
+        pub place: DockNodePlace,
+        pub kind: DockNodeKind,
+    }
+
+    /// A change of an owner's tree, by the owner or by who holds it: the
+    /// nodes it adds or changes, whole, and those it takes away. `against` is
+    /// how many of the other's edits it was made with. The holder has the
+    /// last word: an edit of the owner's that touches what the holder has
+    /// changed since is dropped, and so are those that owner made on top of
+    /// it before it heard so.
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockEdit {
+        pub against: u64,
+        pub put: Vec<DockTreeNode>,
+        pub gone: Vec<DockNodeId>,
+    }
+
     /// `horizontal` puts the halves side by side, the first on the left.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
@@ -5378,7 +5511,7 @@ pub use types::{
     PickedBlock,
 };
 pub use types::{
-    DockAlign, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace,
+    DockArea, DockEdit, DockFree, DockLength, DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockSide, DockStack, DockTreeNode, DockAlign, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove, DockBarPlace,
     DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose, DockChildHosted,
     DockCompact, DockCover, DockDeclaration, DockDeclare, DockDialog, DockDirection, DockDragStage,
     DockEdge, DockGroup, DockHold, DockHosted, DockHostedArea, DockItem, DockItemKind, DockLayout,
@@ -5466,7 +5599,7 @@ pub use be_sdk_descriptors::{
 };
 pub use block_ids::BlockIdRole;
 pub use docking::{
-    ChildDocks, DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING,
+    ChildDocks, DockRefusal, HeldTree, OwnedTree, DockEntry, DockFloating, DockNode, DockNodes, MAX_DOCK_DEPTH, MAX_DOCK_NESTING,
     dock_prefix, dock_prefix_block,
 };
 pub use watch::{Encoded, Watch};
