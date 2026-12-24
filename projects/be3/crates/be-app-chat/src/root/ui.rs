@@ -757,7 +757,9 @@ pub fn Chat(editor: Editor) -> NodeId {
     let message_rows = {
         move |key: RowKey| {
             if let RowKey::Gap(_) = key {
-                return view! { <EarlierMessages id="chat.gap" on_click={load_gap} /> };
+                return view! {
+                    <EarlierMessages id="chat.gap" on_click={load_gap} />
+                };
             }
             let shown = rows.get(&key);
             view! {
