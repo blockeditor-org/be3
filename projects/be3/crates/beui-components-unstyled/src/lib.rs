@@ -177,7 +177,8 @@ pub use scrollbar::{
     SCROLLBAR_FADE_OUT, SCROLLBAR_LINGER, Scrollbar, ScrollbarHandle, ScrollbarThumb,
 };
 pub use search_list::{
-    SearchList, SearchListApi, SearchListField, SearchListRow, SearchListRowHandle,
+    SearchList, SearchListApi, SearchListField, SearchListNothing, SearchListOptions,
+    SearchListRow, SearchListRowHandle,
 };
 pub use select::{
     Select, SelectApi, SelectList, SelectOption, SelectOptionHandle, SelectPopup, SelectTrigger,

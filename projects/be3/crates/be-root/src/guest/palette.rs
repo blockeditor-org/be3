@@ -98,12 +98,20 @@ pub(super) struct Picked {
     pub(super) id: String,
 }
 
+/// What the palette's document shows.
+#[derive(Clone, Copy)]
+struct Shown {
+    items: Signal<Vec<CommandPaletteItem>>,
+    /// Whether the host is still to find what is typed (quick open).
+    pending: Signal<bool>,
+}
+
 /// The palette while it is open.
 pub(super) struct Palette {
     surface: BeuiSurface,
     rows: Rc<Vec<Row>>,
-    /// The rows shown, the palette document's own, once it ran.
-    items: Rc<Cell<Option<Signal<Vec<CommandPaletteItem>>>>>,
+    /// What it shows, the palette document's own, once it ran.
+    shown: Rc<Cell<Option<Shown>>>,
     /// The names of the blocks of the editors it lists, once the stack's instance named them
     /// (`stack.block-names`), until its rows are named after them.
     names: Rc<RefCell<Option<Vec<([u8; 16], String)>>>>,
@@ -171,8 +179,8 @@ impl Root {
             PaletteMode::Blocks => Vec::new(),
         });
         let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
-        let items_out: Rc<Cell<Option<Signal<Vec<CommandPaletteItem>>>>> = Rc::default();
-        let shown_out = Rc::clone(&items_out);
+        let shown_in: Rc<Cell<Option<Shown>>> = Rc::default();
+        let shown_out = Rc::clone(&shown_in);
         let typed_out = blocks.as_ref().map(|blocks| Rc::clone(&blocks.typed));
         // The rows are named after the blocks of the editors they run on once the host names
         // them, as be-host's palette names them.
@@ -217,7 +225,10 @@ impl Root {
             move || {
                 let open = create_signal(true);
                 let query = create_signal(String::new());
-                let shown = create_signal(items.clone());
+                let shown = Shown {
+                    items: create_signal(items.clone()),
+                    pending: create_signal(false),
+                };
                 shown_out.set(Some(shown));
                 if let Some(typed_out) = typed_out.clone() {
                     // Quick open asks the host again as what is typed changes.
@@ -226,11 +237,12 @@ impl Root {
                         move || query.get(),
                         move |typed, _| {
                             *typed_out.borrow_mut() = Some(typed.clone());
+                            shown.pending.set(true);
                             asks.wake();
                         },
                     );
                 }
-                let items = create_memo(move || shown.get());
+                let items = create_memo(move || shown.items.get());
                 let wakes_too = wakes.clone();
                 create_effect(move || {
                     if !open.get() {
@@ -244,6 +256,7 @@ impl Root {
                             open
                             items={CommandPaletteItems::list(items)}
                             query
+                            pending={shown.pending}
                             placeholder={placeholder.to_owned()}
                             label={label.to_owned()}
                             id="root.palette"
@@ -264,7 +277,7 @@ impl Root {
         *self.palette.borrow_mut() = Some(Palette {
             surface,
             rows,
-            items: items_out,
+            shown: shown_in,
             names,
             blocks,
             chosen,
@@ -501,7 +514,7 @@ impl Root {
             return;
         };
         // Until the palette's document ran, the names wait for it.
-        let Some(items) = palette.items.get() else {
+        let Some(shown) = palette.shown.get() else {
             return;
         };
         let Some(names) = palette.names.borrow_mut().take() else {
@@ -521,9 +534,9 @@ impl Root {
                 row
             })
             .collect();
-        let shown: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
+        let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
         palette.rows = Rc::new(rows);
-        palette.surface.enter(|| items.set(shown));
+        palette.surface.enter(|| shown.items.set(items));
     }
 
     /// Keeps quick open's rows to what the stack's instance finds for what is typed: asks it again as that
@@ -537,7 +550,7 @@ impl Root {
         let Some(blocks) = palette.blocks.as_mut() else {
             return;
         };
-        let Some(items) = palette.items.get() else {
+        let Some(shown) = palette.shown.get() else {
             return;
         };
         let typed = blocks.typed.borrow_mut().take();
@@ -595,9 +608,12 @@ impl Root {
                 block: None,
             })
             .collect();
-        let shown: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
+        let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
         palette.rows = Rc::new(rows);
-        palette.surface.enter(|| items.set(shown));
+        palette.surface.enter(|| {
+            shown.items.set(items);
+            shown.pending.set(false);
+        });
     }
 
     /// Whether the palette stays shut, as be-host's does: while the session is locked, and while

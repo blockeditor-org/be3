@@ -125,6 +125,9 @@ pub fn CommandPaletteList(
     highlighted: Signal<Option<String>>,
     #[prop(default = false)] gridded: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
+    /// Whether what `query` finds is still on its way, so that nothing found is not said yet.
+    #[prop(default = false)]
+    pending: Prop<bool>,
     /// What the field reads as.
     search_accessibility: Prop<Node>,
     on_select: Callback<String>,
@@ -161,6 +164,7 @@ pub fn CommandPaletteList(
             enabled={move |key: String| listed.item(&key).is_some_and(|item| !item.disabled)}
             gridded
             focused
+            pending
             search_accessibility
             on_select
         >|shown: Memo<Vec<String>>| {
@@ -244,6 +248,9 @@ pub fn CommandPalette(
     open: Binding<bool>,
     #[prop(default = CommandPaletteItems::Actions)] items: CommandPaletteItems,
     #[prop(default = create_signal(String::new()))] query: Signal<String>,
+    /// Whether what `query` finds is still on its way, so that nothing found is not said yet.
+    #[prop(default = false)]
+    pending: Prop<bool>,
     on_select: Callback<String>,
     #[prop(default = "Command palette".to_owned())] label: Prop<String>,
     #[prop(default = None)] shown_in: Prop<Option<beui_view::types::WindowId>>,
@@ -301,6 +308,7 @@ pub fn CommandPalette(
                 query
                 highlighted={state.highlighted}
                 focused={state.searching}
+                pending
                 search_accessibility={accessibility}
                 on_select={move |key: String| choose(state, key)}
             >|shown: Memo<Vec<CommandPaletteEntry>>| {

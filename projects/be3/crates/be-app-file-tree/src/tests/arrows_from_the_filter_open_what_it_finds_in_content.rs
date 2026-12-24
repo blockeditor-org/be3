@@ -22,6 +22,12 @@ fn arrows_from_the_filter_open_what_it_finds_in_content() {
     fixture.settle();
     fixture.test.type_text("launch");
     fixture.settle();
+    fixture.test.key(Key::Enter, Modifiers::NONE);
+    fixture.settle();
+    assert!(
+        fixture.test.take_opens().is_empty(),
+        "nothing is found yet for Enter to open"
+    );
     fixture.host.set_search(
         Search {
             text: "launch".to_owned(),

@@ -225,7 +225,9 @@ publishes its actions outside itself (`DocumentActions::published`, from a
 reactive effect over the registry, the focus and each action's label, enabled
 and checked state), and runs one asked for by id (`Actions::request_in`, `ctx.actions()`)
 whether or not a driver is attached. It, `styled::SearchList` (inline, no
-overlay) and `Select` are built on `unstyled::SearchList`. A menu is described once as
+overlay), `styled::SearchResults` and `Select` are built on `unstyled::SearchList`, whose field keeps
+the keyboard: Up, Down, Page Up, Page Down, Home and End (Left and Right too in a grid) move the
+highlight and Enter chooses it. With Shift, or while nothing matches, those keys are the field's. A menu is described once as
 `MenuNode`s; `<MenuNodes nodes />` renders it, and `add_to_menu` adds to the
 enclosing `menu_scope()`, which an editor frame opens around its editor's view and
 hands its host. A scope, not the document: one document holds every editor an app

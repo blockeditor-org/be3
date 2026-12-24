@@ -4,17 +4,13 @@ use beui_view::types::Overflow;
 use crate::form::in_form;
 use crate::list::List;
 use crate::scroll::Scroll;
+use crate::search_list::SearchField;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor};
-use crate::text_area::FieldText;
-use crate::text_input::{FieldFace, field_geometry};
 use crate::theme::field_border;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::{
-    ChoiceItem, PopupHandle, SelectOptionHandle, SelectTriggerHandle, TextInputHandle,
-    TextRowHandle,
-};
+use beui_components_unstyled::{ChoiceItem, PopupHandle, SelectOptionHandle, SelectTriggerHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::TextAlign;
@@ -131,31 +127,6 @@ fn TriggerFace(
 }
 
 #[component]
-fn SearchListField() -> NodeId {
-    view! {
-        <unstyled::SearchListField
-            placeholder="Search"
-            geometry={field_geometry()}
-            text={|row: TextRowHandle| view! {
-                <FieldText row />
-            }}
-        >|handle: TextInputHandle| {
-            let TextInputHandle { field, hovered, focused, .. } = handle;
-            let border = create_memo(move || {
-                Some(Border::new(field_border(false, focused.get(), hovered.get())))
-            });
-            view! {
-                <FieldFace handle>
-                    <Frame height=HEIGHT fill=ColorRole::Surface border={border} radius=Radius::Md>
-                        {field}
-                    </Frame>
-                </FieldFace>
-            }
-        }</unstyled::SearchListField>
-    }
-}
-
-#[component]
 fn SelectOption(key: u64) -> NodeId {
     view! {
         <unstyled::SelectOption key>|option: SelectOptionHandle| {
@@ -178,12 +149,16 @@ fn SelectList(popup: PopupHandle) -> NodeId {
     view! {
         <unstyled::SelectList popup>|shown: Memo<Vec<u64>>|
             <List spacing=POPUP_PADDING>
-                <SearchListField />
+                <SearchField placeholder="Search" />
                 <ListItem max={OPTIONS_MAX_HEIGHT.px()} shrink=1.0>
                     <Scroll fit=true>
-                        <ForEach value={shown}>|key: u64|
-                            <SelectOption key />
-                        </ForEach>
+                        <unstyled::SearchListOptions>
+                            <List spacing=Space::None>
+                                <ForEach value={shown}>|key: u64|
+                                    <SelectOption key />
+                                </ForEach>
+                            </List>
+                        </unstyled::SearchListOptions>
                     </Scroll>
                 </ListItem>
             </List>

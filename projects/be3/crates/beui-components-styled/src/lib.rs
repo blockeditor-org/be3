@@ -146,7 +146,7 @@ pub use reorder::{LIFT_DROP, Reorder, ReorderEntry};
 pub use root::Root;
 pub use row::RowTrailing;
 pub use scroll::Scroll;
-pub use search_list::{SearchField, SearchList, SearchResult, SearchResults};
+pub use search_list::{SearchField, SearchList, SearchResult, SearchResultList, SearchResults};
 pub use segmented_control::SegmentedControl;
 pub use select::Select;
 pub use selectable_text::SelectableText;
@@ -159,8 +159,8 @@ pub use swatch_button::SwatchButton;
 pub use switch::Switch;
 pub use table::{Table, TableCell, TableColumn, TableRow};
 pub use text::{
-    Family, Gap, ICON_SCALE, ICON_SPACING_EM, Icon, Span, Text, TextColor, TextSize, TextStyle,
-    TextStyleProvider, Weight,
+    Family, Gap, ICON_SCALE, ICON_SPACING_EM, Icon, Mark, Span, Text, TextColor, TextSize,
+    TextStyle, TextStyleProvider, Weight,
 };
 pub use text_area::emoji::emoji_menu;
 pub use text_area::format_bar::FormatBar;
