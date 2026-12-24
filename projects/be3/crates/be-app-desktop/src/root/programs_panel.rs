@@ -1,5 +1,4 @@
 use be_sdk_beui::beui::dock::{DockingLayout, TabId};
-use be_sdk_beui::beui::dock_host::styled::DockHostLayout;
 use be_sdk_beui::beui::icons::{
     ICON_BOXES, ICON_LAYOUT_GRID, ICON_MENU, ICON_PANEL_BOTTOM_OPEN, ICON_PLUS,
 };
@@ -92,19 +91,21 @@ impl ProgramsPanel {
 pub(crate) fn ProgramsPanelKey(
     programs_panel: ProgramsPanel,
     windows: DeskWindows,
-    host: DockHostLayout,
+    layout: DockingLayout<TabId>,
 ) -> NodeId {
     let pointed = move || {
-        let displays = windows.displays();
+        // Whoever shows the desktop hears the pointer over what is not the desktop's own: its
+        // windows and their tabs. A desktop shown on its own hears it itself.
+        if let Some(display) = layout.pointed_display() {
+            return display;
+        }
         let pointer = last_pointer().and_then(|sample| {
             let at = window_origin(sample.window)? + sample.pos.to_vec2();
-            displays.iter().position(|display| display.contains(at))
+            let displays = windows.displays();
+            let at = displays.iter().position(|display| display.contains(at));
+            at.map(|display| display as u32)
         });
-        let focused = || {
-            let window = host.focused().and_then(|tab| host.window_rect(tab))?;
-            Some(super::windows::holder(Some(window), &displays) as usize)
-        };
-        pointer.or_else(focused).unwrap_or(0) as u32
+        pointer.or_else(|| windows.focused_display()).unwrap_or(0)
     };
     Action::new("desktop.apps.toggle", "Apps", move || {
         programs_panel.toggle(|| untrack(pointed))

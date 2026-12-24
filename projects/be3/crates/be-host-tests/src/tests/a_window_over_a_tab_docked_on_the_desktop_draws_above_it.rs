@@ -46,14 +46,24 @@ fn a_window_over_a_tab_docked_on_the_desktop_draws_above_it() {
     let floating = host.place(FLOATING);
     let y = floating.1 + 300.0;
     let mut x = floating.0 + 10.0;
+    let mut dock = Vec::new();
     while x < 540.0 {
         let reached = innermost(&mut host, x, y);
-        assert!(
-            reached != docked && !reached.contains(SHELL),
-            "a press at {x},{y} on the window over the docked session, its splitter included, reaches the window: {reached}"
+        assert_ne!(
+            reached, docked,
+            "a press at {x},{y} on the window over the docked session reaches the window"
         );
+        if reached.contains(SHELL) {
+            dock.push(x);
+        }
         x += 6.0;
     }
+    // The dock itself takes only the press between the window's own panes, not one on the docked
+    // session's splitter under the window, at 260.
+    assert!(
+        matches!(dock[..], [splitter] if splitter > 300.0),
+        "only the window's own splitter is the dock's: {dock:?}"
+    );
     host.snapshot("a_window_over_a_tab_docked_on_the_desktop_draws_above_it");
     host.close();
 }

@@ -95,6 +95,8 @@ pub struct Document {
     pub(crate) pastes: crate::paste::PasteListeners,
     actions: crate::actions::DocumentActions,
     pub(crate) press_claimants: HashSet<NodeId>,
+    /// The nodes with `press_focus` off.
+    pub(crate) focus_keepers: HashSet<NodeId>,
     raised: HashSet<NodeId>,
     pub(crate) drawing_surfaces: HashSet<NodeId>,
     pub(crate) every_sample_surfaces: HashSet<NodeId>,
@@ -273,6 +275,7 @@ impl Document {
             pastes: Default::default(),
             actions: crate::actions::DocumentActions::new(),
             press_claimants: HashSet::default(),
+            focus_keepers: HashSet::default(),
             raised: HashSet::default(),
             drawing_surfaces: HashSet::default(),
             every_sample_surfaces: HashSet::default(),

@@ -46,7 +46,6 @@ pub struct Report {
     pub scrims: Vec<beui::layer::Scrim>,
     pub drawing: Vec<Rect>,
     pub claims: Vec<Claim>,
-    pub work_area: Option<Rect>,
     pub fitted: Option<Vec2>,
     /// The view leaves holes that show what is behind it (an editor that took its placer's frame
     /// shows the placer's world around its content), so the host must not back it with its

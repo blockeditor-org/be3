@@ -5,7 +5,9 @@ app id `be3.desktop`) instead of workspace-ui, and the host shows other programs
 it. This guide is what every host shares. The rest:
 
 - projects/be3/guides/desktop/shell.md: the desktop app itself: its bars, Quick settings, the Apps panel, the
-  window chips and the window keys.
+  window chips.
+- projects/be3/guides/desktop/window_manager.md: the window manager the root runs over the
+  session's windows, tabs and bars: window keys, displays, bands that hide.
 - projects/be3/guides/desktop/linux.md: the Linux host, a Wayland compositor that also runs on the displays as a
   login session (`BEUI_PLATFORM=drm`), and its parts under projects/be3/guides/desktop/.
 - projects/be3/guides/desktop/windows.md: the Windows host, which shows Windows' own monitors and windows.
@@ -60,9 +62,9 @@ A compositor in another language could implement it from its description alone.
   `windows` and `programs` only under `--desktop`); on Windows, under `--desktop` only, `windows`,
   `programs` and `power`. Elsewhere every watch answers `unsupported` and calls are dropped.
 - Each watch is published as soon as the service behind it runs, even empty.
-- Only the shell watches windows, contacts and screen input, and only it calls `windows` and
-  `set-screen-input` (`shell_only` in `published.rs`): screen input walls the pointer and takes
-  touches.
+- Only the shell watches windows and contacts, and only it calls `windows` (`shell_only` in
+  `published.rs`). Screen input, which walls the pointer and takes touches, is the root's alone, on
+  its own interface with the host.
 - The desktop app shows a control only while the host offers what backs it
   (`editor.offered::<W>()`), so an unsupported interface simply hides its controls. Settings does
   the same at a finer grain: `InputReachWatch` says where keymap, key repeat and middle-click paste
@@ -182,45 +184,41 @@ side along their bottom edges. `DisplaysWatch` gives each `HostDisplay` its `rec
 - Each display gets a window of the root's (be-root's `guest/displays.rs`: the host's own on the
   first, one it opens on each other) with its own view of the shell: display 0 the main view,
   each further one a `HostView::Display(n)` of the same instance. The
-  desktop app draws in each a dock with that display's bars and its level display; the frame alone
-  draws windows, pickers and toasts (`root.rs`, `DesktopRoot`).
-- The shell's views ask the host to show the windows they open (`windows` in the screen request),
-  so every dock window becomes a host window view (`HostView::Window`) placed in desktop points,
-  which the root floats (be-sdk-root's `floating`).
+  desktop app declares in each a dock with that display's bars and draws its level display; the main
+  view alone declares windows and draws pickers and toasts (`root.rs`, `DesktopRoot`).
+- The dock's windows are drawn by the root, in one document over every display
+  (projects/be3/guides/desktop/window_manager.md). The rest is about the windows an app opens itself
+  (`windows` in the screen request), each a host window view (`HostView::Window`) placed in desktop
+  points, which the root floats (be-sdk-root's `floating`).
 - The window manager without signals is the `be-sdk-window-stack` crate: window requests (`ask`),
   stacking (`raise`, `settle`), moves and resizes, work areas (`keep_in_work_areas`, `fitted`,
   `home`) and placement. be-host wraps it in signals, and be-sdk-test's desk runs it directly, so
   app tests drive the same window manager.
-- Every screen request carries the view's `origin` in desktop points; the dock keeps each window's
+- Every screen request carries the view's `origin` in desktop points; an app keeps each window's
   rect from it (`WindowReport::Moved`), and asks to move a window with the `place` request.
   `BeginMove`/`BeginResize` hand the press to the host.
-- A display's work area is the display less its bars' bands (`DockHostLayout::area`). The shell
-  reports it per view (`frame-report.work-area`). A window keeps only its grip, the top-left corner
+- A display's work area is what its bars leave of it, which the root's dock says
+  (`DockHostLayout::area`). A window keeps only its grip, the top-left corner
   where its handle is (`be_sdk_window_stack::KEPT`), on some display's work area (`reachable`), so
   it can always be grabbed again; the rest of it may hang off any edge or over any band.
   be-lib-geometry's `Rect::grabbable` is that one rule, which be-sdk-window-stack and beui-dock-host's floating windows
   call, each with its own grip. A window taller or wider than a work area a band insets shrinks
-  to it (`fitted`), except a `WindowLevel::Fullscreen` window (the dock's fullscreen), which covers
-  the whole display; a window on no display (unplugged) moves to the nearest. A window moved past
+  to it (`fitted`), except a `WindowLevel::Fullscreen` window (a fullscreen tab's, of a dock
+  the root does not host), which covers the whole display; a window on no display (unplugged) moves to the nearest. A window moved past
   where its grip can be reached follows the pointer on a rubber band, and let go, springs back from
   there at the speed it was moving (be-sdk-root's `floating::Sprung`, on be-lib-motion's `Band`);
   a move or resize follows only the pointer that pressed the window. Keeping only changes where a window shows
   (`Stacked::show_at`), never where it is wanted (`Stacked::wanted`, set by the user's and the app's
   moves): a window pushed in by a smaller or unplugged display goes back once there is room. Its
-  `host-place` is the wanted place, which the dock saves with the window (`dock-window.placed`) and
-  reopens it at, so a layout saved meanwhile keeps it too.
+  `host-place` is the wanted place, which its opener may save and reopen it at.
 - A window is drawn on the display holding most of it, at that display's raster scale; while it is
   moved, on every display it overlaps.
-- The shell's view draws its surface, every child it places (the tabs docked in its own dock)
-  and its marks over them (`frame-report.marks`: a splitter's line and reach) under the
-  windows, and only its overlays (menus, scrims) above them, for drawing and input.
-- A raised dock bar (`bar_level` `Raised`) is a floating layer above windows; a bar popped into its
-  own window opens at `WindowLevel::Above`. A fullscreen window drops bars to `Normal`.
+- A view draws its surface, every child it places and its marks over them (`frame-report.marks`: a
+  splitter's line and reach) under the windows opened from it, and only its overlays (menus,
+  scrims) above them, for drawing and input.
 - The root routes the displays' input as one space
   (projects/be3/decisions/the_displays_are_one_space_with_one_router.md), so the pointer crosses
-  displays with a press held, and between the
-  shell's views by the protocol's `over`, so a tab dragged from one window lands on another's bar
-  on any display.
+  displays with a press held, and what is dragged lands on any display.
 
 A windowed `--desktop` is one display, be-host's window, and so is a headless one unless
 `BEUI_HEADLESS_DISPLAYS` gives it several (`Options::displays` in a host test).

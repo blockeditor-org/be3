@@ -11,7 +11,7 @@ use crate::context::Context;
 use crate::keys::{AtNode, Handler, Placed, Stop};
 use beui_types::Event;
 use beui_types::Vec2;
-use beui_types::{BackGesture, ImeEvent, Key, KeyPress, Modifiers};
+use beui_types::{BackGesture, ImeEvent, Key, KeyChord, KeyPress, Modifiers};
 use beui_types::{KeyEvent, KeyInput, KeyPhase, KeyTarget};
 
 use crate::current::{run_in, with_document};
@@ -141,6 +141,9 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
                 || doc.requests().paste_requested() && !asked;
             if asks && pastes(*press) {
                 ctx.requests().paste_shortcut(press.modifiers.shift);
+            }
+            if fate == Fate::Unheard && press.pressed && !press.key.is_modifier() {
+                ctx.unheard_key(KeyChord::new(press.key, press.modifiers));
             }
             return Err(fate);
         }

@@ -253,6 +253,9 @@ pub struct LayerInput {
     pub captures: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
+    /// Where a press leaves the keyboard where it is all the same, in its pixels (a dock's tab
+    /// bars).
+    pub keeps_focus: Vec<Rect>,
     /// The layer whose surface placed it, so a gesture reaches the right camera.
     pub placer: Option<LayerId>,
     /// Where it takes a press while these modifiers are held, in its pixels, ahead of every
@@ -269,6 +272,7 @@ impl Default for LayerInput {
             gestures: Area::Nowhere,
             captures: false,
             focuses: true,
+            keeps_focus: Vec::new(),
             placer: None,
             claims: Vec::new(),
         }
@@ -310,6 +314,46 @@ impl Layer {
         self.transform.bounds(self.clip)
     }
 
+    /// This layer as `surface` shows it, `size` pixels, whose pixels `to` takes to those of the
+    /// surface it names: where it shows and takes input is the same in the window, but nothing
+    /// of it past that surface.
+    pub fn shown_by(&self, surface: Surface, size: (u32, u32), to: &Affine) -> Self {
+        let Some(back) = to.inverse() else {
+            return self.clone();
+        };
+        let whole = Rect::from_min_size(Pos2::ZERO, vec2(size.0 as f32, size.1 as f32));
+        let area = |area: &Area| match area {
+            Area::Region(rects) => {
+                Area::Region(rects.iter().map(|rect| back.bounds(*rect)).collect())
+            }
+            area => area.clone(),
+        };
+        let rects = |rects: &[Rect]| rects.iter().map(|rect| back.bounds(*rect)).collect();
+        let holes = self.input.holes.iter().map(|hole| Hole {
+            corners: hole.corners.map(|corner| back.apply(corner)),
+            clip: back.bounds(hole.clip),
+            occluders: rects(&hole.occluders),
+        });
+        let claims = self.input.claims.iter();
+        Self {
+            surface,
+            size,
+            transform: to.then(&self.transform),
+            clip: back.bounds(self.clip).intersect(whole),
+            input: LayerInput {
+                hit: area(&self.input.hit),
+                holes: holes.collect(),
+                gestures: area(&self.input.gestures),
+                keeps_focus: rects(&self.input.keeps_focus),
+                claims: claims
+                    .map(|(held, rect)| (*held, back.bounds(*rect)))
+                    .collect(),
+                ..self.input.clone()
+            },
+            ..self.clone()
+        }
+    }
+
     /// A point of the window in the surface's pixels.
     pub fn local(&self, at: Pos2) -> Option<Pos2> {
         Some(self.transform.inverse()?.apply(at))
@@ -328,6 +372,17 @@ impl Layer {
                     && self.input.hit.contains(local)
                     && !self.input.holes.iter().any(|hole| hole.contains(local))
             })
+    }
+
+    /// Whether a pointer lands on it anywhere: not on one a child it places fills, all of which is
+    /// that child's.
+    pub fn reached(&self) -> bool {
+        let inside = self.clip.shrink(0.5);
+        let corners = Affine::IDENTITY.corners(inside);
+        let fills = |hole: &Hole| {
+            hole.occluders.is_empty() && corners.iter().all(|corner| hole.contains(*corner))
+        };
+        self.input.hit != Area::Nowhere && !self.input.holes.iter().any(fills)
     }
 
     /// Whether the clip reaches each of the surface's corners, from its top left clockwise: the
@@ -451,8 +506,13 @@ impl HitTest for WindowLayers {
         })
     }
 
-    fn takes_focus(&self, target: LayerId) -> bool {
-        self.layer(target).is_some_and(|layer| layer.input.focuses)
+    fn takes_focus(&self, target: LayerId, at: Pos2) -> bool {
+        self.layer(target).is_some_and(|layer| {
+            let keeps = &layer.input.keeps_focus;
+            layer.input.focuses
+                && !(layer.local(at))
+                    .is_some_and(|local| keeps.iter().any(|rect| rect.contains(local)))
+        })
     }
 
     /// The layer's surface's pixels a window point covers: a zoomed screen's or program

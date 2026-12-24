@@ -72,6 +72,7 @@ mod a_change_inside_a_fixed_size_frame_lays_out_only_that_frame;
 mod a_change_inside_a_turned_child_still_paints_turned;
 mod a_child_tilted_by_an_angle_keeps_its_box_and_its_clips_take_the_tilt;
 mod a_choice_hands_a_reorder_its_tabs_so_a_stepped_tab_glides;
+mod a_chord_nothing_in_the_document_takes_is_said_to_be_unheard;
 mod a_clean_panel_is_not_laid_out_again_when_the_one_beside_it_changes;
 mod a_clean_sibling_keeps_its_measurement_when_the_one_beside_it_changes;
 mod a_clearable_text_input_empties_from_its_clear_button;
@@ -167,7 +168,7 @@ mod a_dock_tab_dropped_where_no_window_is_opens_a_window_at_the_pointer;
 mod a_dock_tab_floated_into_a_window_its_host_focuses_takes_the_keyboard_with_it;
 mod a_dock_tab_hidden_behind_another_is_paused_and_kept;
 mod a_dock_tab_in_a_window_opens_its_menu_over_the_window;
-mod a_dock_tab_made_fullscreen_from_inside_covers_only_the_area_it_names;
+mod a_dock_tab_made_fullscreen_from_inside_covers_only_its_display;
 mod a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pane;
 mod a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout;
 mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
@@ -263,7 +264,6 @@ mod a_fragment_sits_beside_the_children_written_around_it;
 mod a_frame_drags_once_to_each_pointers_latest_move;
 mod a_frame_keeps_its_size_between_its_min_and_max;
 mod a_frame_moved_past_the_windows_edge_is_checked_where_it_rests;
-mod a_frame_of_moves_dragging_a_window_changes_the_dock_once;
 mod a_frame_pads_each_side_on_its_own;
 mod a_frame_picked_in_the_profiler_stays_told_of_as_frames_arrive;
 mod a_frame_places_a_smaller_child_by_its_alignment;
@@ -944,6 +944,7 @@ mod dragging_a_tab_onto_the_edge_of_a_pane_splits_it;
 mod dragging_a_tab_past_the_one_beside_it_reorders_the_tab_bar;
 mod dragging_a_tab_within_a_window_bar_reorders_it;
 mod dragging_a_window_by_its_bar_moves_it;
+mod dragging_a_window_changes_the_dock_once_it_is_let_go;
 mod dragging_a_window_past_the_edge_of_the_dock_stretches_it_and_springs_back;
 mod dragging_across_a_break_in_a_text_copies_one_line;
 mod dragging_across_an_icon_and_its_label_copies_only_the_label;
@@ -989,6 +990,7 @@ mod escape_with_the_focus_in_no_layer_passes_over_a_layer_that_never_closes;
 mod escaping_a_pick_clears_its_highlight;
 mod every_coalesced_sample_drags_and_the_last_carries_its_prediction;
 mod every_movement_comes_to_rest_where_it_is_going;
+mod every_overlay_leaves_a_window_its_host_covers;
 mod every_sample_drags_at_the_time_it_happened;
 mod every_srgb_color_has_a_place_in_an_oklch_wheels_triangle;
 mod every_styled_interactive_control_paints_a_keyboard_focus_ring;
@@ -3666,6 +3668,7 @@ pub(crate) const LAYER_SPACE: crate::LayerSpace = crate::LayerSpace {
         scale: Vec2::splat(1.0),
     },
     bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
+    covered: false,
 };
 
 pub(crate) fn give_layer_space(harness: &mut Harness) {

@@ -300,7 +300,13 @@ impl ModuleRunner {
         for region in regions {
             let id = region.id();
             if let Some(window) = self.windows.get(&id).copied() {
-                escaped::set_space(self.runner.context(), window, region.anchor_space, ratio);
+                escaped::set_space(
+                    self.runner.context(),
+                    window,
+                    region.anchor_space,
+                    region.covered,
+                    ratio,
+                );
                 let raster = match region.raster.is_finite() && region.raster > 0.0 {
                     true => region.raster,
                     false => region.scale_factor,
@@ -853,7 +859,6 @@ impl ModuleRunner {
                     rect: to_region(claim.rect),
                 })
                 .collect(),
-            work_area: report.work_area.map(to_region),
             window: self.requests(id, keyboard, ratio),
             description: match region.describe {
                 Some(_) => Some(self.describe(id, region, ratio)),

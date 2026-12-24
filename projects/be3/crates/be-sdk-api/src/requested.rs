@@ -1,4 +1,3 @@
-use crate::desktop::displays::__args::{DISPLAYS_SET_SCREEN_INPUT, DisplaysSetScreenInputArgs};
 use crate::desktop::epaper::__args::{EPAPER_REFRESH, EpaperRefreshArgs};
 use crate::desktop::input::__args::{INPUT_SWITCH_LAYOUT, InputSwitchLayoutArgs};
 use crate::desktop::media::__args::{MEDIA_REQUEST, MediaRequestArgs};
@@ -15,7 +14,7 @@ use crate::desktop::windows::__args::{
 use crate::ops::{MethodId, Started, decode};
 use crate::{
     EndingAnswer, HostWindowId, MediaRequest, NotificationReport, PowerAction, ProgramAction,
-    ScreenInput, TrayRequest, WifiRequest,
+    TrayRequest, WifiRequest,
 };
 
 fn args<A: for<'any> be_wasm_schema::Decode<'any>>(
@@ -45,10 +44,6 @@ pub fn wifi(started: &Started) -> Option<WifiRequest> {
 
 pub fn epaper_refresh(started: &Started) -> Option<()> {
     args::<EpaperRefreshArgs>(started, EPAPER_REFRESH).map(|_| ())
-}
-
-pub fn set_screen_input(started: &Started) -> Option<ScreenInput> {
-    args::<DisplaysSetScreenInputArgs>(started, DISPLAYS_SET_SCREEN_INPUT).map(|args| args.input)
 }
 
 pub fn switch_layout(started: &Started) -> Option<u32> {

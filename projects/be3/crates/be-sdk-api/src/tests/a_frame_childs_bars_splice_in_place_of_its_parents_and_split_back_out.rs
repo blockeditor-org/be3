@@ -12,6 +12,7 @@ fn bar(tab: u64, key: &str, owner: u64, edge: DockEdge) -> DockBar {
             align: DockAlign::Center,
         }),
         size: Vec2 { x: 200.0, y: 32.0 },
+        open: false,
         pane: None,
     }
 }
@@ -100,6 +101,7 @@ fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
         restored: 0,
         area: None,
         windows: Vec::new(),
+        pointed: None,
         called: None,
     };
     let part = hosted.frame_child(child, Some(2), &|bar| {

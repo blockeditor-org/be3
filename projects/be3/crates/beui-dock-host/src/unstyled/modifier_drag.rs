@@ -112,8 +112,7 @@ impl State {
                 grip,
                 start,
             } => {
-                let resized = grip.resized(start, moved);
-                self.drag_edit(move |state| state.set_window_rect(surface, resized));
+                self.drag_window(surface, grip.resized(start, moved));
             }
         }
     }
@@ -145,6 +144,9 @@ pub(super) fn modifier_resize(dock: State, resized: Resized) -> impl Fn(Secondar
         dock.resize(target, moved);
         if drag.ended || drag.cancelled {
             resizing.set(None);
+            if let Resized::Window(surface, _) = resized {
+                dock.drop_window(surface);
+            }
         }
     }
 }

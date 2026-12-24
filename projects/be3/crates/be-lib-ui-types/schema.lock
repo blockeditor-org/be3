@@ -289,6 +289,42 @@ struct SavedFile
   2 mime_type
   3 data
 
+struct ScreenInputState
+  1 walls
+  2 regions
+  3 touch_downs
+
+struct ScreenRegion
+  1 id
+  2 rect
+  3 captures_touch
+
+struct ScreenRegionState
+  1 id
+  2 pointer
+  3 touch_downs
+  4 touch
+  5 lifts
+  6 lifted
+
+enum ScreenSide
+  1 Top
+  2 Bottom
+  3 Left
+  4 Right
+
+struct ScreenWall
+  1 id
+  2 display
+  3 side
+  4 start
+  5 end
+
+struct ScreenWallState
+  1 id
+  2 against
+  3 pushed
+
 enum ScrollDelta
   1 Pixels
   2 Lines
@@ -353,6 +389,10 @@ struct TouchpadGesture#Pinched
   1 delta
   2 scale
   3 rotation
+
+struct WatchedScreen
+  1 walls
+  2 regions
 
 enum WindowEdge
   1 Top
@@ -451,6 +491,7 @@ struct WindowRequests
   11 tabbed_past
   12 pointer_confined
   13 every_key
+  14 unheard_keys
 
 enum WindowRole
   1 Normal

@@ -11,7 +11,8 @@ const LAYER: LayerId = LayerId(4);
 fn dialog(root: &BeuiRoot) -> BeuiSurface {
     BeuiSurface::new(
         root,
-        OwnSurface::new(4, (200, 100)),
+        4,
+        (200, 100),
         1.0,
         || {},
         || {
@@ -43,7 +44,7 @@ fn a_dialog_made_in_place_of_another_has_its_field_edit_with_the_keyboard() {
             }],
         });
         dialog.input(&drawn.own);
-        dialog.frame().expect("the dialog draws");
+        dialog.frame();
         dialog.ime(&layer).is_some()
     };
     let mut first = dialog(&root);

@@ -65,7 +65,7 @@ fn a_fullscreen_dock_tab_covers_everything_and_returns_to_its_pane() {
     let docked = harness.rect(harness.find("content.2"));
     let over_bar = harness.center(harness.find("bar"));
 
-    layout.enter_fullscreen(&2, None);
+    layout.enter_fullscreen(&2);
     harness.settle();
     assert_eq!(layout.fullscreen(), Some(2));
     assert_eq!(

@@ -11,8 +11,8 @@ use beui_dock::{
     DockHostSlot, DockHosted, DockJoin, DockRequest, DockSnap, DockWindowPlace,
 };
 use beui_dock_state::{
-    DockAlign, DockEdge, DockFullscreen, DockMode, DockSpec, DockSpecNode, DockState, GroupId,
-    LeafId, TabId, joined_host, joined_key,
+    DockEdge, DockMode, DockSpec, DockSpecNode, DockState, GroupId, LeafId, TabId, joined_host,
+    joined_key,
 };
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::*;
@@ -22,13 +22,13 @@ use beui_view::types::{Color, Modifiers, Pos2, Rect};
 
 use super::dialog::{DialogParts, DockDialogHandle, DockDialogSheetHandle};
 use super::{
-    BarCovers, BarFloats, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle,
-    DockChromeHandle, DockConfig, DockCurves, DockGripHandle, DockPreviewHandle,
-    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
-    DockTabHandle, DockTabKeys,
+    BarCovers, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle,
+    DockConfig, DockCurves, DockGripHandle, DockPreviewHandle, DockSplitterHandle, DockStackHandle,
+    DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle, DockTabKeys,
 };
 use beui_components_unstyled::PopupHandle;
-pub use manager::{DockArea, DockWindowActions, holding_area};
+pub(crate) use manager::holding_area;
+pub use manager::{DockArea, DockWindowActions};
 use snap::Snapped;
 
 #[derive(PartialEq)]
@@ -130,12 +130,12 @@ pub struct DockHostLayout {
     mode: Signal<DockMode>,
     covers: Signal<BarCovers>,
     attention: Signal<(u64, Option<TabId>)>,
-    floats: Signal<BarFloats>,
     covered: Signal<bool>,
     reveal: super::reveal::BandReveal,
     area: Signal<Rect>,
     snaps: Signal<HashMap<TabId, Snapped>>,
     areas: Signal<Vec<DockArea>>,
+    pointed: Signal<Option<u32>>,
     cleared: Signal<Option<Vec<TabId>>>,
     declared: Signal<Option<Rc<Declared>>>,
     /// What each declared tab says of itself, on a signal of its own, so one renamed derives
@@ -194,12 +194,12 @@ impl DockHostLayout {
             mode: create_signal(DockMode::Tiled),
             covers: create_signal(BarCovers::default()),
             attention: create_signal((0, None)),
-            floats: create_signal(BarFloats::default()),
             covered: create_signal(false),
             reveal: super::reveal::BandReveal::new(),
             area: create_signal(Rect::ZERO),
             snaps: create_signal(HashMap::default()),
             areas: create_signal(Vec::new()),
+            pointed: create_signal(None),
             cleared: create_signal(None),
             declared: create_signal(None),
             tabs: KeyedStore::new(),
@@ -253,18 +253,8 @@ impl DockHostLayout {
         self.reveal.amount(edge)
     }
 
-    /// Where the dock bars floating over this place are, in the dock's coordinates, so the owner can keep
-    /// toasts and the like clear of them.
-    pub fn over_bars_rect(&self, edge: DockEdge, align: DockAlign) -> Option<Rect> {
-        self.floats
-            .with(|floats| floats.get(&(edge, align)).copied())
-    }
-
     pub fn window_rect(&self, tab: TabId) -> Option<Rect> {
-        let rect = self.state.with(|state| {
-            let surface = state.find(standing_in(state, tab))?.surface;
-            state.window_rect(surface)
-        })?;
+        let rect = self.own_rect(tab)?;
         Some(rect.translate(self.area.get().min.to_vec2()))
     }
 
@@ -284,11 +274,11 @@ impl DockHostLayout {
     }
 
     pub fn fullscreen(&self) -> Option<TabId> {
-        Some(self.state.with(DockState::fullscreen)?.tab)
+        self.state.with(DockState::fullscreen)
     }
 
-    pub fn enter_fullscreen(&self, tab: TabId, area: Option<Rect>) {
-        self.edit(|state| state.set_fullscreen(Some(DockFullscreen { tab, area })));
+    pub fn enter_fullscreen(&self, tab: TabId) {
+        self.edit(|state| state.set_fullscreen(Some(tab)));
     }
 
     pub fn leave_fullscreen(&self) {
@@ -378,7 +368,7 @@ impl DockHostLayout {
                     self.reconcile(&structure);
                 }
             }
-            DockRequest::Fullscreen(Some((tab, area))) => self.enter_fullscreen(tab, area),
+            DockRequest::Fullscreen(Some(tab)) => self.enter_fullscreen(tab),
             DockRequest::Fullscreen(None) => self.leave_fullscreen(),
             DockRequest::PlaceBar(bar, Some(placement)) => {
                 self.edit(|state| state.set_bar_placement(bar, placement));
@@ -425,6 +415,9 @@ impl DockHostLayout {
         let covers = self.covers.get();
         let above = self.inner().bars_hosted.get();
         let windows = self.window_places();
+        let corner = self.display(0).map_or(Pos2::ZERO, |area| area.screen.min);
+        let area = self.area.get().translate(-corner.to_vec2());
+        let pointed = self.pointed.get();
         let (calls, called) = self.attention.get();
         self.state.with(|state| {
             let mut shared = state.clone();
@@ -449,14 +442,15 @@ impl DockHostLayout {
                     .copied()
                     .filter(|tab| state.is_shown(*tab, mode))
                     .collect(),
-                fullscreen: state.fullscreen().map(|shown| shown.tab),
+                fullscreen: state.fullscreen(),
                 mode,
                 covers: covers
                     .iter()
                     .map(|((tab, ..), rect)| (*tab, *rect))
                     .collect(),
-                area: Some(self.area.get()),
+                area: Some(area),
                 windows,
+                pointed,
                 called: called.map(|tab| (tab, calls)),
                 state: shared,
             }
@@ -877,10 +871,10 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 bar_band,
                 covers: layout.covers,
                 attention: layout.attention,
-                floats: layout.floats,
                 covered: layout.covered,
                 reveal: layout.reveal,
                 area: layout.area,
+                areas: layout.areas,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
                     hosted: create_memo(move || bars_hosted.get()),
@@ -1044,6 +1038,11 @@ pub fn DockHost(
         });
     });
     create_effect(move || layout.refresh_dialogs());
+    let areas = create_memo(move || layout.areas());
+    create_effect(move || {
+        areas.track();
+        untrack(|| layout.snap_again());
+    });
     let hosted = create_memo(move || Some(layout.hosted_now()));
     let bars = bars.or_else(|| use_context::<BarsAbove>().map(|above| above.0));
     if let Some(bars) = &bars {

@@ -29,7 +29,8 @@ Guides:
 - projects/be3/guides/frozen_formats.md: that no saved format is frozen yet, and how to freeze one later: the rules, and the tests that would hold it
 - projects/be3/guides/hosting.md
 - projects/be3/guides/desktop.md: be-host as a desktop, what every host shares: the `be3:desktop` package, DesktopHost and the mailbox, program windows as tabs, displays as one space, a shell that stops
-- projects/be3/guides/desktop/shell.md: the desktop app: its bars per display, the Status bar and Quick settings, the Apps panel, window chips, window keys
+- projects/be3/guides/desktop/shell.md: the desktop app: its bars per display, the Status bar and Quick settings, the Apps panel, window chips
+- projects/be3/guides/desktop/window_manager.md: the window manager be-host's root runs over a session's windows, tabs and bars: window keys, the switcher, displays, bands that hide
 - projects/be3/guides/desktop/linux.md: the Linux host: running it windowed or as a login session (`BEUI_PLATFORM=drm`), where the code is, displays and outputs, files opened in programs
 - projects/be3/guides/desktop/wayland.md: be-host-wayland, the compositor: program windows, input, keyboard layouts and the on-screen keyboard, cursors, frame pacing, X11 programs, clipboard
 - projects/be3/guides/desktop/login_session.md: the Linux login session: installing it, the log, panics, screens turning off, switching terminals, power and logging out, the lock screen, rotation and pointing devices, input remaps

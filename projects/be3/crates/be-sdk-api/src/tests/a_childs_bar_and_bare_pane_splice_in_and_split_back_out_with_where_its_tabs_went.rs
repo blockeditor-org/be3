@@ -16,6 +16,7 @@ fn barred() -> DockDeclaration {
             align: DockAlign::Center,
         }),
         size: Vec2 { x: 200.0, y: 32.0 },
+        open: false,
         pane: None,
     });
     declaration
@@ -88,6 +89,7 @@ fn a_childs_bar_and_bare_pane_splice_in_and_split_back_out_with_where_its_tabs_w
         restored: 0,
         area: None,
         windows: Vec::new(),
+        pointed: None,
         called: None,
     };
     round_trips(&hosted);

@@ -29,7 +29,7 @@ fn a_finger_or_pen_handed_to_the_placer_goes_on_there_from_where_it_went_down() 
         let mut router = Router::new(ROOT);
         router.route(&test, step(0, 250.0));
         router.route(&test, step(1, 260.0));
-        let handed = router.hand_over(&test, EDITOR);
+        let handed = router.hand_over(&test, EDITOR, CANVAS);
         assert_eq!(inputs_for(&handed, EDITOR), [Input::PointersCancelled]);
         assert_eq!(
             inputs_for(&handed, CANVAS),
@@ -37,6 +37,9 @@ fn a_finger_or_pen_handed_to_the_placer_goes_on_there_from_where_it_went_down() 
         );
         let released = router.route(&test, step(2, 270.0));
         assert_eq!(inputs_for(&released, CANVAS), [in_canvas(step(2, 170.0))]);
-        assert!(router.hand_over(&test, EDITOR).is_empty(), "none is held");
+        assert!(
+            router.hand_over(&test, EDITOR, CANVAS).is_empty(),
+            "none is held"
+        );
     }
 }

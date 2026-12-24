@@ -60,7 +60,6 @@ fn anchored_report(screen: ScreenId, placement: AnchoredPlacement) -> FrameRepor
         claims: Vec::new(),
         description: None,
         anchored: Some(placement),
-        work_area: None,
         laid_view: None,
         backdrop: None,
     }

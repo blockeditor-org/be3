@@ -1,10 +1,10 @@
 use std::cell::RefCell;
 
-use be_lib_ui_types::{DisplayConfig, DisplayMode};
+use be_lib_ui_types::{DisplayConfig, DisplayMode, ScreenInputState, WatchedScreen};
 use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::epaper::Epaper;
-use be_sdk_api::{HostDisplay, ScreenInputState, ScreenRegionState, ScreenSide, ScreenWallState};
-use beui_platform_drm::{DisplayControl, Monitor, Region, ScreenInput, Side, Wall};
+use be_sdk_api::HostDisplay;
+use beui_platform_drm::{DisplayControl, Monitor, ScreenInput};
 
 use super::Screen;
 
@@ -44,14 +44,7 @@ pub(crate) fn start(setup: &be_lib_window_system::app::Setup) {
     EPAPER.with(|slot| *slot.borrow_mut() = epaper);
     let input = setup.get::<ScreenInput>().cloned();
     if let Some(input) = &input {
-        let watched = input.clone();
-        let publish = move || {
-            let state = screen_input_state(watched.state());
-            be_host_base::watches::publish::<be_sdk_api::ScreenInputWatch>(&state);
-            be_host_base::host::wake();
-        };
-        publish();
-        input.watch(publish);
+        input.watch(be_host_base::host::wake);
     }
     SCREEN_INPUT.with(|slot| *slot.borrow_mut() = input);
 }
@@ -69,70 +62,18 @@ pub(crate) fn stop() {
     drop(input);
 }
 
-/// Hands the shell's walls and regions to the platform.
-pub(crate) fn run_screen_input() {
-    let Some(input) =
-        be_host_base::watches::take_calls(be_sdk_api::requested::set_screen_input).pop()
-    else {
-        return;
-    };
-    let walls = input
-        .walls
-        .into_iter()
-        .map(|wall| Wall {
-            id: wall.id,
-            display: wall.display,
-            side: match wall.side {
-                ScreenSide::Top => Side::Top,
-                ScreenSide::Bottom => Side::Bottom,
-                ScreenSide::Left => Side::Left,
-                ScreenSide::Right => Side::Right,
-            },
-            start: wall.start,
-            end: wall.end,
-        })
-        .collect();
-    let regions = input
-        .regions
-        .into_iter()
-        .map(|region| Region {
-            id: region.id,
-            rect: region.rect,
-            captures_touch: region.captures_touch,
-        })
-        .collect();
-    SCREEN_INPUT.with(|slot| {
-        if let Some(held) = slot.borrow().as_ref() {
-            held.set(walls, regions);
-        }
-    });
+/// What happened at the root's walls and regions, where the platform moves the pointer itself.
+pub(crate) fn screen_input() -> Option<ScreenInputState> {
+    SCREEN_INPUT.with(|slot| Some(slot.borrow().as_ref()?.state()))
 }
 
-fn screen_input_state(state: beui_platform_drm::ScreenInputState) -> ScreenInputState {
-    ScreenInputState {
-        walls: state
-            .walls
-            .into_iter()
-            .map(|wall| ScreenWallState {
-                id: wall.id,
-                against: wall.against,
-                pushed: wall.pushed,
-            })
-            .collect(),
-        regions: state
-            .regions
-            .into_iter()
-            .map(|region| ScreenRegionState {
-                id: region.id,
-                pointer: region.pointer,
-                touch_downs: region.touch_downs,
-                touch: region.touch,
-                lifts: region.lifts,
-                lifted: region.lifted,
-            })
-            .collect(),
-        touch_downs: state.touch_downs,
-    }
+/// Hands the root's walls and regions to the platform.
+pub(crate) fn watch_screen(watched: WatchedScreen) {
+    SCREEN_INPUT.with(|slot| {
+        if let Some(held) = slot.borrow().as_ref() {
+            held.set(watched);
+        }
+    });
 }
 
 pub(crate) fn run_epaper() {

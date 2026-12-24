@@ -34,7 +34,7 @@ fn a_region_that_captures_touch_takes_fingers_landing_in_it() {
         "a cancelled touch lifts nowhere"
     );
 
-    input.set(Vec::new(), vec![foot(false)]);
+    input.set(watched(Vec::new(), vec![foot(false)]));
     assert!(
         !input.touch_down(4, pos2(400.0, 560.0)),
         "a region that does not capture lets fingers through"

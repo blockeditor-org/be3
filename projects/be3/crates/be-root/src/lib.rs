@@ -20,6 +20,8 @@
 //!   be-host's does: its statistics and memory graph, watched only while one shows, its menu's
 //!   rows (or a sheet on a phone), and the apps it runs, each to kill or crash.
 //!
+//! - the dock the session's editor declares, the outermost, whose windows, tabs and bars it lays
+//!   out and draws over the session's view (`DOCK_LAYER`);
 //! - the session's view (core-view's `showing`): its block's editor, which its host opens and
 //!   serves, filling the window under everything else, with a notice over it
 //!   (`SESSION_NOTICE_LAYER`) while its app loads or after it stopped; one that stopped once it
@@ -182,6 +184,19 @@ pub const MENU_BUTTON: f32 = 48.0;
 /// The layer showing `SESSION_NOTICE_SURFACE` over the session's editor while it loads, or once
 /// it stopped or could not start.
 pub const SESSION_NOTICE_LAYER: LayerId = LayerId(10);
+
+/// The layer showing `DOCK_SURFACE` over the session's views while its editor declares a dock.
+pub const DOCK_LAYER: LayerId = LayerId(12);
+
+/// A surface of the root's own over every display the session shows on that beui draws the root's
+/// dock on, whose tabs, windows and bars show the session's editor's views through it.
+pub const DOCK_SURFACE: u32 = 13;
+
+/// The surface `DOCK_SURFACE` is drawn on in `window`, by the root's id for it, none for the
+/// host's own.
+pub fn dock_surface(window: Option<u64>) -> u32 {
+    window.map_or(14, |window| (1 << 30) + window as u32)
+}
 
 /// A surface of the root's own the size of the window that beui draws the session's notice on:
 /// its app loading, or why it stopped.

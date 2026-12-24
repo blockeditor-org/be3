@@ -407,7 +407,7 @@ page without a root lets it).
 The root intercepts F6 and Shift+F6 as the router's chords and moves the keyboard
 between the apps' screens as beui's `forward::cycle_focus` does
 (`Embedding::cycle_focus`: in the order the layers are drawn, skipping popups and
-layers no pointer lands on); a `Delivery` carries the modifiers held as it was
+layers no pointer lands on, with the root's dock one of them); a `Delivery` carries the modifiers held as it was
 routed, since a batch of input ends with the modifiers already released.
 
 ## Touch

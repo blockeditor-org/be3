@@ -105,6 +105,7 @@ fn a_bar_its_dock_lends_a_host_is_built_once_wherever_it_shows() {
         covers: Vec::new(),
         area: None,
         windows: Vec::new(),
+        pointed: None,
         called: None,
     }));
     test.frame(Vec::new());

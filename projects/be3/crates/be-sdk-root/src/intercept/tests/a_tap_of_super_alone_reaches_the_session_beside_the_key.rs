@@ -28,7 +28,7 @@ fn a_tap_of_super_alone_reaches_the_session_beside_the_key() {
     let pressed = keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         vec![focus(key(Key::Logo, true))],
         None,
@@ -37,7 +37,7 @@ fn a_tap_of_super_alone_reaches_the_session_beside_the_key() {
     let released = keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         vec![focus(key(Key::Logo, false))],
         None,
@@ -59,7 +59,7 @@ fn a_tap_of_super_alone_reaches_the_session_beside_the_key() {
     keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         vec![focus(key(Key::Logo, true))],
         None,
@@ -67,7 +67,7 @@ fn a_tap_of_super_alone_reaches_the_session_beside_the_key() {
     keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         vec![focus(key(Key::A, true))],
         None,
@@ -75,7 +75,7 @@ fn a_tap_of_super_alone_reaches_the_session_beside_the_key() {
     let released = keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         vec![focus(key(Key::Logo, false))],
         None,
@@ -92,7 +92,7 @@ fn a_tap_of_super_alone_reaches_the_session_beside_the_key() {
     keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         vec![focus(key(Key::Logo, true))],
         None,
@@ -100,7 +100,7 @@ fn a_tap_of_super_alone_reaches_the_session_beside_the_key() {
     let released = keys.hand(
         None,
         ROOT,
-        screen,
+        session(screen),
         Hearer::default(),
         vec![focus(key(Key::Logo, false))],
         None,

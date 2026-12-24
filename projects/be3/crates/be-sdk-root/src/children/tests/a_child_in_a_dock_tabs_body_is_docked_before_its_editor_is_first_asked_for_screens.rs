@@ -5,7 +5,7 @@ fn asked(placement: ChildPlacement) -> Child {
     let child = wanted(placement.clone());
     *child.editor.asks.borrow_mut() = Some(PlaceAsk {
         placement,
-        raster: 1.0,
+        raster: Some(1.0),
         framing: None,
         space: None,
         follows: None,
