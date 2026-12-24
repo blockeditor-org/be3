@@ -1008,7 +1008,6 @@ impl RootShell {
     /// The apps the root starts ahead of their first use (`host.warm-apps`): those it said were
     /// in use when it last ran (`frame-done.apps-in-use`), which a restored workspace most
     /// likely opens again.
-    #[cfg(not(target_arch = "wasm32"))]
     fn warm_apps(&self) -> Vec<String> {
         self.core.host_state.warm_apps().unwrap_or_default()
     }
@@ -1980,6 +1979,7 @@ impl beui::native::Program for RootShell {
             self.core.data_dir.join(be_host_root::GRANTED_FILES),
             self.device(),
             self.arguments.clone(),
+            self.warm_apps(),
             self.core.host_state.kept(Kept::Root).unwrap_or_default(),
             setup.waker.clone(),
         );
