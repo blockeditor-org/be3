@@ -54,6 +54,15 @@ writes it, to import by hand) and does each gesture twice, so
 host settled, and the longest step of any app (`longest-app-step`, in CPU time). `drive frames`
 gives the same for a gesture made by hand: ask it once before, as it starts counting anew.
 
+The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that
+only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strokes and texts, with
+pictures, notes and chess games among them): opening it first and again, panning and zooming near
+and far, drawing, adding, moving everything, undoing, a move in a game, leaving it alone for ten
+seconds, closing. Besides what `app-gestures` reports it says be-host's CPU time for each (`cpu`), its
+window's `frames` and `longest-frame`, and what be-host and each app hold. `HOST_BENCH_THINGS=N`
+does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps for each gesture, in both
+suites.
+
 ### beui
 
 - `//projects/be3/crates/beui-demo:example-open-bench -- [PAGE]` opens each demo page from its catalog row,

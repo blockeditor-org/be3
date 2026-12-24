@@ -194,6 +194,14 @@ impl Driven {
         Ok(())
     }
 
+    /// The process it runs as, while it runs as one of its own.
+    pub fn pid(&self) -> Option<u32> {
+        match &self.child {
+            Some(Running::Own(child)) => Some(child.id()),
+            _ => None,
+        }
+    }
+
     pub fn set_timeout(&mut self, timeout: Duration) {
         self.timeout = timeout;
     }

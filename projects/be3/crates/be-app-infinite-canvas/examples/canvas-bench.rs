@@ -65,13 +65,59 @@ fn shape(index: usize) -> CanvasEntity {
 }
 
 fn open(count: usize) -> BeuiTest<CanvasRoot> {
-    let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4()).in_viewport();
+    let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4())
+        .timed()
+        .in_viewport();
     let canvas = Canvas::with_entities((0..count).map(shape));
     test.hold(None, CanvasContent::new(&canvas));
     test.store().keep_history::<CanvasContent>(None);
     test.run();
     test.settle();
     test
+}
+
+/// What the process holds.
+fn resident() -> u64 {
+    let statm = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
+    let pages: Option<u64> = statm
+        .split_whitespace()
+        .nth(1)
+        .and_then(|pages| pages.parse().ok());
+    pages.unwrap_or_default() * 4096
+}
+
+/// Where the memory of an open canvas goes, and where the time of opening and closing it does.
+fn stages(count: usize) {
+    let mut held = resident();
+    let mut started = Instant::now();
+    let mut stage = |name: &str| {
+        let (now, took) = (resident(), started.elapsed());
+        be_tool_bench::time(&format!("{count}-shapes.{name}"), took);
+        println!(
+            "{name:<10} {count:>6} shapes {took:>9.2?} {:>8} bytes a shape",
+            (now as i64 - held as i64) / count as i64
+        );
+        (held, started) = (resident(), Instant::now());
+    };
+    let canvas = Canvas::with_entities((0..count).map(shape));
+    stage("model");
+    let content = CanvasContent::new(&canvas);
+    stage("content");
+    drop(canvas);
+    stage("drop-model");
+    let mut test = BeuiTest::<CanvasRoot>::editing(Uuid::new_v4())
+        .timed()
+        .in_viewport();
+    stage("empty");
+    test.hold(None, content);
+    stage("hold");
+    test.store().keep_history::<CanvasContent>(None);
+    test.run();
+    stage("run");
+    test.settle();
+    stage("settle");
+    drop(test);
+    stage("close");
 }
 
 fn world_size(count: usize) -> Vec2 {
@@ -388,6 +434,9 @@ fn main() {
             let took = started.elapsed();
             be_tool_bench::time(&format!("{count}-shapes.open"), took);
             println!("open {count:>6} shapes        {took:>8.2?}");
+        }
+        if wanted("stages") {
+            stages(count);
         }
         if wanted("pan") {
             report(

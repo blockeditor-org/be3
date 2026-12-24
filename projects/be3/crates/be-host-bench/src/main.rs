@@ -9,6 +9,7 @@ use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
 use beui_paint_snapshot::Snapshot;
 
+mod board;
 mod cores;
 mod documents;
 mod gestures;
@@ -54,6 +55,8 @@ fn main() -> ExitCode {
         [] => run(LATENCY, documents_and_devices),
         [gestures] if gestures == "gestures" => run(LATENCY, gestures::measure),
         [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
+        [board] if board == "board" => run(LATENCY, board::measure),
+        [board, latency] if board == "board" => run(latency, board::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };
     match ran {
@@ -681,6 +684,17 @@ fn longest(frames: &str, name: &str) -> Result<Duration, String> {
         })
         .map(|milliseconds| Duration::from_secs_f64(milliseconds / 1000.0))
         .ok_or_else(|| format!("frames names no frames of {name}:\n{frames}"))
+}
+
+/// How many frames or steps `frames` counts for `name`.
+fn counted(frames: &str, name: &str) -> u64 {
+    frames
+        .lines()
+        .find_map(|line| {
+            let rest = line.strip_prefix(name)?.strip_prefix(": ")?;
+            rest.split_once(" frames")?.0.parse().ok()
+        })
+        .unwrap_or_default()
 }
 
 /// The longest step of any app `frames` names.
