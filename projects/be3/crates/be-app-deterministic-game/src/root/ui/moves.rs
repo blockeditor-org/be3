@@ -63,6 +63,30 @@ pub(crate) fn rows(table: &Table) -> Vec<Row> {
 #[component]
 pub(crate) fn MoveTable(table: Memo<Table>, shown: Memo<usize>, steps: Steps) -> NodeId {
     let rows = create_memo(move || table.with(rows));
+    let turns = create_memo(move || {
+        rows.with(|rows| {
+            let cells = rows.iter().flat_map(|row| row.cells.iter().flatten());
+            cells.cloned().collect::<Vec<Cell>>()
+        })
+    });
+    // Each is named by the first turn in it, which stays as more are played.
+    let keys = create_memo(move || {
+        turns.with(|turns| turns.iter().map(|cell| cell.first).collect::<Vec<usize>>())
+    });
+    let turn = move |first: usize| {
+        turns.with(|turns| {
+            let at = turns.binary_search_by_key(&first, |cell| cell.first).ok()?;
+            Some(turns[at].clone())
+        })
+    };
+    let current = create_memo(move || {
+        let shown = shown.get();
+        turns.with(|turns| {
+            let at = turns.partition_point(|cell| cell.first < shown);
+            let cell = &turns[at.checked_sub(1)?];
+            (shown <= cell.last + 1).then_some(cell.first)
+        })
+    });
     let columns = create_memo(move || table.with(|table| table.columns.clone()));
     let count = steps.count;
     let at_start = create_memo(move || shown.get() == 0);
@@ -122,16 +146,32 @@ pub(crate) fn MoveTable(table: Memo<Table>, shown: Memo<usize>, steps: Steps) ->
                     </ListItem>
                 </ForEach>
             </List>
-            <List spacing=Space::Xs2>
-                <ForEach
-                    value={rows}
-                    fallback={move || view! {
-                        <EmptyState title="No moves yet" />
-                    }}
-                >|row: Row, index: ReadSignal<usize>|
-                    <MoveRow row index shown={shown} steps={steps} />
-                </ForEach>
-            </List>
+            <Collection
+                label="Moves"
+                item={move |first: usize| CollectionItem {
+                    label: turn(first).map(|cell| cell.text).unwrap_or_default(),
+                    ..CollectionItem::default()
+                }}
+                current
+                on_open={move |open: CollectionOpen<usize>| {
+                    if let Some(cell) = untrack(|| turn(open.key)) {
+                        steps.show(cell.last + 1);
+                    }
+                }}
+            >||
+                <CollectionTable keys>||
+                    <List spacing=Space::Xs2>
+                        <ForEach
+                            value={rows}
+                            fallback={move || view! {
+                                <EmptyState title="No moves yet" />
+                            }}
+                        >|row: Row, index: ReadSignal<usize>|
+                            <MoveRow row index />
+                        </ForEach>
+                    </List>
+                </CollectionTable>
+            </Collection>
             <Show value={ended}>
                 <Result table={table} />
             </Show>
@@ -140,7 +180,7 @@ pub(crate) fn MoveTable(table: Memo<Table>, shown: Memo<usize>, steps: Steps) ->
 }
 
 #[component]
-fn MoveRow(row: Row, index: ReadSignal<usize>, shown: Memo<usize>, steps: Steps) -> NodeId {
+fn MoveRow(row: Row, index: ReadSignal<usize>) -> NodeId {
     let number = create_memo(move || format!("{}", index.get() + 1));
     let muted = TextColor::Muted;
     view! {
@@ -150,39 +190,20 @@ fn MoveRow(row: Row, index: ReadSignal<usize>, shown: Memo<usize>, steps: Steps)
             </ListItem>
             <ForEach value={row.cells}>|cell: Option<Cell>, column: ReadSignal<usize>|
                 <ListItem grow=1.0>
-                    <MoveCell row={index} column cell shown={shown} steps={steps} />
+                    {match cell {
+                        Some(cell) => view! {
+                            <CollectionCell
+                                key={cell.first}
+                                @test_id={move || format!("game.history.{}.{}", index.get(), column.get())}
+                            />
+                        },
+                        None => view! {
+                            <Frame />
+                        },
+                    }}
                 </ListItem>
             </ForEach>
         </List>
-    }
-}
-
-#[component]
-fn MoveCell(
-    row: ReadSignal<usize>,
-    column: ReadSignal<usize>,
-    cell: Option<Cell>,
-    shown: Memo<usize>,
-    steps: Steps,
-) -> NodeId {
-    let span = cell.as_ref().map(|cell| (cell.first, cell.last));
-    let chosen = create_memo(move || {
-        let shown = shown.get();
-        span.is_some_and(|(first, last)| shown > first && shown <= last + 1)
-    });
-    let open = move || {
-        if let Some((_, last)) = span {
-            steps.show(last + 1);
-        }
-    };
-    let label = cell.map(|cell| cell.text).unwrap_or_default();
-    view! {
-        <ListRow
-            label={label}
-            selected={chosen}
-            @test_id={move || format!("game.history.{}.{}", row.get(), column.get())}
-            on_click={open}
-        />
     }
 }
 

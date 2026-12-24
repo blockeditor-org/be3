@@ -452,6 +452,9 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
   `Scroll`, so lists under headings go in one scroll, each a `Collection` with the same `current` (the demo's
   catalogue). Given an `item_size`, about how tall a row is, it builds only the rows in view (a
   board's columns).
+- Styled's `CollectionTable`: the cells of a table its children lay out, a `CollectionCell` for each
+  key, walked as a grid's tiles are. It places the cells wherever they go in the rows, so a table may
+  have headings and empty places (a game's moves). Nothing is dropped among them.
 - Styled's `CollectionGroups`: another face of `CollectionTree`, rows under headers. Its expandable
   items are headers, drawn by `header` over the whole width, and the rest rows as `CollectionList`
   shows them; it builds only the rows in view (the database's list).

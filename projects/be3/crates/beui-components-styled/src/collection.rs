@@ -1,5 +1,5 @@
 //! The faces of unstyled's `Collection`: [`Collection`] with a [`CollectionTree`], a
-//! [`CollectionGrid`] or a [`CollectionList`] in it.
+//! [`CollectionGrid`], a [`CollectionList`] or a [`CollectionTable`] in it.
 
 use std::hash::Hash;
 
@@ -26,19 +26,21 @@ use beui_view::types::{Align, Direction, TextAlign};
 mod grid;
 mod groups;
 mod list;
+mod table;
 mod tree;
 
 pub use grid::CollectionGrid;
 pub use groups::CollectionGroups;
 pub use list::CollectionList;
+pub use table::{CollectionCell, CollectionTable};
 pub use tree::CollectionTree;
 
 const OUTLINE_WIDTH: Stroke = Stroke::Hairline;
 
 /// Items addressed by their keys, which a [`CollectionTree`], a [`CollectionGrid`], a
-/// [`CollectionList`] or [`CollectionGroups`] in it shows: unstyled's `Collection`, which says how
-/// they are selected in and opened, with menus, and entries that glide aside for what is carried
-/// over them. A name is edited in the entry, and an entry that what is carried would drop into is
+/// [`CollectionList`], [`CollectionGroups`] or a [`CollectionTable`] in it shows: unstyled's
+/// `Collection`, which says how they are selected in and opened, with menus, and entries that glide
+/// aside for what is carried over them. A name is edited in the entry, and an entry that what is carried would drop into is
 /// outlined.
 #[component]
 pub fn Collection<K>(
