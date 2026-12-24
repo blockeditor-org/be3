@@ -24,7 +24,7 @@
 //! (`search-text` with its key), kept per document and head, and answers. A search runs again when an index it read moves.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     hash::{Hash as _, Hasher as _},
     ops::{Bound, Range},
     sync::{Arc, PoisonError},
@@ -77,6 +77,11 @@ const TEXTS: usize = 256;
 /// to place: it lets go of those once they are indexed, so all of a long queue would be asked for
 /// again a block at a time.
 pub(crate) const LOOKED_AT: usize = 64;
+
+/// How many blocks, and how many bytes of their text, are gathered at most before they are
+/// written to their index: each write is a commit of it, whatever it holds.
+const GATHERED: usize = 64;
+const GATHERED_TEXT: usize = 1 << 20;
 
 /// A search an owner shows: words, `"quoted phrases"`, the last word a prefix
 /// (`be_lib_search::Query::parse`), within a block's tree or everything the account views.
@@ -195,6 +200,23 @@ pub(crate) struct Settle {
     blocks: BTreeSet<Uuid>,
 }
 
+/// Blocks read for an index, a round each, and not yet written to it.
+#[derive(Default)]
+struct Gathered {
+    batch: Batch,
+    blocks: Vec<Uuid>,
+    /// Those of `blocks` read whole, to be read whole again if they are not written.
+    whole: Vec<Uuid>,
+}
+
+impl Gathered {
+    fn full(&self) -> bool {
+        let texts = self.batch.put.iter().filter_map(|put| put.text.as_ref());
+        self.blocks.len() >= GATHERED
+            || texts.map(|text| text.body.len()).sum::<usize>() >= GATHERED_TEXT
+    }
+}
+
 /// What the worker keeps for search, in `Shared::search`.
 #[derive(Default)]
 pub struct Searching {
@@ -205,6 +227,9 @@ pub struct Searching {
     /// The places of entries of each block's log the server redacted since the block was last
     /// indexed: their documents go (`log_puts`).
     redacted: HashMap<Uuid, BTreeSet<u64>>,
+    /// By index: what a round adds to while more waits for that index, and the round after the
+    /// last writes.
+    gathered: BTreeMap<Uuid, Gathered>,
     /// Indexes a batch is being written to.
     writing: HashSet<Uuid>,
     /// Roots whose index this device made, until their metadata names it.
@@ -277,6 +302,12 @@ pub struct Searching {
     /// Set by a test: no idle pass starts until it is cleared.
     #[cfg(test)]
     pub(crate) hold_idle: bool,
+    /// How many blocks were written to an index.
+    #[cfg(test)]
+    pub(crate) blocks_written: usize,
+    /// How many batches they were written in.
+    #[cfg(test)]
+    pub(crate) batches_written: usize,
     /// How many idle passes wrote a commit.
     #[cfg(test)]
     pub(crate) idle_compactions: u64,
@@ -410,7 +441,7 @@ impl Searching {
         let indexing = !self.off;
         [
             (
-                indexing && !self.dirty.is_empty(),
+                indexing && !(self.dirty.is_empty() && self.gathered.is_empty()),
                 "edits wait to be indexed",
             ),
             (
@@ -545,6 +576,7 @@ impl Searching {
     /// again once it lists what they wait on.
     pub(crate) fn indexed(&self) -> bool {
         self.dirty.is_empty()
+            && self.gathered.is_empty()
             && self.writing.is_empty()
             && self.waiting.is_empty()
             && self.parked.is_empty()
@@ -831,24 +863,13 @@ impl Searching {
         });
     }
 
-    /// Records that a batch put a block.
-    #[cfg(test)]
+    /// Records a block the index holds as it is now, for a page of a catch-up to count: only one
+    /// a pending page names, so what live edits put is not kept.
     pub(crate) fn put(&mut self, block: Uuid) {
-        self.mark_put(vec![block]);
-    }
-
-    /// Records blocks a written batch put, for a page of a catch-up to count: only those a
-    /// pending page names, so what live edits put is not kept.
-    fn mark_put(&mut self, blocks: Vec<Uuid>) {
-        for block in blocks {
-            if self
-                .settle
-                .values()
-                .flatten()
-                .any(|page| page.blocks.contains(&block))
-            {
-                self.done.insert(block);
-            }
+        self.caught.remove(&block);
+        let mut pages = self.settle.values().flatten();
+        if pages.any(|page| page.blocks.contains(&block)) {
+            self.done.insert(block);
         }
     }
 
@@ -1325,8 +1346,7 @@ async fn index(
         let state = &mut *held;
         let (graph, named) = (&state.seen.graph, &state.search.named);
         let roots_naming: HashSet<Uuid> = graph
-            .nodes()
-            .filter(|node| node.parent == Some(BlockParent::Root))
+            .below(BlockParent::Root)
             .filter_map(|node| index_of(graph, named, node.id))
             .collect();
         state.search.release_parked(
@@ -1355,7 +1375,7 @@ async fn index(
                 |block, missing| view_starts_below(graph, block, missing),
             );
         }
-        if held.search.dirty.is_empty() {
+        if held.search.dirty.is_empty() && held.search.gathered.is_empty() {
             let settles = match held.search.writing.is_empty() {
                 true => held.search.settled(),
                 false => HashMap::new(),
@@ -1428,14 +1448,13 @@ async fn index(
                 None => {}
             }
         }
-        // One block a round: asking its type for text holds up the loop, so edits and opens
-        // queued meanwhile go first and the rest wait for the next round.
-        let mut batches = batches.into_iter();
-        let first = batches.next().map(|(index, mut blocks)| {
-            kept.extend(blocks.drain(1..));
-            (index, blocks)
-        });
-        kept.extend(batches.flat_map(|(_, blocks)| blocks));
+        // What was gathered for an index is written once nothing more for it turns up.
+        let mut gathered = held.search.gathered.keys();
+        let first = match gathered.find(|index| !batches.contains_key(*index)) {
+            Some(index) => Some((*index, Vec::new())),
+            None => batches.pop_first(),
+        };
+        kept.extend(batches.into_values().flatten());
         // Blocks that left the queue make room to look at more of it.
         let more = kept.len() < taken && !held.search.dirty.is_empty();
         held.search.dirty.extend(kept);
@@ -1448,24 +1467,36 @@ async fn index(
     // The batch's task wakes the loop for the next block when it finishes.
     let moved = batches.is_some() || more;
     if let Some((index, blocks)) = batches {
-        let mut batch = Batch::default();
-        let mut put_blocks = Vec::new();
-        // Blocks read whole, read whole again if the batch is not written.
-        let mut read_whole = Vec::new();
-        // What the index holds now, read once a batch: each block's entries say which documents
+        // What the index holds now, read once a round: each block's entries say which documents
         // it answered before and which parts' text is held. An index that cannot be loaded
         // gives no entries, so each block is read whole and removes nothing.
         let content = match head_of(peer, index).await {
             Some(head) => load(peer, index, head).await.ok(),
             None => None,
         };
-        for block in &blocks {
+        let mut blocks = VecDeque::from(blocks);
+        // The blocks the index has nothing to take of.
+        let mut done = Vec::new();
+        let mut gathered = {
+            let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            held.search.gathered.remove(&index).unwrap_or_default()
+        };
+        // One block with something to write a round: asking its type for text holds up the loop,
+        // so edits and opens queued meanwhile go first and the rest wait for the next round.
+        let mut again = false;
+        while let Some(block) = blocks.pop_front() {
+            // It changed since it was gathered: written as it was before it is read again.
+            if gathered.blocks.contains(&block) {
+                blocks.push_front(block);
+                again = true;
+                break;
+            }
             let whole = shared
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .search
                 .whole
-                .remove(block);
+                .remove(&block);
             let held = match &content {
                 Some(content) => content
                     .entries_of(&PeerParts(peer), block.as_bytes())
@@ -1474,42 +1505,61 @@ async fn index(
                 None => Vec::new(),
             };
             // None: held back (a commit or part that could not be read), so not put.
-            match puts_of(peer, shared, replicas, *block, &held, whole).await {
-                Some((puts, removed)) => {
-                    batch.removed.extend(removed);
-                    // Failures count the reads in a row that failed.
-                    shared
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .search
-                        .read(*block);
-                    forget_let_go(peer, *block);
-                    put_blocks.push(*block);
-                    if whole {
-                        read_whole.push(*block);
-                    }
-                    batch.put.extend(puts);
+            let Some((put, removed)) = puts_of(peer, shared, replicas, block, &held, whole).await
+            else {
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                if whole {
+                    held.search.whole.insert(block);
                 }
-                None => {
-                    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    if whole {
-                        held.search.whole.insert(*block);
+                if held.search.read_failed(block) {
+                    let listed = held.search.caught.get(&block).copied();
+                    if let Err(error) = peer.let_go(block, listed) {
+                        eprintln!("be-host: could not keep {block} to index again: {error}");
                     }
-                    if held.search.read_failed(*block) {
-                        let listed = held.search.caught.get(block).copied();
-                        if let Err(error) = peer.let_go(*block, listed) {
-                            eprintln!("be-host: could not keep {block} to index again: {error}");
-                        }
-                        put_blocks.push(*block);
-                    }
+                    done.push(block);
                 }
+                break;
+            };
+            // Failures count the reads in a row that failed.
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .search
+                .read(block);
+            forget_let_go(peer, block);
+            if put.is_empty() && removed.is_empty() {
+                done.push(block);
+                continue;
             }
+            gathered.batch.put.extend(put);
+            gathered.batch.removed.extend(removed);
+            gathered.blocks.push(block);
+            gathered.whole.extend(whole.then_some(block));
+            break;
         }
-        let bytes = shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .search
-            .merge_bytes();
+        let bytes = {
+            let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            for block in done {
+                held.search.put(block);
+            }
+            let last = blocks.is_empty();
+            held.search.dirty.extend(blocks);
+            if gathered.blocks.is_empty() {
+                held.search.writing.remove(&index);
+                return true;
+            }
+            if !(last || again || gathered.full()) {
+                held.search.gathered.insert(index, gathered);
+                held.search.writing.remove(&index);
+                return true;
+            }
+            held.search.merge_bytes()
+        };
+        let Gathered {
+            batch,
+            blocks,
+            whole,
+        } = gathered;
         let (peer, shared, tasks_held) = (Arc::clone(peer), Arc::clone(shared), tasks.clone());
         let clock = clock.clone();
         tasks.spawn(async move {
@@ -1527,10 +1577,14 @@ async fn index(
                     // Every answer is read again, whichever index it read.
                     Ok(Some(needs_text)) => {
                         held.search.wrote(index, peer.local_head(index));
-                        for block in &put_blocks {
-                            held.search.caught.remove(block);
+                        #[cfg(test)]
+                        {
+                            held.search.blocks_written += blocks.len();
+                            held.search.batches_written += 1;
                         }
-                        held.search.mark_put(put_blocks);
+                        for block in blocks {
+                            held.search.put(block);
+                        }
                         held.search.forget_answers();
                         held.search.reread(
                             needs_text
@@ -1549,16 +1603,13 @@ async fn index(
                     }
                     // Out of reach: written on the next connection, with no error shown.
                     Err(Unwritten::Unreachable(_)) => {
-                        held.search.write_unreachable(index, put_blocks, read_whole);
+                        held.search.write_unreachable(index, blocks, whole);
                     }
                     // Queued again: what failed may not fail twice. An index that fails every
                     // write waits, and says why. Only the blocks read are: one whose commit
                     // could not be read was left out above, and its read failures count apart.
                     Err(Unwritten::Failed(error)) => {
-                        if held
-                            .search
-                            .write_failed(index, put_blocks, read_whole, clock.now())
-                        {
+                        if held.search.write_failed(index, blocks, whole, clock.now()) {
                             held.error = Some(format!("Indexing for search failed: {error}"));
                         }
                     }
@@ -1629,10 +1680,9 @@ fn will_want_index(held: &Shared, root: Uuid) -> bool {
 /// made.
 pub(crate) fn unindexed(held: &Shared) -> Vec<Uuid> {
     held.graph
-        .nodes()
+        .below(BlockParent::Root)
         .filter(|node| {
-            node.parent == Some(BlockParent::Root)
-                && node.content_type == be_block::WORKSPACE_TYPE
+            node.content_type == be_block::WORKSPACE_TYPE
                 && node.access.can_edit()
                 && !node.locked
                 && !node.metadata.contains(&SEARCH_INDEX)
@@ -2334,10 +2384,9 @@ pub(crate) fn catch_ups_due(held: &Shared, attached: bool) -> Vec<(Uuid, Uuid)> 
         return Vec::new();
     }
     held.graph
-        .nodes()
+        .below(BlockParent::Root)
         .filter(|node| {
-            node.parent == Some(BlockParent::Root)
-                && node.content_type == be_block::WORKSPACE_TYPE
+            node.content_type == be_block::WORKSPACE_TYPE
                 && node.access.can_edit()
                 && !node.locked
                 && !held
@@ -3169,8 +3218,8 @@ fn indexes(graph: &Graph, named: &HashMap<Uuid, Uuid>, within: Option<Uuid>) -> 
             },
         },
         None => graph
-            .nodes()
-            .filter(|node| node.parent == Some(BlockParent::Root) && node.access.can_view())
+            .below(BlockParent::Root)
+            .filter(|node| node.access.can_view())
             .map(|node| node.id)
             .collect(),
     };
