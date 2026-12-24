@@ -91,6 +91,7 @@ pub async fn run(group: String) -> Result<String, JsValue> {
             an_instance_granted_files_keeps_them_in_the_origin_private_file_system,
             two_live_instances_granted_the_same_files_write_and_read_each_others,
             a_second_linked_root_waits_for_the_first_to_go,
+            a_root_and_its_libraries_compile_as_they_stream,
         ],
         "root" => passed.push(a_sandbox_passes_every_check(0).await?),
         "app" => passed.push(a_sandbox_passes_every_check(1).await?),
@@ -288,6 +289,32 @@ async fn a_second_linked_root_waits_for_the_first_to_go() -> Result<String, JsVa
         format!("a linked root could not start once the first was dropped: {error}")
     })?;
     Ok("a second linked root waited for the first to go".to_owned())
+}
+
+/// The browser keeps the compiled code only of a module it compiled as it streamed, so a page that
+/// opens again compiles nothing it kept.
+async fn a_root_and_its_libraries_compile_as_they_stream() -> Result<String, JsValue> {
+    let global = js_sys::global();
+    let webassembly = js_sys::Reflect::get(&global, &"WebAssembly".into())?;
+    let compile = js_sys::Reflect::get(&webassembly, &"compile".into())?;
+    // The page fetches the libraries anew for this root.
+    js_sys::Reflect::delete_property(&global, &"be3Libraries".into())?;
+    let from_bytes = Rc::new(RefCell::new(0));
+    let counted = Rc::clone(&from_bytes);
+    let compiles: Function = compile.clone().unchecked_into();
+    let counting = Closure::<dyn Fn(JsValue) -> Result<JsValue, JsValue>>::new(move |bytes| {
+        *counted.borrow_mut() += 1;
+        compiles.call1(&JsValue::UNDEFINED, &bytes)
+    });
+    js_sys::Reflect::set(&webassembly, &"compile".into(), counting.as_ref())?;
+    let root = Root::load(BE_ROOT, holds()).await;
+    js_sys::Reflect::set(&webassembly, &"compile".into(), &compile)?;
+    root?;
+    let from_bytes = *from_bytes.borrow();
+    check(from_bytes == 0, || {
+        format!("{from_bytes} modules were compiled from their bytes")
+    })?;
+    Ok("a root and its libraries compiled as they streamed".to_owned())
 }
 
 async fn a_frame_waits_for_its_child_and_shows_it() -> Result<String, JsValue> {
