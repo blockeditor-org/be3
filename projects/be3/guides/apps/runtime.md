@@ -342,9 +342,10 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   closing, the inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
   `Root::ask_close`) and stays open; the root waits for its apps to take in the input it was handed
-  (`be_sdk_root::input_taken`), reads `saving` of the stack it reaches, asks the
-  person to discard what is not saved, if anything is, and closes the host
-  (`host-command.close`), as its menu's Close does, or says the person stays
+  (`be_sdk_root::input_taken`) and the stack it reaches to take in what they sent it
+  (`Stack::taken_in`), and closes the host (`host-command.close`) once `saving` says all is
+  saved. After a second (`CLOSE_WAIT`) it asks the person to discard what is not: it closes the
+  host all the same, as its menu's Close does, or says the person stays
   (`host-command.stay-open`), which ends what the host closed for, such as a restart. Where the
   system stops the host (SIGTERM, the end of the Windows session; be-host's `stopping`), nobody is
   left to answer: the root, told so (`close-asked.stopping`), closes the host once everything is

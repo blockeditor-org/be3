@@ -83,25 +83,31 @@ pub fn measure(settings: &Settings, server: &server::Server) -> Result<(), Strin
     }
     host.around()?;
     host.within(LONG, &["settle"])?;
+    // What was imported is indexed only as the next start lists it, so this one is closed while it
+    // indexes, and the one after shows while it does.
     host.driven().shut()?;
+    host.driven().start_again()?;
+    host.comes_back()?;
+    let started = Instant::now();
+    host.driven().shut()?;
+    be_tool_bench::time("close-as-it-indexes.closed", started.elapsed());
     let started = Instant::now();
     host.driven().start_again()?;
-    // It comes back in the folder it showed, with the canvas open.
-    host.within(LONG, &["wait", "TreeItem \"Small text\""])?;
-    host.within(LONG, &["wait", KINDS[1].1])?;
+    host.comes_back()?;
     be_tool_bench::time("restart.shown", started.elapsed());
-    // Closed while it still indexes what was imported.
-    let started = Instant::now();
-    host.driven().shut()?;
-    be_tool_bench::time("close-as-it-starts.closed", started.elapsed());
-    let started = Instant::now();
-    host.driven().start_again()?;
     host.within(LONG, &["settle"])?;
     be_tool_bench::time("restart.settled", started.elapsed());
     host.close()
 }
 
 impl Host {
+    /// Waits for it to show what it did as it closed: the folder, with the canvas open.
+    fn comes_back(&mut self) -> Result<(), String> {
+        self.within(LONG, &["wait", "TreeItem \"Small text\""])?;
+        self.within(LONG, &["wait", KINDS[1].1])?;
+        Ok(())
+    }
+
     /// Does `words` twice as the gesture `name`, with `back` after each, untimed.
     fn twice(
         &mut self,
