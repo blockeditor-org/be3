@@ -113,8 +113,8 @@ const I = {
 function goods(t, w, L) { if (FOOD.includes(t) && w > 1.9) return I.table(L); if (CLOTHES.includes(t)) return I.rail(w); if (PRINT.includes(t)) return I.bookbox(w); if (t === 'Seeds' || t === 'Candles') return I.steps(w); if (t === 'Scooters' && w > 1.1) return I.scooters(w); I.crates(w); }
 /** Paving laid along the routes, so a way through looks like one. */
 function pave(g, c, m, w = .72, y = .007) {
-  const cut = g.u ? [] : underHoles(g.p, 0).top;
-  for (const P of g.paths) { let Q = P; for (let k = 0; k < 2; k++) { const o = [Q[0]]; for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1], q = t => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), a[2]]; if (i) o.push(q(.2)); if (i < Q.length - 2) o.push(q(.8)); } o.push(Q[Q.length - 1]); Q = o; }
+  const under = g.u ? [] : underHoles(g.p, 0).top;
+  for (const P of g.paths) { const cut = g.u ? under : [...under, ...SITES.filter(s => s.p === g.p && s.cut?.some(q => q[0] === P[0][2])).map(s => s.ground)]; let Q = P; for (let k = 0; k < 2; k++) { const o = [Q[0]]; for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1], q = t => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), a[2]]; if (i) o.push(q(.2)); if (i < Q.length - 2) o.push(q(.8)); } o.push(Q[Q.length - 1]); Q = o; }
     const S2 = Q.map((q, i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * w, nz = (b[0] - a[0]) / l * w; return [[q[0] + nx, q[2] + y, q[1] + nz], [q[0] - nx, q[2] + y, q[1] - nz]]; });
     for (let i = 0; i < S2.length - 1; i++) { const [a, b] = S2[i], [d, e] = S2[i + 1]; if (Math.hypot(a[0] - d[0], a[2] - d[2]) + Math.hypot(b[0] - e[0], b[2] - e[2]) > .05) { if (cut.some(H => [a, b, d, e].some(q => sdPoly(H, q[0], q[2]) < 1.5))) polySlab([a, d, e, b].map(q => [q[0], q[2]]), 0, a[1], c, m, [], 1, null, cut); else for (const t of [[a, d, e], [a, e, b]]) sheet(t, c, m, 1); } } for (const q of [Q[0], Q[Q.length - 1]]) polySlab(Array.from({ length: 10 }, (_, i) => [q[0] + Math.sin(i * .628) * w, q[1] + Math.cos(i * .628) * w]), 0, q[2] + y, c, m, [], 1, null, cut); }
 }

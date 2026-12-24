@@ -16,6 +16,8 @@ const SITES = [], SITE_PLANS = [];
 const sitePoly = (F, x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(q => toW(F, ...q));
 /** Free distance to the ground such a place has taken. */
 const siteD = (p, x, z) => { let d = 1e9; for (const s of SITES) if (s.p === p) for (const g of [s.ground, ...s.keep || []]) d = Math.min(d, sdPoly(g, x, z)); return d; };
+/** Does such a place stand within e metres at this height? */
+const siteOver = (p, x, z, y, e = 0) => SITES.some(s => s.p === p && y > s.y0 && y < s.y1 && sdPoly(s.ground, x, z) < e);
 function planSites() { for (const plan of SITE_PLANS) plan(); }
 /** Each stands in the numbers of the nearest tower like a small house, so this comes after the houses. */
 function numberSites(n) { for (const s of SITES) { s.near = towerAt(s.p, ...s.gates[0]); s.no = (n.get(s.near) || 0) + 1; n.set(s.near, s.no); } }
@@ -67,7 +69,7 @@ function siteNet(p, N) {
     for (const w of s.ways) { const [a, b, mid] = typeof w === 'string' ? w.split(' ') : w, A = M9[a], Z = M9[b]; link(A, Z, { pts: [[A.x, A.y, A.z], ...(mid || []).map(q => W(...q)), [Z.x, Z.y, Z.z]] }); } }
 }
 const sitePlaces = () => SITES.filter(s => s.nodes).map(s => ({ p: s.p, out: 1, type: s.type, site: s, slots: s.spots }));
-/** Tie the places in there to its ways: to the nearest node in sight on the same floor, swimmers to the edge of their pool. */
-function tieSite(pl) { const s = pl.site, N = NET[pl.p]; for (const q of pl.slots) { q.n = -1; const L = Object.values(s.net).filter(n => Math.abs(n.y - q.y) < (q.k === 'swim' ? 1.5 : .35)).map(n => [Math.hypot(n.x - q.x, n.z - q.z), n]).sort((a, b) => a[0] - b[0]); for (const [l, n] of L) if (l < 9 && N.on[n.i] && (q.k === 'swim' || clearBelow(s, [q.x, q.z], [n.x, n.z], n.y))) { q.n = n.i; q.ac = l; break; } } }
+/** Tie the places in there to its ways: to the nearest node in sight on the same floor. Swimmers step in from a node at the edge of their pool, whose name begins with rim. */
+function tieSite(pl) { const s = pl.site, N = NET[pl.p]; for (const q of pl.slots) { q.n = -1; const L = Object.entries(s.net).filter(([k, n]) => k.startsWith('rim') === (q.k === 'swim') && Math.abs(n.y - q.y) < (q.k === 'swim' ? 1.5 : .35)).map(([, n]) => [Math.hypot(n.x - q.x, n.z - q.z), n]).sort((a, b) => a[0] - b[0]); for (const [l, n] of L) if (l < 9 && N.on[n.i] && (q.k === 'swim' || clearBelow(s, [q.x, q.z], [n.x, n.z], n.y))) { q.n = n.i; q.ac = l; break; } } }
 /** Who works at the spot put down last, one early and one late. */
 const siteJob = title => { SPOTS[SPOTS.length - 1].job = title; };
