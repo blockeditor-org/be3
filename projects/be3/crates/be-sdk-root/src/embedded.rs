@@ -396,7 +396,7 @@ struct State {
     /// The screens the root asks for (`Embedded::show`), without the windows it floats.
     asked: Vec<ScreenRequest>,
     /// The places of its screens it is told nothing of for now (`Embedding::place_carried`).
-    places: HeldPlaces,
+    places: HeldPlaces<Vec<ScreenRequest>>,
     /// The windows the app opened from a screen asked with windows, which the root floats
     /// (`floating`), bottom first: each asked for besides `asked`.
     floating: Vec<Floating>,
@@ -1675,7 +1675,8 @@ impl Embedded {
     pub(crate) fn hold_places(&self, held: bool) {
         let mut state = self.state.borrow_mut();
         let follows = !state.anchored.is_empty();
-        if state.places.hold(held, follows) {
+        let State { places, run, .. } = &mut *state;
+        if places.hold(held, follows, &run.screens) {
             state.send_screens();
         }
     }
@@ -2675,8 +2676,8 @@ impl State {
             return;
         }
         let only_moved = only_moved(&self.run.screens, &screens);
-        self.run.screens = screens;
-        if !(only_moved && self.places.keep(!self.anchored.is_empty())) {
+        let before = std::mem::replace(&mut self.run.screens, screens);
+        if !(only_moved && self.places.keep(!self.anchored.is_empty(), before)) {
             self.send_screens();
         }
     }
@@ -4152,30 +4153,36 @@ fn frames_kept(
 }
 
 /// Whether an app hears of its screens' places as they move, or only once what moves them is let
-/// go, and whether it is owed one it did not hear of.
+/// go, and the places it last heard of, while they have been elsewhere since.
 #[derive(Default)]
-struct HeldPlaces {
+struct HeldPlaces<P> {
     held: bool,
-    owed: bool,
+    heard: Option<P>,
 }
 
-impl HeldPlaces {
+impl<P: PartialEq> HeldPlaces<P> {
     /// Holds its places back, or no longer: whether it is told now of where they went, which one
-    /// that `follows` them (with a view anchored to one) always is.
-    fn hold(&mut self, held: bool, follows: bool) -> bool {
+    /// that `follows` them (with a view anchored to one) always is. Let go of where it
+    /// heard they were, it has nothing to hear.
+    fn hold(&mut self, held: bool, follows: bool, now: &P) -> bool {
         self.held = held;
-        self.owed && (!held || follows)
+        if held && !follows {
+            return false;
+        }
+        self.heard.take().is_some_and(|heard| heard != *now)
     }
 
-    /// Whether places that just changed are kept from it, and owed.
-    fn keep(&mut self, follows: bool) -> bool {
+    /// Whether the change of its screens' places from `before` is kept from it.
+    fn keep(&mut self, follows: bool, before: P) -> bool {
         let kept = self.held && !follows;
-        self.owed |= kept;
+        if kept {
+            self.heard.get_or_insert(before);
+        }
         kept
     }
 
     fn sent(&mut self) {
-        self.owed = false;
+        self.heard = None;
     }
 }
 
@@ -4195,17 +4202,18 @@ pub(crate) fn place_carried<P>(
     hold(placer, carries());
 }
 
-/// Whether `now` asks for the screens `before` did, but for where they are.
+/// Whether `now` asks for the screens `before` did, but for where they are and where what each
+/// hangs its frame menu from is.
 fn only_moved(before: &[ScreenRequest], now: &[ScreenRequest]) -> bool {
     let mut both = before.iter().zip(now);
     before.len() == now.len()
         && both.all(|(before, now)| {
-            let anchor_space = before.anchor_space;
-            *before
-                == ScreenRequest {
-                    anchor_space,
-                    ..now.clone()
-                }
+            let mut now = now.clone();
+            now.anchor_space = before.anchor_space;
+            if let (Some(before), Some(now)) = (&before.frame, &mut now.frame) {
+                now.anchor = before.anchor;
+            }
+            *before == now
         })
 }
 
