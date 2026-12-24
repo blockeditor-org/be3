@@ -1,8 +1,5 @@
 # Layout as one shared tree
 
-Depends on: projects/be3/plans/host_as_platform_adapter.md, step 43 (the surface as a grant), which
-reworks the same parts of be-sdk-root and be-sdk-app-host.
-
 Every app gets the system's tabs, tool bars, panels, windows and popups, through one API that
 serves every way they are used: a desktop whose windows are tabs (several windows in one
 floating pane, or split side by side like a tiling window manager, arranged with the mouse), an
