@@ -73,6 +73,12 @@ scenario is a file of its own beside `gestures.rs`, made of `Host::gesture`, `tw
 does, not for its speed. No scenario lives in the desktop yet: `app-gestures` leaves everything it
 opened alone for a minute, and goes through no session of a person.
 
+The suite's `app-drags` (`host-bench drags`) drags a tab along its bar, into a split, home, to a window
+and onto a further display, a window by its title bar and the splitter, with a mouse and a finger, 90
+moves at 60 a second. For each it says the median and longest frame of a move, the frames and root passes
+a move took, each app's steps during the moves and after the drop, the drop's longest frame and how long
+until all is at rest (`drop.whole`, the spring's glide included), and be-host's CPU time.
+
 The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that
 only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strokes and texts, with
 pictures, notes and chess games among them): opening it first and again, panning and zooming near

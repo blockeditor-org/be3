@@ -45,9 +45,8 @@ longest step and frame, the frames drawn, the CPU it took, and the wakeups in a 
    near to far, draw, add, move many, play a game in it while the rest stands still. What is out of view
    costs nothing, so each action costs the same at 100, 10,000 and 100,000 things.
 
-Dragging a tab about and docking it has not been measured yet: a drag's frames draw the dock and what is
-dragged, no app lays out or draws until something it shows changed its size, and a drop is whole in one
-frame.
+A drag's frames draw the dock and what is dragged, no app lays out or draws until something it shows
+changed its size, and a drop is whole in one frame.
 
 ## Measured
 
@@ -100,6 +99,11 @@ threads together. Small is 1 KB of text, 100 shapes, 20 rows, 20 messages or 10 
 - Closed in the first second of that, it was gone after 252–1,177.
 - Left alone for a minute with nine tabs open, it drew 90–96 frames, its threads woke 328–346 times and it
   spent 301–307 of CPU time.
+- A tab carried over a large text and a canvas, 90 moves: a move's frame took 3 (median), and the longest,
+  as it is lifted, 9–18. The longest frame of its drop took 18–24, a text laid out at its new width; one
+  that misses the frame shows at its old width until the next.
+- The splitter moved between two texts: a move's frame took 15 (median), 19 at the longest: both are laid
+  out and the layout is saved each move.
 
 A phone's window, on a small account of notes (`phone` in projects/be3/guides/performance.md). It runs on the
 same VM, so it stands for how much work each thing is and not for a phone's speed.
