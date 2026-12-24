@@ -15,7 +15,7 @@ const mkFrame = (x, z, a) => ({ x, z, a, c: Math.cos(a), s: Math.sin(a) }), F_WO
 const toW = (F, x, z) => [F.x + x * F.c + z * F.s, F.z - x * F.s + z * F.c], toL = (F, x, z) => { const u = x - F.x, v = z - F.z; return [u * F.c - v * F.s, u * F.s + v * F.c]; };
 /** Everything that is built knows what it is called: named(...) wraps a builder, piece(...) names a few lines. The outermost name counts as the object; the mesher notes where each one begins, which is what pointing at things and the overlap checks go by. */
 let TAG = '', TAGN = 0, TAGK = 0, TAGC = 0;
-const piece = (k, fn) => { const t = TAG, n = TAGN, q = TAGK; TAGK = ++TAGC; if (!t) TAGN = TAGK; TAG = t ? t + ', ' + k : k; const r = fn(); TAG = t; TAGN = n; TAGK = q; return r; }, named = (k, fn) => (...a) => piece(k, () => fn(...a));
+const piece = (k, fn) => { const t = TAG, n = TAGN, q = TAGK; TAGK = ++TAGC; if (!t) TAGN = TAGK; TAG = t ? t + ', ' + k : k; const r = fn(); TAG = t; TAGN = n; TAGK = q; return r; }, NAMED = new Set(), named = (k, fn) => { NAMED.add(k); return (...a) => piece(k, () => fn(...a)); };
 class Mesher {
   constructor(cap = 4096) { this.marks = []; this.mk = -1; this.cap = cap; this.nv = 0; this.ni = 0; this.p = new Float32Array(cap * 3); this.n = new Int8Array(cap * 4); this.c = new Uint8Array(cap * 4); this.r = new Float32Array(cap); this.i = new Uint32Array(cap * 2); }
   room(v, i) {

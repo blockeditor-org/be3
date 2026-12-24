@@ -17,6 +17,7 @@
     {"name": "sites-walk", "file": "player/sites.js"},
     {"name": "lifts", "file": "player/lifts.js"},
     {"name": "my-hands", "file": "player/hands.js"},
+    {"name": "fixtures", "file": "player/fixtures.js"},
     {"name": "crowd", "file": "player/crowd.js"},
     {"name": "together", "file": "player/together.js"},
     {"name": "stairs-0", "file": "player/stairs.js", "args": ["part=0"]},

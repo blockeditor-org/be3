@@ -56,7 +56,16 @@ function busyWith(c, q, S, amp, t, m, does, x, y, z, yaw) {
   if (S.k === 'stock') { CHORE.list(c, t); return true; } if (S.k === 'tend' || S.k === 'oxy' || S.k === 'gauge') { CHORE[nth(c, t, 15, 5) < 2 ? 'list' : 'valve'](c, t); return true; } if (S.k === 'nurse') { CHORE.list(c, t); return true; } if (S.k === 'teach') { CHORE.teach(c, t); return true; } return false;
 }
 /** Everything the hands do this moment, after the body has taken its stance: first what is owed to somebody else, then what is carried, then the work. */
+/** Locked doors near the player, and the card everybody holds to the reader on their way in. */
+const TAPS = [];
+function tapsIn(c, x, y, z, yaw, hold) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw); for (const d of TAPS) {
+    if (Math.abs(d.y - y) > 1) continue; const a = Math.cos(d.a), b = Math.sin(d.a), side = ((x - d.x) * b + (z - d.z) * a) * -d.lk.side, along = (x - d.x) * a - (z - d.z) * b; if (side < .1 || side > 1.5 || Math.abs(along) > 1.1 || sn * b * d.lk.side + cs * a * d.lk.side < .5) continue;
+    const o = d.lk.at ?? d.w / 2 + .28, n = -d.lk.side * (d.lk.off ?? .075), X = d.x + a * o + b * n - x, Z = d.z - b * o + a * n - z, u = X * cs - Z * sn, v = X * sn + Z * cs, k = u > 0 && hold !== 'bag' ? 1 : 0, on = between01(side, 1.5, 1) * between01(side, .1, .45); if (v < .05 || on <= 0) continue; const r = Math.min(1, .5 / Math.hypot(u, v));
+    const i0 = k ? 8 : 4; for (let i = i0; i < i0 + 4; i++) OLD[i] = TARGET[i]; armTo(k, tall(c), u * r, v * r, 1.1 * (1 - .1 * (1 - r)), .2); for (let i = i0; i < i0 + 4; i++) TARGET[i] = lerp(OLD[i], TARGET[i], on); give(c, 'card', k); return true;
+  } return false;
+}
 function hands(c, q, S, hold, amp, t, m, does, x, y, z, yaw, near) {
-  c.toolN = 0; if (amp < -1.05 || c.gift > game.time && takingFrom(c, x, y, z, yaw)) return; let taken = false; if (S && lapse < 9) { const o = S.o; if (o && near) { const d = dealNow(o); if (d) { if (S === o.staff && !(does & DOES.off)) { if (d.spot === o.buy) { o.show9 = d.shelf; taken = dealing(c, d, 1, x, y, z, yaw); } } else if (d.c === c && d.spot === S) taken = dealing(c, d, 0, x, y, z, yaw); } } }
+  c.toolN = 0; if (amp < -1.05 || c.gift > game.time && takingFrom(c, x, y, z, yaw)) return; let taken = false; if (!S && near && TAPS.length && hold !== 'crate' && hold !== 'basket' && lapse < 9) tapsIn(c, x, y, z, yaw, hold); if (S && lapse < 9) { const o = S.o; if (o && near) { const d = dealNow(o); if (d) { if (S === o.staff && !(does & DOES.off)) { if (d.spot === o.buy) { o.show9 = d.shelf; taken = dealing(c, d, 1, x, y, z, yaw); } } else if (d.c === c && d.spot === S) taken = dealing(c, d, 0, x, y, z, yaw); } } }
   if (carrying(c, q, hold, amp, taken)) taken = true; if (!near || taken || c.baby || talk && talk.c === c || !S) return; busyWith(c, q, S, amp, t, m, does, x, y, z, yaw);
 }

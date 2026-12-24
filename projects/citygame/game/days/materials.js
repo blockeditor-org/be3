@@ -5,8 +5,8 @@ const SPARES = { Cobbler: 'soles', Tailor: 'cloth', Suits: 'cloth', Hats: 'felt'
 const LOOKS9 = { soles: 0x6b4a34, cloth: 0x2f6f8f, felt: 0xb8452f, 'metal parts': 0xaab4b8, glass: 0x9fd3df, cane: 0xd9b877, wax: 0xf3e3b4, jars: 0x7fb0a0 };
 const PODS = { n: 24, dock: 2, trip: 95, extra: 4 }, SHIP = { comes: 9, goes: 17 }, HAULS = []; // one pod an hour; a trip takes so many seconds; that much more ore a pod than the city needs
 /** One round of a storekeeper: a crate to a workshop and the worn parts back. Shops that were seldom called at come first. */
-function haulParts(c, t, cur, go, stay) {
-  let best = null, bw = 0; for (const o of OUTS) { if (!SPARES[o.shop] || !o.crew.length || o.buy.n < 0 || o.pl.p !== cur.pl.p || (o.hauls || 0) > 1) continue; const d = between(cur, o.buy), w = 1 / (120 + d) / (1 + (o.hauls || 0) * 6); if (d > 420 || w <= bw || !isOpen(o, t() + d / WALK + 6) || !free(o.buy, t() + d / WALK - 14, t() + d / WALK + 24)) continue; bw = w; best = o; }
+function haulParts(c, t, cur, go, stay, until) {
+  let best = null, bw = 0; for (const o of OUTS) { if (!SPARES[o.shop] || !o.crew.length || o.buy.n < 0 || o.pl.p !== cur.pl.p || (o.hauls || 0) > 1) continue; const d = between(cur, o.buy), w = 1 / (120 + d) / (1 + (o.hauls || 0) * 6); if (d > 520 || t() + d / WALK * 2.6 + 40 > until || w <= bw || !isOpen(o, t() + d / WALK + 6) || !free(o.buy, t() + d / WALK - 14, t() + d / WALK + 24)) continue; bw = w; best = o; }
   if (!best || !isOpen(best, t() + 8)) return false; const S = c.segs, i0 = S.length; if (!go(best.buy, 7, 'delivering')) return false; const seg = S[S.length - 1]; let ok = false; for (let i = 0; i < 40 && !ok; i++) if (!(ok = go(c.job.s, 9, 'at work'))) stay(4, S[S.length - 1].act); if (!ok) return true;
   best.hauls = (best.hauls || 0) + 1; for (let i = i0; i < S.length; i++) if (S[i].a) S[i].hold = 'crate'; HAULS.push({ c, o: best, store: c.job.s.pl, seg, out: S[i0], end: S[S.length - 1], n: 0 }); return true;
 }

@@ -2,9 +2,9 @@
 clk = 11 * HOUR; camera = { position: new THREE.Vector3(), aspect: 1.6 };
 const sum = K => ACCTS.filter(a => K.includes(a.kind)).reduce((s, a) => s + level(a), 0), books = () => [sum("fs"), sum("m"), sum("dw"), bookRows(BOOK).pop()[1], bookRows(COINS).pop()[1], bookRows(THINGS).pop()[1]].join(" "), start = books();
 crowdNow.seen = []; for (const c of PEOPLE) { const q = c.segs.findIndex(q => q.t0 <= clk && q.t1 > clk); c.i = Math.max(0, q); c.T = clk; }
-const stand = (g, y = .9) => { P.x = g.x; P.z = g.z + 1; P.y = g.y - y; camera.position.set(g.x, g.y + .7, g.z + 1); P.yaw = 0; P.pitch = Math.atan2(-.7, 1); }, spots = []; goodsNear = function* () { yield* spots; }; globalThis.castRay = () => null;
+const stand = (g, y = .9) => { P.x = g.x; P.z = g.z + 1; P.y = g.y - y; camera.position.set(g.x, g.y + .7, g.z + 1); P.yaw = 0; P.pitch = Math.atan2(-.7, 1); }, spots = []; goodsNear = function* () { yield* spots; }; globalThis.castRay = () => null; hintBelow = () => null;
 const settleHands = () => { for (let i = 0; i < 200; i++) { drawMyHands(.03); } }, shelves = PLACES.flatMap(p => (p.slots.goods || []).map(s => [s, s])), meet = (k, f) => { const L = shelves.filter(([s]) => s.k === k && f(s)); spots.length = 0; if (L.length) { spots.push(L[L.length >> 1]); stand(spots[0][0]); } return L.length; }, did = [];
-goodBalls = goodBoxes = { count: 0, cap: 0 }; drawTag9 = () => { };
+goodBalls = goodBoxes = { count: 0, cap: 0 }; drawTag9 = runFixtures = () => { };
 lookAhead(); ok("the purse is filled from the city's money", level(ME.w) === PURSE && books() === start, books());
 did.push(meet("show", s => s.o?.food && !s.o.cafe && s.i < level(s.o.f))); let a = lookAhead(); ok("fruit on a shelf can be bought", a?.do === "buy", a?.say); let n = level(a.o.f); myHands(); settleHands(); ok("it is in the hand, paid for, and gone from the shelf", mine.what === "fruit" && level(ME.w) === PURSE - 2 && level(a.o.f) === n - 1 && books() === start, mine.tag);
 eat(); settleHands(); ok("once eaten the peel is left", mine.what === "peel" && level(ME.f) === 0 && level(ME.s) === 1 && books() === start);

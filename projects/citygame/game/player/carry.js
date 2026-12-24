@@ -43,7 +43,7 @@ function lookAhead() {
     else if (s.k === 'crate' && s.farm && has(s.farm.f, 8)) { const w = reachOf(E, g.x, g.y + .15, g.z, 2.4, .28); if (w === null || w >= bd) continue; bd = w; best = { do: 'lift', farm: s.farm, g, say: 'carry this crate to a shop' }; }
     else if (s.k === 'worn' && s.o?.th && !s.o.th[2] && s.c < level(s.o.b)) { const w = reachOf(E, g.x, g.y + .05, g.z, 2.3, .16); if (w === null || w >= bd) continue; bd = w; const k = mine.work?.s === s ? mine.work.n : 0; best = { do: 'mend', s, g, o: s.o, say: k ? `keep going (${k} of 6)` : `help: this ${s.o.th[1]} has to be ${s.o.th[8]}` }; }
   }
-  return best;
+  return best || (mine.poke || who || atDoor || hintBelow() ? null : fixtureAhead(E));
 }
 const farmOf = s => s.farm9 ??= FARMS.find(f => f.pl.slots.goods?.includes(s)) || 0;
 /** How ripe a plant is, from 0 to 1, also after the player has picked it. */
@@ -72,6 +72,7 @@ function myHands() {
   else if (a.do === 'scrap') { const to = a.to, c = a.c; if (c) c.gift = game.time + 1.6; letGo(c ? handsOf(c) : at, () => { slip(ME.s, to, 1); shelfT.t = 0; if (c) answer(c, 'That goes back to the farms. Thank you.'); }); }
   else if (a.do === 'give') { const c = a.c; c.gift = game.time + 1.6; letGo(handsOf(c), () => { slip(ME.f, c.f, 1); FED.push({ c, t: clk + 14 }); answer(c, ['For me? That is kind of you.', 'Oh, thank you! I was getting hungry.', 'Thank you. I will eat it on the way.', 'You shouldn’t have. Thank you.'][c.id % 4]); }); }
   else if (a.do === 'put') { const { what, n, th, tag } = mine, [x, y, z] = a.at, yaw = P.yaw, room = disp.room || 0; letGo(a.at, () => { LEFT9.push({ what, n, th, tag, x, y, z, yaw, room }); sound.burst(180, .1, .2); }); }
+  else if (a.do === 'use') runFixture(a);
   else if (a.do === 'switch') { pokeAt(...at); throwSwitch(a.pl); }
   else if (a.do === 'mend') mend(a); return true;
 }
@@ -100,7 +101,7 @@ function drawMyHands(dt) {
   if (mine.what) {
     if (mine.bite) { mine.bite += dt / 2.6; const n = Math.floor(mine.bite * 3); if (n !== mine.bites) { mine.bites = n; sound.burst(1500, .1, .2); } if (mine.bite >= 1) { mine.bite = 0; slip(ME.f, ME.s, 1); mine.what = 'peel'; mine.tag = 'A farm or any food shop takes it for compost'; } }
     const h = holdAt(), k = ease(mine.k), p = mine.from ? h.map((v, j) => lerp(mine.from[j], v, k)) : h; if (mine.what === 'crate') { const c = Math.cos(P.yaw), s = Math.sin(P.yaw); for (const g of [-1, 1]) limb([camera.position.x + c * g * .3 + s * .1, camera.position.y - .5, camera.position.z - s * g * .3 + c * .1], [p[0] + c * g * .235, p[1] + .12, p[2] - s * g * .235], room); } else reachWith(mine.what, p, room, S); drawMine(mine.what, mine.n, mine.th, ...p, P.yaw, room, mine.bite); }
-  drawTag9(); for (let i = FED.length - 1; i >= 0; i--) if (mod(clk - FED[i].t) < DAYS / 2) { const { c } = FED[i]; FED.splice(i, 1); slip(c.f, (c.home || c).s, 1); }
+  runFixtures(dt); drawTag9(); for (let i = FED.length - 1; i >= 0; i--) if (mod(clk - FED[i].t) < DAYS / 2) { const { c } = FED[i]; FED.splice(i, 1); slip(c.f, (c.home || c).s, 1); }
 }
 const reachWith = (what, p, room, S) => limb(camAt(...S), [p[0], p[1] - (what === 'meal' ? .01 : .012), p[2]], room);
 /** The paper tag on what is held says where it has been. */
