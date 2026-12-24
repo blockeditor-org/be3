@@ -84,7 +84,7 @@ mod windows;
 pub use children::{
     ALREADY_OPEN_ABOVE, Around, Children, DockAsk, Escaping, KeyboardMove, NOT_SHOWN_YET,
     OUTERMOST, PanelPlace, PanelReport, RootBody, Spawning, WindowAsk, apps_in_use, child_screen,
-    closes_answered, closing_app, display_screen, embed_pooled, frames, framing_screen,
+    closes_answered, closing_app, display_screen, embed_pooled, frame_rounds, framing_screen,
     input_taken, let_go_of_apps, main_screen, outermost_in, preview_screen, preview_screen_of,
     release_pooled, set_host_popups, set_memory_pressure, set_window, settle_pictures,
     stop_idle_apps, waits_for_apps, warm_app,
@@ -981,7 +981,7 @@ impl Embedding {
             };
             let before = self.windows.keyed_with(window, layer);
             self.wanting.push((window, layer, before));
-            told.extend(self.windows.focus(window, Some(layer)));
+            told.extend(self.windows.hand(window, layer));
         }
         told
     }
@@ -1057,7 +1057,7 @@ impl Embedding {
             }
         }
         for (window, target) in giving {
-            told.extend(self.windows.focus(window, Some(target)));
+            told.extend(self.windows.hand(window, target));
         }
         told
     }
@@ -2041,6 +2041,7 @@ impl Embedding {
         Drawn {
             layers,
             own: self.forward(told).own,
+            moved: self.windows.take_moved(None),
         }
     }
 
@@ -2401,6 +2402,10 @@ pub struct Drawn {
     pub layers: Vec<u8>,
     /// What the root's own surfaces hear of it: the focus a window that went took with it.
     pub own: Vec<Delivery>,
+    /// Whether the keyboard went where something asked it to go in the host's own window: a view
+    /// or a window an app opened asked for it, or what covered the layer it was moved to
+    /// (`Embedding::focus`) went. Otherwise a layer that came took it or one that went gave it back.
+    pub moved: bool,
 }
 
 #[cfg(test)]

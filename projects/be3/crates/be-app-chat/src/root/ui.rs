@@ -514,6 +514,7 @@ pub fn Chat(editor: Editor) -> NodeId {
         Some(importer) => format!("Imported by {} from an export", names.name(importer)),
         None => String::new(),
     });
+    let unloaded = create_memo(move || chat.log_unread());
     // Said only once the log was heard to hold none: until then its messages are on their way.
     let nothing =
         create_memo(move || empty.get() && !has_history.get() && chat.log_size().is_some());
@@ -735,6 +736,12 @@ pub fn Chat(editor: Editor) -> NodeId {
                 >
                     <Frame padding={Padding::all(Space::Xl)}>
                         <List spacing=Space::Md>
+                            <Show value={unloaded}>
+                                <EmptyState
+                                    title="The messages can't be loaded now"
+                                    message="They show here once they can be."
+                                />
+                            </Show>
                             <Show value={nothing}>
                                 <EmptyState title="No messages yet" message="Say hello below." />
                             </Show>

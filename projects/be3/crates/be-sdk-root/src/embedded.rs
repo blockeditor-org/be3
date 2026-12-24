@@ -22,6 +22,7 @@ use be_sdk_api::ChildPlacement;
 use be_sdk_api::ChildPlacements;
 use be_sdk_api::DebugTemplate;
 use be_sdk_api::DockMessage;
+use be_sdk_api::DockUpdate;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::EditorReport;
 use be_sdk_api::EditorShown;
@@ -317,6 +318,8 @@ struct State {
     /// What its docks said since the root last read it (`Embedded::take_docks`), in order,
     /// each applied once the children of the commit it came in are.
     docks: Vec<DockMessage>,
+    /// What its editors have yet to be told of their docks.
+    dock_updates: DockUpdates,
     /// What its editors told the shell around them that the root acts on (asks for their details,
     /// commands of what they placed, and asks to leave the frame), in order, until taken
     /// (`Embedded::take_told`).
@@ -585,6 +588,7 @@ impl Embedded {
             placed: Vec::new(),
             placing: false,
             docks: Vec::new(),
+            dock_updates: DockUpdates::default(),
             told: Vec::new(),
             view_states: HashMap::default(),
             view_menus: HashMap::default(),
@@ -788,6 +792,7 @@ impl Embedded {
             state.view_menus.retain(|view, _| view.instance != editor);
             state.acted_on.remove(&editor);
             state.kinds.remove(&editor);
+            state.dock_updates.forget(editor);
             // What it drags goes back, and what was dropped on it was not taken.
             state.drags.push((editor, None));
             state.dropped.push((editor, None));
@@ -1111,6 +1116,19 @@ impl Embedded {
     /// them.
     pub fn take_docks(&self) -> Vec<DockMessage> {
         std::mem::take(&mut self.state.borrow_mut().docks)
+    }
+
+    /// Tells its editors what changed of their docks, `updates`: at once, or while it has yet to
+    /// take in what it was told of them before, once it did, the latest of each alone.
+    pub(crate) fn tell_docks(&self, updates: Vec<(EditorInstanceId, DockUpdate)>) {
+        let mut state = self.state.borrow_mut();
+        if state.failure.is_some() || !state.run.session.running() {
+            return;
+        }
+        for (editor, update) in updates {
+            state.dock_updates.queue(editor, update);
+        }
+        state.send_docks();
     }
 
     /// Those of `take_docks` that `editors` said.
@@ -2275,6 +2293,42 @@ pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: SurfaceEvent)
     state.flush();
 }
 
+/// What an app's editors have yet to be told of their docks (`Embedded::tell_docks`), so one that
+/// draws slowly, such as while a splitter is dragged, hears where they are now and not each step.
+#[derive(Default)]
+struct DockUpdates {
+    waiting: Vec<(EditorInstanceId, Vec<DockUpdate>)>,
+    /// What the app had been sent as it was last told of them (`Run::last_sent`).
+    sent: Option<u64>,
+}
+
+impl DockUpdates {
+    fn queue(&mut self, editor: EditorInstanceId, update: DockUpdate) {
+        let at = self.waiting.iter().position(|(held, _)| *held == editor);
+        let at = at.unwrap_or_else(|| {
+            self.waiting.push((editor, Vec::new()));
+            self.waiting.len() - 1
+        });
+        DockUpdate::queue(&mut self.waiting[at].1, update);
+    }
+
+    /// What to tell the app now, whose run is `run`: nothing while it `answers` with frames and has
+    /// yet to draw one that took in what it was last told.
+    fn take<A>(&mut self, run: &Run<A>, answers: bool) -> Vec<AppCall> {
+        if answers && !run.took_in(self.sent) {
+            return Vec::new();
+        }
+        std::mem::take(&mut self.waiting)
+            .into_iter()
+            .map(|(editor, updates)| AppCall::Surface(editor, SurfaceEvent::Docks(updates)))
+            .collect()
+    }
+
+    fn forget(&mut self, editor: EditorInstanceId) {
+        self.waiting.retain(|(held, _)| *held != editor);
+    }
+}
+
 /// A view an app's editor anchored (`Embedded::anchored`).
 #[derive(Clone, Debug)]
 pub struct AnchoredView {
@@ -2754,6 +2808,26 @@ impl State {
         for heard in heard {
             self.heard(heard);
         }
+        self.send_docks();
+    }
+
+    /// Tells its editors what waits to be told of their docks, unless it has yet to take in what
+    /// it was told of them before. One that draws nothing answers with no frame, so it is told at
+    /// once.
+    fn send_docks(&mut self) {
+        let answers = self.draws() && !self.idle;
+        let told = match self.failure {
+            Some(_) => return,
+            None => self.dock_updates.take(&self.run, answers),
+        };
+        if told.is_empty() {
+            return;
+        }
+        let send = self.run.send_for_frame(told);
+        self.dock_updates.sent = self.run.last_sent();
+        self.retold = true;
+        self.wire.send(send);
+        self.flush();
     }
 
     /// Whether it has yet to take in something it was sent (`Embedded::took_in`).

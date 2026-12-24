@@ -317,6 +317,7 @@ struct ReplicasReplicaLeaseArgs
 
 struct ReplicasReplicaLoggedArgs
   1 items
+  2 size
 
 struct ReplicasReplicaMessageArgs
   1 from

@@ -50,6 +50,10 @@ struct Window {
     /// be given it since, the latest last: the last one drawn gets it once it may
     /// (`Windows::settle_focus`).
     behind: Vec<LayerId>,
+    /// The one of `behind` it was last moved to (`Windows::focus`).
+    promised: Option<LayerId>,
+    /// Whether it went where something asked since `Windows::take_moved`.
+    moved: bool,
     /// The layer that captured presses when the focus was last settled.
     capturing: Option<LayerId>,
     /// One opened over the others since `Windows::take_covered`.
@@ -92,8 +96,10 @@ impl Window {
             .iter()
             .rposition(|layer| self.layers.keyable(*layer));
         let next = back.map(|at| self.behind.remove(at)).or(capturing);
+        self.moved |= next.is_some() && next == self.promised;
         if capturing.is_none() {
             self.behind.clear();
+            self.promised = None;
         }
         routed.extend(self.router.focus(next));
         routed
@@ -162,6 +168,7 @@ impl Windows {
                 // What had it as the capturing layer came goes behind first.
                 let routed = routing.settle_focus();
                 routing.keep_behind(target);
+                routing.promised = Some(target);
                 routed
             }
             None if routing.layers.capturing().is_some() => routing.settle_focus(),
@@ -171,6 +178,26 @@ impl Windows {
         let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
         self.dragged.extend(dragged);
         deliveries
+    }
+
+    /// Moves the keyboard in `window` to `target`, which asked for it as it opened (`focus`,
+    /// `take_moved`).
+    pub(crate) fn hand(&mut self, window: Option<u64>, target: LayerId) -> Vec<Delivery> {
+        let told = self.focus(window, Some(target));
+        let at = self.at(window);
+        let routing = &mut self.windows[at];
+        routing.moved |= routing.router.focused() == Some(target);
+        told
+    }
+
+    /// Whether the keyboard in `window` went where something asked it to go since the last call:
+    /// a layer it was handed to (`hand`), or one it was moved to beneath another that captured
+    /// presses, which went.
+    pub(crate) fn take_moved(&mut self, window: Option<u64>) -> bool {
+        self.windows
+            .iter_mut()
+            .find(|routing| routing.window == window)
+            .is_some_and(|routing| std::mem::take(&mut routing.moved))
     }
 
     /// The root made its surface `surface` anew, so what shows it now heard nothing of its layer's
@@ -543,6 +570,8 @@ impl Windows {
                     gone: false,
                     unlocked: None,
                     behind: Vec::new(),
+                    promised: None,
+                    moved: false,
                     capturing: None,
                     covered: false,
                 }),
@@ -618,6 +647,8 @@ impl Windows {
             gone: true,
             unlocked: None,
             behind: Vec::new(),
+            promised: None,
+            moved: false,
             capturing: None,
             covered: false,
         });
