@@ -308,6 +308,11 @@ page_test(
 page_test(
     name = "kept-web-test",
     files = {
+        "app/build-info.json": "web-test/kept/build-info.json",
+        "app/downloads.html": "web-test/kept/downloads.html",
+        "app/hashes.json": "web-test/kept/hashes.json",
+        "app/sw-under-test.js": "web/sw.js",
+        "app/sw.js": "web-test/kept/sw.js",
         "data/one/web/build-info.json": "web-test/kept/one/build-info.json",
         "data/one/web/changed.txt": "web-test/kept/one/changed.txt",
         "data/one/web/hashes.json": "web-test/kept/one/hashes.json",
@@ -318,14 +323,9 @@ page_test(
         "data/two/web/mixed.txt": "web-test/kept/two/mixed.txt",
         "data/two/web/new.txt": "web-test/kept/two/new.txt",
         "data/two/web/shared.txt": "web-test/kept/shared.txt",
-        "app/downloads.html": "web-test/kept/downloads.html",
-        "app/build-info.json": "web-test/kept/build-info.json",
-        "app/hashes.json": "web-test/kept/hashes.json",
         "here.html": "web-test/kept/page.html",
         "index.html": "web-test/kept/index.html",
         "one.html": "web-test/kept/one/page.html",
-        "app/sw-under-test.js": "web/sw.js",
-        "app/sw.js": "web-test/kept/sw.js",
         "two.html": "web-test/kept/two/page.html",
     },
 )

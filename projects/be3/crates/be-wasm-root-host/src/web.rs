@@ -1538,7 +1538,9 @@ async fn fetched(url: &str) -> Result<JsValue, String> {
 /// began to compile ahead (be-wasm-guest-host's `ahead`), if it did.
 async fn compiled(url: &str) -> Result<(WebAssembly::Module, JsValue), String> {
     if let Some(ahead) = be_wasm_guest_host::web::ahead(url) {
-        let ahead = JsFuture::from(ahead).await.map_err(|error| describe(&error))?;
+        let ahead = JsFuture::from(ahead)
+            .await
+            .map_err(|error| describe(&error))?;
         let field = |key: &str| be_wasm_guest_host::web::get(&ahead, key);
         return Ok((field("module").unchecked_into(), field("bytes")));
     }

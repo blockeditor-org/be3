@@ -78,7 +78,17 @@ _native_core_transition = transition(
 # `packed` is what the archive packs: the same, every file a symlink, without the
 # arguments numbered in `beside`. `hasher` adds hashes.json, the SHA-256 of every file
 # (projects/be3/crates/be-tool-package's hashes).
-def _lay_out(ctx: AnalysisContext, layout: list, arguments: list, beside: list, generated: Artifact, executable: [str, None], out: Artifact, packed: Artifact, hasher: [RunInfo, None]):
+def _lay_out(
+    ctx: AnalysisContext,
+    layout: list,
+    arguments: list,
+    beside: list,
+    generated: Artifact,
+    executable: [str, None],
+    out: Artifact,
+    packed: Artifact,
+    hasher: [RunInfo, None],
+):
     contents = {}
     packed_contents = {}
     for entry in layout:
@@ -211,7 +221,9 @@ def _program_impl(ctx: AnalysisContext) -> list[Provider]:
     hasher = ctx.attrs._tools[RunInfo] if ctx.attrs.hashes else None
     ctx.actions.dynamic_output(
         dynamic = [layout],
-        f = lambda ctx, artifacts, outputs: _lay_out(ctx, artifacts[layout].read_json(), arguments, beside, generated, name, outputs[out], outputs[packed], hasher),
+        f = lambda ctx, artifacts, outputs: _lay_out(
+            ctx, artifacts[layout].read_json(), arguments, beside, generated, name, outputs[out], outputs[packed], hasher
+        ),
         inputs = [],
         outputs = [out.as_output(), packed.as_output()],
     )

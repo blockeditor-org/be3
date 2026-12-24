@@ -601,8 +601,8 @@ pub fn ahead(url: &str) -> Option<js_sys::Promise> {
 
 /// The port a worker hears what `compiled` (`ahead`) comes to on, or its `error`.
 fn hand_on(compiled: js_sys::Promise) -> Result<web_sys::MessagePort, String> {
-    let channel = web_sys::MessageChannel::new()
-        .map_err(|_| "the page has no MessageChannel".to_owned())?;
+    let channel =
+        web_sys::MessageChannel::new().map_err(|_| "the page has no MessageChannel".to_owned())?;
     let (port, failing) = (channel.port1(), channel.port1());
     let done = Closure::once_into_js(move |compiled: JsValue| {
         let moved = js_sys::Array::of1(&get(&compiled, "bytes"));
