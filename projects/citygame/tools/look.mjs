@@ -60,6 +60,7 @@ await page.evaluate(() => {
         post.render = () => {};
         for (let k = 0; k < 22; k++) frame(1 / 60);
         post.render = draw;
+        shelfT.t = 0; // what lies on the shelves is sent only now and then, so send it with the frame that is drawn
         frame(1 / 60);
     };
     hour(13);

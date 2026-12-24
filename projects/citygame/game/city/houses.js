@@ -1,7 +1,7 @@
 // Small houses: narrow, one to five storeys, each floor one room, packed into whatever ground (or roof) the towers leave over.
 const HOUSES = [];
 /** Shops that sell something to eat: what it is called and its colour. The other shops mend, fit and lend. */
-const WARES = { Bakery: ['loaves', 0xc98a45], Tea: ['bags of tea', 0x6f8f4a], Cheese: ['cheeses', 0xf0c84a], Soup: ['jars of soup', 0xd9694c], Honey: ['jars of honey', 0xe8a030], Noodles: ['packs of noodles', 0xf0d9a0], Coffee: ['bags of coffee', 0x6d4630], Juice: ['bottles of juice', 0xff8a3d], Dumplings: ['dumplings', 0xf4ead6], Ramen: ['packs of noodles', 0xe8c890] };
+const WARES = { Bakery: ['loaves', 0xc98a45], Tea: ['bags of tea', 0x6f8f4a], Cheese: ['cheeses', 0xf0c84a], Soup: ['jars of soup', 0xd9694c], Honey: ['jars of honey', 0xe8a030], Noodles: ['packs of noodles', 0xf0d9a0], Coffee: ['bags of coffee', 0x6d4630], Juice: ['bottles of juice', 0xff8a3d], Dumplings: ['dumplings', 0xf4ead6], Ramen: ['packs of noodles', 0xe8c890], Mushrooms: ['mushrooms', 0xe6d2b0] };
 const TRADES = [['Bakery', 'Cobbler', 'Tea', 'Books', 'Keys', 'Barber', 'Tailor', 'Clocks', 'Cheese', 'Seeds', 'Soup', 'Chess', 'Candles', 'Hats', 'Honey', 'Kites'], ['Noodles', 'Optics', 'Repairs', 'Coffee', 'Suits', 'Records', 'Juice', 'Prints', 'Drones', 'Dumplings', 'Lenses', 'Radio', 'Ramen', 'Scooters', 'Lab coats', 'Oxygen'], ['Bakery', 'Noodles', 'Keys', 'Repairs', 'Tea', 'Cobbler', 'Dumplings', 'Books', 'Juice', 'Tailor', 'Records', 'Soup', 'Clocks', 'Cheese', 'Radio', 'Candles']];
 const houseFp = (F, w, d) => [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(q => toW(F, ...q));
 /** Beside the door, in the house's own frame: where parcels are left. Nothing else is put there. */
