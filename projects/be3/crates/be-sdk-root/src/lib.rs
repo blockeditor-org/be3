@@ -745,27 +745,22 @@ impl Embedding {
         // session's editor intercepts) keeps its place among the rest.
         let mut routed = Vec::new();
         for event in events {
-            let modifiers = match event.input {
-                input::Input::Modifiers(modifiers) => Some((modifiers, event.time)),
-                _ => None,
-            };
-            let raw = event.input.clone();
-            let mut delivered = self.windows.route(window, vec![event]);
+            let mut delivered = self.windows.route(window, vec![event.clone()]);
             delivered.retain(|delivery| {
                 !(points(&delivery.input) && blocked.contains(&delivery.target))
             });
-            let delivered = self.hand_intercepted(window, delivered, modifiers);
+            let delivered = self.hand_intercepted(window, &event, delivered);
             let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).
             if window.is_none() {
                 let windows = &self.windows;
                 delivered = self
                     .cameras
-                    .gestures(&raw, delivered, |layer| windows.layer(None, layer));
+                    .gestures(&event.input, delivered, |layer| windows.layer(None, layer));
                 let modifiers = delivered
                     .first()
                     .map_or(input::Modifiers::NONE, |delivery| delivery.modifiers);
-                self.handoff.heard(&raw, modifiers);
+                self.handoff.heard(&event.input, modifiers);
                 let windows = &self.windows;
                 delivered = delivered
                     .into_iter()

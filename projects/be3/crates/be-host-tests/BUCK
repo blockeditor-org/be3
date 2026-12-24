@@ -265,6 +265,7 @@ APPS = {
     "shows_the_session_picker_once_the_desktop_shell_is_killed": ["desktop"],
     "signs_in_to_a_server_through_the_browser_and_opens_an_account": [],
     "stops_an_app_that_describes_a_tree_that_is_not_one": ["example-triangle"],
+    "super_opens_the_apps_panel_with_nothing_focused": ["desktop"],
     "super_tab_walks_the_tabs_of_a_session_in_a_desktop_window": ["desktop", "text"],
     "tabs_out_of_a_host_panel_into_the_workspace": [],
     "takes_an_invite_link_on_its_organizations": [],
