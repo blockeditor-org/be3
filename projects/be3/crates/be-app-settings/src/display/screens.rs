@@ -216,7 +216,6 @@ pub(super) fn ScreenSection(
                 <SettingsRow
                     label="Main display"
                     description="Shows the sign-in, the desktop's Status bar and the windows that open first."
-                    separated=true
                     compact=true
                     locked={read_only}
                 >||
@@ -232,7 +231,6 @@ pub(super) fn ScreenSection(
                 setting={mode_row}
                 label="Resolution"
                 description="Until one is chosen, its preferred resolution at its fastest refresh rate."
-                separated={several}
                 locked={read_only}
                 id={format!("display.{connector}")}
             >||
@@ -261,7 +259,6 @@ pub(super) fn ScreenSection(
             </LayeredSettingsRow>
             <SettingsRow
                 label="Refresh rate"
-                separated=true
                 modified={slower}
                 locked={read_only}
                 menu_test_id={format!("display.{connector}.refresh.menu")}
@@ -301,7 +298,6 @@ pub(super) fn ScreenSection(
                 setting={scale_row}
                 label="Display scale"
                 description="How large everything is on this display. Until one is chosen, one that suits its size and resolution."
-                separated=true
                 locked={read_only}
                 id={format!("display.{connector}.scale")}
             >||
@@ -335,7 +331,6 @@ pub(super) fn ScreenSection(
                 setting={rotation_row}
                 label="Rotation"
                 description="Pick the screen that looks upright as you hold it."
-                separated=true
                 locked={read_only}
                 id={format!("display.{connector}.rotation")}
             >||

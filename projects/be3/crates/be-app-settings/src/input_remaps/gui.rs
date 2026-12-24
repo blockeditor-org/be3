@@ -354,7 +354,7 @@ fn GroupSection(edits: Edits, group: usize) -> NodeId {
             >|rule: usize|
                 <RuleItem edits={edits} group={group} rule={rule} />
             </ForEach>
-            <SettingsRow label="" separated=true compact=true>||
+            <SettingsRow label="" compact=true>||
                 <Button
                     label="Add remap"
                     glyph={Some(ICON_PLUS)}

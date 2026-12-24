@@ -71,7 +71,6 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                         field={layout}
                         read_only={read_only}
                         id="layout"
-                        separated=false
                     />
                     <TextSetting
                         label="Variant"
@@ -134,7 +133,6 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
                         on={paste_on}
                         read_only={read_only}
                         id={"middle-click-paste".to_owned()}
-                        separated=false
                         on_change={move |on: Option<bool>| set_paste.call(on)}
                     />
                 </Section>
@@ -275,7 +273,7 @@ fn PointerRows(
     displays: Memo<Vec<HostDisplay>>,
     scope: Option<DeviceKey>,
     read_only: Memo<bool>,
-) -> NodeId {
+) -> Children<ListItem> {
     let effective = settings.effective();
     let pointed = create_memo({
         let scope = scope.clone();
@@ -346,62 +344,60 @@ fn PointerRows(
         settings.setter(&natural_setting),
     );
     view! {
-        <List spacing=Space::None>
-            <ForEach value={pointed}>|key: DeviceKey|
-                <DisplayChoice
-                    settings={settings}
-                    devices={devices}
-                    displays={displays}
-                    key={key}
-                    read_only={read_only}
-                />
-            </ForEach>
-            <Show value={move || speed.with(|speed| speed.supported)}>
-                <SliderSetting
-                    label="Speed"
-                    description="How far the pointer moves for each movement of the device."
-                    row={speed_row}
-                    value={speed_value}
-                    shown={speed_text as fn(f32) -> String}
-                    mixed={speed_mixed}
-                    min=MIN_POINTER_SPEED
-                    max=MAX_POINTER_SPEED
-                    read_only={read_only}
-                    id={"pointer.speed".to_owned()}
-                    on_change={move |speed: Option<f32>| {
-                        set_speed.call(speed.map(|speed| PointerSetting::Speed(Some(PointerSpeed::new(speed)))))
-                    }}
-                />
-            </Show>
-            <Show value={has_tap}>
-                <SwitchSetting
-                    label="Tap to click"
-                    description="A tap on a touchpad clicks."
-                    row={tap_row}
-                    on={tap_on}
-                    mixed={tap_mixed}
-                    read_only={read_only}
-                    id={"pointer.tap-to-click".to_owned()}
-                    on_change={move |tap: Option<bool>| {
-                        set_tap.call(tap.map(|tap| PointerSetting::TapToClick(Some(tap))))
-                    }}
-                />
-            </Show>
-            <Show value={has_natural}>
-                <SwitchSetting
-                    label="Natural scrolling"
-                    description="Content moves the way your fingers do."
-                    row={natural_row}
-                    on={natural_on}
-                    mixed={natural_mixed}
-                    read_only={read_only}
-                    id={"pointer.natural-scroll".to_owned()}
-                    on_change={move |natural: Option<bool>| {
-                        set_natural.call(natural.map(|natural| PointerSetting::NaturalScroll(Some(natural))))
-                    }}
-                />
-            </Show>
-        </List>
+        <ForEach value={pointed}>|key: DeviceKey|
+            <DisplayChoice
+                settings={settings}
+                devices={devices}
+                displays={displays}
+                key={key}
+                read_only={read_only}
+            />
+        </ForEach>
+        <Show value={move || speed.with(|speed| speed.supported)}>
+            <SliderSetting
+                label="Speed"
+                description="How far the pointer moves for each movement of the device."
+                row={speed_row}
+                value={speed_value}
+                shown={speed_text as fn(f32) -> String}
+                mixed={speed_mixed}
+                min=MIN_POINTER_SPEED
+                max=MAX_POINTER_SPEED
+                read_only={read_only}
+                id={"pointer.speed".to_owned()}
+                on_change={move |speed: Option<f32>| {
+                    set_speed.call(speed.map(|speed| PointerSetting::Speed(Some(PointerSpeed::new(speed)))))
+                }}
+            />
+        </Show>
+        <Show value={has_tap}>
+            <SwitchSetting
+                label="Tap to click"
+                description="A tap on a touchpad clicks."
+                row={tap_row}
+                on={tap_on}
+                mixed={tap_mixed}
+                read_only={read_only}
+                id={"pointer.tap-to-click".to_owned()}
+                on_change={move |tap: Option<bool>| {
+                    set_tap.call(tap.map(|tap| PointerSetting::TapToClick(Some(tap))))
+                }}
+            />
+        </Show>
+        <Show value={has_natural}>
+            <SwitchSetting
+                label="Natural scrolling"
+                description="Content moves the way your fingers do."
+                row={natural_row}
+                on={natural_on}
+                mixed={natural_mixed}
+                read_only={read_only}
+                id={"pointer.natural-scroll".to_owned()}
+                on_change={move |natural: Option<bool>| {
+                    set_natural.call(natural.map(|natural| PointerSetting::NaturalScroll(Some(natural))))
+                }}
+            />
+        </Show>
     }
 }
 
@@ -457,7 +453,6 @@ fn DisplayChoice(
             setting={row}
             label="Display"
             description="Where its touches land. Automatic picks the display it is built into or matches in size."
-            separated=true
             locked={read_only}
             id={"input.pointer.display".to_owned()}
         >||
@@ -519,7 +514,6 @@ fn TextSetting(
     field: TextField,
     read_only: Memo<bool>,
     id: &'static str,
-    #[prop(default = true)] separated: bool,
 ) -> NodeId {
     let TextField {
         value,
@@ -533,7 +527,6 @@ fn TextSetting(
             setting={row}
             label={label}
             description={description}
-            separated={separated}
             locked={read_only}
             id={format!("input.{id}")}
         >||
@@ -569,7 +562,6 @@ fn SliderSetting(
     max: f32,
     read_only: Memo<bool>,
     id: String,
-    #[prop(default = true)] separated: bool,
     on_change: Callback<Option<f32>>,
 ) -> NodeId {
     // A drag shows on the slider and sets the setting once, when it is kept.
@@ -590,7 +582,6 @@ fn SliderSetting(
             setting={row}
             label={label}
             description={description}
-            separated={separated}
             locked={read_only}
             id={format!("input.{id}")}
         >||
@@ -623,7 +614,6 @@ fn SwitchSetting(
     #[prop(default = false)] mixed: Prop<bool>,
     read_only: Memo<bool>,
     id: String,
-    #[prop(default = true)] separated: bool,
     on_change: Callback<Option<bool>>,
 ) -> NodeId {
     view! {
@@ -631,7 +621,6 @@ fn SwitchSetting(
             setting={row}
             label={label}
             description={description}
-            separated={separated}
             compact=true
             locked={read_only}
             id={format!("input.{id}")}

@@ -51,7 +51,6 @@ pub(super) fn PowerSection(settings: Settings, read_only: Memo<bool>) -> NodeId 
             <LayeredSettingsRow
                 setting={lock_row}
                 label="Lock the screen after"
-                separated=true
                 locked={read_only}
                 id={"display.lock-after".to_owned()}
             >||

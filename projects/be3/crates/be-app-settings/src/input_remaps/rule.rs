@@ -164,11 +164,6 @@ pub(super) fn RuleItem(edits: Edits, group: usize, rule: usize) -> NodeId {
     };
     view! {
         <List spacing=Space::None>
-            {(rule != 0).then(|| view! {
-                <Frame padding={Padding::horizontal(Space::Xl)}>
-                    <Separator />
-                </Frame>
-            })}
             <Pressable
                 label={label}
                 expanded={open}

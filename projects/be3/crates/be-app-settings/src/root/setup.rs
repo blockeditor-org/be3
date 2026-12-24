@@ -193,7 +193,6 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
             <SettingsRow
                 label="Kind of device"
                 description="Each kind starts with the settings that suit it, kept on this device."
-                separated=true
                 locked={blocked}
             >||
                 <ListItem grow=1.0>
@@ -246,9 +245,6 @@ pub(super) fn DifferencesSection(setup: DeviceSetup, blocked: Memo<bool>) -> Nod
                     }
                 }</ForEach>
             </Table>
-            <Frame padding={Padding::horizontal(CELL_PADDING_HORIZONTAL)}>
-                <Separator />
-            </Frame>
             <Frame padding={Padding::symmetric(CELL_PADDING_HORIZONTAL, CELL_PADDING_VERTICAL)}>
                 <List direction=Direction::Horizontal justify=Justify::End spacing=ACTION_SPACING>
                     <Button

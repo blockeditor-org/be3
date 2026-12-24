@@ -84,7 +84,6 @@ pub(super) fn AppearanceSection(
                 setting={motion_row}
                 label="Motion"
                 description="Reduced motion finishes animations at once, and stops inertia and blinking carets."
-                separated=true
                 locked={read_only}
                 overridden={move || developer.get().motion.is_some()}
                 id={"display.motion".to_owned()}
@@ -103,7 +102,6 @@ pub(super) fn AppearanceSection(
                 setting={scale_row}
                 label="Scale"
                 description="How large the app draws everything, on top of the screen's own scale."
-                separated=true
                 locked={read_only}
                 id={"display.scale".to_owned()}
             >||
@@ -137,7 +135,6 @@ pub(super) fn AppearanceSection(
                 setting={keyboard_row}
                 label="On-screen keyboard height"
                 description="How much of the screen the app's own on-screen keyboard covers."
-                separated=true
                 locked={read_only}
                 id={"display.keyboard".to_owned()}
             >||

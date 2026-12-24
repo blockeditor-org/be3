@@ -4923,7 +4923,6 @@ fn SettingsSections() -> NodeId {
                 </SettingsRow>
                 <SettingsRow
                     label="Volume"
-                    separated=true
                     modified={volume_changed}
                     menu={view! {
                         <MenuItem
@@ -4939,7 +4938,6 @@ fn SettingsSections() -> NodeId {
                 </SettingsRow>
                 <SettingsRow
                     label="Text size"
-                    separated=true
                     modified={size_changed}
                     menu={view! {
                         <MenuItem
@@ -4964,7 +4962,6 @@ fn SettingsSections() -> NodeId {
                 </SettingsRow>
                 <SettingsRow
                     label="Vibrate"
-                    separated=true
                     compact=true
                     modified={haptics_changed}
                     note={note}
@@ -4984,7 +4981,7 @@ fn SettingsSections() -> NodeId {
                 >||
                     <Switch label="Vibrate" on={haptics} />
                 </SettingsRow>
-                <GroupedRow separated=true modified={effects}>
+                <GroupedRow modified={effects}>
                     <ActionRow
                         label="Sound effects"
                         detail="A row that acts opens a page of its own."
