@@ -11,6 +11,7 @@ use beui_paint_snapshot::Snapshot;
 
 mod cores;
 mod documents;
+mod drags;
 mod gestures;
 mod server;
 
@@ -52,6 +53,7 @@ fn main() -> ExitCode {
                     .map_err(|error| error.to_string())
             }),
         [] => run(LATENCY, documents_and_devices),
+        [drags] if drags == "drags" => run(LATENCY, drags::measure),
         [gestures] if gestures == "gestures" => run(LATENCY, gestures::measure),
         [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
@@ -369,10 +371,20 @@ struct Host {
 
 impl Host {
     fn start(settings: &Settings) -> Result<Self, String> {
+        Self::start_on(settings, &[], Vec::new())
+    }
+
+    fn start_on(
+        settings: &Settings,
+        arguments: &[&str],
+        environment: Vec<(String, String)>,
+    ) -> Result<Self, String> {
         let driven = Driven::start(be_tool_drive::Start {
             program: settings.program.clone(),
+            arguments: arguments.iter().map(|&words| words.to_owned()).collect(),
             size: SIZE.to_owned(),
             libraries: settings.libraries.clone(),
+            environment,
             ..be_tool_drive::Start::default()
         })?;
         Ok(Self {
