@@ -1,68 +1,67 @@
 use super::*;
 use be_sdk_api::{
     DockAlign, DockBarEdge, DockBarMove, DockBarPlace, DockBarPlacement, DockDragStage, DockEdge,
-    DockHosted, DockHostedView, DockItem, DockItemKind, DockLayout, DockMessage, DockPane,
-    DockPlacedBar, DockRequest, DockTabPath, DockTree, DockUpdate,
+    DockHosted, DockItem, DockItemKind, DockLayout, DockMessage, DockPane, DockPlacedBar,
+    DockRequest, DockTabPath, DockTree, DockUpdate,
 };
 use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as Edge};
 
 fn hosted(bar: u64, placement: DockBarPlacement) -> DockUpdate {
     let stage = DockTabPath::own(1);
-    DockUpdate::Hosted(DockHostedView {
-        view: ViewId::MAIN,
-        hosted: Some(DockHosted {
-            layout: DockLayout {
-                tree: DockTree {
-                    items: vec![
-                        DockItem {
-                            depth: 0,
-                            kind: DockItemKind::Pane(DockPane {
-                                key: "stage".to_owned(),
-                                active: Some(0),
-                                vertical: false,
-                                icons_only: false,
-                                sidebar: 180.0,
-                                keep: false,
-                                area: Some("stage".to_owned()),
-                                empty: None,
-                                bare: true,
-                                hide_empty_bar: false,
-                            }),
-                        },
-                        DockItem {
-                            depth: 1,
-                            kind: DockItemKind::Tab(stage.clone()),
-                        },
-                    ],
-                    focus: Some(stage.clone()),
-                },
-                homes: Vec::new(),
-                unlocked: Vec::new(),
-                compact: Vec::new(),
-                auto_hidden: Vec::new(),
-                bars: vec![DockPlacedBar {
-                    bar: DockTabPath::own(bar),
-                    owner: Some(stage.clone()),
-                    placement,
-                    hidden: false,
-                    pane: None,
-                }],
-                outside: Vec::new(),
+    DockUpdate::Hosted(Some(DockHosted {
+        layout: DockLayout {
+            tree: DockTree {
+                items: vec![
+                    DockItem {
+                        depth: 0,
+                        kind: DockItemKind::Pane(DockPane {
+                            key: "stage".to_owned(),
+                            active: Some(0),
+                            vertical: false,
+                            icons_only: false,
+                            sidebar: 180.0,
+                            keep: false,
+                            area: Some("stage".to_owned()),
+                            empty: None,
+                            bare: true,
+                            hide_empty_bar: false,
+                        }),
+                    },
+                    DockItem {
+                        depth: 1,
+                        kind: DockItemKind::Tab(stage.clone()),
+                    },
+                ],
+                focus: Some(stage.clone()),
             },
-            tabs: vec![stage.clone()],
-            focused: Some(stage.clone()),
-            shown: None,
-            visible: vec![stage],
-            fullscreen: None,
-            mode: be_sdk_api::DockMode::Tiled,
-            covers: Vec::new(),
-            restored: 0,
-            area: None,
-            windows: Vec::new(),
-            pointed: None,
-            called: None,
-        }),
-    })
+            homes: Vec::new(),
+            unlocked: Vec::new(),
+            compact: Vec::new(),
+            auto_hidden: Vec::new(),
+            bars: vec![DockPlacedBar {
+                bar: DockTabPath::own(bar),
+                owner: Some(stage.clone()),
+                placement,
+                hidden: false,
+                pane: None,
+                home: None,
+                display: None,
+            }],
+            outside: Vec::new(),
+        },
+        tabs: vec![stage.clone()],
+        focused: Some(stage.clone()),
+        shown: None,
+        visible: vec![stage],
+        fullscreen: None,
+        mode: be_sdk_api::DockMode::Tiled,
+        covers: Vec::new(),
+        restored: 0,
+        areas: Vec::new(),
+        windows: Vec::new(),
+        pointed: None,
+        called: None,
+    }))
 }
 
 fn press(at: beui::Pos2) -> beui::PointerPress {

@@ -16,6 +16,7 @@ fn own_bar(tab: u64, key: &str) -> DockBar {
         size: Vec2 { x: 160.0, y: 32.0 },
         open: false,
         pane: None,
+        display: None,
     }
 }
 
@@ -57,6 +58,8 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
             }),
             hidden: false,
             pane: None,
+            home: None,
+            display: None,
         },
         DockPlacedBar {
             bar: path(&[INNER_CHILD], 9),
@@ -67,6 +70,8 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
             }),
             hidden: false,
             pane: None,
+            home: None,
+            display: None,
         },
     ];
     host(&mut docks, DockHold::Hosted(hosted));
@@ -81,6 +86,8 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
             }),
             hidden: false,
             pane: None,
+            home: None,
+            display: None,
         }]
     );
     assert_eq!(
@@ -94,6 +101,8 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
             }),
             hidden: false,
             pane: None,
+            home: None,
+            display: None,
         }],
         "the deeper dock hears its bar back as its own"
     );

@@ -6,11 +6,8 @@ fn a_request_reaches_the_root_through_each_placer() {
     updates(&mut docks, "shell");
     docks.heard(
         "inner",
-        vec![DockMessage::Request(DockViewRequest {
-            view: ViewRef {
-                instance: INNER,
-                view: ViewId::MAIN,
-            },
+        vec![DockMessage::Request(DockInstanceRequest {
+            instance: INNER,
             request: DockRequest::Show(path(&[], 5)),
         })],
     );

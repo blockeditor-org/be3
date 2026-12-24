@@ -3,11 +3,8 @@ use super::*;
 fn restore(docks: &mut Docks, app: &str, instance: EditorInstanceId, layout: DockLayout) {
     docks.heard(
         app,
-        vec![DockMessage::Request(DockViewRequest {
-            view: ViewRef {
-                instance,
-                view: ViewId::MAIN,
-            },
+        vec![DockMessage::Request(DockInstanceRequest {
+            instance,
             request: DockRequest::Restore(layout),
         })],
     );
