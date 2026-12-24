@@ -12,7 +12,7 @@ use crate::parting::Parting;
 use crate::roving::{ItemMenus, Roving};
 use beui_view::drag::Carry;
 use beui_view::reactive::*;
-use beui_view::types::{Direction, KeyPress, Modifiers, Pos2, Rect};
+use beui_view::types::{Direction, KeyPress, Modifiers, Pos2, Rect, Vec2};
 
 mod drops;
 mod entry;
@@ -432,23 +432,19 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
         shown.then(|| self.roving.node_of(key)).flatten()
     }
 
-    fn reveal(&self, key: &K) {
+    /// The entry of `key`, or the `VirtualList` that has not built it with about what part of it
+    /// the entry is. Read tracked.
+    fn part(&self, key: &K) -> Option<(NodeId, Rect)> {
+        self.roving.keys().track();
         if let Some(entry) = self.entry(key) {
-            return entry.reveal();
+            return Some((entry, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))));
         }
-        let Some(list) = self.virtual_list.try_get() else {
-            return;
-        };
-        let along = self.along.get_untracked();
-        let length = measure(list).get_untracked();
-        let length = length.map(|laid| along.main(laid.rect.size()));
-        let (Some(length), Some(start)) =
-            (length.filter(|length| *length > 0.0), list.row_offset(key))
-        else {
-            return;
-        };
-        // Up to the row after it, or the end.
-        let next = self.roving.keys().with_untracked(|keys| {
+        let list = self.virtual_list.try_get()?;
+        let along = self.along.get();
+        let length = along.main(measure(list).get()?.rect.size());
+        // Up to the row after it, or the end. A list not laid out with its keys yet is shorter.
+        let start = list.row_offset(key).filter(|start| *start < length)?;
+        let next = self.roving.keys().with(|keys| {
             let at = keys.iter().position(|shown| shown == key)?;
             keys.get(at + 1).cloned()
         });
@@ -456,10 +452,27 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
             .and_then(|next| list.row_offset(&next))
             .unwrap_or(length);
         let (start, end) = (start / length, end / length);
-        list.reveal_part(match along {
+        let part = match along {
             Direction::Vertical => Rect::from_min_max(Pos2::new(0.0, start), Pos2::new(1.0, end)),
             Direction::Horizontal => Rect::from_min_max(Pos2::new(start, 0.0), Pos2::new(end, 1.0)),
-        });
+        };
+        Some((list, part))
+    }
+
+    /// Where the entry of `key` is, or about where one that a `VirtualList` has not built is. Read
+    /// tracked.
+    fn rect(&self, key: &K) -> Option<Rect> {
+        measure(self.list.try_get()?).track();
+        let (node, part) = self.part(key)?;
+        let whole = measure(node).get()?.rect;
+        let at = |at: Pos2| whole.min + Vec2::new(at.x * whole.width(), at.y * whole.height());
+        Some(Rect::from_min_max(at(part.min), at(part.max)))
+    }
+
+    fn reveal(&self, key: &K) {
+        if let Some((node, part)) = untrack(|| self.part(key)) {
+            node.reveal_part(part);
+        }
     }
 }
 

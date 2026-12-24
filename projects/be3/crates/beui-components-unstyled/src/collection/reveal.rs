@@ -34,30 +34,24 @@ where
         ..
     } = CollectionRoot::<K>::of("CollectionReveal");
     let scroll = viewport.get();
-    // The entry of `key`, read again as the entries and where they are change.
-    let entry = move |key: &K| {
-        let arrangement = arranged.get()?;
-        arrangement.roving.keys().track();
-        measure(arrangement.list.try_get()?).track();
-        arrangement.entry(key)
-    };
     let astray = create_memo(move || {
-        let shown = arranged.get()?.shown.get()?;
+        let arrangement = arranged.get()?;
+        let shown = arrangement.shown.get()?;
         stray_edge(
-            measure(entry(&shown)?).get()?.rect,
+            arrangement.rect(&shown)?,
             measure(scroll).get()?.rect,
             current.with(|current| current.as_ref() != Some(&shown)),
         )
     });
     let pending = create_signal(None::<K>);
     create_effect(move || {
-        let Some(node) = pending.get().and_then(|key| entry(&key)) else {
+        let (Some(key), Some(arrangement)) = (pending.get(), arranged.get()) else {
             return;
         };
-        if measure(node).with(Option::is_none) {
+        if arrangement.rect(&key).is_none() {
             return;
         }
-        node.reveal();
+        arrangement.reveal(&key);
         pending.set(None);
     });
     let open = create_memo(move || astray.with(Option::is_some));

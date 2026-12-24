@@ -36,7 +36,7 @@ where
                 <Row key entry_test_id size header={Some(header)} content={Some(content)} />
             });
             view! {
-                <Rows rows spacing=Space::None item_size={Some(item_size)} row />
+                <Rows rows spacing=Space::None item_size={Some(Prop::Static(item_size))} row />
             }
         }</unstyled::CollectionTree>
     }
