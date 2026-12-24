@@ -178,6 +178,8 @@ pub struct Router<T> {
     rests: Option<(T, Pos2)>,
     under: Option<T>,
     entered: Vec<T>,
+    /// Those of `entered` that the event routed last brought in (`unheard`).
+    entering: Vec<T>,
     presses: Vec<Press<T>>,
     /// A held gesture's surface (`None`: no surface's), and where the pointer was when it began.
     gesture: Option<(Option<T>, Pos2)>,
@@ -212,6 +214,7 @@ impl<T> Default for Router<T> {
             rests: None,
             under: None,
             entered: Vec::new(),
+            entering: Vec::new(),
             presses: Vec::new(),
             gesture: None,
             gesture_end: None,
@@ -234,7 +237,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
     }
 
     /// The chords the compositor takes before the focus hears them
-    /// (`WindowRequests::intercepted_keys` today).
+    /// (`WindowRequests::intercepted_keys`).
     pub fn intercept(&mut self, chords: Vec<KeyChord>) {
         self.intercepted = chords;
     }
@@ -449,6 +452,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
     pub fn entered(&mut self, target: T) {
         if !self.entered.contains(&target) {
             self.entered.push(target);
+            self.entering.push(target);
         }
     }
 
@@ -474,6 +478,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
     /// Routes one event of the window's raw input.
     pub fn route<H: HitTest<Target = T>>(&mut self, test: &H, input: Input) -> Vec<Routed<T>> {
         let mut out = Vec::new();
+        self.entering.clear();
         match input {
             Input::Focus(focused) => {
                 if !focused {
@@ -582,7 +587,11 @@ impl<T: Copy + Eq + Debug> Router<T> {
             }
             Input::PointerMoved(at) | Input::PointerRested(at) | Input::Predicted(at) => {
                 self.pointer = Some(at);
-                self.mouse = Some(at);
+                // One predicted may be a finger's or a pen's, and is no place the mouse is yet.
+                let mouse = !matches!(input, Input::Predicted(_));
+                if mouse {
+                    self.mouse = Some(at);
+                }
                 if self.carries(Pointer::Mouse) {
                     self.carry_over(test, at, &mut out);
                     return out;
@@ -590,9 +599,11 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 let under = test.hit(at);
                 self.left_into(under, &mut out);
                 let target = self.moved(test, Pointer::Mouse, at);
-                self.rests = target
-                    .filter(|_| target == under)
-                    .and_then(|target| Some((target, test.local(target, at)?)));
+                if mouse {
+                    self.rests = target
+                        .filter(|_| target == under)
+                        .and_then(|target| Some((target, test.local(target, at)?)));
+                }
                 if let Some(target) = target {
                     self.entered(target);
                     deliver(test, target, input, at, &mut out);
@@ -788,9 +799,12 @@ impl<T: Copy + Eq + Debug> Router<T> {
         out
     }
 
-    /// The mouse was routed to `target`, which did not hear it (`rest`'s `shut`).
+    /// `target` did not hear the event routed last (`rest`'s `shut`): if that brought the mouse
+    /// into it, no mouse came. One that heard the mouse before still hears that it left.
     pub fn unheard(&mut self, target: T) {
-        self.entered.retain(|entered| *entered != target);
+        if self.entering.contains(&target) {
+            self.entered.retain(|entered| *entered != target);
+        }
         if self.rests.is_some_and(|(rested, _)| rested == target) {
             self.rests = None;
         }
@@ -1053,7 +1067,10 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 *held = None;
             }
         };
-        self.unheard(target);
+        self.entered.retain(|entered| *entered != target);
+        if self.rests.is_some_and(|(rested, _)| rested == target) {
+            self.rests = None;
+        }
         gone(&mut self.under);
         gone(&mut self.focused);
         gone(&mut self.locked);

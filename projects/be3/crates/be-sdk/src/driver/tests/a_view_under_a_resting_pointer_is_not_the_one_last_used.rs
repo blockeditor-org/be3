@@ -25,6 +25,11 @@ fn a_view_under_a_resting_pointer_is_not_the_one_last_used() {
         first
     );
     assert_eq!(
+        hear(&mut driver, &views[1], Input::PointerLeft),
+        first,
+        "nor is one the pointer left as something covered it"
+    );
+    assert_eq!(
         hear(&mut driver, &views[1], Input::PointerMoved(at)),
         Some(views[1].id())
     );
