@@ -12,9 +12,11 @@ use crate::{
 
 mod children;
 mod splice;
+mod tree;
 
 pub use children::ChildDocks;
 pub use splice::{dock_prefix, dock_prefix_block};
+pub use tree::{DockRefusal, HeldTree, OwnedTree};
 
 pub const MAX_DOCK_DEPTH: usize = 32;
 pub const MAX_DOCK_NESTING: usize = 16;
