@@ -97,7 +97,7 @@ async fn one_bad_entry_among_good_ones_is_the_only_one_refused() {
         let unsent = peer.unsent();
         unsent.iter().map(|unsent| unsent.entries).sum::<usize>()
     };
-    assert!(!laptop.expire_unsent(chat).unwrap());
+    assert!(laptop.expire_unsent(chat).unwrap().is_empty());
     laptop.forget_cached(chat).unwrap();
     assert_eq!(listed(&laptop), 1);
     assert_eq!(laptop.unsent()[0].access, be_block_graph::Access::Manage);
@@ -105,7 +105,7 @@ async fn one_bad_entry_among_good_ones_is_the_only_one_refused() {
     kept().lose_access(chat).unwrap();
     let laptop = harness.device(&owner, &refs, &store).await;
     assert_eq!(listed(&laptop), 1);
-    assert!(laptop.expire_unsent(chat).unwrap());
+    assert_eq!(laptop.expire_unsent(chat).unwrap(), [chat]);
     assert_eq!(listed(&laptop), 0);
     harness.stop().await;
 }

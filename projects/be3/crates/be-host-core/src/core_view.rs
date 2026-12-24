@@ -59,6 +59,7 @@ impl StackState {
                     aside: unsent.aside.map(set_aside),
                     kept_edits: u32::try_from(unsent.kept_edits).unwrap_or(u32::MAX),
                     entries: u32::try_from(unsent.entries).unwrap_or(u32::MAX),
+                    made_in: u32::try_from(unsent.made_in).unwrap_or(u32::MAX),
                 })
                 .collect(),
             waits_for,

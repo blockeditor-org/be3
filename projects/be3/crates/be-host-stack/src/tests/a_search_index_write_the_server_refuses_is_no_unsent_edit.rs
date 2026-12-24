@@ -52,9 +52,10 @@ fn a_search_index_write_the_server_refuses_is_no_unsent_edit() {
         (!listed.is_empty()).then_some(listed)
     });
     assert_eq!(listed, [written]);
-    assert_eq!(
-        crate::wait_until("read what was told", |held| Some(held.sync_error.clone())),
-        None
+    let told = crate::wait_until("told of the note", |held| held.sync_error.clone());
+    assert!(
+        told.contains("You may no longer make “Note”"),
+        "told of the index: {told}"
     );
 
     shared.grant(Access::Edit);

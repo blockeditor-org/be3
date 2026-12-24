@@ -1,80 +1,68 @@
 use super::*;
 
-use be_block_graph::Access;
-use be_type_text::{TextBlock, TextContent};
+use be_type_workspace::FolderContent;
 
-/// A note made offline in a workspace this account may only view since is set aside, and offered
-/// again once the workspace may be edited, though the server never had it to say so. Restored, what
-/// this device then reads of it before the outbox drains does not set it aside again.
+/// A folder with a note in it, made offline in a workspace this account may only view since, is
+/// set aside, and offered again once the workspace may be edited, though the server never had
+/// either to say so: also after the device starts again, and after access is lost and returns
+/// once more. Restoring either restores both, and what this device then reads of them before the
+/// outbox drains does not set them aside again.
 #[tokio::test]
 async fn a_block_made_offline_where_access_was_lost_is_offered_and_restored_once_it_returns() {
-    let harness = Harness::start().await;
-    let owner = harness.owner("owner@example.com").await;
-    let member = harness.member(&owner, "member@example.com").await;
-    let team = workspace(&owner, "Team").await;
-    let public = owner.verified_identity(member.account()).unwrap();
-    owner
-        .share(team, member.account(), Access::Edit, &public)
-        .await
-        .unwrap();
+    let away = Away::start().await;
+    let mut device = away.device();
+    let folder = made_offline::<FolderContent>(&device, "Plans", away.team).await;
+    let note = note_offline(&device, "written while away", folder).await;
 
-    let refs = refs::RefsDb::memory();
-    let store = MemoryStore::new();
-    let laptop = harness.device(&member, &refs, &store).await;
-    laptop.summary(team).await.unwrap();
-    laptop.refresh_keys(None).await.unwrap();
-    drop(laptop);
-
-    let offline = harness.offline(&member, &refs, &store);
-    let note = offline
-        .create::<TextContent>(BlockParent::Block(team))
-        .await
-        .unwrap();
-    let kept = offline
-        .save(note, &TextBlock::of("written while away"), None)
-        .await;
-    assert!(matches!(kept, Ok(Saved::Kept(_))), "{kept:?}");
-
-    owner
-        .grant(team, member.account(), Access::View)
-        .await
-        .unwrap();
-    harness.reconnect(&offline, member.token()).await;
+    away.grant(Access::View).await;
+    away.back(&device).await;
     assert_eq!(
-        offline.drain(|_| false).await.unwrap(),
-        [Drained::Unsent { block: note }]
+        device.drain(|_| false).await.unwrap(),
+        [
+            Drained::Unsent { block: folder },
+            Drained::Unsent { block: note }
+        ]
     );
-    offline.summary(team).await.unwrap();
-    let offered = || {
-        let unsent = offline.unsent();
-        assert_eq!(unsent.len(), 1);
-        unsent[0].access.can_edit()
+    let offered = |device: &Peer<MemoryStore>| {
+        let unsent = device.unsent();
+        let of = |block: Uuid| unsent.iter().find(|unsent| unsent.block == block).unwrap();
+        assert_eq!((of(folder).made_in, of(note).made_in), (None, Some(folder)));
+        assert_eq!(of(folder).access.can_edit(), of(note).access.can_edit());
+        of(folder).access.can_edit()
     };
-    assert!(!offered(), "offered where it may not be made");
-    let listed = offline.pending().unsent_revision;
+    for restored in [note, folder] {
+        device.summary(away.team).await.unwrap();
+        assert!(!offered(&device), "offered where it may not be made");
+        drop(device);
+        away.grant(Access::Edit).await;
+        device = away.device();
+        away.back(&device).await;
+        assert!(!offered(&device), "offered before it heard");
+        let listed = device.pending().unsent_revision;
+        device.summary(away.team).await.unwrap();
+        assert!(offered(&device), "not offered though it may be made again");
+        assert_ne!(
+            device.pending().unsent_revision,
+            listed,
+            "the list is not read again"
+        );
 
-    owner
-        .grant(team, member.account(), Access::Edit)
-        .await
-        .unwrap();
-    offline.summary(team).await.unwrap();
-    assert!(offered(), "not offered though it may be made again");
-    assert_ne!(
-        offline.pending().unsent_revision,
-        listed,
-        "the list is not read again"
-    );
+        assert_eq!(device.restore_unsent(restored).unwrap(), [folder, note]);
+        for block in [folder, note] {
+            let read = device.summary(block).await.unwrap();
+            device.learn(&[read]).await.unwrap();
+        }
+        assert!(device.unsent().is_empty(), "set aside again as it is read");
+        if restored == note {
+            away.grant(Access::View).await;
+            device.drain(|_| false).await.unwrap();
+        }
+    }
+    let drained = device.drain(|_| false).await.unwrap();
+    for block in [folder, note] {
+        assert!(drained.contains(&Drained::Created { block }), "{drained:?}");
+    }
+    assert_eq!(text(&away.owner, note).await, "written while away");
 
-    assert_eq!(offline.restore_unsent(note).unwrap(), [note]);
-    let read = offline.summary(note).await.unwrap();
-    offline.learn(&[read]).await.unwrap();
-    assert!(offline.unsent().is_empty(), "set aside again as it is read");
-    let drained = offline.drain(|_| false).await.unwrap();
-    assert!(
-        drained.contains(&Drained::Created { block: note }),
-        "{drained:?}"
-    );
-    assert_eq!(text(&owner, note).await, "written while away");
-
-    harness.stop().await;
+    away.harness.stop().await;
 }

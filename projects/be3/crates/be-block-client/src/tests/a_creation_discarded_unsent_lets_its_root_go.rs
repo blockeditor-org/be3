@@ -35,7 +35,7 @@ async fn a_creation_discarded_unsent_lets_its_root_go() {
         "{drained:?}"
     );
 
-    assert!(owner.discard_unsent(block).unwrap());
+    assert_eq!(owner.discard_unsent(block).unwrap(), [block]);
     assert!(
         !owner.keys().holds_log(block),
         "the discarded creation's root and log are gone"

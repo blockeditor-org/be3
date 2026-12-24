@@ -24,6 +24,7 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
         kept_edits: 0,
         entries: 0,
         name: None,
+        made_in: None,
         belongs_to: None,
     };
     let refused = |block, access, why| UnsentBlock {
@@ -38,6 +39,11 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
         refused(2, Access::Edit, over_quota),
         refused(3, Access::View, Aside::Entries),
         refused(4, Access::None, Aside::Entries),
+        UnsentBlock {
+            block: Uuid::from_u128(5),
+            access: Access::Edit,
+            ..lost.clone()
+        },
     ];
     let deleting = OfflineChoice {
         keep: true,
@@ -56,7 +62,7 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
     assert_eq!(
         expired_unsent(&unsent, true, &deleting, wall.now()),
         vec![block, Uuid::from_u128(4)],
-        "and go once it has passed, but not what the server refused of a block still read"
+        "and go once it has passed, but not what the server refused of a block still read, nor what may be sent again"
     );
     assert!(
         expired_unsent(&unsent, false, &deleting, wall.now()).is_empty(),

@@ -621,7 +621,7 @@ pub const LOG_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(1
 /// would otherwise hold the edit back for good, never offered to the person.
 pub(crate) const WITHHELD_DRAINS: u32 = 3;
 
-/// Which scope logs answered in this run (`Peer::read_logs`).
+/// Which scope logs answered on this connection (`Peer::read_logs`).
 #[derive(Default)]
 struct LogReads {
     /// Each key with a log that answered since it was to be judged by it.
@@ -1010,6 +1010,14 @@ impl<S: ObjectStore> Peer<S> {
         *self.token.lock().unwrap() = token;
         // Another connection may be another server's, whose cursors name nothing here.
         self.listed_histories.lock().unwrap().blocks.clear();
+        // Who lost access while this device was away it was not told: each log is read again
+        // before anything leaves under a key it judges, on this connection.
+        self.keys.connected();
+        {
+            let mut reads = self.log_reads.lock().unwrap();
+            reads.forgets += 1;
+            reads.answered.clear();
+        }
         over(&connection, self.open_session()).await?;
         *self.connection.lock().unwrap() = connection;
         Ok(())
@@ -1597,7 +1605,13 @@ impl<S: ObjectStore> Peer<S> {
         &self.keys
     }
 
+    /// Reads the keys the server holds for this account of `blocks`, or of all, and opens what
+    /// it can of them: how many are new.
     pub async fn refresh_keys(&self, blocks: Option<Vec<Uuid>>) -> Result<usize, ClientError> {
+        Ok(self.read_keys(blocks).await?.opened)
+    }
+
+    async fn read_keys(&self, blocks: Option<Vec<Uuid>>) -> Result<KeysRead, ClientError> {
         let mut keys = KeySet::default();
         let mut after = None;
         loop {
@@ -1619,6 +1633,7 @@ impl<S: ObjectStore> Peer<S> {
             }
         }
         self.refs.add_keys(&keys)?;
+        let served = keys.keys.iter().map(|row| row.id).collect();
         let unknown = keys.wrapped.iter().any(|wrap| {
             wrap.wrapped_by == WrappedBy::Account(self.account)
                 && self.keys.sender(wrap.sender).is_none()
@@ -1767,7 +1782,7 @@ impl<S: ObjectStore> Peer<S> {
                 .collect::<Vec<_>>()
                 .await;
         }
-        Ok(opened)
+        Ok(KeysRead { opened, served })
     }
 
     pub fn note(&self, summary: &BlockSummary) {
@@ -2064,7 +2079,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Reads the logs `outdated` judges `key`, of `scope`, by that this device has not checked
     /// or that fall short of the head the key names (`KeyBook::logs_to_read`), each once per key
-    /// in a run that it answered; one short of a lowering this device appended, or unsure of one
+    /// on a connection that it answered; one short of a lowering this device appended, or unsure of one
     /// (`KeyBook::awaiting`), is read every time, as nothing can be sealed under its scope until
     /// it shows the lowering, or a read answers after the dropped append. Answers the first read
     /// that failed only for now (`ClientError::is_for_now`).
@@ -2120,7 +2135,12 @@ impl<S: ObjectStore> Peer<S> {
             Some(kept) => kept,
             None => self.summary(block).await?,
         };
-        match self.outdated_reading(key, scope_of(&summary)?).await {
+        self.key_outdated_in(key, scope_of(&summary)?).await
+    }
+
+    /// `key_outdated` of a key of a block in `scope`.
+    async fn key_outdated_in(&self, key: Uuid, scope: Uuid) -> Result<bool, ClientError> {
+        match self.outdated_reading(key, scope).await {
             (_, Some(error)) => Err(error),
             (outdated, None) => Ok(outdated),
         }
@@ -6723,6 +6743,13 @@ impl Drop for MadeRoot<'_> {
             self.keys.forget_made(self.block, self.root, &[]);
         }
     }
+}
+
+/// What `Peer::read_keys` read: how many keys it opened that this device did not hold, and the
+/// keys the server holds.
+struct KeysRead {
+    opened: usize,
+    served: HashSet<Uuid>,
 }
 
 /// The root a creation made its block's log at (`Peer::new_log`).

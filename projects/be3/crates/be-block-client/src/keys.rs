@@ -97,6 +97,9 @@ struct Roots {
     /// Each block's log as this device last checked it (`KeyBook::note_log`): the heads a key
     /// minted here names, and what a contact's seal is checked against (`sender_may`).
     logs: HashMap<Uuid, Checked>,
+    /// Those of `logs` checked on an earlier connection: who lost access since is not known, so
+    /// each is read again before a key is judged by it (`KeyBook::logs_to_read`).
+    earlier: HashSet<Uuid>,
     /// The entries of each of `logs`, root first: what a stale answer is replaced by
     /// (`KeyBook::served`).
     entries: HashMap<Uuid, Vec<be_block_keys::Step>>,
@@ -1140,8 +1143,9 @@ impl KeyBook {
         };
     }
 
-    /// The keys minted with creations no server took, from an earlier run (`forget_made`): set
-    /// before they are read again, which would pin the roots they carry.
+    /// Notes keys minted with creations no server took (`unmade`): of an earlier run before
+    /// they are read again, which would pin the roots they carry, and those a creation made
+    /// again before it was sent went without (`Peer::creation_now`).
     pub fn set_unmade(&self, unmade: impl IntoIterator<Item = Uuid>) {
         self.roots.lock().unwrap().unmade.extend(unmade);
     }
@@ -1280,6 +1284,7 @@ impl KeyBook {
                 roots.awaited.remove(&block);
             }
         }
+        roots.earlier.remove(&block);
         roots.logs.insert(block, checked.clone());
         roots.entries.insert(block, entries.to_vec());
         let kept = crate::refs::KeptLog {
@@ -1810,8 +1815,14 @@ impl KeyBook {
         false
     }
 
+    /// Notes that this device connected anew: what it checked before may be behind (`earlier`).
+    pub fn connected(&self) {
+        let mut roots = self.roots.lock().unwrap();
+        roots.earlier = roots.logs.keys().copied().collect();
+    }
+
     /// The scopes whose logs `outdated` judges `key`, of `block`'s scope, by, that this device
-    /// has not checked, or whose log does not reach the head the key there names: what
+    /// has not checked on this connection, or whose log does not reach the head the key there names: what
     /// `Peer::outdated` reads first. The organization's among them, by its id, when it has a log
     /// and a key on the path names a head of it this device does not hold.
     pub fn logs_to_read(&self, key: Uuid, block: Uuid) -> Vec<Uuid> {
@@ -1823,6 +1834,7 @@ impl KeyBook {
                 let head = roots.heads.get(key).and_then(|heads| heads.organization);
                 !self.owner_only_covers(*key)
                     && (roots.behind(self.organization)
+                        || roots.earlier.contains(&self.organization)
                         || match roots.logs.get(&self.organization) {
                             None => true,
                             Some(log) => head.is_some_and(|head| !log.holds(&head)),
@@ -1832,6 +1844,7 @@ impl KeyBook {
             .into_iter()
             .filter(|(key, block)| {
                 roots.behind(*block)
+                    || roots.earlier.contains(block)
                     || match roots.logs.get(block) {
                         None => true,
                         Some(log) => roots

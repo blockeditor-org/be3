@@ -20,6 +20,21 @@ pub enum Submitted {
 }
 
 impl<S: ObjectStore> Peer<S> {
+    /// `sealing_key` for an edit: refused, as the server refuses the edit, where this account may
+    /// no longer edit `block`, rather than have it wait for keys, which would not send it.
+    async fn key_to_edit(&self, block: Uuid) -> Result<Uuid, ClientError> {
+        match self.sealing_key(block).await {
+            Err(ClientError::Locked(key)) => match self.asked_summary(block).await {
+                Ok(summary) if !summary.access.can_edit() => Err(ClientError::Refused(
+                    be_block_protocol::ErrorCode::PermissionDenied,
+                    "you may no longer edit this".to_owned(),
+                )),
+                _ => Err(ClientError::Locked(key)),
+            },
+            key => key,
+        }
+    }
+
     /// Seals `submission`'s payload and hands it to the block's order: the server's when
     /// `online`, which every participant hears as `Event::Sequenced`, otherwise this device's
     /// own (`Refs::number_offline`), whose entry the caller delivers to the replica.
@@ -30,7 +45,7 @@ impl<S: ObjectStore> Peer<S> {
         submission: Submission,
         online: bool,
     ) -> Result<Submitted, ClientError> {
-        let key = self.sealing_key(block).await?;
+        let key = self.key_to_edit(block).await?;
         let submission = Submission {
             payload: self.commits.vault().seal(key, &submission.payload)?,
             ..submission
@@ -164,7 +179,7 @@ impl<S: ObjectStore> Peer<S> {
         let mut sealed = Vec::with_capacity(added.len());
         let mut sealed_submissions = Vec::with_capacity(submissions.len());
         if !added.is_empty() || !submissions.is_empty() {
-            let key = self.sealing_key(block).await?;
+            let key = self.key_to_edit(block).await?;
             for (sequence, edit) in &added {
                 let encoded = be_wasm_schema::encode(edit)
                     .map_err(|error| ClientError::Encoding(error.to_string()))?;
